@@ -112,10 +112,12 @@ function convRow(c, hangDoi) {
   /* Hạn SLA KHÔNG hiện thường trực trên dòng (mục 15.7): giờ hạn trên mọi
    * dòng là con số người ta thôi nhìn sau ngày đầu. Chỉ còn huy hiệu khi
    * SẮP hoặc ĐÃ quá hạn (`slaBadge`), và chuông báo người trực. */
-  return `<button type="button" class="row ${state.openConv === c.id ? "is-on" : ""}" data-conv="${c.id}">
+  /* Dòng bọc trong `.row-boc` để nút "Phân loại" đứng CẠNH nút dòng, không
+   * lồng bên trong (21-nhan.js `nutPhanLoaiDong`). */
+  return `<div class="row-boc"><button type="button" class="row ${state.openConv === c.id ? "is-on" : ""}" data-conv="${c.id}">
     <span class="row__flag row__flag--${sig}"></span>
     <span class="row__body">
-      <span class="row__title">${esc(customer)} ${nhomBadge(c)}${srcBadge(c.channel || c.account_channel, c.nen_tang)}</span>
+      <span class="row__title">${dauMauDong(c)}${esc(customer)} ${nhomBadge(c)}${srcBadge(c.channel || c.account_channel, c.nen_tang)}</span>
       <span class="row__sub">${esc(c.account_name || "")}</span>
       ${sub}
       ${chipNhanDong(c)}
@@ -125,7 +127,7 @@ function convRow(c, hangDoi) {
       ${hangDoi ? choBadge(c.cho_bao_lau_phut) : unread ? `<span class="unread">${unread}</span>` : ""}
       <span class="row__time">${clock(c.updated_at)}</span>
     </span>
-  </button>`;
+  </button>${nutPhanLoaiDong(c)}</div>`;
 }
 
 function wireConvRows(scope) {
@@ -196,17 +198,20 @@ async function loadConversations() {
   let query = state.convFilter === "all" ? "" : `&status=${encodeURIComponent(state.convFilter)}`;
   if (state.convTim) query += `&q=${encodeURIComponent(state.convTim)}`;
   if (state.convNhan) query += `&nhan_id=${encodeURIComponent(state.convNhan)}`;
+  if (state.convNhanKhach) query += `&nhan_khach_id=${encodeURIComponent(state.convNhanKhach)}`;
   query += chuoiLocHopThu();
   napBoLocHopThu();
   const [result, nhanDs] = await Promise.all([
     api("/inbox/conversations?limit=100" + query),
     api("/inbox/nhan").catch(() => ({ nhan: [] })),
   ]);
-  veLocNhan(nhanDs.nhan || []);
+  veLocNhan(nhanDs.nhan || [], nhanDs.nhan_khach || []);
   const list = result.items || [];
+  // Ô "Phân loại" mở từ một dòng cần thẻ đang gắn của đúng dòng ấy.
+  state.convTheoId = Object.fromEntries(list.map((c) => [String(c.id), c]));
   $("#convlist").innerHTML = list.length
     ? list.map(convRow).join("")
-    : `<p class="empty">${state.convTim || state.convNhan || dangLocHopThu()
+    : `<p class="empty">${state.convTim || state.convNhan || state.convNhanKhach || dangLocHopThu()
         ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
   wireConvRows("#convlist");
   if (state.openConv) await loadThread(state.openConv);

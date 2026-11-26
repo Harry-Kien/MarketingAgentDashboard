@@ -386,8 +386,8 @@
             <button type="button" class="chip" data-chuloc="cua_toi">Khách của tôi<b class="chip__dem"></b></button>
             <button type="button" class="chip" data-chuloc="vo_chu">Chưa có chủ<b class="chip__dem"></b></button>
           </div>
-          <!-- Lọc theo NHÃN KHÁCH (danh mục 0056) — lọc ở máy chủ, không ở đây. -->
-          <select id="contactLocNhan" class="filterbar__chon" aria-label="Lọc khách theo nhãn khách hàng" hidden></select>
+          <!-- Lọc theo THẺ KHÁCH HÀNG (danh mục 0056) — lọc ở máy chủ, không ở đây. -->
+          <select id="contactLocNhan" class="filterbar__chon" aria-label="Lọc khách theo thẻ khách hàng" hidden></select>
           <!-- Thanh giao hàng loạt: chỉ hiện khi đã tick ít nhất một khách.
            Giao từng khách bằng cách mở từng hồ sơ là việc người ta bỏ dở
            ở khách thứ mười — và mười khách còn lại thành "vô chủ" mãi. -->
@@ -637,7 +637,7 @@
          thống nằm ở ba màn anh em — không khối nào xuất hiện hai nơi. -->
     <section class="view" data-view="cauhinhchung">
       <div class="tabbar" role="tablist" aria-label="Cấu hình chung">
-        <button type="button" role="tab" class="tabbar__nut" data-tab="cc-nhan" aria-controls="cc-nhan" aria-selected="false">Quản lý nhãn</button>
+        <button type="button" role="tab" class="tabbar__nut" data-tab="cc-nhan" aria-controls="cc-nhan" aria-selected="false">Thẻ phân loại</button>
         <button type="button" role="tab" class="tabbar__nut" data-tab="cc-tu-dong" aria-controls="cc-tu-dong" aria-selected="false">Tin nhắn &amp; Quy tắc tự động</button>
         <button type="button" role="tab" class="tabbar__nut" data-tab="cc-ket-noi" aria-controls="cc-ket-noi" aria-selected="false">Kết nối &amp; Tích hợp</button>
         <button type="button" role="tab" class="tabbar__nut" data-tab="cc-sla" aria-controls="cc-sla" aria-selected="false">SLA &amp; Giờ làm việc</button>
@@ -646,8 +646,8 @@
       <section class="tabpanel" id="cc-nhan" data-gan="cc-nhan" role="tabpanel" hidden>
         <div class="tab__goc">
           <section class="panel">
-            <h2 class="panel__head">Quản lý nhãn</h2>
-            <p class="empty tab__cho">Nhãn đang được gắn và lọc ngay trong từng hội thoại (màn Hội thoại). Màn quản lý nhãn tập trung đang được hoàn thiện.</p>
+            <h2 class="panel__head">Thẻ phân loại</h2>
+            <p class="empty tab__cho">Không mở được màn quản lý thẻ — tải lại trang.</p>
           </section>
         </div>
         <section class="panel">
@@ -806,26 +806,26 @@
                     </select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="lan_dau" aria-label="Bỏ điều kiện tin đầu tiên" title="Bỏ điều kiện">×</button>
                 </div>
-                <!-- Nhãn chọn từ DANH MỤC (Quản lý nhãn), hai loại tách riêng
-                     (mục 7.8): nhãn hội thoại phân loại vụ việc, nhãn khách đi
-                     theo hồ sơ. Gõ chữ tự do là quy tắc không bao giờ khớp. -->
+                <!-- Thẻ chọn từ DANH MỤC (Thẻ phân loại), hai loại tách riêng
+                     (mục 7.8): thẻ hội thoại phân loại vụ việc, thẻ khách hàng đi
+                     theo hồ sơ; quy tắc giữ ID thẻ. Gõ chữ tự do là quy tắc không bao giờ khớp. -->
                 <div class="qt-o" data-qt-o="nhan_hoi_thoai_co" hidden>
-                  <label class="field"><span>Hội thoại CÓ nhãn hội thoại</span>
+                  <label class="field"><span>Hội thoại CÓ thẻ hội thoại</span>
                     <select name="nhan_hoi_thoai_co" data-qt-nhan="hoi_thoai"></select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="nhan_hoi_thoai_co" aria-label="Bỏ điều kiện" title="Bỏ điều kiện">×</button>
                 </div>
                 <div class="qt-o" data-qt-o="nhan_hoi_thoai_khong" hidden>
-                  <label class="field"><span>Hội thoại CHƯA có nhãn hội thoại</span>
+                  <label class="field"><span>Hội thoại CHƯA có thẻ hội thoại</span>
                     <select name="nhan_hoi_thoai_khong" data-qt-nhan="hoi_thoai"></select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="nhan_hoi_thoai_khong" aria-label="Bỏ điều kiện" title="Bỏ điều kiện">×</button>
                 </div>
                 <div class="qt-o" data-qt-o="nhan_khach_co" hidden>
-                  <label class="field"><span>Khách CÓ nhãn khách hàng</span>
+                  <label class="field"><span>Khách CÓ thẻ khách hàng</span>
                     <select name="nhan_khach_co" data-qt-nhan="khach"></select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="nhan_khach_co" aria-label="Bỏ điều kiện" title="Bỏ điều kiện">×</button>
                 </div>
                 <div class="qt-o" data-qt-o="nhan_khach_khong" hidden>
-                  <label class="field"><span>Khách CHƯA có nhãn khách hàng</span>
+                  <label class="field"><span>Khách CHƯA có thẻ khách hàng</span>
                     <select name="nhan_khach_khong" data-qt-nhan="khach"></select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="nhan_khach_khong" aria-label="Bỏ điều kiện" title="Bỏ điều kiện">×</button>
                 </div>
@@ -836,10 +836,10 @@
                     <button type="button" role="menuitem" data-qt-mo="chua_tu">Tin có chứa từ khoá</button>
                     <button type="button" role="menuitem" data-qt-mo="ngoai_gio">Trong / ngoài giờ làm việc</button>
                     <button type="button" role="menuitem" data-qt-mo="lan_dau">Tin đầu tiên của khách</button>
-                    <button type="button" role="menuitem" data-qt-mo="nhan_hoi_thoai_co">Hội thoại CÓ nhãn…</button>
-                    <button type="button" role="menuitem" data-qt-mo="nhan_hoi_thoai_khong">Hội thoại CHƯA có nhãn…</button>
-                    <button type="button" role="menuitem" data-qt-mo="nhan_khach_co">Khách CÓ nhãn…</button>
-                    <button type="button" role="menuitem" data-qt-mo="nhan_khach_khong">Khách CHƯA có nhãn…</button>
+                    <button type="button" role="menuitem" data-qt-mo="nhan_hoi_thoai_co">Hội thoại CÓ thẻ hội thoại…</button>
+                    <button type="button" role="menuitem" data-qt-mo="nhan_hoi_thoai_khong">Hội thoại CHƯA có thẻ hội thoại…</button>
+                    <button type="button" role="menuitem" data-qt-mo="nhan_khach_co">Khách CÓ thẻ khách hàng…</button>
+                    <button type="button" role="menuitem" data-qt-mo="nhan_khach_khong">Khách CHƯA có thẻ khách hàng…</button>
                   </div>
                 </details>
               </section>
@@ -857,12 +857,12 @@
                   <button type="button" class="qt-o__bo" data-qt-bo="hd_gui_mau" aria-label="Bỏ hành động gửi mẫu" title="Bỏ hành động">×</button>
                 </div>
                 <div class="qt-o" data-qt-o="hd_gan_nhan_hoi_thoai" hidden>
-                  <label class="field"><span>Gắn nhãn hội thoại</span>
+                  <label class="field"><span>Gắn thẻ hội thoại</span>
                     <select name="hd_gan_nhan_hoi_thoai" data-qt-nhan="hoi_thoai"></select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="hd_gan_nhan_hoi_thoai" aria-label="Bỏ hành động" title="Bỏ hành động">×</button>
                 </div>
                 <div class="qt-o" data-qt-o="hd_gan_nhan_khach" hidden>
-                  <label class="field"><span>Gắn nhãn khách hàng <em class="hint">lên hồ sơ khách</em></span>
+                  <label class="field"><span>Gắn thẻ khách hàng <em class="hint">lên hồ sơ khách</em></span>
                     <select name="hd_gan_nhan_khach" data-qt-nhan="khach"></select></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="hd_gan_nhan_khach" aria-label="Bỏ hành động" title="Bỏ hành động">×</button>
                 </div>
@@ -881,8 +881,8 @@
                   <summary class="btn btn--sm">+ Thêm hành động</summary>
                   <div class="qt-them__menu" role="menu">
                     <button type="button" role="menuitem" data-qt-mo="hd_gui_mau">Gửi mẫu trả lời nhanh</button>
-                    <button type="button" role="menuitem" data-qt-mo="hd_gan_nhan_hoi_thoai">Gắn nhãn hội thoại</button>
-                    <button type="button" role="menuitem" data-qt-mo="hd_gan_nhan_khach">Gắn nhãn khách hàng</button>
+                    <button type="button" role="menuitem" data-qt-mo="hd_gan_nhan_hoi_thoai">Gắn thẻ hội thoại</button>
+                    <button type="button" role="menuitem" data-qt-mo="hd_gan_nhan_khach">Gắn thẻ khách hàng</button>
                     <button type="button" role="menuitem" data-qt-mo="hd_tao_viec">Tạo công việc</button>
                     <button type="button" role="menuitem" data-qt-mo="hd_chuyen_nguoi">Chuyển cho nhân viên</button>
                   </div>

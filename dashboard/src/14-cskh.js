@@ -166,21 +166,7 @@ $("#mauNhanhHuy")?.addEventListener("click", () => {
  * 360. Thêm nhãn và ghi chú bằng hộp hỏi (`hoiHop`) chứ không bằng ô trong
  * panel: vòng làm mới 6 giây dựng lại cả panel, chữ đang gõ trong đó sẽ mất. */
 
-/* Lọc theo ID nhãn (0056): đổi tên nhãn không làm gãy bộ lọc đang chọn. */
-function veLocNhan(ds) {
-  const k = $("#nhanfilter");
-  if (!k) return;
-  k.hidden = !ds.length && !state.convNhan;
-  k.innerHTML = ds.map((n) => `<button type="button" class="chip ${state.convNhan === n.id ? "is-on" : ""}"
-    data-loc-nhan="${esc(n.id)}">${chipNhan(n)} <span class="chip__so">${n.so}</span></button>`).join("");
-}
-
-$("#nhanfilter")?.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-loc-nhan]");
-  if (!b) return;
-  state.convNhan = state.convNhan === b.dataset.locNhan ? "" : b.dataset.locNhan;
-  loadConversations();
-});
+/* Lọc theo thẻ ("Phân loại ▾"): 21a-nhan-loc.js. */
 
 $("#convtim")?.addEventListener("input", (ev) => {
   clearTimeout(state.henTim);

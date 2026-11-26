@@ -39,7 +39,7 @@ async function loadTinChet() {
   if (!ds.length) return;
   $("#dsChet").innerHTML = ds.map(dongChet).join("");
   $("#chetNote").textContent =
-    `${ds.length} tin khách không nhận được · gửi lại hoặc bỏ qua`;
+    `${ds.length} tin khách chưa nhận được`;
 }
 
 async function loadVoChu() {
@@ -64,8 +64,8 @@ async function loadVoChu() {
   /* Nói SỐ TỔNG khi danh sách bị cắt: "50 khách" trong khi thật ra 214 là
      một con số làm người ta yên tâm sai chỗ. */
   $("#voChuNote").textContent = d.so > ds.length
-    ? `${d.so} khách chưa ai chịu trách nhiệm · đang hiện ${ds.length} cũ nhất`
-    : `${d.so} khách chưa ai chịu trách nhiệm`;
+    ? `${d.so} khách · đang hiện ${ds.length} cũ nhất`
+    : `${d.so} khách`;
 }
 
 $("#dsChet")?.addEventListener("click", async (e) => {
@@ -477,7 +477,7 @@ function baoKhachCanNguoi(escalated, tong) {
   if (!tang || !("Notification" in window) || Notification.permission !== "granted") return;
   try {
     const tb = new Notification("Khách cần người trả lời", {
-      body: `${escalated} hội thoại đang chờ người · mở Công việc → Tổng quan ca trực để nhận`,
+      body: `${escalated} hội thoại đang chờ người nhận`,
       tag: "khach-can-nguoi",
     });
     tb.onclick = () => { window.focus(); doiMan("ca"); tb.close(); };
@@ -490,10 +490,12 @@ function veNutThongBao() {
   if (!("Notification" in window) || Notification.permission === "granted") { o.hidden = true; return; }
   o.hidden = false;
   if (Notification.permission === "denied") {
-    o.textContent = "Trình duyệt đang chặn thông báo của trang này — mở cài đặt trang (biểu tượng ổ khoá) để cho phép, nếu muốn được báo khi có khách cần người.";
+    o.innerHTML = 'Trình duyệt đang chặn thông báo của trang này.'
+      + ' <span class="thongtin" tabindex="0" role="img" title="Mở cài đặt trang (biểu tượng ổ khoá) để cho phép"'
+      + ' aria-label="Mở cài đặt trang (biểu tượng ổ khoá) để cho phép">ⓘ</span>';
     return;
   }
-  o.innerHTML = 'Máy này chưa được báo khi có khách cần người. <button type="button" class="btn btn--sm" id="nutThongBao">Bật thông báo</button>';
+  o.innerHTML = 'Chưa bật thông báo khi khách cần người. <button type="button" class="btn btn--sm" id="nutThongBao">Bật thông báo</button>';
   $("#nutThongBao").addEventListener("click", async () => {
     try { await Notification.requestPermission(); } catch { /* trình duyệt cũ */ }
     veNutThongBao();

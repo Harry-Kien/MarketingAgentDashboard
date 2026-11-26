@@ -107,7 +107,7 @@ function veCanCuPhanLoai(m) {
     ${cc.huong_dan ? `<p><b>${esc(cc.huong_dan)}</b></p>` : ""}
     ${(cc.mau_thuan || []).length ? `<ul class="ctt__ds">${ds(cc.mau_thuan)}</ul>` : ""}
     ${(cc.thieu || []).length ? `<ul class="ctt__ds">${ds(cc.thieu)}</ul>` : ""}
-    ${cc.cau_cho ? `<p class="hint">Câu chờ trung lập (KHÔNG phải câu trả lời nghiệp vụ):</p>
+    ${cc.cau_cho ? `<p class="hint">Câu chờ (chưa phải câu trả lời):</p>
       <blockquote class="ctt__trich">${esc(cc.cau_cho)}</blockquote>
       <button type="button" class="btn btn--sm" data-dung-cau-cho="${esc(cc.cau_cho)}">Dùng câu chờ</button>` : ""}
   </div>`;
@@ -198,7 +198,7 @@ function veChiTietTin(m, draft) {
     ${dv && dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : ""}
     ${dv && dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : ""}
     ${nguoi}
-    ${dv ? "" : '<p class="hint">Tin AI này soạn trước khi hệ thống lưu dấu vết — chỉ còn tên tài liệu.</p>'}
+    ${dv ? "" : '<p class="hint">Tin cũ — chỉ còn tên tài liệu đã dùng.</p>'}
     <div class="ctt__nut">
       <button type="button" class="btn btn--sm" data-can-cu-day-du="${esc(m.id)}">Xem đầy đủ căn cứ</button>
       ${dv && dv.luot_id ? `<button type="button" class="btn btn--sm btn--ghost" data-xem-luot="${esc(dv.luot_id)}">Xem chi tiết lượt xử lý</button>` : ""}
@@ -236,7 +236,7 @@ function veCanCuDayDu(m) {
     dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : dongCT("Lớp lưới", "không lưới nào bắt"),
     dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : "",
     (dv.goi_ky_nang || []).length ? dongCT("Gói kỹ năng", esc(dv.goi_ky_nang.join(" · "))) : "",
-  ].join("") : '<p class="hint">Tin AI này soạn trước khi hệ thống lưu dấu vết — chỉ còn tên tài liệu.</p>';
+  ].join("") : '<p class="hint">Tin cũ — chỉ còn tên tài liệu đã dùng.</p>';
   const tc = dv && dv.tin_cay;
   const diemTL = tl.filter((t) => t.diem != null)
     .map((t) => `${t.title || "(không tên)"} ${Number(t.diem).toFixed(2)}`).join(" · ");
@@ -428,7 +428,7 @@ function _noiDungChiTietHT(c, laCuaToi) {
             <span class="ctt__dau convo-drawer__sec-title" style="margin:0">Lịch sử xử lý</span>
             <span class="convo-drawer__count" id="convo-drawer-count">${soMuc} mục</span>
           </summary>
-          <p class="hint lichsu__chu">Bàn giao, sửa · duyệt · từ chối bản nháp, đề xuất của AI — mới nhất ở trên.</p>
+          <p class="hint lichsu__chu">Mới nhất ở trên.</p>
           <div class="lichsu__timeline" id="convo-drawer-timeline">
             ${veLichSuXuLyHtml(bo, c)}
           </div>
@@ -491,7 +491,7 @@ async function giaoHoiThoai(c) {
   }
   const d = await hoiHop({
     tieu_de: "Giao hội thoại",
-    phu: "Người nhận phải là thành viên kênh; chọn nhóm thì người nhận phải thuộc nhóm đó.",
+    phu: "Người nhận phải thuộc kênh này (và nhóm, nếu chọn).",
     truong: [
       { name: "assignee_id", label: "Giao cho", type: "select", required: true,
         value: c.assigned_to || "",

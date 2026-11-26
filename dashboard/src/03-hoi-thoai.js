@@ -580,8 +580,7 @@ async function loadThread(id) {
           const dong_y = confirm(
             "Nội dung có cụm bị cấm trong quảng cáo mỹ phẩm:\n\n    "
             + (ct.cum || []).join(", ")
-            + "\n\nAgent bị chặn không được nói những cụm này với khách.\n"
-            + "Vẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
+            + "\n\nVẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
           );
           if (!dong_y) return;
           r = await gui(true);

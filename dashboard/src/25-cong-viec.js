@@ -322,7 +322,7 @@ GAN_TAB["cv-danh-sach"] = (el) => {
     <div class="cvx-bo">
       <section class="panel cvx-khung">
         <h2 class="panel__head cvx-khung__dau">Công việc
-          <span class="panel__note">việc nội bộ cần người theo dõi — chuyển hội thoại cho người KHÔNG sinh việc</span>
+          <span class="panel__note">việc nội bộ cần người theo dõi</span>
           ${cvxCo("cong_viec.sua") ? '<button type="button" class="btn btn--sm btn--primary" id="cvxThem">+ Tạo việc</button>' : ""}</h2>
         <div class="cvx-canh-bao" id="cvxCanhBao" role="status" hidden></div>
         <div class="filterbar cvx__loc" role="group" aria-label="Lọc công việc">
@@ -455,8 +455,8 @@ async function cvxCaTai() {
   o.innerHTML = `<section class="panel">
     <h2 class="panel__head">Công việc
       <span class="panel__note">${t.tu_dong_duoc == null ? "trong phạm vi bạn thấy"
-        : t.tu_dong_duoc ? `${t.tu_dong_duoc} người đang nhận được phân công tự động`
-        : "LÚC NÀY không ai trong ca để phân công tự động — việc mới sẽ ở Chưa phân công"}</span></h2>
+        : t.tu_dong_duoc ? `${t.tu_dong_duoc} người nhận phân công tự động`
+        : "Chưa ai nhận phân công tự động — việc mới chờ phân công"}</span></h2>
     <div class="readout">
       ${cvxO("Chưa phân công", d.chua_phan_cong, "chua_phan_cong", d.chua_phan_cong ? "assist" : "auto")}
       ${cvxO("Chờ xử lý", d.cho_xu_ly, "moi", "spend")}

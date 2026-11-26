@@ -68,7 +68,7 @@ function cvxTaoVeLienKet() {
   const o = $("#cvxTaoLienKet");
   if (!o) return;
   o.innerHTML = the.length ? the.join("")
-    : '<span class="cvx-muc__trong">Việc độc lập — chưa gắn hội thoại hay khách. Gắn đơn ở ô bên dưới nếu có.</span>';
+    : '<span class="cvx-muc__trong">Chưa gắn hội thoại hay khách.</span>';
 }
 
 function cvxTaoVeGanDay() {
@@ -115,7 +115,7 @@ function cvxTaoVe(nguoi) {
   const uuTien = ((cvx.dm && cvx.dm.uu_tien) || [{ ma: "thap", nhan: "Thấp" }, { ma: "thuong", nhan: "Thường" },
     { ma: "cao", nhan: "Cao" }, { ma: "gap", nhan: "Gấp" }]);
   const dau = [["", "Chưa phân công", "người điều phối được báo"], ["__toi", "Tôi làm", ""]]
-    .concat(giao ? [["__tu_dong", "Tự động", "người đang trong ca, lâu nhất chưa được giao"]] : []);
+    .concat(giao ? [["__tu_dong", "Tự động", "xoay vòng người trong ca"]] : []);
   $("#cvxTaoForm").innerHTML = `
     <div class="cvx-tao__dau">
       <h2 class="cvx-tao__ten" id="cvxTaoTen">Việc mới${ten ? ` — ${esc(ten)}` : ""}</h2>
@@ -139,7 +139,7 @@ function cvxTaoVe(nguoi) {
           <input type="date" name="han"></label>
       </div>
       <div class="field cvx-tao__don"><span id="cvxTaoDonNhan">Đơn liên quan <em class="hint">${
-        xemDon ? (cvxTao.khach ? "gợi ý theo khách này" : "gõ từ 2 ký tự mã đơn") : "gõ đúng mã đơn — không có quyền xem danh sách đơn"}</em></span>
+        xemDon ? (cvxTao.khach ? "gợi ý theo khách này" : "gõ từ 2 ký tự mã đơn") : "gõ đúng mã đơn"}</em></span>
         <div class="cvx-tao__hop">
           <input id="cvxTaoDon" maxlength="60" autocomplete="off" placeholder="ĐH-…" aria-labelledby="cvxTaoDonNhan"
             ${xemDon ? 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cvxTaoGoiY"' : ""}>
@@ -178,7 +178,7 @@ async function cvxTaoNapNguCanh() {
     /* Chỉ điền khi ô còn trống: người ta gõ nhanh hơn mạng thì không đè. */
     if (o && !o.value.trim() && cvxTao.moTaGoiY) {
       o.value = cvxTao.moTaGoiY;
-      $("#cvxTaoMoTaGoiY").innerHTML = `trích nguyên văn tin khách — sửa lại cho gọn
+      $("#cvxTaoMoTaGoiY").innerHTML = `trích từ tin khách
         <button type="button" class="cvx-tao__bo-trich" data-cvx-tao-bo-trich>Bỏ trích dẫn</button>`;
     }
     if (o) o.placeholder = "Chi tiết cần biết để làm việc này";

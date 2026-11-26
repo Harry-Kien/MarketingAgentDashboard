@@ -400,6 +400,14 @@ svg { flex: none; }
   font-size: 13px;
   color: hsl(var(--muted-foreground));
 }
+/* Dấu ⓘ: giải thích chi tiết nằm trong title, không chiếm một dòng chữ.
+   Chủ dự án 26.11.2026: mỗi màn chỉ giữ ghi chú chủ đạo. */
+.thongtin {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-left: 4px; font-size: 13px; font-weight: 400; line-height: 1;
+  color: hsl(var(--muted-foreground)); cursor: help; vertical-align: middle;
+}
+.thongtin:hover, .thongtin:focus-visible { color: hsl(var(--foreground)); }
 
 .split {
   display: grid;

@@ -94,7 +94,7 @@ $("#gopXem")?.addEventListener("click", async () => {
       <span class="row__flag row__flag--${t === "nguon" ? "halt" : "auto"}"></span>
       <div class="row__main">
         <b>${esc(x.display_name || "Khách")}</b>
-        <span class="row__sub">${t === "nguon" ? "SẼ BIẾN MẤT khỏi danh sách" : "GIỮ LẠI, nhận hết về đây"}</span>
+        <span class="row__sub">${t === "nguon" ? "Sẽ biến mất khỏi danh sách" : "Giữ lại, nhận toàn bộ dữ liệu"}</span>
         <span class="row__sub">${x.conversation_count} hội thoại · ${x.point_count} danh tính</span>
       </div>
     </div>`;
@@ -106,18 +106,16 @@ $("#gopXem")?.addEventListener("click", async () => {
          không có `<b>` thì co lại gần bằng không và chữ biến mất — nhìn trên
          trình duyệt mới thấy, đọc mã thì không. */
       + (d.can_manage
-        ? `<p class="panel__note">Hoàn tác được sau khi gộp, nhưng chỉ khi bạn
-             nhận ra mình gộp nhầm — nên xem kỹ hai dòng trên.</p>
+        ? `<p class="panel__note">Xem kỹ hai dòng trên trước khi gộp.</p>
            <div class="row__nut">
              <button type="button" class="btn btn--sm btn--halt" id="gopLam">Gộp</button>
            </div>`
-        : `<p class="empty">Bạn không quản lý mọi kênh của hai khách này, nên
-             không gộp được. Nhờ quản trị làm.</p>`);
+        : `<p class="empty">Bạn không đủ quyền gộp hai khách này.</p>`);
 
     $("#gopLam")?.addEventListener("click", async () => {
       const hoi = await hoiHop({
         tieu_de: "Gộp hai khách làm một",
-        phu: "Hội thoại và danh tính dồn về bên giữ lại. Lý do ghi vào lịch sử, để hoàn tác còn hiểu được.",
+        phu: "Hội thoại và danh tính dồn về khách giữ lại.",
         truong: [{ name: "ly_do", label: "Vì sao gộp", value: "Cùng một người, hai kênh",
                    required: true, maxlength: 500 }],
         nut: "Gộp", nguy_hiem: true,
@@ -145,8 +143,7 @@ $("#gopXem")?.addEventListener("click", async () => {
          * dashboard không có chỗ nào để dán mã. Lời hứa "hoàn tác được" là
          * lời hứa không ai thực hiện nổi — đúng lúc vừa gộp nhầm hai khách. */
         toast("Đã gộp hai khách.");
-        $("#gopKetQua").innerHTML = `<p class="panel__note">Đã gộp. Gộp nhầm thì
-             hoàn tác ngay ở đây — hội thoại và danh tính trả về khách cũ.</p>
+        $("#gopKetQua").innerHTML = `<p class="panel__note">Đã gộp. Gộp nhầm thì bấm Hoàn tác.</p>
            <div class="row__nut">
              <button type="button" class="btn btn--sm" data-merge-undo="${esc(r.merge_id)}">Hoàn tác</button>
            </div>`;
@@ -168,7 +165,7 @@ $("#gopKetQua")?.addEventListener("click", async (e) => {
   if (!nut) return;
   const hoi = await hoiHop({
     tieu_de: "Hoàn tác lần gộp này?",
-    phu: "Hai khách tách lại như trước khi gộp. Lý do ghi vào lịch sử.",
+    phu: "Hai khách tách lại như trước khi gộp.",
     truong: [{ name: "ly_do", label: "Vì sao hoàn tác", value: "Gộp nhầm",
                required: true, maxlength: 500 }],
     nut: "Hoàn tác", nguy_hiem: true,
@@ -498,7 +495,7 @@ async function loadContactDetail(id) {
     <div class="profile-head"><span class="avatar avatar--lg">${esc((contact.display_name || "K").slice(0, 1).toUpperCase())}</span>
       <div><p class="eyebrow">CUSTOMER 360</p><h2>${esc(contact.display_name || "Khách")}</h2>
         <p>${esc(contact.phone || "Chưa có số điện thoại")} · ${esc(contact.email || "Chưa có email")}</p></div>
-      <span class="privacy-pill">${contact.pii_masked ? "PII đã ẩn theo quyền" : "PII được phép xem"}</span></div>
+      <span class="privacy-pill">${contact.pii_masked ? "Thông tin cá nhân đã ẩn" : "Được xem thông tin cá nhân"}</span></div>
     <div class="profile-grid"><div><span>Trạng thái</span><b>${esc(contact.status)}</b></div><div><span>Phiên bản</span><b>${contact.version}</b></div>
       <div><span>Lần đầu</span><b>${clock(contact.first_seen)}</b></div><div><span>Gần nhất</span><b>${clock(contact.last_seen)}</b></div></div>
     <h3 class="subhead">Người phụ trách</h3>

@@ -23,7 +23,7 @@ async function loadCaCuaToi() {
   o.hidden = false;
   o.classList.toggle("is-ngoai", !r.trong_ca);
   o.textContent = (r.trong_ca ? "Bạn đang trong ca. "
-    : "Bạn đang NGOÀI ca — bộ định tuyến không giao hội thoại mới cho bạn lúc này. ")
+    : "Bạn đang ngoài ca — không được chia hội thoại mới. ")
     + "Lịch: " + _tomTatCa(r.ca)
     + (r.nghi.length ? ` · nghỉ từ ${new Date(r.nghi[0].tu_luc).toLocaleString("vi-VN")}` : "");
 }

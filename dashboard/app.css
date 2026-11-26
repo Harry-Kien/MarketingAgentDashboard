@@ -1845,6 +1845,10 @@ svg { flex: none; }
 #cc-dieu-phoi .rows .row__sub,
 #api-panel .rows .row__sub,
 #ht-sao-luu [data-api-cac-nhom] .row__sub,
+/* Dòng trạng thái ngắn của thẻ AI và khối media: một dòng ở màn rộng, ở
+   375px phải xuống dòng chứ không cắt mất ⓘ hay cảnh báo cuối câu. */
+.ai-ncc .kntt-the > .row__sub,
+[data-gan-vao="ht-sao-luu-media"] > .row__sub,
 #tamnhin .row__sub {
   white-space: normal;
   overflow: visible;
@@ -2706,6 +2710,33 @@ svg { flex: none; }
 }
 .nang-cao[open] > summary { margin-bottom: 12px; }
 
+/* Ghi chú gọn: mặc định chỉ MỘT dòng nhìn thấy; lời giải thích dài nằm
+   trong "Chi tiết" thu gọn hoặc trong ⓘ (title). Trang cài đặt đầy đoạn
+   văn là trang người ta thôi đọc — kể cả dòng cảnh báo thật. */
+.chi-tiet { margin: 4px 16px 0; font-size: 12.5px; color: hsl(var(--muted-foreground)); }
+.chi-tiet > summary {
+  cursor: pointer; width: fit-content; list-style: none;
+  font-size: 12px; color: hsl(var(--primary));
+}
+.chi-tiet > summary::-webkit-details-marker { display: none; }
+.chi-tiet > summary::after { content: " ▾"; }
+.chi-tiet[open] > summary::after { content: " ▴"; }
+.chi-tiet > p, .chi-tiet > ul { margin: 6px 0 0; line-height: 1.5; }
+.chi-tiet > ul { padding-left: 18px; }
+.row__body .chi-tiet, .form .chi-tiet, .sla-than .chi-tiet, .knh-dv__than .chi-tiet { margin-left: 0; margin-right: 0; }
+.i-goi-y {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-left: 4px; border-radius: 50%;
+  font-size: 11px; font-style: normal; font-weight: 600; line-height: 1; cursor: help;
+  color: hsl(var(--muted-foreground)); border: 1px solid hsl(var(--border));
+  vertical-align: middle;
+}
+.dong-canh-bao {
+  margin: 8px 16px 0; padding: 6px 10px; border-radius: var(--radius);
+  border: 1px solid hsl(var(--warning) / .45); background: hsl(var(--warning) / .1);
+  font-size: 12.5px; color: hsl(var(--foreground));
+}
+
 /* Nút mở menu: chỉ có ở khổ hẹp. */
 .menumo {
   display: none; align-items: center; justify-content: center;
@@ -2868,6 +2899,7 @@ svg { flex: none; }
 .knh-nhom__ten { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
   color: hsl(var(--muted-foreground)); }
 .knh-nhom--nguy .knh-nhom__ten { color: hsl(var(--destructive)); }
+.knh-nhom__dau { display: flex; align-items: center; gap: 2px; }
 .knh-nhom__nut { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .knh-nhom__nut .hsa-chon { max-width: 100%; }
 .knh-nhom__ghi { margin: 0; font-size: 12px; line-height: 1.45; color: hsl(var(--muted-foreground)); }
@@ -3184,6 +3216,16 @@ svg { flex: none; }
 .dx-chinh-sach > h2 + p.row__sub { padding-top: 12px; }
 .dx-chinh-sach > .dx-canh-bao, .dx-chinh-sach > .dx-nhom { margin-left: 16px; margin-right: 16px; }
 .dx-chinh-sach > .dx-han { margin: 14px 16px 0; }
+.dx-trang-thai { margin: 0; padding: 12px 16px 0; font-size: 13px; }
+.dx-cs .row__aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+/* Điện thoại: tên hành động một hàng, ô chọn + "Chi tiết" xuống hàng dưới —
+   ba cột ở 375px là tên bị bẻ từng chữ và nhãn đè lên tên. */
+@media (max-width: 560px) {
+  .dx-cs { grid-template-columns: 3px minmax(0, 1fr); row-gap: 8px; }
+  .dx-cs > .row__flag { grid-row: 1 / span 2; align-self: stretch; }
+  .dx-cs .row__aside { grid-column: 2; justify-content: flex-start; }
+  .dx-cs .row__aside select { min-width: 0; flex: 1 1 140px; }
+}
 /* Dòng chính sách: mô tả ngắn luôn hiện, phần "Chi tiết ▾" mở ra bên dưới
    có vạch ngăn — để thấy đâu là tóm tắt, đâu là phần vừa mở. */
 .dx-cs__mo-ta-ngan { color: hsl(var(--muted-foreground)); }

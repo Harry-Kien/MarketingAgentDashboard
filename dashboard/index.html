@@ -727,19 +727,21 @@
                nên mọi câu tự động gửi đều đã qua bộ soi cụm cấm quảng cáo. -->
           <section class="panel">
             <h2 class="panel__head qt-dau">Quy tắc tự động
-              <span class="panel__note">khi khách nhắn → nếu … → thì …</span>
+              <span class="panel__note">chạy trước AI, theo thứ tự từ trên xuống</span>
               <button type="button" class="btn btn--sm btn--primary" id="qtTaoMoi" hidden>+ Tạo quy tắc</button></h2>
             <!-- Chính sách chạy viết ở agent/omnichannel/tu_dong.py (đầu mô-đun);
-                 đoạn dưới là bản cho người vận hành — đổi một bên thì đổi cả hai. -->
-            <p class="panel__note" id="qtChinhSach">
-              Chạy <b>trước</b> AI, theo thứ tự ưu tiên (số nhỏ trước; bằng nhau thì quy tắc tạo
-              trước). Nhiều quy tắc cùng khớp: khách nhận <b>tối đa một tin tự động</b> cho mỗi tin
-              — của quy tắc khớp đầu tiên; nhãn và công việc được <b>gộp</b>; chuyển người thì quy
-              tắc đầu thắng. Quy tắc đã gửi mẫu thì <b>AI không trả lời chính tin đó</b> (trừ khi
-              bật «Cho AI trả lời thêm»). Gửi mẫu và tạo việc chỉ làm <b>một lần mỗi hội thoại</b>.
-              Không gửi mẫu vào nhóm, vào hội thoại nhân viên đang tiếp, hoặc khi khách đã đòi gặp
-              nhân viên.
-            </p>
+                 đoạn dưới là bản cho người vận hành — đổi một bên thì đổi cả hai.
+                 Thu vào "Chi tiết": mặc định chỉ còn dòng phụ đề ở trên. -->
+            <details class="chi-tiet">
+              <summary>Cách quy tắc chạy</summary>
+              <p id="qtChinhSach">
+                Mỗi tin khách nhận <b>tối đa một tin tự động</b> — của quy tắc khớp đầu tiên; nhãn
+                và công việc được gộp. Quy tắc đã gửi mẫu thì <b>AI không trả lời chính tin đó</b>
+                (trừ khi bật «Cho AI trả lời thêm»). Gửi mẫu, tạo việc: một lần mỗi hội thoại.
+                Không gửi mẫu vào nhóm, vào hội thoại nhân viên đang tiếp, hoặc khi khách đòi gặp
+                nhân viên.
+              </p>
+            </details>
             <div id="qtDs" class="rows"></div>
             <!-- NGĂN SỬA QUY TẮC (UX-07-01/02): biểu mẫu KHI – NẾU – THÌ. Mỗi
                  điều kiện / hành động là một khối `data-qt-o` ẩn sẵn, hiện ra
@@ -762,7 +764,7 @@
               <details class="qt-nang-cao">
                 <summary>Thứ tự chạy</summary>
                 <div class="form__row">
-                  <label class="field"><span>Thứ tự ưu tiên <em class="hint">số nhỏ chạy trước — đổi nhanh bằng ↑ ↓ ở danh sách</em></span>
+                  <label class="field"><span>Thứ tự ưu tiên <em class="hint">số nhỏ chạy trước</em></span>
                     <input name="thu_tu" type="number" min="0" max="10000" value="100"></label>
                 </div>
                 <label class="quyen__o"><input name="dung_xet_sau" type="checkbox">
@@ -849,7 +851,7 @@
                   <em class="hint">ít nhất một; thêm nhiều thì làm tất cả</em></h4>
                 <p class="hint qt-trong" data-qt-trong="thi">Chưa có hành động — thêm ít nhất một.</p>
                 <div class="qt-o" data-qt-o="hd_gui_mau" hidden>
-                  <label class="field"><span>Gửi mẫu trả lời nhanh <em class="hint">mã tắt, chọn từ «Mẫu trả lời nhanh» ở trên</em></span>
+                  <label class="field"><span>Gửi mẫu trả lời nhanh <em class="hint">mã tắt của mẫu</em></span>
                     <input name="hd_gui_mau" maxlength="32" list="qtMauDs" placeholder="ngoaigio"></label>
                   <datalist id="qtMauDs"></datalist>
                   <label class="quyen__o"><input name="cho_ai_tra_loi" type="checkbox">
@@ -869,7 +871,7 @@
                 <div class="qt-o" data-qt-o="hd_tao_viec" hidden>
                   <label class="field"><span>Tạo công việc <em class="hint">tiêu đề</em></span>
                     <input name="hd_tao_viec" maxlength="120" placeholder="Gọi lại khách hỏi đổi trả">
-                    <span class="hint"><input type="checkbox" name="hd_tao_viec_tu_giao"> tự phân công cho người đang trong ca (không ai thì để Chưa phân công)</span></label>
+                    <span class="hint"><input type="checkbox" name="hd_tao_viec_tu_giao"> tự giao cho người đang trong ca</span></label>
                   <button type="button" class="qt-o__bo" data-qt-bo="hd_tao_viec" aria-label="Bỏ hành động tạo việc" title="Bỏ hành động">×</button>
                 </div>
                 <div class="qt-o" data-qt-o="hd_chuyen_nguoi" hidden>
@@ -902,8 +904,8 @@
       </section>
       <section class="tabpanel" id="cc-ket-noi" data-gan="cc-ket-noi" role="tabpanel" hidden>
         <div class="connections-head">
-          <div><p class="eyebrow">KẾT NỐI &amp; TÍCH HỢP</p><h2>Kênh khách hàng và hệ thống ngoài</h2>
-            <p>Mỗi tài khoản hiện <b>một</b> trạng thái, lấy từ sức khoẻ thật của kết nối. Thông tin bí mật chỉ nhập vào, không bao giờ hiện lại.</p></div>
+          <div><h2>Kênh khách hàng và hệ thống ngoài</h2>
+            <p>Bí mật chỉ nhập vào, không bao giờ hiện lại.</p></div>
           <button type="button" class="btn btn--primary" id="connection-add-toggle">Thêm tài khoản</button>
         </div>
         <!-- BA KHU VỰC thay cho một trang dọc 2.500px (UX-08-01, MD-UX-20-01):
@@ -945,24 +947,24 @@
                 <span>Nhập địa chỉ website, nhận một đoạn mã dán vào website là xong.</span></button>
               <button type="button" class="kn-the kn-the--phu" data-noi="whatsapp">
                 <b>WhatsApp</b>
-                <span>Hiện còn nhập tay từ Meta (Phone number ID, token). Nối bằng đăng nhập: sắp có.</span></button>
+                <span>Nhập tay mã số điện thoại và token từ Meta.</span></button>
             </div>
             <div id="kn-ketqua"></div>
             <div class="knh-moi-chan">
               <span class="knh-buoc"><b>1</b> Tạo tài khoản</span><span class="knh-buoc"><b>2</b> Đăng nhập / cấp quyền</span>
-              <span class="knh-buoc"><b>3</b> Gắn webhook</span><span class="knh-buoc"><b>4</b> Nhắn thử một tin</span>
+              <span class="knh-buoc"><b>3</b> Bật nhận tin</span><span class="knh-buoc"><b>4</b> Nhắn thử một tin</span>
               <button type="button" class="btn btn--sm btn--ghost" id="kn-nhap-tay-mo">Nhập thông tin thủ công (nâng cao)</button>
             </div>
           </details>
           <section class="panel connection-create is-hidden" id="connection-create">
-            <h2 class="panel__head">Kết nối tài khoản native <span class="panel__note">sẽ ở trạng thái chờ cho tới khi xác minh provider</span></h2>
+            <h2 class="panel__head">Kết nối tài khoản <span class="panel__note">chờ xác minh sau khi lưu</span></h2>
             <div class="oauth-row">
               <button type="button" class="btn btn--primary" id="btn-oauth-meta">Kết nối Facebook / Instagram bằng đăng nhập</button>
-              <span class="oauth-row__note">Chọn Trang trên Meta, hệ thống tự nhận token. Không phải dán tay.</span>
+              <span class="oauth-row__note">Chọn Trang trên Meta, không phải dán token.</span>
             </div>
             <div class="oauth-row">
               <button type="button" class="btn btn--primary" id="btn-oauth-zalo-oa">Kết nối Zalo OA bằng cấp quyền</button>
-              <span class="oauth-row__note">Zalo hỏi bạn chọn OA, hệ thống tự nhận khoá. Xong còn một bước dán địa chỉ webhook — cửa sổ sẽ chỉ chỗ.</span>
+              <span class="oauth-row__note">Chọn OA trên Zalo, rồi làm theo hướng dẫn trong cửa sổ.</span>
             </div>
             <form id="connectionform" class="form connection-form">
               <label class="field"><span>Kênh</span><select name="channel" required>
@@ -996,7 +998,7 @@
         <div class="kn-phan" id="kn-phan-lich-su" data-kn-thuoc="lich-su" role="tabpanel" aria-label="Lịch sử kết nối" hidden>
           <section class="panel" id="kn-dtg-panel">
             <h2 class="panel__head">Dòng thời gian tài khoản kênh
-              <span class="panel__note">trạng thái kết nối, sự kiện hệ thống và thay đổi cấu hình trên một trục</span></h2>
+              <span class="panel__note">trạng thái, sự kiện và thay đổi cấu hình</span></h2>
             <form class="knh-loc" id="kn-dtg-loc">
               <label class="field"><span>Tài khoản</span><select name="account_id" id="kn-dtg-tk"><option value="">Đang tải…</option></select></label>
               <label class="field"><span>Loại sự kiện</span><select name="loai">
@@ -1024,13 +1026,7 @@
           <section class="panel" id="api-panel">
             <h2 class="panel__head">Khoá API tích hợp
               <span class="panel__note" id="api-vault"></span></h2>
-            <p class="panel__note">
-              Khoá dán ở đây được mã hoá trong cơ sở dữ liệu và có hiệu lực ngay,
-              không cần khởi động lại. Khoá không bao giờ hiện lại — chỉ bốn ký tự
-              cuối. Chưa đặt ở đây thì hệ thống dùng <code>.env</code>. Bấm
-              <b>Kiểm tra</b> trước khi <b>Lưu</b>: kiểm chạy bằng đúng thứ bạn
-              vừa gõ.
-            </p>
+            <p class="panel__note">Khoá được mã hoá, không hiện lại. Bấm <b>Kiểm tra</b> trước khi <b>Lưu</b>.</p>
             <div id="api-nhom" class="rows" data-api-cac-nhom="erp,van_chuyen,binh_luan"><p class="empty">Đang tải…</p></div>
           </section>
 
@@ -1046,11 +1042,7 @@
           <div class="split">
             <section class="panel">
               <h2 class="panel__head">Ứng dụng nhúng
-                <span class="panel__note">mở ngay trong dashboard</span></h2>
-              <p class="panel__note">
-                Công cụ nội bộ nào có giao diện web đều nhúng được: Grafana,
-                Metabase, Uptime Kuma… Chỉ nhận địa chỉ trong mạng nội bộ.
-              </p>
+                <span class="panel__note">công cụ web nội bộ, mở ngay trong dashboard</span></h2>
               <div id="tichhop-ds" class="rows"><p class="empty">Đang tải…</p></div>
             </section>
 
@@ -1120,18 +1112,14 @@
                "cc-sla") — mục tiêu SLA, hạn theo kênh, lịch làm việc chung. -->
           <section class="panel">
             <h2 class="panel__head">Giờ làm việc chung</h2>
-            <p class="panel__note">
-              Lịch làm việc chung đặt ở mô-đun SLA & Giờ làm việc; chưa đặt thì dùng
-              <code>.env</code> <code>GIO_LAM_VIEC_BAT_DAU</code> / <code>_KET_THUC</code>.
-            </p>
+            <p class="panel__note">Chưa đặt lịch thì dùng giờ mặc định của máy chủ.</p>
           </section>
         </div>
         <!-- NGOÀI .tab__goc: ở lại khi mô-đun 26-sla.js gắn vào, nên ngưỡng
              chung và việc làm khi trễ chỉ có MỘT ô trong trang — hai ô cùng
              nhóm là nút Lưu gom nhầm giá trị của ô bị ẩn. -->
         <section class="panel">
-          <h2 class="panel__head">Ngưỡng cảnh báo chung và khi trễ hạn SLA
-            <span class="panel__note">ngưỡng chung áp cho mục tiêu không đặt ngưỡng riêng</span></h2>
+          <h2 class="panel__head">Ngưỡng cảnh báo chung và khi trễ hạn SLA</h2>
           <div id="api-nhom-sla" class="rows" data-api-cac-nhom="sla"><p class="empty">Đang tải…</p></div>
         </section>
       </section>
@@ -1149,11 +1137,7 @@
           <section class="panel">
             <h2 class="panel__head">Định tuyến tự động
               <span class="panel__note" id="dtTrangThai">đang tải…</span></h2>
-            <p class="panel__note">
-              Chia hội thoại mới cho người đang rảnh trong một <b>đội</b>. Chưa có
-              luật nào thì bộ định tuyến <b>không làm gì cả</b> — hội thoại nằm
-              chờ người tự nhận, đúng như trước.
-            </p>
+            <p class="panel__note">Chia hội thoại mới cho người đang rảnh trong đội.</p>
             <div id="dtDoi" class="rows"></div>
             <!-- Người trong đội mà không ở trong kênh thì KHÔNG BAO GIỜ được
                  giao — bộ định tuyến lọc qua account_memberships. Máy chủ tính
@@ -1173,7 +1157,7 @@
             </form>
 
             <h2 class="panel__head">Thành viên đội
-              <span class="panel__note">người này còn phải là thành viên KÊNH (Nhân sự &amp; Phân quyền → nút Kênh) mới được giao</span></h2>
+              <span class="panel__note">phải là thành viên kênh mới được giao việc</span></h2>
             <form id="dtFormNguoi" class="form">
               <div class="form__row">
                 <label class="field"><span>Đội</span>
@@ -1189,7 +1173,7 @@
             </form>
 
             <h2 class="panel__head">Luật chia việc
-              <span class="panel__note">luật hẹp thắng luật rộng; cùng độ hẹp thì trọng số cao thắng</span></h2>
+              <span class="panel__note">luật hẹp thắng luật rộng, rồi tới trọng số</span></h2>
             <div id="dtLuat" class="rows"></div>
             <form id="dtFormLuat" class="form">
               <div class="form__row">
@@ -1229,15 +1213,14 @@
         <button type="button" role="tab" class="tabbar__nut" data-tab="ai-phong-thu" aria-controls="ai-phong-thu" aria-selected="false">Phòng thử</button>
       </div>
       <section class="tabpanel" id="ai-co-ban" data-gan="ai-co-ban" role="tabpanel" hidden>
-        <p class="ai-tab__dan">Bật/tắt AI, chọn chế độ trả lời, nhà cung cấp và model — áp dụng cho mọi kênh.</p>
+        <p class="ai-tab__dan">Bật/tắt AI, chế độ trả lời và model — áp dụng cho mọi kênh.</p>
         <!-- MỘT cấu hình AI cho MỌI kênh (phiếu việc 20.11.2026). Công tắc và chế
              độ ghi vào runtime.STATE qua POST /api/runtime — bền qua khởi động lại
              (bảng cau_hinh_agent), ghi nhật ký runtime.update, quyền agent.dieu_khien.
              Ràng buộc thật nằm ở agent/core/agent_bat.py, không ở công tắc này:
              hội thoại người đã tiếp quản thì AI không bao giờ chen vào, bật hay tắt. -->
         <section class="panel" id="aiTrangThai">
-          <h2 class="panel__head">AI Agent
-            <span class="panel__note">một cấu hình cho mọi kênh</span></h2>
+          <h2 class="panel__head">AI Agent</h2>
           <div class="ai-bat">
             <div class="ai-bat__hang">
               <label class="switch ai-bat__cong">
@@ -1247,12 +1230,7 @@
               <span class="tag tag--plain" id="aiBatTag">Đang tải…</span>
               <span class="row__sub" id="aiBatTrangThai" aria-live="polite"></span>
             </div>
-            <p class="panel__note" id="aiBatGhi">
-              <b>Tắt:</b> AI không trả lời và không soạn nháp mới ở mọi kênh — tin khách
-              vào thẳng hàng chờ người, nhân viên làm việc bình thường. <b>Bật lại:</b>
-              hội thoại nhân viên đang giữ vẫn là của nhân viên; AI chỉ nhận lại hội
-              thoại được bấm <i>Trả lại AI</i>.
-            </p>
+            <p class="panel__note" id="aiBatGhi">Tắt: AI ngừng trả lời ở mọi kênh, tin khách vào hàng chờ nhân viên.</p>
           </div>
           <div class="ai-che-do" id="aiCheDoKhung">
             <span class="ai-che-do__nhan">Chế độ trả lời</span>
@@ -1260,14 +1238,8 @@
               <button type="button" data-mode="assist" class="modeswitch__opt">Gợi ý</button>
               <button type="button" data-mode="auto" class="modeswitch__opt">Tự động</button>
             </div>
-            <p class="panel__note" id="aiCheDoTamTat" hidden>
-              <b>AI Agent đang tắt:</b> lựa chọn chế độ tạm thời vô hiệu hóa. Chế độ đã lưu vẫn được giữ nguyên khi bạn bật lại AI.
-            </p>
-            <p class="panel__note">
-              <b>Gợi ý</b>: AI soạn nháp, nhân viên duyệt rồi mới gửi. <b>Tự động</b>:
-              AI gửi thẳng cho khách. Áp dụng cho mọi kênh; nhân viên vẫn đặt được
-              "duyệt trước khi gửi" cho riêng một hội thoại.
-            </p>
+            <p class="panel__note" id="aiCheDoTamTat" hidden>AI đang tắt — chế độ đã lưu được giữ khi bật lại.</p>
+            <p class="panel__note"><b>Gợi ý</b>: AI soạn nháp, nhân viên duyệt. <b>Tự động</b>: AI gửi thẳng cho khách.</p>
           </div>
         </section>
 
@@ -1277,7 +1249,7 @@
           <div class="tab__goc">
             <section class="panel">
               <h2 class="panel__head">Nhà cung cấp và model
-                <span class="panel__note">khoá mã hoá trong CSDL · không hiện lại</span></h2>
+                <span class="panel__note">khoá được mã hoá, không hiện lại</span></h2>
               <div id="api-nhom-model" class="rows" data-api-cac-nhom="model"><p class="empty">Đang tải…</p></div>
             </section>
           </div>
@@ -1285,11 +1257,7 @@
 
         <section class="panel">
           <h2 class="panel__head">Cấu hình agent
-            <span class="panel__note" id="cauhinh-luu">sống qua khởi động lại</span></h2>
-          <p class="panel__note">
-            Đổi ở đây có hiệu lực từ tin nhắn kế tiếp, và được ghi xuống cơ sở
-            dữ liệu — khởi động lại máy chủ không làm mất.
-          </p>
+            <span class="panel__note" id="cauhinh-luu">có hiệu lực từ tin nhắn kế tiếp</span></h2>
           <div id="cauhinh-ds" class="rows"><p class="empty">Đang tải…</p></div>
           <div class="rowbtns">
             <button type="button" class="btn btn--halt" id="cauhinh-macdinh">
@@ -1297,44 +1265,33 @@
           </div>
         </section>
 
-        <div class="split">
-          <section class="panel">
-            <h2 class="panel__head">Ai đổi gì, lúc nào</h2>
-            <p class="panel__note">
-              Cấu hình đổi được mà không truy được ai đổi thì lúc có sự cố
-              không dựng lại được chuyện gì đã xảy ra.
-            </p>
-            <div id="cauhinh-lichsu" class="rows"></div>
-          </section>
+        <section class="panel">
+          <h2 class="panel__head">Ai đổi gì, lúc nào</h2>
+          <div id="cauhinh-lichsu" class="rows"></div>
+        </section>
 
+        <!-- Ba thứ cố ý chỉ sửa trong mã (lưới an toàn, prompt, host gọi ra):
+             sửa được từ dashboard thì chiếm một tài khoản quản trị là chiếm
+             luôn chúng. Thu gọn: người vận hành không cần đọc mỗi lần mở. -->
+        <details class="nang-cao">
+          <summary>Chi tiết nâng cao: những thứ chỉ sửa được trong mã</summary>
           <section class="panel">
-            <h2 class="panel__head">Không chỉnh được ở đây</h2>
-            <p class="panel__note">
-              Ba thứ sau cố ý nằm trong mã, không phải trên giao diện — sửa
-              được từ dashboard thì sẽ có ngày ai đó sửa.
-            </p>
             <div class="rows">
               <div class="row"><span class="row__flag"></span><span class="row__body">
                 <span class="row__title">Sáu lớp lưới an toàn</span>
-                <span class="row__sub">Trần chi phí · quét injection · ngưỡng tin cậy ·
-                  từ khoá bắt buộc chuyển người · hứa mà không làm · chẩn đoán y tế.
-                  <code>agent/core/agent.py</code></span>
+                <span class="row__sub"><code>agent/core/agent.py</code></span>
               </span></div>
               <div class="row"><span class="row__flag"></span><span class="row__body">
                 <span class="row__title">Prompt hệ thống</span>
-                <span class="row__sub">Ô nhập tự do đi thẳng vào prompt là một
-                  đường prompt injection do chính người trong nhà mở.
-                  <code>agent/prompts/system.md</code></span>
+                <span class="row__sub"><code>agent/prompts/system.md</code></span>
               </span></div>
               <div class="row"><span class="row__flag"></span><span class="row__body">
                 <span class="row__title">Host cho phép gọi ra ngoài</span>
-                <span class="row__sub">Sửa được từ dashboard thì chiếm một tài
-                  khoản quản trị là chiếm luôn đường ra mạng.
-                  <code>KY_NANG_HOST_CHO_PHEP</code> trong <code>.env</code></span>
+                <span class="row__sub"><code>KY_NANG_HOST_CHO_PHEP</code> trong <code>.env</code></span>
               </span></div>
             </div>
           </section>
-        </div>
+        </details>
 
         <!-- Hồ sơ agent theo kênh: tính năng NÂNG CAO. Luồng chính là MỘT cấu hình
              cho mọi kênh; backend hồ sơ giữ nguyên, chỉ thu vào chỗ mở ra. -->
@@ -1344,14 +1301,7 @@
             <h2 class="panel__head">Hồ sơ agent
               <span class="panel__note" id="hsa-toancuc"></span>
               <button type="button" id="hsa-them" class="btn btn--sm">Thêm hồ sơ</button></h2>
-            <p class="panel__note">
-              Mỗi hồ sơ là một cách nói và hai ngưỡng vận hành, gán cho từng
-              kênh ở <b>Cấu hình chung → Kết nối &amp; Tích hợp</b>. Ngưỡng ở đây chỉ <b>siết thêm</b> được:
-              đặt lỏng hơn ngưỡng toàn cục thì hệ thống vẫn chạy bằng ngưỡng
-              toàn cục, và cột <i>hiệu lực</i> nói rõ con số thật sự đang dùng.
-              Hướng dẫn ở đây là phần <b>thêm vào</b> — nó không thay được các
-              câu cấm trong prompt gốc.
-            </p>
+            <p class="panel__note">Gán cho từng kênh ở Kết nối &amp; Tích hợp. Ngưỡng chỉ siết thêm, không nới được.</p>
             <!-- Form thay cho năm hộp prompt() nối nhau. Hướng dẫn tới 4000 ký
                  tự không viết được trong một ô prompt một dòng, và bấm Huỷ ở hộp
                  thứ tư là mất sạch ba hộp trước. -->
@@ -1376,7 +1326,7 @@
                 <label class="quyen__o"><input type="checkbox" name="bat" value="1" checked>
                   <span>Đang bật</span></label>
               </div>
-              <p class="panel__note" id="hsaGhiChu">Ngưỡng chỉ siết thêm được: đặt lỏng hơn toàn cục thì hệ thống vẫn chạy bằng toàn cục.</p>
+              <p class="panel__note" id="hsaGhiChu"></p>
               <div class="row__nut">
                 <button type="submit" class="btn btn--sm btn--primary">Lưu hồ sơ</button>
                 <button type="button" class="btn btn--sm btn--ghost" id="hsaHuy">Huỷ</button>
@@ -1387,7 +1337,7 @@
         </details>
       </section>
       <section class="tabpanel" id="ai-tri-thuc" data-gan="ai-tri-thuc" role="tabpanel" hidden>
-        <p class="ai-tab__dan">Tài liệu AI được phép dựa vào để trả lời: nạp, xuất bản phiên bản, thử truy vấn.</p>
+        <p class="ai-tab__dan">Tài liệu AI dựa vào để trả lời khách.</p>
         <div class="tab__goc">
           <div class="split">
             <section class="panel">
@@ -1435,7 +1385,7 @@
         </div>
       </section>
       <section class="tabpanel" id="ai-ky-nang" data-gan="ai-ky-nang" role="tabpanel" hidden>
-        <p class="ai-tab__dan">Việc AI làm được ngoài trả lời: tra cứu, lên đơn, công cụ từ gói kỹ năng và máy chủ MCP.</p>
+        <p class="ai-tab__dan">Việc AI làm được ngoài trả lời: tra cứu, lên đơn, công cụ ngoài.</p>
         <div class="tab__goc">
           <!-- KHỐI 1 · agent đang làm được gì. MỘT danh sách cho cả bốn nguồn:
                viết sẵn, tự tạo, của gói, của máy chủ MCP. Ba danh sách rời thì
@@ -1444,10 +1394,7 @@
           <section class="panel">
             <h2 class="panel__head">Kỹ năng agent đang có
               <span class="panel__note" id="kynang-dem"></span></h2>
-            <p class="panel__note">
-              Tắt một kỹ năng KHÔNG làm agent im lặng về việc đó — nó chuyển hội
-              thoại cho người. Đọc cột “tắt thì mất gì” trước khi bấm.
-            </p>
+            <p class="panel__note">Tắt một kỹ năng thì việc đó chuyển cho nhân viên.</p>
             <div class="chips" id="kynang-loc" aria-label="Lọc theo nguồn">
               <button type="button" class="chip is-on" data-loc-nguon="tat-ca">Tất cả</button>
               <button type="button" class="chip" data-loc-nguon="viet-san">Viết sẵn</button>
@@ -1474,7 +1421,7 @@
               <div class="chips" id="plugin-mau" aria-label="Mẫu có sẵn"></div>
               <form id="pluginform" class="form" novalidate>
                 <label class="field field--wide">
-                  <span>Tên kỹ năng <em class="hint">tiếng Việt có dấu, hệ thống tự đặt mã máy</em></span>
+                  <span>Tên kỹ năng <em class="hint">tiếng Việt có dấu</em></span>
                   <input name="nhan" required maxlength="60" placeholder="Tra bảo hành theo dòng sản phẩm" autocomplete="off">
                   <small class="field__ma">Mã máy: <code id="plugin-ma">—</code></small>
                 </label>
@@ -1486,13 +1433,13 @@
                 </label>
 
                 <label class="field field--wide">
-                  <span>Khi nào agent dùng, khi nào không <em class="hint">agent chọn kỹ năng DỰA TRÊN ô này · 20–600 ký tự</em></span>
+                  <span>Khi nào agent dùng, khi nào không <em class="hint">agent chọn kỹ năng dựa trên ô này</em></span>
                   <textarea name="mo_ta" required rows="3" minlength="20" maxlength="600"
                     placeholder="Tra thời hạn bảo hành của một dòng sản phẩm theo tên dòng. Không dùng cho câu hỏi về đổi trả."></textarea>
                 </label>
 
                 <div class="field field--wide" data-cauhinh="tra_bang">
-                  <span>Bảng tra <em class="hint">khách hỏi về cột trái, agent trả lời cột phải · nhiều cách gọi thì ngăn bằng dấu | · dán thẳng từ Excel được</em></span>
+                  <span>Bảng tra <em class="hint">nhiều cách gọi ngăn bằng dấu | · dán được từ Excel</em></span>
                   <table class="plugin-bang" id="plugin-bang">
                     <thead><tr><th>Khách hỏi về</th><th>Agent trả lời</th><th></th></tr></thead>
                     <tbody></tbody>
@@ -1503,7 +1450,7 @@
                 </div>
 
                 <div class="field field--wide" data-cauhinh="tra_bang">
-                  <span>Câu thử <em class="hint">vài câu khách hay hỏi · chạy lại mỗi lần Lưu · để trống cột phải nghĩa là câu ấy PHẢI không khớp</em></span>
+                  <span>Câu thử <em class="hint">trống cột phải = câu ấy phải không khớp</em></span>
                   <table class="plugin-bang" id="plugin-cauthu">
                     <thead><tr><th>Khách hỏi</th><th>Câu trả lời phải chứa</th><th></th></tr></thead>
                     <tbody></tbody>
@@ -1514,7 +1461,7 @@
                 </div>
 
                 <div class="field field--wide" data-cauhinh="tra_tai_lieu" hidden>
-                  <span>Chỉ tra trong nhóm tài liệu <em class="hint">gõ một mẩu tên tài liệu đã nạp ở tab Tri thức (RAG)</em></span>
+                  <span>Chỉ tra trong nhóm tài liệu <em class="hint">mẩu tên tài liệu ở tab Tri thức</em></span>
                   <input name="nhom_tai_lieu" list="plugin-nhom-ds" maxlength="100" placeholder="bao-hanh"
                          aria-label="Nhóm tài liệu">
                   <datalist id="plugin-nhom-ds"></datalist>
@@ -1532,12 +1479,12 @@
                      `.field` và `.field > span` vẫn khớp y nguyên. Đây cũng là
                      lối chung của file này (81 `label.field` so với 5 `div.field`). -->
                 <label class="field field--wide" data-cauhinh="chuyen_chuyen_biet" hidden>
-                  <span>Câu người trực sẽ đọc <em class="hint">để biết vì sao hội thoại tới tay mình</em></span>
+                  <span>Lý do người trực sẽ đọc</span>
                   <input name="ly_do" maxlength="200" placeholder="Khách hỏi hợp tác bán buôn">
                 </label>
 
                 <div class="field field--wide" data-cauhinh="goi_api_doc" hidden>
-                  <span>Địa chỉ cần gọi <em class="hint">bắt đầu bằng https:// · chỗ điền giá trị viết {ma} · máy chủ phải nằm trong KY_NANG_HOST_CHO_PHEP</em></span>
+                  <span>Địa chỉ cần gọi <em class="hint">https://… · chỗ điền giá trị viết {ma}</em></span>
                   <input name="url" maxlength="400" placeholder="https://noi-bo.example.com/tra/{ma}"
                          aria-label="Địa chỉ cần gọi">
                   <span>Chờ tối đa (giây)</span>
@@ -1580,15 +1527,9 @@
                   <textarea name="json" rows="8" placeholder='{"ten": "tu-van-da-nhay-cam", "phien_ban": "1.0.0", ...}'></textarea>
                 </label>
                 <label class="field field--wide">
-                  <span>hoặc chọn tệp <em class="hint">.json, hoặc .zip theo một trong hai chuẩn</em></span>
+                  <span>hoặc chọn tệp <em class="hint">.json hoặc .zip</em></span>
                   <input type="file" id="goi-tep" name="tep" accept=".json,.zip">
-                  <small class="field__giaithich">
-                    Zip nhận cả gói của hệ thống này (có <code>goi.json</code>) lẫn
-                    chuẩn Agent Skills (có <code>SKILL.md</code> với
-                    <code>name</code> và <code>description</code>). Gói theo chuẩn
-                    kia mang thư mục <code>scripts/</code> sẽ bị từ chối: kỹ năng ở
-                    đây là dữ liệu, không chạy mã.
-                  </small>
+                  <small class="field__giaithich">Gói chứa mã chạy được (<code>scripts/</code>) sẽ bị từ chối.</small>
                 </label>
                 <div class="rowbtns">
                   <button type="button" class="btn" id="goi-kiem">Kiểm</button>
@@ -1621,11 +1562,12 @@
                             <span>Headers <em class="hint">mỗi dòng một cặp "Tên: giá trị" · được mã hoá, không hiện lại</em></span>
                             <textarea name="headers" rows="3" placeholder="Authorization: Bearer ..."></textarea>
                           </label>
-                          <p class="panel__note">
-                            Địa chỉ phải nằm trong <code>KY_NANG_HOST_CHO_PHEP</code> hoặc
-                            <code>MCP_MAY_CHU_NOI_BO</code> trong <code>.env</code> — cố ý
-                            không sửa được ở đây.
-                          </p>
+                          <details class="chi-tiet">
+                            <summary>Địa chỉ nào được phép?</summary>
+                            <p>Địa chỉ phải nằm trong <code>KY_NANG_HOST_CHO_PHEP</code> hoặc
+                              <code>MCP_MAY_CHU_NOI_BO</code> trong <code>.env</code> — cố ý
+                              không sửa được ở đây.</p>
+                          </details>
                           <div class="rowbtns">
                             <button type="button" class="btn" id="mcp-kiem">Kiểm</button>
                             <button type="button" class="btn btn--primary" id="mcp-them">Thêm</button>
@@ -1641,26 +1583,17 @@
           <section class="panel">
             <h2 class="panel__head">Nguồn đã nối
               <span class="panel__note">gói kỹ năng và máy chủ MCP</span></h2>
-            <p class="panel__note">
-              Hướng dẫn của gói là một mẩu prompt do người trong nhà viết: nó bị
-              quét như tin khách và bị chặn từ cấm quảng cáo trước khi lưu.
-            </p>
             <div id="goi-ds" class="rows"><p class="empty">Chưa có gói nào.</p></div>
             <div id="nguon-mcp">
                         <h3 class="panel__head">Máy chủ MCP
-                          <span class="panel__note">nối máy chủ công cụ ngoài theo Model Context Protocol</span></h3>
-                        <p class="panel__note">
-                          Công cụ lấy về từ một máy chủ MCP vào thẳng danh sách plugin bên
-                          dưới, có chủ là máy chủ đã nối — giống hệt công cụ của một gói.
-                          Mặc định mọi công cụ chỉ ĐỌC; phải bật tay từng công cụ mới GHI.
-                        </p>
+                          <span class="panel__note">công cụ mặc định chỉ đọc; bật tay từng công cụ ghi</span></h3>
                         <div id="mcp-ds" class="rows"><p class="empty">Chưa có máy chủ MCP nào.</p></div>
             </div>
           </section>
         </div>
       </section>
       <section class="tabpanel" id="ai-chinh-sach" data-gan="ai-chinh-sach" role="tabpanel" hidden>
-        <p class="ai-tab__dan">Việc AI được tự làm, việc nào phải có người duyệt, và hạn của mỗi đề xuất.</p>
+        <p class="ai-tab__dan">AI được tự làm gì và việc nào cần người duyệt.</p>
         <div class="tab__goc">
           <section class="panel">
             <h2 class="panel__head">Chính sách &amp; Ủy quyền</h2>
@@ -1669,12 +1602,12 @@
         </div>
       </section>
       <section class="tabpanel" id="ai-phong-thu" data-gan="ai-phong-thu" role="tabpanel" hidden>
-        <p class="ai-tab__dan">Nhắn thử như khách để xem AI trả lời ra sao trước khi bật cho khách thật.</p>
+        <p class="ai-tab__dan">Thử AI trả lời trước khi bật cho khách thật.</p>
         <div class="tab__goc">
           <div class="split">
             <section class="panel">
               <h2 class="panel__head">Nhắn thử như khách</h2>
-              <p class="panel__note">Chạy agent thật, nhưng đơn và yêu cầu huỷ/đổi chỉ được MÔ PHỎNG. Tốn tiền model theo trần riêng.</p>
+              <p class="panel__note">Đơn và yêu cầu huỷ/đổi chỉ mô phỏng · có tốn tiền model.</p>
               <div id="phongthu-chat" class="thread"></div>
               <form id="phongthu-form" class="form">
                 <label class="field field--wide">
@@ -1749,12 +1682,8 @@
               <label class="quyen__o field--wide">
                 <input type="checkbox" name="moi_kenh" value="1" checked>
                 <span>Cho vào mọi kênh đang hoạt động</span>
-                <small>Bỏ tick là họ đăng nhập được mà không thấy hội thoại, không
-                  thấy khách nào — sửa sau ở nút <b>Kênh</b> trên dòng của họ.</small>
+                <small>bỏ tick thì họ không thấy hội thoại nào</small>
               </label>
-              <p class="panel__note">Gán vai trò ngay tại đây: tạo xong mà chưa có
-                vai trò thì họ đăng nhập được nhưng mọi màn đều trống, và không có
-                gì trên màn hình nói cho họ biết vì sao.</p>
               <div class="row__nut">
                 <button type="submit" class="btn btn--primary btn--sm">Tạo tài khoản</button>
                 <button type="button" id="nsHuyNguoi" class="btn btn--sm btn--ghost">Huỷ</button>
@@ -1767,9 +1696,7 @@
 
           <section class="panel" id="nsPanelGiaiThich" hidden>
             <h2 class="panel__head" id="nsGiaiThichTieuDe">Quyền của người này</h2>
-            <p class="kit__note">Mỗi dòng nói rõ <b>vai trò nào</b> cấp quyền ấy. Không có
-              màn này thì khi đông vai trò, không ai trả lời được vì sao một người
-              vào được màn nào đó.</p>
+            <p class="kit__note">Mỗi dòng ghi vai trò nào cấp quyền ấy.</p>
             <div id="nsGiaiThich" class="rows"></div>
           </section>
 
@@ -1787,7 +1714,7 @@
         <div class="tab__goc">
           <section class="panel">
             <h2 class="panel__head">Vai trò
-              <span class="panel__note">một vai trò là một tập quyền · gán cho nhân viên, đổi một lần là cả nhóm đổi theo</span>
+              <span class="panel__note">đổi một vai trò là cả nhóm đổi theo</span>
               <button type="button" id="nsThemVaiTro" class="btn btn--sm">Tạo vai trò</button></h2>
             <div id="nsVaiTro" class="rows">
               <p class="empty">Đang tải…</p>
@@ -1802,7 +1729,7 @@
                 <input name="ten" required maxlength="80" placeholder="Trưởng nhóm CSKH" autocomplete="off">
               </label>
               <label class="field">
-                <span>Mô tả <em class="hint">để người sau hiểu vai trò này dành cho ai</em></span>
+                <span>Mô tả</span>
                 <input name="mo_ta" maxlength="500" placeholder="Trả lời khách và giao việc trong ca" autocomplete="off">
               </label>
               <div id="nsQuyen" class="quyen"></div>
@@ -1815,13 +1742,12 @@
         </div>
         <section class="panel">
           <h2 class="panel__head">Nhân viên thấy khách của nhau tới đâu
-            <span class="panel__note">áp dụng ngay, không cần khởi động lại</span></h2>
-          <p class="panel__note">
-            Chỉ có tác dụng với khách <b>đã được giao</b> cho ai đó. Khách chưa
-            giao luôn là của chung — mọi nhân viên đều thấy và trả lời được, ở
-            cả bốn mức. Quản trị và người có quyền <code>khach.xem_tat_ca</code>
-            không bị mức nào hạn chế.
-          </p>
+            <span class="panel__note">chỉ áp cho khách đã giao cho ai đó</span></h2>
+          <details class="chi-tiet">
+            <summary>Chi tiết</summary>
+            <p>Khách chưa giao luôn là của chung — mọi nhân viên đều thấy. Quản trị và
+              người có quyền xem mọi khách không bị mức nào hạn chế.</p>
+          </details>
           <div id="tamnhin" class="rows"><p class="empty">Đang tải…</p></div>
         </section>
       </section>
@@ -1835,7 +1761,7 @@
              thì luôn được giao, như trước khi có lịch ca. -->
         <section class="panel" id="lcPanel" hidden>
           <h2 class="panel__head">Lịch ca
-            <span class="panel__note">bộ định tuyến chỉ giao hội thoại cho người đang trong ca · chưa xếp ca = luôn trực</span></h2>
+            <span class="panel__note">chỉ giao việc cho người đang trong ca · chưa xếp ca = luôn trực</span></h2>
           <div id="lcCanhBao" class="rows"></div>
           <div id="lcNguoi" class="rows"><p class="empty">Đang tải…</p></div>
           <h3 class="panel__head">Lịch nghỉ sắp tới</h3>
@@ -1857,7 +1783,7 @@
         <div class="tab__goc">
           <section class="panel">
             <h2 class="panel__head">Các hệ thống đang chạy
-              <span class="panel__note">một cổng vào để nhớ · bấm để mở</span>
+              <span class="panel__note">bấm để mở</span>
               <button type="button" id="hethongrun" class="btn btn--sm">Kiểm tra</button></h2>
             <div id="hethong" class="rows">
               <p class="empty">Bấm <b>Kiểm tra</b> để xem hệ thống nào đang sống.</p>
@@ -1880,13 +1806,13 @@
           <section class="panel">
             <h2 class="panel__head">Sao lưu và khôi phục
               <span class="panel__note">chạy trên máy chủ, không bấm từ đây</span></h2>
-            <p class="panel__note">
-              Sao lưu CSDL, ảnh và tệp khách gửi: <code>python -m scripts.sao_luu</code>.
-              Chuyển sang máy khác: <code>python -m scripts.chuyen_nha dong_goi</code> rồi
-              <code>python3 -m scripts.cua_hang nhap</code> (xem <code>docs/len-vps.md</code>).
-              Cố ý không có nút ở đây: một nút "khôi phục" trên web là một đường ghi đè
-              toàn bộ dữ liệu khách chỉ cách một lần bấm nhầm.
-            </p>
+            <details class="chi-tiet">
+              <summary>Chi tiết nâng cao: lệnh trên máy chủ</summary>
+              <p>Sao lưu CSDL, ảnh và tệp khách gửi: <code>python -m scripts.sao_luu</code>.
+                Chuyển sang máy khác: <code>python -m scripts.chuyen_nha dong_goi</code> rồi
+                <code>python3 -m scripts.cua_hang nhap</code> (xem <code>docs/len-vps.md</code>).
+                Không có nút khôi phục trên web: bấm nhầm là ghi đè toàn bộ dữ liệu khách.</p>
+            </details>
           </section>
 
           <!-- MEDIA KHÁCH GỬI. Số liệu + nút Dọn ngay do 25-media.js gắn vào khe
@@ -1894,7 +1820,7 @@
                dưới (bộ Lưu chung của 13-cau-hinh.js). -->
           <section class="panel" id="mediaPanel">
             <h2 class="panel__head">Media khách gửi
-              <span class="panel__note">ảnh, video, tệp tải về máy chủ · chống trùng · dọn theo thời hạn</span></h2>
+              <span class="panel__note">ảnh, video, tệp · tự dọn theo thời hạn giữ</span></h2>
             <div data-gan="ht-sao-luu-media"></div>
             <div id="api-nhom-media" class="rows" data-api-cac-nhom="media"><p class="empty">Đang tải…</p></div>
           </section>
@@ -1911,9 +1837,12 @@
           <section class="panel" id="ycPanel" hidden>
             <h2 class="panel__head">Yêu cầu của khách
               <span class="panel__note" id="ycDem">đang tải…</span></h2>
-            <p class="panel__note">Phản hồi trong <b>2 ngày làm việc</b> · xem/sửa <b>10 ngày</b> ·
-              rút đồng ý, hạn chế, phản đối <b>15 ngày</b> · xoá <b>20 ngày</b> — dài hơn nếu phải
-              nhờ bên thứ ba (ERP, hãng vận chuyển). Gia hạn được một lần, phải báo khách.</p>
+            <p class="panel__note">Phản hồi trong <b>2 ngày làm việc</b> · xem/sửa <b>10</b> · rút đồng ý <b>15</b> · xoá <b>20 ngày</b>.</p>
+            <details class="chi-tiet">
+              <summary>Chi tiết thời hạn</summary>
+              <p>Hạn chế, phản đối xử lý: 15 ngày. Dài hơn nếu phải nhờ bên thứ ba (ERP, hãng
+                vận chuyển). Gia hạn được một lần, phải báo khách.</p>
+            </details>
             <div id="ycDs" class="rows"></div>
             <form id="ycForm" class="form">
               <div class="form__row">
@@ -1972,10 +1901,7 @@
           <section class="panel">
             <h2 class="panel__head">Phiếu duyệt xoá — người thứ hai ký ở đây
               <span class="panel__note" id="rtNote">tạo từ khung trên hoặc hồ sơ khách</span></h2>
-            <p class="panel__note">Người tạo phiếu <b>không tự duyệt được</b>. Chưa có phiếu duyệt
-              thì nút xoá ở khung trên không bấm được — máy chủ từ chối, không phải giao diện.
-              Mỗi phiếu <b>dùng một lần</b>. Với phiếu tạo từ hồ sơ khách, bấm <i>Chạy đếm</i>
-              để biết sẽ chạm bao nhiêu hội thoại, tin nhắn, tệp đính kèm.</p>
+            <p class="panel__note">Người tạo phiếu <b>không tự duyệt được</b> · mỗi phiếu <b>dùng một lần</b>.</p>
             <div id="dsRetention" class="rows"><p class="empty">Đang tải…</p></div>
           </section>
         </div>

@@ -53,14 +53,14 @@ const SLA_GIAI_THICH = {
   },
 };
 const SLA_CHE_DO_GIAI_THICH = {
-  gio_lam_viec: "Đồng hồ dừng ngoài giờ mở cửa và ngày nghỉ — khách nhắn 22:00 thì hạn tính từ giờ mở cửa hôm sau.",
-  "24_7": "Đồng hồ chạy liên tục, kể cả ban đêm và ngày lễ — hợp với việc AI trực đêm.",
+  gio_lam_viec: "Dừng ngoài giờ mở cửa và ngày nghỉ.",
+  "24_7": "Chạy liên tục, kể cả ban đêm và ngày lễ.",
 };
 
 function slaLuc(iso) { return iso ? new Date(iso).toLocaleString("vi-VN") : "—"; }
 
 function slaNguon(n) {
-  return n === "csdl" ? "lưu trên dashboard" : "đang lấy từ .env";
+  return n === "csdl" ? "đã lưu" : "mặc định";
 }
 
 /* 90 → "1 giờ 30 phút", 1440 → "1 ngày". Số phút nhập vào là số thật lưu
@@ -87,9 +87,7 @@ function slaVeMucTieu(d, sua) {
   const the = d.muc_tieu.map((m) => {
     const g = SLA_GIAI_THICH[m.ma] || { y: "", vd: "" };
     return `<div class="sla-mt" data-sla-mt="${esc(m.ma)}">
-      <div class="sla-mt__dau"><b>${esc(m.ten)}</b> ${slaGoiY(g.y)}</div>
-      <p class="sla-mo-ta">${esc(g.y)}</p>
-      <p class="sla-vd"><b>Ví dụ:</b> ${esc(g.vd)}</p>
+      <div class="sla-mt__dau"><b>${esc(m.ten)}</b> ${slaGoiY(`${g.y} Ví dụ: ${g.vd}`)}</div>
       <label class="field sla-mt__chon"><span>Đồng hồ tính</span>
         <select data-sla-che-do${sua ? "" : " disabled"}>${Object.entries(d.che_do).map(([k, v]) =>
           `<option value="${esc(k)}"${k === m.che_do ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
@@ -140,9 +138,7 @@ function slaVeChinhSach(cs, kenh, gioRieng, sua) {
   return `<section class="panel">
     <h2 class="panel__head">Thời hạn theo kênh và mức ưu tiên
       <span class="panel__note">chỉ để ĐO và cảnh báo — không tự đóng hội thoại</span></h2>
-    <p class="sla-chu">Hội thoại nhận hạn của chính sách <b>đúng kênh</b> trước, không có thì chính sách
-      <b>mọi kênh</b>; đúng mức ưu tiên trước, không có thì mức <b>thường</b>.
-      <button type="button" class="btn btn--sm btn--ghost" data-sla-khu="thu-tinh">Xem thứ tự áp dụng và thử tính →</button></p>
+    <p class="sla-chu"><button type="button" class="btn btn--sm btn--ghost" data-sla-khu="thu-tinh">Xem thứ tự áp dụng và thử tính →</button></p>
     ${bang}
     ${sua ? `<details class="nang-cao sla-them">
       <summary>Thêm hoặc sửa một thời hạn</summary>
@@ -159,8 +155,7 @@ function slaVeChinhSach(cs, kenh, gioRieng, sua) {
           <input name="resolution_minutes" type="number" min="1" max="525600" value="1440" required></label>
       </div>
       <div class="rowbtns"><button type="submit" class="btn btn--sm">Lưu thời hạn</button></div>
-      <p class="sla-mo-ta">Cùng kênh và mức ưu tiên thì lưu là thay hạn cũ. Hội thoại đang chạy giữ hạn đã đặt;
-        hạn mới áp cho hội thoại (và lượt chuyển giao) bắt đầu sau khi lưu.</p>
+      <p class="sla-mo-ta">Cùng kênh và mức thì thay hạn cũ; chỉ áp cho hội thoại bắt đầu sau khi lưu.</p>
     </form></details>` : ""}
   </section>`;
 }
@@ -229,13 +224,13 @@ function slaVeLich(d, sua) {
   const tt = d.trang_thai;
   const nguon = l.nguon === "csdl"
     ? `Lịch lưu trên dashboard — sửa bởi ${esc(l.sua_boi || "?")} lúc ${esc(slaLuc(l.sua_luc))}.`
-    : "Chưa có lịch trên dashboard — đang dùng .env (cùng một khung giờ cho mọi ngày, không ngày lễ).";
+    : "Chưa đặt lịch — đang dùng giờ mặc định của máy chủ.";
   const gr = d.gio_rieng_chinh_sach;
   const canhGioRieng = (!gr.con_tac_dung && gr.ds.length)
     ? `<p class="dx-canh-bao">${gr.ds.length} chính sách SLA có giờ riêng — không còn tác dụng từ khi có lịch chung.</p>` : "";
   return `<section class="panel">
     <h2 class="panel__head">Giờ làm việc
-      <span class="panel__note">MỘT lịch cho hạn SLA, câu báo khách ngoài giờ và quy tắc tự động "ngoài giờ"</span></h2>
+      <span class="panel__note">dùng chung cho SLA, báo ngoài giờ và quy tắc tự động</span></h2>
     <div class="sla-than">
       <p class="sla-mo-ta">${nguon}</p>
       <p class="sla-chu">Bây giờ: <span class="tag ${tt.dang_trong_gio ? "tag--auto" : "tag--assist"}">${
@@ -250,7 +245,7 @@ function slaVeLich(d, sua) {
         <thead><tr><th>Thứ</th><th>Mở cửa</th><th>Từ</th><th>Đến</th></tr></thead>
         <tbody>${ngay}</tbody></table></div>
       ${sua ? '<div class="rowbtns"><button type="button" class="btn btn--sm" data-sla-chep-t2>Chép giờ Thứ Hai sang Thứ Ba – Thứ Sáu</button></div>' : ""}
-      <p class="sla-mo-ta">Giờ Việt Nam. Đến 21:00 nghĩa là 20:59 còn trong giờ. Đặt 23:59 = hết ngày. Không hỗ trợ ca qua đêm.</p>
+      <p class="sla-mo-ta">Giờ Việt Nam · 23:59 = hết ngày · không hỗ trợ ca qua đêm.</p>
       <h3 class="subhead">Ngày nghỉ lễ</h3>
       <ul class="sla-ds-le" data-sla-ds-le>${le || '<li class="empty">Chưa có ngày nghỉ lễ nào.</li>'}</ul>
       ${sua ? `<div class="form__row sla-them-le">
@@ -260,11 +255,10 @@ function slaVeLich(d, sua) {
         </div>
         <div class="rowbtns sla-nut">
           <button type="button" class="btn btn--sm btn--go" data-sla-luu-lich>Lưu giờ làm việc</button>
-          ${l.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-sla-bo-lich>Bỏ lịch, dùng .env</button>' : ""}
+          ${l.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-sla-bo-lich>Bỏ lịch, dùng mặc định</button>' : ""}
           <span class="sla-kq" data-sla-kq-lich aria-live="polite"></span>
         </div>` : ""}
-      <p class="sla-mo-ta">Hội thoại đang chạy giữ hạn đã đặt; lịch mới áp cho hạn đặt sau khi lưu.
-        Câu báo ngoài giờ và quy tắc tự động đổi ngay (≤ 30 giây).</p>
+      <p class="sla-mo-ta">Lịch mới chỉ áp cho hạn đặt sau khi lưu.</p>
     </div>
   </section>`;
 }
@@ -286,8 +280,8 @@ function slaGomLich(el) {
 /* ---------------- khu 3: cảnh báo ---------------- */
 
 const SLA_KHI_TRE = {
-  bao: ["Chỉ báo", "Chuông thông báo tới người phụ trách và quản lý; hội thoại giữ nguyên mức ưu tiên."],
-  bao_va_nang_uu_tien: ["Báo + nâng ưu tiên", "Như trên, và hội thoại lên một bậc ưu tiên để nổi lên đầu hàng chờ. Hạn không bị rút thêm."],
+  bao: ["Chỉ báo", "Giữ nguyên mức ưu tiên."],
+  bao_va_nang_uu_tien: ["Báo + nâng ưu tiên", "Hội thoại lên một bậc ưu tiên."],
 };
 
 function slaVeCanhBao(d, suaMt) {
@@ -307,7 +301,7 @@ function slaVeCanhBao(d, suaMt) {
     </tr>`).join("");
   return `<section class="panel">
     <h2 class="panel__head">Cảnh báo sớm và khi quá hạn
-      <span class="panel__note">đi qua chuông thông báo — tới người phụ trách hội thoại và người quản lý</span></h2>
+      <span class="panel__note">báo qua chuông cho người phụ trách và quản lý</span></h2>
     <div class="sla-than">
       <label class="field sla-nguong"><span>Ngưỡng cảnh báo (%) ${slaGoiY("Phần thời gian cho phép đã dùng thì báo trước. Số nguyên 10–95.")}</span>
         <input type="number" min="10" max="95" step="1" data-sla-nguong-chung value="${esc(d.nguong_chung)}"${tat}></label>
@@ -315,13 +309,13 @@ function slaVeCanhBao(d, suaMt) {
       <fieldset class="sla-khi-tre"><legend>Khi quá hạn</legend>${khiTre}</fieldset>
       ${suaCh ? `<div class="rowbtns sla-nut"><button type="button" class="btn btn--sm btn--go" data-sla-luu-canh-bao>Lưu cảnh báo</button>
         <span class="sla-kq" data-sla-kq-cb aria-live="polite"></span></div>`
-        : '<p class="sla-mo-ta">Cần quyền <b>cau_hinh.sua</b> để đổi ngưỡng chung và việc làm khi quá hạn.</p>'}
-      <h3 class="subhead">Ngưỡng riêng từng mục tiêu <em class="hint">tuỳ chọn — để trống là theo ngưỡng chung</em></h3>
+        : '<p class="sla-mo-ta">Bạn chỉ có quyền xem phần này.</p>'}
+      <h3 class="subhead">Ngưỡng riêng từng mục tiêu <em class="hint">trống = theo ngưỡng chung</em></h3>
       <div class="bang-cuon"><table class="bang sla-bang-nho"><tbody>${rieng}</tbody></table></div>
       ${suaMt ? `<div class="rowbtns sla-nut"><button type="button" class="btn btn--sm" data-sla-luu-nguong-mt>Lưu ngưỡng riêng</button>
         <span class="sla-kq" data-sla-kq-nguong aria-live="polite"></span></div>` : ""}
       <details class="nang-cao sla-nang-cao">
-        <summary>Nâng cao — khoá cấu hình kỹ thuật (SLA_NGUONG_CANH_BAO, SLA_KHI_TRE)</summary>
+        <summary>Chi tiết nâng cao — khoá cấu hình kỹ thuật (SLA_NGUONG_CANH_BAO, SLA_KHI_TRE)</summary>
         <div data-sla-nang-cao></div>
       </details>
     </div>
@@ -478,7 +472,7 @@ async function ganSla(el) {
     } else if (e.target.closest("[data-sla-bo-lich]")) {
       const ok = await hoiHop({
         tieu_de: "Bỏ lịch làm việc trên dashboard?",
-        phu: "Mọi nơi quay về giờ trong .env (cùng một khung cho mọi ngày, không ngày lễ).",
+        phu: "Quay về giờ mặc định của máy chủ (một khung cho mọi ngày, không ngày lễ).",
         nut: "Bỏ lịch", nguy_hiem: true,
       });
       if (!ok) return;

@@ -9,8 +9,7 @@ async function loadPdpdPolicy() {
     `Hội thoại lưu tối đa <b>${p.thoi_han_ngay} ngày</b>`
     + ` · ${p.tu_dong_don ? "tự dọn hằng ngày" : "dọn thủ công"}`
     + ` · ${p.so_hoi_thoai_qua_han} hội thoại quá hạn`
-    + `<br>Đơn hàng KHÔNG bị xoá theo thời hạn — chứng từ kế toán phải lưu`
-    + ` tối thiểu 10 năm (Luật Kế toán 2015, Điều 41).`;
+    + ` · đơn hàng giữ 10 năm (Luật Kế toán)`;
 }
 
 /* Khối xoá vẽ theo TRẠNG THÁI PHIẾU, không vẽ sẵn rồi để máy chủ từ chối.
@@ -26,15 +25,11 @@ function pdpdKhoiXoa(d) {
      treo im lặng — dashboard chỉ hiện "chờ người khác duyệt" mãi mãi, trong
      khi thời hạn đáp ứng yêu cầu xoá là do luật đặt. */
   const ket = pd.so_nguoi_duyet_duoc < 2
-    ? `<div class="kit__note kit__note--halt">⚠ Cả hệ thống chỉ có
-        <b>${esc(String(pd.so_nguoi_duyet_duoc ?? 0))}</b> người dùng được quyền
-        <code>khach.xoa</code>. Người tạo phiếu không tự duyệt được, nên phiếu sẽ
-        <b>treo mãi</b> và yêu cầu xoá của khách không bao giờ được đáp ứng.
-        Cấp quyền ấy cho ít nhất một người nữa ở <b>Nhân sự &amp; Phân quyền</b>.</div>`
+    ? `<div class="kit__note kit__note--halt">⚠ Chỉ <b>${esc(String(pd.so_nguoi_duyet_duoc ?? 0))}</b>
+        người có quyền xoá dữ liệu khách — phiếu sẽ <b>treo mãi</b>. Cấp quyền ấy cho thêm một người.</div>`
     : "";
   if (pd.xoa_duoc) {
-    return `<div class="kit__note">Đã có phiếu duyệt của người khác — phiếu này
-        <b>dùng một lần</b>, xoá xong là hết hiệu lực.</div>
+    return `<div class="kit__note">Đã có phiếu duyệt — <b>dùng một lần</b>.</div>
       <div class="danger__row">
         <input id="pdpdConfirm" placeholder="Gõ lại ${esc(d.so_dien_thoai)}" autocomplete="off">
         <input id="pdpdReason" placeholder="Lý do (khách yêu cầu qua Zalo…)" autocomplete="off">
@@ -42,12 +37,9 @@ function pdpdKhoiXoa(d) {
       </div>`;
   }
   if (pd.co_phieu) {
-    return ket + `<div class="kit__note">Đã có phiếu xin xoá, <b>đang chờ người khác duyệt</b>
-      ở khối “Phiếu duyệt xoá” bên dưới. Người tạo phiếu không tự duyệt được —
-      đó là chỗ con mắt thứ hai nằm.</div>`;
+    return ket + `<div class="kit__note">Phiếu xin xoá <b>đang chờ người khác duyệt</b> ở khối bên dưới.</div>`;
   }
-  return ket + `<div class="kit__note">Xoá dữ liệu cá nhân cần <b>hai người</b>: xin phiếu ở đây,
-      một người khác duyệt ở khối “Phiếu duyệt xoá” bên dưới.</div>
+  return ket + `<div class="kit__note">Cần <b>hai người</b>: xin phiếu ở đây, người khác duyệt ở khối bên dưới.</div>
     <div class="danger__row">
       <button type="button" class="btn btn--sm" id="pdpdXinDuyet">Xin duyệt xoá</button>
     </div>`;
@@ -118,9 +110,7 @@ $("#pdpdform").addEventListener("submit", async (e) => {
     <div class="rows">${hs || '<p class="empty">Không có.</p>'}</div>
     <div class="danger">
       <div class="danger__head">Thực hiện yêu cầu xoá — không hoàn tác được</div>
-      <div class="kit__note">Đơn hàng giữ lại mã đơn, sản phẩm và số tiền cho sổ sách;
-        tên, số điện thoại và địa chỉ bị thay bằng dấu ẩn danh. Hội thoại và tin nhắn
-        xoá hẳn. Mọi lần xoá đều được ghi vào nhật ký kèm căn cứ pháp lý.</div>
+      <div class="kit__note">Đơn hàng được ẩn danh; hội thoại và tin nhắn xoá hẳn. Có ghi nhật ký.</div>
       ${pdpdKhoiXoa(d)}
     </div>`;
 
@@ -793,7 +783,7 @@ function hsaMoForm(cu) {
   f.tran_chi_phi.value = cu && cu.tran_chi_phi !== null ? String(cu.tran_chi_phi) : "";
   f.bat.checked = cu ? !!cu.bat : true;
   $("#hsaGhiChu").textContent = `Toàn cục đang là ngưỡng ${hoSoAgent.toanCuc.nguong_tu_tin} · trần ${
-    usd(hoSoAgent.toanCuc.tran_chi_phi)}. Ở đây chỉ siết thêm được: đặt lỏng hơn thì hệ thống vẫn chạy bằng toàn cục.`;
+    usd(hoSoAgent.toanCuc.tran_chi_phi)}.`;
   f.classList.remove("is-hidden");
   f.ten.focus();
 }

@@ -38,7 +38,8 @@ function knttLuc(iso) {
 /* Ô nhập của một trường. Ô BÍ MẬT là password và KHÔNG có value: máy chủ
  * chỉ gửi bốn ký tự cuối, nên mọi chữ trong ô là người dùng vừa gõ. */
 function knttO(m) {
-  const nhan = `${esc(m.nhan)}${m.y_nghia ? ` <em class="hint">${esc(m.y_nghia)}</em>` : ""}`;
+  const nhan = `${esc(m.nhan)}${m.y_nghia
+    ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : ""}`;
   let o;
   if (m.chon && m.chon.length) {
     o = `<select data-kntt-khoa="${esc(m.khoa)}">${m.chon.map((c) =>
@@ -49,10 +50,10 @@ function knttO(m) {
   } else {
     o = `<input type="text" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}" value="${esc(m.hien || "")}">`;
   }
-  const nguon = { csdl: "lưu trên dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
+  const nguon = { csdl: "lưu trên dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
   const xoa = m.nguon === "csdl"
     ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}"
-         title="Bỏ giá trị lưu trên dashboard, quay về .env">Bỏ, dùng .env</button>` : "";
+         title="Bỏ giá trị lưu trên dashboard, quay về mặc định máy chủ (.env)">Về mặc định</button>` : "";
   const sua = m.sua_boi ? ` · sửa bởi ${esc(m.sua_boi)} lúc ${esc(knttLuc(m.sua_luc))}` : "";
   return `<label class="field"><span>${nhan}</span>${o}</label>
     <span class="row__sub">${esc(nguon)}${sua}${xoa}</span>`;
@@ -133,7 +134,7 @@ function knttTheDichVu(dv) {
 function knttKenhCu(ds) {
   if (!ds.length) return "";
   return `<details class="panel knh-kenh-cu" data-kn-mo="kenh-cu"${knMo("kenh-cu")}>
-    <summary class="panel__head">Kênh cũ (kế thừa) <span class="panel__note">${ds.length} plugin · cấu hình trong .env</span></summary>
+    <summary class="panel__head">Kênh cũ (kế thừa) <span class="panel__note">${ds.length} kênh · cấu hình trên máy chủ</span></summary>
     <div class="rows">${ds.map((p) => `<div class="row"><span class="row__flag row__flag--assist"></span>
       <span class="row__body"><span class="row__title">${esc(p.ten)}</span>
         <span class="row__sub">${esc(p.cach_noi)} · ${p.tai_khoan.map((t) => esc(t.display_name)).join(", ") || "không có tài khoản"}</span></span></div>`).join("")}</div>
@@ -244,12 +245,12 @@ function knttGanSuKien(goc, napLai) {
       if (b.dataset.knttXoa) {
         const ok = await hoiHop({
           tieu_de: `Bỏ giá trị ${b.dataset.knttXoa} lưu trên dashboard?`,
-          phu: "Hệ thống quay về giá trị trong .env ngay lập tức — nếu .env không có giá trị này, dịch vụ sẽ ở trạng thái Chưa cấu hình cho tới khi nhập lại.",
-          nut: "Bỏ, dùng .env", nguy_hiem: true,
+          phu: "Dùng lại mặc định máy chủ ngay. Không có mặc định thì dịch vụ thành Chưa cấu hình.",
+          nut: "Về mặc định", nguy_hiem: true,
         });
         if (!ok) return;
         await api(`/ket-noi/dich-vu/${encodeURIComponent(the.dataset.knttDv)}/${encodeURIComponent(b.dataset.knttXoa)}`, { method: "DELETE" });
-        toast("Đã bỏ — đang dùng .env");
+        toast("Đã về mặc định máy chủ");
         return await napLai();
       }
       if (b.dataset.knttLswh) {
@@ -286,11 +287,9 @@ async function ganKetNoiTichHop(goc) {
     state.knttTk = Object.fromEntries(d.kenh.flatMap((p) => p.tai_khoan.map((t) => [t.id, t])));
     goc.innerHTML = `<section class="panel knh-th">
       <h2 class="panel__head">Tích hợp hệ thống ngoài
-        <span class="panel__note">${d.vault_san_sang ? "bí mật mã hoá trong CSDL, chỉ hiện 4 ký tự cuối"
-          : "vault chưa cấu hình — chỉ xem được"}</span></h2>
-      <p class="panel__note">Mỗi dịch vụ một bảng riêng — bấm vào dịch vụ cần sửa để mở.
-        <b>Kiểm tra kết nối</b> chạy bằng đúng thứ bạn vừa gõ và không lưu gì; <b>Lưu thay đổi</b> có hiệu lực ngay.
-        <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button></p>
+        <span class="panel__note">${d.vault_san_sang ? "bí mật được mã hoá, chỉ hiện 4 ký tự cuối"
+          : "chưa bật mã hoá bí mật — chỉ xem được"}</span>
+        <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button></h2>
       <div class="knh-dv-ds">${d.dich_vu.map((dv) => knttTheDichVu(dv)).join("")}</div>
     </section>`;
     knVe($("#kn-kenh-cu"), knttKenhCu(d.kenh.filter((p) => p.ke_thua && p.tai_khoan.length)));

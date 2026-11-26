@@ -58,8 +58,8 @@ async function loadSucKhoeKenh() {
   /* Nút đăng nhập mà ứng dụng chưa khai thì bấm vào chỉ ra một lỗi 503 —
      khoá sẵn và nói lý do ngay trên thẻ. */
   const meta = $('[data-noi="meta"]'), zoa = $('[data-noi="zalo_oa"]');
-  if (meta) { meta.disabled = !state.knDangNhap.meta; meta.title = meta.disabled ? "Chưa khai ứng dụng Meta trong .env" : ""; }
-  if (zoa) { zoa.disabled = !state.knDangNhap.zalo_oa; zoa.title = zoa.disabled ? "Chưa khai ứng dụng Zalo OA trong .env" : ""; }
+  if (meta) { meta.disabled = !state.knDangNhap.meta; meta.title = meta.disabled ? "Chưa khai ứng dụng Meta trên máy chủ" : ""; }
+  if (zoa) { zoa.disabled = !state.knDangNhap.zalo_oa; zoa.title = zoa.disabled ? "Chưa khai ứng dụng Zalo OA trên máy chủ" : ""; }
 
   const dem = d.dem_trang_thai || {};
   const canXuLy = d.kenh.filter(knCanXuLy);
@@ -254,7 +254,7 @@ async function knNoiWebsite() {
 async function knNoiZaloCaNhan() {
   const d = await hoiHop({
     tieu_de: "Nối Zalo cá nhân",
-    phu: "Zalo không có API chính thức cho tài khoản cá nhân — Zalo có thể khoá nick dùng cách này. Kênh bền lâu dài là Zalo OA.",
+    phu: "Không chính thức — Zalo có thể khoá nick. Kênh bền lâu dài là Zalo OA.",
     truong: [{ name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120, placeholder: "Zalo shop — Lan" }],
     nut: "Tạo và quét QR",
   });

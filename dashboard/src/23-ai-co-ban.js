@@ -17,11 +17,13 @@ function aiChonModel(d, m) {
   const nhom = Object.entries(d.model_theo_ho).map(([ho, ds]) =>
     `<optgroup label="${esc({ gemini: "Gemini", claude: "Claude", gpt: "OpenAI GPT" }[ho] || ho)}">${
       ds.map((x) => `<option value="${esc(x)}"${x === m.hien ? " selected" : ""}>${esc(x)}</option>`).join("")}</optgroup>`).join("");
-  const nguon = { csdl: "lưu trên dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
-  return `<label class="field"><span>${esc(m.nhan)} <em class="hint">${esc(d.model_dung_cho[m.khoa] || "")}</em></span>
+  const nguon = { csdl: "lưu trên dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
+  const dungCho = d.model_dung_cho[m.khoa] || "";
+  return `<label class="field"><span>${esc(m.nhan)}${dungCho
+    ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(dungCho)}" title="${esc(dungCho)}">i</span>` : ""}</span>
     <select data-kntt-khoa="${esc(m.khoa)}">${co ? "" : `<option value="${esc(m.hien)}" selected>${esc(m.hien || "—")}</option>`}${nhom}</select></label>
     <span class="row__sub">${esc(nguon)}${m.nguon === "csdl"
-      ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}">Bỏ, dùng .env</button>` : ""}</span>`;
+      ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}">Về mặc định</button>` : ""}</span>`;
 }
 
 /* Chỉ hiện ô khoá/endpoint của nhà cung cấp ĐANG CHỌN. Hiện cả ba là mời
@@ -38,7 +40,12 @@ function aiHienTheoNhaCungCap(the, d) {
     if (an) $$("input[type=password]", dong).forEach((o) => { o.value = ""; });
   });
   const note = the.querySelector("[data-ai-ghichu]");
-  if (note) note.textContent = ncc.ghi_chu || "";
+  if (note) {
+    // Ghi chú nhà cung cấp là chi tiết kỹ thuật (gcloud, endpoint) — thu gọn.
+    note.hidden = !ncc.ghi_chu;
+    const p = note.querySelector("p");
+    if (p) p.textContent = ncc.ghi_chu || "";
+  }
 }
 
 function aiTheNhaCungCap(d) {
@@ -47,7 +54,7 @@ function aiTheNhaCungCap(d) {
   const chon = `<label class="field"><span>Nhà cung cấp</span><select data-kntt-khoa="LLM_PROVIDER">${
     d.nha_cung_cap.map((n) => `<option value="${esc(n.ma)}"${n.ma === p.hien ? " selected" : ""}${
       n.ho_tro ? "" : " disabled"}>${esc(n.ten)}${n.ho_tro ? "" : " (chưa hỗ trợ)"}</option>`).join("")}</select></label>
-    <p class="row__sub" data-ai-ghichu></p>`;
+    <details class="chi-tiet" data-ai-ghichu hidden><summary>Chi tiết nâng cao</summary><p></p></details>`;
   const khoa = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL"].map((k) =>
     `<div data-ai-khoa-cua="${k}">${knttO(aiTruong(d, k))}</div>`).join("");
   const canh = d.canh_bao.length
@@ -66,7 +73,6 @@ function aiTheNhaCungCap(d) {
       <span class="row__sub" data-kntt-kq="ai" aria-live="polite"></span>
     </div>
     ${knttKetQuaKiem(the.kiem)}
-    <p class="row__sub">Đổi nhà cung cấp, khoá hay model có hiệu lực từ tin nhắn kế tiếp, không cần khởi động lại.</p>
   </section>`;
 }
 
@@ -77,12 +83,13 @@ function aiTheThongBao(d) {
   return `<section class="kntt-the" data-kntt-dv="thong_bao_ai">
     <h3 class="kntt-the__dau"><b>Thông báo minh bạch AI</b>
       <span class="tag ${bat.hien === "tat" ? "tag--halt" : "tag--auto"}">${bat.hien === "tat" ? "Đang tắt" : "Đang bật"}</span></h3>
-    <p class="row__sub">Báo khách đang nói với trợ lý AI và cách gặp nhân viên (NĐ 356/2025). ${esc(tb.chong_lap)}</p>
+    <p class="row__sub">Báo khách đang nói với AI và cách gặp nhân viên (NĐ 356/2025).${tb.chong_lap
+      ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(tb.chong_lap)}" title="${esc(tb.chong_lap)}">i</span>` : ""}</p>
     <label class="field"><span>Gửi thông báo</span><select data-kntt-khoa="THONG_BAO_AI">
       <option value="bat"${bat.hien !== "tat" ? " selected" : ""}>Bật</option>
       <option value="tat"${bat.hien === "tat" ? " selected" : ""}>Tắt (bảng kiểm sẵn sàng sẽ cảnh báo)</option></select></label>
-    <label class="field"><span>Nội dung <em class="hint">{ten} = tên thương hiệu. Phải có chữ "AI", một cụm gọi người
-      trong ngoặc kép mà hệ thống nhận ra (vd "gặp nhân viên"), và nhắc dữ liệu da là nhạy cảm.</em></span>
+    <label class="field"><span>Nội dung <em class="hint">{ten} = tên thương hiệu · phải có chữ "AI", cụm gọi người trong ngoặc
+      kép (vd "gặp nhân viên"), nhắc dữ liệu da là nhạy cảm</em></span>
       <textarea rows="4" maxlength="600" data-kntt-khoa="TIN_THONG_BAO_AI">${esc(nd.hien)}</textarea></label>
     <p class="row__sub">Khách sẽ đọc: “${esc(tb.xem_truoc)}”</p>
     <div class="rowbtns">
@@ -107,8 +114,8 @@ async function ganAiCoBan(goc) {
        tiêu đề và hai thẻ nằm trơ trên nền trang, trông như một màn khác. */
     goc.innerHTML = `<section class="panel ai-ncc">
       <h2 class="panel__head">Nhà cung cấp và model
-        <span class="panel__note">${duLieu.vault_san_sang ? "khoá mã hoá trong CSDL, chỉ hiện 4 ký tự cuối"
-          : "vault chưa cấu hình — chỉ xem được"}</span></h2>
+        <span class="panel__note">${duLieu.vault_san_sang ? "khoá được mã hoá, chỉ hiện 4 ký tự cuối"
+          : "chưa bật mã hoá khoá — chỉ xem được"}</span></h2>
       ${aiTheNhaCungCap(duLieu)}
       ${aiTheThongBao(duLieu)}
     </section>`;

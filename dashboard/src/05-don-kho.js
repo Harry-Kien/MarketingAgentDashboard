@@ -129,7 +129,7 @@ async function loadOrders() {
         ${cho_dong_bo ? `<span class="order__xinhuy"><b>Chưa vào được kho/ERP</b>${
             o.erp_loi ? " — " + esc(o.erp_loi) : ""
           }${o.erp_so_lan_thu ? " · đã thử " + o.erp_so_lan_thu + " lần" : ""
-          }<br>Khách đã được hứa sẽ có người gọi xác nhận. Máy đang tự thử lại.</span>` : ""}
+          }<br>Đang tự thử lại · cần gọi xác nhận cho khách.</span>` : ""}
         <span class="order__items">${items}</span>
         <span class="order__ship">${esc(o.khach_sdt)} · ${esc(o.khach_dia_chi)}</span>
       </span>
@@ -154,7 +154,7 @@ async function loadOrders() {
             <button type="button" class="btn btn--sm btn--halt" data-ocancel="${o.id}">Huỷ đơn</button>
           </span>` : cho_doi_soat_vd ? `<span style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
             <button type="button" class="btn btn--sm" data-odoisoat="${o.id}"
-              title="Kiểm tra lại vận đơn trên GHN theo client_order_code">Kiểm tra GHN</button>
+              title="Kiểm tra lại vận đơn trên GHN theo mã tham chiếu">Kiểm tra GHN</button>
             <button type="button" class="btn btn--sm btn--halt" data-oxnvandon="${o.id}"
               data-omadon="${esc(o.ma_don)}" data-oref="${esc(o.van_don_client_order_code || o.ma_don)}"
               title="Xác nhận kết quả kiểm tra thủ công trên cổng GHN">Xác nhận GHN</button>
@@ -191,8 +191,7 @@ async function loadOrders() {
     const daCo = Number(b.dataset.daThu || 0);
     const d = await hoiHop({
       tieu_de: `Đã nhận tiền đơn ${b.dataset.ma}`,
-      phu: "Đối chiếu sao kê ngân hàng trước khi ghi — hệ thống không đọc được tài khoản. "
-        + "Vận đơn tạo sau đó chỉ thu hộ phần còn lại.",
+      phu: "Đối chiếu sao kê trước khi ghi. Vận đơn chỉ thu hộ phần còn lại.",
       truong: [
         { name: "so_tien", label: "Tổng số tiền đã nhận (đồng)", type: "number",
           value: daCo > 0 ? daCo : b.dataset.goiY, min: 1, step: 1, required: true },
@@ -222,7 +221,7 @@ async function loadOrders() {
   $$("[data-oxnvandon]").forEach((b) => b.addEventListener("click", async () => {
     const d = await hoiHop({
       tieu_de: `Xác nhận GHN thủ công · ${b.dataset.omadon}`,
-      phu: `Mã tham chiếu client_order_code: ${b.dataset.oref}. Kiểm tra cổng GHN trước khi xác nhận.`,
+      phu: `Mã tham chiếu: ${b.dataset.oref}. Kiểm tra trên GHN trước khi xác nhận.`,
       truong: [
         {
           name: "ket_qua",
@@ -236,7 +235,7 @@ async function loadOrders() {
           required: true,
         },
         { name: "ma_van_don", label: "Mã vận đơn GHN (bắt buộc nếu GHN đã tạo)", placeholder: "Ví dụ: L8XYZ9", maxlength: 64 },
-        { name: "ghi_chu", label: "Bằng chứng / ghi chú đối soát", type: "textarea", rows: 2, required: true, maxlength: 500, placeholder: "Ví dụ: Đã kiểm tra cổng GHN ShopId..., không có đơn / đã có mã..." },
+        { name: "ghi_chu", label: "Bằng chứng / ghi chú đối soát", type: "textarea", rows: 2, required: true, maxlength: 500, placeholder: "Đã kiểm tra trên GHN: có / không có đơn" },
       ],
       nut: "Xác nhận",
       nguy_hiem: true,
@@ -440,7 +439,7 @@ async function loadKho() {
   $$("[data-kkiemke]").forEach((b) => b.addEventListener("click", async () => {
     const d = await hoiHop({
       tieu_de: `Kiểm kê ${b.dataset.kkiemke}`,
-      phu: `Hệ thống đang ghi ${b.dataset.kton}. Lý do là bắt buộc — không ghi thì sau này không ai truy được lệch từ đâu.`,
+      phu: `Hệ thống đang ghi ${b.dataset.kton}. Bắt buộc ghi lý do lệch.`,
       truong: [
         { name: "so_luong_moi", label: "Đếm thực tế được", type: "number",
           value: b.dataset.kton, min: 0, max: 1000000, step: 1, required: true },

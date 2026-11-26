@@ -628,7 +628,7 @@ async function loadTinChet() {
   if (!ds.length) return;
   $("#dsChet").innerHTML = ds.map(dongChet).join("");
   $("#chetNote").textContent =
-    `${ds.length} tin khách không nhận được · gửi lại hoặc bỏ qua`;
+    `${ds.length} tin khách chưa nhận được`;
 }
 
 async function loadVoChu() {
@@ -653,8 +653,8 @@ async function loadVoChu() {
   /* Nói SỐ TỔNG khi danh sách bị cắt: "50 khách" trong khi thật ra 214 là
      một con số làm người ta yên tâm sai chỗ. */
   $("#voChuNote").textContent = d.so > ds.length
-    ? `${d.so} khách chưa ai chịu trách nhiệm · đang hiện ${ds.length} cũ nhất`
-    : `${d.so} khách chưa ai chịu trách nhiệm`;
+    ? `${d.so} khách · đang hiện ${ds.length} cũ nhất`
+    : `${d.so} khách`;
 }
 
 $("#dsChet")?.addEventListener("click", async (e) => {
@@ -1066,7 +1066,7 @@ function baoKhachCanNguoi(escalated, tong) {
   if (!tang || !("Notification" in window) || Notification.permission !== "granted") return;
   try {
     const tb = new Notification("Khách cần người trả lời", {
-      body: `${escalated} hội thoại đang chờ người · mở Công việc → Tổng quan ca trực để nhận`,
+      body: `${escalated} hội thoại đang chờ người nhận`,
       tag: "khach-can-nguoi",
     });
     tb.onclick = () => { window.focus(); doiMan("ca"); tb.close(); };
@@ -1079,10 +1079,12 @@ function veNutThongBao() {
   if (!("Notification" in window) || Notification.permission === "granted") { o.hidden = true; return; }
   o.hidden = false;
   if (Notification.permission === "denied") {
-    o.textContent = "Trình duyệt đang chặn thông báo của trang này — mở cài đặt trang (biểu tượng ổ khoá) để cho phép, nếu muốn được báo khi có khách cần người.";
+    o.innerHTML = 'Trình duyệt đang chặn thông báo của trang này.'
+      + ' <span class="thongtin" tabindex="0" role="img" title="Mở cài đặt trang (biểu tượng ổ khoá) để cho phép"'
+      + ' aria-label="Mở cài đặt trang (biểu tượng ổ khoá) để cho phép">ⓘ</span>';
     return;
   }
-  o.innerHTML = 'Máy này chưa được báo khi có khách cần người. <button type="button" class="btn btn--sm" id="nutThongBao">Bật thông báo</button>';
+  o.innerHTML = 'Chưa bật thông báo khi khách cần người. <button type="button" class="btn btn--sm" id="nutThongBao">Bật thông báo</button>';
   $("#nutThongBao").addEventListener("click", async () => {
     try { await Notification.requestPermission(); } catch { /* trình duyệt cũ */ }
     veNutThongBao();
@@ -1777,8 +1779,7 @@ async function loadThread(id) {
           const dong_y = confirm(
             "Nội dung có cụm bị cấm trong quảng cáo mỹ phẩm:\n\n    "
             + (ct.cum || []).join(", ")
-            + "\n\nAgent bị chặn không được nói những cụm này với khách.\n"
-            + "Vẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
+            + "\n\nVẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
           );
           if (!dong_y) return;
           r = await gui(true);
@@ -2304,7 +2305,7 @@ $("#gopXem")?.addEventListener("click", async () => {
       <span class="row__flag row__flag--${t === "nguon" ? "halt" : "auto"}"></span>
       <div class="row__main">
         <b>${esc(x.display_name || "Khách")}</b>
-        <span class="row__sub">${t === "nguon" ? "SẼ BIẾN MẤT khỏi danh sách" : "GIỮ LẠI, nhận hết về đây"}</span>
+        <span class="row__sub">${t === "nguon" ? "Sẽ biến mất khỏi danh sách" : "Giữ lại, nhận toàn bộ dữ liệu"}</span>
         <span class="row__sub">${x.conversation_count} hội thoại · ${x.point_count} danh tính</span>
       </div>
     </div>`;
@@ -2316,18 +2317,16 @@ $("#gopXem")?.addEventListener("click", async () => {
          không có `<b>` thì co lại gần bằng không và chữ biến mất — nhìn trên
          trình duyệt mới thấy, đọc mã thì không. */
       + (d.can_manage
-        ? `<p class="panel__note">Hoàn tác được sau khi gộp, nhưng chỉ khi bạn
-             nhận ra mình gộp nhầm — nên xem kỹ hai dòng trên.</p>
+        ? `<p class="panel__note">Xem kỹ hai dòng trên trước khi gộp.</p>
            <div class="row__nut">
              <button type="button" class="btn btn--sm btn--halt" id="gopLam">Gộp</button>
            </div>`
-        : `<p class="empty">Bạn không quản lý mọi kênh của hai khách này, nên
-             không gộp được. Nhờ quản trị làm.</p>`);
+        : `<p class="empty">Bạn không đủ quyền gộp hai khách này.</p>`);
 
     $("#gopLam")?.addEventListener("click", async () => {
       const hoi = await hoiHop({
         tieu_de: "Gộp hai khách làm một",
-        phu: "Hội thoại và danh tính dồn về bên giữ lại. Lý do ghi vào lịch sử, để hoàn tác còn hiểu được.",
+        phu: "Hội thoại và danh tính dồn về khách giữ lại.",
         truong: [{ name: "ly_do", label: "Vì sao gộp", value: "Cùng một người, hai kênh",
                    required: true, maxlength: 500 }],
         nut: "Gộp", nguy_hiem: true,
@@ -2355,8 +2354,7 @@ $("#gopXem")?.addEventListener("click", async () => {
          * dashboard không có chỗ nào để dán mã. Lời hứa "hoàn tác được" là
          * lời hứa không ai thực hiện nổi — đúng lúc vừa gộp nhầm hai khách. */
         toast("Đã gộp hai khách.");
-        $("#gopKetQua").innerHTML = `<p class="panel__note">Đã gộp. Gộp nhầm thì
-             hoàn tác ngay ở đây — hội thoại và danh tính trả về khách cũ.</p>
+        $("#gopKetQua").innerHTML = `<p class="panel__note">Đã gộp. Gộp nhầm thì bấm Hoàn tác.</p>
            <div class="row__nut">
              <button type="button" class="btn btn--sm" data-merge-undo="${esc(r.merge_id)}">Hoàn tác</button>
            </div>`;
@@ -2378,7 +2376,7 @@ $("#gopKetQua")?.addEventListener("click", async (e) => {
   if (!nut) return;
   const hoi = await hoiHop({
     tieu_de: "Hoàn tác lần gộp này?",
-    phu: "Hai khách tách lại như trước khi gộp. Lý do ghi vào lịch sử.",
+    phu: "Hai khách tách lại như trước khi gộp.",
     truong: [{ name: "ly_do", label: "Vì sao hoàn tác", value: "Gộp nhầm",
                required: true, maxlength: 500 }],
     nut: "Hoàn tác", nguy_hiem: true,
@@ -2708,7 +2706,7 @@ async function loadContactDetail(id) {
     <div class="profile-head"><span class="avatar avatar--lg">${esc((contact.display_name || "K").slice(0, 1).toUpperCase())}</span>
       <div><p class="eyebrow">CUSTOMER 360</p><h2>${esc(contact.display_name || "Khách")}</h2>
         <p>${esc(contact.phone || "Chưa có số điện thoại")} · ${esc(contact.email || "Chưa có email")}</p></div>
-      <span class="privacy-pill">${contact.pii_masked ? "PII đã ẩn theo quyền" : "PII được phép xem"}</span></div>
+      <span class="privacy-pill">${contact.pii_masked ? "Thông tin cá nhân đã ẩn" : "Được xem thông tin cá nhân"}</span></div>
     <div class="profile-grid"><div><span>Trạng thái</span><b>${esc(contact.status)}</b></div><div><span>Phiên bản</span><b>${contact.version}</b></div>
       <div><span>Lần đầu</span><b>${clock(contact.first_seen)}</b></div><div><span>Gần nhất</span><b>${clock(contact.last_seen)}</b></div></div>
     <h3 class="subhead">Người phụ trách</h3>
@@ -2962,7 +2960,7 @@ async function loadOrders() {
         ${cho_dong_bo ? `<span class="order__xinhuy"><b>Chưa vào được kho/ERP</b>${
             o.erp_loi ? " — " + esc(o.erp_loi) : ""
           }${o.erp_so_lan_thu ? " · đã thử " + o.erp_so_lan_thu + " lần" : ""
-          }<br>Khách đã được hứa sẽ có người gọi xác nhận. Máy đang tự thử lại.</span>` : ""}
+          }<br>Đang tự thử lại · cần gọi xác nhận cho khách.</span>` : ""}
         <span class="order__items">${items}</span>
         <span class="order__ship">${esc(o.khach_sdt)} · ${esc(o.khach_dia_chi)}</span>
       </span>
@@ -2987,7 +2985,7 @@ async function loadOrders() {
             <button type="button" class="btn btn--sm btn--halt" data-ocancel="${o.id}">Huỷ đơn</button>
           </span>` : cho_doi_soat_vd ? `<span style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
             <button type="button" class="btn btn--sm" data-odoisoat="${o.id}"
-              title="Kiểm tra lại vận đơn trên GHN theo client_order_code">Kiểm tra GHN</button>
+              title="Kiểm tra lại vận đơn trên GHN theo mã tham chiếu">Kiểm tra GHN</button>
             <button type="button" class="btn btn--sm btn--halt" data-oxnvandon="${o.id}"
               data-omadon="${esc(o.ma_don)}" data-oref="${esc(o.van_don_client_order_code || o.ma_don)}"
               title="Xác nhận kết quả kiểm tra thủ công trên cổng GHN">Xác nhận GHN</button>
@@ -3024,8 +3022,7 @@ async function loadOrders() {
     const daCo = Number(b.dataset.daThu || 0);
     const d = await hoiHop({
       tieu_de: `Đã nhận tiền đơn ${b.dataset.ma}`,
-      phu: "Đối chiếu sao kê ngân hàng trước khi ghi — hệ thống không đọc được tài khoản. "
-        + "Vận đơn tạo sau đó chỉ thu hộ phần còn lại.",
+      phu: "Đối chiếu sao kê trước khi ghi. Vận đơn chỉ thu hộ phần còn lại.",
       truong: [
         { name: "so_tien", label: "Tổng số tiền đã nhận (đồng)", type: "number",
           value: daCo > 0 ? daCo : b.dataset.goiY, min: 1, step: 1, required: true },
@@ -3055,7 +3052,7 @@ async function loadOrders() {
   $$("[data-oxnvandon]").forEach((b) => b.addEventListener("click", async () => {
     const d = await hoiHop({
       tieu_de: `Xác nhận GHN thủ công · ${b.dataset.omadon}`,
-      phu: `Mã tham chiếu client_order_code: ${b.dataset.oref}. Kiểm tra cổng GHN trước khi xác nhận.`,
+      phu: `Mã tham chiếu: ${b.dataset.oref}. Kiểm tra trên GHN trước khi xác nhận.`,
       truong: [
         {
           name: "ket_qua",
@@ -3069,7 +3066,7 @@ async function loadOrders() {
           required: true,
         },
         { name: "ma_van_don", label: "Mã vận đơn GHN (bắt buộc nếu GHN đã tạo)", placeholder: "Ví dụ: L8XYZ9", maxlength: 64 },
-        { name: "ghi_chu", label: "Bằng chứng / ghi chú đối soát", type: "textarea", rows: 2, required: true, maxlength: 500, placeholder: "Ví dụ: Đã kiểm tra cổng GHN ShopId..., không có đơn / đã có mã..." },
+        { name: "ghi_chu", label: "Bằng chứng / ghi chú đối soát", type: "textarea", rows: 2, required: true, maxlength: 500, placeholder: "Đã kiểm tra trên GHN: có / không có đơn" },
       ],
       nut: "Xác nhận",
       nguy_hiem: true,
@@ -3273,7 +3270,7 @@ async function loadKho() {
   $$("[data-kkiemke]").forEach((b) => b.addEventListener("click", async () => {
     const d = await hoiHop({
       tieu_de: `Kiểm kê ${b.dataset.kkiemke}`,
-      phu: `Hệ thống đang ghi ${b.dataset.kton}. Lý do là bắt buộc — không ghi thì sau này không ai truy được lệch từ đâu.`,
+      phu: `Hệ thống đang ghi ${b.dataset.kton}. Bắt buộc ghi lý do lệch.`,
       truong: [
         { name: "so_luong_moi", label: "Đếm thực tế được", type: "number",
           value: b.dataset.kton, min: 0, max: 1000000, step: 1, required: true },
@@ -8446,7 +8443,7 @@ async function loadCaCuaToi() {
   o.hidden = false;
   o.classList.toggle("is-ngoai", !r.trong_ca);
   o.textContent = (r.trong_ca ? "Bạn đang trong ca. "
-    : "Bạn đang NGOÀI ca — bộ định tuyến không giao hội thoại mới cho bạn lúc này. ")
+    : "Bạn đang ngoài ca — không được chia hội thoại mới. ")
     + "Lịch: " + _tomTatCa(r.ca)
     + (r.nghi.length ? ` · nghỉ từ ${new Date(r.nghi[0].tu_luc).toLocaleString("vi-VN")}` : "");
 }
@@ -9806,9 +9803,12 @@ async function loadPhanTich() {
      nói rõ con số nào đo theo cách nào, không gộp thành một chữ "24/7". */
   const cdm = d.che_do_muc_tieu || {};
   const cd = (m) => (cdm[m] === "gio_lam_viec" ? "giờ làm việc" : "24/7");
-  $("#ptSlaNote").textContent = "tỷ lệ đáp ứng tính trên mục tiêu có hạn · đồng hồ: phản hồi đầu "
+  /* Nằm trong dấu ⓘ (title), không phải một dòng chữ dưới tiêu đề. */
+  const slaGiaiThich = "Tỷ lệ đáp ứng tính trên mục tiêu có hạn. Đồng hồ: phản hồi đầu "
     + cd("phan_hoi_dau") + ", sau chuyển giao " + cd("phan_hoi_sau_chuyen_giao")
-    + ", giải quyết " + cd("giai_quyet") + " · \"quá hạn\" là ảnh chụp bây giờ";
+    + ", giải quyết " + cd("giai_quyet") + ". «Quá hạn» tính tại lúc xem.";
+  $("#ptSlaNote").title = slaGiaiThich;
+  $("#ptSlaNote").setAttribute("aria-label", slaGiaiThich);
   const mcg = s.chuyen_giao || { dung_han: 0, tre_han: 0, ty_le_dung_han: null, canh_bao: 0,
     qua_han: 0, dang_cho: 0, khong_han: 0, thoi_gian: { so: 0 }, nhan_vien: [] };
   $("#ptSla").innerHTML = [
@@ -10001,8 +10001,7 @@ document.addEventListener("click", async (ev) => {
   const cid = b.dataset.doiUuTien;
   const d = await hoiHop({
     tieu_de: "Đổi mức ưu tiên",
-    phu: "Nâng ưu tiên rút hạn SLA đang chạy (tính từ bây giờ, không trễ hơn hạn cũ). "
-       + "Hạ ưu tiên KHÔNG kéo dài hạn của lượt này — mức mới áp dụng khi hội thoại mở lại.",
+    phu: "Nâng ưu tiên rút ngắn hạn SLA. Hạ ưu tiên không kéo dài hạn hiện tại.",
     truong: [
       { name: "uu_tien", label: "Mức mới", type: "select", value: b.dataset.uuTien,
         options: Object.entries(UU_TIEN_NHAN).map(([value, label]) => ({ value, label })) },
@@ -10391,7 +10390,7 @@ function veCanCuPhanLoai(m) {
     ${cc.huong_dan ? `<p><b>${esc(cc.huong_dan)}</b></p>` : ""}
     ${(cc.mau_thuan || []).length ? `<ul class="ctt__ds">${ds(cc.mau_thuan)}</ul>` : ""}
     ${(cc.thieu || []).length ? `<ul class="ctt__ds">${ds(cc.thieu)}</ul>` : ""}
-    ${cc.cau_cho ? `<p class="hint">Câu chờ trung lập (KHÔNG phải câu trả lời nghiệp vụ):</p>
+    ${cc.cau_cho ? `<p class="hint">Câu chờ (chưa phải câu trả lời):</p>
       <blockquote class="ctt__trich">${esc(cc.cau_cho)}</blockquote>
       <button type="button" class="btn btn--sm" data-dung-cau-cho="${esc(cc.cau_cho)}">Dùng câu chờ</button>` : ""}
   </div>`;
@@ -10482,7 +10481,7 @@ function veChiTietTin(m, draft) {
     ${dv && dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : ""}
     ${dv && dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : ""}
     ${nguoi}
-    ${dv ? "" : '<p class="hint">Tin AI này soạn trước khi hệ thống lưu dấu vết — chỉ còn tên tài liệu.</p>'}
+    ${dv ? "" : '<p class="hint">Tin cũ — chỉ còn tên tài liệu đã dùng.</p>'}
     <div class="ctt__nut">
       <button type="button" class="btn btn--sm" data-can-cu-day-du="${esc(m.id)}">Xem đầy đủ căn cứ</button>
       ${dv && dv.luot_id ? `<button type="button" class="btn btn--sm btn--ghost" data-xem-luot="${esc(dv.luot_id)}">Xem chi tiết lượt xử lý</button>` : ""}
@@ -10520,7 +10519,7 @@ function veCanCuDayDu(m) {
     dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : dongCT("Lớp lưới", "không lưới nào bắt"),
     dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : "",
     (dv.goi_ky_nang || []).length ? dongCT("Gói kỹ năng", esc(dv.goi_ky_nang.join(" · "))) : "",
-  ].join("") : '<p class="hint">Tin AI này soạn trước khi hệ thống lưu dấu vết — chỉ còn tên tài liệu.</p>';
+  ].join("") : '<p class="hint">Tin cũ — chỉ còn tên tài liệu đã dùng.</p>';
   const tc = dv && dv.tin_cay;
   const diemTL = tl.filter((t) => t.diem != null)
     .map((t) => `${t.title || "(không tên)"} ${Number(t.diem).toFixed(2)}`).join(" · ");
@@ -10712,7 +10711,7 @@ function _noiDungChiTietHT(c, laCuaToi) {
             <span class="ctt__dau convo-drawer__sec-title" style="margin:0">Lịch sử xử lý</span>
             <span class="convo-drawer__count" id="convo-drawer-count">${soMuc} mục</span>
           </summary>
-          <p class="hint lichsu__chu">Bàn giao, sửa · duyệt · từ chối bản nháp, đề xuất của AI — mới nhất ở trên.</p>
+          <p class="hint lichsu__chu">Mới nhất ở trên.</p>
           <div class="lichsu__timeline" id="convo-drawer-timeline">
             ${veLichSuXuLyHtml(bo, c)}
           </div>
@@ -10775,7 +10774,7 @@ async function giaoHoiThoai(c) {
   }
   const d = await hoiHop({
     tieu_de: "Giao hội thoại",
-    phu: "Người nhận phải là thành viên kênh; chọn nhóm thì người nhận phải thuộc nhóm đó.",
+    phu: "Người nhận phải thuộc kênh này (và nhóm, nếu chọn).",
     truong: [
       { name: "assignee_id", label: "Giao cho", type: "select", required: true,
         value: c.assigned_to || "",
@@ -13486,7 +13485,7 @@ GAN_TAB["cv-danh-sach"] = (el) => {
     <div class="cvx-bo">
       <section class="panel cvx-khung">
         <h2 class="panel__head cvx-khung__dau">Công việc
-          <span class="panel__note">việc nội bộ cần người theo dõi — chuyển hội thoại cho người KHÔNG sinh việc</span>
+          <span class="panel__note">việc nội bộ cần người theo dõi</span>
           ${cvxCo("cong_viec.sua") ? '<button type="button" class="btn btn--sm btn--primary" id="cvxThem">+ Tạo việc</button>' : ""}</h2>
         <div class="cvx-canh-bao" id="cvxCanhBao" role="status" hidden></div>
         <div class="filterbar cvx__loc" role="group" aria-label="Lọc công việc">
@@ -13619,8 +13618,8 @@ async function cvxCaTai() {
   o.innerHTML = `<section class="panel">
     <h2 class="panel__head">Công việc
       <span class="panel__note">${t.tu_dong_duoc == null ? "trong phạm vi bạn thấy"
-        : t.tu_dong_duoc ? `${t.tu_dong_duoc} người đang nhận được phân công tự động`
-        : "LÚC NÀY không ai trong ca để phân công tự động — việc mới sẽ ở Chưa phân công"}</span></h2>
+        : t.tu_dong_duoc ? `${t.tu_dong_duoc} người nhận phân công tự động`
+        : "Chưa ai nhận phân công tự động — việc mới chờ phân công"}</span></h2>
     <div class="readout">
       ${cvxO("Chưa phân công", d.chua_phan_cong, "chua_phan_cong", d.chua_phan_cong ? "assist" : "auto")}
       ${cvxO("Chờ xử lý", d.cho_xu_ly, "moi", "spend")}
@@ -14349,7 +14348,7 @@ function cvxTaoVeLienKet() {
   const o = $("#cvxTaoLienKet");
   if (!o) return;
   o.innerHTML = the.length ? the.join("")
-    : '<span class="cvx-muc__trong">Việc độc lập — chưa gắn hội thoại hay khách. Gắn đơn ở ô bên dưới nếu có.</span>';
+    : '<span class="cvx-muc__trong">Chưa gắn hội thoại hay khách.</span>';
 }
 
 function cvxTaoVeGanDay() {
@@ -14396,7 +14395,7 @@ function cvxTaoVe(nguoi) {
   const uuTien = ((cvx.dm && cvx.dm.uu_tien) || [{ ma: "thap", nhan: "Thấp" }, { ma: "thuong", nhan: "Thường" },
     { ma: "cao", nhan: "Cao" }, { ma: "gap", nhan: "Gấp" }]);
   const dau = [["", "Chưa phân công", "người điều phối được báo"], ["__toi", "Tôi làm", ""]]
-    .concat(giao ? [["__tu_dong", "Tự động", "người đang trong ca, lâu nhất chưa được giao"]] : []);
+    .concat(giao ? [["__tu_dong", "Tự động", "xoay vòng người trong ca"]] : []);
   $("#cvxTaoForm").innerHTML = `
     <div class="cvx-tao__dau">
       <h2 class="cvx-tao__ten" id="cvxTaoTen">Việc mới${ten ? ` — ${esc(ten)}` : ""}</h2>
@@ -14420,7 +14419,7 @@ function cvxTaoVe(nguoi) {
           <input type="date" name="han"></label>
       </div>
       <div class="field cvx-tao__don"><span id="cvxTaoDonNhan">Đơn liên quan <em class="hint">${
-        xemDon ? (cvxTao.khach ? "gợi ý theo khách này" : "gõ từ 2 ký tự mã đơn") : "gõ đúng mã đơn — không có quyền xem danh sách đơn"}</em></span>
+        xemDon ? (cvxTao.khach ? "gợi ý theo khách này" : "gõ từ 2 ký tự mã đơn") : "gõ đúng mã đơn"}</em></span>
         <div class="cvx-tao__hop">
           <input id="cvxTaoDon" maxlength="60" autocomplete="off" placeholder="ĐH-…" aria-labelledby="cvxTaoDonNhan"
             ${xemDon ? 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cvxTaoGoiY"' : ""}>
@@ -14459,7 +14458,7 @@ async function cvxTaoNapNguCanh() {
     /* Chỉ điền khi ô còn trống: người ta gõ nhanh hơn mạng thì không đè. */
     if (o && !o.value.trim() && cvxTao.moTaGoiY) {
       o.value = cvxTao.moTaGoiY;
-      $("#cvxTaoMoTaGoiY").innerHTML = `trích nguyên văn tin khách — sửa lại cho gọn
+      $("#cvxTaoMoTaGoiY").innerHTML = `trích từ tin khách
         <button type="button" class="cvx-tao__bo-trich" data-cvx-tao-bo-trich>Bỏ trích dẫn</button>`;
     }
     if (o) o.placeholder = "Chi tiết cần biết để làm việc này";

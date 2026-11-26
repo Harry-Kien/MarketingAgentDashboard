@@ -104,9 +104,12 @@ async function loadPhanTich() {
      nói rõ con số nào đo theo cách nào, không gộp thành một chữ "24/7". */
   const cdm = d.che_do_muc_tieu || {};
   const cd = (m) => (cdm[m] === "gio_lam_viec" ? "giờ làm việc" : "24/7");
-  $("#ptSlaNote").textContent = "tỷ lệ đáp ứng tính trên mục tiêu có hạn · đồng hồ: phản hồi đầu "
+  /* Nằm trong dấu ⓘ (title), không phải một dòng chữ dưới tiêu đề. */
+  const slaGiaiThich = "Tỷ lệ đáp ứng tính trên mục tiêu có hạn. Đồng hồ: phản hồi đầu "
     + cd("phan_hoi_dau") + ", sau chuyển giao " + cd("phan_hoi_sau_chuyen_giao")
-    + ", giải quyết " + cd("giai_quyet") + " · \"quá hạn\" là ảnh chụp bây giờ";
+    + ", giải quyết " + cd("giai_quyet") + ". «Quá hạn» tính tại lúc xem.";
+  $("#ptSlaNote").title = slaGiaiThich;
+  $("#ptSlaNote").setAttribute("aria-label", slaGiaiThich);
   const mcg = s.chuyen_giao || { dung_han: 0, tre_han: 0, ty_le_dung_han: null, canh_bao: 0,
     qua_han: 0, dang_cho: 0, khong_han: 0, thoi_gian: { so: 0 }, nhan_vien: [] };
   $("#ptSla").innerHTML = [
@@ -299,8 +302,7 @@ document.addEventListener("click", async (ev) => {
   const cid = b.dataset.doiUuTien;
   const d = await hoiHop({
     tieu_de: "Đổi mức ưu tiên",
-    phu: "Nâng ưu tiên rút hạn SLA đang chạy (tính từ bây giờ, không trễ hơn hạn cũ). "
-       + "Hạ ưu tiên KHÔNG kéo dài hạn của lượt này — mức mới áp dụng khi hội thoại mở lại.",
+    phu: "Nâng ưu tiên rút ngắn hạn SLA. Hạ ưu tiên không kéo dài hạn hiện tại.",
     truong: [
       { name: "uu_tien", label: "Mức mới", type: "select", value: b.dataset.uuTien,
         options: Object.entries(UU_TIEN_NHAN).map(([value, label]) => ({ value, label })) },

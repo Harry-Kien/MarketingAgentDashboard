@@ -160,7 +160,7 @@ async function loadDinhTuyen() {
      một câu người vận hành hiểu được ngay. */
   $("#dtTrangThai").textContent = soLuat
     ? `${dinhTuyen.doi.length} đội · ${soLuat} luật đang chạy`
-    : "chưa có luật nào — bộ định tuyến KHÔNG làm gì";
+    : "chưa có luật — chưa chia tự động";
 
   /* Đội hiện kèm THÀNH VIÊN. Trước đây chỉ có form "Thêm vào đội" mà không
      có danh sách, nên "đội này có ai" là câu không có chỗ trả lời. Đội rỗng

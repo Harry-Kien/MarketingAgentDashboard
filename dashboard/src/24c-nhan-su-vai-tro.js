@@ -35,9 +35,9 @@ function nsvFormVaiTro(v) {
   return `<form class="form nsv-form" data-nsv-form-vai="${v ? esc(v.id) : ""}">
     <label class="field"><span>Tên vai trò</span>
       <input name="ten" required maxlength="80" value="${esc(v ? v.ten : "")}" placeholder="Trưởng nhóm CSKH" autocomplete="off"></label>
-    <label class="field"><span>Mô tả <em class="hint">để người sau hiểu vai trò này dành cho ai</em></span>
+    <label class="field"><span>Mô tả</span>
       <input name="mo_ta" maxlength="500" value="${esc(v ? v.mo_ta : "")}" autocomplete="off"></label>
-    ${v && v.so_nguoi ? `<p class="panel__note">Lưu là ${v.so_nguoi} người đang mang vai trò này đổi quyền NGAY ở thao tác kế tiếp của họ.</p>` : ""}
+    ${v && v.so_nguoi ? `<p class="panel__note">Lưu là ${v.so_nguoi} người đang mang vai trò này đổi quyền ngay.</p>` : ""}
     <div class="quyen">${nsvBangQuyen(v ? v.quyen : [])}</div>
     <div class="row__nut">
       <button type="submit" class="btn btn--sm btn--primary">Lưu vai trò</button>
@@ -51,7 +51,7 @@ function nsvFormVaiTro(v) {
 function nsvXemVaiTro(v) {
   return `<div class="nsv-ct">
     <p class="panel__note">${v.toan_quyen
-      ? "Vai trò dựng sẵn <b>Quản trị</b> luôn có TOÀN BỘ quyền, lấy thẳng từ mã — quyền mới thêm ở bản sau cũng tự có. Muốn giới hạn ai đó thì tạo vai trò riêng thay vì gán Quản trị."
+      ? "<b>Quản trị</b> luôn có TOÀN BỘ quyền, kể cả quyền thêm sau. Muốn giới hạn thì tạo vai trò riêng."
       : esc(v.mo_ta || "Chưa có mô tả.")}</p>
     <div class="quyen">${nsvBangQuyen(v.quyen, true)}</div>
   </div>`;
@@ -113,8 +113,7 @@ GAN_TAB["ns-vai-tro"] = async (el) => {
       <h2 class="panel__head">Vai trò &amp; Quyền</h2>
       <button type="button" class="btn btn--sm btn--primary" data-nsv-tao-vai hidden>Tạo vai trò</button>
     </div>
-    <p class="panel__note nsv-ghi">Quyền của một người = hợp quyền mọi vai trò ĐANG DÙNG họ mang.
-      Sửa một vai trò là mọi người mang nó đổi theo ngay. Quyền tô đỏ là quyền nhạy cảm.</p>
+    <p class="panel__note nsv-ghi">Sửa vai trò thì mọi người mang nó đổi theo ngay · đỏ = quyền nhạy cảm.</p>
     <div class="rows" data-nsv-vai-ds><p class="empty">Đang tải…</p></div>
   </section>${nsvKhungNgan()}`;
   const veLai = () => nsvVeVaiTro(el).catch((err) => toast(err.message, true));
@@ -165,7 +164,7 @@ GAN_TAB["ns-vai-tro"] = async (el) => {
 GAN_TAB["ns-lich-su"] = async (el) => {
   el.innerHTML = `<section class="panel nsv-panel">
     <h2 class="panel__head">Lịch sử nhân sự &amp; phân quyền</h2>
-    <p class="panel__note nsv-ghi">Ai đổi gì, lúc nào — trước và sau. 200 thay đổi gần nhất.</p>
+    <p class="panel__note nsv-ghi">Ai đổi gì, lúc nào · 200 thay đổi gần nhất.</p>
     <div class="nsv-loc" role="search">
       <input type="search" class="nsv-tim" data-nsv-tim-ls autocomplete="off"
              placeholder="Tìm người làm, người/vai trò bị đổi…" aria-label="Tìm trong lịch sử">

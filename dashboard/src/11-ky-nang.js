@@ -17,25 +17,25 @@ const NHOM_NHAN = {
 const PLUGIN_LOAI = {
   tra_bang: {
     nhan: "Tra bảng hỏi → đáp",
-    giai_thich: "Bạn nạp một bảng hai cột. Khách hỏi trúng cột trái, agent trả lời bằng cột phải. Không khớp thì agent nói chưa có thông tin, không đoán.",
+    giai_thich: "Khách hỏi trúng cột trái, agent trả lời bằng cột phải; không khớp thì không đoán.",
     tham_so: { ten: "khoa", mo_ta: "Điều khách đang hỏi, ví dụ tên sản phẩm hay tên chi nhánh" },
     thu: "Kem chống nắng",
   },
   tra_tai_lieu: {
     nhan: "Hỏi kho tri thức, giới hạn một nhóm tài liệu",
-    giai_thich: "Như kỹ năng tìm kiến thức có sẵn, nhưng chỉ tra trong những tài liệu có tên chứa mẩu chữ bạn đặt. Dùng khi một chủ đề cần nguồn riêng, không lẫn tài liệu khác.",
+    giai_thich: "Chỉ tra trong các tài liệu có tên chứa mẩu chữ bạn đặt.",
     tham_so: { ten: "cau_hoi", mo_ta: "Câu hỏi của khách, giữ nguyên ý" },
     thu: "Bảo hành bao lâu?",
   },
   chuyen_chuyen_biet: {
     nhan: "Chuyển người kèm lý do riêng",
-    giai_thich: "Gặp đúng tình huống này, agent dừng lại và giao cho người trực kèm một câu lý do bạn viết sẵn. Không tốn tiền, không trả lời thay.",
+    giai_thich: "Gặp tình huống này, agent giao cho người trực kèm lý do bạn viết sẵn.",
     tham_so: null,
     thu: "",
   },
   goi_api_doc: {
     nhan: "Gọi một hệ thống ngoài (chỉ đọc)",
-    giai_thich: "Agent GET một địa chỉ HTTPS bạn cho phép và đọc kết quả. Máy chủ đó phải nằm trong KY_NANG_HOST_CHO_PHEP ở .env — lớp chặn này cố ý nằm ngoài dashboard.",
+    giai_thich: "Agent đọc kết quả từ một địa chỉ HTTPS đã được cho phép trên máy chủ.",
     tham_so: { ten: "ma", mo_ta: "Giá trị điền vào chỗ {ma} trong địa chỉ" },
     thu: "SP001",
   },
@@ -476,15 +476,15 @@ $("#pluginform")?.addEventListener("submit", async (e) => {
 const THEM_CACH = {
   bang: {
     nhan: "Tự viết bảng hỏi đáp",
-    giai_thich: "Cho số liệu ngắn của shop: phí ship, bảo hành, địa chỉ, giờ mở cửa. Bạn gõ bảng hai cột bằng tiếng Việt, không cần biết kỹ thuật. Đây là cách hay dùng nhất.",
+    giai_thich: "Cách hay dùng nhất: số liệu ngắn của shop (phí ship, bảo hành, giờ mở cửa), gõ bảng hai cột.",
   },
   goi: {
     nhan: "Cài gói có sẵn",
-    giai_thich: "Khi một chủ đề cần cả hướng dẫn tư vấn, công cụ tra cứu và tài liệu đi cùng nhau. Gói có phiên bản và lịch sử, khôi phục được nếu bản mới tệ hơn.",
+    giai_thich: "Một chủ đề cần cả hướng dẫn, công cụ và tài liệu; gói có phiên bản, khôi phục được.",
   },
   mcp: {
     nhan: "Nối máy chủ MCP",
-    giai_thich: "Khi công cụ đã nằm ở hệ thống khác và bạn muốn agent gọi sang. Địa chỉ phải nằm trong danh sách cho phép ở .env, và công cụ mặc định chỉ đọc.",
+    giai_thich: "Gọi công cụ ở hệ thống khác; địa chỉ phải được cho phép, mặc định chỉ đọc.",
   },
 };
 
@@ -557,7 +557,8 @@ function veDongKyNang(k) {
           ${nguon === "viet_san" && !k.tat_duoc ? '<b class="pill">không tắt được</b>' : ""}</span>
         <span class="row__sub">${esc(k.dong_phu)}</span>
         <span class="row__sub">${esc(k.tom_tat)}</span>
-        ${k.tat_thi_mat_gi ? `<span class="row__sub"><em>Tắt thì:</em> ${esc(k.tat_thi_mat_gi)}</span>` : ""}
+        ${k.tat_thi_mat_gi ? `<details class="chi-tiet"><summary>Tắt thì mất gì</summary>
+          <p>${esc(k.tat_thi_mat_gi)}</p></details>` : ""}
         ${truot}
       </span>
       <span class="row__side"><span class="tag ${bat ? "tag--auto" : "tag--halt"}">${
@@ -611,7 +612,11 @@ async function loadKyNang() {
   $("#c-kynang").textContent = tat ? `${tat} tắt` : "";
 
   const tat_ca = gopKyNang(d);
-  $("#kynang-tatca").innerHTML = tat_ca.map(veDongKyNang).join("");
+  /* Chỉ thay khi đổi: vòng 6 giây dựng lại là mục "Tắt thì mất gì" vừa mở
+     đóng sập trước khi đọc xong. */
+  const oDs = $("#kynang-tatca");
+  const html = tat_ca.map(veDongKyNang).join("");
+  if (oDs._html !== html) { oDs._html = html; oDs.innerHTML = html; }
   /* Trần 12 đếm CHUNG plugin rời, công cụ của gói và công cụ MCP. Ba danh
    * sách rời thì không chỗ nào hiện được tổng, và người vận hành chỉ biết
    * mình chạm trần đúng lúc bị từ chối. */

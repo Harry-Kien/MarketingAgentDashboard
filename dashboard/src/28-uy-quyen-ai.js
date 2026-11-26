@@ -57,23 +57,26 @@ function dxDongChinhSach(h, sua) {
     nguong,
   ].filter(Boolean).join("");
   const coChiTiet = Boolean(chiTietPhan);
+  /* Mặc định mỗi dòng chỉ có TÊN + ô chọn; mô tả, ghi chú, mặc định và
+     ngưỡng nằm trong "Chi tiết" (yêu cầu chủ dự án 26.11.2026: trang cài
+     đặt chỉ giữ ghi chú chủ đạo). */
   return `<div class="row dx-cs" data-dx-dong="${esc(h.ma)}">
     <span class="row__flag row__flag--${co}"></span>
     <div class="row__body">
       <b>${esc(h.ten)}</b>${h.da_doi ? ' <span class="tag tag--plain">đã đổi</span>' : ""}
-      ${h.mo_ta ? `<p class="row__sub dx-cs__mo-ta-ngan">${esc(h.mo_ta)}</p>` : ""}
       ${coChiTiet ? `<div class="dx-cs__chi-tiet" data-dx-chi-tiet="${esc(h.ma)}" hidden>${chiTietPhan}</div>` : ""}
     </div>
     <div class="row__aside">${o}${coChiTiet ? `<button type="button" class="btn btn--sm btn--ghost" data-dx-mo-rong="${esc(h.ma)}" aria-expanded="false">Chi tiết ▾</button>` : ""}</div>
   </div>`;
 }
 
+/* Đầu nhóm chỉ có tên + số dòng; câu mô tả nhóm là tooltip (title) — một
+   nút ⓘ nằm trong <summary> thì bấm vào là gập luôn cả nhóm. */
 function dxNhomChinhSach(tieuDe, moTa, ds, sua) {
   if (!ds.length) return "";
   return `<details class="dx-nhom" open>
-    <summary class="dx-nhom__dau">
-      <h3 class="dx-nhom__tieu-de"><span>${esc(tieuDe)} (${ds.length})</span><span class="hint">Thu gọn / Mở</span></h3>
-      <p class="dx-nhom__mo-ta">${esc(moTa)}</p>
+    <summary class="dx-nhom__dau" title="${esc(moTa)}">
+      <h3 class="dx-nhom__tieu-de">${esc(tieuDe)} (${ds.length})</h3>
     </summary>
     <div class="rows">${ds.map((h) => dxDongChinhSach(h, sua)).join("")}</div>
   </details>`;
@@ -87,42 +90,44 @@ async function ganChinhSachUyQuyen(goc) {
     const coTheCauHinh = ds.filter((h) => h.ho_tro && h.cau_hinh_duoc);
     const luonBat = ds.filter((h) => h.ho_tro && !h.cau_hinh_duoc);
     const chuaHoTroTuDong = ds.filter((h) => !h.ho_tro);
+    const goiY = d.che_do_chung !== "auto";
     goc.innerHTML = `<section class="panel dx-chinh-sach">
-      <h2 class="panel__head">Chính sách &amp; Ủy quyền
-        <span class="panel__note">AI được tự làm gì, việc gì phải có người duyệt</span></h2>
-      <p class="row__sub">Chế độ AI hiện tại: <b>${d.che_do_chung === "auto" ? "Tự động" : "Gợi ý"}</b>.
-        ${d.che_do_chung === "auto"
-          ? "Mức của từng hành động dưới đây đang có hiệu lực."
-          : "Ở chế độ Gợi ý, MỌI hành động thay đổi dữ liệu đều thành đề xuất chờ duyệt, bất kể mức bên dưới."}
-        Hội thoại bật «Duyệt trước khi gửi» cũng được xử lý như Gợi ý.</p>
-      <p class="row__sub hint">Tra cứu (sản phẩm, giá, tồn kho, đơn, vận chuyển, tài liệu) luôn được phép và không cần dòng nào ở đây.
-        Hành động mới chưa có trong danh sách: mặc định <b>${esc(d.hanh_dong_la)}</b> (chuyển nhân viên).</p>
-      <div class="dx-canh-bao" role="note">
-        <b>Lưu ý tích hợp ERPNext:</b> Tự động sửa Sales Order trên ERPNext hiện <b>chưa được hỗ trợ</b> (Integration Pending). Các đề xuất sửa đơn chỉ dừng ở mức chờ duyệt và nhân viên xác nhận xử lý thủ công.
-      </div>
+      <h2 class="panel__head">Mức của từng hành động</h2>
+      <p class="dx-trang-thai">Chế độ hiện tại: <b>${goiY ? "Gợi ý" : "Tự động"}</b> — ${goiY
+        ? "mọi thay đổi dữ liệu đều chờ duyệt."
+        : "áp dụng mức của từng hành động bên dưới."}</p>
+      <details class="chi-tiet">
+        <summary>Chi tiết</summary>
+        <ul>
+          <li>Hội thoại bật «Duyệt trước khi gửi» được xử lý như Gợi ý.</li>
+          <li>Tra cứu (sản phẩm, giá, tồn kho, đơn, vận chuyển, tài liệu) luôn được phép.</li>
+          <li>Hành động mới chưa có trong danh sách: mặc định <b>${esc(d.hanh_dong_la)}</b> (chuyển nhân viên).</li>
+        </ul>
+      </details>
+      <p class="dong-canh-bao" role="note">Sửa đơn trên ERPNext: chưa tự động — nhân viên xử lý thủ công.</p>
       ${dxNhomChinhSach(
-        "Có thể cấu hình tự động hoặc phê duyệt",
-        "Backend đã hỗ trợ thực thi. Bạn có thể chọn Không sử dụng, Có phê duyệt hoặc Tự động (theo ngưỡng nếu có).",
+        "Cấu hình được",
+        "Chọn Không sử dụng, Có phê duyệt hoặc Tự động (theo ngưỡng nếu có).",
         coTheCauHinh,
         sua
       )}
       ${dxNhomChinhSach(
-        "Hành động cố định theo hệ thống",
-        "Luôn bật theo quy tắc an toàn của hệ thống, không thể tắt.",
+        "Luôn bật",
+        "Quy tắc an toàn của hệ thống, không tắt được.",
         luonBat,
         sua
       )}
       ${dxNhomChinhSach(
-        "Chỉ đề xuất / Chưa hỗ trợ tự động",
-        "Backend chưa hỗ trợ thực thi tự động — không thể bật chế độ Tự động. AI chỉ tạo đề xuất chờ xử lý thủ công hoặc chuyển nhân viên.",
+        "Chưa hỗ trợ tự động",
+        "AI chỉ tạo đề xuất chờ xử lý thủ công hoặc chuyển nhân viên.",
         chuaHoTroTuDong,
         sua
       )}
-      <label class="field dx-han"><span>Đề xuất hết hạn sau (giờ) <em class="hint">quá hạn thì không thi hành được nữa</em></span>
+      <label class="field dx-han"><span>Đề xuất hết hạn sau (giờ)</span>
         <input type="number" min="1" max="${esc(d.han_toi_da_gio)}" data-dx-han value="${esc(d.han_gio)}"${sua ? "" : " disabled"}></label>
       <div class="rowbtns">
         ${sua ? '<button type="button" class="btn btn--sm btn--go" data-dx-luu>Lưu chính sách</button>'
-              : '<span class="row__sub">Cần quyền agent.dieu_khien để sửa.</span>'}
+              : '<span class="row__sub">Bạn chỉ có quyền xem.</span>'}
         <span class="row__sub" data-dx-kq aria-live="polite"></span>
       </div>
     </section>`;

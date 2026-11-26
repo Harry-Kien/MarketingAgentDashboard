@@ -132,9 +132,9 @@ function nkVeKhung(el) {
       </div>
       <label class="nk-gom"><input type="checkbox" data-nk-gom${nk.gom ? " checked" : ""}> Gộp sự kiện lặp liên tiếp</label>
       <p class="hint nk-hien__ghi">${nk.hien === "nghiep_vu"
-        ? "Đang ẩn sự kiện vận hành và kỹ thuật chạy nền. Sự cố đã đánh dấu luôn hiện."
-        : nk.hien === "van_hanh" ? "Thêm sự kiện vận hành: kết nối kênh, đồng bộ, sao lưu, SLA."
-          : "Toàn bộ nhật ký, kể cả bước kỹ thuật — dùng khi gỡ lỗi."}</p>
+        ? "Ẩn sự kiện chạy nền; sự cố luôn hiện."
+        : nk.hien === "van_hanh" ? "Thêm kết nối kênh, đồng bộ, sao lưu, SLA."
+          : "Toàn bộ nhật ký — dùng khi gỡ lỗi."}</p>
       ${locKind}
     </div>
     <form class="form" data-nk-loc ${suKien ? "" : "hidden"}>

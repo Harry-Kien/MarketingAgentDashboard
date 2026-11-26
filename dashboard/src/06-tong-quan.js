@@ -54,7 +54,6 @@ async function loadHeThong(dangCho = false) {
                <a class="btn btn--sm btn--ghost" href="${esc(x.url)}" target="_blank" rel="noopener" title="Mở tab mới">↗</a>`
             : `<a class="btn btn--sm" href="${esc(x.url)}" target="_blank" rel="noopener">Mở</a>`}
       </div>`).join("");
-    $("#hethongvisao").textContent = "Các thành phần vận hành dùng chung một dashboard, cùng xác thực và nhật ký kiểm toán.";
   } catch (e) {
     box.innerHTML = `<p class="empty">Không kiểm được: ${esc(e.message)}</p>`;
   } finally {

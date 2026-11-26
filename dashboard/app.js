@@ -749,7 +749,7 @@ async function loadDinhTuyen() {
      một câu người vận hành hiểu được ngay. */
   $("#dtTrangThai").textContent = soLuat
     ? `${dinhTuyen.doi.length} đội · ${soLuat} luật đang chạy`
-    : "chưa có luật nào — bộ định tuyến KHÔNG làm gì";
+    : "chưa có luật — chưa chia tự động";
 
   /* Đội hiện kèm THÀNH VIÊN. Trước đây chỉ có form "Thêm vào đội" mà không
      có danh sách, nên "đội này có ai" là câu không có chỗ trả lời. Đội rỗng
@@ -3365,7 +3365,6 @@ async function loadHeThong(dangCho = false) {
                <a class="btn btn--sm btn--ghost" href="${esc(x.url)}" target="_blank" rel="noopener" title="Mở tab mới">↗</a>`
             : `<a class="btn btn--sm" href="${esc(x.url)}" target="_blank" rel="noopener">Mở</a>`}
       </div>`).join("");
-    $("#hethongvisao").textContent = "Các thành phần vận hành dùng chung một dashboard, cùng xác thực và nhật ký kiểm toán.";
   } catch (e) {
     box.innerHTML = `<p class="empty">Không kiểm được: ${esc(e.message)}</p>`;
   } finally {
@@ -3850,8 +3849,7 @@ async function loadPdpdPolicy() {
     `Hội thoại lưu tối đa <b>${p.thoi_han_ngay} ngày</b>`
     + ` · ${p.tu_dong_don ? "tự dọn hằng ngày" : "dọn thủ công"}`
     + ` · ${p.so_hoi_thoai_qua_han} hội thoại quá hạn`
-    + `<br>Đơn hàng KHÔNG bị xoá theo thời hạn — chứng từ kế toán phải lưu`
-    + ` tối thiểu 10 năm (Luật Kế toán 2015, Điều 41).`;
+    + ` · đơn hàng giữ 10 năm (Luật Kế toán)`;
 }
 
 /* Khối xoá vẽ theo TRẠNG THÁI PHIẾU, không vẽ sẵn rồi để máy chủ từ chối.
@@ -3867,15 +3865,11 @@ function pdpdKhoiXoa(d) {
      treo im lặng — dashboard chỉ hiện "chờ người khác duyệt" mãi mãi, trong
      khi thời hạn đáp ứng yêu cầu xoá là do luật đặt. */
   const ket = pd.so_nguoi_duyet_duoc < 2
-    ? `<div class="kit__note kit__note--halt">⚠ Cả hệ thống chỉ có
-        <b>${esc(String(pd.so_nguoi_duyet_duoc ?? 0))}</b> người dùng được quyền
-        <code>khach.xoa</code>. Người tạo phiếu không tự duyệt được, nên phiếu sẽ
-        <b>treo mãi</b> và yêu cầu xoá của khách không bao giờ được đáp ứng.
-        Cấp quyền ấy cho ít nhất một người nữa ở <b>Nhân sự &amp; Phân quyền</b>.</div>`
+    ? `<div class="kit__note kit__note--halt">⚠ Chỉ <b>${esc(String(pd.so_nguoi_duyet_duoc ?? 0))}</b>
+        người có quyền xoá dữ liệu khách — phiếu sẽ <b>treo mãi</b>. Cấp quyền ấy cho thêm một người.</div>`
     : "";
   if (pd.xoa_duoc) {
-    return `<div class="kit__note">Đã có phiếu duyệt của người khác — phiếu này
-        <b>dùng một lần</b>, xoá xong là hết hiệu lực.</div>
+    return `<div class="kit__note">Đã có phiếu duyệt — <b>dùng một lần</b>.</div>
       <div class="danger__row">
         <input id="pdpdConfirm" placeholder="Gõ lại ${esc(d.so_dien_thoai)}" autocomplete="off">
         <input id="pdpdReason" placeholder="Lý do (khách yêu cầu qua Zalo…)" autocomplete="off">
@@ -3883,12 +3877,9 @@ function pdpdKhoiXoa(d) {
       </div>`;
   }
   if (pd.co_phieu) {
-    return ket + `<div class="kit__note">Đã có phiếu xin xoá, <b>đang chờ người khác duyệt</b>
-      ở khối “Phiếu duyệt xoá” bên dưới. Người tạo phiếu không tự duyệt được —
-      đó là chỗ con mắt thứ hai nằm.</div>`;
+    return ket + `<div class="kit__note">Phiếu xin xoá <b>đang chờ người khác duyệt</b> ở khối bên dưới.</div>`;
   }
-  return ket + `<div class="kit__note">Xoá dữ liệu cá nhân cần <b>hai người</b>: xin phiếu ở đây,
-      một người khác duyệt ở khối “Phiếu duyệt xoá” bên dưới.</div>
+  return ket + `<div class="kit__note">Cần <b>hai người</b>: xin phiếu ở đây, người khác duyệt ở khối bên dưới.</div>
     <div class="danger__row">
       <button type="button" class="btn btn--sm" id="pdpdXinDuyet">Xin duyệt xoá</button>
     </div>`;
@@ -3959,9 +3950,7 @@ $("#pdpdform").addEventListener("submit", async (e) => {
     <div class="rows">${hs || '<p class="empty">Không có.</p>'}</div>
     <div class="danger">
       <div class="danger__head">Thực hiện yêu cầu xoá — không hoàn tác được</div>
-      <div class="kit__note">Đơn hàng giữ lại mã đơn, sản phẩm và số tiền cho sổ sách;
-        tên, số điện thoại và địa chỉ bị thay bằng dấu ẩn danh. Hội thoại và tin nhắn
-        xoá hẳn. Mọi lần xoá đều được ghi vào nhật ký kèm căn cứ pháp lý.</div>
+      <div class="kit__note">Đơn hàng được ẩn danh; hội thoại và tin nhắn xoá hẳn. Có ghi nhật ký.</div>
       ${pdpdKhoiXoa(d)}
     </div>`;
 
@@ -4634,7 +4623,7 @@ function hsaMoForm(cu) {
   f.tran_chi_phi.value = cu && cu.tran_chi_phi !== null ? String(cu.tran_chi_phi) : "";
   f.bat.checked = cu ? !!cu.bat : true;
   $("#hsaGhiChu").textContent = `Toàn cục đang là ngưỡng ${hoSoAgent.toanCuc.nguong_tu_tin} · trần ${
-    usd(hoSoAgent.toanCuc.tran_chi_phi)}. Ở đây chỉ siết thêm được: đặt lỏng hơn thì hệ thống vẫn chạy bằng toàn cục.`;
+    usd(hoSoAgent.toanCuc.tran_chi_phi)}.`;
   f.classList.remove("is-hidden");
   f.ten.focus();
 }
@@ -5683,9 +5672,8 @@ function veFormKenh(kenh) {
       khoi_tay.open = false;
       khoi_tay.querySelector("summary").textContent =
         "Nhập thủ công (nâng cao — chỉ khi không dùng được đăng nhập)";
-      nhac.textContent = "Kênh này nối bằng nút \"Kết nối Facebook / Instagram "
-        + "bằng đăng nhập\" ở trên: chọn Trang, hệ thống tự nhận token và tự "
-        + "gia hạn. Chỉ mở phần nhập thủ công khi bạn có lý do riêng.";
+      nhac.textContent = "Nên dùng nút \"Kết nối Facebook / Instagram bằng "
+        + "đăng nhập\" ở trên — token tự gia hạn.";
       nhac.classList.remove("is-hidden");
     } else {
       khoi_tay.open = true;
@@ -5869,25 +5857,25 @@ const NHOM_NHAN = {
 const PLUGIN_LOAI = {
   tra_bang: {
     nhan: "Tra bảng hỏi → đáp",
-    giai_thich: "Bạn nạp một bảng hai cột. Khách hỏi trúng cột trái, agent trả lời bằng cột phải. Không khớp thì agent nói chưa có thông tin, không đoán.",
+    giai_thich: "Khách hỏi trúng cột trái, agent trả lời bằng cột phải; không khớp thì không đoán.",
     tham_so: { ten: "khoa", mo_ta: "Điều khách đang hỏi, ví dụ tên sản phẩm hay tên chi nhánh" },
     thu: "Kem chống nắng",
   },
   tra_tai_lieu: {
     nhan: "Hỏi kho tri thức, giới hạn một nhóm tài liệu",
-    giai_thich: "Như kỹ năng tìm kiến thức có sẵn, nhưng chỉ tra trong những tài liệu có tên chứa mẩu chữ bạn đặt. Dùng khi một chủ đề cần nguồn riêng, không lẫn tài liệu khác.",
+    giai_thich: "Chỉ tra trong các tài liệu có tên chứa mẩu chữ bạn đặt.",
     tham_so: { ten: "cau_hoi", mo_ta: "Câu hỏi của khách, giữ nguyên ý" },
     thu: "Bảo hành bao lâu?",
   },
   chuyen_chuyen_biet: {
     nhan: "Chuyển người kèm lý do riêng",
-    giai_thich: "Gặp đúng tình huống này, agent dừng lại và giao cho người trực kèm một câu lý do bạn viết sẵn. Không tốn tiền, không trả lời thay.",
+    giai_thich: "Gặp tình huống này, agent giao cho người trực kèm lý do bạn viết sẵn.",
     tham_so: null,
     thu: "",
   },
   goi_api_doc: {
     nhan: "Gọi một hệ thống ngoài (chỉ đọc)",
-    giai_thich: "Agent GET một địa chỉ HTTPS bạn cho phép và đọc kết quả. Máy chủ đó phải nằm trong KY_NANG_HOST_CHO_PHEP ở .env — lớp chặn này cố ý nằm ngoài dashboard.",
+    giai_thich: "Agent đọc kết quả từ một địa chỉ HTTPS đã được cho phép trên máy chủ.",
     tham_so: { ten: "ma", mo_ta: "Giá trị điền vào chỗ {ma} trong địa chỉ" },
     thu: "SP001",
   },
@@ -6328,15 +6316,15 @@ $("#pluginform")?.addEventListener("submit", async (e) => {
 const THEM_CACH = {
   bang: {
     nhan: "Tự viết bảng hỏi đáp",
-    giai_thich: "Cho số liệu ngắn của shop: phí ship, bảo hành, địa chỉ, giờ mở cửa. Bạn gõ bảng hai cột bằng tiếng Việt, không cần biết kỹ thuật. Đây là cách hay dùng nhất.",
+    giai_thich: "Cách hay dùng nhất: số liệu ngắn của shop (phí ship, bảo hành, giờ mở cửa), gõ bảng hai cột.",
   },
   goi: {
     nhan: "Cài gói có sẵn",
-    giai_thich: "Khi một chủ đề cần cả hướng dẫn tư vấn, công cụ tra cứu và tài liệu đi cùng nhau. Gói có phiên bản và lịch sử, khôi phục được nếu bản mới tệ hơn.",
+    giai_thich: "Một chủ đề cần cả hướng dẫn, công cụ và tài liệu; gói có phiên bản, khôi phục được.",
   },
   mcp: {
     nhan: "Nối máy chủ MCP",
-    giai_thich: "Khi công cụ đã nằm ở hệ thống khác và bạn muốn agent gọi sang. Địa chỉ phải nằm trong danh sách cho phép ở .env, và công cụ mặc định chỉ đọc.",
+    giai_thich: "Gọi công cụ ở hệ thống khác; địa chỉ phải được cho phép, mặc định chỉ đọc.",
   },
 };
 
@@ -6409,7 +6397,8 @@ function veDongKyNang(k) {
           ${nguon === "viet_san" && !k.tat_duoc ? '<b class="pill">không tắt được</b>' : ""}</span>
         <span class="row__sub">${esc(k.dong_phu)}</span>
         <span class="row__sub">${esc(k.tom_tat)}</span>
-        ${k.tat_thi_mat_gi ? `<span class="row__sub"><em>Tắt thì:</em> ${esc(k.tat_thi_mat_gi)}</span>` : ""}
+        ${k.tat_thi_mat_gi ? `<details class="chi-tiet"><summary>Tắt thì mất gì</summary>
+          <p>${esc(k.tat_thi_mat_gi)}</p></details>` : ""}
         ${truot}
       </span>
       <span class="row__side"><span class="tag ${bat ? "tag--auto" : "tag--halt"}">${
@@ -6463,7 +6452,11 @@ async function loadKyNang() {
   $("#c-kynang").textContent = tat ? `${tat} tắt` : "";
 
   const tat_ca = gopKyNang(d);
-  $("#kynang-tatca").innerHTML = tat_ca.map(veDongKyNang).join("");
+  /* Chỉ thay khi đổi: vòng 6 giây dựng lại là mục "Tắt thì mất gì" vừa mở
+     đóng sập trước khi đọc xong. */
+  const oDs = $("#kynang-tatca");
+  const html = tat_ca.map(veDongKyNang).join("");
+  if (oDs._html !== html) { oDs._html = html; oDs.innerHTML = html; }
   /* Trần 12 đếm CHUNG plugin rời, công cụ của gói và công cụ MCP. Ba danh
    * sách rời thì không chỗ nào hiện được tổng, và người vận hành chỉ biết
    * mình chạm trần đúng lúc bị từ chối. */
@@ -6620,7 +6613,7 @@ async function loadGoiKyNang() {
         <button type="button" class="btn btn--sm" data-goi-lichsu="${esc(g.ten)}">Lịch sử</button>
         <button type="button" class="btn btn--sm btn--halt" data-goi-xoa="${esc(g.ten)}">Xoá</button>
       </span>
-    </div>`).join("") : `<p class="empty">Chưa có gói nào. Tối đa ${d.goi_toi_da}. Mẫu: data/goi-ky-nang/tu-van-da-nhay-cam.example.json</p>`;
+    </div>`).join("") : `<p class="empty">Chưa có gói nào. Tối đa ${d.goi_toi_da} gói.</p>`;
 }
 
 function docFormGoi() {
@@ -7071,8 +7064,8 @@ async function loadCauHinh(giuDangGo = true) {
           ${m.lech_mac_dinh
             ? `<b class="pill">khác mặc định (${esc(String(m.mac_dinh))})</b>`
             : ""}</span>
-        <span class="row__sub">${esc(m.y_nghia)}</span>
-        <span class="row__sub"><em>Lưu ý:</em> ${esc(m.tat_thi)}</span>
+        <span class="row__sub">${esc(m.y_nghia)}${m.tat_thi
+          ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="Lưu ý: ${esc(m.tat_thi)}" title="Lưu ý: ${esc(m.tat_thi)}">i</span>` : ""}</span>
       </span>
       <span class="row__side">${oNhapCauHinh(m)}</span>
     </div>`).join("");
@@ -7418,7 +7411,7 @@ function oNhapApi(m) {
 }
 
 function trangThaiApi(m) {
-  const nguon = { csdl: "từ dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
+  const nguon = { csdl: "từ dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
   const kiem = m.kiem_ket_qua ? ` · kiểm ${new Date(m.kiem_luc).toLocaleString("vi-VN")}: ${esc(m.kiem_ket_qua)}` : "";
   return `<span class="row__sub">${nguon}${kiem}</span>`;
 }
@@ -7438,7 +7431,7 @@ async function loadCaiDatApi() {
   }
   const d = await api("/cai-dat-api");
   const vault = $("#api-vault");
-  if (vault) vault.textContent = d.vault_san_sang ? "mã hoá AES-256 trong CSDL" : "vault chưa cấu hình — chỉ xem được";
+  if (vault) vault.textContent = d.vault_san_sang ? "khoá được mã hoá" : "chưa bật mã hoá khoá — chỉ xem được";
   const nhom = {};
   for (const m of d.muc) (nhom[m.nhom] ||= []).push(m);
   /* Giữ khoá đang dán dở qua mỗi lần dựng lại.
@@ -7460,7 +7453,9 @@ async function loadCaiDatApi() {
           // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
           // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
           // ngay trong dấu ${...} kèm giá trị thô.
-          const yNghia = m.y_nghia ? ` — ${esc(m.y_nghia)}` : "";
+          // Ý nghĩa dài vào ⓘ (title) — mặc định chỉ thấy nhãn ô.
+          const yNghia = m.y_nghia
+            ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : "";
           return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
           <label class="row__sub">${esc(m.nhan)}${yNghia}</label>
           ${oNhapApi(m)} ${trangThaiApi(m)}
@@ -8788,8 +8783,8 @@ async function loadSucKhoeKenh() {
   /* Nút đăng nhập mà ứng dụng chưa khai thì bấm vào chỉ ra một lỗi 503 —
      khoá sẵn và nói lý do ngay trên thẻ. */
   const meta = $('[data-noi="meta"]'), zoa = $('[data-noi="zalo_oa"]');
-  if (meta) { meta.disabled = !state.knDangNhap.meta; meta.title = meta.disabled ? "Chưa khai ứng dụng Meta trong .env" : ""; }
-  if (zoa) { zoa.disabled = !state.knDangNhap.zalo_oa; zoa.title = zoa.disabled ? "Chưa khai ứng dụng Zalo OA trong .env" : ""; }
+  if (meta) { meta.disabled = !state.knDangNhap.meta; meta.title = meta.disabled ? "Chưa khai ứng dụng Meta trên máy chủ" : ""; }
+  if (zoa) { zoa.disabled = !state.knDangNhap.zalo_oa; zoa.title = zoa.disabled ? "Chưa khai ứng dụng Zalo OA trên máy chủ" : ""; }
 
   const dem = d.dem_trang_thai || {};
   const canXuLy = d.kenh.filter(knCanXuLy);
@@ -8984,7 +8979,7 @@ async function knNoiWebsite() {
 async function knNoiZaloCaNhan() {
   const d = await hoiHop({
     tieu_de: "Nối Zalo cá nhân",
-    phu: "Zalo không có API chính thức cho tài khoản cá nhân — Zalo có thể khoá nick dùng cách này. Kênh bền lâu dài là Zalo OA.",
+    phu: "Không chính thức — Zalo có thể khoá nick. Kênh bền lâu dài là Zalo OA.",
     truong: [{ name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120, placeholder: "Zalo shop — Lan" }],
     nut: "Tạo và quét QR",
   });
@@ -9213,13 +9208,16 @@ function knLoiDeDoc(g) {
 }
 
 /* Nhóm nút theo MỤC ĐÍCH (UX-08-05, UX-20-06): người bấm biết trước nút ấy
- * làm gì và ảnh hưởng tới đâu, không phải đoán từ một hàng sáu nút giống nhau. */
+ * làm gì và ảnh hưởng tới đâu, không phải đoán từ một hàng sáu nút giống nhau.
+ * Lời giải thích nằm trong ⓘ (title); chỉ nhóm NGUY HIỂM giữ dòng chữ nhìn
+ * thấy — năm dòng xám dưới năm nhóm là năm dòng người ta thôi đọc. */
 function knNhomNut(ten, ghi, nut, nguyHiem = false) {
   if (!nut.trim()) return "";
   return `<div class="knh-nhom${nguyHiem ? " knh-nhom--nguy" : ""}">
-    <span class="knh-nhom__ten">${esc(ten)}</span>
+    <div class="knh-nhom__dau"><span class="knh-nhom__ten">${esc(ten)}</span>${nguyHiem ? ""
+      : `<span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(ghi)}" title="${esc(ghi)}">i</span>`}</div>
     <div class="knh-nhom__nut">${nut}</div>
-    <p class="knh-nhom__ghi">${esc(ghi)}</p></div>`;
+    ${nguyHiem ? `<p class="knh-nhom__ghi">${esc(ghi)}</p>` : ""}</div>`;
 }
 
 function knNangCaoTaiKhoan(account, h, t) {
@@ -9282,7 +9280,7 @@ function knDongTaiKhoan(account) {
       </select>` : "",
     ].join("")),
     fb ? knNhomNut("Tuỳ chọn Trang", "Áp dụng riêng cho Trang này.", fb) : "",
-    knNhomNut("Quản lý tài khoản", "Tạm ngắt: ngừng nhận và gửi tin, giữ dữ liệu. Xoá: vĩnh viễn, chỉ khi chưa có hội thoại.", [
+    knNhomNut("Quản lý tài khoản", "Tạm ngắt giữ dữ liệu; Xoá là vĩnh viễn, chỉ khi chưa có hội thoại.", [
       tat ? `<button type="button" class="btn btn--sm" data-kn-lam="bat_lai" data-kn-id="${esc(account.id)}">Bật lại</button>`
         : `<button type="button" class="btn btn--sm" data-disable="${account.id}" data-ten-tk="${esc(account.display_name)}">Tạm ngắt</button>`,
       `<button type="button" class="btn btn--sm btn--halt" data-xoa-tk="${account.id}"
@@ -9320,8 +9318,7 @@ function knKhaNang(p) {
   const co = p.kha_nang.filter((k) => k.co).length;
   return `<details class="knh-khanang" data-kn-mo="kn:${esc(p.ma)}"${knMo("kn:" + p.ma)}>
     <summary>Khả năng được nền tảng hỗ trợ <span class="hint">${co}/${p.kha_nang.length}</span></summary>
-    <p class="knh-ghi">Đây là khả năng của nền tảng, KHÔNG phải trạng thái tài khoản — tài khoản chỉ dùng được
-      khi ở trạng thái <b>Hoạt động</b>.</p>
+    <p class="knh-ghi">Khả năng của nền tảng, KHÔNG phải trạng thái tài khoản.</p>
     <ul class="knh-khanang__ds">${p.kha_nang.map((k) => `<li class="${k.co ? "is-co" : "is-khong"}"
       aria-label="${esc(k.nhan)}: ${k.co ? "có" : "chưa hỗ trợ"}"><span aria-hidden="true">${k.co ? "✓" : "—"}</span> ${esc(k.nhan)}</li>`).join("")}</ul>
   </details>`;
@@ -9361,11 +9358,11 @@ function knKenhChuaNoi(ds) {
   if (!ds.length) return "";
   const dn = state.knDangNhap || {};
   return `<section class="knh-chua-noi" aria-label="Kênh chưa kết nối">
-    <h3 class="knh-chua-noi__dau">Kênh chưa kết nối <span class="hint">nối khi cần — chưa có tài khoản nào</span></h3>
+    <h3 class="knh-chua-noi__dau">Kênh chưa kết nối</h3>
     <ul class="knh-chua-noi__ds">${ds.map((ch) => {
       const noi = KN_NOI_THEO_KENH[ch];
       const khoa = (noi === "meta" && dn.meta === false) || (noi === "zalo_oa" && dn.zalo_oa === false);
-      const vi = noi === "meta" ? "Chưa khai ứng dụng Meta trong .env" : "Chưa khai ứng dụng Zalo OA trong .env";
+      const vi = noi === "meta" ? "Chưa khai ứng dụng Meta trên máy chủ" : "Chưa khai ứng dụng Zalo OA trên máy chủ";
       return `<li>${srcBadge(ch)}<span class="knh-chua-noi__goi-y">${esc(KN_GOI_Y_NOI[ch] || "")}${
         khoa ? ` <em class="hint">${esc(vi)}.</em>` : ""}</span>
         <button type="button" class="btn btn--sm" data-kn-noi-nhanh="${esc(noi)}"${khoa ? ` disabled title="${esc(vi)}"` : ""}>Kết nối</button></li>`;
@@ -11473,7 +11470,8 @@ function knttLuc(iso) {
 /* Ô nhập của một trường. Ô BÍ MẬT là password và KHÔNG có value: máy chủ
  * chỉ gửi bốn ký tự cuối, nên mọi chữ trong ô là người dùng vừa gõ. */
 function knttO(m) {
-  const nhan = `${esc(m.nhan)}${m.y_nghia ? ` <em class="hint">${esc(m.y_nghia)}</em>` : ""}`;
+  const nhan = `${esc(m.nhan)}${m.y_nghia
+    ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : ""}`;
   let o;
   if (m.chon && m.chon.length) {
     o = `<select data-kntt-khoa="${esc(m.khoa)}">${m.chon.map((c) =>
@@ -11484,10 +11482,10 @@ function knttO(m) {
   } else {
     o = `<input type="text" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}" value="${esc(m.hien || "")}">`;
   }
-  const nguon = { csdl: "lưu trên dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
+  const nguon = { csdl: "lưu trên dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
   const xoa = m.nguon === "csdl"
     ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}"
-         title="Bỏ giá trị lưu trên dashboard, quay về .env">Bỏ, dùng .env</button>` : "";
+         title="Bỏ giá trị lưu trên dashboard, quay về mặc định máy chủ (.env)">Về mặc định</button>` : "";
   const sua = m.sua_boi ? ` · sửa bởi ${esc(m.sua_boi)} lúc ${esc(knttLuc(m.sua_luc))}` : "";
   return `<label class="field"><span>${nhan}</span>${o}</label>
     <span class="row__sub">${esc(nguon)}${sua}${xoa}</span>`;
@@ -11568,7 +11566,7 @@ function knttTheDichVu(dv) {
 function knttKenhCu(ds) {
   if (!ds.length) return "";
   return `<details class="panel knh-kenh-cu" data-kn-mo="kenh-cu"${knMo("kenh-cu")}>
-    <summary class="panel__head">Kênh cũ (kế thừa) <span class="panel__note">${ds.length} plugin · cấu hình trong .env</span></summary>
+    <summary class="panel__head">Kênh cũ (kế thừa) <span class="panel__note">${ds.length} kênh · cấu hình trên máy chủ</span></summary>
     <div class="rows">${ds.map((p) => `<div class="row"><span class="row__flag row__flag--assist"></span>
       <span class="row__body"><span class="row__title">${esc(p.ten)}</span>
         <span class="row__sub">${esc(p.cach_noi)} · ${p.tai_khoan.map((t) => esc(t.display_name)).join(", ") || "không có tài khoản"}</span></span></div>`).join("")}</div>
@@ -11679,12 +11677,12 @@ function knttGanSuKien(goc, napLai) {
       if (b.dataset.knttXoa) {
         const ok = await hoiHop({
           tieu_de: `Bỏ giá trị ${b.dataset.knttXoa} lưu trên dashboard?`,
-          phu: "Hệ thống quay về giá trị trong .env ngay lập tức — nếu .env không có giá trị này, dịch vụ sẽ ở trạng thái Chưa cấu hình cho tới khi nhập lại.",
-          nut: "Bỏ, dùng .env", nguy_hiem: true,
+          phu: "Dùng lại mặc định máy chủ ngay. Không có mặc định thì dịch vụ thành Chưa cấu hình.",
+          nut: "Về mặc định", nguy_hiem: true,
         });
         if (!ok) return;
         await api(`/ket-noi/dich-vu/${encodeURIComponent(the.dataset.knttDv)}/${encodeURIComponent(b.dataset.knttXoa)}`, { method: "DELETE" });
-        toast("Đã bỏ — đang dùng .env");
+        toast("Đã về mặc định máy chủ");
         return await napLai();
       }
       if (b.dataset.knttLswh) {
@@ -11721,11 +11719,9 @@ async function ganKetNoiTichHop(goc) {
     state.knttTk = Object.fromEntries(d.kenh.flatMap((p) => p.tai_khoan.map((t) => [t.id, t])));
     goc.innerHTML = `<section class="panel knh-th">
       <h2 class="panel__head">Tích hợp hệ thống ngoài
-        <span class="panel__note">${d.vault_san_sang ? "bí mật mã hoá trong CSDL, chỉ hiện 4 ký tự cuối"
-          : "vault chưa cấu hình — chỉ xem được"}</span></h2>
-      <p class="panel__note">Mỗi dịch vụ một bảng riêng — bấm vào dịch vụ cần sửa để mở.
-        <b>Kiểm tra kết nối</b> chạy bằng đúng thứ bạn vừa gõ và không lưu gì; <b>Lưu thay đổi</b> có hiệu lực ngay.
-        <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button></p>
+        <span class="panel__note">${d.vault_san_sang ? "bí mật được mã hoá, chỉ hiện 4 ký tự cuối"
+          : "chưa bật mã hoá bí mật — chỉ xem được"}</span>
+        <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button></h2>
       <div class="knh-dv-ds">${d.dich_vu.map((dv) => knttTheDichVu(dv)).join("")}</div>
     </section>`;
     knVe($("#kn-kenh-cu"), knttKenhCu(d.kenh.filter((p) => p.ke_thua && p.tai_khoan.length)));
@@ -11894,11 +11890,13 @@ function aiChonModel(d, m) {
   const nhom = Object.entries(d.model_theo_ho).map(([ho, ds]) =>
     `<optgroup label="${esc({ gemini: "Gemini", claude: "Claude", gpt: "OpenAI GPT" }[ho] || ho)}">${
       ds.map((x) => `<option value="${esc(x)}"${x === m.hien ? " selected" : ""}>${esc(x)}</option>`).join("")}</optgroup>`).join("");
-  const nguon = { csdl: "lưu trên dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
-  return `<label class="field"><span>${esc(m.nhan)} <em class="hint">${esc(d.model_dung_cho[m.khoa] || "")}</em></span>
+  const nguon = { csdl: "lưu trên dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
+  const dungCho = d.model_dung_cho[m.khoa] || "";
+  return `<label class="field"><span>${esc(m.nhan)}${dungCho
+    ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(dungCho)}" title="${esc(dungCho)}">i</span>` : ""}</span>
     <select data-kntt-khoa="${esc(m.khoa)}">${co ? "" : `<option value="${esc(m.hien)}" selected>${esc(m.hien || "—")}</option>`}${nhom}</select></label>
     <span class="row__sub">${esc(nguon)}${m.nguon === "csdl"
-      ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}">Bỏ, dùng .env</button>` : ""}</span>`;
+      ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}">Về mặc định</button>` : ""}</span>`;
 }
 
 /* Chỉ hiện ô khoá/endpoint của nhà cung cấp ĐANG CHỌN. Hiện cả ba là mời
@@ -11915,7 +11913,12 @@ function aiHienTheoNhaCungCap(the, d) {
     if (an) $$("input[type=password]", dong).forEach((o) => { o.value = ""; });
   });
   const note = the.querySelector("[data-ai-ghichu]");
-  if (note) note.textContent = ncc.ghi_chu || "";
+  if (note) {
+    // Ghi chú nhà cung cấp là chi tiết kỹ thuật (gcloud, endpoint) — thu gọn.
+    note.hidden = !ncc.ghi_chu;
+    const p = note.querySelector("p");
+    if (p) p.textContent = ncc.ghi_chu || "";
+  }
 }
 
 function aiTheNhaCungCap(d) {
@@ -11924,7 +11927,7 @@ function aiTheNhaCungCap(d) {
   const chon = `<label class="field"><span>Nhà cung cấp</span><select data-kntt-khoa="LLM_PROVIDER">${
     d.nha_cung_cap.map((n) => `<option value="${esc(n.ma)}"${n.ma === p.hien ? " selected" : ""}${
       n.ho_tro ? "" : " disabled"}>${esc(n.ten)}${n.ho_tro ? "" : " (chưa hỗ trợ)"}</option>`).join("")}</select></label>
-    <p class="row__sub" data-ai-ghichu></p>`;
+    <details class="chi-tiet" data-ai-ghichu hidden><summary>Chi tiết nâng cao</summary><p></p></details>`;
   const khoa = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL"].map((k) =>
     `<div data-ai-khoa-cua="${k}">${knttO(aiTruong(d, k))}</div>`).join("");
   const canh = d.canh_bao.length
@@ -11943,7 +11946,6 @@ function aiTheNhaCungCap(d) {
       <span class="row__sub" data-kntt-kq="ai" aria-live="polite"></span>
     </div>
     ${knttKetQuaKiem(the.kiem)}
-    <p class="row__sub">Đổi nhà cung cấp, khoá hay model có hiệu lực từ tin nhắn kế tiếp, không cần khởi động lại.</p>
   </section>`;
 }
 
@@ -11954,12 +11956,13 @@ function aiTheThongBao(d) {
   return `<section class="kntt-the" data-kntt-dv="thong_bao_ai">
     <h3 class="kntt-the__dau"><b>Thông báo minh bạch AI</b>
       <span class="tag ${bat.hien === "tat" ? "tag--halt" : "tag--auto"}">${bat.hien === "tat" ? "Đang tắt" : "Đang bật"}</span></h3>
-    <p class="row__sub">Báo khách đang nói với trợ lý AI và cách gặp nhân viên (NĐ 356/2025). ${esc(tb.chong_lap)}</p>
+    <p class="row__sub">Báo khách đang nói với AI và cách gặp nhân viên (NĐ 356/2025).${tb.chong_lap
+      ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(tb.chong_lap)}" title="${esc(tb.chong_lap)}">i</span>` : ""}</p>
     <label class="field"><span>Gửi thông báo</span><select data-kntt-khoa="THONG_BAO_AI">
       <option value="bat"${bat.hien !== "tat" ? " selected" : ""}>Bật</option>
       <option value="tat"${bat.hien === "tat" ? " selected" : ""}>Tắt (bảng kiểm sẵn sàng sẽ cảnh báo)</option></select></label>
-    <label class="field"><span>Nội dung <em class="hint">{ten} = tên thương hiệu. Phải có chữ "AI", một cụm gọi người
-      trong ngoặc kép mà hệ thống nhận ra (vd "gặp nhân viên"), và nhắc dữ liệu da là nhạy cảm.</em></span>
+    <label class="field"><span>Nội dung <em class="hint">{ten} = tên thương hiệu · phải có chữ "AI", cụm gọi người trong ngoặc
+      kép (vd "gặp nhân viên"), nhắc dữ liệu da là nhạy cảm</em></span>
       <textarea rows="4" maxlength="600" data-kntt-khoa="TIN_THONG_BAO_AI">${esc(nd.hien)}</textarea></label>
     <p class="row__sub">Khách sẽ đọc: “${esc(tb.xem_truoc)}”</p>
     <div class="rowbtns">
@@ -11984,8 +11987,8 @@ async function ganAiCoBan(goc) {
        tiêu đề và hai thẻ nằm trơ trên nền trang, trông như một màn khác. */
     goc.innerHTML = `<section class="panel ai-ncc">
       <h2 class="panel__head">Nhà cung cấp và model
-        <span class="panel__note">${duLieu.vault_san_sang ? "khoá mã hoá trong CSDL, chỉ hiện 4 ký tự cuối"
-          : "vault chưa cấu hình — chỉ xem được"}</span></h2>
+        <span class="panel__note">${duLieu.vault_san_sang ? "khoá được mã hoá, chỉ hiện 4 ký tự cuối"
+          : "chưa bật mã hoá khoá — chỉ xem được"}</span></h2>
       ${aiTheNhaCungCap(duLieu)}
       ${aiTheThongBao(duLieu)}
     </section>`;
@@ -12680,8 +12683,7 @@ function nsvTomTatVai(ids) {
   return `<div class="nsv-tt-quyen">
     <div><b>Quyền hiệu lực: ${co.size}</b> · từ ${dung.map((v) => esc(v.ten)).join(" + ") || "—"}</div>
     ${qt.length ? `<div class="nsv-canh" role="alert"><b>“${esc(qt[0].ten)}” cấp TOÀN BỘ quyền</b> — kể
-      cả cấp quyền cho người khác, đổi cấu hình AI và xoá vĩnh viễn dữ liệu khách. Chỉ gán cho
-      người chịu trách nhiệm cả hệ thống.</div>`
+      cả xoá vĩnh viễn dữ liệu khách. Chỉ gán cho người chịu trách nhiệm cả hệ thống.</div>`
     : nc.length ? `<div class="nsv-canh" role="alert"><b>${nc.length} quyền nhạy cảm:</b><ul>${
       nc.map((m) => `<li>${esc(nsvNhanQuyen(m))} — ${esc(nsv.nhayCam[m])}</li>`).join("")}</ul></div>` : ""}
     <div class="nsv-tt-quyen__nhom">${nhom}</div>
@@ -12709,7 +12711,7 @@ function nsvFormNguoi(n) {
     <div class="form__row">
       ${moi ? `<label class="field"><span>Tên đăng nhập</span>
         <input name="ten_dang_nhap" required minlength="3" maxlength="64" autocomplete="off" placeholder="lan.nv"></label>`
-        : `<label class="field"><span>Tên đăng nhập <em class="hint">không đổi được — nhật ký cũ trỏ vào nó</em></span>
+        : `<label class="field"><span>Tên đăng nhập <em class="hint">không đổi được</em></span>
         <input value="${esc(n.ten_dang_nhap)}" disabled></label>`}
       <label class="field"><span>Họ tên</span>
         <input name="ho_ten" required maxlength="120" value="${esc(n ? n.ho_ten : "")}" autocomplete="off"></label>
@@ -12722,8 +12724,8 @@ function nsvFormNguoi(n) {
     </div>
     ${moi ? `<label class="quyen__o"><input type="checkbox" name="phai_doi_mat_khau" value="1" checked>
       <span>Bắt đổi mật khẩu ở lần đăng nhập đầu</span>
-      <small>mật khẩu ban đầu là thứ bạn biết — bỏ tick chỉ khi họ tự gõ nó ngay trước mặt bạn</small></label>` : ""}
-    <fieldset class="quyen__nhom"><legend>Vai trò <em class="hint">quyền = hợp quyền mọi vai trò đang dùng</em></legend>
+      <small>chỉ bỏ tick khi họ tự đặt mật khẩu trước mặt bạn</small></label>` : ""}
+    <fieldset class="quyen__nhom"><legend>Vai trò</legend>
       ${vaiO}
     </fieldset>
     <div data-nsv-tom-tat>${nsvTomTatVai([...dangCo])}</div>
@@ -12983,9 +12985,9 @@ function nsvFormVaiTro(v) {
   return `<form class="form nsv-form" data-nsv-form-vai="${v ? esc(v.id) : ""}">
     <label class="field"><span>Tên vai trò</span>
       <input name="ten" required maxlength="80" value="${esc(v ? v.ten : "")}" placeholder="Trưởng nhóm CSKH" autocomplete="off"></label>
-    <label class="field"><span>Mô tả <em class="hint">để người sau hiểu vai trò này dành cho ai</em></span>
+    <label class="field"><span>Mô tả</span>
       <input name="mo_ta" maxlength="500" value="${esc(v ? v.mo_ta : "")}" autocomplete="off"></label>
-    ${v && v.so_nguoi ? `<p class="panel__note">Lưu là ${v.so_nguoi} người đang mang vai trò này đổi quyền NGAY ở thao tác kế tiếp của họ.</p>` : ""}
+    ${v && v.so_nguoi ? `<p class="panel__note">Lưu là ${v.so_nguoi} người đang mang vai trò này đổi quyền ngay.</p>` : ""}
     <div class="quyen">${nsvBangQuyen(v ? v.quyen : [])}</div>
     <div class="row__nut">
       <button type="submit" class="btn btn--sm btn--primary">Lưu vai trò</button>
@@ -12999,7 +13001,7 @@ function nsvFormVaiTro(v) {
 function nsvXemVaiTro(v) {
   return `<div class="nsv-ct">
     <p class="panel__note">${v.toan_quyen
-      ? "Vai trò dựng sẵn <b>Quản trị</b> luôn có TOÀN BỘ quyền, lấy thẳng từ mã — quyền mới thêm ở bản sau cũng tự có. Muốn giới hạn ai đó thì tạo vai trò riêng thay vì gán Quản trị."
+      ? "<b>Quản trị</b> luôn có TOÀN BỘ quyền, kể cả quyền thêm sau. Muốn giới hạn thì tạo vai trò riêng."
       : esc(v.mo_ta || "Chưa có mô tả.")}</p>
     <div class="quyen">${nsvBangQuyen(v.quyen, true)}</div>
   </div>`;
@@ -13061,8 +13063,7 @@ GAN_TAB["ns-vai-tro"] = async (el) => {
       <h2 class="panel__head">Vai trò &amp; Quyền</h2>
       <button type="button" class="btn btn--sm btn--primary" data-nsv-tao-vai hidden>Tạo vai trò</button>
     </div>
-    <p class="panel__note nsv-ghi">Quyền của một người = hợp quyền mọi vai trò ĐANG DÙNG họ mang.
-      Sửa một vai trò là mọi người mang nó đổi theo ngay. Quyền tô đỏ là quyền nhạy cảm.</p>
+    <p class="panel__note nsv-ghi">Sửa vai trò thì mọi người mang nó đổi theo ngay · đỏ = quyền nhạy cảm.</p>
     <div class="rows" data-nsv-vai-ds><p class="empty">Đang tải…</p></div>
   </section>${nsvKhungNgan()}`;
   const veLai = () => nsvVeVaiTro(el).catch((err) => toast(err.message, true));
@@ -13113,7 +13114,7 @@ GAN_TAB["ns-vai-tro"] = async (el) => {
 GAN_TAB["ns-lich-su"] = async (el) => {
   el.innerHTML = `<section class="panel nsv-panel">
     <h2 class="panel__head">Lịch sử nhân sự &amp; phân quyền</h2>
-    <p class="panel__note nsv-ghi">Ai đổi gì, lúc nào — trước và sau. 200 thay đổi gần nhất.</p>
+    <p class="panel__note nsv-ghi">Ai đổi gì, lúc nào · 200 thay đổi gần nhất.</p>
     <div class="nsv-loc" role="search">
       <input type="search" class="nsv-tim" data-nsv-tim-ls autocomplete="off"
              placeholder="Tìm người làm, người/vai trò bị đổi…" aria-label="Tìm trong lịch sử">
@@ -13722,8 +13723,8 @@ function mediaVe(d, coSua) {
   const tt = d.trang_thai || {};
   const cho = (tt.cho || 0) + (tt.dang_tai || 0);
   const hong = (tt.loi || 0) + (tt.het_han || 0) + (tt.qua_lon || 0) + (tt.mat_tep || 0);
-  const nhip = d.worker_luc ? `vòng tải đập lần cuối ${esc(clock(d.worker_luc))}${clock(d.worker_luc).match(/^\d/) ? " trước" : ""}`
-    : "vòng tải CHƯA chạy lần nào trên máy chủ này";
+  const nhip = d.worker_luc ? `tải lần cuối ${esc(clock(d.worker_luc))}${clock(d.worker_luc).match(/^\d/) ? " trước" : ""}`
+    : "<b>vòng tải CHƯA chạy lần nào trên máy chủ này</b>";
   const lan = d.lan_don_cuoi;
   const dongLan = lan
     ? `${esc(new Date(lan.bat_dau).toLocaleString("vi-VN"))} (${lan.nguon === "thu_cong" ? `bấm tay bởi ${esc(lan.boi || "?")}` : "tự động"})
@@ -13739,8 +13740,7 @@ function mediaVe(d, coSua) {
         <span class="row__sub">${esc(r.ly_do || "—")} · ${esc(r.nguon || "không có link")} · thử ${esc(r.so_lan_thu)} lần</span></span>
       <span class="row__time">${esc(clock(r.luc))}</span></div>`).join("");
   return `
-    <p class="row__sub">${nhip}. Giữ <b>${esc(d.thoi_han_ngay)} ngày</b> kể từ lần gửi gần nhất
-      (${d.nguon_thoi_han === "csdl" ? "đặt trên dashboard" : "mặc định .env"}) · trần mỗi tệp <b>${esc(d.toi_da_mb)} MB</b>.</p>
+    <p class="row__sub">Giữ <b>${esc(d.thoi_han_ngay)} ngày</b>${d.nguon_thoi_han === "csdl" ? "" : " (mặc định)"} · tối đa <b>${esc(d.toi_da_mb)} MB</b>/tệp · ${nhip}.</p>
     <div class="readout">
       <div class="readout__cell"><span class="readout__label">Media khách gửi</span>
         <span class="readout__value">${mediaCo(d.so_byte)}</span><span class="readout__unit">${d.so_tep} tệp</span></div>
@@ -13753,8 +13753,8 @@ function mediaVe(d, coSua) {
     </div>
     ${loai ? `<p class="chips">${loai}</p>` : ""}
     <p class="row__sub"><b>Lượt dọn gần nhất:</b> ${dongLan}</p>
-    ${d.so_mat_tep ? `<p class="row__sub row__sub--loi"><b>${d.so_mat_tep} tệp có trong CSDL nhưng không còn trên đĩa.</b>
-      Vừa chuyển máy? Chép lại thư mục data/media từ bản sao lưu — dòng tự hết đánh dấu ở lượt dọn sau.</p>` : ""}
+    ${d.so_mat_tep ? `<p class="row__sub row__sub--loi"><b>${d.so_mat_tep} tệp có trong CSDL nhưng không còn trên đĩa</b>
+      — chép lại thư mục data/media từ bản sao lưu.</p>` : ""}
     ${hongDs ? `<h3 class="row__title">Không giữ được gần đây</h3><div class="rows">${hongDs}</div>` : ""}
     <div class="rowbtns">
       <button type="button" class="btn btn--sm" data-media="lam-moi">Làm mới</button>
@@ -13795,9 +13795,8 @@ async function ganMedia(goc, ctx) {
         } else {
           const ok = await hoiHop({
             tieu_de: `Xoá ${tong} tệp, giải phóng ${mediaCo(xem.byte_giai_phong)}?`,
-            phu: `${xem.so_tep_xoa} tệp media không còn đính kèm nào trong ${xem.thoi_han_ngay} ngày gần đây, `
-              + `${xem.so_mo_coi} tệp mồ côi (không dòng CSDL nào nhận, tệp tạm bỏ dở, tệp nhân viên của hội thoại đã xoá). `
-              + "Không hoàn tác được. Ảnh sản phẩm và tài liệu công ty không bao giờ bị đụng.",
+            phu: `${xem.so_tep_xoa} tệp quá ${xem.thoi_han_ngay} ngày, ${xem.so_mo_coi} tệp mồ côi. `
+              + "Không hoàn tác được. Ảnh sản phẩm và tài liệu công ty không bị đụng.",
             nut: "Xoá", nguy_hiem: true,
           });
           if (ok) {
@@ -14690,14 +14689,14 @@ const SLA_GIAI_THICH = {
   },
 };
 const SLA_CHE_DO_GIAI_THICH = {
-  gio_lam_viec: "Đồng hồ dừng ngoài giờ mở cửa và ngày nghỉ — khách nhắn 22:00 thì hạn tính từ giờ mở cửa hôm sau.",
-  "24_7": "Đồng hồ chạy liên tục, kể cả ban đêm và ngày lễ — hợp với việc AI trực đêm.",
+  gio_lam_viec: "Dừng ngoài giờ mở cửa và ngày nghỉ.",
+  "24_7": "Chạy liên tục, kể cả ban đêm và ngày lễ.",
 };
 
 function slaLuc(iso) { return iso ? new Date(iso).toLocaleString("vi-VN") : "—"; }
 
 function slaNguon(n) {
-  return n === "csdl" ? "lưu trên dashboard" : "đang lấy từ .env";
+  return n === "csdl" ? "đã lưu" : "mặc định";
 }
 
 /* 90 → "1 giờ 30 phút", 1440 → "1 ngày". Số phút nhập vào là số thật lưu
@@ -14724,9 +14723,7 @@ function slaVeMucTieu(d, sua) {
   const the = d.muc_tieu.map((m) => {
     const g = SLA_GIAI_THICH[m.ma] || { y: "", vd: "" };
     return `<div class="sla-mt" data-sla-mt="${esc(m.ma)}">
-      <div class="sla-mt__dau"><b>${esc(m.ten)}</b> ${slaGoiY(g.y)}</div>
-      <p class="sla-mo-ta">${esc(g.y)}</p>
-      <p class="sla-vd"><b>Ví dụ:</b> ${esc(g.vd)}</p>
+      <div class="sla-mt__dau"><b>${esc(m.ten)}</b> ${slaGoiY(`${g.y} Ví dụ: ${g.vd}`)}</div>
       <label class="field sla-mt__chon"><span>Đồng hồ tính</span>
         <select data-sla-che-do${sua ? "" : " disabled"}>${Object.entries(d.che_do).map(([k, v]) =>
           `<option value="${esc(k)}"${k === m.che_do ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
@@ -14777,9 +14774,7 @@ function slaVeChinhSach(cs, kenh, gioRieng, sua) {
   return `<section class="panel">
     <h2 class="panel__head">Thời hạn theo kênh và mức ưu tiên
       <span class="panel__note">chỉ để ĐO và cảnh báo — không tự đóng hội thoại</span></h2>
-    <p class="sla-chu">Hội thoại nhận hạn của chính sách <b>đúng kênh</b> trước, không có thì chính sách
-      <b>mọi kênh</b>; đúng mức ưu tiên trước, không có thì mức <b>thường</b>.
-      <button type="button" class="btn btn--sm btn--ghost" data-sla-khu="thu-tinh">Xem thứ tự áp dụng và thử tính →</button></p>
+    <p class="sla-chu"><button type="button" class="btn btn--sm btn--ghost" data-sla-khu="thu-tinh">Xem thứ tự áp dụng và thử tính →</button></p>
     ${bang}
     ${sua ? `<details class="nang-cao sla-them">
       <summary>Thêm hoặc sửa một thời hạn</summary>
@@ -14796,8 +14791,7 @@ function slaVeChinhSach(cs, kenh, gioRieng, sua) {
           <input name="resolution_minutes" type="number" min="1" max="525600" value="1440" required></label>
       </div>
       <div class="rowbtns"><button type="submit" class="btn btn--sm">Lưu thời hạn</button></div>
-      <p class="sla-mo-ta">Cùng kênh và mức ưu tiên thì lưu là thay hạn cũ. Hội thoại đang chạy giữ hạn đã đặt;
-        hạn mới áp cho hội thoại (và lượt chuyển giao) bắt đầu sau khi lưu.</p>
+      <p class="sla-mo-ta">Cùng kênh và mức thì thay hạn cũ; chỉ áp cho hội thoại bắt đầu sau khi lưu.</p>
     </form></details>` : ""}
   </section>`;
 }
@@ -14866,13 +14860,13 @@ function slaVeLich(d, sua) {
   const tt = d.trang_thai;
   const nguon = l.nguon === "csdl"
     ? `Lịch lưu trên dashboard — sửa bởi ${esc(l.sua_boi || "?")} lúc ${esc(slaLuc(l.sua_luc))}.`
-    : "Chưa có lịch trên dashboard — đang dùng .env (cùng một khung giờ cho mọi ngày, không ngày lễ).";
+    : "Chưa đặt lịch — đang dùng giờ mặc định của máy chủ.";
   const gr = d.gio_rieng_chinh_sach;
   const canhGioRieng = (!gr.con_tac_dung && gr.ds.length)
     ? `<p class="dx-canh-bao">${gr.ds.length} chính sách SLA có giờ riêng — không còn tác dụng từ khi có lịch chung.</p>` : "";
   return `<section class="panel">
     <h2 class="panel__head">Giờ làm việc
-      <span class="panel__note">MỘT lịch cho hạn SLA, câu báo khách ngoài giờ và quy tắc tự động "ngoài giờ"</span></h2>
+      <span class="panel__note">dùng chung cho SLA, báo ngoài giờ và quy tắc tự động</span></h2>
     <div class="sla-than">
       <p class="sla-mo-ta">${nguon}</p>
       <p class="sla-chu">Bây giờ: <span class="tag ${tt.dang_trong_gio ? "tag--auto" : "tag--assist"}">${
@@ -14887,7 +14881,7 @@ function slaVeLich(d, sua) {
         <thead><tr><th>Thứ</th><th>Mở cửa</th><th>Từ</th><th>Đến</th></tr></thead>
         <tbody>${ngay}</tbody></table></div>
       ${sua ? '<div class="rowbtns"><button type="button" class="btn btn--sm" data-sla-chep-t2>Chép giờ Thứ Hai sang Thứ Ba – Thứ Sáu</button></div>' : ""}
-      <p class="sla-mo-ta">Giờ Việt Nam. Đến 21:00 nghĩa là 20:59 còn trong giờ. Đặt 23:59 = hết ngày. Không hỗ trợ ca qua đêm.</p>
+      <p class="sla-mo-ta">Giờ Việt Nam · 23:59 = hết ngày · không hỗ trợ ca qua đêm.</p>
       <h3 class="subhead">Ngày nghỉ lễ</h3>
       <ul class="sla-ds-le" data-sla-ds-le>${le || '<li class="empty">Chưa có ngày nghỉ lễ nào.</li>'}</ul>
       ${sua ? `<div class="form__row sla-them-le">
@@ -14897,11 +14891,10 @@ function slaVeLich(d, sua) {
         </div>
         <div class="rowbtns sla-nut">
           <button type="button" class="btn btn--sm btn--go" data-sla-luu-lich>Lưu giờ làm việc</button>
-          ${l.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-sla-bo-lich>Bỏ lịch, dùng .env</button>' : ""}
+          ${l.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-sla-bo-lich>Bỏ lịch, dùng mặc định</button>' : ""}
           <span class="sla-kq" data-sla-kq-lich aria-live="polite"></span>
         </div>` : ""}
-      <p class="sla-mo-ta">Hội thoại đang chạy giữ hạn đã đặt; lịch mới áp cho hạn đặt sau khi lưu.
-        Câu báo ngoài giờ và quy tắc tự động đổi ngay (≤ 30 giây).</p>
+      <p class="sla-mo-ta">Lịch mới chỉ áp cho hạn đặt sau khi lưu.</p>
     </div>
   </section>`;
 }
@@ -14923,8 +14916,8 @@ function slaGomLich(el) {
 /* ---------------- khu 3: cảnh báo ---------------- */
 
 const SLA_KHI_TRE = {
-  bao: ["Chỉ báo", "Chuông thông báo tới người phụ trách và quản lý; hội thoại giữ nguyên mức ưu tiên."],
-  bao_va_nang_uu_tien: ["Báo + nâng ưu tiên", "Như trên, và hội thoại lên một bậc ưu tiên để nổi lên đầu hàng chờ. Hạn không bị rút thêm."],
+  bao: ["Chỉ báo", "Giữ nguyên mức ưu tiên."],
+  bao_va_nang_uu_tien: ["Báo + nâng ưu tiên", "Hội thoại lên một bậc ưu tiên."],
 };
 
 function slaVeCanhBao(d, suaMt) {
@@ -14944,7 +14937,7 @@ function slaVeCanhBao(d, suaMt) {
     </tr>`).join("");
   return `<section class="panel">
     <h2 class="panel__head">Cảnh báo sớm và khi quá hạn
-      <span class="panel__note">đi qua chuông thông báo — tới người phụ trách hội thoại và người quản lý</span></h2>
+      <span class="panel__note">báo qua chuông cho người phụ trách và quản lý</span></h2>
     <div class="sla-than">
       <label class="field sla-nguong"><span>Ngưỡng cảnh báo (%) ${slaGoiY("Phần thời gian cho phép đã dùng thì báo trước. Số nguyên 10–95.")}</span>
         <input type="number" min="10" max="95" step="1" data-sla-nguong-chung value="${esc(d.nguong_chung)}"${tat}></label>
@@ -14952,13 +14945,13 @@ function slaVeCanhBao(d, suaMt) {
       <fieldset class="sla-khi-tre"><legend>Khi quá hạn</legend>${khiTre}</fieldset>
       ${suaCh ? `<div class="rowbtns sla-nut"><button type="button" class="btn btn--sm btn--go" data-sla-luu-canh-bao>Lưu cảnh báo</button>
         <span class="sla-kq" data-sla-kq-cb aria-live="polite"></span></div>`
-        : '<p class="sla-mo-ta">Cần quyền <b>cau_hinh.sua</b> để đổi ngưỡng chung và việc làm khi quá hạn.</p>'}
-      <h3 class="subhead">Ngưỡng riêng từng mục tiêu <em class="hint">tuỳ chọn — để trống là theo ngưỡng chung</em></h3>
+        : '<p class="sla-mo-ta">Bạn chỉ có quyền xem phần này.</p>'}
+      <h3 class="subhead">Ngưỡng riêng từng mục tiêu <em class="hint">trống = theo ngưỡng chung</em></h3>
       <div class="bang-cuon"><table class="bang sla-bang-nho"><tbody>${rieng}</tbody></table></div>
       ${suaMt ? `<div class="rowbtns sla-nut"><button type="button" class="btn btn--sm" data-sla-luu-nguong-mt>Lưu ngưỡng riêng</button>
         <span class="sla-kq" data-sla-kq-nguong aria-live="polite"></span></div>` : ""}
       <details class="nang-cao sla-nang-cao">
-        <summary>Nâng cao — khoá cấu hình kỹ thuật (SLA_NGUONG_CANH_BAO, SLA_KHI_TRE)</summary>
+        <summary>Chi tiết nâng cao — khoá cấu hình kỹ thuật (SLA_NGUONG_CANH_BAO, SLA_KHI_TRE)</summary>
         <div data-sla-nang-cao></div>
       </details>
     </div>
@@ -15115,7 +15108,7 @@ async function ganSla(el) {
     } else if (e.target.closest("[data-sla-bo-lich]")) {
       const ok = await hoiHop({
         tieu_de: "Bỏ lịch làm việc trên dashboard?",
-        phu: "Mọi nơi quay về giờ trong .env (cùng một khung cho mọi ngày, không ngày lễ).",
+        phu: "Quay về giờ mặc định của máy chủ (một khung cho mọi ngày, không ngày lễ).",
         nut: "Bỏ lịch", nguy_hiem: true,
       });
       if (!ok) return;
@@ -15202,25 +15195,20 @@ function slaVeThuTu(d, cs) {
   const coKenhRieng = cs.some((p) => p.account_id);
   const dang = (chu) => `<span class="tag tag--auto">${chu}</span>`;
   const muc = [
-    ["Giờ mở cửa", `Lịch lưu ở khu <b>Giờ làm việc</b> → nếu chưa lưu thì <code>.env</code> (GIO_LAM_VIEC_*).
-      Tắt "tính theo giờ mở cửa" = mọi đồng hồ chạy 24/7.`,
-      dang(coLich ? (l.bat ? "đang dùng lịch dashboard" : "lịch dashboard đang TẮT — trực 24/7") : "đang dùng .env")],
-    ["Đồng hồ của từng mục tiêu", `Chọn ở khu <b>Mục tiêu &amp; Thời hạn</b> → nếu chưa chọn thì
-      <code>.env</code> SLA_THEO_GIO_LAM_VIEC (một công tắc cho cả ba).`, `<span class="sla-mo-ta">${dongHo}</span>`],
-    ["Số phút cho phép", `Chính sách của <b>đúng kênh</b> thắng chính sách <b>mọi kênh</b>; <b>đúng mức ưu tiên</b>
-      thắng mức <b>thường</b> (thiếu mức ấy thì dùng mức thường). Không có chính sách nào → hội thoại không có hạn.`,
+    ["Giờ mở cửa", `Lịch ở khu <b>Giờ làm việc</b> → chưa lưu thì giờ mặc định.`,
+      dang(coLich ? (l.bat ? "đang dùng lịch dashboard" : "lịch dashboard đang TẮT — trực 24/7") : "đang dùng mặc định")],
+    ["Đồng hồ của từng mục tiêu", `Chọn ở khu <b>Mục tiêu &amp; Thời hạn</b> → chưa chọn thì mặc định.`, `<span class="sla-mo-ta">${dongHo}</span>`],
+    ["Số phút cho phép", `<b>Đúng kênh</b> thắng <b>mọi kênh</b>; <b>đúng mức</b> thắng mức <b>thường</b>. Không có chính sách → không có hạn.`,
       dang(`${cs.length} chính sách${coKenhRieng ? ", có chính sách riêng theo kênh" : ""}`)],
-    ["Giờ riêng của một chính sách", `Chỉ còn tác dụng khi <b>chưa</b> lưu lịch trên dashboard. Đã có lịch chung thì
-      lịch chung là nguồn duy nhất.`,
+    ["Giờ riêng của một chính sách", `Chỉ có tác dụng khi <b>chưa</b> lưu lịch chung.`,
       dang(d.gio_rieng_chinh_sach.con_tac_dung ? "đang có tác dụng" : "không còn tác dụng")],
     ["Ngưỡng cảnh báo", "Ngưỡng riêng của mục tiêu → ngưỡng chung → 80%.",
       dang(`chung ${esc(d.nguong_chung)}%`)],
-    ["Khi nào áp dụng", `Hội thoại mới bắt đầu ở mức <b>thường</b>. Đổi ưu tiên chỉ <b>rút ngắn</b> hạn đang chạy
-      (tính từ lúc đổi). Lịch và số phút mới áp cho hạn đặt SAU khi lưu — hội thoại đang chạy giữ hạn cũ.`, ""],
+    ["Khi nào áp dụng", `Đổi ưu tiên chỉ <b>rút ngắn</b> hạn đang chạy; cấu hình mới áp cho hạn đặt sau khi lưu.`, ""],
   ];
   return `<section class="panel">
     <h2 class="panel__head">Thứ tự áp dụng
-      <span class="panel__note">đọc từ trên xuống — gặp nguồn nào có giá trị thì dùng nguồn ấy</span></h2>
+      <span class="panel__note">đọc từ trên xuống</span></h2>
     <ol class="sla-thu-tu">${muc.map(([ten, mo, tt]) => `<li>
       <div class="sla-thu-tu__dau"><b>${ten}</b> ${tt}</div>
       <p class="sla-mo-ta">${mo}</p></li>`).join("")}</ol>
@@ -15238,7 +15226,7 @@ function slaVeThuTinh(kenh) {
     `<option value="${esc(k.id)}">${esc(k.display_name || k.channel)}</option>`).join("");
   return `<section class="panel">
     <h2 class="panel__head">Thử tính hạn
-      <span class="panel__note">máy chủ tính bằng đúng phép tính đặt hạn thật — không lưu gì</span></h2>
+      <span class="panel__note">không lưu gì</span></h2>
     <form class="form" data-sla-form-thu>
       <div class="form__row">
         <label class="field"><span>Kênh</span><select name="account_id">${oKenh}</select></label>
@@ -15250,8 +15238,7 @@ function slaVeThuTinh(kenh) {
       <div class="rowbtns"><button type="submit" class="btn btn--sm btn--primary">Tính hạn</button></div>
     </form>
     <div class="sla-thu-kq" data-sla-kq-thu aria-live="polite">
-      <p class="sla-mo-ta">Chọn kênh, mức và thời điểm khách nhắn (hoặc AI chuyển người), rồi bấm Tính hạn.
-        Thử một giờ tối thứ Bảy để thấy đồng hồ "giờ làm việc" dừng qua Chủ nhật.</p>
+      <p class="sla-mo-ta">Chọn kênh, mức và thời điểm rồi bấm Tính hạn.</p>
     </div>
   </section>`;
 }
@@ -15259,15 +15246,14 @@ function slaVeThuTinh(kenh) {
 function slaVeKetQuaThu(r) {
   const cs = r.chinh_sach;
   if (!cs) {
-    return `<p class="dx-canh-bao">Không có chính sách SLA nào áp cho kênh và mức này — hội thoại sẽ <b>không có hạn</b>.
-      Thêm thời hạn ở khu Mục tiêu &amp; Thời hạn.</p>`;
+    return `<p class="dx-canh-bao">Không có chính sách SLA nào áp cho kênh và mức này — hội thoại sẽ <b>không có hạn</b>.</p>`;
   }
   const nguon = `Áp chính sách <b>${cs.pham_vi === "kenh" ? "riêng của kênh" : "mọi kênh"}</b>, mức
     <b>${esc(SLA_UU_TIEN[cs.muc] || cs.muc)}</b>${cs.lui_ve_thuong
       ? ` <span class="tag tag--assist">không có mức ${esc(SLA_UU_TIEN[r.uu_tien] || r.uu_tien)} → dùng mức thường</span>` : ""}.`;
   const gr = cs.gio_rieng
     ? `<p class="sla-mo-ta">Chính sách có giờ riêng ${esc(cs.gio_rieng.bat_dau)}h–${esc(cs.gio_rieng.ket_thuc)}h —
-      ${cs.gio_rieng_co_tac_dung ? "ĐANG áp thay lịch .env." : "không áp vì đã có lịch chung."}</p>` : "";
+      ${cs.gio_rieng_co_tac_dung ? "ĐANG áp thay giờ mặc định." : "không áp vì đã có lịch chung."}</p>` : "";
   const dong = r.muc_tieu.map((m) => `<tr>
       <td data-nhan="Mục tiêu"><b>${esc(m.ten)}</b><span class="sla-mo-ta">${esc(m.tu)}</span></td>
       <td data-nhan="Đồng hồ">${m.che_do === "gio_lam_viec" ? "giờ làm việc" : "24/7"}</td>
@@ -15283,8 +15269,7 @@ function slaVeKetQuaThu(r) {
     <div class="bang-cuon"><table class="bang sla-bang">
       <thead><tr><th>Mục tiêu</th><th>Đồng hồ</th><th>Cho phép</th><th>Hạn</th><th>Chờ thực tế</th><th>Cảnh báo sớm</th></tr></thead>
       <tbody>${dong}</tbody></table></div>
-    <p class="sla-mo-ta">"Chờ thực tế" là thời gian trên đồng hồ treo tường từ lúc bắt đầu tới hạn — dài hơn số phút
-      cho phép khi đồng hồ SLA dừng ngoài giờ. Cảnh báo sớm đo trên đồng hồ của mục tiêu.</p>`;
+    <p class="sla-mo-ta">"Chờ thực tế" tính cả thời gian ngoài giờ.</p>`;
 }
 
 async function slaThuTinh(f, el) {
@@ -15435,9 +15420,9 @@ function nkVeKhung(el) {
       </div>
       <label class="nk-gom"><input type="checkbox" data-nk-gom${nk.gom ? " checked" : ""}> Gộp sự kiện lặp liên tiếp</label>
       <p class="hint nk-hien__ghi">${nk.hien === "nghiep_vu"
-        ? "Đang ẩn sự kiện vận hành và kỹ thuật chạy nền. Sự cố đã đánh dấu luôn hiện."
-        : nk.hien === "van_hanh" ? "Thêm sự kiện vận hành: kết nối kênh, đồng bộ, sao lưu, SLA."
-          : "Toàn bộ nhật ký, kể cả bước kỹ thuật — dùng khi gỡ lỗi."}</p>
+        ? "Ẩn sự kiện chạy nền; sự cố luôn hiện."
+        : nk.hien === "van_hanh" ? "Thêm kết nối kênh, đồng bộ, sao lưu, SLA."
+          : "Toàn bộ nhật ký — dùng khi gỡ lỗi."}</p>
       ${locKind}
     </div>
     <form class="form" data-nk-loc ${suKien ? "" : "hidden"}>
@@ -15909,23 +15894,26 @@ function dxDongChinhSach(h, sua) {
     nguong,
   ].filter(Boolean).join("");
   const coChiTiet = Boolean(chiTietPhan);
+  /* Mặc định mỗi dòng chỉ có TÊN + ô chọn; mô tả, ghi chú, mặc định và
+     ngưỡng nằm trong "Chi tiết" (yêu cầu chủ dự án 26.11.2026: trang cài
+     đặt chỉ giữ ghi chú chủ đạo). */
   return `<div class="row dx-cs" data-dx-dong="${esc(h.ma)}">
     <span class="row__flag row__flag--${co}"></span>
     <div class="row__body">
       <b>${esc(h.ten)}</b>${h.da_doi ? ' <span class="tag tag--plain">đã đổi</span>' : ""}
-      ${h.mo_ta ? `<p class="row__sub dx-cs__mo-ta-ngan">${esc(h.mo_ta)}</p>` : ""}
       ${coChiTiet ? `<div class="dx-cs__chi-tiet" data-dx-chi-tiet="${esc(h.ma)}" hidden>${chiTietPhan}</div>` : ""}
     </div>
     <div class="row__aside">${o}${coChiTiet ? `<button type="button" class="btn btn--sm btn--ghost" data-dx-mo-rong="${esc(h.ma)}" aria-expanded="false">Chi tiết ▾</button>` : ""}</div>
   </div>`;
 }
 
+/* Đầu nhóm chỉ có tên + số dòng; câu mô tả nhóm là tooltip (title) — một
+   nút ⓘ nằm trong <summary> thì bấm vào là gập luôn cả nhóm. */
 function dxNhomChinhSach(tieuDe, moTa, ds, sua) {
   if (!ds.length) return "";
   return `<details class="dx-nhom" open>
-    <summary class="dx-nhom__dau">
-      <h3 class="dx-nhom__tieu-de"><span>${esc(tieuDe)} (${ds.length})</span><span class="hint">Thu gọn / Mở</span></h3>
-      <p class="dx-nhom__mo-ta">${esc(moTa)}</p>
+    <summary class="dx-nhom__dau" title="${esc(moTa)}">
+      <h3 class="dx-nhom__tieu-de">${esc(tieuDe)} (${ds.length})</h3>
     </summary>
     <div class="rows">${ds.map((h) => dxDongChinhSach(h, sua)).join("")}</div>
   </details>`;
@@ -15939,42 +15927,44 @@ async function ganChinhSachUyQuyen(goc) {
     const coTheCauHinh = ds.filter((h) => h.ho_tro && h.cau_hinh_duoc);
     const luonBat = ds.filter((h) => h.ho_tro && !h.cau_hinh_duoc);
     const chuaHoTroTuDong = ds.filter((h) => !h.ho_tro);
+    const goiY = d.che_do_chung !== "auto";
     goc.innerHTML = `<section class="panel dx-chinh-sach">
-      <h2 class="panel__head">Chính sách &amp; Ủy quyền
-        <span class="panel__note">AI được tự làm gì, việc gì phải có người duyệt</span></h2>
-      <p class="row__sub">Chế độ AI hiện tại: <b>${d.che_do_chung === "auto" ? "Tự động" : "Gợi ý"}</b>.
-        ${d.che_do_chung === "auto"
-          ? "Mức của từng hành động dưới đây đang có hiệu lực."
-          : "Ở chế độ Gợi ý, MỌI hành động thay đổi dữ liệu đều thành đề xuất chờ duyệt, bất kể mức bên dưới."}
-        Hội thoại bật «Duyệt trước khi gửi» cũng được xử lý như Gợi ý.</p>
-      <p class="row__sub hint">Tra cứu (sản phẩm, giá, tồn kho, đơn, vận chuyển, tài liệu) luôn được phép và không cần dòng nào ở đây.
-        Hành động mới chưa có trong danh sách: mặc định <b>${esc(d.hanh_dong_la)}</b> (chuyển nhân viên).</p>
-      <div class="dx-canh-bao" role="note">
-        <b>Lưu ý tích hợp ERPNext:</b> Tự động sửa Sales Order trên ERPNext hiện <b>chưa được hỗ trợ</b> (Integration Pending). Các đề xuất sửa đơn chỉ dừng ở mức chờ duyệt và nhân viên xác nhận xử lý thủ công.
-      </div>
+      <h2 class="panel__head">Mức của từng hành động</h2>
+      <p class="dx-trang-thai">Chế độ hiện tại: <b>${goiY ? "Gợi ý" : "Tự động"}</b> — ${goiY
+        ? "mọi thay đổi dữ liệu đều chờ duyệt."
+        : "áp dụng mức của từng hành động bên dưới."}</p>
+      <details class="chi-tiet">
+        <summary>Chi tiết</summary>
+        <ul>
+          <li>Hội thoại bật «Duyệt trước khi gửi» được xử lý như Gợi ý.</li>
+          <li>Tra cứu (sản phẩm, giá, tồn kho, đơn, vận chuyển, tài liệu) luôn được phép.</li>
+          <li>Hành động mới chưa có trong danh sách: mặc định <b>${esc(d.hanh_dong_la)}</b> (chuyển nhân viên).</li>
+        </ul>
+      </details>
+      <p class="dong-canh-bao" role="note">Sửa đơn trên ERPNext: chưa tự động — nhân viên xử lý thủ công.</p>
       ${dxNhomChinhSach(
-        "Có thể cấu hình tự động hoặc phê duyệt",
-        "Backend đã hỗ trợ thực thi. Bạn có thể chọn Không sử dụng, Có phê duyệt hoặc Tự động (theo ngưỡng nếu có).",
+        "Cấu hình được",
+        "Chọn Không sử dụng, Có phê duyệt hoặc Tự động (theo ngưỡng nếu có).",
         coTheCauHinh,
         sua
       )}
       ${dxNhomChinhSach(
-        "Hành động cố định theo hệ thống",
-        "Luôn bật theo quy tắc an toàn của hệ thống, không thể tắt.",
+        "Luôn bật",
+        "Quy tắc an toàn của hệ thống, không tắt được.",
         luonBat,
         sua
       )}
       ${dxNhomChinhSach(
-        "Chỉ đề xuất / Chưa hỗ trợ tự động",
-        "Backend chưa hỗ trợ thực thi tự động — không thể bật chế độ Tự động. AI chỉ tạo đề xuất chờ xử lý thủ công hoặc chuyển nhân viên.",
+        "Chưa hỗ trợ tự động",
+        "AI chỉ tạo đề xuất chờ xử lý thủ công hoặc chuyển nhân viên.",
         chuaHoTroTuDong,
         sua
       )}
-      <label class="field dx-han"><span>Đề xuất hết hạn sau (giờ) <em class="hint">quá hạn thì không thi hành được nữa</em></span>
+      <label class="field dx-han"><span>Đề xuất hết hạn sau (giờ)</span>
         <input type="number" min="1" max="${esc(d.han_toi_da_gio)}" data-dx-han value="${esc(d.han_gio)}"${sua ? "" : " disabled"}></label>
       <div class="rowbtns">
         ${sua ? '<button type="button" class="btn btn--sm btn--go" data-dx-luu>Lưu chính sách</button>'
-              : '<span class="row__sub">Cần quyền agent.dieu_khien để sửa.</span>'}
+              : '<span class="row__sub">Bạn chỉ có quyền xem.</span>'}
         <span class="row__sub" data-dx-kq aria-live="polite"></span>
       </div>
     </section>`;

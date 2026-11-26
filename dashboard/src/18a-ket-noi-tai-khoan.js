@@ -193,13 +193,16 @@ function knLoiDeDoc(g) {
 }
 
 /* Nhóm nút theo MỤC ĐÍCH (UX-08-05, UX-20-06): người bấm biết trước nút ấy
- * làm gì và ảnh hưởng tới đâu, không phải đoán từ một hàng sáu nút giống nhau. */
+ * làm gì và ảnh hưởng tới đâu, không phải đoán từ một hàng sáu nút giống nhau.
+ * Lời giải thích nằm trong ⓘ (title); chỉ nhóm NGUY HIỂM giữ dòng chữ nhìn
+ * thấy — năm dòng xám dưới năm nhóm là năm dòng người ta thôi đọc. */
 function knNhomNut(ten, ghi, nut, nguyHiem = false) {
   if (!nut.trim()) return "";
   return `<div class="knh-nhom${nguyHiem ? " knh-nhom--nguy" : ""}">
-    <span class="knh-nhom__ten">${esc(ten)}</span>
+    <div class="knh-nhom__dau"><span class="knh-nhom__ten">${esc(ten)}</span>${nguyHiem ? ""
+      : `<span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(ghi)}" title="${esc(ghi)}">i</span>`}</div>
     <div class="knh-nhom__nut">${nut}</div>
-    <p class="knh-nhom__ghi">${esc(ghi)}</p></div>`;
+    ${nguyHiem ? `<p class="knh-nhom__ghi">${esc(ghi)}</p>` : ""}</div>`;
 }
 
 function knNangCaoTaiKhoan(account, h, t) {
@@ -262,7 +265,7 @@ function knDongTaiKhoan(account) {
       </select>` : "",
     ].join("")),
     fb ? knNhomNut("Tuỳ chọn Trang", "Áp dụng riêng cho Trang này.", fb) : "",
-    knNhomNut("Quản lý tài khoản", "Tạm ngắt: ngừng nhận và gửi tin, giữ dữ liệu. Xoá: vĩnh viễn, chỉ khi chưa có hội thoại.", [
+    knNhomNut("Quản lý tài khoản", "Tạm ngắt giữ dữ liệu; Xoá là vĩnh viễn, chỉ khi chưa có hội thoại.", [
       tat ? `<button type="button" class="btn btn--sm" data-kn-lam="bat_lai" data-kn-id="${esc(account.id)}">Bật lại</button>`
         : `<button type="button" class="btn btn--sm" data-disable="${account.id}" data-ten-tk="${esc(account.display_name)}">Tạm ngắt</button>`,
       `<button type="button" class="btn btn--sm btn--halt" data-xoa-tk="${account.id}"
@@ -300,8 +303,7 @@ function knKhaNang(p) {
   const co = p.kha_nang.filter((k) => k.co).length;
   return `<details class="knh-khanang" data-kn-mo="kn:${esc(p.ma)}"${knMo("kn:" + p.ma)}>
     <summary>Khả năng được nền tảng hỗ trợ <span class="hint">${co}/${p.kha_nang.length}</span></summary>
-    <p class="knh-ghi">Đây là khả năng của nền tảng, KHÔNG phải trạng thái tài khoản — tài khoản chỉ dùng được
-      khi ở trạng thái <b>Hoạt động</b>.</p>
+    <p class="knh-ghi">Khả năng của nền tảng, KHÔNG phải trạng thái tài khoản.</p>
     <ul class="knh-khanang__ds">${p.kha_nang.map((k) => `<li class="${k.co ? "is-co" : "is-khong"}"
       aria-label="${esc(k.nhan)}: ${k.co ? "có" : "chưa hỗ trợ"}"><span aria-hidden="true">${k.co ? "✓" : "—"}</span> ${esc(k.nhan)}</li>`).join("")}</ul>
   </details>`;
@@ -341,11 +343,11 @@ function knKenhChuaNoi(ds) {
   if (!ds.length) return "";
   const dn = state.knDangNhap || {};
   return `<section class="knh-chua-noi" aria-label="Kênh chưa kết nối">
-    <h3 class="knh-chua-noi__dau">Kênh chưa kết nối <span class="hint">nối khi cần — chưa có tài khoản nào</span></h3>
+    <h3 class="knh-chua-noi__dau">Kênh chưa kết nối</h3>
     <ul class="knh-chua-noi__ds">${ds.map((ch) => {
       const noi = KN_NOI_THEO_KENH[ch];
       const khoa = (noi === "meta" && dn.meta === false) || (noi === "zalo_oa" && dn.zalo_oa === false);
-      const vi = noi === "meta" ? "Chưa khai ứng dụng Meta trong .env" : "Chưa khai ứng dụng Zalo OA trong .env";
+      const vi = noi === "meta" ? "Chưa khai ứng dụng Meta trên máy chủ" : "Chưa khai ứng dụng Zalo OA trên máy chủ";
       return `<li>${srcBadge(ch)}<span class="knh-chua-noi__goi-y">${esc(KN_GOI_Y_NOI[ch] || "")}${
         khoa ? ` <em class="hint">${esc(vi)}.</em>` : ""}</span>
         <button type="button" class="btn btn--sm" data-kn-noi-nhanh="${esc(noi)}"${khoa ? ` disabled title="${esc(vi)}"` : ""}>Kết nối</button></li>`;

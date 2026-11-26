@@ -48,8 +48,8 @@ async function loadCauHinh(giuDangGo = true) {
           ${m.lech_mac_dinh
             ? `<b class="pill">khác mặc định (${esc(String(m.mac_dinh))})</b>`
             : ""}</span>
-        <span class="row__sub">${esc(m.y_nghia)}</span>
-        <span class="row__sub"><em>Lưu ý:</em> ${esc(m.tat_thi)}</span>
+        <span class="row__sub">${esc(m.y_nghia)}${m.tat_thi
+          ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="Lưu ý: ${esc(m.tat_thi)}" title="Lưu ý: ${esc(m.tat_thi)}">i</span>` : ""}</span>
       </span>
       <span class="row__side">${oNhapCauHinh(m)}</span>
     </div>`).join("");
@@ -395,7 +395,7 @@ function oNhapApi(m) {
 }
 
 function trangThaiApi(m) {
-  const nguon = { csdl: "từ dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
+  const nguon = { csdl: "từ dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
   const kiem = m.kiem_ket_qua ? ` · kiểm ${new Date(m.kiem_luc).toLocaleString("vi-VN")}: ${esc(m.kiem_ket_qua)}` : "";
   return `<span class="row__sub">${nguon}${kiem}</span>`;
 }
@@ -415,7 +415,7 @@ async function loadCaiDatApi() {
   }
   const d = await api("/cai-dat-api");
   const vault = $("#api-vault");
-  if (vault) vault.textContent = d.vault_san_sang ? "mã hoá AES-256 trong CSDL" : "vault chưa cấu hình — chỉ xem được";
+  if (vault) vault.textContent = d.vault_san_sang ? "khoá được mã hoá" : "chưa bật mã hoá khoá — chỉ xem được";
   const nhom = {};
   for (const m of d.muc) (nhom[m.nhom] ||= []).push(m);
   /* Giữ khoá đang dán dở qua mỗi lần dựng lại.
@@ -437,7 +437,9 @@ async function loadCaiDatApi() {
           // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
           // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
           // ngay trong dấu ${...} kèm giá trị thô.
-          const yNghia = m.y_nghia ? ` — ${esc(m.y_nghia)}` : "";
+          // Ý nghĩa dài vào ⓘ (title) — mặc định chỉ thấy nhãn ô.
+          const yNghia = m.y_nghia
+            ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : "";
           return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
           <label class="row__sub">${esc(m.nhan)}${yNghia}</label>
           ${oNhapApi(m)} ${trangThaiApi(m)}

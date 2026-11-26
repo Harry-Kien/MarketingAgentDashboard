@@ -273,6 +273,11 @@ class Settings(BaseSettings):
     # Trần dung lượng MỘT tệp tải về (MB). Video điện thoại vài phút đã quá
     # 25MB; tệp vượt trần được đánh dấu `qua_lon`, link gốc vẫn còn để xem.
     media_toi_da_mb: int = 25
+    # Thẻ phân loại (agent/core/nhan.py). Ba giá trị dưới đây chỉ là mặc
+    # định khi chưa ai đặt trên dashboard (NHAN_*, agent/cau_hinh_dong.py).
+    nhan_hien_the_khach: str = "bat"
+    nhan_toi_da_hoi_thoai: int = 5
+    nhan_nv_tao_the: str = "tat"
 
     # --- Canh gác ---
     # Hỏi sức khoẻ đều đặn và báo khi trạng thái ĐỔI sang hỏng. Báo mỗi lần

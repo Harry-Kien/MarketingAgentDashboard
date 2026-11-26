@@ -128,6 +128,18 @@ DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
     MoTa("MEDIA_TOI_DA_MB", "media", "Trần dung lượng một tệp media (MB)", False,
          y_nghia="Số nguyên 1–200, mặc định 25. Tệp lớn hơn không tải về — đánh dấu "
                  "'quá lớn', link gốc của hãng vẫn còn tới khi hết hạn."),
+    # Ba tuỳ chọn thẻ phân loại — sửa ở khối riêng trong tab Thẻ phân loại
+    # (21b-nhan-quan-ly.js), không ở ô chung `data-api-cac-nhom`: chúng là
+    # công tắc vận hành, không phải khoá API cần nút "Kiểm tra".
+    MoTa("NHAN_HIEN_THE_KHACH", "nhan", "Hiện thẻ khách hàng trên danh sách hội thoại",
+         False, ("bat", "tat"),
+         "Bật (mặc định): mỗi dòng hội thoại kèm thẻ khách hàng (VIP, Khách sỉ…) chỉ để xem."),
+    MoTa("NHAN_TOI_DA_HOI_THOAI", "nhan", "Số thẻ tối đa trên một hội thoại", False,
+         y_nghia="Số nguyên 1–10, mặc định 5. Gắn thẻ vượt số này bị từ chối kèm lý do."),
+    MoTa("NHAN_NV_TAO_THE", "nhan", "Cho nhân viên tạo thẻ hội thoại mới khi gắn", False,
+         ("bat", "tat"),
+         "Tắt (mặc định): chỉ người có quyền sửa cấu hình tạo thẻ mới. Bật: ai gắn được "
+         "thẻ hội thoại cũng tạo được thẻ hội thoại mới. Thẻ khách hàng luôn cần quyền cấu hình."),
 )}
 
 
@@ -217,6 +229,9 @@ _DOC_ENV: dict[str, Callable[[], str]] = {
     "VIETQR_TEN_TK": lambda: settings.vietqr_ten_tk,
     "MEDIA_LUU_NGAY": lambda: str(settings.media_luu_ngay),
     "MEDIA_TOI_DA_MB": lambda: str(settings.media_toi_da_mb),
+    "NHAN_HIEN_THE_KHACH": lambda: settings.nhan_hien_the_khach,
+    "NHAN_TOI_DA_HOI_THOAI": lambda: str(settings.nhan_toi_da_hoi_thoai),
+    "NHAN_NV_TAO_THE": lambda: settings.nhan_nv_tao_the,
 }
 
 
@@ -327,6 +342,8 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
         raise KhoaKhongHopLe(f"{mo_ta.nhan}: số nguyên từ 1 tới 3650")
     if khoa == "MEDIA_TOI_DA_MB" and not (gia_tri.isdigit() and 1 <= int(gia_tri) <= 200):
         raise KhoaKhongHopLe(f"{mo_ta.nhan}: số nguyên từ 1 tới 200")
+    if khoa == "NHAN_TOI_DA_HOI_THOAI" and not (gia_tri.isdigit() and 1 <= int(gia_tri) <= 10):
+        raise KhoaKhongHopLe(f"{mo_ta.nhan}: số nguyên từ 1 tới 10")
     if khoa == "VIETQR_BIN" and not (gia_tri.isdigit() and len(gia_tri) == 6):
         raise KhoaKhongHopLe(f"{mo_ta.nhan}: phải gồm đúng 6 chữ số")
     if khoa == "VIETQR_SO_TK" and not (gia_tri.isalnum() and gia_tri.isascii()

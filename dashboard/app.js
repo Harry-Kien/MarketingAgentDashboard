@@ -6697,7 +6697,7 @@ document.addEventListener("click", async (e) => {
   }
   const bk = e.target.closest("[data-goi-khoiphuc]");
   if (bk) {
-    try { await api(`/goi-ky-nang/${encodeURIComponent(bk.dataset.goiKhoiphuc)}/khoi-phuc/${encodeURIComponent(bkp.dataset.id)}`, { method: "POST" }); toast("Đã khôi phục"); await loadKyNang(); }
+    try { await api(`/goi-ky-nang/${encodeURIComponent(bk.dataset.goiKhoiphuc)}/khoi-phuc/${encodeURIComponent(bk.dataset.id)}`, { method: "POST" }); toast("Đã khôi phục"); await loadKyNang(); }
     catch (err) { toast(err.message, true); }
   }
 });

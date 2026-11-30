@@ -15,11 +15,9 @@
 
 const KN_LS_HD = { dat: "đặt", xoa: "bỏ (về .env)", doi_credential: "đổi thông tin đăng nhập", bat: "bật",
   tat: "tạm ngắt", doi_tuy_chon: "đổi tuỳ chọn", tao: "tạo", xoa_tai_khoan: "xoá tài khoản" };
-const KN_LS_DICH_VU = { erpnext: "ERPNext", ghn: "Giao Hàng Nhanh", ghtk: "Giao Hàng Tiết Kiệm",
-  ai: "Nhà cung cấp AI", thong_bao_ai: "Thông báo minh bạch AI", zalo_personal: "Zalo cá nhân",
-  zalo_oa: "Zalo OA", facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", webchat: "Web chat" };
+const KN_LS_DICH_VU = {};
 const KN_DTG_LOAI = { suc_khoe: "Kết nối", su_kien: "Sự kiện", cau_hinh: "Cấu hình" };
-const knLsTrang = { dich_vu: 0, kenh: 0, dich_vu_seq: 0, kenh_seq: 0, mobTab: "kenh" };
+const knLsTrang = { dich_vu: 0, kenh: 0, dich_vu_seq: 0, kenh_seq: 0, ds_seq: 0, dv_seq: 0, mobTab: "kenh" };
 const KN_LS_TRUONG = { API_KEY: "Khoá API", API_SECRET: "Khoá bí mật API", TOKEN: "Token truy cập",
   SHOP_ID: "Mã cửa hàng", URL: "Địa chỉ dịch vụ", BASE_URL: "Địa chỉ dịch vụ", credentials: "Thông tin xác thực",
   tai_khoan: "Tài khoản", trang_thai: "Trạng thái", an_binh_luan_co_sdt: "Ẩn bình luận có số điện thoại",
@@ -120,16 +118,54 @@ async function knDtgTai() {
 /* Danh sách tài khoản cho ô chọn — lấy theo phạm vi kênh của người xem. */
 async function knDtgDanhSach() {
   const chon = $("#kn-dtg-tk");
-  if (!chon || !coQuyen("kenh.doc")) return;
+  if (!chon) return;
+  const seq = ++knLsTrang.ds_seq;
+  if (!coQuyen("kenh.doc")) { chon.innerHTML = '<option value="">Không có quyền xem tài khoản</option>'; return; }
   try {
     const ds = await api("/channel-accounts");
+    if (seq !== knLsTrang.ds_seq) return;
     const cu = chon.value;
-    chon.innerHTML = '<option value="">— Chọn tài khoản —</option>' + ds.map((a) =>
+    chon.innerHTML = (ds.length ? '' : '<option value="">Chưa có tài khoản trong phạm vi của bạn</option>') + ds.map((a) =>
       `<option value="${esc(a.id)}">${esc(a.display_name)} · ${esc(CHANNEL_LABEL[a.channel] || a.channel)}</option>`).join("");
-    if (cu && ds.some((a) => a.id === cu)) chon.value = cu;
+    chon.value = ds.some((a) => String(a.id) === cu) ? cu : String(ds[0]?.id || '');
+    if (chon.value !== cu) { knLsTrang.kenh = 0; ++knLsTrang.kenh_seq; }
   } catch (e) {
+    if (seq !== knLsTrang.ds_seq) return;
     chon.innerHTML = '<option value="">Không tải được tài khoản</option>';
     toast(e.message, true);
+  }
+}
+
+async function knLsDanhMuc() {
+  const dv = $("#kn-ls-dv");
+  if (!dv) return;
+  const seq = ++knLsTrang.dv_seq;
+  dv.disabled = !coQuyen("cau_hinh.sua");
+  if (dv.disabled) { dv.innerHTML = '<option value="">Tất cả dịch vụ</option>'; return; }
+  try {
+    const ds = await api('/ket-noi/lich-su/dich-vu');
+    if (seq !== knLsTrang.dv_seq) return;
+    const cu = dv.value;
+    ds.forEach(d => { KN_LS_DICH_VU[d.ma] = d.ten; });
+    dv.innerHTML = '<option value="">Tất cả dịch vụ</option>' + ds.map(d =>
+      `<option value="${esc(d.ma)}">${esc(d.ten)}</option>`).join('');
+    dv.value = ds.some(d => d.ma === cu) ? cu : '';
+    if (cu !== dv.value) knLsTrang.dich_vu = 0;
+  } catch (e) {
+    if (seq !== knLsTrang.dv_seq) return;
+    toast(`Không tải được danh mục dịch vụ: ${e.message}`, true);
+  }
+}
+
+function knLsQuyen() {
+  const loai = $("#kn-dtg-loc")?.elements.loai;
+  if (!loai) return;
+  const option = loai.querySelector('[value="cau_hinh"]');
+  if (coQuyen('cau_hinh.sua')) {
+    if (!option) loai.add(new Option('Thay đổi cấu hình', 'cau_hinh'));
+  } else {
+    if (loai.value === 'cau_hinh') { loai.value = ''; knLsTrang.kenh = 0; }
+    option?.remove();
   }
 }
 
@@ -137,7 +173,8 @@ async function knDtgDanhSach() {
  * được gọi lúc khôi phục khu vực đã nhớ, trước khi phiên kịp kiểm. */
 async function knLsMo() {
   if (!state.toiQuyen || !$("#kn-ls-o")?._knGan) return;
-  await knDtgDanhSach();
+  knLsQuyen();
+  await Promise.all([knDtgDanhSach(), knLsDanhMuc()]);
   await Promise.all([knLsTai(), knDtgTai()]);
 }
 
@@ -160,7 +197,7 @@ async function knMoDongThoiGian(id) {
   knChonPhan("lich-su");
   await knDtgDanhSach();
   const chon = $("#kn-dtg-tk");
-  if (chon) chon.value = id;
+  if (chon && Array.from(chon.options).some(o => o.value === String(id))) chon.value = id;
   await knDtgTai();
   $("#kn-dtg-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -171,9 +208,7 @@ function knLsKhoiTao() {
   if (!o || o._knGan) return;
   o._knGan = true;
   knChonLsTab(knLsTrang.mobTab);
-  const dv = $("#kn-ls-dv");
-  if (dv) dv.innerHTML = '<option value="">Tất cả dịch vụ</option>' + Object.entries(KN_LS_DICH_VU)
-    .map(([ma, ten]) => `<option value="${esc(ma)}">${esc(ten)}</option>`).join("");
+  knLsQuyen();
   $("#kn-ls-loc")?.addEventListener("change", () => { knLsTrang.dich_vu = 0; knLsTai(); });
   $("#kn-dtg-loc")?.addEventListener("change", () => { knLsTrang.kenh = 0; knDtgTai(); });
   $("#kn-phan-lich-su")?.addEventListener("click", e => {

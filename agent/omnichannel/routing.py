@@ -400,7 +400,7 @@ class PostgresRoutingTransaction:
         from agent.core import thong_bao_noi_bo
 
         await thong_bao_noi_bo.ket_thuc_luot_chuyen_giao(
-            self._connection, conversation_id, danh_dau_da_xu_ly=True)
+            self._connection, conversation_id, danh_dau_da_xu_ly=True, ket_thuc_giao=True)
         return updated
 
     async def can_release(
@@ -511,7 +511,8 @@ class PostgresRoutingTransaction:
 
         await dong_viec_tu_sinh(self._connection, conversation_id)
         # Cùng lý do cho thông báo: lần chuyển giao sau phải là chuyện MỚI.
-        await thong_bao_noi_bo.ket_thuc_luot_chuyen_giao(self._connection, conversation_id)
+        await thong_bao_noi_bo.ket_thuc_luot_chuyen_giao(
+            self._connection, conversation_id, ket_thuc_giao=True)
         updated = await self._connection.fetchrow(
             """
             UPDATE conversations

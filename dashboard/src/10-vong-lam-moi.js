@@ -45,7 +45,9 @@ async function refresh() {
        vẫn gọi là một 403 chặn mọi loader phía sau, mỗi 6 giây. */
     if (dangMo("cv-ca-truc")) { await loadTinChet(); await loadVoChu(); await loadCaCuaToi(); await loadTongQuanCa(); }
     if (dangMo("cv-danh-sach")) await loadCongViec();
-    if (tabDangHien("cc-nhan")) await loadTruongKhach();
+    if (tabDangHien("cc-nhan")) {
+      if (coQuyen("khach.doc") || $("#truong-ds")) await loadTruongKhach();
+    }
     if (dangMo("cc-tu-dong")) { await loadMauNhanh(); await loadQuyTac(); }
     if (tabDangHien("cc-ket-noi") && coQuyen("kenh.doc")) {
       if (coQuyen("agent.doc")) await loadHoSoAgent();
@@ -116,13 +118,11 @@ function startInboxStream() {
   window.addEventListener("beforeunload", () => stream.close(), { once: true });
 }
 
-// Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên. Gọi refresh() ngay
-// khi chưa đăng nhập thì mọi request trả 401 và người dùng thấy một loạt
-// thông báo lỗi trước cả khi kịp nhìn thấy ô đăng nhập.
+// Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên và áp quyền menu (01b-dieu-huong.js).
 kiemPhien().then((co) => {
   if (!co) return;
-  // Một chỗ quyết định mục nào hiện (01b-dieu-huong.js QUYEN_MAN / QUYEN_TAB).
   apDungQuyenMenu();
+  window.khoiPhucUrl?.();
   refresh();
   startInboxStream();
   state.timer = setInterval(refresh, 6000);

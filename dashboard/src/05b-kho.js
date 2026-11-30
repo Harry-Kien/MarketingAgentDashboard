@@ -52,7 +52,7 @@ function khoCapNhatChieuCaoToolbar() {
   }
 }
 
-function khoChuyenTab(tab) {
+function khoChuyenTab(tab, tuyChon = {}) {
   khoState.tab = tab === "bien_dong" ? "bien_dong" : "ton_kho";
   const view = $('.view[data-view="kho"]');
   $$("[data-ktab]", view).forEach((b) => {
@@ -65,7 +65,10 @@ function khoChuyenTab(tab) {
   if (ton) ton.hidden = khoState.tab !== "ton_kho";
   if (bd) bd.hidden = khoState.tab !== "bien_dong";
   khoCapNhatChieuCaoToolbar();
-  loadKho();
+  if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") {
+    _dongBoUrl("push");
+  }
+  if (!tuyChon || !tuyChon.khongTai) loadKho();
 }
 
 function khoVeKpi(k) {
@@ -808,4 +811,6 @@ async function loadKho() {
   }
   khoCapNhatChieuCaoToolbar();
 }
+
+if (typeof document !== "undefined") khoGanSuKien();
 

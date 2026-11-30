@@ -3,11 +3,13 @@
 function lsQuyenDoi(d) {
   const c = d.chi_tiet || {};
   const nv = d.loai === 'nguoi_dung.vai_tro';
-  const truoc = c.truoc?.quyen || [];
-  const sau = c.sau?.quyen || [];
+  if (!nv && !d.loai.startsWith('vai_tro.')) return {them:[], bot:[], truoc:[], sau:[]};
+  const ds = x => Array.isArray(x) ? x : [];
+  const truoc = ds(c.truoc?.quyen);
+  const sau = ds(c.sau?.quyen);
   return {
-    them: (nv ? c.quyen_them : c.them) || sau.filter(q => !truoc.includes(q)),
-    bot: (nv ? c.quyen_bot : c.bot) || truoc.filter(q => !sau.includes(q)),
+    them: ds((nv ? c.quyen_them : c.them) ?? sau.filter(q => !truoc.includes(q))),
+    bot: ds((nv ? c.quyen_bot : c.bot) ?? truoc.filter(q => !sau.includes(q))),
     truoc, sau,
   };
 }
@@ -17,6 +19,7 @@ function lsTenDoiTuong(d) {
 }
 function lsMoQuyen(d) {
   const q = lsQuyenDoi(d), c = d.chi_tiet || {};
+  if (!q.them.length && !q.bot.length) return;
   const trigger = document.activeElement;
   const dialog = document.createElement('dialog');
   dialog.className = 'ls-doi-quyen';
@@ -58,8 +61,14 @@ async function nsvLichSuHaiCot(el) {
     </div>
     ${Object.keys(bo).map(k => `<section class="panel" data-ls-cot="${k}" data-ls-nhom="${k}">
     <h2 class="panel__head">${k === 'nguoi_dung' ? 'Lịch sử nhân viên' : 'Lịch sử vai trò và quyền hạn'}</h2>
-    <form class="nsv-loc" data-ls-loc="${k}"><label class="field"><span>Tìm đối tượng / người thực hiện</span>
-    <input type="search" name="q" maxlength="120" placeholder="Nhập tên, kể cả vai trò đã xóa"></label>
+    <form class="nsv-loc" data-ls-loc="${k}">
+    <label class="field"><span>Tìm theo</span><select name="tim_theo">
+      <option value="tat_ca">Tất cả</option>
+      <option value="doi_tuong">${k === 'nguoi_dung' ? 'Tên nhân viên' : 'Tên vai trò'}</option>
+      <option value="nguoi_thuc_hien">Người thực hiện</option>
+    </select></label>
+    <label class="field"><span>Từ khóa</span>
+    <input type="search" name="q" maxlength="120" placeholder="${k === 'nguoi_dung' ? 'Họ tên hoặc tên đăng nhập' : 'Tên, kể cả vai trò đã xóa'}"></label>
     <button class="btn btn--sm btn--ghost">Lọc</button></form>
     <div class="rows ls-cuon" data-ls-rows="${k}" aria-live="polite"></div>
     <nav class="ls-trang" data-ls-pager="${k}" aria-label="Phân trang ${k === 'nguoi_dung' ? 'nhân viên' : 'vai trò'}"></nav>
@@ -77,7 +86,8 @@ async function nsvLichSuHaiCot(el) {
   async function tai(k) {
     const s = bo[k], seq = ++s.seq;
     const rows = el.querySelector(`[data-ls-rows="${k}"]`), pager = el.querySelector(`[data-ls-pager="${k}"]`);
-    const q = new URLSearchParams({loai:k, limit:'20', q:el.querySelector(`[data-ls-loc="${k}"] input`).value.trim()});
+    const form = el.querySelector(`[data-ls-loc="${k}"]`);
+    const q = new URLSearchParams({loai:k, limit:'20', q:form.elements.q.value.trim(), tim_theo:form.elements.tim_theo.value});
     if (s.cursors.length) q.set('truoc',s.cursors.at(-1));
     rows.innerHTML = '<p class="empty">Đang tải…</p>'; pager.innerHTML = '';
     try {
@@ -86,11 +96,14 @@ async function nsvLichSuHaiCot(el) {
       s.rows = d.lich_su; s.next = d.next_cursor;
       rows.innerHTML = s.rows.length ? s.rows.map(d => {
         const z = lsQuyenDoi(d);
+        const doiQuyen = z.them.length || z.bot.length;
+        const tomTat = doiQuyen ? '' : nsvTomTatLichSu(d);
         const flag = z.bot.length || d.loai === 'vai_tro.xoa' || d.loai === 'auth.khoa_nguoi_dung' ? 'assist' : 'auto';
         return `<div class="row"><span class="row__flag row__flag--${flag}"></span><div class="row__main"><b>${esc(d.nhan)} · ${esc(lsTenDoiTuong(d))}</b>
           <span class="row__sub">${esc(d.nguoi_lam || 'Hệ thống')} · ${esc(nsvNgay(d.luc))}</span>
-          <span class="row__sub">Cấp ${z.them.length} quyền · Thu hồi ${z.bot.length} quyền</span>
-          <div><button type="button" class="btn btn--sm btn--ghost" data-ls-detail="${esc(d.id)}" data-ls-kind="${k}">Xem chi tiết</button></div>
+          ${tomTat ? `<div class="nsv-doi">${tomTat}</div>` : ''}
+          ${doiQuyen ? `<span class="row__sub">Cấp ${z.them.length} quyền · Thu hồi ${z.bot.length} quyền</span>
+          <div><button type="button" class="btn btn--sm btn--ghost" data-ls-detail="${esc(d.id)}" data-ls-kind="${k}">Xem chi tiết quyền</button></div>` : ''}
           </div></div>`;
       }).join('') : '<p class="empty">Không có lịch sử phù hợp.</p>';
       pager.innerHTML = `<button class="btn btn--sm btn--ghost" data-ls-prev="${k}" ${s.cursors.length ? '' : 'disabled'}>Trước</button>
@@ -102,6 +115,11 @@ async function nsvLichSuHaiCot(el) {
   el.addEventListener('submit',e => {
     const f = e.target.closest('[data-ls-loc]'); if (!f) return;
     e.preventDefault(); bo[f.dataset.lsLoc].cursors = []; tai(f.dataset.lsLoc);
+  });
+  el.addEventListener('change', e => {
+    if (e.target.name !== 'tim_theo') return;
+    const f = e.target.closest('[data-ls-loc]'); if (!f) return;
+    bo[f.dataset.lsLoc].cursors = []; tai(f.dataset.lsLoc);
   });
   el.addEventListener('click',e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;

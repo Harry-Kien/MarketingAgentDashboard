@@ -77,7 +77,8 @@
             </div>
           </div>
           <div class="chuong__ds" id="chuongDs" role="list"></div>
-          <button type="button" class="btn btn--sm btn--ghost chuong__them" id="chuongThem" hidden>Xem thêm</button>
+          <p class="chuong__phu" id="chuongLoi" role="status" style="margin:6px 12px 0;text-align:center;color:hsl(var(--destructive))" hidden></p>
+          <button type="button" class="btn btn--sm btn--ghost chuong__them" id="chuongThem" hidden>Tải thêm thông báo</button>
         </div>
       </div>
 
@@ -410,6 +411,18 @@
                 <option value="nhom">Chỉ nhóm</option>
               </select>
               <button type="button" class="chip" id="loc-sla" aria-pressed="false">Quá hạn SLA</button>
+            </div>
+            <div class="nhan-loc" id="nhanLocWrap">
+              <div class="nhan-loc__thanh">
+                <button type="button" class="btn btn--sm nhan-loc__nut" id="btn-loc-nhan"
+                  aria-expanded="false" aria-controls="nhanLocKhung">
+                  <span>Bộ lọc</span>
+                  <span class="nhan-loc__dem" id="loc-nhan-dem" hidden>0</span>
+                  <span class="nhan-loc__mui" aria-hidden="true">▾</span>
+                </button>
+                <button type="button" class="btn btn--sm btn--ghost" id="btn-xoa-loc-nhan" hidden>Xoá bộ lọc</button>
+              </div>
+              <div class="nhan-loc__khung" id="nhanLocKhung" role="region" aria-label="Bộ lọc trạng thái đọc và nhãn" hidden></div>
             </div>
             <div class="filterbar filterbar--nhan" id="nhanfilter" hidden></div>
             <div id="convlist" class="rows"></div>
@@ -889,8 +902,7 @@
           <div class="tab__goc">
             <section class="panel">
               <h2 class="panel__head">Quản lý nhãn</h2>
-              <p class="empty tab__cho">Nhãn đang được gắn và lọc ngay trong từng hội thoại (màn Hội thoại). Màn quản lý
-                nhãn tập trung đang được hoàn thiện.</p>
+              <p class="empty tab__cho">Đang tải danh mục nhãn…</p>
             </section>
           </div>
           <section class="panel">
@@ -1343,8 +1355,8 @@
                   </select></label>
                 <label class="field"><span>Thời gian</span><select name="ngay">
                     <option value="1">24 giờ qua</option>
-                    <option value="7">7 ngày qua</option>
-                    <option value="30" selected>30 ngày qua</option>
+                    <option value="7" selected>7 ngày qua</option>
+                    <option value="30">30 ngày qua</option>
                     <option value="">Tất cả</option>
                   </select></label>
               </form>

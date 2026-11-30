@@ -4,6 +4,11 @@
 .ls-hai-cot .knh-loc, .ls-hai-cot .nsv-loc { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
 .ls-hai-cot .field, .ls-hai-cot select, .ls-hai-cot input { min-width: 0; max-width: 100%; }
 .ls-hai-cot .field { flex: 1 1 140px; }
+/* Bộ lọc Lịch sử đặt select trong label dạng cột; flex-basis 180px của
+   .nsv-loc select cũ là chiều cao ở đây, không còn là chiều rộng. */
+#ns-lich-su .nsv-loc { align-items: flex-end; }
+#ns-lich-su .nsv-loc select { flex: none; }
+#ns-lich-su .nsv-loc input, #ns-lich-su .nsv-loc select { height: 40px; }
 .ls-hai-cot .row { align-items: start; overflow-wrap: anywhere; }
 .ls-hai-cot .row__body, .ls-hai-cot .row__main { min-width: 0; flex: 1; }
 .ls-hai-cot .row__time { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -10876,5 +10881,316 @@ svg {
 
         .cong--hop .cong__form {
           padding: 20px 16px;
+        }
+      }
+
+      /* ================= BA-UX-01: Bộ lọc 3 cột, đa chọn nhãn & trạng thái hệ thống =================
+         Chỉ dùng biến/token sẵn có, giữ nguyên theme toàn cục (.agents/rules/dashboard-ui-ux.md). */
+      .convo__list.is-loc-mo {
+        overflow: visible;
+        position: relative;
+        z-index: 40;
+      }
+
+      .nhan-loc {
+        position: relative;
+        padding: 8px 12px;
+        border-bottom: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+      }
+
+      .nhan-loc__thanh {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .nhan-loc__nut {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .nhan-loc__nut.is-on {
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary));
+        background: hsl(var(--accent));
+      }
+
+      .nhan-loc__dem {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1;
+      }
+
+      .nhan-loc__khung {
+        position: absolute;
+        left: 0;
+        top: calc(100% + 4px);
+        z-index: 60;
+        width: min(640px, calc(100vw - 32px));
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / .14));
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .nhan-loc__khung[hidden] {
+        display: none;
+      }
+
+      .nhan-loc__cot-ds {
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+      }
+
+      .nhan-loc__cot {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-right: 8px;
+        border-right: 1px solid hsl(var(--border));
+      }
+
+      .nhan-loc__cot:last-child {
+        padding-right: 0;
+        border-right: 0;
+      }
+
+      .nhan-loc__cot.is-khoa {
+        opacity: .78;
+      }
+
+      .nhan-loc__cot-dau {
+        font-size: 11.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .03em;
+        color: hsl(var(--muted-foreground));
+        padding-bottom: 4px;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+
+      .nhan-loc__ds {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 220px;
+        overflow-y: auto;
+      }
+
+      .nhan-loc__muc {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 6px;
+        border-radius: calc(var(--radius) - 2px);
+        font-size: 13px;
+        cursor: pointer;
+        min-width: 0;
+      }
+
+      .nhan-loc__muc:hover {
+        background: hsl(var(--muted));
+      }
+
+      .nhan-loc__muc input {
+        flex: none;
+        margin: 0;
+      }
+
+      .nhan-loc__muc .nhan {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .nhan-loc__trong,
+      .nhan-loc__quyen-tb {
+        margin: 4px 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: hsl(var(--muted-foreground));
+      }
+
+      .nhan-loc__chan {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-top: 8px;
+        border-top: 1px solid hsl(var(--border));
+      }
+
+      .nhan-loc__goi-y {
+        font-size: 11.5px;
+        color: hsl(var(--muted-foreground));
+      }
+
+      .nhan-loc__chan-nut {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      .nhan-loc__chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--muted) / .65);
+        font-size: 12px;
+        color: hsl(var(--foreground));
+      }
+
+      .nhan-loc__chip--nhan {
+        padding: 1px 6px 1px 1px;
+        background: transparent;
+      }
+
+      .nhan-loc__bo {
+        padding: 0 2px;
+        line-height: 1;
+      }
+
+      .nhan-loc__bo-tat {
+        margin-left: auto;
+      }
+
+      .convo__them {
+        padding: 10px 12px;
+        text-align: center;
+        border-top: 1px solid hsl(var(--border));
+      }
+
+      .nhan-chon {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 280px;
+        overflow-y: auto;
+        padding: 2px 0;
+      }
+
+      .nhan-chon__muc {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 7px 9px;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+
+      .nhan-chon__muc:hover {
+        background: hsl(var(--muted) / .6);
+      }
+
+      .nhan-chon__mota {
+        font-size: 12px;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Trạng thái hệ thống trên đầu hội thoại: văn bản + chấm trạng thái, phân biệt với nhãn pill */
+      .ht-trang-thai {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+      }
+
+      .ht-trang-thai__cham {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex: none;
+        background: hsl(var(--muted-foreground));
+      }
+
+      .ht-trang-thai--auto {
+        color: hsl(var(--success));
+      }
+
+      .ht-trang-thai--auto .ht-trang-thai__cham {
+        background: hsl(var(--success));
+      }
+
+      .ht-trang-thai--assist {
+        color: hsl(var(--warning));
+      }
+
+      .ht-trang-thai--assist .ht-trang-thai__cham {
+        background: hsl(var(--warning));
+      }
+
+      .ht-trang-thai--halt {
+        color: hsl(var(--destructive));
+      }
+
+      .ht-trang-thai--halt .ht-trang-thai__cham {
+        background: hsl(var(--destructive));
+      }
+
+      @media (max-width: 768px) {
+        .nhan-loc__khung {
+          left: 0;
+          right: 0;
+          width: 100%;
+          max-width: 100%;
+          max-height: 72vh;
+          overflow-y: auto;
+        }
+
+        .nhan-loc__cot-ds {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+
+        .nhan-loc__cot {
+          padding-right: 0;
+          border-right: 0;
+          border-bottom: 1px solid hsl(var(--border));
+          padding-bottom: 8px;
+        }
+
+        .nhan-loc__cot:last-child {
+          border-bottom: 0;
+          padding-bottom: 0;
+        }
+
+        .nhan-loc__ds {
+          max-height: 160px;
+        }
+
+        .nhan-loc__muc,
+        .nhan-chon__muc {
+          min-height: 34px;
         }
       }

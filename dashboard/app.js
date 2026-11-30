@@ -54,6 +54,8 @@ async function api(path, options = {}) {
    * 401 của /dang-nhap rơi xuống nhánh lỗi thường bên dưới, nơi JSON lỗi
    * được đọc và gắn vào `chi_tiet`. */
   if (res.status === 401 && path !== "/dang-nhap") {
+    state.toiQuyen = null;
+    state.toiId = null;
     $("#cong")?.classList.remove("is-off");
     // Dừng vòng làm mới: không dừng thì cứ 6 giây một toast lỗi, và mỗi
     // lần là một request vô ích tới máy chủ.
@@ -334,7 +336,7 @@ const MAN_CU = {
 const QUYEN_TAB = {
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
-  "cc-nhan": ["cau_hinh.doc", "khach.sua"],
+  "cc-nhan": ["cau_hinh.doc"],
   "cc-tu-dong": ["tra_loi_nhanh.sua", "dinh_tuyen.doc"],
   "cc-ket-noi": ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"],
   "cc-sla": ["dinh_tuyen.doc"],
@@ -480,7 +482,7 @@ function veTab(man) {
    đây logic này bị chép lại ở `moManKetNoi`, và mỗi bản chép là một chỗ có
    thể quên cập nhật khi thanh điều hướng đổi. `lamMoi = false` chỉ dành
    cho lúc dựng menu theo quyền: vòng làm mới đầu tiên chạy ngay sau đó. */
-function doiMan(ten, tab, lamMoi = true) {
+function doiMan(ten, tab, lamMoi = true, tuyChon = {}) {
   ten = MAN_CU[ten] || ten;
   if (manCuaTab(ten)) { tab = ten; ten = manCuaTab(ten); }
   if (state.toiQuyen) {
@@ -502,6 +504,8 @@ function doiMan(ten, tab, lamMoi = true) {
   veTab(ten);
   if ($(`#railCaiDatCon [data-view="${ten}"]`)) moNhomCaiDat(true);
   dongMenuDiDong();
+  const cheDo = (tuyChon && tuyChon.lichSu) || (lamMoi ? "push" : "none");
+  if (typeof _dongBoUrl === "function" && typeof window !== "undefined") _dongBoUrl(cheDo);
   if (lamMoi) refresh();
   return true;
 }
@@ -583,9 +587,323 @@ function apDungQuyenMenu() {
   if (pnQueue) pnQueue.hidden = !docHt;
   if (!manDuocThay(state.view)) {
     const dau = $$(".rail__item").find((b) => !b.hidden);
-    if (dau) { doiMan(dau.dataset.view, undefined, false); return; }
+    if (dau) {
+      doiMan(dau.dataset.view, undefined, false, { lichSu: _NAV.sanSang ? "replace" : "none" });
+      return;
+    }
   }
   veTab(state.view);
+}
+
+/* ---------------- Hash Routing & Browser History (BA-UX-02) ---------------- */
+
+const _NAV = {
+  sanSang: false,
+  dangApDungHash: false,
+  gopDepth: 0,
+  hashes: [],
+  idx: -1,
+  hashHienTai: "",
+  moChiTietSeq: 0,
+};
+
+function _coBrowserHistory() {
+  return typeof window !== "undefined"
+    && typeof location !== "undefined"
+    && typeof history !== "undefined"
+    && typeof history.pushState === "function";
+}
+
+function _daDangNhap() {
+  const cong = $("#cong");
+  const congMk = $("#congMk");
+  return Boolean(
+    state.toiQuyen
+    && (!cong || cong.classList.contains("is-off"))
+    && (!congMk || congMk.classList.contains("is-off"))
+  );
+}
+
+function _manMacDinhHopLe() {
+  const dau = $$(".rail__item").find((b) => !b.hidden && manDuocThay(b.dataset.view));
+  if (dau) return dau.dataset.view;
+  if (manDuocThay("hoithoai")) return "hoithoai";
+  return $$(".rail__item").map((b) => b.dataset.view).find((m) => manDuocThay(m)) || "hoithoai";
+}
+
+function urlHashHienTai() {
+  const ten = state.view || "hoithoai";
+  let path = `#/${ten}`;
+  if (ten === "kho") {
+    const ktab = (typeof khoState !== "undefined" && khoState.tab === "bien_dong") ? "bien_dong" : "ton_kho";
+    path = `#/kho/${ktab}`;
+  } else if (cacTab(ten).length) {
+    const tab = tabCuaMan(ten);
+    if (tab) path = `#/${ten}/${tab}`;
+  }
+  const p = new URLSearchParams();
+  if (ten === "hoithoai" && state.openConv) p.set("conv", String(state.openConv));
+  if (ten === "khachhang" && state.openContact) p.set("contact", String(state.openContact));
+  if (ten === "donhang" && typeof dhState !== "undefined" && dhState.openId) {
+    p.set("order", String(dhState.openId));
+    if (dhState.tab && dhState.tab !== "tong_quan") p.set("otab", String(dhState.tab));
+  }
+  if (ten === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && typeof cvx !== "undefined" && cvx.moId) {
+    p.set("task", String(cvx.moId));
+  }
+  const qs = p.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+function _idHopLe(v) {
+  if (!v) return "";
+  const s = String(v).trim();
+  return s && s.length <= 120 && !/\s/.test(s) ? s : "";
+}
+
+function _giaiMaHash(rawHash) {
+  const raw = String(rawHash || "").trim();
+  if (!raw || raw === "#" || raw === "#/") return { empty: true };
+  if (!raw.startsWith("#")) return { invalid: true };
+  const body = raw.slice(1);
+  const qIdx = body.indexOf("?");
+  const rawPath = (qIdx >= 0 ? body.slice(0, qIdx) : body).replace(/^\/+|\/+$/g, "");
+  const rawQuery = qIdx >= 0 ? body.slice(qIdx + 1) : "";
+  if (!rawPath) return { empty: true };
+
+  const segs = rawPath.split("/").filter(Boolean);
+  if (segs.length > 2) return { invalid: true };
+  let seg0 = MAN_CU[segs[0]] || segs[0];
+  let tab = segs[1] || "";
+  if (manCuaTab(seg0)) {
+    if (tab) return { invalid: true };
+    tab = seg0;
+    seg0 = manCuaTab(seg0);
+  }
+  if (!$(`.view[data-view="${seg0}"]`)) return { invalid: true };
+  if (seg0 === "kho") {
+    if (tab && tab !== "ton_kho" && tab !== "bien_dong") return { invalid: true };
+  } else if (tab && manCuaTab(tab) !== seg0) {
+    return { invalid: true };
+  }
+
+  const p = new URLSearchParams(rawQuery);
+  const conv = _idHopLe(p.get("conv"));
+  const contact = _idHopLe(p.get("contact"));
+  const order = _idHopLe(p.get("order"));
+  const otabRaw = p.get("otab") || "";
+  const otab = ["tong_quan", "van_chuyen", "erp"].includes(otabRaw) ? otabRaw : "tong_quan";
+  const task = _idHopLe(p.get("task"));
+  if ((p.has("conv") && !conv) || (p.has("contact") && !contact)
+    || (p.has("order") && !order) || (p.has("task") && !task)) {
+    return { invalid: true };
+  }
+  return { view: seg0, tab, conv, contact, order, otab, task };
+}
+
+function _dongBoUrl(cheDo = "push") {
+  if (!_coBrowserHistory() || !_NAV.sanSang || _NAV.dangApDungHash || _NAV.gopDepth > 0) return;
+  if (!_daDangNhap() || cheDo === "none") return;
+  const hash = urlHashHienTai();
+  const targetUrl = location.pathname + location.search + hash;
+  if (cheDo === "push") {
+    if (hash === _NAV.hashHienTai && location.hash === hash) return;
+    _NAV.hashes = _NAV.hashes.slice(0, _NAV.idx + 1);
+    _NAV.idx += 1;
+    _NAV.hashes[_NAV.idx] = hash;
+    _NAV.hashHienTai = hash;
+    history.pushState({ baUxNav: true, idx: _NAV.idx, hash }, "", targetUrl);
+  } else {
+    if (_NAV.idx < 0) _NAV.idx = 0;
+    _NAV.hashes[_NAV.idx] = hash;
+    _NAV.hashHienTai = hash;
+    history.replaceState({ baUxNav: true, idx: _NAV.idx, hash }, "", targetUrl);
+  }
+}
+
+async function _chayDieuHuongGop(fn) {
+  _NAV.gopDepth += 1;
+  try {
+    return await fn();
+  } finally {
+    _NAV.gopDepth = Math.max(0, _NAV.gopDepth - 1);
+    if (_NAV.gopDepth === 0) _dongBoUrl("push");
+  }
+}
+
+function _dongNganHoacQuayLai(baseHash) {
+  if (!_coBrowserHistory() || !_NAV.sanSang || _NAV.dangApDungHash || _NAV.gopDepth > 0) return;
+  if (!_daDangNhap()) return;
+  if (_NAV.idx > 0 && _NAV.hashes[_NAV.idx - 1] === baseHash) {
+    history.back();
+  } else {
+    _dongBoUrl("replace");
+  }
+}
+
+function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
+  if (truView !== "donhang" || !giuIds.order) {
+    if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "congviec" || !giuIds.task) {
+    if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "hoithoai" || !giuIds.conv) {
+    state.openConv = null;
+    state.mobileViewingChat = false;
+    $(".convo")?.classList.remove("is-chat-active");
+    $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+    const cd = $("#convdetail");
+    if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
+  }
+  if (truView !== "khachhang" || !giuIds.contact) {
+    state.openContact = null;
+    $$("#contactlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+    const kd = $("#contactdetail");
+    if (kd) kd.innerHTML = '<p class="empty">Chọn một khách hàng để xem danh tính đa kênh, hội thoại và consent.</p>';
+  }
+}
+
+function _datLaiTrangThaiChiTietCho(r) {
+  if (r.view === "hoithoai") {
+    state.openConv = r.conv || null;
+    state.mobileViewingChat = Boolean(r.conv);
+    $(".convo")?.classList.toggle("is-chat-active", Boolean(r.conv));
+    if (r.conv) state.cuonToiChiTiet = true;
+  } else if (r.view === "khachhang") {
+    state.openContact = r.contact || null;
+  }
+}
+
+function _apDungHash(rawHash, tuSuKien = false) {
+  if (!_daDangNhap()) {
+    if (typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+    $("#cong")?.classList.remove("is-off");
+    return false;
+  }
+  _NAV.dangApDungHash = true;
+  const seq = ++_NAV.moChiTietSeq;
+  try {
+    const r = _giaiMaHash(rawHash);
+    if (r.empty) {
+      const mac = _manMacDinhHopLe();
+      _xoaChiTietKhongLichSu(mac);
+      doiMan(mac, undefined, tuSuKien, { lichSu: "none" });
+      _NAV.dangApDungHash = false;
+      _dongBoUrl("replace");
+      return true;
+    }
+    if (r.invalid) {
+      toast("Đường dẫn không hợp lệ — đã chuyển về màn hình chính.", true);
+      const mac = _manMacDinhHopLe();
+      _xoaChiTietKhongLichSu(mac);
+      doiMan(mac, undefined, true, { lichSu: "none" });
+      _NAV.dangApDungHash = false;
+      _dongBoUrl("replace");
+      return false;
+    }
+    if (!manDuocThay(r.view)) {
+      toast("Bạn không có quyền truy cập chức năng này.", true);
+      const mac = _manMacDinhHopLe();
+      _xoaChiTietKhongLichSu(mac);
+      doiMan(mac, undefined, true, { lichSu: "none" });
+      _NAV.dangApDungHash = false;
+      _dongBoUrl("replace");
+      return false;
+    }
+    let tab = r.tab;
+    if (tab && r.view !== "kho" && !tabDuocThay(tab)) {
+      toast("Bạn không có quyền truy cập mục này.", true);
+      tab = tabCuaMan(r.view);
+    }
+
+    _xoaChiTietKhongLichSu(r.view, r);
+    _datLaiTrangThaiChiTietCho(r);
+
+    if (r.view === "kho" && typeof khoChuyenTab === "function") {
+      khoChuyenTab(tab || "ton_kho", { lichSu: "none", khongTai: !tuSuKien });
+    }
+    doiMan(r.view, r.view === "kho" ? undefined : (tab || undefined), tuSuKien, { lichSu: "none" });
+
+    if (r.view === "donhang" && r.order && typeof dhTaiChiTiet === "function") {
+      if (typeof dhState !== "undefined") dhState.tab = r.otab || "tong_quan";
+      dhTaiChiTiet(r.order, true, { lichSu: "none" }).then(() => {
+        if (seq !== _NAV.moChiTietSeq || state.view !== "donhang") return;
+        if (typeof dhState !== "undefined" && dhState.openId === r.order && dhState.tab !== (r.otab || "tong_quan")) {
+          dhState.tab = r.otab || "tong_quan";
+          if (typeof dhVeChiTiet === "function") dhVeChiTiet();
+        }
+      });
+    } else if (r.view === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && r.task) {
+      if (typeof cvxTaiChiTiet === "function") {
+        cvxTaiChiTiet(r.task, true, { lichSu: "none" });
+      }
+    }
+
+    _NAV.dangApDungHash = false;
+    _dongBoUrl("replace");
+    return true;
+  } finally {
+    _NAV.dangApDungHash = false;
+  }
+}
+
+function khoiPhucDieuHuongTuUrl() {
+  if (!_coBrowserHistory() || !_daDangNhap()) return;
+  _NAV.sanSang = true;
+  const h = location.hash || "";
+  if (!_NAV.hashes.length) {
+    _NAV.idx = 0;
+  }
+  _apDungHash(h, false);
+}
+
+if (typeof window !== "undefined") {
+  window.khoiPhucUrl = khoiPhucDieuHuongTuUrl;
+}
+
+function _tatLichSuKhiDangXuat() {
+  _NAV.sanSang = false;
+  _NAV.hashes = [];
+  _NAV.idx = -1;
+  _NAV.hashHienTai = "";
+  _NAV.moChiTietSeq += 1;
+}
+
+if (_coBrowserHistory() && !window._baUxNavGan) {
+  window._baUxNavGan = true;
+  window.addEventListener("popstate", (ev) => {
+    if (!_daDangNhap()) {
+      if (typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+      $("#cong")?.classList.remove("is-off");
+      return;
+    }
+    if (!_NAV.sanSang) return;
+    const h = location.hash || "";
+    if (ev.state && ev.state.baUxNav && typeof ev.state.idx === "number") {
+      _NAV.idx = ev.state.idx;
+      _NAV.hashes[_NAV.idx] = h;
+    }
+    if (h === _NAV.hashHienTai && h !== "") return;
+    _apDungHash(h, true);
+  });
+  window.addEventListener("hashchange", () => {
+    if (!_daDangNhap()) {
+      if (typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+      $("#cong")?.classList.remove("is-off");
+      return;
+    }
+    if (!_NAV.sanSang || _NAV.dangApDungHash) return;
+    const h = location.hash || "";
+    if (h === _NAV.hashHienTai) return;
+    _apDungHash(h, true);
+  });
+  window.addEventListener("pageshow", async (ev) => {
+    if (ev.persisted && typeof kiemPhien === "function") {
+      const co = await kiemPhien();
+      if (!co && typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+    }
+  });
 }
 /* ================= Tin không gửi được, và khách chưa có chủ =================
  *
@@ -1374,7 +1692,12 @@ function danhDauDaDoc(id, messages) {
   if (document.visibilityState && document.visibilityState !== "visible") return;
   state.docDenTin[id] = moc;
   api(`/inbox/conversations/${id}/read`, { method: "POST" })
-    .then(() => $(`#convlist [data-conv="${id}"] .unread`)?.remove())
+    .then(() => {
+      $(`#convlist [data-conv="${id}"] .unread`)?.remove();
+      if (state.view === "hoithoai" && state.convLoc && state.convLoc.doc) {
+        loadConversations();
+      }
+    })
     .catch((e) => {
       delete state.docDenTin[id];
       console.warn("Không đánh dấu đã đọc được hội thoại", id, e);
@@ -1389,27 +1712,107 @@ $$("#convfilter .chip").forEach((chip) =>
   })
 );
 
-async function loadConversations() {
+function _veDanhSachHoiThoai(list, nextCursor) {
+  const nutThem = nextCursor
+    ? `<div class="convo__them"><button type="button" class="btn btn--sm btn--ghost" data-conv-them="1">Tải thêm hội thoại</button></div>`
+    : "";
+  $("#convlist").innerHTML = list.length
+    ? list.map(convRow).join("") + nutThem
+    : `<p class="empty">${state.convTim || state.convNhan || dangLocHopThu()
+        ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
+  wireConvRows("#convlist");
+}
+
+async function loadConversations(tuyChon = {}) {
+  const taiThem = !!(tuyChon && tuyChon.taiThem);
+  if (taiThem && !state.convNextCursor) return;
+  const listSeq = (state.convListSeq = (state.convListSeq || 0) + 1);
+  if (state.convAbort) {
+    try { state.convAbort.abort(); } catch { /* ignore */ }
+  }
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  state.convAbort = ctrl;
+  const reqOpt = ctrl ? { signal: ctrl.signal } : {};
+
   let query = state.convFilter === "all" ? "" : `&status=${encodeURIComponent(state.convFilter)}`;
   if (state.convTim) query += `&q=${encodeURIComponent(state.convTim)}`;
   if (state.convNhan) query += `&nhan_id=${encodeURIComponent(state.convNhan)}`;
   query += chuoiLocHopThu();
+  if (!taiThem) {
+    state.convItems = null;
+    state.convNextCursor = null;
+  } else if (state.convNextCursor) {
+    query += `&cursor=${encodeURIComponent(state.convNextCursor)}`;
+  }
   napBoLocHopThu();
-  const [result, nhanDs] = await Promise.all([
-    api("/inbox/conversations?limit=100" + query),
-    api("/inbox/nhan").catch(() => ({ nhan: [] })),
-  ]);
-  veLocNhan(nhanDs.nhan || []);
-  const list = result.items || [];
-  $("#convlist").innerHTML = list.length
-    ? list.map(convRow).join("")
-    : `<p class="empty">${state.convTim || state.convNhan || dangLocHopThu()
-        ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
-  wireConvRows("#convlist");
-  if (state.openConv) await loadThread(state.openConv);
+
+  const xemKhach = typeof coQuyen === "function" ? coQuyen("khach.doc") : true;
+  if (!xemKhach && state.convLoc && Array.isArray(state.convLoc.nhanKhach) && state.convLoc.nhanKhach.length) {
+    state.convLoc.nhanKhach = [];
+    query = (state.convFilter === "all" ? "" : `&status=${encodeURIComponent(state.convFilter)}`)
+      + (state.convTim ? `&q=${encodeURIComponent(state.convTim)}` : "")
+      + (state.convNhan ? `&nhan_id=${encodeURIComponent(state.convNhan)}` : "")
+      + chuoiLocHopThu()
+      + (taiThem && state.convNextCursor ? `&cursor=${encodeURIComponent(state.convNextCursor)}` : "");
+  }
+
+  let result;
+  let htDs;
+  let khDs;
+  try {
+    [result, htDs, khDs] = await Promise.all([
+      api("/inbox/conversations?limit=100" + query, reqOpt),
+      api("/nhan/hoi-thoai", reqOpt).catch((e) => {
+        if (e && e.name === "AbortError") throw e;
+        return null;
+      }),
+      xemKhach
+        ? api("/nhan/khach", reqOpt).catch((e) => {
+            if (e && e.name === "AbortError") throw e;
+            return null;
+          })
+        : Promise.resolve({ nhan: [], khoa: true }),
+    ]);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    throw e;
+  }
+  if (listSeq !== state.convListSeq || state.view !== "hoithoai") return;
+
+  if (typeof dongBoDanhMucLocNhan === "function") {
+    const daGo = dongBoDanhMucLocNhan(
+      htDs ? (htDs.nhan || []) : null,
+      khDs ? (khDs.nhan || []) : null,
+      !xemKhach,
+    );
+    if (daGo) {
+      return loadConversations();
+    }
+  } else {
+    veLocNhan((htDs && htDs.nhan) || []);
+  }
+
+  const moi = result.items || [];
+  let gop = moi;
+  if (taiThem && Array.isArray(state.convItems)) {
+    const daCo = new Set(state.convItems.map((x) => String(x.id)));
+    gop = [...state.convItems, ...moi.filter((x) => !daCo.has(String(x.id)))];
+  }
+  state.convItems = gop;
+  state.convNextCursor = result.next_cursor || null;
+  _veDanhSachHoiThoai(gop, state.convNextCursor);
+  if (state.openConv && !taiThem) await loadThread(state.openConv);
 }
 
+$("#convlist")?.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-conv-them]");
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  loadConversations({ taiThem: true }).finally(() => { b.disabled = false; });
+});
+
 async function loadThread(id) {
+  const threadSeq = (state.convThreadSeq = (state.convThreadSeq || 0) + 1);
   let c;
   let ghiChu = [];
   let deXuat = [];
@@ -1422,7 +1825,20 @@ async function loadThread(id) {
       api(`/ai-de-xuat?hoi_thoai=${encodeURIComponent(id)}`).then((r) => r.de_xuat).catch(() => []),
     ]);
   }
-  catch { $("#convdetail").innerHTML = '<p class="empty">Không tìm thấy hội thoại.</p>'; return; }
+  catch (e) {
+    if (threadSeq !== state.convThreadSeq || state.view !== "hoithoai") return;
+    $("#convdetail").innerHTML = '<p class="empty">Không tìm thấy hội thoại.</p>';
+    if (state.openConv === id && (!e || e.ma === 404 || e.ma === 403 || e.ma === 422)) {
+      state.openConv = null;
+      state.mobileViewingChat = false;
+      $(".convo")?.classList.remove("is-chat-active");
+      $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+      if (e && e.message) toast(e.message, true);
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
+    return;
+  }
+  if (threadSeq !== state.convThreadSeq || state.openConv !== id || state.view !== "hoithoai") return;
 
   const nhom = laNhom(c);
   /* Ghi chú nội bộ nằm XEN trong luồng theo thời gian — xem `xenGhiChu`. */
@@ -1885,10 +2301,15 @@ async function loadThread(id) {
 
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("#btn-convo-back")) {
+    const daMo = Boolean(state.openConv || state.mobileViewingChat);
+    state.openConv = null;
     state.mobileViewingChat = false;
     state.moChiTietHT = null;
     $(".convo")?.classList.remove("is-chat-active");
     $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+    const cd = $("#convdetail");
+    if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
+    if (daMo && typeof _dongNganHoacQuayLai === "function") _dongNganHoacQuayLai("#/hoithoai");
   }
 });
 
@@ -2006,17 +2427,18 @@ function veHanhDongXuLy(c, hd) {
   const mo = state.moHanhDong === String(c.id);
   const toiId = (typeof state !== "undefined" && state.toiId) ? String(state.toiId) : "";
   const laCuaToi = c.mode === "human" && c.assigned_to && String(c.assigned_to) === toiId;
-  const trangThaiTag = hd.giu
-    ? `<span class="tag tag--assist">${esc(hd.giu)}</span>`
+  const trangThaiMuc = hd.giu
+    ? ["assist", hd.giu]
     : c.state === "resolved"
-      ? `<span class="tag tag--plain">Đã giải quyết</span>`
+      ? ["plain", "Đã giải quyết"]
       : laCuaToi
-        ? `<span class="tag tag--auto">Bạn đang tiếp quản · AI đã tắt</span>`
+        ? ["auto", "Bạn đang tiếp quản · AI đã tắt"]
         : (c.status === "escalated" || c.mode === "human")
-          ? `<span class="tag tag--halt">Chờ nhân viên tiếp quản</span>`
+          ? ["halt", "Chờ nhân viên tiếp quản"]
           : c.mode === "assist"
-            ? `<span class="tag tag--assist">AI gợi ý</span>`
-            : `<span class="tag tag--plain">AI đang xử lý</span>`;
+            ? ["assist", "AI gợi ý"]
+            : ["plain", "AI đang xử lý"];
+  const trangThaiTag = `<span class="ht-trang-thai ht-trang-thai--${trangThaiMuc[0]}" role="status"><span class="ht-trang-thai__cham" aria-hidden="true"></span><span>${esc(trangThaiMuc[1])}</span></span>`;
   const iconMui = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
   const chinhHtml = hd.chinh ? _nutHanhDong(hd.chinh, false) : "";
   const themHtml = hd.them.length ? `<details class="hd-them" data-hd-them="${esc(c.id)}" ${mo ? "open" : ""}>
@@ -2406,9 +2828,11 @@ $("#gopKetQua")?.addEventListener("click", async (e) => {
 });
 
 async function loadContacts() {
+  const listSeq = (state.contactListSeq = (state.contactListSeq || 0) + 1);
   napLocNhanKhach();          // không chờ: ô lọc nhãn không được chặn danh sách
   const locNhan = state.khachNhan ? `&nhan_id=${encodeURIComponent(state.khachNhan)}` : "";
   const contacts = await api(`/contacts?limit=100&q=${encodeURIComponent(state.contactQuery)}${locNhan}`);
+  if (listSeq !== state.contactListSeq || state.view !== "khachhang") return;
   /* Lọc Ở PHÍA GIAO DIỆN là có chủ ý và chỉ hợp lệ vì nó KHÔNG phải lớp bảo
    * vệ: máy chủ đã lọc theo mức tầm nhìn trước khi trả về. Ba chip này chỉ
    * thu hẹp thứ người dùng đã được phép thấy. */
@@ -2455,6 +2879,7 @@ async function loadContacts() {
           : "Không tìm thấy khách hàng trong phạm vi tài khoản của bạn."}</p>`;
   $$("#contactlist [data-contact]").forEach((row) => row.addEventListener("click", () => {
     state.openContact = row.dataset.contact;
+    if (typeof _dongBoUrl === "function") _dongBoUrl("push");
     loadContacts();
   }));
   $$("#contactlist [data-chon]").forEach((o) => o.addEventListener("change", () => {
@@ -2688,9 +3113,20 @@ function _traDangGo(goc, giu) {
 }
 
 async function loadContactDetail(id) {
+  const detailSeq = (state.contactDetailSeq = (state.contactDetailSeq || 0) + 1);
   let contact;
   try { contact = await api(`/contacts/${id}`); }
-  catch (e) { $("#contactdetail").innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  catch (e) {
+    if (detailSeq !== state.contactDetailSeq || state.view !== "khachhang") return;
+    $("#contactdetail").innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    if (state.openContact === id && (e.ma === 404 || e.ma === 403 || e.ma === 422)) {
+      state.openContact = null;
+      toast(e.message, true);
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
+    return;
+  }
+  if (detailSeq !== state.contactDetailSeq || state.openContact !== id || state.view !== "khachhang") return;
   const points = (contact.contact_points || []).map((point) => `
     <div class="identity-card">${srcBadge(point.channel)}<div><b>${esc(point.account_name)}</b>
       <small>${esc(point.handle || point.external_user_id)}</small></div>
@@ -3437,6 +3873,7 @@ function dhGanSuKien() {
     if (tabBtn) {
       dhState.tab = tabBtn.dataset.otab;
       dhVeChiTiet();
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
       $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
       return;
     }
@@ -3444,14 +3881,16 @@ function dhGanSuKien() {
     if (goTab) {
       dhState.tab = goTab.dataset.omoTab;
       dhVeChiTiet();
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
       $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
       return;
     }
     const moHt = e.target.closest("[data-omo-ht]");
     if (moHt) {
       const cid = moHt.dataset.omoHt;
-      dhDongNgan();
+      dhDongNgan({ lichSu: "none" });
       state.openConv = cid;
+      state.mobileViewingChat = true;
       if (typeof doiMan === "function") doiMan("hoithoai");
       else $('[data-view="hoithoai"]')?.click();
       if (typeof loadThread === "function") loadThread(cid);
@@ -3496,7 +3935,7 @@ function dhGanSuKien() {
   });
   document.addEventListener("click", (e) => {
     const nav = e.target.closest("button[data-view]");
-    if (nav && nav.dataset.view !== "donhang" && dhState.openId) dhDongNgan();
+    if (nav && nav.dataset.view !== "donhang" && dhState.openId) dhDongNgan({ lichSu: "none" });
   });
 }
 
@@ -3543,9 +3982,9 @@ async function loadOrders() {
     dhVePhanTrang(data.total || 0, dhState.page, data.total_pages || 1, data.page_size || dhState.pageSize);
     dhCapNhatChieuCaoToolbar();
 
-    /* Nếu đang mở ngăn chi tiết và người dùng không mở menu ⋯, cập nhật êm dữ liệu chi tiết. */
-    if (dhState.openId && !$("#orderDetail details[open]")) {
-      await dhTaiChiTiet(dhState.openId, false);
+    /* Nếu đang mở ngăn chi tiết (đã có dữ liệu) và người dùng không mở menu ⋯, cập nhật êm dữ liệu chi tiết. */
+    if (dhState.openId && dhState.detail && !$("#orderDetail details[open]")) {
+      await dhTaiChiTiet(dhState.openId, false, { lichSu: "none" });
     }
   } catch (e) {
     if (request !== dhState.listRequest) return;
@@ -3588,8 +4027,9 @@ function dhMoNgan() {
   document.body.classList.toggle("dh-khoa-cuon", dhNganHep());
 }
 
-function dhDongNgan() {
+function dhDongNgan(tuyChon = {}) {
   dhState.detailRequest++;
+  const daMo = Boolean(dhState.openId);
   const panel = $("#orderDetail");
   const layout = $("#orderLayout");
   dhState.openId = null;
@@ -3601,6 +4041,9 @@ function dhDongNgan() {
   const ve = dhState.quayVe;
   dhState.quayVe = null;
   if (ve && document.contains(ve)) ve.focus({ preventScroll: true });
+  if (daMo && (!tuyChon || tuyChon.lichSu !== "none") && typeof _dongNganHoacQuayLai === "function") {
+    _dongNganHoacQuayLai("#/donhang");
+  }
 }
 
 /* Vùng cảnh báo chung gọn ở đầu panel (chỉ 1 dòng/vấn đề + nút nhảy tab). */
@@ -3867,33 +4310,35 @@ function dhVeChiTiet() {
     </div>`;
 }
 
-async function dhTaiChiTiet(id, cuon = true) {
+async function dhTaiChiTiet(id, cuon = true, tuyChon = {}) {
   if (!id) return;
   const request = ++dhState.detailRequest;
   const doiDon = dhState.openId !== id;
   if (cuon) {
     dhState.openId = id;
-    dhMoNgan();
     if (doiDon) {
       dhState.detail = null;
+      if (!tuyChon || tuyChon.lichSu !== "none") dhState.tab = "tong_quan";
       $("#orderDetail").innerHTML = '<button type="button" class="btn btn--sm" data-odong>Đóng chi tiết</button><p class="empty" role="status">Đang tải chi tiết…</p>';
     }
+    dhMoNgan();
+    if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") _dongBoUrl("push");
   }
   try {
     const d = await api(`/orders/${encodeURIComponent(id)}`);
-    if (request !== dhState.detailRequest) return;
+    if (request !== dhState.detailRequest || state.view !== "donhang") return;
     dhState.openId = id;
     dhState.detail = d;
-    if (doiDon) dhState.tab = "tong_quan";
     dhMoNgan();
     dhVeChiTiet();
     $$("#orders [data-orow]").forEach((r) => r.classList.toggle("is-on", r.dataset.orow === id));
-    if (cuon) {
-      $("#orderDetailTitle")?.focus({ preventScroll: true });
-    }
+    if (cuon) $("#orderDetailTitle")?.focus({ preventScroll: true });
   } catch (e) {
     if (request !== dhState.detailRequest) return;
-    if (dhState.openId === id || cuon) dhDongNgan();
+    if (dhState.openId === id || cuon) {
+      dhDongNgan({ lichSu: "none" });
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
     toast(e.message, true);
   }
 }
@@ -3951,7 +4396,7 @@ function khoCapNhatChieuCaoToolbar() {
   }
 }
 
-function khoChuyenTab(tab) {
+function khoChuyenTab(tab, tuyChon = {}) {
   khoState.tab = tab === "bien_dong" ? "bien_dong" : "ton_kho";
   const view = $('.view[data-view="kho"]');
   $$("[data-ktab]", view).forEach((b) => {
@@ -3964,7 +4409,10 @@ function khoChuyenTab(tab) {
   if (ton) ton.hidden = khoState.tab !== "ton_kho";
   if (bd) bd.hidden = khoState.tab !== "bien_dong";
   khoCapNhatChieuCaoToolbar();
-  loadKho();
+  if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") {
+    _dongBoUrl("push");
+  }
+  if (!tuyChon || !tuyChon.khongTai) loadKho();
 }
 
 function khoVeKpi(k) {
@@ -4708,6 +5156,8 @@ async function loadKho() {
   khoCapNhatChieuCaoToolbar();
 }
 
+if (typeof document !== "undefined") khoGanSuKien();
+
 /* ---------------- tên kênh ----------------
    Bảng "Khách đến từ đâu" (`/api/analytics/khach`) đã gỡ khỏi màn ngày
    20.11.2026: nó đếm "tự xử lý" theo `status = 'auto'`, đúng con số tô
@@ -5390,6 +5840,24 @@ $("#pdpdform").addEventListener("submit", async (e) => {
   });
 });
 
+function _xoaDuLieuNhayCam() {
+  state.toiId = null;
+  state.toiQuyen = null;
+  state.openConv = null;
+  state.openContact = null;
+  state.convDangMo = null;
+  state.mobileViewingChat = false;
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  if (state.stream) { state.stream.close(); state.stream = null; }
+  if (typeof dhState !== "undefined") { dhState.openId = null; dhState.detail = null; }
+  if (typeof cvx !== "undefined") { cvx.moId = null; cvx.chiTiet = null; }
+  ["#convlist", "#convdetail", "#contactlist", "#contactdetail", "#orders", "#orderDetail",
+   "#cvxDs", "#cvxCt", "#docs", "#events", "#chuongDs"].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.innerHTML = "";
+  });
+}
+
 /* ---------------- cổng đăng nhập ---------------- */
 
 // Dashboard đọc PII khách hàng và gửi tin nhân danh doanh nghiệp. Không
@@ -5422,11 +5890,14 @@ async function kiemPhien() {
     const out = $("#logout");
     if (out) out.addEventListener("click", async (e) => {
       e.preventDefault();
-      await api("/dang-xuat", { method: "POST" });
-      location.reload();
+      try { await api("/dang-xuat", { method: "POST" }); } catch { /* vẫn dọn phiên client */ }
+      _xoaDuLieuNhayCam();
+      if (typeof _tatLichSuKhiDangXuat === "function") _tatLichSuKhiDangXuat();
+      location.replace(location.pathname + location.search);
     });
     return true;
   } catch {
+    _xoaDuLieuNhayCam();
     $("#cong").classList.remove("is-off");
     return false;
   }
@@ -6075,26 +6546,26 @@ $("#hsa-ds")?.addEventListener("click", async (e) => {
 const truongKhach = { ds: [], kieu: [] };
 
 async function loadTruongKhach() {
+  const doc = typeof coQuyen !== "function" || coQuyen("khach.doc");
+  const sua = typeof coQuyen !== "function" || coQuyen("cau_hinh.sua");
+  if ($("#truong-them")) $("#truong-them").hidden = !doc || !sua;
+  if ($("#truongForm") && (!doc || !sua)) $("#truongForm").classList.add("is-hidden");
+  if (!doc) {
+    truongKhach.ds = [];
+    if ($("#truong-dem")) $("#truong-dem").textContent = "";
+    if ($("#truong-ds")) $("#truong-ds").innerHTML = '<p class="empty">Cần quyền <code>khach.doc</code> để xem trường khách.</p>';
+    return;
+  }
   const d = await api("/truong-khach");
   truongKhach.ds = d.truong;
   truongKhach.kieu = d.kieu;
   const nhanKieu = Object.fromEntries(d.kieu.map((k) => [k.ma, k.nhan]));
   $("#truong-dem").textContent = `${d.truong.length}/${d.toi_da} trường`;
   $("#truong-ds").innerHTML = d.truong.length ? d.truong.map((t) => `
-    <div class="row">
-      <span class="row__flag row__flag--${t.bat_buoc ? "assist" : "auto"}"></span>
-      <div class="row__main">
-        <b>${esc(t.nhan)}${t.bat_buoc ? ' <span class="pill pill--warn">bắt buộc</span>' : ""}</b>
-        <span class="row__sub"><code>${esc(t.ma)}</code> · ${esc(nhanKieu[t.kieu] || t.kieu)}${
-          (t.lua_chon || []).length ? " · " + t.lua_chon.map(esc).join(" / ") : ""}${
-          t.hien_danh_sach ? " · hiện ở danh sách" : ""}</span>
-      </div>
-      <div class="row__side">
-        <span class="row__nut">
-          <button type="button" class="btn btn--sm btn--ghost" data-truongsua="${esc(t.ma)}">Sửa</button>
-          <button type="button" class="btn btn--sm btn--ghost" data-truongxoa="${esc(t.ma)}">Xoá</button>
-        </span>
-      </div>
+    <div class="row"><span class="row__flag row__flag--${t.bat_buoc ? "assist" : "auto"}"></span>
+      <div class="row__main"><b>${esc(t.nhan)}${t.bat_buoc ? ' <span class="pill pill--warn">bắt buộc</span>' : ""}</b>
+        <span class="row__sub"><code>${esc(t.ma)}</code> · ${esc(nhanKieu[t.kieu] || t.kieu)}${(t.lua_chon || []).length ? " · " + t.lua_chon.map(esc).join(" / ") : ""}${t.hien_danh_sach ? " · hiện ở danh sách" : ""}</span></div>
+      ${sua ? `<div class="row__side"><span class="row__nut"><button type="button" class="btn btn--sm btn--ghost" data-truongsua="${esc(t.ma)}">Sửa</button><button type="button" class="btn btn--sm btn--ghost" data-truongxoa="${esc(t.ma)}">Xoá</button></span></div>` : ""}
     </div>`).join("")
     : '<p class="empty">Chưa có trường nào. Bấm <b>Thêm trường</b> để hỏi khách thêm thông tin.</p>';
 }
@@ -6691,7 +7162,9 @@ async function refresh() {
        vẫn gọi là một 403 chặn mọi loader phía sau, mỗi 6 giây. */
     if (dangMo("cv-ca-truc")) { await loadTinChet(); await loadVoChu(); await loadCaCuaToi(); await loadTongQuanCa(); }
     if (dangMo("cv-danh-sach")) await loadCongViec();
-    if (tabDangHien("cc-nhan")) await loadTruongKhach();
+    if (tabDangHien("cc-nhan")) {
+      if (coQuyen("khach.doc") || $("#truong-ds")) await loadTruongKhach();
+    }
     if (dangMo("cc-tu-dong")) { await loadMauNhanh(); await loadQuyTac(); }
     if (tabDangHien("cc-ket-noi") && coQuyen("kenh.doc")) {
       if (coQuyen("agent.doc")) await loadHoSoAgent();
@@ -6762,13 +7235,11 @@ function startInboxStream() {
   window.addEventListener("beforeunload", () => stream.close(), { once: true });
 }
 
-// Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên. Gọi refresh() ngay
-// khi chưa đăng nhập thì mọi request trả 401 và người dùng thấy một loạt
-// thông báo lỗi trước cả khi kịp nhìn thấy ô đăng nhập.
+// Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên và áp quyền menu (01b-dieu-huong.js).
 kiemPhien().then((co) => {
   if (!co) return;
-  // Một chỗ quyết định mục nào hiện (01b-dieu-huong.js QUYEN_MAN / QUYEN_TAB).
   apDungQuyenMenu();
+  window.khoiPhucUrl?.();
   refresh();
   startInboxStream();
   state.timer = setInterval(refresh, 6000);
@@ -9168,20 +9639,384 @@ $("#mauNhanhHuy")?.addEventListener("click", () => {
  * 360. Thêm nhãn và ghi chú bằng hộp hỏi (`hoiHop`) chứ không bằng ô trong
  * panel: vòng làm mới 6 giây dựng lại cả panel, chữ đang gõ trong đó sẽ mất. */
 
-/* Lọc theo ID nhãn (0056): đổi tên nhãn không làm gãy bộ lọc đang chọn. */
-function veLocNhan(ds) {
-  const k = $("#nhanfilter");
-  if (!k) return;
-  k.hidden = !ds.length && !state.convNhan;
-  k.innerHTML = ds.map((n) => `<button type="button" class="chip ${state.convNhan === n.id ? "is-on" : ""}"
-    data-loc-nhan="${esc(n.id)}">${chipNhan(n)} <span class="chip__so">${n.so}</span></button>`).join("");
+/* Lọc hộp thư 3 cột: Trạng thái đọc | Nhãn hội thoại | Nhãn khách hàng.
+ * Mở/đóng dropdown, chọn và áp dụng KHÔNG đẩy Browser History entry. */
+const locHopThuUi = {
+  mo: false,
+  nhap: { doc: "", nhanHoiThoai: [], nhanKhach: [] },
+  dmHoiThoai: [],
+  dmKhach: [],
+  nhanTheoId: {},
+  daTaiHoiThoai: false,
+  daTaiKhach: false,
+  khongQuyenKhach: false,
+};
+
+function _chuanConvLoc() {
+  state.convLoc = state.convLoc || {};
+  if (typeof state.convLoc.doc !== "string") state.convLoc.doc = "";
+  if (!Array.isArray(state.convLoc.nhanHoiThoai)) state.convLoc.nhanHoiThoai = [];
+  if (!Array.isArray(state.convLoc.nhanKhach)) state.convLoc.nhanKhach = [];
+  return state.convLoc;
 }
 
-$("#nhanfilter")?.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-loc-nhan]");
-  if (!b) return;
-  state.convNhan = state.convNhan === b.dataset.locNhan ? "" : b.dataset.locNhan;
+function _demLocNhan() {
+  const l = _chuanConvLoc();
+  return (l.doc ? 1 : 0) + l.nhanHoiThoai.length + l.nhanKhach.length + (state.convNhan ? 1 : 0);
+}
+
+function _thongTinNhanLoc(id, loai) {
+  const sId = String(id);
+  const cu = locHopThuUi.nhanTheoId[sId];
+  if (cu) return cu;
+  return { id: sId, loai, ten: "(nhãn)", mau: MAU_NHAN_MAC_DINH, dang_dung: true };
+}
+
+function _veNutMoLocNhan() {
+  const nut = $("#btn-loc-nhan");
+  const dem = $("#loc-nhan-dem");
+  const xoa = $("#btn-xoa-loc-nhan");
+  const tong = _demLocNhan();
+  if (nut) {
+    nut.setAttribute("aria-expanded", locHopThuUi.mo ? "true" : "false");
+    nut.classList.toggle("is-on", tong > 0 || locHopThuUi.mo);
+  }
+  if (dem) {
+    dem.hidden = tong === 0;
+    dem.textContent = String(tong);
+  }
+  if (xoa) xoa.hidden = tong === 0;
+}
+
+function _veKhungLocNhan() {
+  const khung = $("#nhanLocKhung");
+  const dsHop = $(".convo__list");
+  if (!khung) return;
+  if (!locHopThuUi.mo) {
+    khung.hidden = true;
+    dsHop?.classList.remove("is-loc-mo");
+    _veNutMoLocNhan();
+    return;
+  }
+  dsHop?.classList.add("is-loc-mo");
+  khung.hidden = false;
+  const nhap = locHopThuUi.nhap;
+  const htSet = new Set((nhap.nhanHoiThoai || []).map(String));
+  const khSet = new Set((nhap.nhanKhach || []).map(String));
+  const coQuyenKhach = (typeof coQuyen === "function" ? coQuyen("khach.doc") : true) && !locHopThuUi.khongQuyenKhach;
+
+  const cotDoc = `
+    <div class="nhan-loc__cot">
+      <div class="nhan-loc__cot-dau">Trạng thái đọc</div>
+      <div class="nhan-loc__ds">
+        ${[["", "Tất cả"], ["da_doc", "Đã đọc"], ["chua_doc", "Chưa đọc"]].map(([val, ten]) => `
+          <label class="nhan-loc__muc">
+            <input type="radio" name="loc_trang_thai_doc" data-loc-doc="${esc(val)}" value="${esc(val)}"${
+              nhap.doc === val ? " checked" : ""}>
+            <span>${esc(ten)}</span>
+          </label>`).join("")}
+      </div>
+    </div>`;
+
+  const veDsNhan = (ds, attr, daChon) => {
+    if (!ds.length) return '<p class="nhan-loc__trong">Chưa có nhãn nào.</p>';
+    return ds.map((n) => `
+      <label class="nhan-loc__muc" title="${esc(n.mo_ta || n.ten)}">
+        <input type="checkbox" ${attr}="${esc(n.id)}" value="${esc(n.id)}"${daChon.has(String(n.id)) ? " checked" : ""}>
+        ${chipNhan(n)}
+      </label>`).join("");
+  };
+
+  const cotHoiThoai = `
+    <div class="nhan-loc__cot">
+      <div class="nhan-loc__cot-dau">Nhãn hội thoại</div>
+      <div class="nhan-loc__ds">${
+        locHopThuUi.daTaiHoiThoai
+          ? veDsNhan(locHopThuUi.dmHoiThoai, "data-loc-ht", htSet)
+          : '<p class="nhan-loc__trong">Đang tải…</p>'
+      }</div>
+    </div>`;
+
+  const cotKhach = `
+    <div class="nhan-loc__cot${coQuyenKhach ? "" : " is-khoa"}">
+      <div class="nhan-loc__cot-dau">Nhãn khách hàng</div>
+      <div class="nhan-loc__ds">${
+        !coQuyenKhach
+          ? '<p class="nhan-loc__quyen-tb">Đã khoá: cần quyền xem khách hàng (<code>khach.doc</code>) để lọc theo nhãn khách hàng.</p>'
+          : locHopThuUi.daTaiKhach
+            ? veDsNhan(locHopThuUi.dmKhach, "data-loc-kh", khSet)
+            : '<p class="nhan-loc__trong">Đang tải…</p>'
+      }</div>
+    </div>`;
+
+  const html = `
+    <div class="nhan-loc__cot-ds">${cotDoc}${cotHoiThoai}${cotKhach}</div>
+    <div class="nhan-loc__chan">
+      <span class="nhan-loc__goi-y">Chọn nhiều nhãn để lọc hoặc trong nhóm, kết hợp giữa các cột.</span>
+      <div class="nhan-loc__chan-nut">
+        <button type="button" class="btn btn--sm btn--ghost" data-loc-xoa="1">Xoá bộ lọc</button>
+        <button type="button" class="btn btn--sm btn--primary" data-loc-ap-dung="1">Áp dụng</button>
+      </div>
+    </div>`;
+  const sig = JSON.stringify({
+    ht: locHopThuUi.dmHoiThoai.map((n) => [n.id, n.ten, n.mau, n.mo_ta]),
+    kh: coQuyenKhach ? locHopThuUi.dmKhach.map((n) => [n.id, n.ten, n.mau, n.mo_ta]) : null,
+    tht: locHopThuUi.daTaiHoiThoai,
+    tkh: locHopThuUi.daTaiKhach,
+    quyen: coQuyenKhach,
+  });
+  if (khung.dataset.sig !== sig) {
+    const cuon = $$(".nhan-loc__ds", khung).map((el) => el.scrollTop);
+    khung.innerHTML = html;
+    khung.dataset.sig = sig;
+    $$(".nhan-loc__ds", khung).forEach((el, i) => {
+      if (cuon[i]) el.scrollTop = cuon[i];
+    });
+  } else {
+    $$("[data-loc-doc]", khung).forEach((el) => {
+      const want = (el.value || "") === (nhap.doc || "");
+      if (el.checked !== want) el.checked = want;
+    });
+    $$("[data-loc-ht]", khung).forEach((el) => {
+      const want = htSet.has(String(el.dataset.locHt));
+      if (el.checked !== want) el.checked = want;
+    });
+    $$("[data-loc-kh]", khung).forEach((el) => {
+      const want = khSet.has(String(el.dataset.locKh));
+      if (el.checked !== want) el.checked = want;
+    });
+  }
+  _veNutMoLocNhan();
+}
+
+function veLocNhan(ds) {
+  if (Array.isArray(ds) && ds.length) {
+    ds.forEach((n) => {
+      if (n && n.id) locHopThuUi.nhanTheoId[String(n.id)] = { ...n, loai: n.loai || "hoi_thoai" };
+    });
+  }
+  const k = $("#nhanfilter");
+  if (k) {
+    const l = _chuanConvLoc();
+    const chips = [];
+    if (l.doc === "chua_doc" || l.doc === "da_doc") {
+      const tenDoc = l.doc === "chua_doc" ? "Chưa đọc" : "Đã đọc";
+      chips.push(`<span class="nhan-loc__chip"><span>Đọc: <b>${esc(tenDoc)}</b></span>
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-doc="1" aria-label="Bỏ lọc trạng thái đọc">×</button></span>`);
+    }
+    if (state.convNhan) {
+      const n = _thongTinNhanLoc(state.convNhan, "hoi_thoai");
+      chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(n.id)}" aria-label="Bỏ lọc nhãn ${esc(n.ten)}">×</button></span>`);
+    }
+    l.nhanHoiThoai.forEach((id) => {
+      const n = _thongTinNhanLoc(id, "hoi_thoai");
+      chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(id)}" aria-label="Bỏ lọc nhãn hội thoại ${esc(n.ten)}">×</button></span>`);
+    });
+    l.nhanKhach.forEach((id) => {
+      const n = _thongTinNhanLoc(id, "khach");
+      chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-kh="${esc(id)}" aria-label="Bỏ lọc nhãn khách hàng ${esc(n.ten)}">×</button></span>`);
+    });
+    k.hidden = !chips.length;
+    k.innerHTML = chips.length
+      ? chips.join("") + `<button type="button" class="btn btn--sm btn--ghost nhan-loc__bo-tat" data-bo-loc-tat-ca="1">Xoá tất cả</button>`
+      : "";
+  }
+  _veNutMoLocNhan();
+  if (locHopThuUi.mo) _veKhungLocNhan();
+}
+
+function dongBoDanhMucLocNhan(htDs, khDs, khoaKhach) {
+  const l = _chuanConvLoc();
+  const biGo = [];
+
+  if (Array.isArray(htDs)) {
+    locHopThuUi.daTaiHoiThoai = true;
+    locHopThuUi.dmHoiThoai = htDs;
+    htDs.forEach((n) => { locHopThuUi.nhanTheoId[String(n.id)] = { ...n, loai: "hoi_thoai" }; });
+    const hopLeHt = new Set(htDs.map((n) => String(n.id)));
+    if (state.convNhan && !hopLeHt.has(String(state.convNhan))) {
+      biGo.push(_thongTinNhanLoc(state.convNhan, "hoi_thoai").ten);
+      state.convNhan = "";
+    }
+    const giuHt = [];
+    l.nhanHoiThoai.forEach((id) => {
+      if (hopLeHt.has(String(id))) giuHt.push(String(id));
+      else biGo.push(_thongTinNhanLoc(id, "hoi_thoai").ten);
+    });
+    l.nhanHoiThoai = giuHt;
+    locHopThuUi.nhap.nhanHoiThoai = locHopThuUi.nhap.nhanHoiThoai.filter((id) => hopLeHt.has(String(id)));
+  }
+
+  locHopThuUi.khongQuyenKhach = !!khoaKhach;
+  if (khoaKhach) {
+    locHopThuUi.dmKhach = [];
+    locHopThuUi.daTaiKhach = true;
+    if (l.nhanKhach.length) {
+      l.nhanKhach = [];
+      biGo.push("nhãn khách hàng (thiếu quyền)");
+    }
+    locHopThuUi.nhap.nhanKhach = [];
+  } else if (Array.isArray(khDs)) {
+    locHopThuUi.daTaiKhach = true;
+    locHopThuUi.dmKhach = khDs;
+    khDs.forEach((n) => { locHopThuUi.nhanTheoId[String(n.id)] = { ...n, loai: "khach" }; });
+    const hopLeKh = new Set(khDs.map((n) => String(n.id)));
+    const giuKh = [];
+    l.nhanKhach.forEach((id) => {
+      if (hopLeKh.has(String(id))) giuKh.push(String(id));
+      else biGo.push(_thongTinNhanLoc(id, "khach").ten);
+    });
+    l.nhanKhach = giuKh;
+    locHopThuUi.nhap.nhanKhach = locHopThuUi.nhap.nhanKhach.filter((id) => hopLeKh.has(String(id)));
+  }
+
+  veLocNhan();
+  if (biGo.length) {
+    const duyNhat = [...new Set(biGo)];
+    toast(`Nhãn «${duyNhat.join(", ")}» không còn hiệu lực — đã gỡ khỏi bộ lọc.`, true);
+    return true;
+  }
+  return false;
+}
+
+async function _moHoacDongLocNhan(epMo) {
+  const moi = typeof epMo === "boolean" ? epMo : !locHopThuUi.mo;
+  locHopThuUi.mo = moi;
+  if (moi) {
+    const l = _chuanConvLoc();
+    locHopThuUi.nhap = {
+      doc: l.doc,
+      nhanHoiThoai: [...l.nhanHoiThoai],
+      nhanKhach: [...l.nhanKhach],
+    };
+    _veKhungLocNhan();
+    const xemKhach = typeof coQuyen === "function" ? coQuyen("khach.doc") : true;
+    try {
+      const [htRes, khRes] = await Promise.all([
+        api("/nhan/hoi-thoai").catch(() => null),
+        xemKhach ? api("/nhan/khach").catch(() => null) : Promise.resolve({ nhan: [] }),
+      ]);
+      dongBoDanhMucLocNhan(
+        htRes ? (htRes.nhan || []) : null,
+        khRes ? (khRes.nhan || []) : null,
+        !xemKhach,
+      );
+    } catch { /* bỏ qua lỗi mạng tạm */ }
+  } else {
+    _veKhungLocNhan();
+  }
+}
+
+function _xoaTatCaLocNhan() {
+  const l = _chuanConvLoc();
+  l.doc = "";
+  l.nhanHoiThoai = [];
+  l.nhanKhach = [];
+  state.convNhan = "";
+  locHopThuUi.nhap = { doc: "", nhanHoiThoai: [], nhanKhach: [] };
+  locHopThuUi.mo = false;
+  _veKhungLocNhan();
+  veLocNhan();
   loadConversations();
+}
+
+$("#btn-loc-nhan")?.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  _moHoacDongLocNhan();
+});
+
+$("#btn-xoa-loc-nhan")?.addEventListener("click", () => {
+  _xoaTatCaLocNhan();
+});
+
+$("#nhanLocKhung")?.addEventListener("change", (ev) => {
+  const o = ev.target;
+  if (o.matches("[data-loc-doc]")) {
+    locHopThuUi.nhap.doc = o.value || "";
+    _veKhungLocNhan();
+  } else if (o.matches("[data-loc-ht]")) {
+    const id = String(o.dataset.locHt);
+    const s = new Set(locHopThuUi.nhap.nhanHoiThoai.map(String));
+    if (o.checked) s.add(id); else s.delete(id);
+    locHopThuUi.nhap.nhanHoiThoai = [...s];
+    _veKhungLocNhan();
+  } else if (o.matches("[data-loc-kh]")) {
+    const id = String(o.dataset.locKh);
+    const s = new Set(locHopThuUi.nhap.nhanKhach.map(String));
+    if (o.checked) s.add(id); else s.delete(id);
+    locHopThuUi.nhap.nhanKhach = [...s];
+    _veKhungLocNhan();
+  }
+});
+
+$("#nhanLocKhung")?.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-loc-ap-dung]")) {
+    const l = _chuanConvLoc();
+    const xemKhach = (typeof coQuyen === "function" ? coQuyen("khach.doc") : true) && !locHopThuUi.khongQuyenKhach;
+    l.doc = locHopThuUi.nhap.doc || "";
+    l.nhanHoiThoai = [...locHopThuUi.nhap.nhanHoiThoai];
+    l.nhanKhach = xemKhach ? [...locHopThuUi.nhap.nhanKhach] : [];
+    state.convNhan = "";
+    locHopThuUi.mo = false;
+    _veKhungLocNhan();
+    veLocNhan();
+    loadConversations();
+    return;
+  }
+  if (ev.target.closest("[data-loc-xoa]")) {
+    _xoaTatCaLocNhan();
+  }
+});
+
+$("#nhanfilter")?.addEventListener("click", (ev) => {
+  const l = _chuanConvLoc();
+  if (ev.target.closest("[data-bo-loc-tat-ca]")) {
+    _xoaTatCaLocNhan();
+    return;
+  }
+  if (ev.target.closest("[data-bo-loc-doc]")) {
+    l.doc = "";
+    locHopThuUi.nhap.doc = "";
+    veLocNhan();
+    loadConversations();
+    return;
+  }
+  const ht = ev.target.closest("[data-bo-loc-ht]");
+  if (ht) {
+    const id = String(ht.dataset.boLocHt);
+    if (String(state.convNhan || "") === id) state.convNhan = "";
+    l.nhanHoiThoai = l.nhanHoiThoai.filter((x) => String(x) !== id);
+    locHopThuUi.nhap.nhanHoiThoai = locHopThuUi.nhap.nhanHoiThoai.filter((x) => String(x) !== id);
+    veLocNhan();
+    loadConversations();
+    return;
+  }
+  const kh = ev.target.closest("[data-bo-loc-kh]");
+  if (kh) {
+    const id = String(kh.dataset.boLocKh);
+    l.nhanKhach = l.nhanKhach.filter((x) => String(x) !== id);
+    locHopThuUi.nhap.nhanKhach = locHopThuUi.nhap.nhanKhach.filter((x) => String(x) !== id);
+    veLocNhan();
+    loadConversations();
+  }
+});
+
+document.addEventListener("click", (ev) => {
+  if (!locHopThuUi.mo) return;
+  const wrap = $("#nhanLocWrap");
+  if (wrap && !wrap.contains(ev.target)) {
+    _moHoacDongLocNhan(false);
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && locHopThuUi.mo) {
+    _moHoacDongLocNhan(false);
+    $("#btn-loc-nhan")?.focus();
+  }
 });
 
 $("#convtim")?.addEventListener("input", (ev) => {
@@ -11426,9 +12261,10 @@ document.addEventListener("click", async (ev) => {
  * console; danh sách mở ra thì báo lỗi ngay trong khung. */
 
 /* `loc`: "" (tất cả) | "can_xu_ly" | "chua_doc" — UX-19-04. Lọc ở máy chủ,
-   không ở đây: danh sách phân trang 20 dòng, lọc sau khi cắt trang thì "Xem
-   thêm" ra trang rỗng dù trang sau còn việc cần xử lý. */
+   không ở đây: danh sách phân trang 20 dòng, lọc sau khi cắt trang thì tải thêm
+   ra trang rỗng dù trang sau còn việc cần xử lý. */
 const chuong = { mo: false, loc: "", ds: [], conNua: false, dangTai: false,
+                 dangTaiThem: false, reqSeq: 0, loiThem: "",
                  soChuaDoc: 0, soCanXuLy: 0 };
 
 function veSoChuong(n) {
@@ -11547,39 +12383,76 @@ function veLocChuong() {
   });
 }
 
+function veLoiThemChuong() {
+  const o = $("#chuongLoi");
+  if (!o) return;
+  o.textContent = chuong.loiThem || "";
+  o.hidden = !chuong.loiThem;
+}
+
 function veDanhSachChuong() {
   const ds = $("#chuongDs");
   if (!ds) return;
   ds.innerHTML = chuong.ds.length
     ? chuong.ds.map(dongThongBao).join("")
     : `<p class="empty">${CHUONG_RONG[chuong.loc] || CHUONG_RONG[""]}</p>`;
+  veLoiThemChuong();
   $("#chuongThem").hidden = !chuong.conNua;
   veLocChuong();
 }
 
-/* "Xem thêm" (UX-19-02): khoá nút + chữ "Đang tải…" trong lúc gọi, rồi cuộn
-   tới dòng MỚI đầu tiên và đưa focus vào nó. Trước đây 20 dòng mới nối vào
-   bên dưới tầm nhìn, nút đứng im — người dùng tưởng nút chết và bấm lại. */
+/* "Tải thêm thông báo" (BA-TB-02 / UX-19-02): khoá nút + "Đang tải…" trong lúc gọi,
+   dùng keyset cursor tránh trùng/sót khi có thông báo mới, rồi cuộn tới dòng mới đầu tiên. */
 function nutThemChuong(dangTai) {
   const nut = $("#chuongThem");
   if (!nut) return;
   nut.disabled = dangTai;
   nut.setAttribute("aria-busy", String(dangTai));
   nut.innerHTML = dangTai
-    ? '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…' : "Xem thêm";
+    ? '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…' : "Tải thêm thông báo";
 }
 
 async function taiDanhSachChuong(them = false) {
-  if (chuong.dangTai) return;
+  if (them && (chuong.dangTai || chuong.dangTaiThem || !chuong.conNua || !chuong.ds.length)) return;
+  const seq = ++chuong.reqSeq;
   chuong.dangTai = true;
+  chuong.dangTaiThem = them;
   const soCu = them ? chuong.ds.length : 0;
-  if (them) nutThemChuong(true);
+  chuong.loiThem = "";
+  veLoiThemChuong();
+  if (them) {
+    nutThemChuong(true);
+  } else if (!chuong.ds.length) {
+    const ds = $("#chuongDs");
+    if (ds) ds.innerHTML = '<p class="empty" role="status">Đang tải thông báo…</p>';
+    const nut = $("#chuongThem");
+    if (nut) nut.hidden = true;
+  }
   try {
-    const q = new URLSearchParams({ gioi_han: "20", bo_qua: String(soCu) });
+    const q = new URLSearchParams({ gioi_han: "20" });
+    if (them) {
+      const cuoi = chuong.ds[chuong.ds.length - 1];
+      if (cuoi && cuoi.tao_luc && cuoi.id) {
+        q.set("bo_qua", "0");
+        q.set("truoc_luc", String(cuoi.tao_luc));
+        q.set("truoc_id", String(cuoi.id));
+      } else {
+        q.set("bo_qua", String(soCu));
+      }
+    } else {
+      q.set("bo_qua", "0");
+    }
     if (chuong.loc === "chua_doc") q.set("chua_doc", "true");
     if (chuong.loc === "can_xu_ly") q.set("can_xu_ly", "true");
     const d = await api(`/toi/thong-bao?${q}`);
-    chuong.ds = them ? chuong.ds.concat(d.thong_bao) : d.thong_bao;
+    if (seq !== chuong.reqSeq) return;
+    const moi = Array.isArray(d.thong_bao) ? d.thong_bao : [];
+    if (them) {
+      const daCo = new Set(chuong.ds.map((x) => x.id));
+      chuong.ds = chuong.ds.concat(moi.filter((x) => x && !daCo.has(x.id)));
+    } else {
+      chuong.ds = moi;
+    }
     chuong.conNua = d.con_nua;
     chuong.soChuaDoc = d.chua_doc || 0;
     chuong.soCanXuLy = d.can_xu_ly || 0;
@@ -11587,20 +12460,29 @@ async function taiDanhSachChuong(them = false) {
     nutThemChuong(false);
     veDanhSachChuong();
     if (them) {
-      const moi = $$("#chuongDs [data-tb]")[soCu];
-      if (moi) {
-        moi.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        moi.focus({ preventScroll: true });
+      const moiDau = $$("#chuongDs [data-tb]")[soCu];
+      if (moiDau) {
+        moiDau.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        moiDau.focus({ preventScroll: true });
       }
     }
   } catch (e) {
+    if (seq !== chuong.reqSeq) return;
     nutThemChuong(false);
-    /* Hỏng lúc "Xem thêm" thì GIỮ những dòng đã có — xoá cả danh sách để
+    /* Hỏng lúc "Tải thêm thông báo" thì GIỮ những dòng đã có — xoá cả danh sách để
        báo một lỗi trang 2 là đổi một sự cố nhỏ lấy một màn trống. */
-    if (them) toast(`Không tải thêm được thông báo: ${e.message}`, true);
-    else $("#chuongDs").innerHTML = `<p class="empty">Không tải được thông báo: ${esc(e.message)}</p>`;
+    if (them) {
+      chuong.loiThem = `Không tải thêm được thông báo: ${e.message}`;
+      veLoiThemChuong();
+      toast(chuong.loiThem, true);
+    } else {
+      $("#chuongDs").innerHTML = `<p class="empty">Không tải được thông báo: ${esc(e.message)}</p>`;
+    }
   } finally {
-    chuong.dangTai = false;
+    if (seq === chuong.reqSeq) {
+      chuong.dangTai = false;
+      chuong.dangTaiThem = false;
+    }
   }
 }
 
@@ -11608,7 +12490,7 @@ function moDongChuong(mo) {
   chuong.mo = mo;
   $("#chuongKhung").hidden = !mo;
   $("#chuongNut").setAttribute("aria-expanded", mo ? "true" : "false");
-  if (mo) taiDanhSachChuong();
+  if (mo) taiDanhSachChuong(false);
 }
 
 /* Đi tới chỗ thông báo trỏ vào. Dùng đúng một đường điều hướng chung cho cả
@@ -11620,34 +12502,37 @@ async function diToiLienKet(lk, t = null) {
     return false;
   }
   if (!lk) return false;
-  if (lk.loai === "hoi_thoai") {
-    state.openConv = lk.id;
-    state.mobileViewingChat = true;
-    state.cuonToiChiTiet = true;
-    if (doiMan("hoithoai") === false) return false;
-    return true;
-  }
-  if (lk.loai === "don_hang") {
-    if (doiMan("donhang") === false) return false;
-    if (typeof dhTaiChiTiet === "function") await dhTaiChiTiet(lk.id, true);
-    return true;
-  }
-  if (lk.loai === "cong_viec") {
-    if (typeof window.moCongViec === "function") return await window.moCongViec(lk.id);
-    if (doiMan("cv-danh-sach") === false) return false;
-    return true;
-  }
-  if (lk.loai === "khach_hang") {
-    if (lk.id && typeof openCustomer === "function") {
-      openCustomer(lk.id);
-      return state.view === "khachhang";
+  const chay = async () => {
+    if (lk.loai === "hoi_thoai") {
+      state.openConv = lk.id;
+      state.mobileViewingChat = true;
+      state.cuonToiChiTiet = true;
+      if (doiMan("hoithoai") === false) return false;
+      return true;
     }
-    return doiMan("khachhang") !== false;
-  }
-  if (lk.loai === "tai_khoan_kenh") {
-    return doiMan("cc-ket-noi") !== false;
-  }
-  return false;
+    if (lk.loai === "don_hang") {
+      if (doiMan("donhang") === false) return false;
+      if (typeof dhTaiChiTiet === "function") await dhTaiChiTiet(lk.id, true);
+      return true;
+    }
+    if (lk.loai === "cong_viec") {
+      if (typeof window.moCongViec === "function") return await window.moCongViec(lk.id);
+      if (doiMan("cv-danh-sach") === false) return false;
+      return true;
+    }
+    if (lk.loai === "khach_hang") {
+      if (lk.id && typeof openCustomer === "function") {
+        openCustomer(lk.id);
+        return state.view === "khachhang";
+      }
+      return doiMan("khachhang") !== false;
+    }
+    if (lk.loai === "tai_khoan_kenh") {
+      return doiMan("cc-ket-noi") !== false;
+    }
+    return false;
+  };
+  return typeof _chayDieuHuongGop === "function" ? await _chayDieuHuongGop(chay) : await chay();
 }
 
 $("#chuongNut")?.addEventListener("click", (e) => {
@@ -11659,8 +12544,13 @@ $("#chuongLoc")?.addEventListener("click", (e) => {
   const nut = e.target.closest("[data-chuong-loc]");
   if (!nut || nut.dataset.chuongLoc === chuong.loc) return;
   chuong.loc = nut.dataset.chuongLoc;
+  chuong.ds = [];
+  chuong.conNua = false;
+  chuong.loiThem = "";
+  const ds = $("#chuongDs");
+  if (ds) ds.scrollTop = 0;
   veLocChuong();
-  taiDanhSachChuong();
+  taiDanhSachChuong(false);
 });
 
 $("#chuongThem")?.addEventListener("click", () => taiDanhSachChuong(true));
@@ -12298,10 +13188,16 @@ document.addEventListener("keydown", (ev) => {
  * Kênh, người giữ (tôi / chưa ai nhận / một người), riêng hay nhóm, quá hạn
  * SLA. API đã nhận kênh và người giữ từ lâu mà màn hình không dùng: người
  * trực muốn xem "việc của tôi" phải cuộn cả danh sách. */
-state.convLoc = state.convLoc || { kenh: "", giu: "", loai: "", sla: false };
+state.convLoc = state.convLoc || {
+  kenh: "", giu: "", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [],
+};
+
+function _locNhanMang(v) {
+  return Array.isArray(v) ? v.filter(Boolean).map(String) : [];
+}
 
 function chuoiLocHopThu() {
-  const l = state.convLoc;
+  const l = state.convLoc || {};
   let q = "";
   if (l.kenh) q += `&account_id=${encodeURIComponent(l.kenh)}`;
   if (l.giu === "chua_giao") q += "&chua_giao=true";
@@ -12309,12 +13205,20 @@ function chuoiLocHopThu() {
   else if (l.giu && l.giu !== "toi") q += `&assignee_id=${encodeURIComponent(l.giu)}`;
   if (l.loai) q += `&loai=${encodeURIComponent(l.loai)}`;
   if (l.sla) q += "&qua_han_sla=true";
+  if (l.doc === "chua_doc" || l.doc === "da_doc") q += `&trang_thai_doc=${encodeURIComponent(l.doc)}`;
+  _locNhanMang(l.nhanHoiThoai).forEach((id) => {
+    q += `&nhan_hoi_thoai_id=${encodeURIComponent(id)}`;
+  });
+  _locNhanMang(l.nhanKhach).forEach((id) => {
+    q += `&nhan_khach_id=${encodeURIComponent(id)}`;
+  });
   return q;
 }
 
 function dangLocHopThu() {
-  const l = state.convLoc;
-  return !!(l.kenh || l.giu || l.loai || l.sla);
+  const l = state.convLoc || {};
+  return !!(l.kenh || l.giu || l.loai || l.sla || l.doc
+    || _locNhanMang(l.nhanHoiThoai).length || _locNhanMang(l.nhanKhach).length);
 }
 
 /* Danh sách kênh và người cho hai ô chọn — nạp MỘT lần mỗi phiên trang.
@@ -12614,25 +13518,47 @@ function nhanKhachHtml(contact) {
       data-nhan-dich="${esc(contact.id)}">+ Nhãn</button>` : ""}</div>`;
 }
 
-/* Hộp chọn một nhãn ĐANG DÙNG của một loại, bỏ những nhãn đã gắn. */
+/* Hộp chọn một hoặc nhiều nhãn ĐANG DÙNG của một loại, bỏ những nhãn đã gắn. */
 async function chonNhan(loai, daGan = []) {
   const L = LOAI_NHAN[loai];
   let ds;
   try { ds = (await api(L.duong)).nhan || []; } catch (e) { toast(e.message, true); return null; }
-  const con = ds.filter((n) => !daGan.includes(n.id));
+  const daGanSet = new Set((daGan || []).map(String));
+  const con = ds.filter((n) => !daGanSet.has(String(n.id)));
   if (!con.length) {
     toast(ds.length ? "Đã gắn hết các nhãn đang dùng."
       : `Chưa có ${L.ten.toLowerCase()} nào — tạo ở Cấu hình → Quản lý nhãn.`, true);
     return null;
   }
+  const theoId = Object.fromEntries(con.map((n) => [String(n.id), n]));
   const d = await hoiHop({
     tieu_de: `Gắn ${L.ten.toLowerCase()}`,
-    phu: L.giai_thich,
-    truong: [{ name: "nhan_id", label: "Nhãn", type: "select", required: true,
-               options: con.map((n) => ({ value: n.id, label: n.mo_ta ? `${n.ten} — ${n.mo_ta}` : n.ten })) }],
+    phu: `${L.giai_thich} Chọn một hoặc nhiều nhãn có sẵn trong danh mục.`,
+    truong: [],
     nut: "Gắn nhãn",
+    onRender: (_form, { truongBox, nutGui }) => {
+      truongBox.innerHTML = `<div class="nhan-chon" role="group" aria-label="Chọn ${esc(L.ten.toLowerCase())}">
+        ${con.map((n) => `
+          <label class="nhan-chon__muc">
+            <input type="checkbox" name="chon_nhan_${esc(n.id)}" value="${esc(n.id)}">
+            ${chipNhan(n)}
+            ${n.mo_ta ? `<span class="nhan-chon__mota">${esc(n.mo_ta)}</span>` : ""}
+          </label>`).join("")}
+      </div>`;
+      const capNhat = () => {
+        const so = $$('input[type="checkbox"]:checked', truongBox).length;
+        nutGui.disabled = so === 0;
+        nutGui.textContent = so > 0 ? `Gắn ${so} nhãn` : "Gắn nhãn";
+      };
+      capNhat();
+      truongBox.addEventListener("change", capNhat);
+      return () => truongBox.removeEventListener("change", capNhat);
+    },
   });
-  return d && d.nhan_id ? d.nhan_id : null;
+  if (!d) return null;
+  const ids = [...new Set(Object.values(d).map(String).filter((id) => theoId[id]))];
+  if (!ids.length) return null;
+  return { ids, theoId };
 }
 
 function _napLaiSauNhan(loai, dich) {
@@ -12652,10 +13578,29 @@ document.addEventListener("click", async (ev) => {
     if (them) {
       const khung = el.parentElement;
       const daGan = $$("[data-nhan-go]", khung).map((b) => b.dataset.nhanGo);
-      const nid = await chonNhan(loai, daGan);
-      if (!nid) return;
-      await api(goc, { method: "POST", body: JSON.stringify({ nhan_id: nid }) });
-      toast("Đã gắn nhãn.");
+      const chon = await chonNhan(loai, daGan);
+      if (!chon || !chon.ids || !chon.ids.length) return;
+      const thanhCong = [];
+      const thatBai = [];
+      for (const nid of chon.ids) {
+        const ten = (chon.theoId[nid] && chon.theoId[nid].ten) || nid;
+        try {
+          await api(goc, { method: "POST", body: JSON.stringify({ nhan_id: nid }) });
+          thanhCong.push(ten);
+        } catch (e) {
+          thatBai.push(`${ten} (${e.message})`);
+        }
+      }
+      if (thanhCong.length && !thatBai.length) {
+        toast(thanhCong.length === 1
+          ? `Đã gắn nhãn «${thanhCong[0]}».`
+          : `Đã gắn ${thanhCong.length} nhãn: ${thanhCong.join(", ")}.`);
+      } else if (thanhCong.length && thatBai.length) {
+        toast(`Đã gắn: ${thanhCong.join(", ")}. Không gắn được: ${thatBai.join("; ")}.`, true);
+      } else if (thatBai.length) {
+        toast(`Không gắn được nhãn: ${thatBai.join("; ")}.`, true);
+      }
+      if (!thanhCong.length) return;
     } else {
       await api(`${goc}/${encodeURIComponent(el.dataset.nhanGo)}`, { method: "DELETE" });
       toast("Đã gỡ nhãn.");
@@ -12698,11 +13643,16 @@ async function moQuanLyNhan(el) {
   if (!el.dataset.nhanGan) {
     el.dataset.nhanGan = "1";
     el.addEventListener("click", (ev) => _bamQuanLyNhan(el, ev));
+    el.closest(".tabpanel")?.addEventListener("tab:hien", () => _veQuanLyNhan(el));
   }
   await _veQuanLyNhan(el);
 }
 
 async function _veQuanLyNhan(el) {
+  if (typeof coQuyen === "function" && !coQuyen("cau_hinh.doc")) {
+    el.innerHTML = '<p class="empty">Bạn không có quyền xem danh mục nhãn (cần quyền <code>cau_hinh.doc</code>).</p>';
+    return;
+  }
   let d;
   try { d = await api("/nhan"); }
   catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
@@ -13223,11 +14173,9 @@ window.GAN_TAB["cc-ket-noi"] = (el) => ganKetNoiTichHop(el);
 
 const KN_LS_HD = { dat: "đặt", xoa: "bỏ (về .env)", doi_credential: "đổi thông tin đăng nhập", bat: "bật",
   tat: "tạm ngắt", doi_tuy_chon: "đổi tuỳ chọn", tao: "tạo", xoa_tai_khoan: "xoá tài khoản" };
-const KN_LS_DICH_VU = { erpnext: "ERPNext", ghn: "Giao Hàng Nhanh", ghtk: "Giao Hàng Tiết Kiệm",
-  ai: "Nhà cung cấp AI", thong_bao_ai: "Thông báo minh bạch AI", zalo_personal: "Zalo cá nhân",
-  zalo_oa: "Zalo OA", facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", webchat: "Web chat" };
+const KN_LS_DICH_VU = {};
 const KN_DTG_LOAI = { suc_khoe: "Kết nối", su_kien: "Sự kiện", cau_hinh: "Cấu hình" };
-const knLsTrang = { dich_vu: 0, kenh: 0, dich_vu_seq: 0, kenh_seq: 0, mobTab: "kenh" };
+const knLsTrang = { dich_vu: 0, kenh: 0, dich_vu_seq: 0, kenh_seq: 0, ds_seq: 0, dv_seq: 0, mobTab: "kenh" };
 const KN_LS_TRUONG = { API_KEY: "Khoá API", API_SECRET: "Khoá bí mật API", TOKEN: "Token truy cập",
   SHOP_ID: "Mã cửa hàng", URL: "Địa chỉ dịch vụ", BASE_URL: "Địa chỉ dịch vụ", credentials: "Thông tin xác thực",
   tai_khoan: "Tài khoản", trang_thai: "Trạng thái", an_binh_luan_co_sdt: "Ẩn bình luận có số điện thoại",
@@ -13328,16 +14276,54 @@ async function knDtgTai() {
 /* Danh sách tài khoản cho ô chọn — lấy theo phạm vi kênh của người xem. */
 async function knDtgDanhSach() {
   const chon = $("#kn-dtg-tk");
-  if (!chon || !coQuyen("kenh.doc")) return;
+  if (!chon) return;
+  const seq = ++knLsTrang.ds_seq;
+  if (!coQuyen("kenh.doc")) { chon.innerHTML = '<option value="">Không có quyền xem tài khoản</option>'; return; }
   try {
     const ds = await api("/channel-accounts");
+    if (seq !== knLsTrang.ds_seq) return;
     const cu = chon.value;
-    chon.innerHTML = '<option value="">— Chọn tài khoản —</option>' + ds.map((a) =>
+    chon.innerHTML = (ds.length ? '' : '<option value="">Chưa có tài khoản trong phạm vi của bạn</option>') + ds.map((a) =>
       `<option value="${esc(a.id)}">${esc(a.display_name)} · ${esc(CHANNEL_LABEL[a.channel] || a.channel)}</option>`).join("");
-    if (cu && ds.some((a) => a.id === cu)) chon.value = cu;
+    chon.value = ds.some((a) => String(a.id) === cu) ? cu : String(ds[0]?.id || '');
+    if (chon.value !== cu) { knLsTrang.kenh = 0; ++knLsTrang.kenh_seq; }
   } catch (e) {
+    if (seq !== knLsTrang.ds_seq) return;
     chon.innerHTML = '<option value="">Không tải được tài khoản</option>';
     toast(e.message, true);
+  }
+}
+
+async function knLsDanhMuc() {
+  const dv = $("#kn-ls-dv");
+  if (!dv) return;
+  const seq = ++knLsTrang.dv_seq;
+  dv.disabled = !coQuyen("cau_hinh.sua");
+  if (dv.disabled) { dv.innerHTML = '<option value="">Tất cả dịch vụ</option>'; return; }
+  try {
+    const ds = await api('/ket-noi/lich-su/dich-vu');
+    if (seq !== knLsTrang.dv_seq) return;
+    const cu = dv.value;
+    ds.forEach(d => { KN_LS_DICH_VU[d.ma] = d.ten; });
+    dv.innerHTML = '<option value="">Tất cả dịch vụ</option>' + ds.map(d =>
+      `<option value="${esc(d.ma)}">${esc(d.ten)}</option>`).join('');
+    dv.value = ds.some(d => d.ma === cu) ? cu : '';
+    if (cu !== dv.value) knLsTrang.dich_vu = 0;
+  } catch (e) {
+    if (seq !== knLsTrang.dv_seq) return;
+    toast(`Không tải được danh mục dịch vụ: ${e.message}`, true);
+  }
+}
+
+function knLsQuyen() {
+  const loai = $("#kn-dtg-loc")?.elements.loai;
+  if (!loai) return;
+  const option = loai.querySelector('[value="cau_hinh"]');
+  if (coQuyen('cau_hinh.sua')) {
+    if (!option) loai.add(new Option('Thay đổi cấu hình', 'cau_hinh'));
+  } else {
+    if (loai.value === 'cau_hinh') { loai.value = ''; knLsTrang.kenh = 0; }
+    option?.remove();
   }
 }
 
@@ -13345,7 +14331,8 @@ async function knDtgDanhSach() {
  * được gọi lúc khôi phục khu vực đã nhớ, trước khi phiên kịp kiểm. */
 async function knLsMo() {
   if (!state.toiQuyen || !$("#kn-ls-o")?._knGan) return;
-  await knDtgDanhSach();
+  knLsQuyen();
+  await Promise.all([knDtgDanhSach(), knLsDanhMuc()]);
   await Promise.all([knLsTai(), knDtgTai()]);
 }
 
@@ -13368,7 +14355,7 @@ async function knMoDongThoiGian(id) {
   knChonPhan("lich-su");
   await knDtgDanhSach();
   const chon = $("#kn-dtg-tk");
-  if (chon) chon.value = id;
+  if (chon && Array.from(chon.options).some(o => o.value === String(id))) chon.value = id;
   await knDtgTai();
   $("#kn-dtg-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -13379,9 +14366,7 @@ function knLsKhoiTao() {
   if (!o || o._knGan) return;
   o._knGan = true;
   knChonLsTab(knLsTrang.mobTab);
-  const dv = $("#kn-ls-dv");
-  if (dv) dv.innerHTML = '<option value="">Tất cả dịch vụ</option>' + Object.entries(KN_LS_DICH_VU)
-    .map(([ma, ten]) => `<option value="${esc(ma)}">${esc(ten)}</option>`).join("");
+  knLsQuyen();
   $("#kn-ls-loc")?.addEventListener("change", () => { knLsTrang.dich_vu = 0; knLsTai(); });
   $("#kn-dtg-loc")?.addEventListener("change", () => { knLsTrang.kenh = 0; knDtgTai(); });
   $("#kn-phan-lich-su")?.addEventListener("click", e => {
@@ -13827,9 +14812,8 @@ function nsvPill(ds, dau, lop) {
     `<span class="pill${lop ? " " + lop : ""}">${dau} ${esc(nsvNhanQuyen(x))}</span>`).join(" ");
 }
 
-function nsvDongLichSu(d) {
+function nsvTomTatLichSu(d) {
   const ct = d.chi_tiet || {};
-  const doiTuong = ct.ten || ct.ten_dang_nhap || ct.ten_moi || "";
   const truoc = ct.truoc || {};
   const sau = ct.sau || {};
   let them = "";
@@ -13839,9 +14823,15 @@ function nsvDongLichSu(d) {
     them = [nsvPill(ct.them, "+ vai trò", ""), nsvPill(ct.bot, "− vai trò", "pill--warn"),
             nsvPill(ct.quyen_them, "+", ""), nsvPill(ct.quyen_bot, "−", "pill--warn")]
       .filter(Boolean).join(" ");
+  } else if (d.loai === "auth.tao_nguoi_dung") {
+    const vai = Array.isArray(sau.vai_tro) ? sau.vai_tro : (Array.isArray(ct.them) ? ct.them : []);
+    them = '<span class="pill">Đã tạo tài khoản nhân viên</span>'
+      + (vai.length ? ` <span class="pill">Vai trò: ${esc(vai.join(", "))}</span>` : "")
+      + (sau.phai_doi_mat_khau ? ' <span class="pill">phải đổi mật khẩu lần đầu</span>' : "");
   } else if (d.loai === "nguoi_dung.sua") {
     them = ["ho_ten", "email"].filter((k) => truoc[k] !== sau[k]).map((k) =>
-      `<span class="pill">${k === "ho_ten" ? "Họ tên" : "Email"}: ${esc(truoc[k] || "—")} → ${esc(sau[k] || "—")}</span>`).join(" ");
+      k === "email" ? '<span class="pill">Đã cập nhật email</span>' :
+        `<span class="pill">Họ tên: ${esc(truoc[k] || "—")} → ${esc(sau[k] || "—")}</span>`).join(" ");
   } else if (d.loai === "auth.khoa_nguoi_dung") {
     them = `<span class="pill${sau.khoa ? " pill--warn" : ""}">${sau.khoa ? "Khoá" : "Mở khoá"}</span>`
       + (ct.de_lai_viec ? ` <span class="pill pill--warn">để lại ${ct.de_lai_viec.so_hoi_thoai} hội thoại, ${ct.de_lai_viec.so_cong_viec} việc</span>` : "")
@@ -13854,7 +14844,7 @@ function nsvDongLichSu(d) {
     them = `<span class="pill pill--warn">${ct.tu_sinh ? "hệ thống tạo mật khẩu tạm" : "quản trị tự đặt mật khẩu tạm"}</span>`
       + ` <span class="pill">đăng xuất ${ct.so_phien_thu_hoi || 0} phiên</span>`
       + ' <span class="pill">phải đổi ở lần đăng nhập tới</span>';
-  } else {
+  } else if (d.loai.startsWith("vai_tro.")) {
     if (truoc.ten && sau.ten && truoc.ten !== sau.ten) {
       them += `<span class="pill">Tên: ${esc(truoc.ten)} → ${esc(sau.ten)}</span> `;
     }
@@ -13866,6 +14856,13 @@ function nsvDongLichSu(d) {
       them += ` <span class="pill">${ct.so_nguoi_anh_huong} người đang mang</span>`;
     }
   }
+  return them;
+}
+
+function nsvDongLichSu(d) {
+  const ct = d.chi_tiet || {}, sau = ct.sau || {};
+  const doiTuong = ct.ten || ct.ten_dang_nhap || ct.ten_moi || "";
+  const them = nsvTomTatLichSu(d);
   return `<div class="row">
     <span class="row__flag row__flag--${(ct.bot || []).length || sau.khoa ? "assist" : "auto"}"></span>
     <div class="row__main">
@@ -14664,11 +15661,13 @@ function nsvBatDoiMatKhau() {
 function lsQuyenDoi(d) {
   const c = d.chi_tiet || {};
   const nv = d.loai === 'nguoi_dung.vai_tro';
-  const truoc = c.truoc?.quyen || [];
-  const sau = c.sau?.quyen || [];
+  if (!nv && !d.loai.startsWith('vai_tro.')) return {them:[], bot:[], truoc:[], sau:[]};
+  const ds = x => Array.isArray(x) ? x : [];
+  const truoc = ds(c.truoc?.quyen);
+  const sau = ds(c.sau?.quyen);
   return {
-    them: (nv ? c.quyen_them : c.them) || sau.filter(q => !truoc.includes(q)),
-    bot: (nv ? c.quyen_bot : c.bot) || truoc.filter(q => !sau.includes(q)),
+    them: ds((nv ? c.quyen_them : c.them) ?? sau.filter(q => !truoc.includes(q))),
+    bot: ds((nv ? c.quyen_bot : c.bot) ?? truoc.filter(q => !sau.includes(q))),
     truoc, sau,
   };
 }
@@ -14678,6 +15677,7 @@ function lsTenDoiTuong(d) {
 }
 function lsMoQuyen(d) {
   const q = lsQuyenDoi(d), c = d.chi_tiet || {};
+  if (!q.them.length && !q.bot.length) return;
   const trigger = document.activeElement;
   const dialog = document.createElement('dialog');
   dialog.className = 'ls-doi-quyen';
@@ -14719,8 +15719,14 @@ async function nsvLichSuHaiCot(el) {
     </div>
     ${Object.keys(bo).map(k => `<section class="panel" data-ls-cot="${k}" data-ls-nhom="${k}">
     <h2 class="panel__head">${k === 'nguoi_dung' ? 'Lịch sử nhân viên' : 'Lịch sử vai trò và quyền hạn'}</h2>
-    <form class="nsv-loc" data-ls-loc="${k}"><label class="field"><span>Tìm đối tượng / người thực hiện</span>
-    <input type="search" name="q" maxlength="120" placeholder="Nhập tên, kể cả vai trò đã xóa"></label>
+    <form class="nsv-loc" data-ls-loc="${k}">
+    <label class="field"><span>Tìm theo</span><select name="tim_theo">
+      <option value="tat_ca">Tất cả</option>
+      <option value="doi_tuong">${k === 'nguoi_dung' ? 'Tên nhân viên' : 'Tên vai trò'}</option>
+      <option value="nguoi_thuc_hien">Người thực hiện</option>
+    </select></label>
+    <label class="field"><span>Từ khóa</span>
+    <input type="search" name="q" maxlength="120" placeholder="${k === 'nguoi_dung' ? 'Họ tên hoặc tên đăng nhập' : 'Tên, kể cả vai trò đã xóa'}"></label>
     <button class="btn btn--sm btn--ghost">Lọc</button></form>
     <div class="rows ls-cuon" data-ls-rows="${k}" aria-live="polite"></div>
     <nav class="ls-trang" data-ls-pager="${k}" aria-label="Phân trang ${k === 'nguoi_dung' ? 'nhân viên' : 'vai trò'}"></nav>
@@ -14738,7 +15744,8 @@ async function nsvLichSuHaiCot(el) {
   async function tai(k) {
     const s = bo[k], seq = ++s.seq;
     const rows = el.querySelector(`[data-ls-rows="${k}"]`), pager = el.querySelector(`[data-ls-pager="${k}"]`);
-    const q = new URLSearchParams({loai:k, limit:'20', q:el.querySelector(`[data-ls-loc="${k}"] input`).value.trim()});
+    const form = el.querySelector(`[data-ls-loc="${k}"]`);
+    const q = new URLSearchParams({loai:k, limit:'20', q:form.elements.q.value.trim(), tim_theo:form.elements.tim_theo.value});
     if (s.cursors.length) q.set('truoc',s.cursors.at(-1));
     rows.innerHTML = '<p class="empty">Đang tải…</p>'; pager.innerHTML = '';
     try {
@@ -14747,11 +15754,14 @@ async function nsvLichSuHaiCot(el) {
       s.rows = d.lich_su; s.next = d.next_cursor;
       rows.innerHTML = s.rows.length ? s.rows.map(d => {
         const z = lsQuyenDoi(d);
+        const doiQuyen = z.them.length || z.bot.length;
+        const tomTat = doiQuyen ? '' : nsvTomTatLichSu(d);
         const flag = z.bot.length || d.loai === 'vai_tro.xoa' || d.loai === 'auth.khoa_nguoi_dung' ? 'assist' : 'auto';
         return `<div class="row"><span class="row__flag row__flag--${flag}"></span><div class="row__main"><b>${esc(d.nhan)} · ${esc(lsTenDoiTuong(d))}</b>
           <span class="row__sub">${esc(d.nguoi_lam || 'Hệ thống')} · ${esc(nsvNgay(d.luc))}</span>
-          <span class="row__sub">Cấp ${z.them.length} quyền · Thu hồi ${z.bot.length} quyền</span>
-          <div><button type="button" class="btn btn--sm btn--ghost" data-ls-detail="${esc(d.id)}" data-ls-kind="${k}">Xem chi tiết</button></div>
+          ${tomTat ? `<div class="nsv-doi">${tomTat}</div>` : ''}
+          ${doiQuyen ? `<span class="row__sub">Cấp ${z.them.length} quyền · Thu hồi ${z.bot.length} quyền</span>
+          <div><button type="button" class="btn btn--sm btn--ghost" data-ls-detail="${esc(d.id)}" data-ls-kind="${k}">Xem chi tiết quyền</button></div>` : ''}
           </div></div>`;
       }).join('') : '<p class="empty">Không có lịch sử phù hợp.</p>';
       pager.innerHTML = `<button class="btn btn--sm btn--ghost" data-ls-prev="${k}" ${s.cursors.length ? '' : 'disabled'}>Trước</button>
@@ -14763,6 +15773,11 @@ async function nsvLichSuHaiCot(el) {
   el.addEventListener('submit',e => {
     const f = e.target.closest('[data-ls-loc]'); if (!f) return;
     e.preventDefault(); bo[f.dataset.lsLoc].cursors = []; tai(f.dataset.lsLoc);
+  });
+  el.addEventListener('change', e => {
+    if (e.target.name !== 'tim_theo') return;
+    const f = e.target.closest('[data-ls-loc]'); if (!f) return;
+    bo[f.dataset.lsLoc].cursors = []; tai(f.dataset.lsLoc);
   });
   el.addEventListener('click',e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -15077,11 +16092,25 @@ function cvxDiToiDon(ma) {
 function cvxBatSuKienLienKet(o) {
   o.addEventListener("click", (e) => {
     const ht = e.target.closest("[data-cvx-ht]");
-    if (ht) { state.openConv = ht.dataset.cvxHt; state.cuonToiChiTiet = true; doiMan("hoithoai"); return; }
+    if (ht) {
+      if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+      state.openConv = ht.dataset.cvxHt;
+      state.mobileViewingChat = true;
+      state.cuonToiChiTiet = true;
+      doiMan("hoithoai");
+      return;
+    }
     const kh = e.target.closest("[data-cvx-kh]");
-    if (kh) { openCustomer(kh.dataset.cvxKh); return; }
+    if (kh) {
+      if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+      openCustomer(kh.dataset.cvxKh);
+      return;
+    }
     const don = e.target.closest("[data-cvx-don]");
-    if (don) cvxDiToiDon(don.dataset.cvxDon);
+    if (don) {
+      if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+      cvxDiToiDon(don.dataset.cvxDon);
+    }
   });
 }
 
@@ -15185,17 +16214,20 @@ document.addEventListener("congviec:doi", () => { if (cvx.el) cvxLamMoi(); });
  * cho một việc không thấy đâu trong danh sách. */
 window.moCongViec = async (id) => {
   if (!cvxCo("cong_viec.doc")) return false;
-  if (doiMan("cv-danh-sach") === false) return false;
-  if (!cvx.el) return false;
-  await cvxTaiChiTiet(id);
-  if (cvx.moId !== id) return false;
-  const dong = $(`#cvxDs [data-cv="${CSS.escape(id)}"]`, cvx.el);
-  if (dong) {
-    dong.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    dong.classList.add("is-chuong");
-    setTimeout(() => dong.classList.remove("is-chuong"), 2400);
-  }
-  return true;
+  const chay = async () => {
+    if (doiMan("cv-danh-sach") === false) return false;
+    if (!cvx.el) return false;
+    await cvxTaiChiTiet(id);
+    if (cvx.moId !== id) return false;
+    const dong = $(`#cvxDs [data-cv="${CSS.escape(id)}"]`, cvx.el);
+    if (dong) {
+      dong.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      dong.classList.add("is-chuong");
+      setTimeout(() => dong.classList.remove("is-chuong"), 2400);
+    }
+    return true;
+  };
+  return typeof _chayDieuHuongGop === "function" ? await _chayDieuHuongGop(chay) : await chay();
 };
 
 /* Nút "+ Tạo công việc" trong hội thoại (03-hoi-thoai.js vẽ lại khung mỗi
@@ -15467,30 +16499,43 @@ function cvxMoNgan() {
   document.body.classList.toggle("cvx-khoa-cuon", cvxNganHep());
 }
 
-function cvxDongNgan() {
+function cvxDongNgan(tuyChon = {}) {
+  cvx.detailSeq = (cvx.detailSeq || 0) + 1;
+  const daMo = Boolean(cvx.moId);
   const o = cvx.el && $("#cvxCt", cvx.el);
   cvx.moId = null; cvx.chiTiet = null; cvxCt.chon = null; cvxCt.ketQua = ""; cvxCt.locLs = "";
   if (o) { o.hidden = true; o.innerHTML = ""; }
-  $(".cvx-bo", cvx.el)?.classList.remove("is-ngan");
+  if (cvx.el) {
+    $(".cvx-bo", cvx.el)?.classList.remove("is-ngan");
+    $$("#cvxDs .row", cvx.el).forEach((r) => r.classList.remove("is-on"));
+  }
   document.body.classList.remove("cvx-khoa-cuon");
-  $$("#cvxDs .row", cvx.el).forEach((r) => r.classList.remove("is-on"));
   const ve = cvxCt.quayVe;
   cvxCt.quayVe = null;
   if (ve && document.contains(ve)) ve.focus({ preventScroll: true });
+  if (daMo && (!tuyChon || tuyChon.lichSu !== "none") && typeof _dongNganHoacQuayLai === "function") {
+    _dongNganHoacQuayLai("#/congviec/cv-danh-sach");
+  }
 }
 
 /* ---------------- tải ---------------- */
 
-async function cvxTaiChiTiet(id, cuon = true) {
+async function cvxTaiChiTiet(id, cuon = true, tuyChon = {}) {
   if (!id) return;
+  const seq = (cvx.detailSeq = (cvx.detailSeq || 0) + 1);
   let d;
   try { d = await api(`/cong-viec/${encodeURIComponent(id)}`); }
   catch (e) {
-    if (cvx.moId === id || cuon) cvxDongNgan();
+    if (seq !== cvx.detailSeq) return;
+    if (cvx.moId === id || cuon) {
+      cvxDongNgan({ lichSu: "none" });
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
     if (e.ma === 404) toast("Việc này không còn hoặc bạn không có quyền xem.", true);
     else toast(e.message, true);
     return;
   }
+  if (seq !== cvx.detailSeq || !tabDangHien("cv-danh-sach")) return;
   const doiViec = cvx.moId !== id;
   cvx.moId = id;
   cvx.chiTiet = d;
@@ -15511,6 +16556,7 @@ async function cvxTaiChiTiet(id, cuon = true) {
     const tieu = $("#cvxCtTen", cvx.el);
     if (tieu) tieu.focus({ preventScroll: true });
     if (!cvxNganHep()) $("#cvxCt", cvx.el).scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") _dongBoUrl("push");
   }
 }
 
@@ -15556,7 +16602,7 @@ function cvxVeHanhDong(v) {
   const them = hd.them.length ? `<details class="hd-them cvx-them">
       <summary class="btn btn--sm btn--ghost" aria-label="Hành động khác" title="Hành động khác">⋯</summary>
       <div class="hd-them__menu" role="menu">${hd.them.map(([ma, nhan, goiY, nguy]) =>
-        `<button type="button" class="hd-them__muc${nguy ? " cvx-them__nguy" : ""}" role="menuitem" data-cvx-lam="${ma}">
+    `<button type="button" class="hd-them__muc${nguy ? " cvx-them__nguy" : ""}" role="menuitem" data-cvx-lam="${ma}">
           <span class="hd-them__ten">${esc(nhan)}</span><span class="hd-them__goiy">${esc(goiY)}</span></button>`).join("")}</div>
     </details>` : "";
   return `${chinh}${them}`;
@@ -15596,10 +16642,8 @@ function cvxVeDsNguoi(ten, ds, giaTri, dau = []) {
       return `<label class="cvx-ng${bat ? " is-on" : ""}${n.cung_kenh === false ? " cvx-ng--khac-kenh" : ""}">
         <input type="radio" name="${ten}" value="${esc(n.id)}"${bat ? " checked" : ""}>
         <span class="cvx-ng__ten"><span class="cvx-cham cvx-cham--${ca.lop}" aria-hidden="true"></span>${esc(n.ten)}</span>
-        <span class="cvx-ng__phu">${ca.nhan}${n.san_sang === false ? " · tắt sẵn sàng" : ""}${
-          n.cung_kenh === false ? " · KHÔNG thuộc kênh của việc" : ""}</span>
-        <span class="cvx-ng__tai${n.so_qua_han ? " cvx-ng__tai--qua" : ""}">${n.so_mo} việc mở${
-          n.so_qua_han ? ` · ${n.so_qua_han} quá hạn` : ""}</span>
+        <span class="cvx-ng__phu">${ca.nhan}${n.san_sang === false ? " · tắt sẵn sàng" : ""}${n.cung_kenh === false ? " · KHÔNG thuộc kênh của việc" : ""}</span>
+        <span class="cvx-ng__tai${n.so_qua_han ? " cvx-ng__tai--qua" : ""}">${n.so_mo} việc mở${n.so_qua_han ? ` · ${n.so_qua_han} quá hạn` : ""}</span>
       </label>`;
     }));
   return `<div class="cvx-ds-ng" role="radiogroup">${muc.join("")}</div>`;
@@ -15637,8 +16681,7 @@ function cvxVeLienKet(v) {
   if (v.order_id) {
     const nhanDon = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[v.order_trang_thai]) || v.order_trang_thai || "";
     the.push(`<button type="button" class="cvx-lk" data-cvx-don="${esc(v.ma_don || "")}">
-      <span class="cvx-lk__loai">Đơn hàng</span><span class="cvx-lk__ten">${esc(v.ma_don || "")}${
-        nhanDon ? ` · ${esc(nhanDon)}` : ""}</span></button>`);
+      <span class="cvx-lk__loai">Đơn hàng</span><span class="cvx-lk__ten">${esc(v.ma_don || "")}${nhanDon ? ` · ${esc(nhanDon)}` : ""}</span></button>`);
   }
   return the.length ? `<div class="cvx-lk-ds">${the.join("")}</div>`
     : '<p class="cvx-muc__trong">Việc này không gắn hội thoại, khách hay đơn nào.</p>';
@@ -15751,16 +16794,24 @@ async function cvxLam(ma) {
     return;
   }
   if (ma === "huy") {
-    const r = await hoiHop({ tieu_de: "Hủy việc này?", phu: v.tieu_de, nut: "Hủy việc", nguy_hiem: true,
-      truong: [{ name: "ghi_chu", label: "Lý do", maxlength: 500, required: true,
-                 placeholder: "Khách đã tự xử lý" }] });
+    const r = await hoiHop({
+      tieu_de: "Hủy việc này?", phu: v.tieu_de, nut: "Hủy việc", nguy_hiem: true,
+      truong: [{
+        name: "ghi_chu", label: "Lý do", maxlength: 500, required: true,
+        placeholder: "Khách đã tự xử lý"
+      }]
+    });
     if (!r) return;
     return cvxPut(id, { trang_thai: "huy", ghi_chu: r.ghi_chu }, "Đã hủy việc — người liên quan được báo.");
   }
   if (ma === "tien-do") {
-    const r = await hoiHop({ tieu_de: "Cập nhật tiến độ", phu: v.tieu_de, nut: "Ghi",
-      truong: [{ name: "noi_dung", label: "Tiến độ", type: "textarea", rows: 3, maxlength: 2000,
-                 required: true, placeholder: "Đã gọi lần 1, khách hẹn gọi lại 15h" }] });
+    const r = await hoiHop({
+      tieu_de: "Cập nhật tiến độ", phu: v.tieu_de, nut: "Ghi",
+      truong: [{
+        name: "noi_dung", label: "Tiến độ", type: "textarea", rows: 3, maxlength: 2000,
+        required: true, placeholder: "Đã gọi lần 1, khách hẹn gọi lại 15h"
+      }]
+    });
     if (!r || !r.noi_dung) return;
     try {
       await api(`/cong-viec/${encodeURIComponent(id)}/tien-do`,
@@ -15788,14 +16839,20 @@ async function cvxLam(ma) {
     return;
   }
   if (ma === "sua") {
-    const r = await hoiHop({ tieu_de: "Sửa việc", nut: "Lưu", truong: [
-      { name: "tieu_de", label: "Việc cần làm", required: true, maxlength: 200, value: v.tieu_de },
-      { name: "mo_ta", label: "Mô tả", type: "textarea", rows: 3, maxlength: 5000, value: v.mo_ta || "" },
-      { name: "uu_tien", label: "Mức ưu tiên", type: "select", value: v.uu_tien,
-        options: (d.uu_tien || []).map((u) => ({ value: u.ma, label: u.nhan })) },
-      { name: "han", label: "Hạn", type: "date", hint: "để trống là bỏ hạn",
-        value: v.han ? String(v.han).slice(0, 10) : "" },
-    ] });
+    const r = await hoiHop({
+      tieu_de: "Sửa việc", nut: "Lưu", truong: [
+        { name: "tieu_de", label: "Việc cần làm", required: true, maxlength: 200, value: v.tieu_de },
+        { name: "mo_ta", label: "Mô tả", type: "textarea", rows: 3, maxlength: 5000, value: v.mo_ta || "" },
+        {
+          name: "uu_tien", label: "Mức ưu tiên", type: "select", value: v.uu_tien,
+          options: (d.uu_tien || []).map((u) => ({ value: u.ma, label: u.nhan }))
+        },
+        {
+          name: "han", label: "Hạn", type: "date", hint: "để trống là bỏ hạn",
+          value: v.han ? String(v.han).slice(0, 10) : ""
+        },
+      ]
+    });
     if (!r) return;
     const than = { tieu_de: r.tieu_de, mo_ta: r.mo_ta, uu_tien: r.uu_tien };
     if (r.han) than.han = cvxHan(r.han); else than.xoa_han = true;

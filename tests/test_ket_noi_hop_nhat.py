@@ -386,5 +386,5 @@ def test_dong_thoi_gian_chi_lay_lan_doi_trang_thai():
     import inspect
 
     from agent import ket_noi_tich_hop as kn
-    nguon = inspect.getsource(kn.dong_thoi_gian)
+    nguon = inspect.getsource(kn.dong_thoi_gian) + inspect.getsource(kn._doc_nguon_dong_thoi_gian)
     assert "IS DISTINCT FROM status" in nguon, "nhịp tim sidecar sẽ chôn dòng mất kết nối"

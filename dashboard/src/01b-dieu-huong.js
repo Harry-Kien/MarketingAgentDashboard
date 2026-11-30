@@ -26,7 +26,7 @@ const MAN_CU = {
 const QUYEN_TAB = {
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
-  "cc-nhan": ["cau_hinh.doc", "khach.sua"],
+  "cc-nhan": ["cau_hinh.doc"],
   "cc-tu-dong": ["tra_loi_nhanh.sua", "dinh_tuyen.doc"],
   "cc-ket-noi": ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"],
   "cc-sla": ["dinh_tuyen.doc"],
@@ -172,7 +172,7 @@ function veTab(man) {
    đây logic này bị chép lại ở `moManKetNoi`, và mỗi bản chép là một chỗ có
    thể quên cập nhật khi thanh điều hướng đổi. `lamMoi = false` chỉ dành
    cho lúc dựng menu theo quyền: vòng làm mới đầu tiên chạy ngay sau đó. */
-function doiMan(ten, tab, lamMoi = true) {
+function doiMan(ten, tab, lamMoi = true, tuyChon = {}) {
   ten = MAN_CU[ten] || ten;
   if (manCuaTab(ten)) { tab = ten; ten = manCuaTab(ten); }
   if (state.toiQuyen) {
@@ -194,6 +194,8 @@ function doiMan(ten, tab, lamMoi = true) {
   veTab(ten);
   if ($(`#railCaiDatCon [data-view="${ten}"]`)) moNhomCaiDat(true);
   dongMenuDiDong();
+  const cheDo = (tuyChon && tuyChon.lichSu) || (lamMoi ? "push" : "none");
+  if (typeof _dongBoUrl === "function" && typeof window !== "undefined") _dongBoUrl(cheDo);
   if (lamMoi) refresh();
   return true;
 }
@@ -275,7 +277,321 @@ function apDungQuyenMenu() {
   if (pnQueue) pnQueue.hidden = !docHt;
   if (!manDuocThay(state.view)) {
     const dau = $$(".rail__item").find((b) => !b.hidden);
-    if (dau) { doiMan(dau.dataset.view, undefined, false); return; }
+    if (dau) {
+      doiMan(dau.dataset.view, undefined, false, { lichSu: _NAV.sanSang ? "replace" : "none" });
+      return;
+    }
   }
   veTab(state.view);
+}
+
+/* ---------------- Hash Routing & Browser History (BA-UX-02) ---------------- */
+
+const _NAV = {
+  sanSang: false,
+  dangApDungHash: false,
+  gopDepth: 0,
+  hashes: [],
+  idx: -1,
+  hashHienTai: "",
+  moChiTietSeq: 0,
+};
+
+function _coBrowserHistory() {
+  return typeof window !== "undefined"
+    && typeof location !== "undefined"
+    && typeof history !== "undefined"
+    && typeof history.pushState === "function";
+}
+
+function _daDangNhap() {
+  const cong = $("#cong");
+  const congMk = $("#congMk");
+  return Boolean(
+    state.toiQuyen
+    && (!cong || cong.classList.contains("is-off"))
+    && (!congMk || congMk.classList.contains("is-off"))
+  );
+}
+
+function _manMacDinhHopLe() {
+  const dau = $$(".rail__item").find((b) => !b.hidden && manDuocThay(b.dataset.view));
+  if (dau) return dau.dataset.view;
+  if (manDuocThay("hoithoai")) return "hoithoai";
+  return $$(".rail__item").map((b) => b.dataset.view).find((m) => manDuocThay(m)) || "hoithoai";
+}
+
+function urlHashHienTai() {
+  const ten = state.view || "hoithoai";
+  let path = `#/${ten}`;
+  if (ten === "kho") {
+    const ktab = (typeof khoState !== "undefined" && khoState.tab === "bien_dong") ? "bien_dong" : "ton_kho";
+    path = `#/kho/${ktab}`;
+  } else if (cacTab(ten).length) {
+    const tab = tabCuaMan(ten);
+    if (tab) path = `#/${ten}/${tab}`;
+  }
+  const p = new URLSearchParams();
+  if (ten === "hoithoai" && state.openConv) p.set("conv", String(state.openConv));
+  if (ten === "khachhang" && state.openContact) p.set("contact", String(state.openContact));
+  if (ten === "donhang" && typeof dhState !== "undefined" && dhState.openId) {
+    p.set("order", String(dhState.openId));
+    if (dhState.tab && dhState.tab !== "tong_quan") p.set("otab", String(dhState.tab));
+  }
+  if (ten === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && typeof cvx !== "undefined" && cvx.moId) {
+    p.set("task", String(cvx.moId));
+  }
+  const qs = p.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+function _idHopLe(v) {
+  if (!v) return "";
+  const s = String(v).trim();
+  return s && s.length <= 120 && !/\s/.test(s) ? s : "";
+}
+
+function _giaiMaHash(rawHash) {
+  const raw = String(rawHash || "").trim();
+  if (!raw || raw === "#" || raw === "#/") return { empty: true };
+  if (!raw.startsWith("#")) return { invalid: true };
+  const body = raw.slice(1);
+  const qIdx = body.indexOf("?");
+  const rawPath = (qIdx >= 0 ? body.slice(0, qIdx) : body).replace(/^\/+|\/+$/g, "");
+  const rawQuery = qIdx >= 0 ? body.slice(qIdx + 1) : "";
+  if (!rawPath) return { empty: true };
+
+  const segs = rawPath.split("/").filter(Boolean);
+  if (segs.length > 2) return { invalid: true };
+  let seg0 = MAN_CU[segs[0]] || segs[0];
+  let tab = segs[1] || "";
+  if (manCuaTab(seg0)) {
+    if (tab) return { invalid: true };
+    tab = seg0;
+    seg0 = manCuaTab(seg0);
+  }
+  if (!$(`.view[data-view="${seg0}"]`)) return { invalid: true };
+  if (seg0 === "kho") {
+    if (tab && tab !== "ton_kho" && tab !== "bien_dong") return { invalid: true };
+  } else if (tab && manCuaTab(tab) !== seg0) {
+    return { invalid: true };
+  }
+
+  const p = new URLSearchParams(rawQuery);
+  const conv = _idHopLe(p.get("conv"));
+  const contact = _idHopLe(p.get("contact"));
+  const order = _idHopLe(p.get("order"));
+  const otabRaw = p.get("otab") || "";
+  const otab = ["tong_quan", "van_chuyen", "erp"].includes(otabRaw) ? otabRaw : "tong_quan";
+  const task = _idHopLe(p.get("task"));
+  if ((p.has("conv") && !conv) || (p.has("contact") && !contact)
+    || (p.has("order") && !order) || (p.has("task") && !task)) {
+    return { invalid: true };
+  }
+  return { view: seg0, tab, conv, contact, order, otab, task };
+}
+
+function _dongBoUrl(cheDo = "push") {
+  if (!_coBrowserHistory() || !_NAV.sanSang || _NAV.dangApDungHash || _NAV.gopDepth > 0) return;
+  if (!_daDangNhap() || cheDo === "none") return;
+  const hash = urlHashHienTai();
+  const targetUrl = location.pathname + location.search + hash;
+  if (cheDo === "push") {
+    if (hash === _NAV.hashHienTai && location.hash === hash) return;
+    _NAV.hashes = _NAV.hashes.slice(0, _NAV.idx + 1);
+    _NAV.idx += 1;
+    _NAV.hashes[_NAV.idx] = hash;
+    _NAV.hashHienTai = hash;
+    history.pushState({ baUxNav: true, idx: _NAV.idx, hash }, "", targetUrl);
+  } else {
+    if (_NAV.idx < 0) _NAV.idx = 0;
+    _NAV.hashes[_NAV.idx] = hash;
+    _NAV.hashHienTai = hash;
+    history.replaceState({ baUxNav: true, idx: _NAV.idx, hash }, "", targetUrl);
+  }
+}
+
+async function _chayDieuHuongGop(fn) {
+  _NAV.gopDepth += 1;
+  try {
+    return await fn();
+  } finally {
+    _NAV.gopDepth = Math.max(0, _NAV.gopDepth - 1);
+    if (_NAV.gopDepth === 0) _dongBoUrl("push");
+  }
+}
+
+function _dongNganHoacQuayLai(baseHash) {
+  if (!_coBrowserHistory() || !_NAV.sanSang || _NAV.dangApDungHash || _NAV.gopDepth > 0) return;
+  if (!_daDangNhap()) return;
+  if (_NAV.idx > 0 && _NAV.hashes[_NAV.idx - 1] === baseHash) {
+    history.back();
+  } else {
+    _dongBoUrl("replace");
+  }
+}
+
+function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
+  if (truView !== "donhang" || !giuIds.order) {
+    if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "congviec" || !giuIds.task) {
+    if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "hoithoai" || !giuIds.conv) {
+    state.openConv = null;
+    state.mobileViewingChat = false;
+    $(".convo")?.classList.remove("is-chat-active");
+    $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+    const cd = $("#convdetail");
+    if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
+  }
+  if (truView !== "khachhang" || !giuIds.contact) {
+    state.openContact = null;
+    $$("#contactlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+    const kd = $("#contactdetail");
+    if (kd) kd.innerHTML = '<p class="empty">Chọn một khách hàng để xem danh tính đa kênh, hội thoại và consent.</p>';
+  }
+}
+
+function _datLaiTrangThaiChiTietCho(r) {
+  if (r.view === "hoithoai") {
+    state.openConv = r.conv || null;
+    state.mobileViewingChat = Boolean(r.conv);
+    $(".convo")?.classList.toggle("is-chat-active", Boolean(r.conv));
+    if (r.conv) state.cuonToiChiTiet = true;
+  } else if (r.view === "khachhang") {
+    state.openContact = r.contact || null;
+  }
+}
+
+function _apDungHash(rawHash, tuSuKien = false) {
+  if (!_daDangNhap()) {
+    if (typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+    $("#cong")?.classList.remove("is-off");
+    return false;
+  }
+  _NAV.dangApDungHash = true;
+  const seq = ++_NAV.moChiTietSeq;
+  try {
+    const r = _giaiMaHash(rawHash);
+    if (r.empty) {
+      const mac = _manMacDinhHopLe();
+      _xoaChiTietKhongLichSu(mac);
+      doiMan(mac, undefined, tuSuKien, { lichSu: "none" });
+      _NAV.dangApDungHash = false;
+      _dongBoUrl("replace");
+      return true;
+    }
+    if (r.invalid) {
+      toast("Đường dẫn không hợp lệ — đã chuyển về màn hình chính.", true);
+      const mac = _manMacDinhHopLe();
+      _xoaChiTietKhongLichSu(mac);
+      doiMan(mac, undefined, true, { lichSu: "none" });
+      _NAV.dangApDungHash = false;
+      _dongBoUrl("replace");
+      return false;
+    }
+    if (!manDuocThay(r.view)) {
+      toast("Bạn không có quyền truy cập chức năng này.", true);
+      const mac = _manMacDinhHopLe();
+      _xoaChiTietKhongLichSu(mac);
+      doiMan(mac, undefined, true, { lichSu: "none" });
+      _NAV.dangApDungHash = false;
+      _dongBoUrl("replace");
+      return false;
+    }
+    let tab = r.tab;
+    if (tab && r.view !== "kho" && !tabDuocThay(tab)) {
+      toast("Bạn không có quyền truy cập mục này.", true);
+      tab = tabCuaMan(r.view);
+    }
+
+    _xoaChiTietKhongLichSu(r.view, r);
+    _datLaiTrangThaiChiTietCho(r);
+
+    if (r.view === "kho" && typeof khoChuyenTab === "function") {
+      khoChuyenTab(tab || "ton_kho", { lichSu: "none", khongTai: !tuSuKien });
+    }
+    doiMan(r.view, r.view === "kho" ? undefined : (tab || undefined), tuSuKien, { lichSu: "none" });
+
+    if (r.view === "donhang" && r.order && typeof dhTaiChiTiet === "function") {
+      if (typeof dhState !== "undefined") dhState.tab = r.otab || "tong_quan";
+      dhTaiChiTiet(r.order, true, { lichSu: "none" }).then(() => {
+        if (seq !== _NAV.moChiTietSeq || state.view !== "donhang") return;
+        if (typeof dhState !== "undefined" && dhState.openId === r.order && dhState.tab !== (r.otab || "tong_quan")) {
+          dhState.tab = r.otab || "tong_quan";
+          if (typeof dhVeChiTiet === "function") dhVeChiTiet();
+        }
+      });
+    } else if (r.view === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && r.task) {
+      if (typeof cvxTaiChiTiet === "function") {
+        cvxTaiChiTiet(r.task, true, { lichSu: "none" });
+      }
+    }
+
+    _NAV.dangApDungHash = false;
+    _dongBoUrl("replace");
+    return true;
+  } finally {
+    _NAV.dangApDungHash = false;
+  }
+}
+
+function khoiPhucDieuHuongTuUrl() {
+  if (!_coBrowserHistory() || !_daDangNhap()) return;
+  _NAV.sanSang = true;
+  const h = location.hash || "";
+  if (!_NAV.hashes.length) {
+    _NAV.idx = 0;
+  }
+  _apDungHash(h, false);
+}
+
+if (typeof window !== "undefined") {
+  window.khoiPhucUrl = khoiPhucDieuHuongTuUrl;
+}
+
+function _tatLichSuKhiDangXuat() {
+  _NAV.sanSang = false;
+  _NAV.hashes = [];
+  _NAV.idx = -1;
+  _NAV.hashHienTai = "";
+  _NAV.moChiTietSeq += 1;
+}
+
+if (_coBrowserHistory() && !window._baUxNavGan) {
+  window._baUxNavGan = true;
+  window.addEventListener("popstate", (ev) => {
+    if (!_daDangNhap()) {
+      if (typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+      $("#cong")?.classList.remove("is-off");
+      return;
+    }
+    if (!_NAV.sanSang) return;
+    const h = location.hash || "";
+    if (ev.state && ev.state.baUxNav && typeof ev.state.idx === "number") {
+      _NAV.idx = ev.state.idx;
+      _NAV.hashes[_NAV.idx] = h;
+    }
+    if (h === _NAV.hashHienTai && h !== "") return;
+    _apDungHash(h, true);
+  });
+  window.addEventListener("hashchange", () => {
+    if (!_daDangNhap()) {
+      if (typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+      $("#cong")?.classList.remove("is-off");
+      return;
+    }
+    if (!_NAV.sanSang || _NAV.dangApDungHash) return;
+    const h = location.hash || "";
+    if (h === _NAV.hashHienTai) return;
+    _apDungHash(h, true);
+  });
+  window.addEventListener("pageshow", async (ev) => {
+    if (ev.persisted && typeof kiemPhien === "function") {
+      const co = await kiemPhien();
+      if (!co && typeof _xoaDuLieuNhayCam === "function") _xoaDuLieuNhayCam();
+    }
+  });
 }

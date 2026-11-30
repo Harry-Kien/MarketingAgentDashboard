@@ -33,6 +33,8 @@ async function api(path, options = {}) {
    * 401 của /dang-nhap rơi xuống nhánh lỗi thường bên dưới, nơi JSON lỗi
    * được đọc và gắn vào `chi_tiet`. */
   if (res.status === 401 && path !== "/dang-nhap") {
+    state.toiQuyen = null;
+    state.toiId = null;
     $("#cong")?.classList.remove("is-off");
     // Dừng vòng làm mới: không dừng thì cứ 6 giây một toast lỗi, và mỗi
     // lần là một request vô ích tới máy chủ.

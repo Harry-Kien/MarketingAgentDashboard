@@ -190,9 +190,11 @@ $("#gopKetQua")?.addEventListener("click", async (e) => {
 });
 
 async function loadContacts() {
+  const listSeq = (state.contactListSeq = (state.contactListSeq || 0) + 1);
   napLocNhanKhach();          // không chờ: ô lọc nhãn không được chặn danh sách
   const locNhan = state.khachNhan ? `&nhan_id=${encodeURIComponent(state.khachNhan)}` : "";
   const contacts = await api(`/contacts?limit=100&q=${encodeURIComponent(state.contactQuery)}${locNhan}`);
+  if (listSeq !== state.contactListSeq || state.view !== "khachhang") return;
   /* Lọc Ở PHÍA GIAO DIỆN là có chủ ý và chỉ hợp lệ vì nó KHÔNG phải lớp bảo
    * vệ: máy chủ đã lọc theo mức tầm nhìn trước khi trả về. Ba chip này chỉ
    * thu hẹp thứ người dùng đã được phép thấy. */
@@ -239,6 +241,7 @@ async function loadContacts() {
           : "Không tìm thấy khách hàng trong phạm vi tài khoản của bạn."}</p>`;
   $$("#contactlist [data-contact]").forEach((row) => row.addEventListener("click", () => {
     state.openContact = row.dataset.contact;
+    if (typeof _dongBoUrl === "function") _dongBoUrl("push");
     loadContacts();
   }));
   $$("#contactlist [data-chon]").forEach((o) => o.addEventListener("change", () => {
@@ -472,9 +475,20 @@ function _traDangGo(goc, giu) {
 }
 
 async function loadContactDetail(id) {
+  const detailSeq = (state.contactDetailSeq = (state.contactDetailSeq || 0) + 1);
   let contact;
   try { contact = await api(`/contacts/${id}`); }
-  catch (e) { $("#contactdetail").innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  catch (e) {
+    if (detailSeq !== state.contactDetailSeq || state.view !== "khachhang") return;
+    $("#contactdetail").innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    if (state.openContact === id && (e.ma === 404 || e.ma === 403 || e.ma === 422)) {
+      state.openContact = null;
+      toast(e.message, true);
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
+    return;
+  }
+  if (detailSeq !== state.contactDetailSeq || state.openContact !== id || state.view !== "khachhang") return;
   const points = (contact.contact_points || []).map((point) => `
     <div class="identity-card">${srcBadge(point.channel)}<div><b>${esc(point.account_name)}</b>
       <small>${esc(point.handle || point.external_user_id)}</small></div>

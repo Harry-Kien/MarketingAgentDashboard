@@ -50,6 +50,9 @@ class InboxFilters:
     # cho đường cũ; id là đường chính — đổi tên nhãn không làm gãy bộ lọc
     # đang chọn trên màn hình.
     nhan_id: UUID | None = None
+    trang_thai_doc: Literal["chua_doc", "da_doc"] | None = None
+    nhan_hoi_thoai_ids: tuple[UUID, ...] = ()
+    nhan_khach_ids: tuple[UUID, ...] = ()
 
 
 # Tên hiển thị của một người dùng: họ tên, không có thì tên đăng nhập. MỘT
@@ -248,6 +251,18 @@ class PostgresInboxQueryRepository:
         ) AS sla_warning,
     """.strip() + "\n" + _SLA_QUA_HAN_SQL + " AS sla_breached"
 
+    _CHUA_DOC_SQL = """
+        EXISTS (
+            SELECT 1
+            FROM messages unread_message
+            WHERE unread_message.conversation_id = conversation.id
+              AND unread_message.role = 'customer'
+              AND unread_message.created_at > coalesce(
+                  read_state.last_read_at, 'epoch'::timestamptz
+              )
+        )
+    """.strip()
+
     def __init__(self, pool_provider: Callable[[], Any] = db.pool):
         self._pool_provider = pool_provider
 
@@ -291,6 +306,23 @@ class PostgresInboxQueryRepository:
             clauses.append("coalesce(conversation.thread_type, 0) <> 1")
         if filters.qua_han_sla:
             clauses.append(self._SLA_QUA_HAN_SQL)
+        if filters.trang_thai_doc == "chua_doc":
+            clauses.append(self._CHUA_DOC_SQL)
+        elif filters.trang_thai_doc == "da_doc":
+            clauses.append(f"NOT ({self._CHUA_DOC_SQL})")
+        if filters.nhan_hoi_thoai_ids:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM hoi_thoai_gan_nhan nhan_ht_loc "
+                "WHERE nhan_ht_loc.conversation_id = conversation.id "
+                f"AND nhan_ht_loc.nhan_id = ANY({bind(list(filters.nhan_hoi_thoai_ids))}::uuid[]))"
+            )
+        if filters.nhan_khach_ids:
+            clauses.append(
+                "(conversation.contact_id IS NOT NULL "
+                "AND EXISTS (SELECT 1 FROM khach_gan_nhan nhan_kh_loc "
+                "WHERE nhan_kh_loc.contact_id = conversation.contact_id "
+                f"AND nhan_kh_loc.nhan_id = ANY({bind(list(filters.nhan_khach_ids))}::uuid[])))"
+            )
         if filters.nhan_id is not None:
             clauses.append(
                 "EXISTS (SELECT 1 FROM hoi_thoai_gan_nhan nhan_loc "
@@ -806,6 +838,9 @@ async def list_inbox_conversations(
     assignee_id: UUID | None = None,
     nhan: str | None = Query(None, max_length=80),
     nhan_id: UUID | None = None,
+    nhan_hoi_thoai_id: list[UUID] = Query(default=[]),
+    nhan_khach_id: list[UUID] = Query(default=[]),
+    trang_thai_doc: Literal["chua_doc", "da_doc"] | None = None,
     q: str | None = Query(None, max_length=100),
     chua_giao: bool = False,
     loai: Literal["nhom", "rieng"] | None = None,
@@ -825,6 +860,10 @@ async def list_inbox_conversations(
         # Hai điều kiện loại trừ nhau: trả danh sách rỗng là để người trực
         # tưởng "không có hội thoại nào" — nói thẳng là bộ lọc mâu thuẫn.
         raise HTTPException(422, "chua_giao và assignee_id không dùng cùng nhau")
+    ht_ids = tuple(dict.fromkeys(nhan_hoi_thoai_id))
+    kh_ids = tuple(dict.fromkeys(nhan_khach_id))
+    if kh_ids and "khach.doc" not in user.get("quyen", ()):
+        raise HTTPException(403, "Không có quyền lọc theo nhãn khách hàng")
     user_id, is_admin = _user_scope(user)
     rows = await repository.list_conversations(
         user_id=user_id,
@@ -835,7 +874,10 @@ async def list_inbox_conversations(
                              (nhan or "").strip() or None,
                              q.strip() if q and len(q.strip()) >= 2 else None,
                              chua_giao=chua_giao, loai_thread=loai,
-                             qua_han_sla=qua_han_sla, nhan_id=nhan_id),
+                             qua_han_sla=qua_han_sla, nhan_id=nhan_id,
+                             trang_thai_doc=trang_thai_doc,
+                             nhan_hoi_thoai_ids=ht_ids,
+                             nhan_khach_ids=kh_ids),
         cursor=decoded,
         limit=limit + 1,
     )

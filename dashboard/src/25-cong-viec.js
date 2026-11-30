@@ -301,11 +301,25 @@ function cvxDiToiDon(ma) {
 function cvxBatSuKienLienKet(o) {
   o.addEventListener("click", (e) => {
     const ht = e.target.closest("[data-cvx-ht]");
-    if (ht) { state.openConv = ht.dataset.cvxHt; state.cuonToiChiTiet = true; doiMan("hoithoai"); return; }
+    if (ht) {
+      if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+      state.openConv = ht.dataset.cvxHt;
+      state.mobileViewingChat = true;
+      state.cuonToiChiTiet = true;
+      doiMan("hoithoai");
+      return;
+    }
     const kh = e.target.closest("[data-cvx-kh]");
-    if (kh) { openCustomer(kh.dataset.cvxKh); return; }
+    if (kh) {
+      if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+      openCustomer(kh.dataset.cvxKh);
+      return;
+    }
     const don = e.target.closest("[data-cvx-don]");
-    if (don) cvxDiToiDon(don.dataset.cvxDon);
+    if (don) {
+      if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
+      cvxDiToiDon(don.dataset.cvxDon);
+    }
   });
 }
 
@@ -409,17 +423,20 @@ document.addEventListener("congviec:doi", () => { if (cvx.el) cvxLamMoi(); });
  * cho một việc không thấy đâu trong danh sách. */
 window.moCongViec = async (id) => {
   if (!cvxCo("cong_viec.doc")) return false;
-  if (doiMan("cv-danh-sach") === false) return false;
-  if (!cvx.el) return false;
-  await cvxTaiChiTiet(id);
-  if (cvx.moId !== id) return false;
-  const dong = $(`#cvxDs [data-cv="${CSS.escape(id)}"]`, cvx.el);
-  if (dong) {
-    dong.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    dong.classList.add("is-chuong");
-    setTimeout(() => dong.classList.remove("is-chuong"), 2400);
-  }
-  return true;
+  const chay = async () => {
+    if (doiMan("cv-danh-sach") === false) return false;
+    if (!cvx.el) return false;
+    await cvxTaiChiTiet(id);
+    if (cvx.moId !== id) return false;
+    const dong = $(`#cvxDs [data-cv="${CSS.escape(id)}"]`, cvx.el);
+    if (dong) {
+      dong.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      dong.classList.add("is-chuong");
+      setTimeout(() => dong.classList.remove("is-chuong"), 2400);
+    }
+    return true;
+  };
+  return typeof _chayDieuHuongGop === "function" ? await _chayDieuHuongGop(chay) : await chay();
 };
 
 /* Nút "+ Tạo công việc" trong hội thoại (03-hoi-thoai.js vẽ lại khung mỗi

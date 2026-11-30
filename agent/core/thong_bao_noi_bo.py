@@ -47,7 +47,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import logging
 import re
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID
@@ -366,7 +366,7 @@ def chuan_hoa_noi_dung_thong_bao(loai: str, noi_dung: str | None) -> str:
     nhưng giữ đúng bản chất vấn đề: lỗi kỹ thuật / thiếu căn cứ / cần tiếp quản.
     Dữ liệu kỹ thuật thô vẫn được giữ nguyên trong `events` và `dau_vet_ai`.
     """
-    goc = " ".join(str(noi_dung or "").split())
+    goc = " ".join((noi_dung or "").split())
     if loai != "ai_chuyen_giao":
         return goc
     low = goc.lower()
@@ -410,7 +410,7 @@ _SQL_CO_QUYEN = """
 
 
 @asynccontextmanager
-async def _ket_noi(conn: Any = None) -> AsyncIterator[Any]:
+async def _ket_noi(conn: Any = None) -> AsyncGenerator[Any, None]:
     if conn is not None:
         yield conn
         return
@@ -419,7 +419,7 @@ async def _ket_noi(conn: Any = None) -> AsyncIterator[Any]:
 
 
 def _ngan(chu: str | None, toi_da: int) -> str:
-    chu = " ".join(str(chu or "").split())
+    chu = " ".join((chu or "").split())
     return chu if len(chu) <= toi_da else chu[: toi_da - 1] + "…"
 
 
@@ -1152,7 +1152,7 @@ async def bao_duoc_giao_khach(
                 nguon_ct = ("hang_loat:" + ",".join(ds_id)) if ds_id else "hang_loat"
                 return await _ghi(
                     c, [uid], loai="duoc_giao_khach",
-                    tieu_de=f"Bạn được giao phụ trách {max(1, int(so_luong))} khách hàng",
+                    tieu_de=f"Bạn được giao phụ trách {max(1, so_luong)} khách hàng",
                     noi_dung=ly_do.strip() or "Mở danh sách Khách hàng để theo dõi.",
                     nguon_chi_tiet=nguon_ct,
                     khoa=f"duoc_giao_khach:hang_loat:{uid}",
@@ -1293,12 +1293,15 @@ async def dong_bo_chuyen_nguoi_hoi_thoai(
 
 async def ket_thuc_luot_chuyen_giao(
     conn: Any, conversation_id: UUID | str, *, danh_dau_da_xu_ly: bool = False,
+    ket_thuc_giao: bool = False,
 ) -> None:
     """
     Lượt chuyển giao đã kết thúc (tiếp quản, giải quyết, hoặc trả lại AI):
     gỡ khoá chống dội khỏi thông báo chuyển giao để lần chuyển giao sau không
     bị nuốt. Nếu `danh_dau_da_xu_ly=True` (ví dụ lúc tiếp quản), chốt `da_xu_ly_luc`
-    mà KHÔNG chạm `da_doc_luc` (đọc != xử lý).
+    mà KHÔNG chạm `da_doc_luc` (đọc != xử lý). Khi `ket_thuc_giao=True` (tiếp
+    quản/đổi người/thả ra/giải quyết), đóng luôn `duoc_giao_hoi_thoai` cũ để
+    không hồi sinh nếu hội thoại được giao lại sau này.
     """
     cid = _uuid(conversation_id)
     if danh_dau_da_xu_ly:
@@ -1313,6 +1316,13 @@ async def ket_thuc_luot_chuyen_giao(
             "UPDATE thong_bao SET khoa_chong_trung = NULL "
             "WHERE conversation_id = $1 AND da_doc_luc IS NULL "
             "AND khoa_chong_trung = 'ai_chuyen_giao:' || $1::text",
+            cid)
+    if ket_thuc_giao:
+        await conn.execute(
+            "UPDATE thong_bao SET khoa_chong_trung = NULL, "
+            "da_xu_ly_luc = coalesce(da_xu_ly_luc, now()) "
+            "WHERE conversation_id = $1 AND loai = 'duoc_giao_hoi_thoai' "
+            "AND (khoa_chong_trung IS NOT NULL OR da_xu_ly_luc IS NULL)",
             cid)
 
 
@@ -1390,15 +1400,19 @@ def _ket_qua_va_nhan_trang_thai(
 
 async def liet_ke(nguoi_id: UUID, *, chi_chua_doc: bool = False,
                   chi_can_xu_ly: bool = False,
-                  gioi_han: int = 20, bo_qua: int = 0) -> list[dict]:
+                  gioi_han: int = 20, bo_qua: int = 0,
+                  truoc_luc: datetime | None = None,
+                  truoc_id: UUID | None = None) -> list[dict]:
     """
     Tên khách đọc qua hội thoại/khách hàng lúc hiển thị, không chép vào bảng — xem
     migration 0055. Kiểm soát quyền và phạm vi kênh ngay tại câu SQL đọc.
 
     `chi_can_xu_ly` lọc ở SQL chứ không ở trình duyệt: danh sách phân trang
-    20 dòng một, lọc sau khi cắt trang thì "Xem thêm" ra trang rỗng dù còn
-    việc cần xử lý ở trang sau.
+    20 dòng một, lọc sau khi cắt trang thì "Tải thêm thông báo" ra trang rỗng
+    dù còn việc cần xử lý ở trang sau. Hỗ trợ keyset `(truoc_luc, truoc_id)`
+    để không trùng hoặc bỏ sót khi có thông báo mới trong lúc đang xem.
     """
+    dung_moc = truoc_luc is not None and truoc_id is not None
     rows = await db.fetch(
         f"{_CTE_PHAM_VI}"
         "SELECT t.id, t.loai, t.tieu_de, t.noi_dung, t.conversation_id, "
@@ -1422,8 +1436,11 @@ async def liet_ke(nguoi_id: UUID, *, chi_chua_doc: bool = False,
         "LEFT JOIN channel_accounts ca ON ca.id = c.account_id "
         "WHERE t.nguoi_nhan_id = $1 AND ($2::bool IS FALSE OR t.da_doc_luc IS NULL) "
         f"  AND ($5::bool IS FALSE OR {_SQL_CAN_XU_LY}) "
+        "  AND ($6::timestamptz IS NULL OR $7::uuid IS NULL "
+        "       OR t.tao_luc < $6 OR (t.tao_luc = $6 AND t.id < $7)) "
         "ORDER BY t.tao_luc DESC, t.id DESC LIMIT $3 OFFSET $4",
-        nguoi_id, chi_chua_doc, gioi_han, bo_qua, chi_can_xu_ly)
+        nguoi_id, chi_chua_doc, gioi_han, 0 if dung_moc else bo_qua,
+        chi_can_xu_ly, truoc_luc if dung_moc else None, truoc_id if dung_moc else None)
     ra = []
     for r in rows:
         mo_duoc = bool(r["mo_duoc"])

@@ -16,6 +16,7 @@ thoại, công việc hay bản nháp — đọc không phải là làm xong.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -38,16 +39,28 @@ async def danh_sach(
     can_xu_ly: bool = False,
     gioi_han: int = Query(20, ge=1, le=100),
     bo_qua: int = Query(0, ge=0, le=10_000),
+    truoc_luc: datetime | None = None,
+    truoc_id: UUID | None = None,
     nguoi: dict = Depends(bat_buoc_dang_nhap),
 ) -> dict:
     uid = _toi(nguoi)
-    ds = await tb.liet_ke(uid, chi_chua_doc=chua_doc, chi_can_xu_ly=can_xu_ly,
-                          gioi_han=gioi_han, bo_qua=bo_qua)
+    dung_moc = truoc_luc is not None and truoc_id is not None
+    ds_tho = await tb.liet_ke(
+        uid,
+        chi_chua_doc=chua_doc,
+        chi_can_xu_ly=can_xu_ly,
+        gioi_han=gioi_han + 1,
+        bo_qua=0 if dung_moc else bo_qua,
+        truoc_luc=truoc_luc if dung_moc else None,
+        truoc_id=truoc_id if dung_moc else None,
+    )
+    con_nua = len(ds_tho) > gioi_han
+    ds = ds_tho[:gioi_han]
     return {
         "thong_bao": ds,
         "chua_doc": await tb.dem_chua_doc(uid),
         "can_xu_ly": await tb.dem_can_xu_ly(uid),
-        "con_nua": len(ds) == gioi_han,
+        "con_nua": con_nua,
         "loai": [{"ma": k, "nhan": v} for k, v in tb.LOAI.items()],
     }
 

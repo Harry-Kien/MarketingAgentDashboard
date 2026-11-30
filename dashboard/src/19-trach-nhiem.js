@@ -601,10 +601,16 @@ document.addEventListener("keydown", (ev) => {
  * Kênh, người giữ (tôi / chưa ai nhận / một người), riêng hay nhóm, quá hạn
  * SLA. API đã nhận kênh và người giữ từ lâu mà màn hình không dùng: người
  * trực muốn xem "việc của tôi" phải cuộn cả danh sách. */
-state.convLoc = state.convLoc || { kenh: "", giu: "", loai: "", sla: false };
+state.convLoc = state.convLoc || {
+  kenh: "", giu: "", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [],
+};
+
+function _locNhanMang(v) {
+  return Array.isArray(v) ? v.filter(Boolean).map(String) : [];
+}
 
 function chuoiLocHopThu() {
-  const l = state.convLoc;
+  const l = state.convLoc || {};
   let q = "";
   if (l.kenh) q += `&account_id=${encodeURIComponent(l.kenh)}`;
   if (l.giu === "chua_giao") q += "&chua_giao=true";
@@ -612,12 +618,20 @@ function chuoiLocHopThu() {
   else if (l.giu && l.giu !== "toi") q += `&assignee_id=${encodeURIComponent(l.giu)}`;
   if (l.loai) q += `&loai=${encodeURIComponent(l.loai)}`;
   if (l.sla) q += "&qua_han_sla=true";
+  if (l.doc === "chua_doc" || l.doc === "da_doc") q += `&trang_thai_doc=${encodeURIComponent(l.doc)}`;
+  _locNhanMang(l.nhanHoiThoai).forEach((id) => {
+    q += `&nhan_hoi_thoai_id=${encodeURIComponent(id)}`;
+  });
+  _locNhanMang(l.nhanKhach).forEach((id) => {
+    q += `&nhan_khach_id=${encodeURIComponent(id)}`;
+  });
   return q;
 }
 
 function dangLocHopThu() {
-  const l = state.convLoc;
-  return !!(l.kenh || l.giu || l.loai || l.sla);
+  const l = state.convLoc || {};
+  return !!(l.kenh || l.giu || l.loai || l.sla || l.doc
+    || _locNhanMang(l.nhanHoiThoai).length || _locNhanMang(l.nhanKhach).length);
 }
 
 /* Danh sách kênh và người cho hai ô chọn — nạp MỘT lần mỗi phiên trang.

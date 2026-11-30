@@ -124,7 +124,7 @@ def test_chuong_phan_nhom_rut_gon_va_an_huong_dan_khi_da_xong():
 
 
 def test_xem_them_khoa_nut_hien_dang_tai_va_cuon_toi_dong_moi():
-    nut = {"disabled": False, "innerHTML": "Xem thêm", "attrs": {}}
+    nut = {"disabled": False, "innerHTML": "Tải thêm thông báo", "attrs": {}}
     ma = (_ESC + "const NUT = " + json.dumps(nut) + ";\n"
           "NUT.setAttribute = (k, v) => { NUT.attrs[k] = v; };\n"
           "function $(s){return s === '#chuongThem' ? NUT : null;}\n"
@@ -138,7 +138,7 @@ def test_xem_them_khoa_nut_hien_dang_tai_va_cuon_toi_dong_moi():
     r = _node(ma)
     assert r["dang"] == {"disabled": True, "busy": "true",
                          "html": '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…'}
-    assert r["sau"] == {"disabled": False, "html": "Xem thêm"}
+    assert r["sau"] == {"disabled": False, "html": "Tải thêm thông báo"}
     tai = TB_JS[TB_JS.index("async function taiDanhSachChuong"):]
     assert "scrollIntoView" in tai and "[soCu]" in tai, "phải cuộn tới dòng mới đầu tiên"
     assert 'q.set("can_xu_ly", "true")' in tai, "lọc Cần xử lý ở máy chủ, không ở trình duyệt"

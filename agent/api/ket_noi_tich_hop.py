@@ -516,6 +516,14 @@ def _co_mui_gio(t: datetime | None) -> datetime | None:
     return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
 
 
+@router.get("/lich-su/dich-vu")
+async def danh_muc_dich_vu_lich_su(
+    _: dict = Depends(can_quyen("cau_hinh.sua")),
+) -> list[dict[str, str]]:
+    """Cùng danh mục dịch vụ đang ghi lịch sử, không có kênh chat hay bí mật."""
+    return [{"ma": ma, "ten": d.ten} for ma, d in kn.DICH_VU.items()]
+
+
 @router.get("/lich-su")
 async def lich_su(dich_vu: str | None = None, gioi_han: int = 50,
                   tu: datetime | None = None, den: datetime | None = None,

@@ -106,7 +106,7 @@ async def _sau_khi_giai_quyet(conn, cid: UUID, chu_ky: int, han_xong) -> None:
         "UPDATE conversation_assignments SET ended_at = now() "
         "WHERE conversation_id = $1 AND ended_at IS NULL", cid)
     await dong_viec_tu_sinh(conn, cid)
-    await thong_bao_noi_bo.ket_thuc_luot_chuyen_giao(conn, cid)
+    await thong_bao_noi_bo.ket_thuc_luot_chuyen_giao(conn, cid, ket_thuc_giao=True)
     # Ghi theo CHU KỲ SLA hiện tại — mỗi lượt phục vụ một dòng (migration 0039).
     await conn.execute(
         "INSERT INTO sla_events (conversation_id, chu_ky, kind, due_at) "

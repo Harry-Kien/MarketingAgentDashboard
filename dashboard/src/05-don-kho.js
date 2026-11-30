@@ -598,6 +598,7 @@ function dhGanSuKien() {
     if (tabBtn) {
       dhState.tab = tabBtn.dataset.otab;
       dhVeChiTiet();
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
       $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
       return;
     }
@@ -605,14 +606,16 @@ function dhGanSuKien() {
     if (goTab) {
       dhState.tab = goTab.dataset.omoTab;
       dhVeChiTiet();
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
       $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
       return;
     }
     const moHt = e.target.closest("[data-omo-ht]");
     if (moHt) {
       const cid = moHt.dataset.omoHt;
-      dhDongNgan();
+      dhDongNgan({ lichSu: "none" });
       state.openConv = cid;
+      state.mobileViewingChat = true;
       if (typeof doiMan === "function") doiMan("hoithoai");
       else $('[data-view="hoithoai"]')?.click();
       if (typeof loadThread === "function") loadThread(cid);
@@ -657,7 +660,7 @@ function dhGanSuKien() {
   });
   document.addEventListener("click", (e) => {
     const nav = e.target.closest("button[data-view]");
-    if (nav && nav.dataset.view !== "donhang" && dhState.openId) dhDongNgan();
+    if (nav && nav.dataset.view !== "donhang" && dhState.openId) dhDongNgan({ lichSu: "none" });
   });
 }
 
@@ -704,9 +707,9 @@ async function loadOrders() {
     dhVePhanTrang(data.total || 0, dhState.page, data.total_pages || 1, data.page_size || dhState.pageSize);
     dhCapNhatChieuCaoToolbar();
 
-    /* Nếu đang mở ngăn chi tiết và người dùng không mở menu ⋯, cập nhật êm dữ liệu chi tiết. */
-    if (dhState.openId && !$("#orderDetail details[open]")) {
-      await dhTaiChiTiet(dhState.openId, false);
+    /* Nếu đang mở ngăn chi tiết (đã có dữ liệu) và người dùng không mở menu ⋯, cập nhật êm dữ liệu chi tiết. */
+    if (dhState.openId && dhState.detail && !$("#orderDetail details[open]")) {
+      await dhTaiChiTiet(dhState.openId, false, { lichSu: "none" });
     }
   } catch (e) {
     if (request !== dhState.listRequest) return;

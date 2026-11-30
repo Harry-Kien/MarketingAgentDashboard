@@ -112,17 +112,18 @@ function veHanhDongXuLy(c, hd) {
   const mo = state.moHanhDong === String(c.id);
   const toiId = (typeof state !== "undefined" && state.toiId) ? String(state.toiId) : "";
   const laCuaToi = c.mode === "human" && c.assigned_to && String(c.assigned_to) === toiId;
-  const trangThaiTag = hd.giu
-    ? `<span class="tag tag--assist">${esc(hd.giu)}</span>`
+  const trangThaiMuc = hd.giu
+    ? ["assist", hd.giu]
     : c.state === "resolved"
-      ? `<span class="tag tag--plain">Đã giải quyết</span>`
+      ? ["plain", "Đã giải quyết"]
       : laCuaToi
-        ? `<span class="tag tag--auto">Bạn đang tiếp quản · AI đã tắt</span>`
+        ? ["auto", "Bạn đang tiếp quản · AI đã tắt"]
         : (c.status === "escalated" || c.mode === "human")
-          ? `<span class="tag tag--halt">Chờ nhân viên tiếp quản</span>`
+          ? ["halt", "Chờ nhân viên tiếp quản"]
           : c.mode === "assist"
-            ? `<span class="tag tag--assist">AI gợi ý</span>`
-            : `<span class="tag tag--plain">AI đang xử lý</span>`;
+            ? ["assist", "AI gợi ý"]
+            : ["plain", "AI đang xử lý"];
+  const trangThaiTag = `<span class="ht-trang-thai ht-trang-thai--${trangThaiMuc[0]}" role="status"><span class="ht-trang-thai__cham" aria-hidden="true"></span><span>${esc(trangThaiMuc[1])}</span></span>`;
   const iconMui = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
   const chinhHtml = hd.chinh ? _nutHanhDong(hd.chinh, false) : "";
   const themHtml = hd.them.length ? `<details class="hd-them" data-hd-them="${esc(c.id)}" ${mo ? "open" : ""}>

@@ -10,9 +10,10 @@
  * console; danh sách mở ra thì báo lỗi ngay trong khung. */
 
 /* `loc`: "" (tất cả) | "can_xu_ly" | "chua_doc" — UX-19-04. Lọc ở máy chủ,
-   không ở đây: danh sách phân trang 20 dòng, lọc sau khi cắt trang thì "Xem
-   thêm" ra trang rỗng dù trang sau còn việc cần xử lý. */
+   không ở đây: danh sách phân trang 20 dòng, lọc sau khi cắt trang thì tải thêm
+   ra trang rỗng dù trang sau còn việc cần xử lý. */
 const chuong = { mo: false, loc: "", ds: [], conNua: false, dangTai: false,
+                 dangTaiThem: false, reqSeq: 0, loiThem: "",
                  soChuaDoc: 0, soCanXuLy: 0 };
 
 function veSoChuong(n) {
@@ -131,39 +132,76 @@ function veLocChuong() {
   });
 }
 
+function veLoiThemChuong() {
+  const o = $("#chuongLoi");
+  if (!o) return;
+  o.textContent = chuong.loiThem || "";
+  o.hidden = !chuong.loiThem;
+}
+
 function veDanhSachChuong() {
   const ds = $("#chuongDs");
   if (!ds) return;
   ds.innerHTML = chuong.ds.length
     ? chuong.ds.map(dongThongBao).join("")
     : `<p class="empty">${CHUONG_RONG[chuong.loc] || CHUONG_RONG[""]}</p>`;
+  veLoiThemChuong();
   $("#chuongThem").hidden = !chuong.conNua;
   veLocChuong();
 }
 
-/* "Xem thêm" (UX-19-02): khoá nút + chữ "Đang tải…" trong lúc gọi, rồi cuộn
-   tới dòng MỚI đầu tiên và đưa focus vào nó. Trước đây 20 dòng mới nối vào
-   bên dưới tầm nhìn, nút đứng im — người dùng tưởng nút chết và bấm lại. */
+/* "Tải thêm thông báo" (BA-TB-02 / UX-19-02): khoá nút + "Đang tải…" trong lúc gọi,
+   dùng keyset cursor tránh trùng/sót khi có thông báo mới, rồi cuộn tới dòng mới đầu tiên. */
 function nutThemChuong(dangTai) {
   const nut = $("#chuongThem");
   if (!nut) return;
   nut.disabled = dangTai;
   nut.setAttribute("aria-busy", String(dangTai));
   nut.innerHTML = dangTai
-    ? '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…' : "Xem thêm";
+    ? '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…' : "Tải thêm thông báo";
 }
 
 async function taiDanhSachChuong(them = false) {
-  if (chuong.dangTai) return;
+  if (them && (chuong.dangTai || chuong.dangTaiThem || !chuong.conNua || !chuong.ds.length)) return;
+  const seq = ++chuong.reqSeq;
   chuong.dangTai = true;
+  chuong.dangTaiThem = them;
   const soCu = them ? chuong.ds.length : 0;
-  if (them) nutThemChuong(true);
+  chuong.loiThem = "";
+  veLoiThemChuong();
+  if (them) {
+    nutThemChuong(true);
+  } else if (!chuong.ds.length) {
+    const ds = $("#chuongDs");
+    if (ds) ds.innerHTML = '<p class="empty" role="status">Đang tải thông báo…</p>';
+    const nut = $("#chuongThem");
+    if (nut) nut.hidden = true;
+  }
   try {
-    const q = new URLSearchParams({ gioi_han: "20", bo_qua: String(soCu) });
+    const q = new URLSearchParams({ gioi_han: "20" });
+    if (them) {
+      const cuoi = chuong.ds[chuong.ds.length - 1];
+      if (cuoi && cuoi.tao_luc && cuoi.id) {
+        q.set("bo_qua", "0");
+        q.set("truoc_luc", String(cuoi.tao_luc));
+        q.set("truoc_id", String(cuoi.id));
+      } else {
+        q.set("bo_qua", String(soCu));
+      }
+    } else {
+      q.set("bo_qua", "0");
+    }
     if (chuong.loc === "chua_doc") q.set("chua_doc", "true");
     if (chuong.loc === "can_xu_ly") q.set("can_xu_ly", "true");
     const d = await api(`/toi/thong-bao?${q}`);
-    chuong.ds = them ? chuong.ds.concat(d.thong_bao) : d.thong_bao;
+    if (seq !== chuong.reqSeq) return;
+    const moi = Array.isArray(d.thong_bao) ? d.thong_bao : [];
+    if (them) {
+      const daCo = new Set(chuong.ds.map((x) => x.id));
+      chuong.ds = chuong.ds.concat(moi.filter((x) => x && !daCo.has(x.id)));
+    } else {
+      chuong.ds = moi;
+    }
     chuong.conNua = d.con_nua;
     chuong.soChuaDoc = d.chua_doc || 0;
     chuong.soCanXuLy = d.can_xu_ly || 0;
@@ -171,20 +209,29 @@ async function taiDanhSachChuong(them = false) {
     nutThemChuong(false);
     veDanhSachChuong();
     if (them) {
-      const moi = $$("#chuongDs [data-tb]")[soCu];
-      if (moi) {
-        moi.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        moi.focus({ preventScroll: true });
+      const moiDau = $$("#chuongDs [data-tb]")[soCu];
+      if (moiDau) {
+        moiDau.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        moiDau.focus({ preventScroll: true });
       }
     }
   } catch (e) {
+    if (seq !== chuong.reqSeq) return;
     nutThemChuong(false);
-    /* Hỏng lúc "Xem thêm" thì GIỮ những dòng đã có — xoá cả danh sách để
+    /* Hỏng lúc "Tải thêm thông báo" thì GIỮ những dòng đã có — xoá cả danh sách để
        báo một lỗi trang 2 là đổi một sự cố nhỏ lấy một màn trống. */
-    if (them) toast(`Không tải thêm được thông báo: ${e.message}`, true);
-    else $("#chuongDs").innerHTML = `<p class="empty">Không tải được thông báo: ${esc(e.message)}</p>`;
+    if (them) {
+      chuong.loiThem = `Không tải thêm được thông báo: ${e.message}`;
+      veLoiThemChuong();
+      toast(chuong.loiThem, true);
+    } else {
+      $("#chuongDs").innerHTML = `<p class="empty">Không tải được thông báo: ${esc(e.message)}</p>`;
+    }
   } finally {
-    chuong.dangTai = false;
+    if (seq === chuong.reqSeq) {
+      chuong.dangTai = false;
+      chuong.dangTaiThem = false;
+    }
   }
 }
 
@@ -192,7 +239,7 @@ function moDongChuong(mo) {
   chuong.mo = mo;
   $("#chuongKhung").hidden = !mo;
   $("#chuongNut").setAttribute("aria-expanded", mo ? "true" : "false");
-  if (mo) taiDanhSachChuong();
+  if (mo) taiDanhSachChuong(false);
 }
 
 /* Đi tới chỗ thông báo trỏ vào. Dùng đúng một đường điều hướng chung cho cả
@@ -204,34 +251,37 @@ async function diToiLienKet(lk, t = null) {
     return false;
   }
   if (!lk) return false;
-  if (lk.loai === "hoi_thoai") {
-    state.openConv = lk.id;
-    state.mobileViewingChat = true;
-    state.cuonToiChiTiet = true;
-    if (doiMan("hoithoai") === false) return false;
-    return true;
-  }
-  if (lk.loai === "don_hang") {
-    if (doiMan("donhang") === false) return false;
-    if (typeof dhTaiChiTiet === "function") await dhTaiChiTiet(lk.id, true);
-    return true;
-  }
-  if (lk.loai === "cong_viec") {
-    if (typeof window.moCongViec === "function") return await window.moCongViec(lk.id);
-    if (doiMan("cv-danh-sach") === false) return false;
-    return true;
-  }
-  if (lk.loai === "khach_hang") {
-    if (lk.id && typeof openCustomer === "function") {
-      openCustomer(lk.id);
-      return state.view === "khachhang";
+  const chay = async () => {
+    if (lk.loai === "hoi_thoai") {
+      state.openConv = lk.id;
+      state.mobileViewingChat = true;
+      state.cuonToiChiTiet = true;
+      if (doiMan("hoithoai") === false) return false;
+      return true;
     }
-    return doiMan("khachhang") !== false;
-  }
-  if (lk.loai === "tai_khoan_kenh") {
-    return doiMan("cc-ket-noi") !== false;
-  }
-  return false;
+    if (lk.loai === "don_hang") {
+      if (doiMan("donhang") === false) return false;
+      if (typeof dhTaiChiTiet === "function") await dhTaiChiTiet(lk.id, true);
+      return true;
+    }
+    if (lk.loai === "cong_viec") {
+      if (typeof window.moCongViec === "function") return await window.moCongViec(lk.id);
+      if (doiMan("cv-danh-sach") === false) return false;
+      return true;
+    }
+    if (lk.loai === "khach_hang") {
+      if (lk.id && typeof openCustomer === "function") {
+        openCustomer(lk.id);
+        return state.view === "khachhang";
+      }
+      return doiMan("khachhang") !== false;
+    }
+    if (lk.loai === "tai_khoan_kenh") {
+      return doiMan("cc-ket-noi") !== false;
+    }
+    return false;
+  };
+  return typeof _chayDieuHuongGop === "function" ? await _chayDieuHuongGop(chay) : await chay();
 }
 
 $("#chuongNut")?.addEventListener("click", (e) => {
@@ -243,8 +293,13 @@ $("#chuongLoc")?.addEventListener("click", (e) => {
   const nut = e.target.closest("[data-chuong-loc]");
   if (!nut || nut.dataset.chuongLoc === chuong.loc) return;
   chuong.loc = nut.dataset.chuongLoc;
+  chuong.ds = [];
+  chuong.conNua = false;
+  chuong.loiThem = "";
+  const ds = $("#chuongDs");
+  if (ds) ds.scrollTop = 0;
   veLocChuong();
-  taiDanhSachChuong();
+  taiDanhSachChuong(false);
 });
 
 $("#chuongThem")?.addEventListener("click", () => taiDanhSachChuong(true));

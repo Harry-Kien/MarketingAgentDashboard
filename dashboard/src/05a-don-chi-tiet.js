@@ -12,8 +12,9 @@ function dhMoNgan() {
   document.body.classList.toggle("dh-khoa-cuon", dhNganHep());
 }
 
-function dhDongNgan() {
+function dhDongNgan(tuyChon = {}) {
   dhState.detailRequest++;
+  const daMo = Boolean(dhState.openId);
   const panel = $("#orderDetail");
   const layout = $("#orderLayout");
   dhState.openId = null;
@@ -25,6 +26,9 @@ function dhDongNgan() {
   const ve = dhState.quayVe;
   dhState.quayVe = null;
   if (ve && document.contains(ve)) ve.focus({ preventScroll: true });
+  if (daMo && (!tuyChon || tuyChon.lichSu !== "none") && typeof _dongNganHoacQuayLai === "function") {
+    _dongNganHoacQuayLai("#/donhang");
+  }
 }
 
 /* Vùng cảnh báo chung gọn ở đầu panel (chỉ 1 dòng/vấn đề + nút nhảy tab). */
@@ -291,33 +295,35 @@ function dhVeChiTiet() {
     </div>`;
 }
 
-async function dhTaiChiTiet(id, cuon = true) {
+async function dhTaiChiTiet(id, cuon = true, tuyChon = {}) {
   if (!id) return;
   const request = ++dhState.detailRequest;
   const doiDon = dhState.openId !== id;
   if (cuon) {
     dhState.openId = id;
-    dhMoNgan();
     if (doiDon) {
       dhState.detail = null;
+      if (!tuyChon || tuyChon.lichSu !== "none") dhState.tab = "tong_quan";
       $("#orderDetail").innerHTML = '<button type="button" class="btn btn--sm" data-odong>Đóng chi tiết</button><p class="empty" role="status">Đang tải chi tiết…</p>';
     }
+    dhMoNgan();
+    if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") _dongBoUrl("push");
   }
   try {
     const d = await api(`/orders/${encodeURIComponent(id)}`);
-    if (request !== dhState.detailRequest) return;
+    if (request !== dhState.detailRequest || state.view !== "donhang") return;
     dhState.openId = id;
     dhState.detail = d;
-    if (doiDon) dhState.tab = "tong_quan";
     dhMoNgan();
     dhVeChiTiet();
     $$("#orders [data-orow]").forEach((r) => r.classList.toggle("is-on", r.dataset.orow === id));
-    if (cuon) {
-      $("#orderDetailTitle")?.focus({ preventScroll: true });
-    }
+    if (cuon) $("#orderDetailTitle")?.focus({ preventScroll: true });
   } catch (e) {
     if (request !== dhState.detailRequest) return;
-    if (dhState.openId === id || cuon) dhDongNgan();
+    if (dhState.openId === id || cuon) {
+      dhDongNgan({ lichSu: "none" });
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
     toast(e.message, true);
   }
 }

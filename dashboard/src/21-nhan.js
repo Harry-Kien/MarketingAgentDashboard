@@ -94,25 +94,47 @@ function nhanKhachHtml(contact) {
       data-nhan-dich="${esc(contact.id)}">+ Nhãn</button>` : ""}</div>`;
 }
 
-/* Hộp chọn một nhãn ĐANG DÙNG của một loại, bỏ những nhãn đã gắn. */
+/* Hộp chọn một hoặc nhiều nhãn ĐANG DÙNG của một loại, bỏ những nhãn đã gắn. */
 async function chonNhan(loai, daGan = []) {
   const L = LOAI_NHAN[loai];
   let ds;
   try { ds = (await api(L.duong)).nhan || []; } catch (e) { toast(e.message, true); return null; }
-  const con = ds.filter((n) => !daGan.includes(n.id));
+  const daGanSet = new Set((daGan || []).map(String));
+  const con = ds.filter((n) => !daGanSet.has(String(n.id)));
   if (!con.length) {
     toast(ds.length ? "Đã gắn hết các nhãn đang dùng."
       : `Chưa có ${L.ten.toLowerCase()} nào — tạo ở Cấu hình → Quản lý nhãn.`, true);
     return null;
   }
+  const theoId = Object.fromEntries(con.map((n) => [String(n.id), n]));
   const d = await hoiHop({
     tieu_de: `Gắn ${L.ten.toLowerCase()}`,
-    phu: L.giai_thich,
-    truong: [{ name: "nhan_id", label: "Nhãn", type: "select", required: true,
-               options: con.map((n) => ({ value: n.id, label: n.mo_ta ? `${n.ten} — ${n.mo_ta}` : n.ten })) }],
+    phu: `${L.giai_thich} Chọn một hoặc nhiều nhãn có sẵn trong danh mục.`,
+    truong: [],
     nut: "Gắn nhãn",
+    onRender: (_form, { truongBox, nutGui }) => {
+      truongBox.innerHTML = `<div class="nhan-chon" role="group" aria-label="Chọn ${esc(L.ten.toLowerCase())}">
+        ${con.map((n) => `
+          <label class="nhan-chon__muc">
+            <input type="checkbox" name="chon_nhan_${esc(n.id)}" value="${esc(n.id)}">
+            ${chipNhan(n)}
+            ${n.mo_ta ? `<span class="nhan-chon__mota">${esc(n.mo_ta)}</span>` : ""}
+          </label>`).join("")}
+      </div>`;
+      const capNhat = () => {
+        const so = $$('input[type="checkbox"]:checked', truongBox).length;
+        nutGui.disabled = so === 0;
+        nutGui.textContent = so > 0 ? `Gắn ${so} nhãn` : "Gắn nhãn";
+      };
+      capNhat();
+      truongBox.addEventListener("change", capNhat);
+      return () => truongBox.removeEventListener("change", capNhat);
+    },
   });
-  return d && d.nhan_id ? d.nhan_id : null;
+  if (!d) return null;
+  const ids = [...new Set(Object.values(d).map(String).filter((id) => theoId[id]))];
+  if (!ids.length) return null;
+  return { ids, theoId };
 }
 
 function _napLaiSauNhan(loai, dich) {
@@ -132,10 +154,29 @@ document.addEventListener("click", async (ev) => {
     if (them) {
       const khung = el.parentElement;
       const daGan = $$("[data-nhan-go]", khung).map((b) => b.dataset.nhanGo);
-      const nid = await chonNhan(loai, daGan);
-      if (!nid) return;
-      await api(goc, { method: "POST", body: JSON.stringify({ nhan_id: nid }) });
-      toast("Đã gắn nhãn.");
+      const chon = await chonNhan(loai, daGan);
+      if (!chon || !chon.ids || !chon.ids.length) return;
+      const thanhCong = [];
+      const thatBai = [];
+      for (const nid of chon.ids) {
+        const ten = (chon.theoId[nid] && chon.theoId[nid].ten) || nid;
+        try {
+          await api(goc, { method: "POST", body: JSON.stringify({ nhan_id: nid }) });
+          thanhCong.push(ten);
+        } catch (e) {
+          thatBai.push(`${ten} (${e.message})`);
+        }
+      }
+      if (thanhCong.length && !thatBai.length) {
+        toast(thanhCong.length === 1
+          ? `Đã gắn nhãn «${thanhCong[0]}».`
+          : `Đã gắn ${thanhCong.length} nhãn: ${thanhCong.join(", ")}.`);
+      } else if (thanhCong.length && thatBai.length) {
+        toast(`Đã gắn: ${thanhCong.join(", ")}. Không gắn được: ${thatBai.join("; ")}.`, true);
+      } else if (thatBai.length) {
+        toast(`Không gắn được nhãn: ${thatBai.join("; ")}.`, true);
+      }
+      if (!thanhCong.length) return;
     } else {
       await api(`${goc}/${encodeURIComponent(el.dataset.nhanGo)}`, { method: "DELETE" });
       toast("Đã gỡ nhãn.");
@@ -178,11 +219,16 @@ async function moQuanLyNhan(el) {
   if (!el.dataset.nhanGan) {
     el.dataset.nhanGan = "1";
     el.addEventListener("click", (ev) => _bamQuanLyNhan(el, ev));
+    el.closest(".tabpanel")?.addEventListener("tab:hien", () => _veQuanLyNhan(el));
   }
   await _veQuanLyNhan(el);
 }
 
 async function _veQuanLyNhan(el) {
+  if (typeof coQuyen === "function" && !coQuyen("cau_hinh.doc")) {
+    el.innerHTML = '<p class="empty">Bạn không có quyền xem danh mục nhãn (cần quyền <code>cau_hinh.doc</code>).</p>';
+    return;
+  }
   let d;
   try { d = await api("/nhan"); }
   catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }

@@ -33,7 +33,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -142,7 +142,7 @@ def lay_dich_vu(ma: str) -> DichVu:
 
 
 def _gcp_san_sang() -> bool:
-    p = str(settings.gcp_project_id or "").strip()
+    p = (settings.gcp_project_id or "").strip()
     return bool(p) and not p.startswith("your-")
 
 
@@ -246,7 +246,7 @@ async def ghi_ket_qua_kiem(ma: str, *, ok: bool, chi_tiet: str, ms: int,
             dau_van_tay = EXCLUDED.dau_van_tay, kiem_boi = EXCLUDED.kiem_boi,
             kiem_luc = now()
         """,
-        ma, ok, chi_tiet[:300], max(0, int(ms)), van_tay, boi[:120],
+        ma, ok, chi_tiet[:300], max(0, ms), van_tay, boi[:120],
     )
 
 
@@ -334,13 +334,13 @@ async def doc_lich_su(*, dich_vu: str | None = None, gioi_han: int = 50,
     tích hợp và kênh liên lạc (tách khỏi cấu hình nghiệp vụ SLA, CSAT...), đồng
     thời giữ nguyên các dòng lịch sử cũ trong CSDL (BUG-LS-01).
     """
-    gioi_han = max(1, min(int(gioi_han), 10300 if _gioi_han_noi_bo else 200))
+    gioi_han = max(1, gioi_han if _gioi_han_noi_bo else min(gioi_han, 200))
     dk: list[str] = []
     ts: list[Any] = []
     if chi_dich_vu:
         dk.append("account_id IS NULL")
     if chi_ket_noi:
-        ts.append(sorted(DICH_VU_LICH_SU_KET_NOI))
+        ts.append(sorted(DICH_VU if chi_dich_vu else DICH_VU_LICH_SU_KET_NOI))
         dk.append(f"dich_vu = ANY(${len(ts)})")
     for cot, v in (("dich_vu = ${}", dich_vu or None), ("sua_luc >= ${}", tu),
                    ("sua_luc < ${}", den), ("account_id = ${}", account_id)):
@@ -399,8 +399,8 @@ _NHAN_TRUONG = {
 }
 
 
-def _nhan_truong_lich_su(truong: str) -> str:
-    goc = str(truong or "").strip()
+def _nhan_truong_lich_su(truong: str | None) -> str:
+    goc = (truong or "").strip()
     if not goc:
         return "thiết lập kết nối"
     if goc in _NHAN_TRUONG:
@@ -430,7 +430,7 @@ _CUA_SO_GOP_GIAY = 2.5
 
 
 def _chuan_actor_gop(boi: str | None) -> str:
-    s = " ".join(str(boi or "").split()).casefold()
+    s = " ".join((boi or "").split()).casefold()
     return "" if s in ("", "?", "hệ thống", "system") else s
 
 
@@ -554,17 +554,38 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
     `xem_cau_hinh=False`: người không có quyền cấu hình không thấy sổ cấu hình
     (luật số 2 của agent/api/ket_noi_tich_hop.py) — bỏ hẳn, không trả rỗng giả.
     """
-    from agent.core.nhat_ky_kiem_toan import NHAN_HANH_DONG
-    from agent.omnichannel.giai_thich_loi_kenh import tra
-    from agent.omnichannel.suc_khoe_kenh import NHAN_TRANG_THAI_KET_NOI
-
-    gioi_han = max(1, min(int(gioi_han), 300))
-    trang_size = gioi_han
+    gioi_han = max(1, min(gioi_han, 300))
+    bo_qua = max(0, bo_qua)
     loai = set(loai or LOAI_DONG_THOI_GIAN) & set(LOAI_DONG_THOI_GIAN)
     if not xem_cau_hinh:
         loai.discard("cau_hinh")
     can_gop = len(loai) > 1
     fetch_limit = (gioi_han + bo_qua) * (2 if can_gop else 1)
+    while True:
+        ra, bien = await _doc_nguon_dong_thoi_gian(account_id, loai, tu, den, fetch_limit)
+        if can_gop:
+            ra = _gop_dong_thoi_gian(ra)
+        ra.sort(key=lambda x: x["_dt"], reverse=True)
+        # Một health row có thể gộp N events. Hệ số 2 không đảm bảo đủ dữ
+        # liệu, và bản ghi chưa đọc ở mép trang có thể là cặp của dòng đã đọc.
+        # Chỉ cắt trang khi các nguồn đã hết, hoặc đã đọc qua mép trang thêm
+        # toàn bộ cửa sổ gộp. Không đổi thuật toán nhận diện trùng.
+        du = len(ra) >= bo_qua + gioi_han
+        if not can_gop or not bien or (du and ra[bo_qua + gioi_han - 1]["_dt"] >
+                                      max(bien) + timedelta(seconds=_CUA_SO_GOP_GIAY)):
+            for x in ra:
+                x.pop("_dt", None)
+            return ra[bo_qua:bo_qua + gioi_han]
+        fetch_limit *= 2
+
+
+async def _doc_nguon_dong_thoi_gian(account_id, loai, tu, den, fetch_limit):
+    """Đọc tiền tố có thứ tự ổn định từ từng nguồn và mốc chưa đọc hết."""
+    from agent.core.nhat_ky_kiem_toan import NHAN_HANH_DONG
+    from agent.omnichannel.giai_thich_loi_kenh import tra
+    from agent.omnichannel.suc_khoe_kenh import NHAN_TRANG_THAI_KET_NOI
+
+    bien: list[datetime] = []
     nhan_status = {"active": NHAN_TRANG_THAI_KET_NOI["hoat_dong"],
                    "pending": NHAN_TRANG_THAI_KET_NOI["chua_ket_noi"],
                    "degraded": NHAN_TRANG_THAI_KET_NOI["loi"],
@@ -575,18 +596,20 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
     if "suc_khoe" in loai:
         rows = await db.fetch(
             """
-            SELECT status, code, detail, observed_at FROM (
-                SELECT status, code, detail, observed_at,
+            SELECT id, status, code, detail, observed_at FROM (
+                SELECT id, status, code, detail, observed_at,
                        lag(status) OVER w AS status_truoc, lag(code) OVER w AS code_truoc
                 FROM account_health_events
                 WHERE account_id = $1
                   AND ($2::timestamptz IS NULL OR observed_at >= $2)
                   AND ($3::timestamptz IS NULL OR observed_at < $3)
-                WINDOW w AS (ORDER BY observed_at)
+                WINDOW w AS (ORDER BY observed_at, id)
             ) t
             WHERE status_truoc IS DISTINCT FROM status OR code_truoc IS DISTINCT FROM code
-            ORDER BY observed_at DESC LIMIT $4
+            ORDER BY observed_at DESC, id DESC LIMIT $4
             """, account_id, tu, den, fetch_limit)
+        if len(rows) == fetch_limit:
+            bien.append(rows[-1]["observed_at"])
         for r in rows:
             ct = r["detail"]
             if isinstance(ct, str):
@@ -618,8 +641,10 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
             WHERE e.ref_id = $1
               AND ($2::timestamptz IS NULL OR e.created_at >= $2)
               AND ($3::timestamptz IS NULL OR e.created_at < $3)
-            ORDER BY e.created_at DESC LIMIT $4
+            ORDER BY e.created_at DESC, e.id DESC LIMIT $4
             """, account_id, tu, den, fetch_limit)
+        if len(rows) == fetch_limit:
+            bien.append(rows[-1]["created_at"])
         for r in rows:
             ct = r["detail"]
             if isinstance(ct, str):
@@ -651,8 +676,11 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
             })
 
     if "cau_hinh" in loai:
-        for r in await doc_lich_su(account_id=account_id, tu=tu, den=den, gioi_han=fetch_limit,
-                                  _gioi_han_noi_bo=True):
+        rows = await doc_lich_su(account_id=account_id, tu=tu, den=den, gioi_han=fetch_limit,
+                                _gioi_han_noi_bo=True)
+        if len(rows) == fetch_limit:
+            bien.append(datetime.fromisoformat(rows[-1]["sua_luc"]))
+        for r in rows:
             tieu_de = (
                 f"{_NHAN_LICH_SU.get(r['hanh_dong'], r['hanh_dong'])} "
                 f"{_nhan_truong_lich_su(r['truong'])}"
@@ -667,12 +695,7 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
                 "ky_thuat": {"hanh_dong": r["hanh_dong"], "truong": r["truong"]},
             })
 
-    if can_gop:
-        ra = _gop_dong_thoi_gian(ra)
-    ra.sort(key=lambda x: x["luc"], reverse=True)
-    for x in ra:
-        x.pop("_dt", None)
-    return ra[bo_qua:bo_qua + trang_size]
+    return ra, bien
 
 
 # ------------------------------------------------------------------ webhook
@@ -712,6 +735,7 @@ def phan_loai_webhook(duong: str) -> tuple[str, UUID | None]:
 def _loi_tu_than(than: bytes) -> str:
     try:
         d = json.loads(than)
+    # pyrefly: ignore[unreachable-except-clause]
     except (ValueError, UnicodeDecodeError):
         return than[:200].decode("utf-8", "replace").strip()
     if isinstance(d, dict):
@@ -733,8 +757,8 @@ async def ghi_webhook_nhan(*, phuong_thuc: str, duong: str, ma_http: int, ms: in
         await asyncio.wait_for(db.execute(
             "INSERT INTO webhook_nhan (dich_vu, account_id, phuong_thuc, duong, ma_http, "
             "thoi_gian_ms, loi) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-            dich_vu, tai_khoan, phuong_thuc[:10], duong[:300], int(ma_http), max(0, int(ms)),
-            (loi or None) and loi[:300]), timeout=2.0)
+            dich_vu, tai_khoan, phuong_thuc[:10], duong[:300], ma_http, max(0, ms),
+            loi[:300] if loi else None), timeout=2.0)
         # Dọn theo nhịp, không theo lịch riêng: sổ này chỉ để chẩn đoán gần
         # đây, và một tác vụ nền nữa là một thứ nữa có thể chết im lặng.
         bay_gio = time.monotonic()
@@ -857,7 +881,7 @@ async def thong_ke_webhook_tai_khoan(ids: list[UUID]) -> dict[str, dict]:
 
 async def lich_su_webhook(*, dich_vu: str | None = None, account_id: UUID | None = None,
                           gioi_han: int = 50) -> dict[str, list[dict]]:
-    gioi_han = max(1, min(int(gioi_han), 200))
+    gioi_han = max(1, min(gioi_han, 200))
     if account_id is not None:
         goi = await db.fetch(
             "SELECT dich_vu, phuong_thuc, duong, ma_http, thoi_gian_ms, loi, nhan_luc "
@@ -887,10 +911,10 @@ async def lich_su_webhook(*, dich_vu: str | None = None, account_id: UUID | None
 
 
 def url_cong_khai(duong: str) -> str:
-    return str(settings.public_base_url or "").rstrip("/") + duong
+    return (settings.public_base_url or "").rstrip("/") + duong
 
 
 def bi_mat_webhook_van_chuyen() -> dict[str, Any]:
     """Trạng thái bí mật webhook vận chuyển — chỉ bốn ký tự cuối, không hơn."""
-    v = str(settings.shipping_webhook_secret or "").strip()
+    v = (settings.shipping_webhook_secret or "").strip()
     return {"da_dat": bool(v), "hien": cau_hinh_dong.duoi(v) if v else ""}

@@ -177,7 +177,12 @@ function danhDauDaDoc(id, messages) {
   if (document.visibilityState && document.visibilityState !== "visible") return;
   state.docDenTin[id] = moc;
   api(`/inbox/conversations/${id}/read`, { method: "POST" })
-    .then(() => $(`#convlist [data-conv="${id}"] .unread`)?.remove())
+    .then(() => {
+      $(`#convlist [data-conv="${id}"] .unread`)?.remove();
+      if (state.view === "hoithoai" && state.convLoc && state.convLoc.doc) {
+        loadConversations();
+      }
+    })
     .catch((e) => {
       delete state.docDenTin[id];
       console.warn("Không đánh dấu đã đọc được hội thoại", id, e);
@@ -192,27 +197,107 @@ $$("#convfilter .chip").forEach((chip) =>
   })
 );
 
-async function loadConversations() {
+function _veDanhSachHoiThoai(list, nextCursor) {
+  const nutThem = nextCursor
+    ? `<div class="convo__them"><button type="button" class="btn btn--sm btn--ghost" data-conv-them="1">Tải thêm hội thoại</button></div>`
+    : "";
+  $("#convlist").innerHTML = list.length
+    ? list.map(convRow).join("") + nutThem
+    : `<p class="empty">${state.convTim || state.convNhan || dangLocHopThu()
+        ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
+  wireConvRows("#convlist");
+}
+
+async function loadConversations(tuyChon = {}) {
+  const taiThem = !!(tuyChon && tuyChon.taiThem);
+  if (taiThem && !state.convNextCursor) return;
+  const listSeq = (state.convListSeq = (state.convListSeq || 0) + 1);
+  if (state.convAbort) {
+    try { state.convAbort.abort(); } catch { /* ignore */ }
+  }
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  state.convAbort = ctrl;
+  const reqOpt = ctrl ? { signal: ctrl.signal } : {};
+
   let query = state.convFilter === "all" ? "" : `&status=${encodeURIComponent(state.convFilter)}`;
   if (state.convTim) query += `&q=${encodeURIComponent(state.convTim)}`;
   if (state.convNhan) query += `&nhan_id=${encodeURIComponent(state.convNhan)}`;
   query += chuoiLocHopThu();
+  if (!taiThem) {
+    state.convItems = null;
+    state.convNextCursor = null;
+  } else if (state.convNextCursor) {
+    query += `&cursor=${encodeURIComponent(state.convNextCursor)}`;
+  }
   napBoLocHopThu();
-  const [result, nhanDs] = await Promise.all([
-    api("/inbox/conversations?limit=100" + query),
-    api("/inbox/nhan").catch(() => ({ nhan: [] })),
-  ]);
-  veLocNhan(nhanDs.nhan || []);
-  const list = result.items || [];
-  $("#convlist").innerHTML = list.length
-    ? list.map(convRow).join("")
-    : `<p class="empty">${state.convTim || state.convNhan || dangLocHopThu()
-        ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
-  wireConvRows("#convlist");
-  if (state.openConv) await loadThread(state.openConv);
+
+  const xemKhach = typeof coQuyen === "function" ? coQuyen("khach.doc") : true;
+  if (!xemKhach && state.convLoc && Array.isArray(state.convLoc.nhanKhach) && state.convLoc.nhanKhach.length) {
+    state.convLoc.nhanKhach = [];
+    query = (state.convFilter === "all" ? "" : `&status=${encodeURIComponent(state.convFilter)}`)
+      + (state.convTim ? `&q=${encodeURIComponent(state.convTim)}` : "")
+      + (state.convNhan ? `&nhan_id=${encodeURIComponent(state.convNhan)}` : "")
+      + chuoiLocHopThu()
+      + (taiThem && state.convNextCursor ? `&cursor=${encodeURIComponent(state.convNextCursor)}` : "");
+  }
+
+  let result;
+  let htDs;
+  let khDs;
+  try {
+    [result, htDs, khDs] = await Promise.all([
+      api("/inbox/conversations?limit=100" + query, reqOpt),
+      api("/nhan/hoi-thoai", reqOpt).catch((e) => {
+        if (e && e.name === "AbortError") throw e;
+        return null;
+      }),
+      xemKhach
+        ? api("/nhan/khach", reqOpt).catch((e) => {
+            if (e && e.name === "AbortError") throw e;
+            return null;
+          })
+        : Promise.resolve({ nhan: [], khoa: true }),
+    ]);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    throw e;
+  }
+  if (listSeq !== state.convListSeq || state.view !== "hoithoai") return;
+
+  if (typeof dongBoDanhMucLocNhan === "function") {
+    const daGo = dongBoDanhMucLocNhan(
+      htDs ? (htDs.nhan || []) : null,
+      khDs ? (khDs.nhan || []) : null,
+      !xemKhach,
+    );
+    if (daGo) {
+      return loadConversations();
+    }
+  } else {
+    veLocNhan((htDs && htDs.nhan) || []);
+  }
+
+  const moi = result.items || [];
+  let gop = moi;
+  if (taiThem && Array.isArray(state.convItems)) {
+    const daCo = new Set(state.convItems.map((x) => String(x.id)));
+    gop = [...state.convItems, ...moi.filter((x) => !daCo.has(String(x.id)))];
+  }
+  state.convItems = gop;
+  state.convNextCursor = result.next_cursor || null;
+  _veDanhSachHoiThoai(gop, state.convNextCursor);
+  if (state.openConv && !taiThem) await loadThread(state.openConv);
 }
 
+$("#convlist")?.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-conv-them]");
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  loadConversations({ taiThem: true }).finally(() => { b.disabled = false; });
+});
+
 async function loadThread(id) {
+  const threadSeq = (state.convThreadSeq = (state.convThreadSeq || 0) + 1);
   let c;
   let ghiChu = [];
   let deXuat = [];
@@ -225,7 +310,20 @@ async function loadThread(id) {
       api(`/ai-de-xuat?hoi_thoai=${encodeURIComponent(id)}`).then((r) => r.de_xuat).catch(() => []),
     ]);
   }
-  catch { $("#convdetail").innerHTML = '<p class="empty">Không tìm thấy hội thoại.</p>'; return; }
+  catch (e) {
+    if (threadSeq !== state.convThreadSeq || state.view !== "hoithoai") return;
+    $("#convdetail").innerHTML = '<p class="empty">Không tìm thấy hội thoại.</p>';
+    if (state.openConv === id && (!e || e.ma === 404 || e.ma === 403 || e.ma === 422)) {
+      state.openConv = null;
+      state.mobileViewingChat = false;
+      $(".convo")?.classList.remove("is-chat-active");
+      $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+      if (e && e.message) toast(e.message, true);
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
+    return;
+  }
+  if (threadSeq !== state.convThreadSeq || state.openConv !== id || state.view !== "hoithoai") return;
 
   const nhom = laNhom(c);
   /* Ghi chú nội bộ nằm XEN trong luồng theo thời gian — xem `xenGhiChu`. */
@@ -688,10 +786,15 @@ async function loadThread(id) {
 
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("#btn-convo-back")) {
+    const daMo = Boolean(state.openConv || state.mobileViewingChat);
+    state.openConv = null;
     state.mobileViewingChat = false;
     state.moChiTietHT = null;
     $(".convo")?.classList.remove("is-chat-active");
     $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
+    const cd = $("#convdetail");
+    if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
+    if (daMo && typeof _dongNganHoacQuayLai === "function") _dongNganHoacQuayLai("#/hoithoai");
   }
 });
 

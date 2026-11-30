@@ -32,30 +32,43 @@ function cvxMoNgan() {
   document.body.classList.toggle("cvx-khoa-cuon", cvxNganHep());
 }
 
-function cvxDongNgan() {
+function cvxDongNgan(tuyChon = {}) {
+  cvx.detailSeq = (cvx.detailSeq || 0) + 1;
+  const daMo = Boolean(cvx.moId);
   const o = cvx.el && $("#cvxCt", cvx.el);
   cvx.moId = null; cvx.chiTiet = null; cvxCt.chon = null; cvxCt.ketQua = ""; cvxCt.locLs = "";
   if (o) { o.hidden = true; o.innerHTML = ""; }
-  $(".cvx-bo", cvx.el)?.classList.remove("is-ngan");
+  if (cvx.el) {
+    $(".cvx-bo", cvx.el)?.classList.remove("is-ngan");
+    $$("#cvxDs .row", cvx.el).forEach((r) => r.classList.remove("is-on"));
+  }
   document.body.classList.remove("cvx-khoa-cuon");
-  $$("#cvxDs .row", cvx.el).forEach((r) => r.classList.remove("is-on"));
   const ve = cvxCt.quayVe;
   cvxCt.quayVe = null;
   if (ve && document.contains(ve)) ve.focus({ preventScroll: true });
+  if (daMo && (!tuyChon || tuyChon.lichSu !== "none") && typeof _dongNganHoacQuayLai === "function") {
+    _dongNganHoacQuayLai("#/congviec/cv-danh-sach");
+  }
 }
 
 /* ---------------- tải ---------------- */
 
-async function cvxTaiChiTiet(id, cuon = true) {
+async function cvxTaiChiTiet(id, cuon = true, tuyChon = {}) {
   if (!id) return;
+  const seq = (cvx.detailSeq = (cvx.detailSeq || 0) + 1);
   let d;
   try { d = await api(`/cong-viec/${encodeURIComponent(id)}`); }
   catch (e) {
-    if (cvx.moId === id || cuon) cvxDongNgan();
+    if (seq !== cvx.detailSeq) return;
+    if (cvx.moId === id || cuon) {
+      cvxDongNgan({ lichSu: "none" });
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
     if (e.ma === 404) toast("Việc này không còn hoặc bạn không có quyền xem.", true);
     else toast(e.message, true);
     return;
   }
+  if (seq !== cvx.detailSeq || !tabDangHien("cv-danh-sach")) return;
   const doiViec = cvx.moId !== id;
   cvx.moId = id;
   cvx.chiTiet = d;
@@ -76,6 +89,7 @@ async function cvxTaiChiTiet(id, cuon = true) {
     const tieu = $("#cvxCtTen", cvx.el);
     if (tieu) tieu.focus({ preventScroll: true });
     if (!cvxNganHep()) $("#cvxCt", cvx.el).scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") _dongBoUrl("push");
   }
 }
 
@@ -121,7 +135,7 @@ function cvxVeHanhDong(v) {
   const them = hd.them.length ? `<details class="hd-them cvx-them">
       <summary class="btn btn--sm btn--ghost" aria-label="Hành động khác" title="Hành động khác">⋯</summary>
       <div class="hd-them__menu" role="menu">${hd.them.map(([ma, nhan, goiY, nguy]) =>
-        `<button type="button" class="hd-them__muc${nguy ? " cvx-them__nguy" : ""}" role="menuitem" data-cvx-lam="${ma}">
+    `<button type="button" class="hd-them__muc${nguy ? " cvx-them__nguy" : ""}" role="menuitem" data-cvx-lam="${ma}">
           <span class="hd-them__ten">${esc(nhan)}</span><span class="hd-them__goiy">${esc(goiY)}</span></button>`).join("")}</div>
     </details>` : "";
   return `${chinh}${them}`;
@@ -161,10 +175,8 @@ function cvxVeDsNguoi(ten, ds, giaTri, dau = []) {
       return `<label class="cvx-ng${bat ? " is-on" : ""}${n.cung_kenh === false ? " cvx-ng--khac-kenh" : ""}">
         <input type="radio" name="${ten}" value="${esc(n.id)}"${bat ? " checked" : ""}>
         <span class="cvx-ng__ten"><span class="cvx-cham cvx-cham--${ca.lop}" aria-hidden="true"></span>${esc(n.ten)}</span>
-        <span class="cvx-ng__phu">${ca.nhan}${n.san_sang === false ? " · tắt sẵn sàng" : ""}${
-          n.cung_kenh === false ? " · KHÔNG thuộc kênh của việc" : ""}</span>
-        <span class="cvx-ng__tai${n.so_qua_han ? " cvx-ng__tai--qua" : ""}">${n.so_mo} việc mở${
-          n.so_qua_han ? ` · ${n.so_qua_han} quá hạn` : ""}</span>
+        <span class="cvx-ng__phu">${ca.nhan}${n.san_sang === false ? " · tắt sẵn sàng" : ""}${n.cung_kenh === false ? " · KHÔNG thuộc kênh của việc" : ""}</span>
+        <span class="cvx-ng__tai${n.so_qua_han ? " cvx-ng__tai--qua" : ""}">${n.so_mo} việc mở${n.so_qua_han ? ` · ${n.so_qua_han} quá hạn` : ""}</span>
       </label>`;
     }));
   return `<div class="cvx-ds-ng" role="radiogroup">${muc.join("")}</div>`;
@@ -202,8 +214,7 @@ function cvxVeLienKet(v) {
   if (v.order_id) {
     const nhanDon = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[v.order_trang_thai]) || v.order_trang_thai || "";
     the.push(`<button type="button" class="cvx-lk" data-cvx-don="${esc(v.ma_don || "")}">
-      <span class="cvx-lk__loai">Đơn hàng</span><span class="cvx-lk__ten">${esc(v.ma_don || "")}${
-        nhanDon ? ` · ${esc(nhanDon)}` : ""}</span></button>`);
+      <span class="cvx-lk__loai">Đơn hàng</span><span class="cvx-lk__ten">${esc(v.ma_don || "")}${nhanDon ? ` · ${esc(nhanDon)}` : ""}</span></button>`);
   }
   return the.length ? `<div class="cvx-lk-ds">${the.join("")}</div>`
     : '<p class="cvx-muc__trong">Việc này không gắn hội thoại, khách hay đơn nào.</p>';
@@ -316,16 +327,24 @@ async function cvxLam(ma) {
     return;
   }
   if (ma === "huy") {
-    const r = await hoiHop({ tieu_de: "Hủy việc này?", phu: v.tieu_de, nut: "Hủy việc", nguy_hiem: true,
-      truong: [{ name: "ghi_chu", label: "Lý do", maxlength: 500, required: true,
-                 placeholder: "Khách đã tự xử lý" }] });
+    const r = await hoiHop({
+      tieu_de: "Hủy việc này?", phu: v.tieu_de, nut: "Hủy việc", nguy_hiem: true,
+      truong: [{
+        name: "ghi_chu", label: "Lý do", maxlength: 500, required: true,
+        placeholder: "Khách đã tự xử lý"
+      }]
+    });
     if (!r) return;
     return cvxPut(id, { trang_thai: "huy", ghi_chu: r.ghi_chu }, "Đã hủy việc — người liên quan được báo.");
   }
   if (ma === "tien-do") {
-    const r = await hoiHop({ tieu_de: "Cập nhật tiến độ", phu: v.tieu_de, nut: "Ghi",
-      truong: [{ name: "noi_dung", label: "Tiến độ", type: "textarea", rows: 3, maxlength: 2000,
-                 required: true, placeholder: "Đã gọi lần 1, khách hẹn gọi lại 15h" }] });
+    const r = await hoiHop({
+      tieu_de: "Cập nhật tiến độ", phu: v.tieu_de, nut: "Ghi",
+      truong: [{
+        name: "noi_dung", label: "Tiến độ", type: "textarea", rows: 3, maxlength: 2000,
+        required: true, placeholder: "Đã gọi lần 1, khách hẹn gọi lại 15h"
+      }]
+    });
     if (!r || !r.noi_dung) return;
     try {
       await api(`/cong-viec/${encodeURIComponent(id)}/tien-do`,
@@ -353,14 +372,20 @@ async function cvxLam(ma) {
     return;
   }
   if (ma === "sua") {
-    const r = await hoiHop({ tieu_de: "Sửa việc", nut: "Lưu", truong: [
-      { name: "tieu_de", label: "Việc cần làm", required: true, maxlength: 200, value: v.tieu_de },
-      { name: "mo_ta", label: "Mô tả", type: "textarea", rows: 3, maxlength: 5000, value: v.mo_ta || "" },
-      { name: "uu_tien", label: "Mức ưu tiên", type: "select", value: v.uu_tien,
-        options: (d.uu_tien || []).map((u) => ({ value: u.ma, label: u.nhan })) },
-      { name: "han", label: "Hạn", type: "date", hint: "để trống là bỏ hạn",
-        value: v.han ? String(v.han).slice(0, 10) : "" },
-    ] });
+    const r = await hoiHop({
+      tieu_de: "Sửa việc", nut: "Lưu", truong: [
+        { name: "tieu_de", label: "Việc cần làm", required: true, maxlength: 200, value: v.tieu_de },
+        { name: "mo_ta", label: "Mô tả", type: "textarea", rows: 3, maxlength: 5000, value: v.mo_ta || "" },
+        {
+          name: "uu_tien", label: "Mức ưu tiên", type: "select", value: v.uu_tien,
+          options: (d.uu_tien || []).map((u) => ({ value: u.ma, label: u.nhan }))
+        },
+        {
+          name: "han", label: "Hạn", type: "date", hint: "để trống là bỏ hạn",
+          value: v.han ? String(v.han).slice(0, 10) : ""
+        },
+      ]
+    });
     if (!r) return;
     const than = { tieu_de: r.tieu_de, mo_ta: r.mo_ta, uu_tien: r.uu_tien };
     if (r.han) than.han = cvxHan(r.han); else than.xoa_han = true;

@@ -49,6 +49,7 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
     js_nhan = (SRC / "21-nhan.js").read_text(encoding="utf-8")
     js_trach = (SRC / "19-trach-nhiem.js").read_text(encoding="utf-8")
     js_cskh = (SRC / "14-cskh.js").read_text(encoding="utf-8")
+    js_ht = (SRC / "03-hoi-thoai.js").read_text(encoding="utf-8")
     js_thanh = (SRC / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
 
     # Trích phần liên quan không cần DOM trình duyệt thật
@@ -56,6 +57,7 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
     khoi_trach = js_trach[js_trach.index("state.convLoc ="):]
     khoi_loc = js_cskh[js_cskh.index("/* Lọc hộp thư 3 cột"):js_cskh.index('$("#btn-loc-nhan")?.addEventListener')]
     khoi_nhan = js_nhan.split('document.addEventListener("click"')[0]
+    khoi_tt = js_ht[js_ht.index("function trangThaiChamHT"):js_ht.index("function nguoiTinCuoi")]
     khoi_thanh = js_thanh.split('document.addEventListener("toggle"')[0]
 
     ma = f"""
@@ -101,6 +103,7 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
     {khoi_nhan}
     {khoi_trach}
     {khoi_loc}
+    {khoi_tt}
     {khoi_thanh}
 
     async function run() {{
@@ -134,9 +137,9 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
       const demKhiCo = dom["#loc-nhan-dem"].textContent;
       const xoaAnKhiCo = dom["#btn-xoa-loc-nhan"].hidden;
 
-      // 4. Trạng thái hệ thống không dùng badge pill .tag
+      // 4. Trạng thái hệ thống không dùng badge pill .tag và đồng bộ BA-HT-01 (.convo__tt + .conv-dot--wait)
       const hd = hanhDongXuLy({{ id: "c1", mode: "human", status: "escalated" }}, {{ toiId: "u1", quyen: new Set(["hoi_thoai.nhan"]), giaoDuoc: false }});
-      const thanhHtml = veHanhDongXuLy({{ id: "c1", mode: "human", status: "escalated" }}, hd);
+      const thanhHtml = veThanhThongTin({{ id: "c1", customer_name: "Khách", mode: "human", status: "escalated" }}, hd);
 
       // 5. chonNhan hỗ trợ chọn nhiều nhãn và loại bỏ trùng / nhãn đã gắn
       const daChon = await chonNhan("hoi_thoai", ["n-0"]);
@@ -173,7 +176,7 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
     assert out["demKhiCo"] == "3" and out["xoaAnKhiCo"] is False
     assert "Chờ hàng mới" in out["chipHtml"] and "Khách VIP" in out["chipHtml"]
     assert any("gỡ khỏi bộ lọc" in m[0] for m in out["toasts"])
-    assert "ht-trang-thai--halt" in out["thanhHtml"]
+    assert "conv-dot--wait" in out["thanhHtml"] and "Chờ tiếp quản" in out["thanhHtml"]
     assert 'class="tag ' not in out["thanhHtml"]
     assert out["daChonIds"] == ["n-1", "n-2"]
     assert out["pushed"] == 0
@@ -600,7 +603,8 @@ def test_ba_ux_01_playwright_desktop_va_mobile(monkeypatch):
             # Mở conv1 (đang lọc Chưa đọc) -> đánh dấu đã đọc, giữ thread conv1 ở #convdetail, list cập nhật
             page.click(f'#convlist [data-conv="{conv1_id}"]')
             expect(page.locator("#convdetail")).to_contain_text(f"Anh VIP 1 {mk}")
-            expect(page.locator("#convdetail .ht-trang-thai--halt")).to_contain_text("Chờ nhân viên tiếp quản")
+            expect(page.locator("#convdetail .convo__tt .conv-dot--wait")).to_be_visible()
+            expect(page.locator("#convdetail .convo__tt")).to_contain_text("Chờ tiếp quản")
             page.wait_for_timeout(350)
             # convdetail vẫn giữ hội thoại đang xem sau khi read xong
             expect(page.locator("#convdetail")).to_contain_text(f"Anh VIP 1 {mk}")

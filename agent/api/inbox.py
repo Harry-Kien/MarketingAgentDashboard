@@ -84,6 +84,37 @@ _SU_KIEN_LICH_SU = {
 
 _TEN_CHE_DO = {"auto": "AI tự trả lời", "assist": "AI soạn, người duyệt trước khi gửi"}
 
+# Chuẩn hoá nền tảng tiếp nhận cho bộ lọc danh sách hội thoại (BA-UX-01):
+# Zalo cá nhân ("Zalo") và Zalo OA ("Zalo OA") luôn tách riêng; các bí danh
+# kênh cũ của cùng một nền tảng gom về đúng nền tảng thực tế.
+_THU_TU_NEN_TANG = ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat")
+_TEN_NEN_TANG = {
+    "zalo_personal": "Zalo",
+    "zalo_oa": "Zalo OA",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "whatsapp": "WhatsApp",
+    "webchat": "Web chat",
+}
+_BI_DANH_NEN_TANG = {
+    "zalo_personal": ("zalo_personal",),
+    "zalo_oa": ("zalo_oa",),
+    "facebook": ("facebook", "messenger", "facebookpage", "facebook_comment"),
+    "instagram": ("instagram",),
+    "whatsapp": ("whatsapp",),
+    "webchat": ("webchat", "web", "webwidget"),
+}
+
+
+def _chuan_hoa_nen_tang(raw: str | None) -> str | None:
+    s = (raw or "").strip().lower()
+    if not s or s in ("phong_thu", "chatwoot"):
+        return None
+    for ma, nhom in _BI_DANH_NEN_TANG.items():
+        if s in nhom:
+            return ma
+    return s
+
 
 def _iso(luc: Any) -> Any:
     return luc.isoformat() if isinstance(luc, datetime) else luc
@@ -191,6 +222,7 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
             base64.urlsafe_b64decode(padded).decode()
         )
         return datetime.fromisoformat(timestamp), UUID(conversation_id)
+    # pyrefly: ignore[unreachable-except-clause]
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise ValueError("cursor inbox không hợp lệ") from exc
 
@@ -292,7 +324,20 @@ class PostgresInboxQueryRepository:
         if filters.account_id is not None:
             clauses.append(f"conversation.account_id = {bind(filters.account_id)}")
         if filters.channel:
-            clauses.append(f"account.channel = {bind(filters.channel)}")
+            ma_kenh = _chuan_hoa_nen_tang(filters.channel) or filters.channel.strip().lower()
+            nhom = _BI_DANH_NEN_TANG.get(ma_kenh)
+            if nhom and len(nhom) > 1:
+                p = bind(list(nhom))
+                clauses.append(
+                    f"(lower(account.channel) = ANY({p}::text[]) "
+                    f"OR lower(coalesce(conversation.nen_tang, '')) = ANY({p}::text[]))"
+                )
+            else:
+                p = bind(nhom[0] if nhom else ma_kenh)
+                clauses.append(
+                    f"(account.channel = {p} "
+                    f"OR lower(coalesce(conversation.nen_tang, '')) = {p})"
+                )
         if filters.status:
             clauses.append(f"conversation.status = {bind(filters.status)}")
         if filters.assignee_id is not None:
@@ -430,6 +475,7 @@ class PostgresInboxQueryRepository:
         sql = f"""
             SELECT conversation.*, account.display_name AS account_name,
                    account.channel AS account_channel,
+                   account.agent_bat AS account_agent_bat,
                    {_ten_nguoi_sql("nd.id = conversation.assigned_to")} AS assigned_to_ten,
                    (SELECT team.name FROM teams team
                     WHERE team.id = conversation.assigned_team_id) AS assigned_team_ten,
@@ -634,7 +680,39 @@ class PostgresInboxQueryRepository:
                 """,
                 user_id, is_admin,
             )
-        return {"kenh": [dict(r) for r in kenh], "nguoi": [dict(r) for r in nguoi]}
+            nt_ht = await connection.fetch(
+                """
+                SELECT DISTINCT conversation.nen_tang
+                FROM conversations conversation
+                JOIN channel_accounts account ON account.id = conversation.account_id
+                WHERE conversation.nen_tang IS NOT NULL
+                  AND conversation.channel <> 'phong_thu'
+                  AND ($2 OR EXISTS (
+                      SELECT 1 FROM account_memberships membership
+                      WHERE membership.account_id = conversation.account_id
+                        AND membership.user_id = $1))
+                """,
+                user_id, is_admin,
+            )
+        ds_nt: set[str] = set()
+        for r in kenh:
+            ma = _chuan_hoa_nen_tang(r["channel"])
+            if ma:
+                ds_nt.add(ma)
+        for r in nt_ht:
+            ma = _chuan_hoa_nen_tang(r["nen_tang"])
+            if ma:
+                ds_nt.add(ma)
+        thu_tu = {m: i for i, m in enumerate(_THU_TU_NEN_TANG)}
+        nen_tang = [
+            {"ma": m, "ten": _TEN_NEN_TANG.get(m, m)}
+            for m in sorted(ds_nt, key=lambda x: (thu_tu.get(x, 99), _TEN_NEN_TANG.get(x, x)))
+        ]
+        return {
+            "kenh": [dict(r) for r in kenh],
+            "nguoi": [dict(r) for r in nguoi],
+            "nen_tang": nen_tang,
+        }
 
     async def mark_read(
         self,

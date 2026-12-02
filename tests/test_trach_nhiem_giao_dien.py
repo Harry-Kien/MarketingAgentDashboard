@@ -64,18 +64,23 @@ def test_lich_su_ban_giao_trong_panel_chi_tiet_va_giao_cho_nguoi_khac():
     assert than.index("state.moChiTietHT !== id) return") < than.index("taiLichSuPhanCong(c)")
     # Người đang giữ có TÊN.
     assert "c.assigned_to_ten || \"Đồng nghiệp\"" in THANH
-    # Nút giao chỉ hiện khi máy chủ nói giao được — không bày nút chỉ để nhận 403.
-    # Bảng trạng thái × quyền chạy thật ở test_thanh_thong_tin_hoi_thoai.py.
-    assert THANH.count("if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao)") == 3
+    # Nút giao/phân công chỉ hiện khi máy chủ nói giao được — không bày nút chỉ để nhận 403.
+    # Bảng trạng thái × quyền chạy thật ở test_thanh_thong_tin_hoi_thoai.py và test_ba_ht_01_trang_thai_va_hanh_dong.py.
+    assert THANH.count("if (giaoDuoc) ds.push(HANH_DONG_HT.giao)") == 2
+    assert THANH.count("if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong)") == 3
     assert "giaoDuoc: !!giaoDuoc" in HOI_THOAI
     assert "co_the_giao_khac" in TRACH_NHIEM
     assert "assignee_id: d.assignee_id, team_id: d.team_id || null" in TRACH_NHIEM
 
 
-def test_bo_loc_hop_thu_co_du_bon_o_va_dung_tham_so_api():
-    for ma in ("loc-kenh", "loc-giu", "loc-loai", "loc-sla"):
+def test_bo_loc_hop_thu_co_du_ba_o_va_dung_tham_so_api():
+    # BA-UX-01: đúng 3 điều khiển trên hàng bộ lọc (Kênh tiếp nhận | Loại hội thoại | Bộ lọc),
+    # loại bỏ ô người giữ và nút Quá hạn SLA khỏi thanh lọc hộp thư.
+    for ma in ("loc-kenh", "loc-loai", "btn-loc-nhan"):
         assert f'id="{ma}"' in HTML
-    for tham_so in ("account_id=", "chua_giao=true", "assignee_id=", "loai=", "qua_han_sla=true"):
+    for bo in ("loc-giu", "loc-sla"):
+        assert f'id="{bo}"' not in HTML
+    for tham_so in ("channel=", "chua_giao=true", "assignee_id=", "loai=", "qua_han_sla=true"):
         assert tham_so in TRACH_NHIEM
     assert "chuoiLocHopThu()" in HOI_THOAI
 

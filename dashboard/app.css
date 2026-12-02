@@ -2082,7 +2082,11 @@ svg {
 .convo__name {
   font-weight: 600;
   font-size: 15px;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .convo__spacer {
@@ -2101,8 +2105,8 @@ svg {
 .convo__ten {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
 }
 
 .convo__danh .nhanbar:empty {
@@ -2114,7 +2118,28 @@ svg {
   line-height: 0;
 }
 
-/* Hành động xử lý: Split Button (nút chính + mũi tên menu thao tác bổ sung). */
+/* Trạng thái hội thoại cùng hàng bên phải tên khách hàng (BA-HT-01), dùng chung .conv-dot--* của BA-UX-01. */
+.convo__tt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.35;
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Hành động xử lý: Split Button Phương án A liền mạch (BA-HT-01), đồng nhất chiều cao với nút Chi tiết. */
+.convo__title .hd .btn--sm,
+.convo__title .hd-split .hd-split__mui,
+#btn-chitiet-ht,
+#open-contact {
+  height: 30px;
+  box-sizing: border-box;
+}
+
 .hd {
   display: inline-flex;
   align-items: center;
@@ -2125,31 +2150,58 @@ svg {
 .hd-split {
   display: inline-flex;
   align-items: stretch;
+  gap: 0;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .hd-split>.btn {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+  border-right: 0;
+  box-shadow: none;
 }
 
 .hd-split>.hd-them {
   display: inline-flex;
 }
 
-.hd-split__mui {
+.hd-split .hd-split__mui {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  padding: 0 7px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: -1px;
+  margin-left: 0;
+  box-shadow: none;
 }
 
-.hd-split__mui.btn--primary,
-.hd-split__mui.btn--go {
-  margin-left: 0;
+.hd-split .hd-split__mui.btn--primary,
+.hd-split .hd-split__mui.btn--go {
   border-left: 1px solid rgb(255 255 255 / .28);
+}
+
+.hd-split>.btn:focus-visible,
+.hd-split .hd-split__mui:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+  position: relative;
+  z-index: 2;
+}
+
+.hd.is-loading,
+.hd-split.is-loading {
+  opacity: .68;
+  pointer-events: none;
+  cursor: progress;
+}
+
+.hd .btn:disabled,
+.hd-split>.btn:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .hd-them {
@@ -5447,23 +5499,6 @@ svg {
 }
 
 /* ---------------- Trách nhiệm trong hội thoại ---------------- */
-/* Bộ lọc dạng ô chọn: xuống dòng ở 375px thay vì đẩy trang tràn ngang. */
-.filterbar--loc {
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.filterbar--loc select {
-  flex: 1 1 120px;
-  min-width: 0;
-  padding: 4px 8px;
-  font: inherit;
-  font-size: 12.5px;
-  border: 1px solid hsl(var(--input));
-  border-radius: var(--radius);
-  background: hsl(var(--card));
-}
-
 .msg__meta .tag {
   margin-left: 4px;
 }
@@ -11771,13 +11806,115 @@ body.is-ngan-mo {
   background: hsl(var(--card));
 }
 
-.nhan-loc__thanh {
+.conv-loc-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.conv-loc-bar select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12.5px;
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+}
+
+.conv-loc-bar .nhan-loc__nut { height: 30px; white-space: nowrap; flex: none; }
+
+/* Compact Inbox (BA-UX-01): 2 hàng chính, giữ nguyên .row toàn cục cho các màn khác. */
+.row.conv-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  padding: 10px 12px;
+}
+
+.row.conv-row.is-on {
+  background: hsl(var(--accent));
+  box-shadow: inset 3px 0 0 hsl(var(--primary));
+}
+
+.conv-row__top,
+.conv-row__bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
+
+.conv-row__id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.conv-row__name {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: hsl(var(--foreground));
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row.conv-row.is-unread .conv-row__name { font-weight: 700; }
+.conv-row__top .row__time { flex: none; white-space: nowrap; }
+
+.conv-loai {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  gap: 3px;
+  line-height: 1.35;
+  flex: none;
+}
+
+.conv-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.conv-dot--ai { background: hsl(var(--primary)); }
+.conv-dot--wait { background: hsl(var(--warning)); }
+.conv-dot--assist { background: hsl(var(--warning) / .2); box-shadow: inset 0 0 0 2px hsl(var(--warning)); }
+.conv-dot--human { background: hsl(var(--success)); }
+.conv-dot--resolved { background: hsl(var(--muted-foreground)); }
+
+.conv-row__preview {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  color: hsl(var(--muted-foreground));
+  overflow: hidden;
+}
+
+.conv-row__kenh,
+.conv-row__sep { flex: none; white-space: nowrap; }
+.conv-row__sep { opacity: .7; }
+
+.conv-row__msg {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row.conv-row.is-unread .conv-row__msg { color: hsl(var(--foreground)); font-weight: 500; }
+.conv-row__meta { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.row.conv-row .row__nhan { margin-top: 2px; }
 
 .nhan-loc__nut {
   display: inline-flex;
@@ -11985,49 +12122,6 @@ body.is-ngan-mo {
 .nhan-chon__mota {
   font-size: 12px;
   color: hsl(var(--muted-foreground));
-}
-
-/* Trạng thái hệ thống trên đầu hội thoại: văn bản + chấm trạng thái, phân biệt với nhãn pill */
-.ht-trang-thai {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  white-space: nowrap;
-}
-
-.ht-trang-thai__cham {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  background: hsl(var(--muted-foreground));
-}
-
-.ht-trang-thai--auto {
-  color: hsl(var(--success));
-}
-
-.ht-trang-thai--auto .ht-trang-thai__cham {
-  background: hsl(var(--success));
-}
-
-.ht-trang-thai--assist {
-  color: hsl(var(--warning));
-}
-
-.ht-trang-thai--assist .ht-trang-thai__cham {
-  background: hsl(var(--warning));
-}
-
-.ht-trang-thai--halt {
-  color: hsl(var(--destructive));
-}
-
-.ht-trang-thai--halt .ht-trang-thai__cham {
-  background: hsl(var(--destructive));
 }
 
 @media (max-width: 768px) {

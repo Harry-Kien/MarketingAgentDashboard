@@ -296,8 +296,8 @@ $("#cvXemTatCaHt")?.addEventListener("click", () => {
   state.convFilter = "all";
   $$("#convfilter .chip").forEach((c) => c.classList.toggle("is-on", c.dataset.status === "all"));
   state.convLoc = { ...(state.convLoc || {}), kenh: "", giu: "", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [] };
-  if ($("#loc-giu")) $("#loc-giu").value = "";
-  $("#loc-sla")?.classList.remove("is-on");
+  if ($("#loc-kenh")) $("#loc-kenh").value = "";
+  if ($("#loc-loai")) $("#loc-loai").value = "";
   doiMan("hoithoai");
 });
 
@@ -311,13 +311,13 @@ $("#readout")?.addEventListener("click", (ev) => {
   const di = b.dataset.tqDi;
   if (di === "chua_tiep_nhan") {
     state.convLoc = { ...(state.convLoc || {}), kenh: "", giu: "chua_giao", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [] };
-    if ($("#loc-giu")) $("#loc-giu").value = "chua_giao";
-    $("#loc-sla")?.classList.remove("is-on");
+    if ($("#loc-kenh")) $("#loc-kenh").value = "";
+    if ($("#loc-loai")) $("#loc-loai").value = "";
     doiMan("hoithoai");
   } else if (di === "qua_han_sla") {
     state.convLoc = { ...(state.convLoc || {}), kenh: "", giu: "", loai: "", sla: true, doc: "", nhanHoiThoai: [], nhanKhach: [] };
-    if ($("#loc-giu")) $("#loc-giu").value = "";
-    $("#loc-sla")?.classList.add("is-on");
+    if ($("#loc-kenh")) $("#loc-kenh").value = "";
+    if ($("#loc-loai")) $("#loc-loai").value = "";
     doiMan("hoithoai");
   } else if (di === "cong_viec") {
     if (typeof window.cvxMoTheoLoc === "function") {

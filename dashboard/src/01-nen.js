@@ -192,6 +192,7 @@ $$(".modeswitch__opt").forEach((btn) =>
 );
 
 function applyRuntime(rt) {
+  state.runtime = rt;
   const sw = $("#killswitch");
   sw.classList.toggle("is-off", !rt.enabled);
   $("#killswitch-label").textContent = rt.enabled ? "Đang chạy" : "Đã ngắt";

@@ -303,7 +303,7 @@ def test_nut_tiep_quan_theo_nguoi_giu():
     assert '${taken ? "release" : "takeover"}' not in _bo_chu_thich(JS)
     luat = _than_ham("hanhDongXuLy")
     assert 'co("hoi_thoai.xem_tat_ca")' in luat
-    assert re.search(r'if \(c\.mode === "human" && quanLy\) ds\.push\(HANH_DONG_HT\.ketThuc\)', luat)
+    assert re.search(r'if \(quanLy && coAi\) ds\.push\(HANH_DONG_HT\.ketThuc\)', luat)
 
 
 def test_release_hien_ghi_chu_thanh_loi():

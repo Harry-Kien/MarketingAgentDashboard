@@ -36,12 +36,15 @@ def test_che_bi_mat_va_luu_env_ket_noi_va_ai():
 
 
 def test_split_button_hoi_thoai_va_bao_toan_ux09_01():
-    assert ".hd-split {" in CSS and ".hd-split__mui" in CSS
+    assert ".hd-split {" in CSS and ".hd-split .hd-split__mui" in CSS
+    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    tt_fn = ht_js[ht_js.index("function trangThaiChamHT"):ht_js.index("function nguoiTinCuoi")]
     ma = (
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
         "const state = { toiId: 'u1', moHanhDong: null, moChiTietHT: null, toiQuyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']) };\n"
         "function laNhom(c){return Number(c.thread_type||0)===1;}\n"
         "function nhanHoiThoaiHtml(){return '';}\n"
+        + tt_fn + "\n"
         + JS03B.split("document.addEventListener")[0]
         + """
         const ql = { toiId: 'u1', quyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']), giaoDuoc: true };
@@ -49,16 +52,16 @@ def test_split_button_hoi_thoai_va_bao_toan_ux09_01():
         const autoQl = veHanhDongXuLy({ id: 'c1', mode: 'auto', status: 'auto' }, hanhDongXuLy({ id: 'c1', mode: 'auto', status: 'auto' }, ql));
         const cuaToi = veHanhDongXuLy({ id: 'c2', mode: 'human', status: 'escalated', assigned_to: 'u1' }, hanhDongXuLy({ id: 'c2', mode: 'human', status: 'escalated', assigned_to: 'u1' }, ql));
         const resolved = veHanhDongXuLy({ id: 'c3', state: 'resolved', mode: 'auto', status: 'auto' }, hanhDongXuLy({ id: 'c3', state: 'resolved', mode: 'auto', status: 'auto' }, ql));
-        const khacNv = veHanhDongXuLy({ id: 'c4', mode: 'human', status: 'escalated', assigned_to: 'u2', assigned_to_ten: 'An' }, hanhDongXuLy({ id: 'c4', mode: 'human', status: 'escalated', assigned_to: 'u2', assigned_to_ten: 'An' }, nv));
+        const khacNv = veThanhThongTin({ id: 'c4', customer_name: 'Khách', mode: 'human', status: 'escalated', assigned_to: 'u2', assigned_to_ten: 'An' }, hanhDongXuLy({ id: 'c4', mode: 'human', status: 'escalated', assigned_to: 'u2', assigned_to_ten: 'An' }, nv));
         const nhomHeader = veThanhThongTin({ id: 'c5', customer_name: 'Nhóm Sỉ', thread_type: 1, mode: 'auto', status: 'auto' }, hanhDongXuLy({ id: 'c5', thread_type: 1, mode: 'auto', status: 'auto' }, ql));
         console.log(JSON.stringify({ autoQl, cuaToi, resolved, khacNv, nhomHeader }));
         """
     )
     r = _node(ma)
-    assert 'class="hd-split"' in r["autoQl"] and "Tiếp quản" in r["autoQl"] and "Kết thúc tiếp quản" not in r["autoQl"]
-    assert 'class="hd-split"' in r["cuaToi"] and "Đã giải quyết" in r["cuaToi"] and "Kết thúc tiếp quản" in r["cuaToi"]
+    assert 'class="hd-split"' in r["autoQl"] and "Tiếp quản" in r["autoQl"] and "Trả về AI" not in r["autoQl"]
+    assert 'class="hd-split"' in r["cuaToi"] and "Đã giải quyết" in r["cuaToi"] and "Trả về AI" in r["cuaToi"]
     assert 'class="hd-split"' not in r["resolved"] and "Mở lại" in r["resolved"]
-    assert 'class="hd-split"' not in r["khacNv"] and "An đang giữ" in r["khacNv"]
+    assert 'class="hd-split"' not in r["khacNv"] and "An tiếp quản" in r["khacNv"]
     # UX-09-01: không lặp dấu Nhóm trên tiêu đề hội thoại
     assert "nhomBadge" not in JS03B.split("function veThanhThongTin")[1].split("document.addEventListener")[0]
     assert 'id="open-contact"' not in r["nhomHeader"]

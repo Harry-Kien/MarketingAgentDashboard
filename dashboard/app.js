@@ -213,6 +213,7 @@ $$(".modeswitch__opt").forEach((btn) =>
 );
 
 function applyRuntime(rt) {
+  state.runtime = rt;
   const sw = $("#killswitch");
   sw.classList.toggle("is-off", !rt.enabled);
   $("#killswitch-label").textContent = rt.enabled ? "Đang chạy" : "Đã ngắt";
@@ -1403,6 +1404,24 @@ const CHANNEL_LABEL = {
   whatsapp: "WhatsApp", webchat: "Web chat", web: "Web chat",
 };
 
+/* Nhãn nền tảng chuẩn hoá cho Compact Inbox và ô Kênh tiếp nhận (BA-UX-01):
+ * Zalo cá nhân hiển thị ngắn là "Zalo", tách riêng với "Zalo OA". */
+const KENH_TIEP_NHAN_LABEL = {
+  zalo_personal: "Zalo", zalo_oa: "Zalo OA",
+  facebook: "Facebook", messenger: "Facebook", facebookpage: "Facebook", facebook_comment: "Facebook",
+  instagram: "Instagram", whatsapp: "WhatsApp",
+  webchat: "Web chat", web: "Web chat", webwidget: "Web chat",
+};
+
+function tenKenhTiepNhan(ch, nenTang) {
+  const goc = String(nenTang || "").trim().toLowerCase();
+  if (goc && KENH_TIEP_NHAN_LABEL[goc]) return KENH_TIEP_NHAN_LABEL[goc];
+  if (goc && NEN_TANG_LABEL[goc]) return NEN_TANG_LABEL[goc];
+  const k = String(ch || "").trim().toLowerCase();
+  if (k && KENH_TIEP_NHAN_LABEL[k]) return KENH_TIEP_NHAN_LABEL[k];
+  return CHANNEL_LABEL[k] || ch || "Web chat";
+}
+
 /* Một connector tương thích có thể là HỘP THƯ GỘP: Facebook Messenger, Instagram DM, WhatsApp,
    chat website, email, Telegram đều đổ về cùng một kênh. Hiện huy hiệu
    tên connector là mất đúng thông tin người trực cần — khách này đến từ đâu.
@@ -1443,7 +1462,7 @@ const CHO_LAU_PHUT = 30;
 function choBadge(phut) {
   if (phut === undefined || phut === null) return "";
   const nhan = phut < 60 ? `chờ ${phut}p`
-             : `chờ ${Math.floor(phut / 60)}h${String(phut % 60).padStart(2, "0")}`;
+    : `chờ ${Math.floor(phut / 60)}h${String(phut % 60).padStart(2, "0")}`;
   const lop = phut >= CHO_LAU_PHUT ? " row__wait--lau" : "";
   return `<span class="row__wait${lop}">${nhan}</span>`;
 }
@@ -1466,20 +1485,45 @@ function laNhom(c) {
   return Number(c && c.thread_type) === 1;
 }
 
-/* Dấu NHÓM hiện MỘT chỗ mỗi ngữ cảnh (UX-09-01): ở DANH SÁCH, nơi người
- * trực quét mắt chọn hội thoại. Đầu khung chi tiết không lặp lại — trên máy
- * tính danh sách nằm ngay bên trái, trên điện thoại người trực vừa bấm vào
- * từ chính dòng có dấu ấy. Điều duy nhất phải nói ĐÚNG lúc trong khung chi
- * tiết là "gõ vào đây là gửi cho cả nhóm" — nên nó nằm ở ô soạn tin (xem
- * placeholder trong `loadThread`), chỗ rủi ro thật sự xảy ra, cùng tên người
- * gửi trên từng tin. */
+/* Badge Cá nhân / Nhóm cạnh tên trên Compact Inbox (BA-UX-01): màu trung tính,
+ * có biểu tượng phân biệt. Đầu khung chi tiết không lặp lại dấu Nhóm (UX-09-01). */
 function nhomBadge(c) {
-  return laNhom(c)
-    ? `<span class="tag tag--plain tag--nhom" title="Nhóm Zalo — chỉ nhân viên trả lời, AI không nói trong nhóm"><svg
-        width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+  if (laNhom(c)) {
+    return `<span class="tag tag--plain tag--nhom conv-loai" title="Hội thoại nhóm — chỉ nhân viên trả lời, AI không nói trong nhóm"><svg
+        width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path
-        d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6a5 5 0 0 1 5.5 5.4"/></svg>Nhóm</span>`
-    : "";
+        d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6a5 5 0 0 1 5.5 5.4"/></svg>Nhóm</span>`;
+  }
+  return `<span class="tag tag--plain tag--nhom conv-loai" title="Hội thoại cá nhân"><svg
+      width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path
+      d="M5 20a7 7 0 0 1 14 0"/></svg>Cá nhân</span>`;
+}
+
+/* Chấm màu và nhãn trạng thái xử lý hội thoại — nguồn duy nhất dùng chung
+ * cho Compact Inbox (BA-UX-01) và thanh thông tin hội thoại (BA-HT-01),
+ * đọc thẳng từ state/mode/status/assigned_to hiện có, không tạo trạng thái mới. */
+function trangThaiChamHT(c, toiId) {
+  if (c.state === "resolved" || c.state === "closed" || c.status === "closed") {
+    return { lop: "resolved", ten: c.state === "resolved" ? "Đã giải quyết" : "Đã đóng" };
+  }
+  if (c.mode === "human" && c.assigned_to) {
+    const laToi = !!toiId && String(c.assigned_to) === String(toiId);
+    const ten = laToi
+      ? "Bạn tiếp quản"
+      : (c.assigned_to_ten ? `${c.assigned_to_ten} tiếp quản` : "Nhân viên tiếp quản");
+    return { lop: "human", ten };
+  }
+  if (c.status === "escalated" || c.mode === "human") {
+    return { lop: "wait", ten: "Chờ tiếp quản" };
+  }
+  if (c.mode === "assist" || c.status === "assist") {
+    const coBanNhap = Array.isArray(c.messages)
+      ? c.messages.some((m) => m && m.role === "agent" && m.delivery_status === "draft")
+      : (c.last_role === "agent" && c.last_delivery_status === "draft");
+    return { lop: "assist", ten: coBanNhap ? "Chờ duyệt" : "AI gợi ý" };
+  }
+  return { lop: "ai", ten: "AI xử lý" };
 }
 
 /* Ai nói câu cuối trong NHÓM (mục 9.5). "còn size M không" mà không kèm
@@ -1492,29 +1536,35 @@ function nguoiTinCuoi(c) {
 }
 
 function convRow(c, hangDoi) {
-  const sig = SIGNAL[c.status] || "plain";
+  const tt = trangThaiChamHT(c, state && state.toiId);
   const ai = nguoiTinCuoi(c);
-  const sub = c.typing
-    ? `<span class="row__typing"><i></i><i></i><i></i> đang soạn tin…</span>`
-    : `<span class="row__sub">${ai ? `<b class="row__ai">${esc(ai)}:</b> ` : ""}${esc(c.last_message || "—")}</span>`;
+  const kenhTen = tenKenhTiepNhan(c.channel || c.account_channel, c.nen_tang);
   const customer = c.customer_name || c.customer || "Khách";
   const unread = Number(c.unread_count || 0);
-  /* Hạn SLA KHÔNG hiện thường trực trên dòng (mục 15.7): giờ hạn trên mọi
-   * dòng là con số người ta thôi nhìn sau ngày đầu. Chỉ còn huy hiệu khi
+  const tinHtml = c.typing
+    ? `<span class="row__typing"><i></i><i></i><i></i> đang soạn tin…</span>`
+    : `<span class="conv-row__msg">${ai ? `<b class="row__ai">${esc(ai)}:</b> ` : ""}${esc(c.last_message || "—")}</span>`;
+  const phuPhai = `${slaBadge(c)}${hangDoi === true ? choBadge(c.cho_bao_lau_phut) : unread ? `<span class="unread">${unread}</span>` : ""}`;
+  /* Hạn SLA KHÔNG hiện thường trực trên dòng (mục 15.7): chỉ còn huy hiệu khi
    * SẮP hoặc ĐÃ quá hạn (`slaBadge`), và chuông báo người trực. */
-  return `<button type="button" class="row ${state.openConv === c.id ? "is-on" : ""}" data-conv="${c.id}">
-    <span class="row__flag row__flag--${sig}"></span>
-    <span class="row__body">
-      <span class="row__title">${esc(customer)} ${nhomBadge(c)}${srcBadge(c.channel || c.account_channel, c.nen_tang)}</span>
-      <span class="row__sub">${esc(c.account_name || "")}</span>
-      ${sub}
-      ${chipNhanDong(c)}
-    </span>
-    <span class="row__side">
-      ${slaBadge(c)}
-      ${hangDoi ? choBadge(c.cho_bao_lau_phut) : unread ? `<span class="unread">${unread}</span>` : ""}
+  return `<button type="button" class="row conv-row ${state.openConv === c.id ? "is-on" : ""}${unread ? " is-unread" : ""}" data-conv="${c.id}">
+    <span class="conv-row__top">
+      <span class="conv-row__id">
+        <span class="conv-dot conv-dot--${tt.lop}" title="${esc(tt.ten)}" aria-label="${esc(tt.ten)}"></span>
+        <span class="conv-row__name" title="${esc(customer)}">${esc(customer)}</span>
+        ${nhomBadge(c)}
+      </span>
       <span class="row__time">${clock(c.updated_at)}</span>
     </span>
+    <span class="conv-row__bottom">
+      <span class="conv-row__preview">
+        <span class="conv-row__kenh">${esc(kenhTen)}</span>
+        <span class="conv-row__sep" aria-hidden="true">·</span>
+        ${tinHtml}
+      </span>
+      ${phuPhai ? `<span class="conv-row__meta">${phuPhai}</span>` : ""}
+    </span>
+    ${chipNhanDong(c)}
   </button>`;
 }
 
@@ -1568,7 +1618,9 @@ function danhDauDaDoc(id, messages) {
   state.docDenTin[id] = moc;
   api(`/inbox/conversations/${id}/read`, { method: "POST" })
     .then(() => {
-      $(`#convlist [data-conv="${id}"] .unread`)?.remove();
+      const dong = $(`#convlist [data-conv="${id}"]`);
+      dong?.classList.remove("is-unread");
+      dong?.querySelector(".unread")?.remove();
       if (state.view === "hoithoai" && state.convLoc && state.convLoc.doc) {
         loadConversations();
       }
@@ -1591,10 +1643,14 @@ function _veDanhSachHoiThoai(list, nextCursor) {
   const nutThem = nextCursor
     ? `<div class="convo__them"><button type="button" class="btn btn--sm btn--ghost" data-conv-them="1">Tải thêm hội thoại</button></div>`
     : "";
-  $("#convlist").innerHTML = list.length
-    ? list.map(convRow).join("") + nutThem
+  const html = list.length
+    ? list.map((c) => convRow(c)).join("") + nutThem
     : `<p class="empty">${state.convTim || state.convNhan || dangLocHopThu()
-        ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
+      ? "Không có hội thoại nào khớp." : "Chưa có hội thoại nào."}</p>`;
+  const box = $("#convlist");
+  if (!box || box._convListHtml === html) return;
+  box._convListHtml = html;
+  box.innerHTML = html;
   wireConvRows("#convlist");
 }
 
@@ -1643,9 +1699,9 @@ async function loadConversations(tuyChon = {}) {
       }),
       xemKhach
         ? api("/nhan/khach", reqOpt).catch((e) => {
-            if (e && e.name === "AbortError") throw e;
-            return null;
-          })
+          if (e && e.name === "AbortError") throw e;
+          return null;
+        })
         : Promise.resolve({ nhan: [], khoa: true }),
     ]);
   } catch (e) {
@@ -1686,6 +1742,86 @@ $("#convlist")?.addEventListener("click", (ev) => {
   loadConversations({ taiThem: true }).finally(() => { b.disabled = false; });
 });
 
+function _taoNodeMuc(key, html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html.trim();
+  const el = tpl.content.firstElementChild;
+  if (el) {
+    el.dataset.mucKey = key;
+    el._mucHtml = html;
+  }
+  return el;
+}
+
+/* Cập nhật tại chỗ các mục trong `#thread` theo (key, html).
+ * VÌ SAO KHÔNG `innerHTML = ...` MỖI NHỊP 6 GIÂY:
+ * Đập bỏ `#thread` phá huỷ toàn bộ thẻ `<img>`, làm chiều cao ảnh sụp về 0 rồi
+ * nở lại (gây giật layout, tải lại ảnh và đẩy lệch `scrollTop` khi đang đọc tin
+ * cũ). Khi dữ liệu tin nhắn không đổi, hàm này không chạm vào DOM chút nào. */
+function _dongBoLuongTin(threadEl, mucs, { moiMo, dangODay }) {
+  if (!threadEl) return [];
+  if (!mucs.length) {
+    if (threadEl.dataset.rong !== "1") {
+      threadEl.innerHTML = '<p class="empty">Chưa có tin nhắn.</p>';
+      threadEl.dataset.rong = "1";
+    }
+    return [];
+  }
+  // Nhánh nhanh: đúng số mục, đúng thứ tự khoá và đúng HTML -> 0 DOM mutation.
+  if (
+    threadEl.dataset.rong !== "1"
+    && threadEl.children.length === mucs.length
+    && mucs.every((m, i) => {
+      const ch = threadEl.children[i];
+      return ch && ch.dataset.mucKey === m.key && ch._mucHtml === m.html;
+    })
+  ) {
+    return [];
+  }
+  delete threadEl.dataset.rong;
+  const cuTheoKhoa = new Map();
+  [...threadEl.children].forEach((ch) => {
+    if (ch.dataset && ch.dataset.mucKey) cuTheoKhoa.set(ch.dataset.mucKey, ch);
+    else ch.remove();
+  });
+  const daDoi = [];
+  const khoaMoi = new Set(mucs.map((m) => m.key));
+  cuTheoKhoa.forEach((el, k) => {
+    if (!khoaMoi.has(k)) el.remove();
+  });
+  mucs.forEach((m, i) => {
+    const cu = cuTheoKhoa.get(m.key);
+    const taiViTri = threadEl.children[i] || null;
+    if (cu && cu._mucHtml === m.html) {
+      if (taiViTri !== cu) threadEl.insertBefore(cu, taiViTri);
+      return;
+    }
+    const moi = _taoNodeMuc(m.key, m.html);
+    if (!moi) return;
+    if (cu && cu.parentNode === threadEl) {
+      cu.replaceWith(moi);
+      if (threadEl.children[i] !== moi) threadEl.insertBefore(moi, threadEl.children[i] || null);
+    } else {
+      threadEl.insertBefore(moi, taiViTri);
+    }
+    daDoi.push(moi);
+  });
+  if (moiMo || dangODay) {
+    threadEl._tuCuonDay = true;
+    threadEl.scrollTop = threadEl.scrollHeight;
+    daDoi.forEach((el) => {
+      el.querySelectorAll("img").forEach((img) => {
+        if (!img.complete) {
+          img.addEventListener("load", () => {
+            if (threadEl._tuCuonDay) threadEl.scrollTop = threadEl.scrollHeight;
+          }, { once: true });
+        }
+      });
+    });
+  }
+  return daDoi;
+}
+
 async function loadThread(id) {
   const threadSeq = (state.convThreadSeq = (state.convThreadSeq || 0) + 1);
   let c;
@@ -1702,7 +1838,13 @@ async function loadThread(id) {
   }
   catch (e) {
     if (threadSeq !== state.convThreadSeq || state.view !== "hoithoai") return;
-    $("#convdetail").innerHTML = '<p class="empty">Không tìm thấy hội thoại.</p>';
+    const cd = $("#convdetail");
+    if (cd) {
+      delete cd.dataset.convId;
+      delete cd.dataset.headSig;
+      delete cd.dataset.formSig;
+      cd.innerHTML = '<p class="empty">Không tìm thấy hội thoại.</p>';
+    }
     if (state.openConv === id && (!e || e.ma === 404 || e.ma === 403 || e.ma === 422)) {
       state.openConv = null;
       state.mobileViewingChat = false;
@@ -1717,9 +1859,13 @@ async function loadThread(id) {
 
   const nhom = laNhom(c);
   /* Ghi chú nội bộ nằm XEN trong luồng theo thời gian — xem `xenGhiChu`. */
-  const msgs = xenGhiChu(c.messages, ghiChu, deXuat).map((muc) => {
-    if (muc.loai === "ghichu") return veGhiChuTrongLuong(muc.g);
-    if (muc.loai === "dexuat") return veTheDeXuat(muc.d);
+  const msgs = xenGhiChu(c.messages, ghiChu, deXuat).map((muc, idx) => {
+    if (muc.loai === "ghichu") {
+      return { key: `g:${muc.g.id || muc.g.tao_luc || idx}`, html: veGhiChuTrongLuong(muc.g) };
+    }
+    if (muc.loai === "dexuat") {
+      return { key: `d:${muc.d.id || muc.d.tao_luc || idx}`, html: veTheDeXuat(muc.d) };
+    }
     const m = muc.m;
     const draft = m.role === "agent" && m.delivery_status === "draft";
     /* Trong nhóm, "Khách" không nói được ai gõ câu nào: tên trên đầu hội
@@ -1750,15 +1896,15 @@ async function loadThread(id) {
 
     const anh = (m.attachments || []).length
       ? `<div class="msg__anh">${m.attachments.map((a) => {
-          const src = nguonAnh(a);
-          const ten = (a.metadata && a.metadata.caption) || "";
-          if (!src) return "";
-          return (a.kind || a.loai) === "image"
-            ? `<a href="${esc(src)}" target="_blank" rel="noopener" title="${esc(ten)}">
+        const src = nguonAnh(a);
+        const ten = (a.metadata && a.metadata.caption) || "";
+        if (!src) return "";
+        return (a.kind || a.loai) === "image"
+          ? `<a href="${esc(src)}" target="_blank" rel="noopener" title="${esc(ten)}">
                  <img src="${esc(src)}" alt="${esc(ten || "ảnh")}" loading="lazy"></a>`
-            : `<a class="msg__file" href="${esc(src)}" target="_blank" rel="noopener">
+          : `<a class="msg__file" href="${esc(src)}" target="_blank" rel="noopener">
                  📎 ${esc(ten || a.kind || "tệp đính kèm")}</a>`;
-        }).join("")}</div>`
+      }).join("")}</div>`
       : "";
 
     /* Không lặp lại tên tệp dưới ảnh.
@@ -1801,7 +1947,9 @@ async function loadThread(id) {
          </button>`
       : "";
 
-    return `<div class="msg msg--${m.role} ${draft ? "msg--draft" : ""} ${dangSua ? "msg--dangsua" : ""}">
+    return {
+      key: `m:${m.id}`,
+      html: `<div class="msg msg--${m.role} ${draft ? "msg--draft" : ""} ${dangSua ? "msg--dangsua" : ""}">
       ${nguoiGui ? `<div class="msg__nguoi">${esc(nguoiGui)}</div>` : ""}
       ${anh}
       ${than}
@@ -1818,8 +1966,12 @@ async function loadThread(id) {
           <button type="button" class="btn btn--sm btn--ghost" data-tu-choi-nhap="${m.id}">Từ chối</button>` : ""}
       </div>
       ${veChiTietTin(m, draft)}
-    </div>`;
-  }).join("");
+    </div>`,
+    };
+  });
+  if (c.typing) {
+    msgs.push({ key: "typing", html: '<div class="msg msg--agent"><div class="typing"><i></i><i></i><i></i></div></div>' });
+  }
 
   /* AI giữ hay NGƯỜI giữ — và người nào. Luật nút (trạng thái × quyền) nằm
    * ở `hanhDongXuLy` (03b-thanh-hoi-thoai.js), một hàm thuần test chạy thật.
@@ -1838,8 +1990,10 @@ async function loadThread(id) {
   if (giaoDuoc === undefined && state.toiQuyen && state.toiQuyen.has("hoi_thoai.nhan")) {
     state.giaoDuoc[c.account_id] = null;
     api(`/inbox/conversations/${id}/nguoi-nhan-duoc`)
-      .then((r) => { state.giaoDuoc[c.account_id] = !!r.co_the_giao_khac;
-        if (r.co_the_giao_khac && state.openConv === id) loadThread(id); })
+      .then((r) => {
+        state.giaoDuoc[c.account_id] = !!r.co_the_giao_khac;
+        if (r.co_the_giao_khac && state.openConv === id) loadThread(id);
+      })
       .catch(() => { state.giaoDuoc[c.account_id] = false; });
   }
   /* Nhãn và ghi chú nội bộ có quyền riêng từ 0058 (`hoi_thoai.ghi_chu`).
@@ -1847,54 +2001,38 @@ async function loadThread(id) {
   const traLoiDuoc = !!(state.toiQuyen && state.toiQuyen.has("hoi_thoai.tra_loi"));
   const ghiChuDuoc = !!(state.toiQuyen && state.toiQuyen.has("hoi_thoai.ghi_chu"));
   const ghi = ghiChuDuoc && dangGhiChu(id);
-  const hd = hanhDongXuLy(c, { toiId: state.toiId, quyen: state.toiQuyen, giaoDuoc: !!giaoDuoc });
+  const aiBat = state.runtime ? state.runtime.enabled !== false : true;
+  const hd = hanhDongXuLy(c, { toiId: state.toiId, quyen: state.toiQuyen, giaoDuoc: !!giaoDuoc, aiBat });
 
-  /* Nhớ những gì NGƯỜI DÙNG đang giữ, TRƯỚC khi đập panel đi dựng lại.
-   *
-   * Panel này dựng lại bằng `innerHTML` mỗi lần refresh — SSE báo tin mới,
-   * hoặc nhịp 6 giây. Thẻ <textarea> cũ bị vứt cùng cả khối, nên chữ đang
-   * gõ dở biến mất. Nghịch lý: KHÁCH CÀNG NHẮN NHIỀU thì nhân viên càng
-   * hay mất chữ — đúng lúc hội thoại đang nóng.
-   *
-   * Ba thứ phải giữ, mỗi thứ chặn một kiểu khó chịu khác nhau:
-   *   bản nháp   -> không mất chữ
-   *   con trỏ    -> không nhảy về đầu dòng, đang gõ giữa câu vẫn gõ tiếp được
-   *   vị trí cuộn-> đang đọc lại đoạn cũ thì không bị giật xuống đáy
-   */
+  const detailEl = $("#convdetail");
+  const thread_cu = $("#thread");
+  const cungHT = !!(detailEl && detailEl.dataset.convId === String(c.id) && thread_cu);
+
+  /* Nhớ bản nháp, con trỏ và vị trí cuộn trước khi cập nhật các phần thay đổi. */
   const o_cu = $("#replyform") ? $('#replyform [name="text"]') : null;
   const dang_focus = o_cu && document.activeElement === o_cu;
   const con_tro = o_cu ? o_cu.selectionStart : null;
-  /* Ô SỬA BẢN NHÁP cũng phải giữ, và giữ vì đúng lý do ở trên — mạnh hơn
-   * nữa: chữ trong ô này là câu sắp gửi cho khách, không phải bản nháp riêng
-   * của người trực. Mất nó giữa chừng là mất một câu đã cân nhắc từng chữ. */
   const o_sua_cu = $("[data-sua-o]");
   const sua_dang_focus = o_sua_cu && document.activeElement === o_sua_cu;
   const sua_con_tro = o_sua_cu ? o_sua_cu.selectionStart : null;
-  const thread_cu = $("#thread");
   // Cách đáy dưới 40px thì coi như đang theo dõi tin mới -> cuộn tiếp.
   // Ở xa hơn nghĩa là đang đọc đoạn cũ -> giữ nguyên chỗ họ đang đọc.
   const dang_o_day = !thread_cu
     || thread_cu.scrollHeight - thread_cu.scrollTop - thread_cu.clientHeight < 40;
-  const cuon_cu = thread_cu ? thread_cu.scrollTop : 0;
   const drawer_cu = $("#convo-drawer");
   const backdrop_cu = $("#convo-drawer-backdrop");
   const giuDrawer = !!(drawer_cu && backdrop_cu && state.moChiTietHT === String(c.id));
   const drawer_cuon_cu = giuDrawer ? ($(".convo-drawer__content")?.scrollTop || 0) : 0;
-  if (giuDrawer) {
-    drawer_cu.remove();
-    backdrop_cu.remove();
-  }
 
-  /* Thanh thông tin: Tên | Nhãn | Customer 360 | Hành động | Chi tiết
-   * (03b). Trạng thái, kênh, Mode, ưu tiên, Version, SLA KHÔNG ở đây —
-   * ưu tiên/Version/chế độ AI vào panel "Chi tiết" khi người trực mở. */
+  const headHtml = veThanhThongTin(c, hd);
+  const formSig = JSON.stringify([traLoiDuoc, ghiChuDuoc, ghi, nhom]);
   const formSoan = (traLoiDuoc || ghiChuDuoc) ? `
     <form class="convo__bar${ghi ? " convo__bar--ghichu" : ""}" id="replyform">
       ${veCheDoSoan(id, ghiChuDuoc)}
       <div class="convo__soan">
         <textarea name="text" required aria-label="${ghi ? "Ghi chú nội bộ" : "Trả lời khách"}"
           placeholder="${ghi ? "Ghi chú nội bộ — chỉ nhân viên thấy, KHÔNG gửi cho khách…"
-          : nhom ? "Nhắn cho CẢ NHÓM — mọi thành viên đều thấy…" : "Nhắn trực tiếp cho khách…"}"></textarea>
+      : nhom ? "Nhắn cho CẢ NHÓM — mọi thành viên đều thấy…" : "Nhắn trực tiếp cho khách…"}"></textarea>
         ${ghi ? "" : `<span class="convo__dinhkem">
           <button type="button" class="btn btn--sm" data-dinhkem title="Gửi ảnh hoặc tài liệu">📎</button>
           <input type="file" id="tep-dinhkem" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden>
@@ -1903,31 +2041,93 @@ async function loadThread(id) {
       </div>
     </form>` : "";
 
-  $("#convdetail").innerHTML = `
-    ${veThanhThongTin(c, hd)}
-    ${giuDrawer ? "" : veChiTietHoiThoai(c, laCuaToi)}
-    <div class="thread" id="thread">${msgs || '<p class="empty">Chưa có tin nhắn.</p>'}
-      ${c.typing ? '<div class="msg msg--agent"><div class="typing"><i></i><i></i><i></i></div></div>' : ""}
-    </div>
-    ${formSoan}`;
+  let daDoiHead = false;
+  let daDoiForm = false;
+  let daDoiTin = [];
 
-  if (giuDrawer) {
-    $("#convdetail").appendChild(backdrop_cu);
-    $("#convdetail").appendChild(drawer_cu);
-    if (typeof capNhatChiTietHoiThoai === "function") capNhatChiTietHoiThoai(drawer_cu, c, laCuaToi);
-    const content = $(".convo-drawer__content");
-    if (content && drawer_cuon_cu > 0) content.scrollTop = drawer_cuon_cu;
+  if (!cungHT) {
+    if (giuDrawer) {
+      drawer_cu.remove();
+      backdrop_cu.remove();
+    }
+    detailEl.innerHTML = `
+      ${veThanhThongTin(c, hd)}
+      ${giuDrawer ? "" : veChiTietHoiThoai(c, laCuaToi)}
+      <div class="thread" id="thread"></div>
+      ${formSoan}`;
+    detailEl.dataset.convId = String(c.id);
+    detailEl.dataset.headSig = headHtml;
+    detailEl.dataset.formSig = formSig;
+    daDoiHead = true;
+    daDoiForm = true;
+    const threadMoi = $("#thread");
+    if (threadMoi) {
+      threadMoi.addEventListener("scroll", () => {
+        if (threadMoi.scrollHeight - threadMoi.scrollTop - threadMoi.clientHeight >= 40) {
+          threadMoi._tuCuonDay = false;
+        }
+      }, { passive: true });
+      daDoiTin = _dongBoLuongTin(threadMoi, msgs, { moiMo: true, dangODay: true });
+    }
+    if (giuDrawer) {
+      detailEl.appendChild(backdrop_cu);
+      detailEl.appendChild(drawer_cu);
+      if (typeof capNhatChiTietHoiThoai === "function") capNhatChiTietHoiThoai(drawer_cu, c, laCuaToi);
+      const content = $(".convo-drawer__content");
+      if (content && drawer_cuon_cu > 0) content.scrollTop = drawer_cuon_cu;
+    } else {
+      const d = $("#convo-drawer");
+      if (d && d.classList.contains("is-animating")) {
+        d.addEventListener("animationend", () => d.classList.remove("is-animating"), { once: true });
+      }
+    }
   } else {
-    const d = $("#convo-drawer");
-    if (d && d.classList.contains("is-animating")) {
-      d.addEventListener("animationend", () => d.classList.remove("is-animating"), { once: true });
+    // Cùng hội thoại: chỉ cập nhật phần thực sự đổi (tiêu đề, ngăn Chi tiết, tin, ô soạn).
+    if (headHtml !== detailEl.dataset.headSig) {
+      const oldHead = detailEl.querySelector(".convo__title");
+      const tpl = document.createElement("template");
+      tpl.innerHTML = headHtml.trim();
+      const newHead = tpl.content.firstElementChild;
+      if (oldHead && newHead) oldHead.replaceWith(newHead);
+      detailEl.dataset.headSig = headHtml;
+      daDoiHead = true;
+    }
+    if (state.moChiTietHT === String(c.id)) {
+      if (drawer_cu) {
+        if (typeof capNhatChiTietHoiThoai === "function") capNhatChiTietHoiThoai(drawer_cu, c, laCuaToi);
+        const content = $(".convo-drawer__content");
+        if (content && drawer_cuon_cu > 0) content.scrollTop = drawer_cuon_cu;
+      } else {
+        const htmlDrawer = veChiTietHoiThoai(c, laCuaToi);
+        if (htmlDrawer) {
+          const t = document.createElement("div");
+          t.innerHTML = htmlDrawer;
+          while (t.firstChild) detailEl.appendChild(t.firstChild);
+        }
+      }
+    } else if (drawer_cu || backdrop_cu) {
+      drawer_cu?.remove();
+      backdrop_cu?.remove();
+    }
+    daDoiTin = _dongBoLuongTin(thread_cu, msgs, { moiMo: false, dangODay: dang_o_day });
+    if (formSig !== detailEl.dataset.formSig) {
+      const oldForm = $("#replyform");
+      if (formSoan) {
+        const tpl = document.createElement("template");
+        tpl.innerHTML = formSoan.trim();
+        const newForm = tpl.content.firstElementChild;
+        if (oldForm && newForm) oldForm.replaceWith(newForm);
+        else if (newForm) detailEl.appendChild(newForm);
+      } else {
+        oldForm?.remove();
+      }
+      detailEl.dataset.formSig = formSig;
+      daDoiForm = true;
     }
   }
 
   state.vuaMoChiTietHT = null;
 
-  const thread = $("#thread");
-  if (thread) thread.scrollTop = dang_o_day ? thread.scrollHeight : cuon_cu;
   danhDauDaDoc(id, c.messages);
   cuonToiChiTietNeuHep();
   if (state.mobileViewingChat) {
@@ -1936,241 +2136,184 @@ async function loadThread(id) {
     $(".convo")?.classList.remove("is-chat-active");
   }
 
-  /* Trả lại bản nháp.
-   *
-   * Gắn theo TỪNG hội thoại: giữ chung một biến là dán chữ soạn cho khách A
-   * sang khung của khách B — tệ hơn mất chữ nhiều, vì nó gửi nhầm nội dung
-   * cho nhầm người. Và theo từng KIỂU SOẠN (`khoaNhap`): ghi chú nội bộ
-   * không bao giờ được nằm sẵn trong khung trả lời khách.
-   */
-  const o_moi = $('#replyform [name="text"]');
-  const nhap = state.nhapTheoHoiThoai && state.nhapTheoHoiThoai[khoaNhap(id)];
-  if (o_moi && nhap) {
-    o_moi.value = nhap;
-    if (dang_focus) {
+  if (daDoiForm) {
+    const o_moi = $('#replyform [name="text"]');
+    const nhap = state.nhapTheoHoiThoai && state.nhapTheoHoiThoai[khoaNhap(id)];
+    if (o_moi && nhap) {
+      o_moi.value = nhap;
+      if (dang_focus) {
+        o_moi.focus();
+        const vt = con_tro == null ? nhap.length : Math.min(con_tro, nhap.length);
+        o_moi.setSelectionRange(vt, vt);
+      }
+    }
+    if (o_moi && state.soanVuaDoi) {
+      state.soanVuaDoi = false;
       o_moi.focus();
-      const vt = con_tro == null ? nhap.length : Math.min(con_tro, nhap.length);
-      o_moi.setSelectionRange(vt, vt);
     }
-  }
-  if (o_moi && state.soanVuaDoi) {
-    // Vừa đổi kiểu soạn: đưa con trỏ về ô, người bấm thẻ là để gõ ngay.
-    state.soanVuaDoi = false;
-    o_moi.focus();
-  }
-  if (o_moi) {
-    // Gắn TRƯỚC phím Enter-gửi bên dưới: khi khung mẫu đang mở, Enter là
-    // "chọn mẫu", và trình nghe này chặn không cho nó tới trình gửi tin.
-    ganMauNhanh(o_moi);
-    o_moi.addEventListener("input", () => {
-      state.nhapTheoHoiThoai = state.nhapTheoHoiThoai || {};
-      state.nhapTheoHoiThoai[khoaNhap(id)] = o_moi.value;
-    });
-
-    /* Enter gửi, Shift+Enter xuống dòng.
-     *
-     * Mặc định của trình duyệt với <textarea> là Enter xuống dòng và không
-     * submit. Không phải lỗi trình duyệt — nhưng người trực gõ theo phản xạ
-     * từ Zalo và Messenger, nơi Enter luôn gửi. Giữ mặc định ở đây là bắt
-     * họ với chuột sang nút Gửi sau mỗi câu.
-     *
-     * `isComposing` là bắt buộc với tiếng Việt: bộ gõ dấu dùng Enter để
-     * chốt từ đang gõ. Không kiểm cờ này thì gõ "phường" bị gửi mất nửa
-     * chừng thành "phươn".
-     */
-    o_moi.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
-      ev.preventDefault();
-      $("#replyform").requestSubmit();
-    });
-  }
-
-  /* Ô sửa bản nháp: trả lại chữ đang gõ, tự giãn theo nội dung, đếm ký tự.
-   *
-   * `state.suaText` là nguồn sự thật giữa hai lần vẽ — thẻ <textarea> cũ đã
-   * bị vứt cùng cả panel, nên không đọc lại được từ DOM. */
-  const o_sua = $("[data-sua-o]");
-  if (o_sua) {
-    if (state.suaText != null) o_sua.value = state.suaText;
-    else state.suaText = o_sua.value;
-
-    const dem = $("[data-sua-dem]");
-    const gian = () => {
-      // Tự giãn theo nội dung: một câu tư vấn dài 1.200 ký tự nằm trong ô
-      // ba dòng thì người sửa phải cuộn trong lúc gõ, và không bao giờ nhìn
-      // được cả câu sắp gửi — đúng thứ họ cần nhìn nhất.
-      o_sua.style.height = "auto";
-      o_sua.style.height = Math.min(o_sua.scrollHeight, 420) + "px";
-      if (dem) dem.textContent = o_sua.value.trim().length + " / 4000 ký tự";
-    };
-    gian();
-
-    o_sua.addEventListener("input", () => { state.suaText = o_sua.value; gian(); });
-    o_sua.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape") {
-        state.dangSua = null; state.suaText = null; loadThread(id); return;
-      }
-      /* Ctrl+Enter gửi, KHÔNG phải Enter trần như ô trả lời bên dưới.
-       * Ô kia soạn tin ngắn, ô này sửa một đoạn nhiều dòng có đánh số —
-       * Enter ở đây phải xuống dòng, không thì không sửa nổi đoạn dài. */
-      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
-        ev.preventDefault();
-        $(`[data-approve="${state.dangSua}"]`)?.click();
-      }
-    });
-
-    if (sua_dang_focus) {
-      o_sua.focus();
-      const vt = sua_con_tro == null ? o_sua.value.length : Math.min(sua_con_tro, o_sua.value.length);
-      o_sua.setSelectionRange(vt, vt);
-    } else if (state.suaVuaMo) {
-      o_sua.focus();
-      o_sua.setSelectionRange(o_sua.value.length, o_sua.value.length);
-      state.suaVuaMo = false;
-    }
-  }
-
-  $$("[data-edit]").forEach((b) => b.addEventListener("click", () => {
-    state.dangSua = b.dataset.edit;
-    state.suaText = null;      // lấy lại từ nội dung tin ở lần vẽ ngay sau đây
-    state.suaVuaMo = true;
-    loadThread(id);
-  }));
-
-  $$("[data-edit-cancel]").forEach((b) => b.addEventListener("click", () => {
-    state.dangSua = null; state.suaText = null; loadThread(id);
-  }));
-
-  $$("[data-xem-goc]").forEach((b) => b.addEventListener("click", () => {
-    state.xemGoc = state.xemGoc === b.dataset.xemGoc ? null : b.dataset.xemGoc;
-    loadThread(id);
-  }));
-
-  $$("[data-approve]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      const mid = b.dataset.approve;
-      const coSua = state.dangSua === mid;
-      const gui = (xac_nhan) => api("/messages/" + mid + "/approve", {
-        method: "POST",
-        // Không sửa thì KHÔNG gửi body — đó đúng là đường cũ, và giữ nó
-        // nguyên vẹn nghĩa là nút "Duyệt và gửi" quen thuộc không đổi hành vi.
-        body: coSua ? JSON.stringify({ noi_dung: state.suaText || "", xac_nhan }) : undefined,
+    if (o_moi) {
+      ganMauNhanh(o_moi);
+      o_moi.addEventListener("input", () => {
+        state.nhapTheoHoiThoai = state.nhapTheoHoiThoai || {};
+        state.nhapTheoHoiThoai[khoaNhap(id)] = o_moi.value;
       });
-      try {
-        let r;
-        try {
-          r = await gui(false);
-        } catch (e) {
-          /* 409 = có cụm cấm quảng cáo. Hỏi lại chứ không chặn: người bấm
-           * là người chịu trách nhiệm. Nhưng phải THẤY trước khi tin đi. */
-          const ct = e.chi_tiet;
-          if (!ct || !ct.can_xac_nhan) throw e;
-          const dong_y = confirm(
-            "Nội dung có cụm bị cấm trong quảng cáo mỹ phẩm:\n\n    "
-            + (ct.cum || []).join(", ")
-            + "\n\nAgent bị chặn không được nói những cụm này với khách.\n"
-            + "Vẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
-          );
-          if (!dong_y) return;
-          r = await gui(true);
+      o_moi.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+        ev.preventDefault();
+        $("#replyform").requestSubmit();
+      });
+    }
+  }
+
+  /* Chỉ gắn sự kiện trên các node tin vừa thêm/đổi — không gắn trùng lên tin cũ. */
+  const ganTin = (goc) => {
+    const o_sua = goc.querySelector("[data-sua-o]");
+    if (o_sua) {
+      if (state.suaText != null) o_sua.value = state.suaText;
+      else state.suaText = o_sua.value;
+      const dem = goc.querySelector("[data-sua-dem]");
+      const gian = () => {
+        o_sua.style.height = "auto";
+        o_sua.style.height = Math.min(o_sua.scrollHeight, 420) + "px";
+        if (dem) dem.textContent = o_sua.value.trim().length + " / 4000 ký tự";
+      };
+      gian();
+      o_sua.addEventListener("input", () => { state.suaText = o_sua.value; gian(); });
+      o_sua.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          state.dangSua = null; state.suaText = null; loadThread(id); return;
         }
-        state.dangSua = null; state.suaText = null;
-        toast(r && r.ok ? (coSua ? "Đã gửi bản đã sửa." : "Đã gửi cho khách.")
-                        : "Không gửi được: " + (r && r.detail), !(r && r.ok));
-        refresh();
-      } catch (e) { toast(e.message, true); }
-    })
-  );
-
-  const openContact = $("#open-contact");
-  if (openContact) openContact.addEventListener("click", () => {
-    if (state.toiQuyen && !state.toiQuyen.has("khach.doc")) return;
-    openCustomer(openContact.dataset.contact);
-  });
-
-  // Tiếp quản / Kết thúc / Đổi chế độ / Mở lại: trình nghe ủy quyền ở
-  // 03b-thanh-hoi-thoai.js — nút nằm trong menu "⋯" dựng lại liên tục.
-
-  /* Đính kèm ảnh hoặc tài liệu — như mọi công cụ chat thật.
-   *
-   * Trước đây agent gửi được ảnh sản phẩm còn NGƯỜI TRỰC thì không. Khách
-   * hỏi "cho xem ảnh thật cái đã mở nắp" thì họ phải mở Zalo riêng ra gửi,
-   * và tin đó nằm ngoài hội thoại — không ai truy được về sau.
-   *
-   * Gửi ngay khi chọn tệp, không đợi bấm Gửi: người dùng quen với Messenger
-   * và Zalo, cả hai đều gửi ngay. Bắt bấm thêm một nút là bước thừa mà
-   * không ai nhớ.
-   */
-  const nutKem = $("[data-dinhkem]");
-  const oTep = $("#tep-dinhkem");
-  if (nutKem && oTep) {
-    nutKem.addEventListener("click", () => oTep.click());
-    oTep.addEventListener("change", async () => {
-      const f = oTep.files && oTep.files[0];
-      // Kiểu ghi chú không vẽ nút đính kèm; chặn thêm ở đây vì tệp đi thẳng
-      // tới KHÁCH — ghi chú nội bộ không bao giờ được đi đường này.
-      if (!f || dangGhiChu(id)) return;
-      if (state.toiQuyen && !state.toiQuyen.has("hoi_thoai.tra_loi")) {
-        toast("Bạn không có quyền gửi tệp cho khách.", true);
-        return;
+        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
+          ev.preventDefault();
+          $(`[data-approve="${state.dangSua}"]`)?.click();
+        }
+      });
+      if (sua_dang_focus) {
+        o_sua.focus();
+        const vt = sua_con_tro == null ? o_sua.value.length : Math.min(sua_con_tro, o_sua.value.length);
+        o_sua.setSelectionRange(vt, vt);
+      } else if (state.suaVuaMo) {
+        o_sua.focus();
+        o_sua.setSelectionRange(o_sua.value.length, o_sua.value.length);
+        state.suaVuaMo = false;
       }
-      nutKem.disabled = true;
-      const chu = nutKem.textContent;
-      nutKem.textContent = "⏳";
-      try {
-        const fd = new FormData();
-        fd.append("tep", f);
-        // Chú thích lấy từ ô soạn tin nếu người trực đã gõ sẵn — họ thường
-        // viết "ảnh thật bên em nè" rồi mới chọn ảnh.
-        const oChu = $('#replyform [name="text"]');
-        if (oChu && oChu.value.trim()) fd.append("chu_thich", oChu.value.trim());
-
-        // KHÔNG đặt Content-Type: trình duyệt phải tự sinh boundary cho
-        // multipart. Đặt tay là máy chủ không tách được phần tệp.
-        const r = await fetch(`/api/conversations/${id}/send-file`, {
-          method: "POST", body: fd, credentials: "same-origin",
+    }
+    goc.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => {
+      state.dangSua = b.dataset.edit;
+      state.suaText = null;
+      state.suaVuaMo = true;
+      loadThread(id);
+    }));
+    goc.querySelectorAll("[data-edit-cancel]").forEach((b) => b.addEventListener("click", () => {
+      state.dangSua = null; state.suaText = null; loadThread(id);
+    }));
+    goc.querySelectorAll("[data-xem-goc]").forEach((b) => b.addEventListener("click", () => {
+      state.xemGoc = state.xemGoc === b.dataset.xemGoc ? null : b.dataset.xemGoc;
+      loadThread(id);
+    }));
+    goc.querySelectorAll("[data-approve]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const mid = b.dataset.approve;
+        const coSua = state.dangSua === mid;
+        const gui = (xac_nhan) => api("/messages/" + mid + "/approve", {
+          method: "POST",
+          body: coSua ? JSON.stringify({ noi_dung: state.suaText || "", xac_nhan }) : undefined,
         });
-        if (!r.ok) {
-          const loi = await r.json().catch(() => ({}));
-          throw new Error(loi.detail || `Không gửi được (HTTP ${r.status})`);
-        }
-        toast("Đã gửi tệp cho khách.");
-        if (oChu) {
-          oChu.value = "";
-          if (state.nhapTheoHoiThoai) delete state.nhapTheoHoiThoai[khoaNhap(id)];
-        }
-        refresh();
-      } catch (e) {
-        toast(e.message, true);
-      } finally {
-        oTep.value = "";
-        nutKem.disabled = false;
-        nutKem.textContent = chu;
-      }
+        try {
+          let r;
+          try {
+            r = await gui(false);
+          } catch (e) {
+            const ct = e.chi_tiet;
+            if (!ct || !ct.can_xac_nhan) throw e;
+            const dong_y = confirm(
+              "Nội dung có cụm bị cấm trong quảng cáo mỹ phẩm:\n\n    "
+              + (ct.cum || []).join(", ")
+              + "\n\nAgent bị chặn không được nói những cụm này với khách.\n"
+              + "Vẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
+            );
+            if (!dong_y) return;
+            r = await gui(true);
+          }
+          state.dangSua = null; state.suaText = null;
+          toast(r && r.ok ? (coSua ? "Đã gửi bản đã sửa." : "Đã gửi cho khách.")
+            : "Không gửi được: " + (r && r.detail), !(r && r.ok));
+          refresh();
+        } catch (e) { toast(e.message, true); }
+      })
+    );
+  };
+  daDoiTin.forEach(ganTin);
+
+  if (daDoiHead) {
+    const openContact = $("#open-contact");
+    if (openContact) openContact.addEventListener("click", () => {
+      if (state.toiQuyen && !state.toiQuyen.has("khach.doc")) return;
+      openCustomer(openContact.dataset.contact);
     });
   }
 
-  if ($("#replyform")) {
-    $("#replyform").addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const text = new FormData(ev.target).get("text").trim();
-      if (!text) return;
-      // Đọc kiểu soạn MỘT lần, trước mọi await: người bấm đổi thẻ trong lúc
-      // chờ mạng không được làm ghi chú đổi đường thành tin gửi khách.
-      const laGhiChu = dangGhiChu(id);
-      try {
-        const r = await guiTuKhungSoan(id, text, laGhiChu);
-        if (laGhiChu) toast("Đã lưu ghi chú nội bộ — khách không thấy.");
-        else toast(r.ok ? "Đã gửi." : "Không gửi được: " + r.detail, !r.ok);
-        ev.target.reset();
-        // Xoá bản nháp đã lưu, nếu không lần dựng lại kế tiếp sẽ chép nó
-        // trở vào khung và người trực tưởng tin chưa gửi đi.
-        if (state.nhapTheoHoiThoai) {
-          delete state.nhapTheoHoiThoai[laGhiChu ? `${id}:ghichu` : String(id)];
+  if (daDoiForm) {
+    const nutKem = $("[data-dinhkem]");
+    const oTep = $("#tep-dinhkem");
+    if (nutKem && oTep) {
+      nutKem.addEventListener("click", () => oTep.click());
+      oTep.addEventListener("change", async () => {
+        const f = oTep.files && oTep.files[0];
+        if (!f || dangGhiChu(id)) return;
+        if (state.toiQuyen && !state.toiQuyen.has("hoi_thoai.tra_loi")) {
+          toast("Bạn không có quyền gửi tệp cho khách.", true);
+          return;
         }
-        refresh();
-      } catch (e) { toast(e.message, true); }
-    });
+        nutKem.disabled = true;
+        const chu = nutKem.textContent;
+        nutKem.textContent = "⏳";
+        try {
+          const fd = new FormData();
+          fd.append("tep", f);
+          const oChu = $('#replyform [name="text"]');
+          if (oChu && oChu.value.trim()) fd.append("chu_thich", oChu.value.trim());
+          const r = await fetch(`/api/conversations/${id}/send-file`, {
+            method: "POST", body: fd, credentials: "same-origin",
+          });
+          if (!r.ok) {
+            const loi = await r.json().catch(() => ({}));
+            throw new Error(loi.detail || `Không gửi được (HTTP ${r.status})`);
+          }
+          toast("Đã gửi tệp cho khách.");
+          if (oChu) {
+            oChu.value = "";
+            if (state.nhapTheoHoiThoai) delete state.nhapTheoHoiThoai[khoaNhap(id)];
+          }
+          refresh();
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          oTep.value = "";
+          nutKem.disabled = false;
+          nutKem.textContent = chu;
+        }
+      });
+    }
+
+    if ($("#replyform")) {
+      $("#replyform").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const text = new FormData(ev.target).get("text").trim();
+        if (!text) return;
+        const laGhiChu = dangGhiChu(id);
+        try {
+          const r = await guiTuKhungSoan(id, text, laGhiChu);
+          if (laGhiChu) toast("Đã lưu ghi chú nội bộ — khách không thấy.");
+          else toast(r.ok ? "Đã gửi." : "Không gửi được: " + r.detail, !r.ok);
+          ev.target.reset();
+          if (state.nhapTheoHoiThoai) {
+            delete state.nhapTheoHoiThoai[laGhiChu ? `${id}:ghichu` : String(id)];
+          }
+          refresh();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
   }
 }
 
@@ -2183,7 +2326,12 @@ document.addEventListener("click", (ev) => {
     $(".convo")?.classList.remove("is-chat-active");
     $$("#convlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
     const cd = $("#convdetail");
-    if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
+    if (cd) {
+      delete cd.dataset.convId;
+      delete cd.dataset.headSig;
+      delete cd.dataset.formSig;
+      cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
+    }
     if (daMo && typeof _dongNganHoacQuayLai === "function") _dongNganHoacQuayLai("#/hoithoai");
   }
 });
@@ -2214,117 +2362,131 @@ document.addEventListener("click", (ev) => {
 /* Các hành động xử lý. `id` giữ đúng id nút cũ: trình nghe ở dưới và các
  * test nút chết tìm theo id viết đủ. */
 const HANH_DONG_HT = {
-  tiepQuan: { id: "btn-take", nhan: "Tiếp quản", lop: "btn--primary",
-              goi_y: "Nhận hội thoại về mình và dừng AI tự động trả lời" },
-  giao: { id: "btn-giao", nhan: "Chuyển nhân viên…", lop: "",
-          goi_y: "Giao hội thoại cho nhân viên khác cùng kênh" },
-  ketThuc: { id: "btn-release", nhan: "Kết thúc tiếp quản", lop: "",
-             goi_y: "Ngừng tiếp quản và trả hội thoại về chế độ AI gợi ý" },
-  tuTraLoi: { id: "btn-chedo", nhan: "Để agent tự trả lời", lop: "", che_do: "auto",
-              goi_y: "AI tự gửi câu trả lời cho khách, không chờ duyệt" },
-  duyetTruoc: { id: "btn-chedo", nhan: "Duyệt trước khi gửi", lop: "", che_do: "assist",
-                goi_y: "AI soạn sẵn câu trả lời và chờ bạn duyệt trước khi gửi" },
-  giaiQuyet: { id: "btn-giai-quyet", nhan: "Đã giải quyết", lop: "btn--go",
-               goi_y: "Đánh dấu hoàn tất và đóng hội thoại" },
-  moLai: { id: "btn-mo-lai", nhan: "Mở lại", lop: "",
-           goi_y: "Mở lại hội thoại đã giải quyết để tiếp tục xử lý" },
+  tiepQuan: {
+    id: "btn-take", nhan: "Tiếp quản", lop: "btn--primary",
+    goi_y: "Chủ động nhận hội thoại về mình và dừng AI tự động trả lời"
+  },
+  tiepQuanCho: {
+    id: "btn-take", nhan: "Tiếp quản", lop: "btn--primary",
+    goi_y: "Nhận xử lý hội thoại đang chờ nhân viên"
+  },
+  phanCong: {
+    id: "btn-giao", nhan: "Phân công nhân viên", lop: "",
+    goi_y: "Giao hội thoại cho nhân viên phụ trách cùng kênh"
+  },
+  giao: {
+    id: "btn-giao", nhan: "Chuyển nhân viên", lop: "",
+    goi_y: "Chuyển hội thoại cho nhân viên khác cùng kênh"
+  },
+  ketThuc: {
+    id: "btn-release", nhan: "Trả về AI", lop: "",
+    goi_y: "Ngừng tiếp quản và trả quyền xử lý về AI Agent (chế độ gợi ý)"
+  },
+  tuTraLoi: {
+    id: "btn-chedo", nhan: "Để agent tự trả lời", lop: "", che_do: "auto",
+    goi_y: "AI tự gửi câu trả lời cho khách, không chờ duyệt"
+  },
+  duyetTruoc: {
+    id: "btn-chedo", nhan: "Duyệt trước khi gửi", lop: "", che_do: "assist",
+    goi_y: "AI soạn sẵn câu trả lời và chờ bạn duyệt trước khi gửi"
+  },
+  giaiQuyet: {
+    id: "btn-giai-quyet", nhan: "Đã giải quyết", lop: "btn--primary",
+    goi_y: "Đánh dấu hoàn tất và đóng hội thoại"
+  },
+  moLai: {
+    id: "btn-mo-lai", nhan: "Mở lại", lop: "btn--primary",
+    goi_y: "Mở lại hội thoại đã giải quyết để tiếp tục xử lý"
+  },
 };
 
-/* Hội thoại này, với người này, được làm gì — và việc nào là việc CHÍNH.
+/* Hội thoại này, với người này, được làm gì — và việc nào là việc CHÍNH (BA-HT-01).
  *
  * Hàm THUẦN (không đọc `state`, không đụng DOM) để test chạy thật được bằng
- * node trên từng ô của bảng trạng thái × quyền. Luật nút trước đây nằm rải
- * trong một chuỗi template, mỗi nút một điều kiện riêng, và chỉ test được
- * bằng regex — đúng kiểu xanh giả với mã đã bị tắt.
+ * node trên từng ô của bảng trạng thái × quyền × cấu hình AI × nhóm.
  *
- * `ng` = { toiId, quyen: Set, giaoDuoc: bool (máy chủ nói giao người khác
- * được) }. Trả { chinh, them: [...], giu } — `giu` là dòng chữ "X đang giữ"
- * khi không có nút nào để bấm, để người xem biết VÌ SAO không có nút.
+ * `ng` = { toiId, quyen: Set, giaoDuoc: bool, aiBat?: bool }.
+ * Trả { chinh, them: [...], giu }.
  *
  * Máy chủ vẫn chặn từng việc (`hoi_thoai.nhan`, luật can_assign/can_release).
- * Ẩn nút ở đây là để màn hình không mời một 403 — không phải lớp chặn. */
+ * Ẩn nút ở đây là để màn hình không mời một 403 hoặc thao tác vô nghĩa (như
+ * "Trả về AI" trong hội thoại nhóm hoặc khi AI đã tắt). */
 function hanhDongXuLy(c, ng) {
   const co = (q) => !!(ng && ng.quyen && ng.quyen.has(q));
   const kq = { chinh: null, them: [], giu: "" };
   const nguoiGiu = c.mode === "human" && c.assigned_to ? String(c.assigned_to) : "";
   const laCuaToi = !!nguoiGiu && nguoiGiu === String((ng && ng.toiId) || "");
   const nguoiKhacGiu = !!nguoiGiu && !laCuaToi;
-  if (nguoiKhacGiu) kq.giu = `${c.assigned_to_ten || "Đồng nghiệp"} đang giữ`;
+  if (nguoiKhacGiu) kq.giu = `${c.assigned_to_ten || "Đồng nghiệp"} đang tiếp quản`;
   // Mọi hành động xử lý đều đòi `hoi_thoai.nhan` ở máy chủ.
   if (!co("hoi_thoai.nhan")) return kq;
+  // Hội thoại đã đóng (`closed`, khác `resolved`): Backend không cho tiếp quản hay mở lại.
+  if (c.state === "closed" || c.status === "closed") return kq;
   const quanLy = co("hoi_thoai.xem_tat_ca");
+  const giaoDuoc = !!(ng && ng.giaoDuoc);
+  // AI chỉ hợp lệ khi không phải hội thoại nhóm, công tắc toàn cục bật và AI của kênh bật.
+  const coAi = !laNhom(c) && !(ng && ng.aiBat === false) && c.account_agent_bat !== false;
   const ds = [];
   if (c.state === "resolved") {
     ds.push(HANH_DONG_HT.moLai);
   } else if (laCuaToi) {
     ds.push(HANH_DONG_HT.giaiQuyet);
-    if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao);
-    ds.push(HANH_DONG_HT.ketThuc);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.giao);
+    if (coAi) ds.push(HANH_DONG_HT.ketThuc);
   } else if (nguoiKhacGiu) {
-    // Hội thoại đồng nghiệp đang nói dở: chỉ người quản lý được can thiệp.
-    // "Tiếp quản" KHÔNG hiện — giành việc là dùng "Chuyển nhân viên…".
-    if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao);
-    if (quanLy) ds.push(HANH_DONG_HT.ketThuc, HANH_DONG_HT.giaiQuyet);
-  } else {
-    // AI đang xử lý, hoặc đã chuyển người mà chưa ai nhận.
+    // Hội thoại đồng nghiệp đang tiếp quản: chỉ người có quyền quản lý kênh/toàn bộ mới can thiệp.
+    if (giaoDuoc) ds.push(HANH_DONG_HT.giao);
+    if (quanLy && coAi) ds.push(HANH_DONG_HT.ketThuc);
+    if (quanLy) ds.push(HANH_DONG_HT.giaiQuyet);
+  } else if (c.status === "escalated" || c.mode === "human") {
+    // Chờ nhân viên tiếp quản (chưa ai nhận).
+    ds.push(HANH_DONG_HT.tiepQuanCho);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong);
+  } else if (c.mode === "assist" || c.status === "assist") {
+    // AI gợi ý – Chờ duyệt: giữ nghiệp vụ hiện tại (tiếp quản; bản nháp duyệt trực tiếp trên tin).
     ds.push(HANH_DONG_HT.tiepQuan);
-    const taken = c.mode === "human" || c.status === "escalated";
-    // Không mời "Để agent tự trả lời" khi đang chờ người (phải tiếp quản
-    // rồi kết thúc trước), và không bao giờ trong NHÓM — AI không nói ở đó.
-    if (!taken && !laNhom(c)) {
-      ds.push(c.mode === "auto" ? HANH_DONG_HT.duyetTruoc : HANH_DONG_HT.tuTraLoi);
-    }
-    if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao);
-    // Trả hội thoại agent đã chuyển người về cho AI là quyết định của quản
-    // lý — nhân viên thường bấm thì máy chủ trả 403 (xem can_release).
-    if (c.mode === "human" && quanLy) ds.push(HANH_DONG_HT.ketThuc);
+    if (coAi) ds.push(HANH_DONG_HT.tuTraLoi);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong);
     ds.push(HANH_DONG_HT.giaiQuyet);
+  } else {
+    // AI đang phụ trách: nhân viên chủ động tiếp quản hoặc phân công nhân viên (nếu có quyền).
+    ds.push(HANH_DONG_HT.tiepQuan);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong);
   }
   kq.chinh = ds[0] || null;
   kq.them = ds.slice(1);
   return kq;
 }
 
-function _nutHanhDong(a, trongMenu) {
-  const lop = trongMenu ? "hd-them__muc" : `btn btn--sm ${a.lop}`;
+function _nutHanhDong(a, trongMenu, dangTai) {
+  const lopChinh = a.lop || "btn--primary";
+  const lop = trongMenu ? "hd-them__muc" : `btn btn--sm ${lopChinh}`;
   const noiDung = trongMenu
     ? `<span class="hd-them__ten">${esc(a.nhan)}</span>${a.goi_y ? `<span class="hd-them__goiy">${esc(a.goi_y)}</span>` : ""}`
     : esc(a.nhan);
   return `<button type="button" class="${lop}" id="${a.id}" title="${esc(a.goi_y)}"
-    ${a.che_do ? `data-chedo="${a.che_do}"` : ""} ${trongMenu ? 'role="menuitem"' : ""}>${noiDung}</button>`;
+    ${a.che_do ? `data-chedo="${a.che_do}"` : ""} ${trongMenu ? 'role="menuitem"' : ""}
+    ${dangTai ? "disabled" : ""}>${noiDung}</button>`;
 }
 
-/* Split button: nút hành động chính + mũi tên mở menu thao tác bổ sung.
- * Menu là <details>: mở/đóng không cần JS, và trạng thái mở nhớ trong
- * `state.moHanhDong` vì panel dựng lại mỗi 6 giây — không nhớ là menu tự
- * sập ngay dưới ngón tay người đang chọn. */
+/* Split button (Phương án A — BA-HT-01): nút hành động chính + mũi tên dropdown
+ * liền mạch; không hiển thị dropdown khi không có hành động phụ hợp lệ.
+ * Trạng thái hội thoại đã chuyển xuống ngay dưới tên khách hàng trong `veThanhThongTin`. */
 function veHanhDongXuLy(c, hd) {
   const mo = state.moHanhDong === String(c.id);
-  const toiId = (typeof state !== "undefined" && state.toiId) ? String(state.toiId) : "";
-  const laCuaToi = c.mode === "human" && c.assigned_to && String(c.assigned_to) === toiId;
-  const trangThaiMuc = hd.giu
-    ? ["assist", hd.giu]
-    : c.state === "resolved"
-      ? ["plain", "Đã giải quyết"]
-      : laCuaToi
-        ? ["auto", "Bạn đang tiếp quản · AI đã tắt"]
-        : (c.status === "escalated" || c.mode === "human")
-          ? ["halt", "Chờ nhân viên tiếp quản"]
-          : c.mode === "assist"
-            ? ["assist", "AI gợi ý"]
-            : ["plain", "AI đang xử lý"];
-  const trangThaiTag = `<span class="ht-trang-thai ht-trang-thai--${trangThaiMuc[0]}" role="status"><span class="ht-trang-thai__cham" aria-hidden="true"></span><span>${esc(trangThaiMuc[1])}</span></span>`;
+  const dangTai = state.dangXuLyHT === String(c.id);
   const iconMui = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-  const chinhHtml = hd.chinh ? _nutHanhDong(hd.chinh, false) : "";
-  const themHtml = hd.them.length ? `<details class="hd-them" data-hd-them="${esc(c.id)}" ${mo ? "open" : ""}>
-      <summary class="btn btn--sm ${hd.chinh ? `${hd.chinh.lop || ""} hd-split__mui` : "btn--ghost"}" aria-label="Hành động khác" title="Hành động khác">${iconMui}</summary>
-      <div class="hd-them__menu" role="menu">${hd.them.map((a) => _nutHanhDong(a, true)).join("")}</div>
+  const chinhHtml = hd.chinh ? _nutHanhDong(hd.chinh, false, dangTai) : "";
+  const lopChinh = hd.chinh ? (hd.chinh.lop || "btn--primary") : "btn--ghost";
+  const themHtml = hd.them.length ? `<details class="hd-them" data-hd-them="${esc(c.id)}" ${mo && !dangTai ? "open" : ""}>
+      <summary class="btn btn--sm ${lopChinh} hd-split__mui" aria-label="Hành động khác" title="Hành động khác" ${dangTai ? 'aria-disabled="true"' : ""}>${iconMui}</summary>
+      <div class="hd-them__menu" role="menu">${hd.them.map((a) => _nutHanhDong(a, true, dangTai)).join("")}</div>
     </details>` : "";
+  if (!chinhHtml && !themHtml) return "";
   const nhomNut = (hd.chinh && hd.them.length)
-    ? `<span class="hd-split" role="group" aria-label="Nhóm thao tác xử lý">${chinhHtml}${themHtml}</span>`
+    ? `<span class="hd-split${dangTai ? " is-loading" : ""}" role="group" aria-label="Nhóm thao tác xử lý">${chinhHtml}${themHtml}</span>`
     : `${chinhHtml}${themHtml}`;
-  return `<span class="hd" aria-label="Hành động xử lý">
-    ${trangThaiTag}
+  return `<span class="hd${dangTai ? " is-loading" : ""}" aria-label="Hành động xử lý">
     ${nhomNut}
   </span>`;
 }
@@ -2333,23 +2495,26 @@ const ICON_C360 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`;
 
-/* Đầu khung chi tiết. Nhãn hội thoại nằm NGAY DƯỚI tên (mục 6.3) — cùng
- * một khối với tên, không phải một hàng riêng kéo dài cả khung.
- *
- * Customer 360 không hiện cho NHÓM (mục 9.7): nhóm không phải một khách
- * hàng, và máy chủ trả 404 cho hồ sơ của nhóm. Dấu "Nhóm" cũng KHÔNG lặp ở
- * đây (UX-09-01) — lý do ở `nhomBadge` (03-hoi-thoai.js). */
+/* Đầu khung chi tiết. Trạng thái (chấm màu đồng bộ Compact Inbox) nằm ngay bên
+ * phải tên khách hàng trên cùng một hàng; hàng dưới giữ nguyên nhãn và + Việc.
+ * Customer 360 không hiện cho NHÓM (mục 9.7). Dấu "Nhóm" không lặp ở đây (UX-09-01). */
 function veThanhThongTin(c, hd) {
+  const tt = typeof trangThaiChamHT === "function" ? trangThaiChamHT(c, state && state.toiId) : null;
+  const trangThaiHtml = tt
+    ? `<span class="convo__tt" role="status"><span class="conv-dot conv-dot--${tt.lop}" aria-hidden="true"></span><span class="convo__tt-ten">${esc(tt.ten)}</span></span>`
+    : "";
+  const ten = c.customer_name || "Khách";
   return `<div class="convo__title">
       <button type="button" class="btn btn--sm btn--ghost convo__back-btn" id="btn-convo-back"
         title="Quay lại danh sách hội thoại" aria-label="Quay lại danh sách hội thoại">← Quay lại</button>
       <div class="convo__danh">
         <div class="convo__ten">
-          <span class="convo__name">${esc(c.customer_name || "Khách")}</span>
+          <span class="convo__name" title="${esc(ten)}">${esc(ten)}</span>
+          ${trangThaiHtml}
         </div>
         <div class="nhanbar">${nhanHoiThoaiHtml(c)}
           ${state.toiQuyen && state.toiQuyen.has("cong_viec.sua")
-            ? `<button type="button" class="btn btn--sm btn--ghost" id="btn-tao-viec-ht"
+      ? `<button type="button" class="btn btn--sm btn--ghost" id="btn-tao-viec-ht"
                 title="Tạo công việc gắn với hội thoại và khách này">+ Việc</button>` : ""}</div>
       </div>
       <span class="convo__spacer"></span>
@@ -2379,31 +2544,45 @@ document.addEventListener("click", (ev) => {
 /* ---------------- Trình nghe hành động xử lý ----------------
  * Ủy quyền ở document: panel dựng lại mỗi lần làm mới, gắn vào từng nút là
  * gắn lại mãi. `state.convDangMo` là hội thoại đang vẽ (03-hoi-thoai.js). */
+function _datDangXuLyHT(id, bat) {
+  state.dangXuLyHT = bat ? String(id) : null;
+  const hd = $("#convdetail .hd");
+  if (!hd) return;
+  hd.classList.toggle("is-loading", !!bat);
+  hd.querySelector(".hd-split")?.classList.toggle("is-loading", !!bat);
+  hd.querySelectorAll("button").forEach((b) => { b.disabled = !!bat; });
+}
+
 async function _goiHanhDong(duong, than, xong) {
   const c = state.convDangMo;
-  if (!c) return;
+  if (!c || state.dangXuLyHT) return;
   state.moHanhDong = null;
+  _datDangXuLyHT(c.id, true);
+  let xongApi = false;
   try {
     const r = await api(`/inbox/conversations/${c.id}/${duong}`, {
       method: "POST",
       body: than ? JSON.stringify({ expected_version: c.version || 1, ...than }) : undefined,
     });
+    xongApi = true;
+    _datDangXuLyHT(c.id, false);
     xong(r);
     refresh();
   } catch (e) { toast(e.message, true); }
+  finally { if (!xongApi) _datDangXuLyHT(c.id, false); }
 }
 
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("#btn-take")) {
     _goiHanhDong("takeover", { reason: "Nhân viên nhận xử lý" },
-      () => toast("Bạn đang giữ hội thoại này. AI đã dừng gửi."));
+      () => toast("Bạn đang tiếp quản hội thoại này. AI đã dừng trả lời."));
   } else if (ev.target.closest("#btn-release")) {
-    _goiHanhDong("release", { reason: "Nhân viên kết thúc tiếp quản" }, (r) => {
+    _goiHanhDong("release", { reason: "Nhân viên trả hội thoại về AI" }, (r) => {
       /* `ghi_chu` = đã bật agent trong CSDL nhưng CHƯA giành lại quyền từ
        * Meta (Messenger) — agent bật mà câm. Phải hiện thành lỗi, không
        * được nuốt sau một toast xanh. */
       if (r && r.ghi_chu) toast(r.ghi_chu, true);
-      else toast("Đã chuyển về chế độ gợi ý.");
+      else toast("Đã trả hội thoại về AI (chế độ gợi ý).");
     });
   } else if (ev.target.closest("#btn-chedo")) {
     /* Trả hội thoại VỀ cho agent, hoặc bắt duyệt trước khi gửi. Không có
@@ -9666,7 +9845,7 @@ function veLocNhan(ds) {
     });
     k.hidden = !chips.length;
     k.innerHTML = chips.length
-      ? chips.join("") + `<button type="button" class="btn btn--sm btn--ghost nhan-loc__bo-tat" data-bo-loc-tat-ca="1">Xoá tất cả</button>`
+      ? chips.join("") + `<button type="button" class="btn btn--sm btn--ghost nhan-loc__bo-tat" id="btn-xoa-loc-nhan" data-bo-loc-tat-ca="1">Xoá bộ lọc</button>`
       : "";
   }
   _veNutMoLocNhan();
@@ -9760,6 +9939,8 @@ function _xoaTatCaLocNhan() {
   l.doc = "";
   l.nhanHoiThoai = [];
   l.nhanKhach = [];
+  l.giu = "";
+  l.sla = false;
   state.convNhan = "";
   locHopThuUi.nhap = { doc: "", nhanHoiThoai: [], nhanKhach: [] };
   locHopThuUi.mo = false;
@@ -9771,10 +9952,6 @@ function _xoaTatCaLocNhan() {
 $("#btn-loc-nhan")?.addEventListener("click", (ev) => {
   ev.stopPropagation();
   _moHoacDongLocNhan();
-});
-
-$("#btn-xoa-loc-nhan")?.addEventListener("click", () => {
-  _xoaTatCaLocNhan();
 });
 
 $("#nhanLocKhung")?.addEventListener("change", (ev) => {
@@ -9909,14 +10086,22 @@ document.addEventListener("click", async (ev) => {
 
 /* ---------------- Đã giải quyết ---------------- */
 document.addEventListener("click", async (ev) => {
-  if (!ev.target.closest("#btn-giai-quyet") || !state.openConv) return;
-  state.moHanhDong = null;   // nút có thể nằm trong menu "⋯" — đóng nó lại
+  if (!ev.target.closest("#btn-giai-quyet") || !state.openConv || state.dangXuLyHT) return;
+  const cid = state.openConv;
+  state.moHanhDong = null;
+  if (typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, true);
+  let xongApi = false;
   try {
-    const r = await api(`/inbox/conversations/${state.openConv}/giai-quyet`, { method: "POST" });
+    const r = await api(`/inbox/conversations/${cid}/giai-quyet`, { method: "POST" });
+    xongApi = true;
+    if (typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, false);
     toast(r.da_truoc ? "Hội thoại đã được giải quyết từ trước."
       : `Đã giải quyết${r.csat === "đã hỏi" ? " — đã hỏi khách chấm điểm" : ""}.`);
     loadConversations();
   } catch (e) { toast(e.message, true); }
+  finally {
+    if (!xongApi && typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, false);
+  }
 });
 
 /* ---------------- Bảo mật hai bước (TOTP) ---------------- */
@@ -10776,8 +10961,8 @@ $("#cvXemTatCaHt")?.addEventListener("click", () => {
   state.convFilter = "all";
   $$("#convfilter .chip").forEach((c) => c.classList.toggle("is-on", c.dataset.status === "all"));
   state.convLoc = { ...(state.convLoc || {}), kenh: "", giu: "", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [] };
-  if ($("#loc-giu")) $("#loc-giu").value = "";
-  $("#loc-sla")?.classList.remove("is-on");
+  if ($("#loc-kenh")) $("#loc-kenh").value = "";
+  if ($("#loc-loai")) $("#loc-loai").value = "";
   doiMan("hoithoai");
 });
 
@@ -10791,13 +10976,13 @@ $("#readout")?.addEventListener("click", (ev) => {
   const di = b.dataset.tqDi;
   if (di === "chua_tiep_nhan") {
     state.convLoc = { ...(state.convLoc || {}), kenh: "", giu: "chua_giao", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [] };
-    if ($("#loc-giu")) $("#loc-giu").value = "chua_giao";
-    $("#loc-sla")?.classList.remove("is-on");
+    if ($("#loc-kenh")) $("#loc-kenh").value = "";
+    if ($("#loc-loai")) $("#loc-loai").value = "";
     doiMan("hoithoai");
   } else if (di === "qua_han_sla") {
     state.convLoc = { ...(state.convLoc || {}), kenh: "", giu: "", loai: "", sla: true, doc: "", nhanHoiThoai: [], nhanKhach: [] };
-    if ($("#loc-giu")) $("#loc-giu").value = "";
-    $("#loc-sla")?.classList.add("is-on");
+    if ($("#loc-kenh")) $("#loc-kenh").value = "";
+    if ($("#loc-loai")) $("#loc-loai").value = "";
     doiMan("hoithoai");
   } else if (di === "cong_viec") {
     if (typeof window.cvxMoTheoLoc === "function") {
@@ -13783,7 +13968,7 @@ function _locNhanMang(v) {
 function chuoiLocHopThu() {
   const l = state.convLoc || {};
   let q = "";
-  if (l.kenh) q += `&account_id=${encodeURIComponent(l.kenh)}`;
+  if (l.kenh) q += `&channel=${encodeURIComponent(l.kenh)}`;
   if (l.giu === "chua_giao") q += "&chua_giao=true";
   else if (l.giu === "toi" && state.toiId) q += `&assignee_id=${encodeURIComponent(state.toiId)}`;
   else if (l.giu && l.giu !== "toi") q += `&assignee_id=${encodeURIComponent(l.giu)}`;
@@ -13805,8 +13990,7 @@ function dangLocHopThu() {
     || _locNhanMang(l.nhanHoiThoai).length || _locNhanMang(l.nhanKhach).length);
 }
 
-/* Danh sách kênh và người cho hai ô chọn — nạp MỘT lần mỗi phiên trang.
- * Hỏng thì hai ô chỉ còn lựa chọn cố định; lần vào màn sau thử lại. */
+/* Danh sách nền tảng tiếp nhận cho ô Kênh tiếp nhận — nạp MỘT lần mỗi phiên trang. */
 async function napBoLocHopThu() {
   if (state.boLocDaNap || !$("#loc-kenh")) return;
   state.boLocDaNap = true;
@@ -13816,14 +14000,12 @@ async function napBoLocHopThu() {
     console.warn("Không nạp được bộ lọc hộp thư", e);
     return;
   }
-  $("#loc-kenh").innerHTML = '<option value="">Mọi kênh</option>' + (d.kenh || []).map((k) =>
-    `<option value="${esc(k.id)}">${esc(k.ten)} · ${esc(CHANNEL_LABEL[k.channel] || k.channel)}</option>`).join("");
-  $("#loc-giu").innerHTML = `<option value="">Mọi người giữ</option>
-    <option value="toi">Của tôi</option><option value="chua_giao">Chưa ai nhận</option>`
-    + (d.nguoi || []).filter((n) => String(n.id) !== String(state.toiId || "")).map((n) =>
-      `<option value="${esc(n.id)}">${esc(n.ten)}</option>`).join("");
+  const dsNt = Array.isArray(d.nen_tang)
+    ? d.nen_tang
+    : [...new Map((d.kenh || []).map((k) => [k.channel, { ma: k.channel, ten: tenKenhTiepNhan(k.channel) }])).values()];
+  $("#loc-kenh").innerHTML = '<option value="">Kênh tiếp nhận</option>' + dsNt.map((k) =>
+    `<option value="${esc(k.ma)}">${esc(k.ten)}</option>`).join("");
   $("#loc-kenh").value = state.convLoc.kenh;
-  $("#loc-giu").value = state.convLoc.giu;
 }
 
 /* Gắn TỪNG ô bằng id viết đủ: `tests/test_nut_chet.py` tìm "#loc-…" trong
@@ -13835,15 +14017,7 @@ function ganLoc(o, khoa) {
   });
 }
 ganLoc($("#loc-kenh"), "kenh");
-ganLoc($("#loc-giu"), "giu");
 ganLoc($("#loc-loai"), "loai");
-
-$("#loc-sla")?.addEventListener("click", (ev) => {
-  state.convLoc.sla = !state.convLoc.sla;
-  ev.currentTarget.classList.toggle("is-on", state.convLoc.sla);
-  ev.currentTarget.setAttribute("aria-pressed", state.convLoc.sla ? "true" : "false");
-  loadConversations();
-});
 /* ---------------- Ngăn bên: căn cứ đầy đủ & chi tiết lượt xử lý ----------------
  *
  * UX-16-01 và MD-UX-18-02. Hai thứ dài — căn cứ đầy đủ của một câu trả lời,

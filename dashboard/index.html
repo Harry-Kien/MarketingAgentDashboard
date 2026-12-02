@@ -397,33 +397,24 @@
               <button type="button" class="chip" data-status="escalated">Đã chuyển</button>
               <button type="button" class="chip" data-status="auto">Tự xử lý</button>
             </div>
-            <!-- Lọc theo kênh, người giữ, riêng/nhóm, quá hạn SLA. Nằm NGOÀI
-               vùng vòng làm mới dựng lại, nên lựa chọn không bị đặt lại. -->
-            <div class="filterbar filterbar--loc" id="convloc">
-              <select id="loc-kenh" aria-label="Lọc theo kênh">
-                <option value="">Mọi kênh</option>
-              </select>
-              <select id="loc-giu" aria-label="Lọc theo người giữ">
-                <option value="">Mọi người giữ</option>
-                <option value="toi">Của tôi</option>
-                <option value="chua_giao">Chưa ai nhận</option>
-              </select>
-              <select id="loc-loai" aria-label="Hội thoại riêng hay nhóm">
-                <option value="">Riêng và nhóm</option>
-                <option value="rieng">Chỉ riêng</option>
-                <option value="nhom">Chỉ nhóm</option>
-              </select>
-              <button type="button" class="chip" id="loc-sla" aria-pressed="false">Quá hạn SLA</button>
-            </div>
+            <!-- Bộ lọc hộp thư (BA-UX-01): Kênh tiếp nhận | Loại hội thoại | Bộ lọc.
+               Nằm NGOÀI vùng vòng làm mới dựng lại nên lựa chọn không bị đặt lại. -->
             <div class="nhan-loc" id="nhanLocWrap">
-              <div class="nhan-loc__thanh">
+              <div class="conv-loc-bar" id="convloc">
+                <select id="loc-kenh" aria-label="Kênh tiếp nhận">
+                  <option value="">Kênh tiếp nhận</option>
+                </select>
+                <select id="loc-loai" aria-label="Loại hội thoại">
+                  <option value="">Tất cả</option>
+                  <option value="rieng">Cá nhân</option>
+                  <option value="nhom">Nhóm</option>
+                </select>
                 <button type="button" class="btn btn--sm nhan-loc__nut" id="btn-loc-nhan" aria-expanded="false"
                   aria-controls="nhanLocKhung">
                   <span>Bộ lọc</span>
                   <span class="nhan-loc__dem" id="loc-nhan-dem" hidden>0</span>
                   <span class="nhan-loc__mui" aria-hidden="true">▾</span>
                 </button>
-                <button type="button" class="btn btn--sm btn--ghost" id="btn-xoa-loc-nhan" hidden>Xoá bộ lọc</button>
               </div>
               <div class="nhan-loc__khung" id="nhanLocKhung" role="region" aria-label="Bộ lọc trạng thái đọc và nhãn"
                 hidden></div>

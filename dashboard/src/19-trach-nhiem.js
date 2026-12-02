@@ -612,7 +612,7 @@ function _locNhanMang(v) {
 function chuoiLocHopThu() {
   const l = state.convLoc || {};
   let q = "";
-  if (l.kenh) q += `&account_id=${encodeURIComponent(l.kenh)}`;
+  if (l.kenh) q += `&channel=${encodeURIComponent(l.kenh)}`;
   if (l.giu === "chua_giao") q += "&chua_giao=true";
   else if (l.giu === "toi" && state.toiId) q += `&assignee_id=${encodeURIComponent(state.toiId)}`;
   else if (l.giu && l.giu !== "toi") q += `&assignee_id=${encodeURIComponent(l.giu)}`;
@@ -634,8 +634,7 @@ function dangLocHopThu() {
     || _locNhanMang(l.nhanHoiThoai).length || _locNhanMang(l.nhanKhach).length);
 }
 
-/* Danh sách kênh và người cho hai ô chọn — nạp MỘT lần mỗi phiên trang.
- * Hỏng thì hai ô chỉ còn lựa chọn cố định; lần vào màn sau thử lại. */
+/* Danh sách nền tảng tiếp nhận cho ô Kênh tiếp nhận — nạp MỘT lần mỗi phiên trang. */
 async function napBoLocHopThu() {
   if (state.boLocDaNap || !$("#loc-kenh")) return;
   state.boLocDaNap = true;
@@ -645,14 +644,12 @@ async function napBoLocHopThu() {
     console.warn("Không nạp được bộ lọc hộp thư", e);
     return;
   }
-  $("#loc-kenh").innerHTML = '<option value="">Mọi kênh</option>' + (d.kenh || []).map((k) =>
-    `<option value="${esc(k.id)}">${esc(k.ten)} · ${esc(CHANNEL_LABEL[k.channel] || k.channel)}</option>`).join("");
-  $("#loc-giu").innerHTML = `<option value="">Mọi người giữ</option>
-    <option value="toi">Của tôi</option><option value="chua_giao">Chưa ai nhận</option>`
-    + (d.nguoi || []).filter((n) => String(n.id) !== String(state.toiId || "")).map((n) =>
-      `<option value="${esc(n.id)}">${esc(n.ten)}</option>`).join("");
+  const dsNt = Array.isArray(d.nen_tang)
+    ? d.nen_tang
+    : [...new Map((d.kenh || []).map((k) => [k.channel, { ma: k.channel, ten: tenKenhTiepNhan(k.channel) }])).values()];
+  $("#loc-kenh").innerHTML = '<option value="">Kênh tiếp nhận</option>' + dsNt.map((k) =>
+    `<option value="${esc(k.ma)}">${esc(k.ten)}</option>`).join("");
   $("#loc-kenh").value = state.convLoc.kenh;
-  $("#loc-giu").value = state.convLoc.giu;
 }
 
 /* Gắn TỪNG ô bằng id viết đủ: `tests/test_nut_chet.py` tìm "#loc-…" trong
@@ -664,12 +661,4 @@ function ganLoc(o, khoa) {
   });
 }
 ganLoc($("#loc-kenh"), "kenh");
-ganLoc($("#loc-giu"), "giu");
 ganLoc($("#loc-loai"), "loai");
-
-$("#loc-sla")?.addEventListener("click", (ev) => {
-  state.convLoc.sla = !state.convLoc.sla;
-  ev.currentTarget.classList.toggle("is-on", state.convLoc.sla);
-  ev.currentTarget.setAttribute("aria-pressed", state.convLoc.sla ? "true" : "false");
-  loadConversations();
-});

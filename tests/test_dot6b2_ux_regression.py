@@ -23,26 +23,30 @@ def _chay_node(ma: str) -> dict | list:
 
 
 def test_ux06_02_nut_tiep_quan_va_trang_thai_ro_rang():
+    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    tt_fn = ht_js[ht_js.index("function trangThaiChamHT"):ht_js.index("function nguoiTinCuoi")]
     ma = (
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
-        "const state = { toiId: 'u1', moHanhDong: null };\n"
+        "const state = { toiId: 'u1', moHanhDong: null, moChiTietHT: null, toiQuyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']) };\n"
         "function laNhom(c){return Number(c.thread_type||0)===1;}\n"
+        "function nhanHoiThoaiHtml(){return '';}\n"
+        + tt_fn + "\n"
         + THANH_HT.split("document.addEventListener")[0]
         + """
         const ng = { toiId: 'u1', quyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']), giaoDuoc: true };
-        const truoc = veHanhDongXuLy({id:'c1', mode:'auto', status:'auto'}, hanhDongXuLy({id:'c1', mode:'auto', status:'auto'}, ng));
-        const cho = veHanhDongXuLy({id:'c2', mode:'human', status:'escalated'}, hanhDongXuLy({id:'c2', mode:'human', status:'escalated'}, ng));
-        const sau = veHanhDongXuLy({id:'c3', mode:'human', status:'escalated', assigned_to:'u1'}, hanhDongXuLy({id:'c3', mode:'human', status:'escalated', assigned_to:'u1'}, ng));
+        const truoc = veThanhThongTin({id:'c1', customer_name:'A', mode:'auto', status:'auto'}, hanhDongXuLy({id:'c1', mode:'auto', status:'auto'}, ng));
+        const cho = veThanhThongTin({id:'c2', customer_name:'B', mode:'human', status:'escalated'}, hanhDongXuLy({id:'c2', mode:'human', status:'escalated'}, ng));
+        const sau = veThanhThongTin({id:'c3', customer_name:'C', mode:'human', status:'escalated', assigned_to:'u1'}, hanhDongXuLy({id:'c3', mode:'human', status:'escalated', assigned_to:'u1'}, ng));
         console.log(JSON.stringify({ truoc, cho, sau, lopTiepQuan: HANH_DONG_HT.tiepQuan.lop }));
         """
     )
     res = _chay_node(ma)
     assert res["lopTiepQuan"] == "btn--primary"
     assert "btn--halt" not in res["truoc"]
-    assert "AI đang xử lý" in res["truoc"]
+    assert "AI xử lý" in res["truoc"] and "conv-dot--ai" in res["truoc"]
     assert "hd-them__goiy" in res["truoc"]
-    assert "Chờ nhân viên tiếp quản" in res["cho"]
-    assert "Bạn đang tiếp quản · AI đã tắt" in res["sau"]
+    assert "Chờ tiếp quản" in res["cho"] and "conv-dot--wait" in res["cho"]
+    assert "Bạn tiếp quản" in res["sau"] and "conv-dot--human" in res["sau"]
 
 
 def test_ux19_03_chuan_hoa_thong_bao_khong_lo_ma_ky_thuat():

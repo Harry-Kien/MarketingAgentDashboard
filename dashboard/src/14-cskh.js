@@ -347,7 +347,7 @@ function veLocNhan(ds) {
     });
     k.hidden = !chips.length;
     k.innerHTML = chips.length
-      ? chips.join("") + `<button type="button" class="btn btn--sm btn--ghost nhan-loc__bo-tat" data-bo-loc-tat-ca="1">Xoá tất cả</button>`
+      ? chips.join("") + `<button type="button" class="btn btn--sm btn--ghost nhan-loc__bo-tat" id="btn-xoa-loc-nhan" data-bo-loc-tat-ca="1">Xoá bộ lọc</button>`
       : "";
   }
   _veNutMoLocNhan();
@@ -441,6 +441,8 @@ function _xoaTatCaLocNhan() {
   l.doc = "";
   l.nhanHoiThoai = [];
   l.nhanKhach = [];
+  l.giu = "";
+  l.sla = false;
   state.convNhan = "";
   locHopThuUi.nhap = { doc: "", nhanHoiThoai: [], nhanKhach: [] };
   locHopThuUi.mo = false;
@@ -452,10 +454,6 @@ function _xoaTatCaLocNhan() {
 $("#btn-loc-nhan")?.addEventListener("click", (ev) => {
   ev.stopPropagation();
   _moHoacDongLocNhan();
-});
-
-$("#btn-xoa-loc-nhan")?.addEventListener("click", () => {
-  _xoaTatCaLocNhan();
 });
 
 $("#nhanLocKhung")?.addEventListener("change", (ev) => {
@@ -590,14 +588,22 @@ document.addEventListener("click", async (ev) => {
 
 /* ---------------- Đã giải quyết ---------------- */
 document.addEventListener("click", async (ev) => {
-  if (!ev.target.closest("#btn-giai-quyet") || !state.openConv) return;
-  state.moHanhDong = null;   // nút có thể nằm trong menu "⋯" — đóng nó lại
+  if (!ev.target.closest("#btn-giai-quyet") || !state.openConv || state.dangXuLyHT) return;
+  const cid = state.openConv;
+  state.moHanhDong = null;
+  if (typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, true);
+  let xongApi = false;
   try {
-    const r = await api(`/inbox/conversations/${state.openConv}/giai-quyet`, { method: "POST" });
+    const r = await api(`/inbox/conversations/${cid}/giai-quyet`, { method: "POST" });
+    xongApi = true;
+    if (typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, false);
     toast(r.da_truoc ? "Hội thoại đã được giải quyết từ trước."
       : `Đã giải quyết${r.csat === "đã hỏi" ? " — đã hỏi khách chấm điểm" : ""}.`);
     loadConversations();
   } catch (e) { toast(e.message, true); }
+  finally {
+    if (!xongApi && typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, false);
+  }
 });
 
 /* ---------------- Bảo mật hai bước (TOTP) ---------------- */

@@ -35,7 +35,6 @@ async function refresh() {
     if (state.view === "kho") await loadKho();
     if (state.view === "sohieu") {    // nhãn hiển thị: "Phân tích"
       if (!state.ptDaTai) await loadPhanTich();
-      await loadCost();
     }
     /* Màn có tab: nạp THEO TAB đang hiện, không theo màn — mỗi màn cài đặt
        gộp ba bốn màn cũ, nạp cả màn là kéo dữ liệu cho ba tab không ai nhìn.

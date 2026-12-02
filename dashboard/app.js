@@ -5508,66 +5508,9 @@ document.addEventListener("keydown", (e) => {
  * bằng mô-đun Nhật ký kiểm toán tại `27-nhat-ky.js` (`/api/nhat-ky`). */
 
 
-/* Định dạng số kiểu Việt Nam — màn Kho và Chi phí dùng chung. */
+/* Định dạng số và tiền tệ kiểu Việt Nam — màn Kho, Công việc và Phân tích dùng chung. */
 const num = (n) => Number(n || 0).toLocaleString("vi-VN");
-
-
-/* ---------------- chi phí và hiệu năng ---------------- */
-
-// Thay cho Langfuse. Mọi số này đã nằm sẵn trong bảng messages từ ngày đầu.
-// Dựng từ dữ liệu của chính mình thì không phải cài thêm hệ thống nào, và
-// không có container nào chạy nền mà không ai dùng.
 const vnd0 = (n) => Math.round(Number(n || 0)).toLocaleString("vi-VN") + "đ";
-
-async function loadCost() {
-  const c = await api("/cost");
-  const t = c.tong;
-  const maxNgay = Math.max(1e-9, ...c.theo_ngay.map((d) => d.chi_phi));
-
-  $("#costCards").innerHTML =
-      cell("Chi phí 7 ngày", vnd0(t.chi_phi_vnd), "", 1, "spend")
-    + cell("Mỗi tin nhắn", usd(t.trung_binh_moi_tin), "", null, "spend")
-    + cell("Tin agent đã gửi", num(t.so_tin), "", null, "auto")
-    + cell("Token vào", num(t.token_vao), "", null, "auto")
-    + cell("Đọc từ cache", t.ty_le_cache, "%", Math.min(1, t.ty_le_cache / 100), "auto");
-
-  $("#costDays").innerHTML = c.theo_ngay.length ? c.theo_ngay.map((d) => `
-    <div class="row">
-      <span class="row__flag row__flag--spend" style="width:3px"></span>
-      <span class="row__body">
-        <span class="row__title">${esc(d.ngay)}
-          <span class="tag tag--plain">${d.so_tin} tin</span></span>
-        <span class="row__sub">${num(d.token_vao)} vào · ${num(d.token_ra)} ra · ${num(d.token_cache)} cache</span>
-        <span class="readout__bar" style="margin-top:5px"><span class="readout__fill readout__fill--spend"
-          style="width:${Math.max(2, d.chi_phi / maxNgay * 100)}%"></span></span>
-      </span>
-      <span class="row__side"><span class="row__num">${vnd0(d.chi_phi * 25000)}</span>
-        <span class="row__time">${usd(d.chi_phi)}</span></span>
-    </div>`).join("") : '<p class="empty">Chưa có dữ liệu.</p>';
-
-  $("#costModels").innerHTML = c.theo_model.length ? c.theo_model.map((m) => `
-    <div class="row">
-      <span class="row__flag row__flag--auto" style="width:3px"></span>
-      <span class="row__body">
-        <span class="row__title">${esc(m.model)}
-          <span class="tag tag--plain">${m.so_tin} tin</span></span>
-        <span class="row__sub">độ trễ trung bình ${(m.tre_tb / 1000).toFixed(1)}s</span>
-      </span>
-      <span class="row__side"><span class="row__num">${usd(m.chi_phi)}</span></span>
-    </div>`).join("") : '<p class="empty">Chưa có dữ liệu.</p>';
-
-  $("#costTop").innerHTML = c.hoi_thoai_dat_nhat.length
-    ? c.hoi_thoai_dat_nhat.map((h) => `
-      <div class="row">
-        <span class="row__flag row__flag--spend"></span>
-        <span class="row__body">
-          <span class="row__title">${esc(h.customer_name || "Khách")} ${srcBadge(h.channel)}</span>
-          <span class="row__sub">${h.msg_count} tin</span>
-        </span>
-        <span class="row__side"><span class="row__num">${usd(h.chi_phi)}</span>
-          <span class="row__time">${vnd0(h.chi_phi * 25000)}</span></span>
-      </div>`).join("") : '<p class="empty">Chưa có dữ liệu.</p>';
-}
 
 /* ---------------- dữ liệu cá nhân (Luật 91/2025, NĐ 356/2025) ---------------- */
 
@@ -7056,7 +6999,6 @@ async function refresh() {
     if (state.view === "kho") await loadKho();
     if (state.view === "sohieu") {    // nhãn hiển thị: "Phân tích"
       if (!state.ptDaTai) await loadPhanTich();
-      await loadCost();
     }
     /* Màn có tab: nạp THEO TAB đang hiện, không theo màn — mỗi màn cài đặt
        gộp ba bốn màn cũ, nạp cả màn là kéo dữ liệu cho ba tab không ai nhìn.
@@ -11973,23 +11915,92 @@ $("#connectiongrid")?.addEventListener("change", async (e) => {
     if (tk && tk.an_binh_luan_co_sdt) tk.an_binh_luan_co_sdt.rieng = s.value === "chung" ? null : s.value;
   } catch (err) { toast(err.message, true); }
 });
-/* ==================== Phân tích ====================
+/* ==================== Phân tích 4 tab (BA-PT-01) ====================
  *
- * Định nghĩa từng con số ở agent/api/phan_tich.py và docs/phan-tich.md —
- * đọc trước khi dùng nó để đánh giá một người hay một hồ sơ AI. Mọi số đếm
- * theo SỰ KIỆN trong khoảng ngày; ô nào là ảnh chụp "bây giờ" thì nhãn nói
- * vậy. Không nạp theo vòng 6 giây: tám câu truy vấn trên cả khoảng ngày là
- * việc nặng, và con số theo ngày không đổi từng giây. */
+ * Định nghĩa từng chỉ số ở agent/api/phan_tich.py.
+ * Bốn nhóm báo cáo dùng chung khoảng thời gian (giờ Việt Nam), Popover Bộ lọc
+ * và ba cơ chế vẽ biểu đồ SVG tại chỗ (_ptVeDuong, _ptVeCot, _ptVeDonut). */
 
 const UU_TIEN_NHAN = { low: "thấp", normal: "thường", high: "cao", urgent: "gấp" };
-const VAI_NHAN = { customer: "Khách", agent: "AI", staff: "Nhân viên", system: "Hệ thống" };
+const VAI_NHAN = { customer: "Khách hàng", agent: "AI Agent", staff: "Nhân viên", system: "Hệ thống" };
+const PT_LOC_TRUONG = [
+  ["kenh", "Nền tảng"],
+  ["account_id", "Tài khoản kênh"],
+  ["nhan_vien", "Nhân viên"],
+  ["ho_so", "Hồ sơ AI"],
+];
+
+const ptState = { tab: "khach", moLoc: false, duLieu: null, reqSeq: 0 };
+
+function _ptTenKenh(k) {
+  if (!k) return "Không rõ";
+  const s = String(k).toLowerCase();
+  return (typeof CHANNEL_LABEL !== "undefined" && CHANNEL_LABEL[s])
+    || NEN_TANG_LABEL[s] || KENH_TEN[k] || k;
+}
+
+function _ptTiLe(x) {
+  if (x == null || x === "") return "—";
+  const n = Number(x);
+  return Number.isFinite(n) ? `${Math.round(n * 100)}%` : "—";
+}
+function _ptNgayNgan(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : ""; }
+function _ptNgayDayDu(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : ""; }
+
+function _ptKpi(nhan, giaTri, phu, tyLe, mau, meo = "") {
+  const html = cell(nhan, giaTri, phu, tyLe, mau);
+  if (!meo) return html;
+  const tip = `<span class="sla-tip-boc"><button type="button" class="sla-goi-y" data-sla-tip `
+    + `aria-expanded="false" aria-label="Giải thích ${esc(nhan)}">?</button>`
+    + `<span class="sla-tip" role="tooltip"><span class="sla-tip__y">${esc(meo)}</span></span></span>`;
+  return html.replace(
+    `<span class="readout__label">${esc(nhan)}</span>`,
+    `<span class="readout__label"><span>${esc(nhan)}</span>${tip}</span>`,
+  );
+}
 
 function _ptQuery(f) {
   const q = new URLSearchParams({ tu: f.tu.value, den: f.den.value });
-  for (const k of ["kenh", "account_id", "nhan_vien", "ho_so"]) {
-    if (f[k].value) q.set(k, f[k].value);
+  for (const [k] of PT_LOC_TRUONG) {
+    if (f[k] && f[k].value) q.set(k, f[k].value);
   }
   return q.toString();
+}
+
+function _ptDongMoLoc(mo) {
+  ptState.moLoc = Boolean(mo);
+  const pop = $("#ptLocPop"), nut = $("#ptBtnLoc");
+  if (pop) pop.hidden = !ptState.moLoc;
+  if (nut) {
+    nut.setAttribute("aria-expanded", ptState.moLoc ? "true" : "false");
+    nut.classList.toggle("is-on", ptState.moLoc || _ptDemLoc($("#ptForm")) > 0);
+  }
+}
+
+function _ptDemLoc(f) {
+  if (!f) return 0;
+  return PT_LOC_TRUONG.filter(([k]) => f[k] && f[k].value).length;
+}
+
+function _ptCapNhatChipLoc(f) {
+  if (!f) return;
+  const ds = PT_LOC_TRUONG.filter(([k]) => f[k] && f[k].value).map(([k, nhan]) => {
+    const sel = f[k];
+    const opt = sel.options[sel.selectedIndex];
+    return { k, chu: `${nhan}: ${opt ? opt.textContent : sel.value}` };
+  });
+  const dem = $("#ptLocDem"), nut = $("#ptBtnLoc"), khung = $("#ptChips");
+  if (dem) { dem.hidden = ds.length === 0; dem.textContent = String(ds.length); }
+  if (nut) nut.classList.toggle("is-on", ptState.moLoc || ds.length > 0);
+  if (khung) {
+    khung.hidden = ds.length === 0;
+    khung.innerHTML = ds.length
+      ? ds.map((c) => `<span class="nhan-loc__chip"><span>${esc(c.chu)}</span>
+          <button type="button" class="btn btn--sm btn--ghost nhan-loc__bo" data-pt-bo-chip="${esc(c.k)}"
+            aria-label="Bỏ lọc ${esc(c.chu)}">✕</button></span>`).join("")
+      + '<button type="button" class="btn btn--sm btn--ghost" data-pt-xoa-het>Xóa lọc</button>'
+      : "";
+  }
 }
 
 async function _ptBoLoc(f) {
@@ -11997,157 +12008,682 @@ async function _ptBoLoc(f) {
   const b = await api("/phan-tich/bo-loc");
   const tat = '<option value="">Tất cả</option>';
   ganLuaChon(f.kenh, tat + b.kenh.map((k) =>
-    `<option value="${esc(k)}">${esc(NEN_TANG_LABEL[String(k).toLowerCase()] || KENH_TEN[k] || k)}</option>`).join(""));
+    `<option value="${esc(k)}">${esc(_ptTenKenh(k))}</option>`).join(""));
   ganLuaChon(f.account_id, tat + b.tai_khoan.map((t) =>
-    `<option value="${esc(t.id)}">${esc(t.ten)} (${esc(t.kenh)})</option>`).join(""));
+    `<option value="${esc(t.id)}">${esc(t.ten)} (${esc(_ptTenKenh(t.kenh))})</option>`).join(""));
   ganLuaChon(f.nhan_vien, tat + b.nhan_vien.map((n) =>
-    `<option value="${esc(n.id)}">${esc(n.ten)}${n.khoa ? " (đã khoá)" : ""}</option>`).join(""));
+    `<option value="${esc(n.id)}">${esc(n.ten)}${n.khoa ? " (đã khóa)" : ""}</option>`).join(""));
   ganLuaChon(f.ho_so, tat + b.ho_so.map((h) =>
     `<option value="${esc(h.id)}">${esc(h.ten)}${h.bat === false ? " (đang tắt)" : ""}</option>`).join(""));
   state.ptBoLoc = true;
 }
 
-function _ptTiLe(x) { return x == null ? "—" : pct(x); }
+function _ptChonTab(ma) {
+  ptState.tab = ma;
+  $$("[data-pt-tab]").forEach((b) => {
+    const on = b.dataset.ptTab === ma;
+    b.classList.toggle("is-on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $$("[data-pt-panel]").forEach((p) => {
+    p.hidden = p.dataset.ptPanel !== ma;
+  });
+  _ptVeBieuDoDangMo();
+}
+
+function _ptVeBieuDoDangMo() {
+  const p = $(`[data-pt-panel="${ptState.tab}"]`);
+  if (!p || p.hidden) return;
+  $$(".pt-xu-huong", p).forEach((o) => {
+    if (typeof o._veLai === "function") o._veLai();
+  });
+}
+
+function _ptHienTrangThai(loai, thongDiep = "") {
+  const tt = $("#ptTrangThai"), nd = $("#ptNoiDung");
+  if (!tt || !nd) return;
+  if (loai === "dang_tai") {
+    if (!ptState.duLieu) {
+      tt.hidden = false;
+      tt.innerHTML = '<p class="empty">Đang tải dữ liệu phân tích…</p>';
+      nd.hidden = true;
+    } else {
+      tt.hidden = true;
+      nd.hidden = false;
+      nd.classList.add("is-loading");
+    }
+    return;
+  }
+  nd.classList.remove("is-loading");
+  if (loai === "loi") {
+    tt.hidden = false;
+    tt.innerHTML = `<div class="nk-error"><p class="empty">${esc(thongDiep || "Không tải được dữ liệu báo cáo.")}</p>
+      <button type="button" class="btn btn--sm" data-pt-thu-lai>Thử lại</button></div>`;
+    nd.hidden = true;
+    return;
+  }
+  tt.hidden = true;
+  nd.hidden = false;
+}
+
+/* ---------------- Cơ chế biểu đồ SVG dùng chung ---------------- */
+
+function _ptRongKhung(o) {
+  const kc = getComputedStyle(o);
+  const rong = o.clientWidth - parseFloat(kc.paddingLeft || 0) - parseFloat(kc.paddingRight || 0);
+  return Math.max(260, Math.round(rong || 520));
+}
+
+function _ptTranDep(v, soNguyen = true) {
+  if (soNguyen && v <= 4) return 4;
+  if (!(v > 0)) return 1;
+  const mu = Math.pow(10, Math.floor(Math.log10(v)));
+  const chuan = v / mu;
+  const bac = chuan <= 1.5 ? 1.5 : chuan <= 2 ? 2 : chuan <= 3 ? 3 : chuan <= 5 ? 5 : chuan <= 8 ? 8 : 10;
+  return Number((bac * mu).toPrecision(10));
+}
+
+function _ptGanMeoSvg(o, xFn, n, noiDungFn) {
+  const svg = $(".pt-xh", o), doc = $(".pt-xh__doc", o), meo = $(".pt-xh__meo", o);
+  if (!svg || !meo) return;
+  const W = Number(svg.getAttribute("width")) || 520;
+  const L = Number(svg.dataset.left || 42), R = Number(svg.dataset.right || 16);
+  svg.addEventListener("pointermove", (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const i = n <= 1 ? 0 : Math.max(0, Math.min(n - 1,
+      Math.round(((ev.clientX - rect.left - L) * (n - 1)) / Math.max(1, W - L - R))));
+    const html = noiDungFn(i);
+    if (!html) { meo.hidden = true; if (doc) doc.setAttribute("visibility", "hidden"); return; }
+    const xi = xFn(i, W);
+    if (doc) { doc.setAttribute("x1", xi); doc.setAttribute("x2", xi); doc.setAttribute("visibility", "visible"); }
+    meo.innerHTML = html;
+    meo.hidden = false;
+    const sangTrai = xi > W / 2;
+    meo.style.left = sangTrai ? "" : `${Math.min(W - 80, xi + 10)}px`;
+    meo.style.right = sangTrai ? `${Math.max(4, W - xi + 10)}px` : "";
+  });
+  svg.addEventListener("pointerleave", () => {
+    meo.hidden = true;
+    if (doc) doc.setAttribute("visibility", "hidden");
+  });
+}
+
+function _ptVeDuong(o, ngay, cfg) {
+  if (!o) return;
+  o._veLai = () => _ptVeDuong(o, ngay, cfg);
+  if (!ngay || !ngay.length || ngay.every((r) => cfg.chuoi.every((c) => !(Number(r[c.k]) > 0)))) {
+    o.innerHTML = `<p class="empty">${esc(cfg.trong || "Chưa có dữ liệu phát sinh trong khoảng thời gian này.")}</p>`;
+    return;
+  }
+  const W = _ptRongKhung(o), H = 210, L = 44, R = 16, T = 14, B = 26;
+  const n = ngay.length;
+  const maxRaw = Math.max(1, ...ngay.flatMap((r) => cfg.chuoi.map((c) => Number(r[c.k] || 0))));
+  const dinh = _ptTranDep(maxRaw);
+  const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
+  const y = (v) => T + (1 - v / dinh) * (H - T - B);
+  const fmtY = cfg.dinhDangY || ((v) => num(Math.round(v)));
+  const luoi = [0, dinh / 2, dinh].map((v) => `<line class="pt-xh__luoi" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>
+    <text class="pt-xh__truc" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmtY(v))}</text>`).join("");
+  const buoc = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / 58))));
+  const nhanX = ngay.map((r, i) => i === n - 1 || (i % buoc === 0 && n - 1 - i >= buoc)
+    ? `<text class="pt-xh__truc" x="${x(i)}" y="${H - 8}" text-anchor="${n > 1 && i === n - 1 ? "end" : n > 1 && i === 0 ? "start" : "middle"}">${esc(_ptNgayNgan(r.ngay))}</text>` : "").join("");
+  const duong = cfg.chuoi.map((c, ci) => {
+    let d = "", dangVe = false;
+    const dau = [];
+    ngay.forEach((r, i) => {
+      const v = r[c.k];
+      if (v == null) { dangVe = false; return; }
+      const px = x(i), py = y(Number(v));
+      d += `${dangVe ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`;
+      dangVe = true;
+      dau.push(ci === 0
+        ? `<circle class="pt-xh__dau ${c.lop}" cx="${px}" cy="${py}" r="3.8"/>`
+        : `<rect class="pt-xh__dau ${c.lop}" x="${px - 3.3}" y="${py - 3.3}" width="6.6" height="6.6" rx="1"/>`);
+    });
+    return `<path class="pt-xh__duong ${c.lop}" d="${d}"/>${dau.join("")}`;
+  }).join("");
+  const chuThich = cfg.chuoi.map((c, ci) => `<span class="pt-xh__ct"><svg width="22" height="10" aria-hidden="true">
+      <line class="pt-xh__duong ${c.lop}" x1="0" x2="22" y1="5" y2="5"/>${ci === 0
+      ? `<circle class="pt-xh__dau ${c.lop}" cx="11" cy="5" r="3.5"/>`
+      : `<rect class="pt-xh__dau ${c.lop}" x="8" y="2" width="6" height="6" rx="1"/>`}</svg>${esc(c.ten)}</span>`).join("");
+  o.innerHTML = `<div class="pt-xh__chu-thich">${chuThich}</div>
+    <div class="pt-xh__khung">
+      <svg class="pt-xh" width="${W}" height="${H}" data-left="${L}" data-right="${R}" role="img" aria-label="${esc(cfg.nhanAria || "Biểu đồ xu hướng")}">
+        ${luoi}${nhanX}<line class="pt-xh__doc" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${duong}
+      </svg>
+      <div class="pt-xh__meo" hidden></div>
+    </div>`;
+  _ptGanMeoSvg(o, (i) => x(i), n, (i) => cfg.meo(ngay[i]));
+}
+
+function _ptVeCot(o, muc, cfg) {
+  if (!o) return;
+  o._veLai = () => _ptVeCot(o, muc, cfg);
+  if (!muc || !muc.length || cfg.kiemRong(muc)) {
+    o.innerHTML = `<p class="empty">${esc(cfg.trong || "Chưa có dữ liệu trong khoảng thời gian này.")}</p>`;
+    return;
+  }
+  const W = _ptRongKhung(o), H = 210, L = cfg.left || 48, R = 14, T = 18, B = 28;
+  const n = muc.length, soChuoi = cfg.chuoi.length;
+  const dinh = cfg.laPhanTram
+    ? 1
+    : _ptTranDep(Math.max(1e-6, ...muc.flatMap((m) => cfg.chuoi.map((c) => Number(m[c.k] || 0)))), cfg.soNguyen !== false);
+  const y = (v) => T + (1 - Math.max(0, Math.min(dinh, v)) / dinh) * (H - T - B);
+  const oRong = (W - L - R) / n;
+  const tamX = (i) => L + oRong * (i + 0.5);
+  const fmtY = cfg.dinhDangY || (cfg.laPhanTram ? (v) => `${Math.round(v * 100)}%` : (v) => num(Math.round(v)));
+  const cacMoc = cfg.laPhanTram ? [0, 0.5, 1] : [0, dinh / 2, dinh];
+  const luoi = cacMoc.map((v) => `<line class="pt-xh__luoi" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>
+    <text class="pt-xh__truc" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmtY(v))}</text>`).join("");
+  const buoc = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / 62))));
+  const nhanX = muc.map((m, i) => (n <= 6 || i === n - 1 || (i % buoc === 0 && n - 1 - i >= buoc))
+    ? `<text class="pt-xh__truc" x="${tamX(i)}" y="${H - 8}" text-anchor="middle">${esc(cfg.nhanX(m))}</text>` : "").join("");
+  const nhomRong = Math.min(soChuoi === 1 ? 42 : 56, oRong * 0.72);
+  const cotRong = Math.max(4, (nhomRong - (soChuoi - 1) * 3) / soChuoi);
+  const cot = muc.map((m, i) => {
+    const x0 = tamX(i) - nhomRong / 2;
+    return cfg.chuoi.map((c, ci) => {
+      const v = m[c.k];
+      const cx = x0 + ci * (cotRong + 3);
+      if (v == null) {
+        return cfg.hienGiaTri
+          ? `<text class="pt-xh__truc" x="${cx + cotRong / 2}" y="${H - B - 6}" text-anchor="middle">—</text>` : "";
+      }
+      const py = y(Number(v));
+      const chieuCao = Math.max(Number(v) > 0 ? 2 : 0, H - B - py);
+      return `<rect class="pt-cot ${c.lop}" x="${cx.toFixed(1)}" y="${(H - B - chieuCao).toFixed(1)}" width="${cotRong.toFixed(1)}" height="${chieuCao.toFixed(1)}" rx="3"/>`
+        + (cfg.hienGiaTri ? `<text class="pt-xh__truc" x="${cx + cotRong / 2}" y="${Math.max(11, H - B - chieuCao - 5)}" text-anchor="middle">${esc(cfg.hienGiaTri(Number(v)))}</text>` : "");
+    }).join("");
+  }).join("");
+  const chuThich = cfg.chuoi.map((c) => `<span class="pt-xh__ct"><span class="pt-donut__mau ${c.lop}" style="background:${c.mau || "var(--pt-xh-1)"}"></span>${esc(c.ten)}</span>`).join("");
+  o.innerHTML = `<div class="pt-xh__chu-thich">${chuThich}</div>
+    <div class="pt-xh__khung">
+      <svg class="pt-xh" width="${W}" height="${H}" data-left="${L}" data-right="${R}" role="img" aria-label="${esc(cfg.nhanAria || "Biểu đồ cột")}">
+        ${luoi}${nhanX}<line class="pt-xh__doc" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${cot}
+      </svg>
+      <div class="pt-xh__meo" hidden></div>
+    </div>`;
+  const svg = $(".pt-xh", o), meo = $(".pt-xh__meo", o), doc = $(".pt-xh__doc", o);
+  svg.addEventListener("pointermove", (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const idx = Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - rect.left - L) / Math.max(1, oRong))));
+    const xi = tamX(idx);
+    doc.setAttribute("x1", xi); doc.setAttribute("x2", xi); doc.setAttribute("visibility", "visible");
+    meo.innerHTML = cfg.meo(muc[idx]);
+    meo.hidden = false;
+    const sangTrai = xi > W / 2;
+    meo.style.left = sangTrai ? "" : `${Math.min(W - 80, xi + 10)}px`;
+    meo.style.right = sangTrai ? `${Math.max(4, W - xi + 10)}px` : "";
+  });
+  svg.addEventListener("pointerleave", () => { meo.hidden = true; doc.setAttribute("visibility", "hidden"); });
+}
+
+function _ptVeDonut(o, phan, cfg) {
+  if (!o) return;
+  o._veLai = () => _ptVeDonut(o, phan, cfg);
+  const tong = (phan || []).reduce((s, x) => s + Number(x.so || 0), 0);
+  if (!tong) {
+    o.innerHTML = `<p class="empty">${esc(cfg.trong || "Chưa có dữ liệu trong khoảng thời gian này.")}</p>`;
+    return;
+  }
+  const R = 52, C = 2 * Math.PI * R;
+  let daQua = 0;
+  const cung = phan.filter((x) => x.so > 0).map((x) => {
+    const dai = (x.so / tong) * C;
+    const el = `<circle cx="72" cy="72" r="${R}" fill="none" stroke="${x.mau}" stroke-width="18"
+      stroke-dasharray="${dai.toFixed(2)} ${(C - dai).toFixed(2)}" stroke-dashoffset="${(-daQua).toFixed(2)}"
+      transform="rotate(-90 72 72)"><title>${esc(x.ten)}: ${num(x.so)} (${pct(x.so / tong)})</title></circle>`;
+    daQua += dai;
+    return el;
+  }).join("");
+  const ds = phan.map((x) => `<div class="pt-donut__muc">
+      <span class="pt-donut__nhan"><span class="pt-donut__mau" style="background:${x.mau}"></span><span>${esc(x.ten)}</span></span>
+      <span class="pt-donut__so"><b>${num(x.so)}</b> (${_ptTiLe(x.so / tong)})</span>
+    </div>`).join("");
+  o.innerHTML = `<div class="pt-donut">
+    <svg class="pt-donut__vong" width="144" height="144" viewBox="0 0 144 144" role="img" aria-label="${esc(cfg.nhanAria || "Biểu đồ cơ cấu")}">
+      <circle cx="72" cy="72" r="${R}" fill="none" stroke="hsl(var(--muted))" stroke-width="18"/>
+      ${cung}
+      <text class="pt-donut__tong-so" x="72" y="70" text-anchor="middle">${esc(num(tong))}</text>
+      <text class="pt-donut__tong-nhan" x="72" y="87" text-anchor="middle">${esc(cfg.tongNhan || "tổng")}</text>
+    </svg>
+    <div class="pt-donut__ds">${ds}</div>
+  </div>`;
+}
+
+/* Giữ tên hàm cho biểu đồ xu hướng vận hành theo ngày (kiểm thử hồi quy). */
+function _ptVeXuHuong(ngay) {
+  _ptVeDuong($("#ptChartVhXuHuong"), ngay, {
+    nhanAria: "Xu hướng hội thoại hoạt động và giải quyết theo ngày",
+    trong: "Chưa có hội thoại hoạt động hoặc giải quyết trong khoảng này.",
+    chuoi: [
+      { k: "hoat_dong", ten: "Hội thoại có hoạt động", lop: "pt-xh--dau" },
+      { k: "hoi_thoai_giai_quyet", ten: "Hội thoại giải quyết", lop: "pt-xh--xong" },
+    ],
+    meo: (r) => `<b>${esc(_ptNgayDayDu(r.ngay))}</b>`
+      + `<span>Có hoạt động: ${num(r.hoat_dong)} hội thoại (${num(r.moi)} tạo mới)</span>`
+      + `<span>Giải quyết: ${num(r.hoi_thoai_giai_quyet)} hội thoại (${num(r.giai_quyet)} lượt)</span>`,
+  });
+}
+
+/* ---------------- Nạp & vẽ dữ liệu 4 tab ---------------- */
 
 async function loadPhanTich() {
   const f = $("#ptForm");
   if (!f) return;
   if (!f.tu.value) _ptDatKhoang(f, "6");
-  state.ptDaTai = true;
-  $("#ptExcel").href = `/api/bao-cao/nhan-vien.xlsx?tu=${f.tu.value}&den=${f.den.value}`;
+  const seq = ++ptState.reqSeq;
+  _ptCapNhatChipLoc(f);
+  const qs = _ptQuery(f);
+  const nutExcel = $("#ptExcel");
+  if (nutExcel) nutExcel.href = `/api/bao-cao/nhan-vien.xlsx?${qs}`;
+  _ptHienTrangThai("dang_tai");
+
   let d;
   try {
     await _ptBoLoc(f);
-    d = await api(`/phan-tich?${_ptQuery(f)}`);
-  } catch (e) { toast(e.message, true); return; }
+    _ptCapNhatChipLoc(f);
+    d = await api(`/phan-tich?${qs}`);
+  } catch (e) {
+    if (seq !== ptState.reqSeq) return;
+    _ptHienTrangThai("loi", e.message);
+    toast(e.message, true);
+    return;
+  }
+  if (seq !== ptState.reqSeq) return;
+  state.ptDaTai = true;
+  ptState.duLieu = d;
+  _ptHienTrangThai("xong");
 
-  const h = d.hoi_thoai, k = d.khach, s = d.sla;
-  const phDau = s.phan_hoi_dau;
-  /* ---- Hiệu quả chăm sóc khách hàng ---- */
+  _ptVeTabKhach(d);
+  _ptVeTabVanHanh(d);
+  _ptVeTabBanHang(d, f);
+  _ptVeTabAi(d);
+  _ptVeBieuDoDangMo();
+}
+
+function _ptVeTabKhach(d) {
+  const h = d.hoi_thoai, k = d.khach;
+  const tongNhan = d.tin_nhan.reduce((s, r) => s + r.nhan, 0);
+  const tongGui = d.tin_nhan.reduce((s, r) => s + r.gui, 0);
+  const tongLoi = d.tin_nhan.reduce((s, r) => s + r.loi, 0);
+  const ngoaiLeKhach = [];
+  if (h.hoat_dong_nhom > 0) ngoaiLeKhach.push(`${num(h.hoat_dong_nhom)} nhóm`);
+  if (h.hoat_dong_chua_gan_khach > 0) ngoaiLeKhach.push(`${num(h.hoat_dong_chua_gan_khach)} chưa gắn hồ sơ`);
+  const phuKhach = `${num(k.moi)} mới · ${num(k.quay_lai)} quay lại`
+    + (ngoaiLeKhach.length ? ` · không tính ${ngoaiLeKhach.join(", ")}` : "");
+
   $("#ptCskh").innerHTML = [
-    cell("Hội thoại có hoạt động", h.hoat_dong, `${h.moi} mới`, null, "auto"),
-    cell("Tỷ lệ xử lý", _ptTiLe(h.ty_le_xu_ly), `${h.hoi_thoai_giai_quyet} được giải quyết`,
-         h.ty_le_xu_ly, "auto"),
-    cell("Phản hồi đầu (trung vị)", _giay(phDau.tat_ca.trung_vi_giay), `${phDau.tat_ca.so} lượt · AI và nhân viên`, null, "plain"),
-    cell("Thời gian giải quyết (trung vị)", _giay(s.thoi_gian_giai_quyet.trung_vi_giay),
-         `${s.thoi_gian_giai_quyet.so} lượt`, null, "plain"),
-    cell("Mở lại", h.mo_lai, "lượt", h.giai_quyet ? h.mo_lai / h.giai_quyet : null, "assist"),
-    cell("Khách có nhắn", k.tong, `${k.moi} mới · ${k.quay_lai} quay lại`, null, "auto"),
-    cell("Đang mở (bây giờ)", h.dang_mo, "hội thoại", null, "plain"),
+    _ptKpi("Hội thoại có hoạt động", num(h.hoat_dong), `${num(h.moi)} tạo mới trong kỳ`, null, "plain",
+      "Hội thoại có ít nhất một tin nhắn trong kỳ (gồm cả hội thoại nhóm Zalo và hội thoại chưa gắn hồ sơ khách)."),
+    _ptKpi("Khách hàng có nhắn", num(k.tong), phuKhach, null, "plain",
+      "Hồ sơ khách hàng cá nhân có gửi tin trong kỳ. Không đếm hội thoại nhóm Zalo và hội thoại chưa gắn hồ sơ khách."),
+    _ptKpi("Tin nhắn tiếp nhận", num(tongNhan), "chiều khách gửi vào", null, "plain"),
+    _ptKpi("Tin nhắn đã gửi", num(tongGui), tongLoi ? `${num(tongLoi)} tin gửi lỗi` : "AI, nhân viên và hệ thống", null, tongLoi ? "halt" : "plain"),
   ].join("");
 
-  /* ---- Hiệu quả AI Agent ---- */
-  const at = d.ai_tong;
-  $("#ptAiTong").innerHTML = [
-    cell("Hội thoại AI xử lý", at.hoi_thoai, `${at.tu_giai_quyet} tự giải quyết`, null, "auto"),
-    cell("Tỷ lệ chuyển giao nhân viên", _ptTiLe(at.ty_le_chuyen_giao), `${at.can_nguoi} cần người`,
-         at.ty_le_chuyen_giao, "assist"),
-    cell("Hiệu quả tự động hoá", _ptTiLe(at.tu_dong_hoa), "AI tự giải quyết / có hoạt động",
-         at.tu_dong_hoa, "auto"),
-    cell("Chi phí AI trong khoảng", usd(at.chi_phi_usd), "tổng", null, "spend"),
+  $("#ptKhachHienTai").innerHTML = `<span class="pt-tuc-thoi__nhan">Trạng thái hiện tại (tại thời điểm xem)</span>
+    <span class="pt-tuc-thoi__muc">Hội thoại đang mở: <b>${num(h.dang_mo)}</b></span>`;
+
+  _ptVeDuong($("#ptChartKhach"), d.theo_ngay, {
+    nhanAria: "Xu hướng hội thoại và khách hàng theo ngày",
+    trong: "Chưa có hội thoại hoặc khách hàng nhắn tin trong khoảng thời gian này.",
+    chuoi: [
+      { k: "hoat_dong", ten: "Hội thoại có hoạt động", lop: "pt-xh--dau" },
+      { k: "khach", ten: "Khách có nhắn", lop: "pt-xh--xong" },
+    ],
+    meo: (r) => `<b>${esc(_ptNgayDayDu(r.ngay))}</b>`
+      + `<span>Hội thoại hoạt động: ${num(r.hoat_dong)} (${num(r.moi)} tạo mới)</span>`
+      + `<span>Khách có nhắn: ${num(r.khach)}</span>`,
+  });
+
+  const gomKenh = new Map();
+  for (const t of d.tin_nhan) {
+    const ma = t.kenh || "khong_ro";
+    const cur = gomKenh.get(ma) || { kenh: ma, nhan: 0, gui: 0, loi: 0, chua_gui: 0 };
+    cur.nhan += t.nhan; cur.gui += t.gui; cur.loi += t.loi; cur.chua_gui += t.chua_gui;
+    gomKenh.set(ma, cur);
+  }
+  const dsTinKenh = [...gomKenh.values()];
+  _ptVeCot($("#ptChartTin"), dsTinKenh, {
+    nhanAria: "Lưu lượng tin nhắn gửi và nhận theo nền tảng",
+    trong: "Chưa có lưu lượng tin nhắn trong khoảng thời gian này.",
+    kiemRong: (ds) => ds.every((x) => !x.nhan && !x.gui),
+    chuoi: [
+      { k: "nhan", ten: "Tin nhận", lop: "pt-cot--1", mau: "var(--pt-xh-1)" },
+      { k: "gui", ten: "Đã gửi", lop: "pt-cot--2", mau: "var(--pt-xh-2)" },
+    ],
+    nhanX: (x) => _ptTenKenh(x.kenh),
+    meo: (x) => `<b>${esc(_ptTenKenh(x.kenh))}</b>`
+      + `<span>Tin nhận: ${num(x.nhan)} · Đã gửi: ${num(x.gui)}</span>`
+      + (x.loi || x.chua_gui ? `<span>Gửi lỗi: ${num(x.loi)} · Chờ/nháp: ${num(x.chua_gui)}</span>` : ""),
+  });
+
+  const tkRows = d.theo_kenh || [];
+  $("#ptTheoKenh").innerHTML = `<thead><tr>
+    <th>Nền tảng</th><th>Tài khoản kênh</th><th>Hội thoại hoạt động</th>
+    <th>Hội thoại mới</th><th>Khách có nhắn</th><th>Tin nhận</th><th>Đã gửi</th><th>Gửi lỗi</th>
+    </tr></thead><tbody>${tkRows.length
+      ? tkRows.map((r) => `<tr>
+        <td>${esc(_ptTenKenh(r.kenh))}</td>
+        <td style="text-align:left">${esc(r.tai_khoan)}</td>
+        <td>${num(r.hoi_thoai_hoat_dong)}</td>
+        <td>${num(r.hoi_thoai_moi)}</td>
+        <td>${num(r.khach)}</td>
+        <td>${num(r.tin_nhan)}</td>
+        <td>${num(r.tin_gui)}</td>
+        <td class="${r.tin_loi ? "so--xau" : ""}">${num(r.tin_loi)}</td></tr>`).join("")
+      : '<tr><td colspan="8" class="empty">Không có dữ liệu kênh trong khoảng thời gian này.</td></tr>'}</tbody>`;
+
+  $("#ptTin").innerHTML = `<thead><tr><th>Nền tảng</th><th>Vai trò</th><th>Tin nhận</th>
+    <th>Đã gửi</th><th>Gửi lỗi</th><th>Chưa gửi / Nháp</th></tr></thead><tbody>${d.tin_nhan.length
+      ? d.tin_nhan.map((t) => `<tr><td>${esc(_ptTenKenh(t.kenh))}</td>
+        <td style="text-align:left">${esc(VAI_NHAN[t.vai] || t.vai)}</td><td>${num(t.nhan)}</td><td>${num(t.gui)}</td>
+        <td class="${t.loi ? "so--xau" : ""}">${num(t.loi)}</td><td>${num(t.chua_gui)}</td></tr>`).join("")
+      : '<tr><td colspan="6" class="empty">Không có tin nhắn nào trong khoảng thời gian này.</td></tr>'}</tbody>`;
+}
+
+function _ptVeTabVanHanh(d) {
+  const h = d.hoi_thoai, s = d.sla;
+  const phDau = s.phan_hoi_dau;
+  const mcg = s.chuyen_giao || {
+    dung_han: 0, tre_han: 0, ty_le_dung_han: null, canh_bao: 0,
+    qua_han: 0, dang_cho: 0, khong_han: 0, thoi_gian: { so: 0 }, nhan_vien: []
+  };
+  const tongViPham = s.vi_pham_tat_ca ?? s.vi_pham;
+  const tongCanhBao = s.dau_canh_bao + s.xong_canh_bao + mcg.canh_bao;
+
+  const gqPhu = `${num(h.hoi_thoai_giai_quyet_hoat_dong)}/${num(h.hoat_dong)} hội thoại hoạt động`;
+  const gqMeo = `Tỷ lệ hội thoại có hoạt động và được giải quyết trong kỳ. Tổng hội thoại giải quyết (kể cả hội thoại cũ tự đóng): ${num(h.hoi_thoai_giai_quyet)} hội thoại (${num(h.giai_quyet)} lượt).`;
+
+  $("#ptVhKpi").innerHTML = [
+    _ptKpi("Tỷ lệ xử lý", _ptTiLe(h.ty_le_xu_ly), gqPhu, h.ty_le_xu_ly, "auto", gqMeo),
+    _ptKpi("Phản hồi đầu (trung vị)", _giay(phDau.tat_ca.trung_vi_giay),
+      `${num(phDau.tat_ca.so)} lượt · đúng hạn ${_ptTiLe(s.ty_le_dung_han_dau)}`, null, "plain"),
+    _ptKpi("Thời gian giải quyết (trung vị)", _giay(s.thoi_gian_giai_quyet.trung_vi_giay),
+      `${num(s.thoi_gian_giai_quyet.so)} lượt · đúng hạn ${_ptTiLe(s.ty_le_dung_han_xong)}`, null, "plain"),
+    _ptKpi("Hội thoại mở lại", num(h.hoi_thoai_mo_lai ?? h.mo_lai),
+      `${num(h.mo_lai)} lượt · dữ liệu từ 20/11/2026`, null, "plain"),
+    _ptKpi("Tổng vi phạm SLA trong kỳ", num(tongViPham),
+      `${num(tongCanhBao)} cảnh báo sớm`, null, tongViPham ? "halt" : "plain"),
   ].join("");
-  /* KHÔNG hiện "độ tin cậy": model tự chấm con số ấy, hiện thành phần trăm
-     là mời người đọc tin nó như xác suất đúng. Báo tỉ lệ có / không căn cứ. */
-  $("#ptAi").innerHTML = `<thead><tr><th>Hồ sơ</th><th>Hội thoại</th><th>Tự giải quyết</th>
-    <th>Cần người</th><th>Chưa kết cục</th><th>Thành công</th><th>Chuyển giao</th>
-    <th>AI tự chuyển</th><th>Có căn cứ</th><th>Không căn cứ</th><th>Chi phí</th></tr></thead><tbody>${
-    d.ai.length ? d.ai.map((a) => `<tr><td>${esc(a.ten)}</td><td>${a.hoi_thoai}</td>
-      <td>${a.tu_giai_quyet}</td><td>${a.can_nguoi}</td><td>${a.dang_do}</td>
-      <td>${_ptTiLe(a.ty_le_thanh_cong)}</td><td>${_ptTiLe(a.ty_le_can_nguoi)}</td>
-      <td>${a.ai_tu_chuyen}</td><td>${_ptTiLe(a.ty_le_co_can_cu)}</td>
-      <td class="${a.ty_le_khong_can_cu ? "so--xau" : ""}">${_ptTiLe(a.ty_le_khong_can_cu)}</td>
-      <td>${usd(a.chi_phi_usd)}</td></tr>`).join("")
-    : '<tr><td colspan="11" class="empty">Không có tin AI nào trong khoảng này.</td></tr>'}</tbody>`;
 
-  /* ---- Hiệu suất nhân viên ----
-     Cột CSAT đã gỡ khỏi bảng: chủ dự án ẩn CSAT khỏi giao diện (phiếu việc
-     20.11.2026) và câu hỏi chấm điểm mặc định TẮT — một cột luôn "—" là
-     cột người ta học cách bỏ qua. API vẫn trả csat_tb/csat_so. */
-  $("#ptNhanVien").innerHTML = `<thead><tr>
-    <th>Nhân viên</th><th>Hội thoại được giao</th><th>Tin đã gửi</th>
-    <th>Phản hồi đầu (trung vị)</th><th>p90</th><th>Chưa phản hồi</th>
-    <th>Đơn</th><th>Trễ SLA</th></tr></thead><tbody>${d.nhan_vien.length
-    ? d.nhan_vien.map((n) => `<tr>
-      <td>${esc(n.ho_ten)}</td><td>${n.hoi_thoai}</td><td>${n.tin_gui}</td>
-      <td>${_giay(n.phan_hoi_trung_vi_giay)}</td><td>${_giay(n.phan_hoi_p90_giay)}</td>
-      <td class="${n.chua_phan_hoi ? "so--xau" : ""}">${n.chua_phan_hoi}</td>
-      <td>${n.don}</td><td class="${n.tre_sla ? "so--xau" : ""}">${n.tre_sla}</td></tr>`).join("")
-    : '<tr><td colspan="8" class="empty">Không có nhân viên nào trong phạm vi.</td></tr>'}</tbody>`;
+  $("#ptVhHienTai").innerHTML = `<span class="pt-tuc-thoi__nhan">Trạng thái hiện tại (tại thời điểm xem)</span>
+    <span class="pt-tuc-thoi__muc">Đang quá hạn SLA: <b class="${s.qua_han || mcg.qua_han ? "so--xau" : ""}">${num(s.qua_han)}</b> hội thoại (${num(s.qua_han_dau)} chưa phản hồi đầu · ${num(s.qua_han_xong)} chưa giải quyết)</span>
+    <span class="pt-tuc-thoi__muc">Chờ nhân viên sau chuyển giao: <b class="${mcg.qua_han ? "so--xau" : ""}">${num(mcg.dang_cho)}</b> lượt (${num(mcg.qua_han)} quá hạn)</span>`;
 
-  /* ---- Chỉ số SLA ---- */
-  /* Mỗi mục tiêu có đồng hồ riêng (Cấu hình chung → SLA & Giờ làm việc):
-     nói rõ con số nào đo theo cách nào, không gộp thành một chữ "24/7". */
   const cdm = d.che_do_muc_tieu || {};
   const cd = (m) => (cdm[m] === "gio_lam_viec" ? "giờ làm việc" : "24/7");
-  $("#ptSlaNote").textContent = "tỷ lệ đáp ứng tính trên mục tiêu có hạn · đồng hồ: phản hồi đầu "
-    + cd("phan_hoi_dau") + ", sau chuyển giao " + cd("phan_hoi_sau_chuyen_giao")
-    + ", giải quyết " + cd("giai_quyet") + " · \"quá hạn\" là ảnh chụp bây giờ";
-  const mcg = s.chuyen_giao || { dung_han: 0, tre_han: 0, ty_le_dung_han: null, canh_bao: 0,
-    qua_han: 0, dang_cho: 0, khong_han: 0, thoi_gian: { so: 0 }, nhan_vien: [] };
-  $("#ptSla").innerHTML = [
-    cell("Đáp ứng phản hồi đầu", _ptTiLe(s.ty_le_dung_han_dau), `${s.dau_dat} đạt · ${s.dau_tre} trễ`,
-         s.ty_le_dung_han_dau, s.ty_le_dung_han_dau != null && s.ty_le_dung_han_dau < 0.9 ? "halt" : "auto"),
-    cell("Đáp ứng giải quyết", _ptTiLe(s.ty_le_dung_han_xong), `${s.xong_dat} đạt · ${s.xong_tre} trễ`,
-         s.ty_le_dung_han_xong, s.ty_le_dung_han_xong != null && s.ty_le_dung_han_xong < 0.9 ? "halt" : "auto"),
-    cell("Đáp ứng sau chuyển giao", _ptTiLe(mcg.ty_le_dung_han),
-         `${mcg.dung_han} đạt · ${mcg.tre_han} trễ · ${mcg.dang_cho} đang chờ`,
-         mcg.ty_le_dung_han, mcg.ty_le_dung_han != null && mcg.ty_le_dung_han < 0.9 ? "halt" : "auto"),
-    cell("Số vi phạm", s.vi_pham_tat_ca ?? s.vi_pham,
-         `${s.dau_canh_bao + s.xong_canh_bao + mcg.canh_bao} cảnh báo sớm`, null,
-         (s.vi_pham_tat_ca ?? s.vi_pham) ? "halt" : "auto"),
-    cell("Đang quá hạn (bây giờ)", s.qua_han,
-         `${s.qua_han_dau} chưa phản hồi · ${s.qua_han_xong} chưa xong · ${mcg.qua_han} chờ nhân viên sau chuyển giao`,
-         null, (s.qua_han || mcg.qua_han) ? "halt" : "auto"),
-  ].join("");
+  $("#ptSlaNote").textContent = "chỉ tính mục tiêu có hạn";
+  const slaTip = $("#ptSlaTip");
+  if (slaTip) {
+    slaTip.textContent = `Chỉ tính các lượt có đặt thời hạn SLA. Chế độ đo hiện tại: phản hồi đầu (${cd("phan_hoi_dau")}), sau chuyển giao (${cd("phan_hoi_sau_chuyen_giao")}), giải quyết (${cd("giai_quyet")}).`;
+  }
+
   _ptVeXuHuong(d.theo_ngay);
 
-  const dongTg =(ten, r, them = "") => `<tr><td>${esc(ten)}</td><td>${r.so}</td><td>${_giay(r.tb_giay)}</td>
+  const dsMucTieuSla = [
+    { ten: "Phản hồi đầu", ty_le: s.ty_le_dung_han_dau, dat: s.dau_dat, tre: s.dau_tre },
+    { ten: "Sau chuyển giao", ty_le: mcg.ty_le_dung_han, dat: mcg.dung_han, tre: mcg.tre_han },
+    { ten: "Giải quyết", ty_le: s.ty_le_dung_han_xong, dat: s.xong_dat, tre: s.xong_tre },
+  ];
+  _ptVeCot($("#ptSlaXuHuong"), dsMucTieuSla, {
+    nhanAria: "Mức độ đáp ứng SLA theo từng mục tiêu",
+    trong: "Chưa có mục tiêu SLA nào đến hạn hoặc hoàn tất trong khoảng thời gian này.",
+    laPhanTram: true,
+    hienGiaTri: (v) => _ptTiLe(v),
+    kiemRong: (ds) => ds.every((x) => x.ty_le == null),
+    chuoi: [{ k: "ty_le", ten: "Tỷ lệ đúng hạn", lop: "pt-cot--ok", mau: "var(--pt-xh-3)" }],
+    nhanX: (x) => x.ten,
+    meo: (x) => `<b>${esc(x.ten)}</b>`
+      + `<span>${x.ty_le == null ? "Chưa phát sinh mục tiêu có hạn" : `Đúng hạn: ${_ptTiLe(x.ty_le)} (${num(x.dat)} đạt · ${num(x.tre)} trễ)`}</span>`,
+  });
+
+  $("#ptNhanVien").innerHTML = `<thead><tr>
+    <th>Nhân viên</th><th>HT được giao</th><th>Tin đã gửi</th>
+    <th>Phản hồi đầu (trung vị)</th><th>Phản hồi đầu (p90)</th><th>Chưa phản hồi</th>
+    <th>Đơn từ HT được giao</th><th>Trễ SLA</th></tr></thead><tbody>${d.nhan_vien.length
+      ? d.nhan_vien.map((n) => `<tr>
+        <td>${esc(n.ho_ten)}</td><td>${num(n.hoi_thoai)}</td><td>${num(n.tin_gui)}</td>
+        <td>${_giay(n.phan_hoi_trung_vi_giay)}</td><td>${_giay(n.phan_hoi_p90_giay)}</td>
+        <td class="${n.chua_phan_hoi ? "so--xau" : ""}">${num(n.chua_phan_hoi)}</td>
+        <td>${num(n.don)}</td><td class="${n.tre_sla ? "so--xau" : ""}">${num(n.tre_sla)}</td></tr>`).join("")
+      : '<tr><td colspan="8" class="empty">Không có nhân viên nào trong phạm vi bộ lọc.</td></tr>'}</tbody>`;
+
+  const dongTg = (ten, r, them = "") => `<tr><td>${esc(ten)}</td><td>${num(r.so)}</td><td>${_giay(r.tb_giay)}</td>
     <td>${_giay(r.trung_vi_giay)}</td><td>${r.ty_le_dung_han !== undefined ? _ptTiLe(r.ty_le_dung_han) : "—"}</td>
-    <td>${them}</td></tr>`;
+    <td style="text-align:left">${esc(them)}</td></tr>`;
   const cg = s.phan_hoi_sau_chuyen_giao;
   const tgVai = s.thoi_gian_giai_quyet.theo_vai || {};
   $("#ptThoiGian").innerHTML = `<thead><tr><th>Thước đo</th><th>Số lượt</th><th>Trung bình</th>
-    <th>Trung vị</th><th>Đúng hạn</th><th>Ghi chú</th></tr></thead><tbody>
-    ${dongTg("Phản hồi đầu — AI", phDau.theo_vai.agent, `${phDau.theo_vai.agent.tre_han} trễ`)}
+    <th>Trung vị</th><th>Đúng hạn</th><th style="text-align:left">Ghi chú</th></tr></thead><tbody>
+    ${dongTg("Phản hồi đầu — AI Agent", phDau.theo_vai.agent, `${phDau.theo_vai.agent.tre_han} trễ`)}
     ${phDau.ho_so.map((r) => dongTg("   AI · " + r.ten, r, `${r.tre_han} trễ`)).join("")}
-    ${dongTg("Phản hồi đầu — nhân viên", phDau.theo_vai.staff, `${phDau.theo_vai.staff.tre_han} trễ`)}
+    ${dongTg("Phản hồi đầu — Nhân viên", phDau.theo_vai.staff, `${phDau.theo_vai.staff.tre_han} trễ`)}
     ${phDau.nhan_vien.map((r) => dongTg("   " + r.ten, r, `${r.tre_han} trễ`)).join("")}
-    ${phDau.theo_vai.khong_ro.so ? dongTg("Phản hồi đầu — không rõ (trước 20.11.2026)", phDau.theo_vai.khong_ro) : ""}
+    ${phDau.theo_vai.khong_ro.so ? dongTg("Phản hồi đầu — Chưa ghi vai trò (trước 20/11/2026)", phDau.theo_vai.khong_ro) : ""}
     ${dongTg("Phản hồi sau chuyển giao", cg, cg.chua_phan_hoi ? `${cg.chua_phan_hoi} chưa ai nhắn` : "")}
     ${cg.nhan_vien.map((r) => dongTg("   " + r.ten, r)).join("")}
-    ${dongTg("Mục tiêu sau chuyển giao (theo lượt)", { ...mcg.thoi_gian, ty_le_dung_han: mcg.ty_le_dung_han },
-       `${mcg.tre_han} trễ · ${mcg.khong_han} không đặt hạn`)}
+    ${dongTg("Mục tiêu SLA sau chuyển giao (theo lượt)", { ...mcg.thoi_gian, ty_le_dung_han: mcg.ty_le_dung_han },
+    `${mcg.tre_han} trễ · ${mcg.khong_han} không đặt hạn`)}
     ${mcg.nhan_vien.map((r) => dongTg("   " + r.ten, r, `${r.tre_han} trễ`)).join("")}
-    ${dongTg("Thời gian giải quyết", s.thoi_gian_giai_quyet)}
-    ${tgVai.agent ? dongTg("   AI tự lo", tgVai.agent, `${tgVai.agent.tre_han} trễ`) : ""}
-    ${tgVai.staff ? dongTg("   Có nhân viên", tgVai.staff, `${tgVai.staff.tre_han} trễ`) : ""}
+    ${dongTg("Thời gian giải quyết", { ...s.thoi_gian_giai_quyet, ty_le_dung_han: s.ty_le_dung_han_xong }, `${s.xong_tre} trễ`)}
+    ${tgVai.agent ? dongTg("   AI tự giải quyết", tgVai.agent, `${tgVai.agent.tre_han} trễ`) : ""}
+    ${tgVai.staff ? dongTg("   Có nhân viên tham gia", tgVai.staff, `${tgVai.staff.tre_han} trễ`) : ""}
     </tbody>`;
 
-  $("#ptNgay").innerHTML = `<thead><tr><th>Ngày</th><th>Mới</th><th>Giải quyết</th>
-    <th>Có AI</th><th>Chuyển giao</th><th>Đáp ứng phản hồi đầu</th><th>Vi phạm SLA</th>
-    <th>Chi phí AI</th></tr></thead><tbody>${
-    d.theo_ngay.map((r) => `<tr><td>${esc(r.ngay)}</td><td>${r.moi}</td><td>${r.giai_quyet}</td>
-      <td>${r.ai}</td><td>${_ptTiLe(r.ty_le_can_nguoi)}</td><td>${_ptTiLe(r.ty_le_dung_han_dau)}</td>
-      <td class="${r.vi_pham ? "so--xau" : ""}">${r.vi_pham}</td><td>${usd(r.chi_phi_ai_usd)}</td></tr>`).join("")}</tbody>`;
-
-  /* ---- Tin nhắn ---- */
-  $("#ptTin").innerHTML = `<thead><tr><th>Nền tảng</th><th>Vai</th><th>Nhận</th>
-    <th>Đã gửi</th><th>Gửi lỗi</th><th>Chưa gửi</th></tr></thead><tbody>${d.tin_nhan.length
-    ? d.tin_nhan.map((t) => `<tr><td>${esc(NEN_TANG_LABEL[String(t.kenh || "").toLowerCase()] || KENH_TEN[t.kenh] || t.kenh)}</td>
-      <td>${esc(VAI_NHAN[t.vai] || t.vai)}</td><td>${t.nhan}</td><td>${t.gui}</td>
-      <td class="${t.loi ? "so--xau" : ""}">${t.loi}</td><td>${t.chua_gui}</td></tr>`).join("")
-    : '<tr><td colspan="6" class="empty">Không có tin nào trong khoảng này.</td></tr>'}</tbody>`;
+  $("#ptNgay").innerHTML = `<thead><tr><th>Ngày</th><th>Hội thoại hoạt động</th><th>Tạo mới</th>
+    <th>Hội thoại giải quyết</th><th>Đúng hạn phản hồi đầu</th><th>Đúng hạn giải quyết</th>
+    <th>Vi phạm SLA</th><th>Chi phí AI</th></tr></thead><tbody>${d.theo_ngay.map((r) => `<tr><td>${esc(_ptNgayDayDu(r.ngay))}</td><td>${num(r.hoat_dong)}</td><td>${num(r.moi)}</td>
+      <td>${num(r.hoi_thoai_giai_quyet)} (${num(r.giai_quyet)} lượt)</td>
+      <td>${_ptTiLe(r.ty_le_dung_han_dau)}</td><td>${_ptTiLe(r.ty_le_dung_han_xong)}</td>
+      <td class="${r.vi_pham ? "so--xau" : ""}">${num(r.vi_pham)}</td><td>${usd(r.chi_phi_ai_usd)}</td></tr>`).join("")}</tbody>`;
 }
 
-$("#ptForm")?.addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  loadPhanTich();
-});
+function _ptVeTabBanHang(d, f) {
+  const ghiChuEl = $("#ptBhGhiChu");
+  if (!d.ban_hang || typeof d.ban_hang !== "object") {
+    const tb = "Máy chủ chưa cung cấp dữ liệu bán hàng cho phản hồi này.";
+    if (ghiChuEl) {
+      ghiChuEl.hidden = false;
+      ghiChuEl.innerHTML = `<span class="pt-tuc-thoi__nhan">Chưa có dữ liệu bán hàng</span>
+        <span>${esc(tb)} Số liệu hiển thị “—”, không giả định bằng 0.</span>`;
+    }
+    $("#ptBhKpi").innerHTML = [
+      _ptKpi("Đơn hàng phát sinh", "—", "dữ liệu chưa được cung cấp", null, "plain"),
+      _ptKpi("Đơn giao thành công", "—", "dữ liệu chưa được cung cấp", null, "plain"),
+      _ptKpi("Tổng giá trị đơn không hủy", "—", "dữ liệu chưa được cung cấp", null, "plain"),
+      _ptKpi("Số tiền đã thu ghi nhận", "—", "dữ liệu chưa được cung cấp", null, "plain"),
+      _ptKpi("Tỷ lệ chuyển đổi hội thoại", "—", "dữ liệu chưa được cung cấp", null, "plain"),
+    ].join("");
+    _ptVeDuong($("#ptChartDonXuHuong"), [], { trong: tb, chuoi: [] });
+    _ptVeDonut($("#ptChartDonTrangThai"), [], { trong: tb });
+    $("#ptBhSanPham").innerHTML = `<thead><tr>
+      <th>Sản phẩm</th><th style="text-align:left">Mã SKU</th><th>Số đơn có đặt</th>
+      <th>Tổng số lượng đặt</th><th>Giá trị đặt hàng</th></tr></thead><tbody>
+      <tr><td colspan="5" class="empty">${esc(tb)}</td></tr></tbody>`;
+    $("#ptBhKenh").innerHTML = `<thead><tr>
+      <th>Nền tảng</th><th style="text-align:left">Tài khoản kênh</th><th>Đơn phát sinh</th>
+      <th>Giao thành công (hiện tại)</th><th>Đã hủy (hiện tại)</th><th>Tổng giá trị đơn không hủy</th>
+      </tr></thead><tbody><tr><td colspan="6" class="empty">${esc(tb)}</td></tr></tbody>`;
+    return;
+  }
 
-/* ---------------- Khoảng nhanh (UX-15-06) ----------------
- * "0" = hôm nay, "6" = 7 ngày, "29" = 30 ngày (tính cả hôm nay), "thang" =
- * từ mùng 1. Gõ tay vào ô ngày thì bỏ đánh dấu: chip sáng mà khoảng đã
- * khác là chip nói dối. */
+  const bh = d.ban_hang;
+  const hoatDong = d.hoi_thoai.hoat_dong;
+  const tyLeCd = bh.ty_le_chuyen_doi !== undefined
+    ? bh.ty_le_chuyen_doi
+    : (hoatDong > 0 && bh.hoi_thoai_co_don != null ? bh.hoi_thoai_co_don / hoatDong : null);
+  const coLocHoiThoai = Boolean(f && (f.account_id.value || f.nhan_vien.value || f.ho_so.value));
+  if (ghiChuEl) {
+    if (coLocHoiThoai && bh.don_ngoai_hoi_thoai_bi_loc > 0) {
+      ghiChuEl.hidden = false;
+      ghiChuEl.innerHTML = `<span class="pt-tuc-thoi__nhan">Lưu ý phạm vi lọc</span>
+        <span>Đang lọc theo thuộc tính hội thoại; có <b>${num(bh.don_ngoai_hoi_thoai_bi_loc)}</b> đơn tạo ngoài hội thoại trong kỳ không được gán vào kết quả này.</span>`;
+    } else {
+      ghiChuEl.hidden = true;
+      ghiChuEl.innerHTML = "";
+    }
+  }
+
+  $("#ptBhKpi").innerHTML = [
+    _ptKpi("Đơn hàng phát sinh", num(bh.tong_don), `${num(bh.khong_huy)} đơn không hủy tạo trong kỳ`, null, "plain"),
+    _ptKpi("Đơn giao thành công", num(bh.da_giao),
+      `trạng thái hiện tại · ${num(bh.da_huy)} đã hủy`, null, "plain",
+      "Phân loại theo trạng thái hiện tại của tập đơn hàng được tạo trong kỳ báo cáo."),
+    _ptKpi("Tổng giá trị đơn không hủy", vnd0(bh.gia_tri_khong_huy),
+      "đơn tạo trong kỳ (chưa trừ hoàn/phí)", null, "plain",
+      "Tổng giá trị đặt hàng của các đơn chưa hủy tạo trong kỳ; không đồng nghĩa doanh thu thuần thực tế."),
+    _ptKpi("Số tiền đã thu ghi nhận", vnd0(bh.so_tien_da_thu_ghi_nhan),
+      `${num(bh.so_don_ghi_nhan_thu)} đơn · ghi nhận gần nhất trên đơn`, null, "plain",
+      "Tổng số tiền đã thu đang ghi nhận gần nhất trên các đơn không hủy có mốc thu tiền trong kỳ; không phải sổ giao dịch thu tiền từng lần."),
+    _ptKpi("Tỷ lệ chuyển đổi hội thoại", _ptTiLe(tyLeCd),
+      `${num(bh.hoi_thoai_co_don)}/${num(hoatDong)} hội thoại hoạt động có đơn`, tyLeCd, "auto"),
+  ].join("");
+
+  _ptVeDuong($("#ptChartDonXuHuong"), bh.theo_ngay, {
+    nhanAria: "Xu hướng đơn hàng phát sinh theo ngày",
+    trong: "Chưa có đơn hàng nào được tạo trong khoảng thời gian này.",
+    chuoi: [
+      { k: "tong_don", ten: "Đơn phát sinh", lop: "pt-xh--dau" },
+      { k: "khong_huy", ten: "Đơn không hủy", lop: "pt-xh--xong" },
+    ],
+    meo: (r) => `<b>${esc(_ptNgayDayDu(r.ngay))}</b>`
+      + `<span>Đơn phát sinh: ${num(r.tong_don)} (${num(r.khong_huy)} không hủy · ${num(r.da_huy)} đã hủy)</span>`
+      + `<span>Giá trị đơn không hủy: ${vnd0(r.gia_tri_khong_huy)}</span>`,
+  });
+
+  const mauTrangThai = {
+    cho_duyet: "var(--pt-xh-4)",
+    da_chot: "var(--pt-xh-1)",
+    cho_dong_bo: "var(--pt-xh-muted)",
+    da_giao: "var(--pt-xh-3)",
+    da_huy: "var(--pt-xh-5)",
+  };
+  const dsTrangThai = (bh.theo_trang_thai || []).map((x) => ({
+    ten: ORDER_LABEL[x.trang_thai] || x.trang_thai,
+    so: x.so_don,
+    mau: mauTrangThai[x.trang_thai] || "var(--pt-xh-1)",
+  }));
+  _ptVeDonut($("#ptChartDonTrangThai"), dsTrangThai, {
+    nhanAria: "Cơ cấu trạng thái hiện tại của các đơn được tạo trong kỳ",
+    tongNhan: "đơn trong kỳ",
+    trong: "Chưa có đơn hàng phát sinh trong khoảng thời gian này.",
+  });
+
+  const sp = bh.san_pham_dat_nhieu || [];
+  $("#ptBhSanPham").innerHTML = `<thead><tr>
+    <th>Sản phẩm</th><th style="text-align:left">Mã SKU</th><th>Số đơn có đặt</th>
+    <th>Tổng số lượng đặt</th><th>Giá trị đặt hàng</th></tr></thead><tbody>${sp.length
+      ? sp.map((r) => `<tr>
+        <td>${esc(r.ten)}</td>
+        <td style="text-align:left" class="mono">${esc(r.ma)}</td>
+        <td>${num(r.so_don)}</td>
+        <td>${num(r.so_luong)}</td>
+        <td>${vnd0(r.gia_tri)}</td></tr>`).join("")
+      : '<tr><td colspan="5" class="empty">Chưa có sản phẩm nào trong các đơn không hủy của kỳ này.</td></tr>'}</tbody>`;
+
+  const kenhRows = bh.theo_kenh || [];
+  $("#ptBhKenh").innerHTML = `<thead><tr>
+    <th>Nền tảng</th><th style="text-align:left">Tài khoản kênh</th><th>Đơn phát sinh</th>
+    <th>Giao thành công (hiện tại)</th><th>Đã hủy (hiện tại)</th><th>Tổng giá trị đơn không hủy</th>
+    </tr></thead><tbody>${kenhRows.length
+      ? kenhRows.map((r) => `<tr>
+        <td>${esc(_ptTenKenh(r.kenh))}</td>
+        <td style="text-align:left">${esc(r.tai_khoan)}</td>
+        <td>${num(r.tong_don)}</td>
+        <td>${num(r.da_giao)}</td>
+        <td class="${r.da_huy ? "so--xau" : ""}">${num(r.da_huy)}</td>
+        <td>${vnd0(r.gia_tri_khong_huy)}</td></tr>`).join("")
+      : '<tr><td colspan="6" class="empty">Chưa có đơn hàng theo kênh trong khoảng thời gian này.</td></tr>'}</tbody>`;
+}
+
+function _ptVeTabAi(d) {
+  const at = d.ai_tong;
+  const cp = d.chi_phi_ai || { tong: {}, theo_ngay: [], theo_model: [], hoi_thoai_chi_phi_cao: [] };
+  const cpt = cp.tong || {};
+
+  $("#ptAiTong").innerHTML = [
+    _ptKpi("Hội thoại AI tham gia", num(at.hoi_thoai),
+      `${num(at.tu_giai_quyet)} tự giải quyết · ${num(at.dang_do || 0)} chưa kết cục`, null, "plain"),
+    _ptKpi("Hiệu quả tự động hóa", _ptTiLe(at.tu_dong_hoa),
+      `${num(at.tu_giai_quyet)}/${num(d.hoi_thoai.hoat_dong)} hội thoại hoạt động`, at.tu_dong_hoa, "auto",
+      "Tỷ lệ hội thoại được AI tự giải quyết trọn vẹn (không cần người can thiệp) trên tổng số hội thoại có hoạt động trong kỳ."),
+    _ptKpi("Tỷ lệ chuyển giao thực tế", _ptTiLe(at.ty_le_chuyen_giao_thuc_te),
+      `${num(at.ai_tu_chuyen || 0)}/${num(at.hoi_thoai)} hội thoại AI chuyển người`, at.ty_le_chuyen_giao_thuc_te, "assist",
+      "Đếm theo hội thoại duy nhất có sự kiện AI chủ động chuyển cho nhân viên trong kỳ (nhiều lần chuyển trên cùng hội thoại chỉ tính 1)."),
+    _ptKpi("Tỷ lệ cần người can thiệp", _ptTiLe(at.ty_le_can_nguoi ?? at.ty_le_chuyen_giao),
+      `${num(at.can_nguoi)}/${num(at.hoi_thoai)} hội thoại AI tham gia`, null, "plain",
+      "Bao gồm hội thoại có sự kiện chuyển người, nhân viên tiếp quản, nhắn tin trực tiếp hoặc duyệt bản nháp của AI trong kỳ."),
+    _ptKpi("Chi phí AI trong kỳ", usd(cpt.chi_phi_usd ?? at.chi_phi_usd),
+      `≈ ${vnd0(cpt.chi_phi_vnd || 0)} · TB ${usd(cpt.trung_binh_moi_tin_usd)}/tin`, null, "spend"),
+    _ptKpi("Tỷ lệ đọc bộ nhớ đệm", _ptTiLe(cpt.ty_le_cache),
+      `${num(cpt.token_vao || 0)} token mới · ${num(cpt.token_ra || 0)} đầu ra`, null, "plain",
+      "Tỷ lệ token đọc từ bộ nhớ đệm trên tổng token đầu vào gửi lên mô hình (token mới + token bộ nhớ đệm)."),
+  ].join("");
+
+  _ptVeDonut($("#ptChartAiKetQua"), [
+    { ten: "AI tự giải quyết", so: at.tu_giai_quyet, mau: "var(--pt-xh-3)" },
+    { ten: "Cần người can thiệp", so: at.can_nguoi, mau: "var(--pt-xh-4)" },
+    { ten: "Chưa kết cục", so: at.dang_do || 0, mau: "var(--pt-xh-muted)" },
+  ], {
+    nhanAria: "Kết quả xử lý hội thoại của AI trong kỳ",
+    tongNhan: "hội thoại AI",
+    trong: "Chưa có hội thoại nào có AI tham gia trong khoảng thời gian này.",
+  });
+
+  const cpNgay = cp.theo_ngay || [];
+  _ptVeCot($("#ptChartAiChiPhi"), cpNgay, {
+    nhanAria: "Chi phí AI theo ngày trong kỳ",
+    left: 58,
+    soNguyen: false,
+    trong: cpt.so_tin
+      ? `Đã ghi nhận ${num(cpt.so_tin)} tin AI với chi phí $0.0000 trong khoảng này.`
+      : "Chưa phát sinh chi phí AI trong khoảng thời gian này.",
+    kiemRong: (ds) => ds.every((x) => !(x.chi_phi_usd > 0)),
+    dinhDangY: (v) => (v === 0 ? "$0" : "$" + Number(v).toFixed(v >= 0.1 ? 2 : v >= 0.01 ? 3 : 4)),
+    chuoi: [{ k: "chi_phi_usd", ten: "Chi phí (USD)", lop: "pt-cot--1", mau: "var(--pt-xh-1)" }],
+    nhanX: (x) => _ptNgayNgan(x.ngay),
+    meo: (x) => `<b>${esc(_ptNgayDayDu(x.ngay))}</b>`
+      + `<span>Chi phí: ${usd(x.chi_phi_usd)} (≈ ${vnd0(x.chi_phi_vnd)}) · ${num(x.so_tin)} tin</span>`
+      + `<span>Token: ${num(x.token_vao)} mới · ${num(x.token_cache)} bộ nhớ đệm · ${num(x.token_ra)} đầu ra</span>`,
+  });
+
+  $("#ptAi").innerHTML = `<thead><tr><th>Hồ sơ AI</th><th>Hội thoại</th><th>Tự giải quyết</th>
+    <th>Cần người</th><th>Chưa kết cục</th><th>Thành công</th><th>Chuyển giao</th>
+    <th>Cần can thiệp</th><th>Có căn cứ</th><th>Không căn cứ</th><th>Chưa đánh giá</th><th>Chi phí</th></tr></thead><tbody>${d.ai.length ? d.ai.map((a) => `<tr><td>${esc(a.ten)}</td><td>${num(a.hoi_thoai)}</td>
+      <td>${num(a.tu_giai_quyet)}</td><td>${num(a.can_nguoi)}</td><td>${num(a.dang_do)}</td>
+      <td>${_ptTiLe(a.ty_le_thanh_cong)}</td><td>${_ptTiLe(a.ty_le_chuyen_giao_thuc_te)}</td>
+      <td>${_ptTiLe(a.ty_le_can_nguoi)}</td><td>${_ptTiLe(a.ty_le_co_can_cu)}</td>
+      <td class="${a.ty_le_khong_can_cu ? "so--xau" : ""}">${_ptTiLe(a.ty_le_khong_can_cu)}</td>
+      <td>${_ptTiLe(a.ty_le_chua_danh_gia)}</td>
+      <td>${usd(a.chi_phi_usd)}</td></tr>`).join("")
+      : '<tr><td colspan="12" class="empty">Không có tin AI nào trong khoảng thời gian này.</td></tr>'}</tbody>`;
+
+  const dsModel = cp.theo_model || [];
+  $("#ptAiModel").innerHTML = `<thead><tr><th>Mô hình</th><th>Số tin</th><th>Độ trễ TB</th>
+    <th>Token vào / ra</th><th>Chi phí</th></tr></thead><tbody>${dsModel.length
+      ? dsModel.map((m) => `<tr>
+        <td class="pt-wrap">${esc(m.model)}</td>
+        <td>${num(m.so_tin)}</td>
+        <td>${m.tre_tb_ms == null ? "—" : (m.tre_tb_ms / 1000).toFixed(1) + "s"}</td>
+        <td>${num(m.token_vao)} / ${num(m.token_ra)}</td>
+        <td>${usd(m.chi_phi_usd)}</td></tr>`).join("")
+      : '<tr><td colspan="5" class="empty">Chưa có dữ liệu mô hình trong kỳ.</td></tr>'}</tbody>`;
+
+  const dsTop = cp.hoi_thoai_chi_phi_cao || [];
+  $("#ptAiTop").innerHTML = `<thead><tr><th>Khách hàng</th><th style="text-align:left">Kênh</th>
+    <th>Tin AI</th><th>Chi phí trong kỳ</th></tr></thead><tbody>${dsTop.length
+      ? dsTop.map((h) => `<tr>
+        <td class="pt-wrap">${esc(h.khach_ten)} <span class="hint mono">#${esc(h.id.slice(0, 8))}</span></td>
+        <td style="text-align:left" class="pt-wrap">${esc(_ptTenKenh(h.kenh))} · ${esc(h.tai_khoan)}</td>
+        <td>${num(h.so_tin_ai)}</td>
+        <td>${usd(h.chi_phi_usd)} <span class="hint">(${vnd0(h.chi_phi_vnd)})</span></td></tr>`).join("")
+      : '<tr><td colspan="4" class="empty">Chưa có hội thoại phát sinh chi phí AI trong kỳ.</td></tr>'}</tbody>`;
+}
+
+/* ---------------- Sự kiện thanh điều hướng, khoảng nhanh & Popover Bộ lọc ---------------- */
+
 function _ptDatKhoang(f, k) {
   const nay = new Date();
   f.den.value = _ngayVN(nay);
@@ -12156,118 +12692,113 @@ function _ptDatKhoang(f, k) {
   $$("[data-pt-khoang]", f).forEach((b) => b.classList.toggle("is-on", b.dataset.ptKhoang === k));
 }
 
-$("#ptForm")?.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-pt-khoang]");
-  if (!b) return;
-  _ptDatKhoang($("#ptForm"), b.dataset.ptKhoang);
+$$("[data-pt-tab]").forEach((b) => {
+  b.id = `pt-nut-${b.dataset.ptTab}`;
+  document.getElementById(`pt-tab-${b.dataset.ptTab}`)?.setAttribute("aria-labelledby", b.id);
+});
+
+$("#ptTabbar")?.addEventListener("click", (ev) => {
+  const nut = ev.target.closest("[data-pt-tab]");
+  if (nut) _ptChonTab(nut.dataset.ptTab);
+});
+
+$("#ptForm")?.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  _ptDongMoLoc(false);
   loadPhanTich();
 });
-$("#ptForm")?.addEventListener("change", (ev) => {
-  if (ev.target.type === "date") $$("[data-pt-khoang]", $("#ptForm")).forEach((b) => b.classList.remove("is-on"));
-});
 
-/* ---------------- Biểu đồ tỷ lệ đúng hạn theo ngày (UX-15-06) ----------------
- *
- * SVG vẽ tay, không thư viện ngoài: dashboard không tải CDN nào, và một biểu
- * đồ hai đường không đáng một phụ thuộc. Một trục (0–100%); ngày không có hạn
- * nào đạt/trễ là KHOẢNG TRỐNG chứ không phải 0% — vẽ 0% là bịa ra một ngày tệ.
- * Đường kẻ 90% là ngưỡng mà ô số phía trên đổi sang màu đỏ. Hai đường khác
- * nhau cả màu lẫn dấu (tròn / vuông) để người mù màu vẫn tách được; bảng
- * số theo ngày nằm trong "Phân tích chi tiết" cho ai cần đọc số. */
-const PT_XH_CHUOI = [
-  { k: "ty_le_dung_han_dau", ten: "Phản hồi đầu", lop: "pt-xh--dau", dat: "dau_dat", tre: "dau_tre" },
-  { k: "ty_le_dung_han_xong", ten: "Giải quyết", lop: "pt-xh--xong", dat: "xong_dat", tre: "xong_tre" },
-];
-
-function _ptNgayNgan(iso) { return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`; }
-
-function _ptVeXuHuong(ngay) {
-  const o = $("#ptSlaXuHuong");
-  if (!o) return;
-  o._ngay = ngay;
-  if (!ngay.some((r) => PT_XH_CHUOI.some((c) => r[c.k] != null))) {
-    o.innerHTML = '<p class="empty">Chưa có hạn SLA nào đạt hay trễ trong khoảng này.</p>';
+$("#ptForm")?.addEventListener("click", (ev) => {
+  const khoang = ev.target.closest("[data-pt-khoang]");
+  if (khoang) {
+    _ptDatKhoang($("#ptForm"), khoang.dataset.ptKhoang);
+    loadPhanTich();
     return;
   }
-  /* Vẽ đúng bề rộng điểm ảnh của khung để chữ trục giữ cỡ thật ở 375px —
-     viewBox co giãn thì chữ 11px thành 5px trên điện thoại. */
-  const kc = getComputedStyle(o);
-  const rong = o.clientWidth - parseFloat(kc.paddingLeft || 0) - parseFloat(kc.paddingRight || 0);
-  const W = Math.max(280, Math.round(rong || 720)), H = 210;
-  const L = 42, R = 16, T = 14, B = 26;
-  const n = ngay.length;
-  const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
-  const y = (v) => T + (1 - v) * (H - T - B);
-  const luoi = [0, 0.5, 1].map((v) => `<line class="pt-xh__luoi" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>
-    <text class="pt-xh__truc" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`).join("")
-    /* Nhãn 90% đặt ở trục trái như các mốc khác — đặt trong vùng vẽ thì
-       đè lên đường dữ liệu đúng chỗ người ta cần đọc. */
-    + `<line class="pt-xh__muc" x1="${L}" x2="${W - R}" y1="${y(0.9)}" y2="${y(0.9)}"/>
-    <text class="pt-xh__truc" x="${L - 6}" y="${y(0.9) + 4}" text-anchor="end">90%</text>`;
-  const buoc = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - L - R) / 58))));
-  /* Ngày cuối luôn có nhãn; nhãn theo bước nào sát nó quá thì bỏ cho khỏi đè. */
-  const nhanX = ngay.map((r, i) => i === n - 1 || (i % buoc === 0 && n - 1 - i >= buoc)
-    ? `<text class="pt-xh__truc" x="${x(i)}" y="${H - 8}" text-anchor="${
-      n > 1 && i === n - 1 ? "end" : n > 1 && i === 0 ? "start" : "middle"}">${esc(_ptNgayNgan(r.ngay))}</text>` : "").join("");
-  const duong = PT_XH_CHUOI.map((c, ci) => {
-    let d = "", dangVe = false;
-    const dau = [];
-    ngay.forEach((r, i) => {
-      const v = r[c.k];
-      if (v == null) { dangVe = false; return; }
-      d += `${dangVe ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-      dangVe = true;
-      dau.push(ci === 0
-        ? `<circle class="pt-xh__dau ${c.lop}" cx="${x(i)}" cy="${y(v)}" r="4"/>`
-        : `<rect class="pt-xh__dau ${c.lop}" x="${x(i) - 3.5}" y="${y(v) - 3.5}" width="7" height="7" rx="1"/>`);
+  if (ev.target.closest("#ptBtnLoc")) {
+    _ptDongMoLoc(!ptState.moLoc);
+    return;
+  }
+  if (ev.target.closest("#ptXoaLoc")) {
+    const f = $("#ptForm");
+    for (const [k] of PT_LOC_TRUONG) if (f[k]) f[k].value = "";
+    _ptDongMoLoc(false);
+    loadPhanTich();
+  }
+});
+
+$("#ptForm")?.addEventListener("change", (ev) => {
+  if (ev.target.type === "date") {
+    $$("[data-pt-khoang]", $("#ptForm")).forEach((b) => b.classList.remove("is-on"));
+  }
+});
+
+$("#ptChips")?.addEventListener("click", (ev) => {
+  const f = $("#ptForm");
+  if (!f) return;
+  const bo = ev.target.closest("[data-pt-bo-chip]");
+  if (bo) {
+    const k = bo.dataset.ptBoChip;
+    if (f[k]) f[k].value = "";
+    loadPhanTich();
+    return;
+  }
+  if (ev.target.closest("[data-pt-xoa-het]")) {
+    for (const [k] of PT_LOC_TRUONG) if (f[k]) f[k].value = "";
+    loadPhanTich();
+  }
+});
+
+$("#ptTrangThai")?.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-pt-thu-lai]")) loadPhanTich();
+});
+
+document.addEventListener("click", (ev) => {
+  if (ptState.moLoc && !ev.target.closest(".pt-loc-wrap")) _ptDongMoLoc(false);
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && ptState.moLoc) _ptDongMoLoc(false);
+});
+
+if (!window._slaTipDocBound) {
+  window._slaTipDocBound = true;
+  const dongHetTip = (tru = null) => {
+    $$(".sla-tip-boc.is-open").forEach((b) => {
+      if (b !== tru) {
+        b.classList.remove("is-open");
+        const nut = b.querySelector("[data-sla-tip]");
+        nut?.setAttribute("aria-expanded", "false");
+        if (document.activeElement === nut) nut.blur();
+      }
     });
-    return `<path class="pt-xh__duong ${c.lop}" d="${d}"/>${dau.join("")}`;
-  }).join("");
-  const chuThich = PT_XH_CHUOI.map((c, ci) => `<span class="pt-xh__ct"><svg width="22" height="10" aria-hidden="true">
-      <line class="pt-xh__duong ${c.lop}" x1="0" x2="22" y1="5" y2="5"/>${ci === 0
-        ? `<circle class="pt-xh__dau ${c.lop}" cx="11" cy="5" r="3.5"/>`
-        : `<rect class="pt-xh__dau ${c.lop}" x="8" y="2" width="6" height="6" rx="1"/>`}</svg>${esc(c.ten)}</span>`).join("")
-    + `<span class="pt-xh__ct"><svg width="22" height="10" aria-hidden="true"><line class="pt-xh__muc" x1="0" x2="22" y1="5" y2="5"/></svg>mục tiêu 90%</span>`;
-  o.innerHTML = `<div class="pt-xh__chu-thich">${chuThich}</div>
-    <div class="pt-xh__khung">
-      <svg class="pt-xh" width="${W}" height="${H}" role="img"
-        aria-label="Tỷ lệ đúng hạn phản hồi đầu và giải quyết theo ngày, ${n} ngày — số chi tiết trong bảng Xu hướng theo ngày">
-        ${luoi}${nhanX}<line class="pt-xh__doc" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${duong}
-      </svg>
-      <div class="pt-xh__meo" hidden></div>
-    </div>`;
-  const svg = $(".pt-xh", o), doc = $(".pt-xh__doc", o), meo = $(".pt-xh__meo", o);
-  svg.addEventListener("pointermove", (ev) => {
-    const r = svg.getBoundingClientRect();
-    const i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - r.left - L) * (n - 1)) / (W - L - R))));
-    const ng = ngay[i];
-    doc.setAttribute("x1", x(i)); doc.setAttribute("x2", x(i)); doc.setAttribute("visibility", "visible");
-    meo.innerHTML = `<b>${esc(_ptNgayNgan(ng.ngay))}</b>` + PT_XH_CHUOI.map((c) =>
-      `<span>${esc(c.ten)}: ${ng[c.k] == null ? "không có hạn" : `${_ptTiLe(ng[c.k])} · ${ng[c.dat]} đạt · ${ng[c.tre]} trễ`}</span>`).join("");
-    meo.hidden = false;
-    /* Lật sang trái ở nửa phải để hộp không thò ra ngoài màn 375px. */
-    const trai = x(i) > W / 2;
-    meo.style.left = trai ? "" : `${x(i) + 10}px`;
-    meo.style.right = trai ? `${W - x(i) + 10}px` : "";
+  };
+  document.addEventListener("click", (ev) => {
+    const nut = ev.target.closest?.("[data-sla-tip]");
+    if (nut) {
+      ev.preventDefault();
+      const boc = nut.closest(".sla-tip-boc");
+      const dangMo = boc.classList.contains("is-open");
+      dongHetTip(boc);
+      boc.classList.toggle("is-open", !dangMo);
+      nut.setAttribute("aria-expanded", dangMo ? "false" : "true");
+      if (dangMo) nut.blur();
+      return;
+    }
+    if (!ev.target.closest?.(".sla-tip-boc")) dongHetTip();
   });
-  svg.addEventListener("pointerleave", () => { meo.hidden = true; doc.setAttribute("visibility", "hidden"); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") dongHetTip(); });
 }
 
 let _ptXhCho = null;
 window.addEventListener("resize", () => {
   clearTimeout(_ptXhCho);
   _ptXhCho = setTimeout(() => {
-    const o = $("#ptSlaXuHuong");
-    if (o && o._ngay && o.offsetParent) _ptVeXuHuong(o._ngay);
-  }, 200);
+    if (state.view === "sohieu") _ptVeBieuDoDangMo();
+  }, 180);
 });
 
-/* ---------------- Đổi ưu tiên hội thoại ----------------
- *
- * Nút "Đổi" nằm cạnh mức ưu tiên trong panel "Chi tiết" của hội thoại
- * (mục 6.8 — không còn ở thanh thông tin). Luật hạn SLA
- * (chỉ rút ngắn, không kéo dài) ở agent/api/uu_tien.py — hộp thoại nói luật
- * ấy ra để người bấm không tưởng hạ ưu tiên là được thêm giờ. */
+/* ---------------- Đổi ưu tiên hội thoại ---------------- */
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-doi-uu-tien]");
   if (!b) return;
@@ -12275,12 +12806,16 @@ document.addEventListener("click", async (ev) => {
   const d = await hoiHop({
     tieu_de: "Đổi mức ưu tiên",
     phu: "Nâng ưu tiên rút hạn SLA đang chạy (tính từ bây giờ, không trễ hơn hạn cũ). "
-       + "Hạ ưu tiên KHÔNG kéo dài hạn của lượt này — mức mới áp dụng khi hội thoại mở lại.",
+      + "Hạ ưu tiên KHÔNG kéo dài hạn của lượt này — mức mới áp dụng khi hội thoại mở lại.",
     truong: [
-      { name: "uu_tien", label: "Mức mới", type: "select", value: b.dataset.uuTien,
-        options: Object.entries(UU_TIEN_NHAN).map(([value, label]) => ({ value, label })) },
-      { name: "ly_do", label: "Lý do", type: "textarea", required: true, maxlength: 500,
-        placeholder: "vd khách khiếu nại, khách sỉ cần gấp…" },
+      {
+        name: "uu_tien", label: "Mức mới", type: "select", value: b.dataset.uuTien,
+        options: Object.entries(UU_TIEN_NHAN).map(([value, label]) => ({ value, label }))
+      },
+      {
+        name: "ly_do", label: "Lý do", type: "textarea", required: true, maxlength: 500,
+        placeholder: "vd khách khiếu nại, khách sỉ cần gấp…"
+      },
     ],
     nut: "Đổi",
   });
@@ -12288,8 +12823,10 @@ document.addEventListener("click", async (ev) => {
   try {
     const r = await api(`/conversations/${cid}/uu-tien`, {
       method: "PUT",
-      body: JSON.stringify({ uu_tien: d.uu_tien, ly_do: d.ly_do,
-                             version: b.dataset.version ? Number(b.dataset.version) : null }),
+      body: JSON.stringify({
+        uu_tien: d.uu_tien, ly_do: d.ly_do,
+        version: b.dataset.version ? Number(b.dataset.version) : null
+      }),
     });
     const rut = r.han_dau_moi !== r.han_dau_cu || r.han_xong_moi !== r.han_xong_cu;
     toast(`Đã đổi sang mức ${UU_TIEN_NHAN[r.uu_tien]}.${rut ? " Hạn SLA đã được rút ngắn." : " Hạn SLA của lượt này giữ nguyên."}`);
@@ -18345,88 +18882,173 @@ async function slaThuTinh(f, el) {
     o.innerHTML = `<p class="dx-canh-bao">Không tính được: ${esc(err.message)}</p>`;
   } finally { nut.disabled = false; }
 }
-/* ---------------- Nhật ký kiểm toán (phiếu việc mục 18) ----------------
+/* ---------------- Nhật ký hoạt động (phiếu việc mục 18 · BA-NK-01) ----------------
  *
- * Cài đặt & Quản trị → Hệ thống & Nhật ký → tab "Nhật ký". Thay danh sách
- * 50 dòng thô (`/events`) bằng màn TRA CỨU: lọc theo thời gian, hội thoại,
- * loại tác nhân / người, nhóm hành động, trạng thái; phân trang; bảng chi
- * tiết có cấu trúc, và với việc của AI — cả LƯỢT xử lý (tin khách → tài
- * liệu → công cụ → lưới → trả lời).
+ * Cài đặt & Quản trị → Hệ thống & Nhật ký → tab "Nhật ký hoạt động".
+ * Hai tab con:
+ *   · "Sự kiện" — 4 chế độ phân loại độc lập (Tất cả / Nghiệp vụ / Vận hành /
+ *     Kỹ thuật), thanh công cụ 1 hàng (Tìm kiếm + Popover Bộ lọc + Xuất CSV),
+ *     bảng dữ liệu 5 cột và ngăn chi tiết chỉ đọc.
+ *   · "Đề xuất của AI & phê duyệt" — giữ nguyên theo phạm vi BA-NK-01.
  *
- * Mọi chữ hiện ở đây đã được máy chủ làm sạch (`lam_sach`): token, khoá,
- * số điện thoại, email, suy luận model không bao giờ tới trình duyệt.
+ * Mọi chữ hiện ở đây đã được máy chủ làm sạch (`lam_sach`); lớp hiển thị chỉ
+ * Việt hoá thêm các mã kỹ thuật (`dang_lam`, `zalo_personal`, `active`,
+ * `status_recovery`…) mà KHÔNG sửa dữ liệu gốc trong `chi_tiet`.
  *
- * Ghi (đánh dấu sự cố, bước can thiệp, kết thúc, giải trình) cần quyền
- * `nhat_ky.su_co` và LUÔN là dòng mới — máy chủ chặn sửa/xoá nhật ký.
- *
- * Cuối tệp: mục "Nhật ký hội thoại" trong panel Chi tiết của MỘT hội thoại
- * (`veNhatKyHoiThoai`, gọi từ 19-trach-nhiem.js) cho nhân viên không có
- * quyền xem toàn bộ nhật ký.
- *
- * ĐỌC ĐƯỢC CHO NGƯỜI VẬN HÀNH (UX-18-01/02/03)
- * Mặc định chỉ hiện việc NGHIỆP VỤ và gộp dòng vận hành/kỹ thuật lặp liền
- * nhau: trước đây vài trăm dòng "ERP ngắt mạch", "bỏ qua tin Zalo" chôn mất
- * một lần nhân viên huỷ đơn. Mỗi dòng đọc thành "ai — làm gì — với đối
- * tượng nào — kết quả gì"; đối tượng bấm được CHỈ khi máy chủ nói người xem
- * mở được (`lien_ket[].mo_duoc`). Mã kỹ thuật (`kind`) chỉ còn trong phần
- * "Dữ liệu kỹ thuật" của chi tiết.
+ * Cuối tệp: mục "Nhật ký hội thoại" (`veNhatKyHoiThoai`, gọi từ 19-trach-nhiem.js).
  */
 
-const NK_TONE = { su_co: "halt", loi: "halt", cho_duyet: "assist", chuyen_nguoi: "assist", thanh_cong: "auto" };
-const NK_TAG = { su_co: "halt", loi: "halt", cho_duyet: "assist", chuyen_nguoi: "assist", thanh_cong: "plain" };
-
-/* Ba nấc hiển thị — `muc_do` gửi lên máy chủ (lọc trước LIMIT, phân trang đúng). */
+/* Bốn chế độ phân loại độc lập — `muc_do` gửi thẳng lên máy chủ (lọc SQL trước
+ * LIMIT; máy chủ tự giữ lại mọi dòng `trang_thai = 'su_co'` ở mọi chế độ).
+ * Dùng lớp riêng `.nk-hien__opt` để không bị khoá theo công tắc chế độ AI ở 01-nen.js. */
 const NK_HIEN = [
-  { ma: "nghiep_vu", nhan: "Nghiệp vụ quan trọng", muc: "nghiep_vu" },
-  { ma: "van_hanh", nhan: "Thêm vận hành", muc: "nghiep_vu,van_hanh" },
-  { ma: "tat_ca", nhan: "Nhật ký kỹ thuật (tất cả)", muc: "" },
+  { ma: "tat_ca", nhan: "Tất cả", muc: "" },
+  { ma: "nghiep_vu", nhan: "Nghiệp vụ", muc: "nghiep_vu" },
+  { ma: "van_hanh", nhan: "Vận hành", muc: "van_hanh" },
+  { ma: "ky_thuat", nhan: "Kỹ thuật", muc: "ky_thuat" },
 ];
 
-const NK_LOAI_LK = { hoi_thoai: "Hội thoại", don_hang: "Đơn hàng", cong_viec: "Công việc",
-  nhan_vien: "Nhân viên", tai_khoan_kenh: "Tài khoản kênh" };
+const NK_LOAI_LK = {
+  hoi_thoai: "Hội thoại", don_hang: "Đơn hàng", cong_viec: "Công việc",
+  nhan_vien: "Nhân viên", tai_khoan_kenh: "Tài khoản kênh",
+};
 
-const nk = { loc: {}, conTro: [], trangNay: null, danhMuc: null, moId: null, xem: "su_kien", el: null,
-  hien: "nghiep_vu", gom: true, reqSeq: 0, locNangCao: false };
+const NK_LOAI_DOI_TUONG = Object.entries({
+  ...NK_LOAI_LK, san_pham: "Sản phẩm / Kho", vai_tro: "Vai trò",
+}).map(([ma, nhan]) => ({ ma, nhan }));
 
-function nkMoTaHien() {
-  if (nk.hien === "nghiep_vu" && (nk.loc.q || nk.loc.loai_doi_tuong || nk.loc.hoi_thoai_id || nk.loc.luot_id)) {
-    return "Đang tìm kiếm trên toàn bộ mức sự kiện (bao gồm vận hành và kỹ thuật) khớp điều kiện lọc.";
-  }
-  return nk.hien === "nghiep_vu"
-    ? "Đang ẩn sự kiện vận hành và kỹ thuật chạy nền. Sự cố đã đánh dấu luôn hiện."
-    : nk.hien === "van_hanh"
-      ? "Thêm sự kiện vận hành: kết nối kênh, đồng bộ, sao lưu, SLA."
-      : "Toàn bộ nhật ký, kể cả bước kỹ thuật — dùng khi gỡ lỗi.";
-}
+/* Bảng Việt hoá mã kỹ thuật tại lớp hiển thị — tự chủ trong module, KHÔNG sửa `chi_tiet`. */
+const NK_MA_VIET = {
+  moi: "Mới", dang_lam: "Đang làm", xong: "Hoàn thành", huy: "Đã hủy", da_huy: "Đã hủy",
+  qua_han: "Quá hạn", can_xu_ly: "Cần xử lý", cho_duyet: "Chờ duyệt", da_chot: "Đã chốt",
+  cho_dong_bo: "Chờ đồng bộ kho", da_giao: "Đã giao",
+  zalo_personal: "Zalo cá nhân", zalo_oa: "Zalo OA", facebook: "Facebook", messenger: "Messenger",
+  instagram: "Instagram", webchat: "Webchat", whatsapp: "WhatsApp", telegram: "Telegram",
+  active: "Đang hoạt động", inactive: "Không hoạt động", disabled: "Đã tắt", pending: "Chờ kết nối",
+  degraded: "Kết nối gián đoạn", reauth_required: "Cần xác thực lại", connected: "Đã kết nối", disconnected: "Mất kết nối",
+  status_recovery: "Khôi phục trạng thái", manual_reconnect: "Kết nối lại thủ công", manual: "Thủ công",
+  health_check: "Kiểm tra sức khỏe", healthcheck: "Kiểm tra sức khỏe", qr_login: "Quét mã QR", qr: "Quét mã QR", oauth: "Xác thực OAuth",
+  thanh_cong: "Thành công", success: "Thành công", that_bai: "Thất bại", failed: "Thất bại",
+  loi: "Lỗi", error: "Lỗi", hong: "Đang lỗi", canh_bao: "Cảnh báo", tot: "Bình thường",
+  ready_to_pick: "Chờ lấy hàng", delivering: "Đang giao", delivered: "Đã giao", delivery_failed: "Giao thất bại",
+  returning: "Đang hoàn hàng", returned: "Đã hoàn về", cancelled: "Đã hủy vận đơn",
+  sending: "Đang gửi hãng", confirmed: "Đã xác nhận", rejected: "Hãng từ chối",
+  unknown_timeout: "Chờ đối soát", reconciling: "Đang đối soát", reconciled: "Đã đối soát",
+  manual_required: "Cần xác nhận thủ công", not_sent: "Chưa gửi hãng",
+  synced: "Đã đồng bộ ERP", retry: "Đang thử lại", dead: "Lỗi đồng bộ", skipped_cancelled: "Bỏ qua do đơn đã hủy",
+  open: "Đang mở", resolved: "Đã giải quyết", escalated: "Chuyển nhân viên",
+  human: "Nhân viên phụ trách", auto: "AI tự trả lời", assist: "AI soạn nháp chờ duyệt",
+};
+
+const NK_PAREN_EN_RE = /\s*\((?:active|inactive|pending|degraded|reauth_required|disabled|connected|disconnected|failed|error|success)\)/gi;
+const NK_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NK_MA_KEYS_RE = new RegExp(
+  "\\b(" + Object.keys(NK_MA_VIET).filter((k) => k.includes("_") || k.length >= 4).join("|") + ")\\b", "gi"
+);
+const NK_FMT_GIO = (() => {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    });
+  } catch { return null; }
+})();
+
+const NK_ICON_LOC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>';
+const NK_ICON_CSV = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+
+const nk = {
+  loc: {}, conTro: [], trangNay: null, danhMuc: null, moId: null, xem: "su_kien",
+  el: null, hien: "tat_ca", gom: true, moLoc: false, reqSeq: 0, timTimer: null, quayVe: null,
+};
 
 function nkCo(q) { return !!(state.toiQuyen && state.toiQuyen.has(q)); }
 
-function nkGio(iso) { return iso ? (typeof gioTin === "function" ? gioTin(iso) : clock(iso)) : ""; }
+function nkNhanMuc(ma, duPhong) {
+  const x = NK_HIEN.find((i) => i.ma === ma && i.muc);
+  return x ? x.nhan : (duPhong || "Kỹ thuật");
+}
+
+/* Định dạng thống nhất `dd/mm/yyyy HH:mm` theo múi giờ Việt Nam. */
+function nkGio(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  if (NK_FMT_GIO) {
+    const p = {};
+    NK_FMT_GIO.formatToParts(d).forEach((x) => { p[x.type] = x.value; });
+    return `${p.day}/${p.month}/${p.year} ${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function nkGioNgan(iso) { return iso ? (typeof gioTin === "function" ? gioTin(iso) : clock(iso)) : ""; }
 
 function nkNgan(id) { return id ? String(id).slice(0, 8) : ""; }
 
-function nkTacNhan(b) {
+/* Người thực hiện: `gon=true` cho cột bảng (hiện tên nhân viên khi có), `gon=false` cho chi tiết. */
+function nkTacNhan(b, gon = false) {
   const t = b.tac_nhan || {};
-  if (t.loai === "nhan_vien") return t.ten ? `Nhân viên · ${t.ten}` : "Nhân viên";
+  if (t.loai === "nhan_vien") return gon ? (t.ten || "Nhân viên") : (t.ten ? `Nhân viên · ${t.ten}` : "Nhân viên");
   if (t.loai === "ai") return t.ten ? `AI · ${t.ten}` : "AI";
-  if (t.loai === "tich_hop") return t.ten ? `Tích hợp · ${t.ten}` : "Tích hợp ngoài";
-  return "Hệ thống";
+  return t.ten ? (gon ? `Hệ thống (${t.ten})` : `Hệ thống · ${t.ten}`) : "Hệ thống";
 }
 
-/* Chuyển giá trị ô datetime-local (giờ máy người xem) sang ISO có múi giờ:
- * máy chủ hiểu giờ không múi là giờ Việt Nam, còn người xem có thể ở nơi khác. */
+function nkVietHoaDon(val) {
+  const k = String(val || "").trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(NK_MA_VIET, k) ? NK_MA_VIET[k] : val;
+}
+
+/* Việt hoá mã kỹ thuật tại lớp hiển thị; bảo toàn mã đơn, định danh, tiêu đề, ghi chú. */
+function nkVietHoaChuoi(raw) {
+  if (!raw) return "";
+  const s = String(raw).replace(NK_PAREN_EN_RE, "").trim();
+  if (!s) return "";
+  const phan = s.split(/\s*·\s*/).map((seg) => {
+    const m = seg.match(/^([^:]+:\s*)(.+)$/);
+    if (!m) return nkVietHoaDon(seg);
+    const khoa = m[1].replace(":", "").trim().toLowerCase();
+    if (khoa === "mã đơn" || khoa === "định danh" || khoa === "tiêu đề" || khoa === "ghi chú") return seg;
+    const phai = m[2].trim();
+    if (phai.includes("→")) return m[1] + phai.split(/\s*→\s*/).map(nkVietHoaDon).join(" → ");
+    const daDich = nkVietHoaDon(phai);
+    return m[1] + (daDich !== phai ? daDich : phai.replace(NK_MA_KEYS_RE, nkVietHoaDon));
+  });
+  if (phan.length === 1) {
+    const mTt = phan[0].match(/^trạng thái:\s*(.+)$/i);
+    if (mTt) return mTt[1].trim();
+  }
+  return phan.join(" · ");
+}
+
+function nkKetQuaHienThi(b, rawKetQua) {
+  const tt = b.trang_thai || {};
+  const daViet = nkVietHoaChuoi(rawKetQua != null ? rawKetQua : (b.ket_qua || ""));
+  if (tt.ma === "su_co") {
+    if (!daViet) return tt.nhan || "Đã đánh dấu sự cố";
+    return /sự cố/i.test(daViet) ? daViet : `Sự cố · ${daViet}`;
+  }
+  return daViet || tt.nhan || "Chưa rõ";
+}
+
+function nkKetQuaTone(b, chuHienThi) {
+  const tt = (b.trang_thai || {}).ma;
+  if (tt === "su_co" || tt === "loi") return "err";
+  if (tt === "cho_duyet" || tt === "chuyen_nguoi") return "warn";
+  const thap = String(chuHienThi || "").toLowerCase();
+  if (thap === "chưa rõ" || thap === "đang làm" || thap === "mới" || thap === "chờ xử lý") return "muted";
+  if (tt === "thanh_cong" && (thap === "thành công" || thap === "đang hoạt động" || thap === "hoàn thành" || thap === "đã kết nối")) return "ok";
+  return "plain";
+}
+
 function nkIso(v) {
   if (!v) return "";
   const d = new Date(v);
   return isNaN(d) ? "" : d.toISOString();
 }
 
-function nkMucDo() {
-  if (nk.hien === "nghiep_vu" && (nk.loc.q || nk.loc.loai_doi_tuong || nk.loc.hoi_thoai_id || nk.loc.luot_id)) {
-    return "";
-  }
-  return (NK_HIEN.find((x) => x.ma === nk.hien) || NK_HIEN[0]).muc;
-}
+function nkMucDo() { return (NK_HIEN.find((x) => x.ma === nk.hien) || NK_HIEN[0]).muc; }
 
 /* `*_o` là giá trị ô nhập (để vẽ lại form), không phải tham số lọc. */
 function nkChuoiLoc(them = {}) {
@@ -18438,9 +19060,6 @@ function nkChuoiLoc(them = {}) {
   return p.toString();
 }
 
-/* Hội thoại / đơn / công việc / tài khoản kênh đi qua `diToiLienKet` của
- * chuông thông báo (mở thẳng side panel đơn hàng, chi tiết việc, hội thoại);
- * nhân viên mở tab Nhân sự. */
 async function nkDiToi(lk) {
   if (lk.loai === "nhan_vien") { doiMan("ns-nhan-vien"); return; }
   if (typeof diToiLienKet === "function") await diToiLienKet(lk);
@@ -18451,153 +19070,196 @@ async function nkDiToi(lk) {
 function nkDoiTuong(b, toiDa = 3) {
   const ds = (b.lien_ket || []).slice(0, toiDa);
   if (!ds.length) {
-    const ten = (b.tai_khoan && b.tai_khoan.ten) || b.doi_tuong || "";
+    const ct = b.chi_tiet || {};
+    let ten = (b.tai_khoan && b.tai_khoan.ten) || b.doi_tuong || "";
+    if ((!ten || NK_UUID_RE.test(ten)) && typeof ct === "object") {
+      const duPhong = ct.tieu_de || ct.ma_don || ct.display_name || ct.ten || "";
+      if (duPhong && !NK_UUID_RE.test(String(duPhong))) ten = String(duPhong);
+      else if (ten && NK_UUID_RE.test(ten)) ten = `#${ten.slice(0, 8)}`;
+    }
     return ten ? `<span class="nk-dt">${esc(ten)}</span>` : "";
   }
   return ds.map((lk) => lk.mo_duoc
     ? `<button type="button" class="nk-dt nk-dt--mo" data-nk-lk="${esc(lk.loai)}|${esc(lk.id)}"
         title="Mở ${esc((NK_LOAI_LK[lk.loai] || "").toLowerCase())}">${esc(lk.nhan)}</button>`
-    : `<span class="nk-dt" title="${esc(NK_LOAI_LK[lk.loai] || "")} — không mở được với quyền hiện tại">${
-      esc(lk.nhan)}</span>`).join("");
+    : `<span class="nk-dt" title="${esc(NK_LOAI_LK[lk.loai] || "")} — không mở được với quyền hiện tại">${esc(lk.nhan)}</span>`).join("");
 }
 
-function nkKhoangGio(g) {
-  if (!g) return "";
-  return `${g.so_lan} lần · ${nkGio(g.tu)} – ${nkGio(g.den)}`;
+function nkKhoangGio(g) { return g ? `${g.so_lan} lần · ${nkGio(g.tu)} – ${nkGio(g.den)}` : ""; }
+
+/* Danh sách chip điều kiện lọc đang áp dụng trong Popover Bộ lọc. */
+function nkDanhSachChipLoc() {
+  const dm = nk.danhMuc || {};
+  const l = nk.loc || {};
+  const tim = (ds, ma) => {
+    const x = (ds || []).find((i) => String(i.ma ?? i.id) === String(ma));
+    return x ? (x.nhan ?? x.ten) : ma;
+  };
+  const cauHinh = [
+    ["loai_doi_tuong", "Đối tượng", (v) => tim(NK_LOAI_DOI_TUONG, v)],
+    ["nhom", "Loại hành động", (v) => tim(dm.nhom, v)],
+    ["loai_tac_nhan", "Tác nhân", (v) => tim(dm.loai_tac_nhan, v)],
+    ["nguoi_id", "Người thực hiện", (v) => tim(dm.nguoi, v)],
+    ["trang_thai", "Trạng thái", (v) => tim(dm.trang_thai, v)],
+    ["tu", "Từ", nkGio],
+    ["den", "Đến", nkGio],
+    ["hoi_thoai_id", "Hội thoại", nkNgan],
+    ["luot_id", "Lượt AI", nkNgan],
+    ["kind", "Chỉ sự kiện", (v) => l.kind_nhan || v],
+  ];
+  const chips = cauHinh.filter(([k]) => Boolean(l[k])).map(([k, ten, fmt]) => ({ k, nhan: `${ten}: ${fmt(l[k])}` }));
+  if (!nk.gom) chips.push({ k: "gom", nhan: "Tắt gộp sự kiện lặp" });
+  return chips;
 }
 
 function nkVeKhung(el) {
   const dm = nk.danhMuc || { nhom: [], loai_tac_nhan: [], trang_thai: [], nguoi: [] };
   const chon = (name, nhan, ds, giaTri) => `<label class="field"><span>${nhan}</span>
-    <select name="${name}"><option value="">Tất cả</option>${ds.map((x) =>
-      `<option value="${esc(x.ma ?? x.id)}"${String(giaTri || "") === String(x.ma ?? x.id) ? " selected" : ""}>${
-        esc(x.nhan ?? x.ten)}</option>`).join("")}</select></label>`;
+    <select name="${name}"><option value="">Tất cả</option>${(ds || []).map((x) =>
+    `<option value="${esc(x.ma ?? x.id)}"${String(giaTri || "") === String(x.ma ?? x.id) ? " selected" : ""}>${esc(x.nhan ?? x.ten)}</option>`).join("")}</select></label>`;
   const suKien = nk.xem === "su_kien";
-  const locKind = nk.loc.kind
-    ? `<p class="nk-loc-kind"><span class="tag tag--plain">Chỉ loại: ${esc(nk.loc.kind_nhan || nk.loc.kind)}</span>
-        <button type="button" class="btn btn--sm btn--ghost" data-nk-bo-kind>Bỏ lọc loại này</button></p>` : "";
-  const nangCaoKeys = ["loai_tac_nhan", "nguoi_id", "nhom", "trang_thai", "hoi_thoai_id", "luot_id"];
-  const soNangCao = nangCaoKeys.filter((k) => Boolean(nk.loc[k])).length;
-  const moNangCao = Boolean(nk.locNangCao || soNangCao > 0);
-  el.innerHTML = `<section class="panel">
-    <h2 class="panel__head">Nhật ký kiểm toán
-      <span class="panel__note">AI, nhân viên và hệ thống · chỉ thêm, không sửa được</span></h2>
-    <div class="tabs" role="tablist">
-      <button type="button" class="tabbar__nut" data-nk-xem="su_kien" aria-selected="${nk.xem === "su_kien"}">Sự kiện</button>
-      <button type="button" class="tabbar__nut" data-nk-xem="de_xuat" aria-selected="${nk.xem === "de_xuat"}">Đề xuất của AI &amp; phê duyệt</button>
-    </div>
-    <div class="nk-hien" ${suKien ? "" : "hidden"}>
-      <!-- KHÔNG dùng lớp .modeswitch__opt: applyRuntime() (01-nen.js) gỡ
-           is-on và KHOÁ mọi nút mang lớp ấy khi AI tắt — bộ lọc nhật ký sẽ
-           chết theo công tắc AI. -->
-      <div class="modeswitch nk-hien__nhom" role="group" aria-label="Mức sự kiện hiển thị">
-        ${NK_HIEN.map((x) => `<button type="button" class="nk-hien__opt${nk.hien === x.ma ? " is-on" : ""}"
-          data-nk-hien="${x.ma}" aria-pressed="${nk.hien === x.ma}">${esc(x.nhan)}</button>`).join("")}
+  const chips = nkDanhSachChipLoc();
+  const soLoc = chips.length;
+  const chipHtml = suKien && soLoc
+    ? `<div class="nk-chips" data-nk-chips aria-label="Điều kiện lọc đang áp dụng">
+        ${chips.map((c) => `<span class="nhan-loc__chip"><span>${esc(c.nhan)}</span>
+          <button type="button" class="btn btn--sm btn--ghost nhan-loc__bo" data-nk-bo-chip="${esc(c.k)}" aria-label="Bỏ lọc ${esc(c.nhan)}">✕</button></span>`).join("")}
+        <button type="button" class="btn btn--sm btn--ghost" data-nk-xoa-loc>Xóa lọc</button>
+      </div>` : "";
+  el.innerHTML = `<section class="panel nk-khung">
+      <h2 class="panel__head nk-head">Nhật ký hoạt động</h2>
+      <div class="tabs nk-tabs" role="tablist">
+        <button type="button" class="tabbar__nut" role="tab" data-nk-xem="su_kien" aria-selected="${suKien}">Sự kiện</button>
+        <button type="button" class="tabbar__nut" role="tab" data-nk-xem="de_xuat" aria-selected="${!suKien}">Đề xuất của AI &amp; phê duyệt</button>
       </div>
-      <label class="nk-gom"><input type="checkbox" data-nk-gom${nk.gom ? " checked" : ""}> Gộp sự kiện lặp liên tiếp</label>
-      <p class="hint nk-hien__ghi" data-nk-hien-ghi>${esc(nkMoTaHien())}</p>
-      ${locKind}
-    </div>
-    <form class="form" data-nk-loc ${suKien ? "" : "hidden"}>
-      <div class="form__row">
-        <label class="field"><span>Tìm kiếm</span><input type="search" name="q" maxlength="120" value="${esc(nk.loc.q || "")}" placeholder="Mã đơn, SKU, tên đối tượng, nội dung…"></label>
-        ${chon("loai_doi_tuong", "Loại đối tượng", Object.entries({ ...NK_LOAI_LK, san_pham: "Sản phẩm / Kho", vai_tro: "Vai trò" }).map(([ma, nhan]) => ({ma, nhan})), nk.loc.loai_doi_tuong)}
-        <label class="field"><span>Từ</span><input type="datetime-local" name="tu" value="${esc(nk.loc.tu_o || "")}"></label>
-        <label class="field"><span>Đến</span><input type="datetime-local" name="den" value="${esc(nk.loc.den_o || "")}"></label>
-      </div>
-      <details class="nk-loc-nangcao"${moNangCao ? " open" : ""}>
-        <summary>Bộ lọc nâng cao${soNangCao ? ` (${soNangCao} đang chọn)` : ""}</summary>
-        <div class="form__row">
-          ${chon("loai_tac_nhan", "Tác nhân", dm.loai_tac_nhan, nk.loc.loai_tac_nhan)}
-          ${chon("nguoi_id", "Người", dm.nguoi, nk.loc.nguoi_id)}
-          ${chon("nhom", "Loại hành động", dm.nhom, nk.loc.nhom)}
-          ${chon("trang_thai", "Trạng thái", dm.trang_thai, nk.loc.trang_thai)}
-          <label class="field"><span>Hội thoại (mã)</span><input name="hoi_thoai_id" value="${esc(nk.loc.hoi_thoai_id || "")}" placeholder="dán mã hội thoại" autocomplete="off"></label>
-          <label class="field"><span>Lượt AI (mã)</span><input name="luot_id" value="${esc(nk.loc.luot_id || "")}" autocomplete="off"></label>
+      <div class="nk-hien" ${suKien ? "" : "hidden"}>
+        <!-- KHÔNG dùng lớp .modeswitch__opt: applyRuntime() (01-nen.js) khoá lớp ấy khi AI tắt. -->
+        <div class="nk-hien__nhom" role="group" aria-label="Phân loại nhật ký">
+          ${NK_HIEN.map((x) => `<button type="button" class="nk-hien__opt${nk.hien === x.ma ? " is-on" : ""}"
+            data-nk-hien="${x.ma}" aria-pressed="${nk.hien === x.ma}">${esc(x.nhan)}</button>`).join("")}
         </div>
-      </details>
-      <div class="rowbtns">
-        <button type="submit" class="btn btn--sm btn--primary">Lọc</button>
-        <button type="button" class="btn btn--sm btn--ghost" data-nk-xoa-loc>Xoá lọc</button>
-        <button type="button" class="btn btn--sm btn--ghost" data-nk-csv>Xuất CSV</button>
       </div>
-    </form>
-    <div class="rows" data-nk-ds><p class="empty">Đang tải…</p></div>
-    <div class="rowbtns" data-nk-trang></div>
-  </section>
-  <section class="panel" data-nk-chi-tiet hidden></section>`;
+      <div class="nk-toolbar" ${suKien ? "" : "hidden"}>
+        <div class="nk-search-wrap">
+          <input type="search" class="nk-search" data-nk-q name="q_nhanh" maxlength="120"
+            value="${esc(nk.loc.q || "")}" placeholder="Tìm kiếm hành động, đối tượng…"
+            aria-label="Tìm kiếm hành động, đối tượng">
+        </div>
+        <div class="nk-loc-wrap">
+          <button type="button" class="btn nk-btn-tool nhan-loc__nut${soLoc > 0 || nk.moLoc ? " is-on" : ""}"
+            data-nk-mo-loc aria-expanded="${nk.moLoc ? "true" : "false"}" aria-controls="nkLocPop">
+            ${NK_ICON_LOC}<span>Bộ lọc</span>
+            <span class="nhan-loc__dem" data-nk-dem-loc${soLoc > 0 ? "" : " hidden"}>${soLoc}</span>
+          </button>
+          <form class="nhan-loc__khung nk-loc-pop" id="nkLocPop" data-nk-loc role="dialog" aria-label="Bộ lọc nhật ký" ${nk.moLoc ? "" : "hidden"}>
+            <div class="nk-loc-grid">
+              ${chon("loai_doi_tuong", "Loại đối tượng", NK_LOAI_DOI_TUONG, nk.loc.loai_doi_tuong)}
+              ${chon("nhom", "Loại hành động", dm.nhom, nk.loc.nhom)}
+              ${chon("loai_tac_nhan", "Tác nhân", dm.loai_tac_nhan, nk.loc.loai_tac_nhan)}
+              ${chon("nguoi_id", "Người thực hiện", dm.nguoi, nk.loc.nguoi_id)}
+              <label class="field"><span>Từ thời gian</span><input type="datetime-local" name="tu" value="${esc(nk.loc.tu_o || "")}"></label>
+              <label class="field"><span>Đến thời gian</span><input type="datetime-local" name="den" value="${esc(nk.loc.den_o || "")}"></label>
+              <label class="field"><span>Mã hội thoại</span><input type="text" name="hoi_thoai_id" value="${esc(nk.loc.hoi_thoai_id || "")}" placeholder="Dán mã hội thoại" autocomplete="off"></label>
+              <label class="field"><span>Mã lượt AI</span><input type="text" name="luot_id" value="${esc(nk.loc.luot_id || "")}" placeholder="Dán mã lượt AI" autocomplete="off"></label>
+              ${chon("trang_thai", "Trạng thái", dm.trang_thai, nk.loc.trang_thai)}
+              <label class="nhan-loc__muc nk-loc-gom">
+                <input type="checkbox" name="gom" data-nk-gom${nk.gom ? " checked" : ""}>
+                <span>Gộp sự kiện lặp liên tiếp</span>
+              </label>
+            </div>
+            <div class="nhan-loc__chan">
+              <button type="button" class="btn btn--sm btn--ghost" data-nk-xoa-loc>Xóa lọc</button>
+              <button type="submit" class="btn btn--sm btn--primary" data-nk-ap-dung>Áp dụng</button>
+            </div>
+          </form>
+        </div>
+        <button type="button" class="btn nk-btn-tool" data-nk-csv>${NK_ICON_CSV}<span>Xuất CSV</span></button>
+      </div>
+      ${chipHtml}
+      <div data-nk-ds><p class="empty">Đang tải…</p></div>
+      <div class="ls-trang nk-footer" data-nk-trang></div>
+    </section>
+    <div class="nk-backdrop" data-nk-backdrop data-nk-dong-ct hidden></div>
+    <aside class="cvx-ngan nk-ngan" data-nk-chi-tiet aria-label="Chi tiết sự kiện" hidden></aside>`;
 }
 
-/* Một dòng = một câu: AI·tên — làm gì — với ai/cái gì — ra sao. Dòng gộp
- * nói thêm bao nhiêu lần và từ lúc nào tới lúc nào. */
+/* Một hàng bảng dữ liệu 5 cột: Thời gian | Người thực hiện | Hành động | Đối tượng | Kết quả. */
 function nkDong(b) {
-  const tt = b.trang_thai || {};
-  const md = (b.muc_do || {}).ma;
+  const nhomPhu = nkNhanMuc((b.muc_do || {}).ma, (b.muc_do || {}).nhan);
   const g = b.gom;
   const dt = nkDoiTuong(b);
-  return `<div class="row nk-dong${nk.moId === b.id ? " is-mo" : ""}${g ? " nk-dong--gop" : ""}" data-nk-dong="${b.id}" role="button" tabindex="0">
-    <span class="row__flag row__flag--${NK_TONE[tt.ma] || "plain"}"></span>
-    <span class="row__body">
-      <span class="row__title nk-dong__dau"><span class="nk-dong__viec">${esc(b.hanh_dong)}</span>
-        ${g ? `<span class="tag tag--plain nk-dem" title="${esc(nkKhoangGio(g))}">×${esc(g.so_lan)}</span>` : ""}
-        ${md && md !== "nghiep_vu" ? `<span class="tag tag--plain">${esc(b.muc_do.nhan)}</span>` : ""}
-        ${tt.ma && tt.ma !== "thanh_cong" ? `<span class="tag tag--${NK_TAG[tt.ma] || "plain"}">${esc(tt.nhan || "")}</span>` : ""}</span>
-      <span class="nk-cau"><b class="nk-cau__ai">${esc(nkTacNhan(b))}</b>${dt ? `<span class="nk-cau__noi">với</span>${dt}` : ""}</span>
-      ${b.ket_qua ? `<span class="row__sub nk-cau__kq">Kết quả: ${esc(b.ket_qua)}</span>` : ""}
-      ${g ? `<span class="row__sub">${esc(nkKhoangGio(g))}
-        <button type="button" class="btn btn--sm btn--ghost nk-tung" data-nk-tung="${esc(b.kind)}" data-nk-tung-nhan="${esc(b.hanh_dong)}">Xem từng lần</button></span>` : ""}
-    </span>
-    <span class="row__side">
-      ${b.hoi_thoai_id ? `<button type="button" class="row__nut" data-nk-loc-ht="${esc(b.hoi_thoai_id)}" title="Lọc nhật ký theo hội thoại này">Lọc HT ${esc(nkNgan(b.hoi_thoai_id))}</button>` : ""}
-      <span class="row__time">${esc(nkGio(b.luc))}</span>
-    </span>
-  </div>`;
+  const kqText = nkKetQuaHienThi(b, b.ket_qua);
+  const kqTone = nkKetQuaTone(b, kqText);
+  return `<tr class="nk-tr${nk.moId === b.id ? " is-mo" : ""}" data-nk-dong="${b.id}">
+    <td class="nk-td nk-td--time">${esc(nkGio(b.luc))}</td>
+    <td class="nk-td nk-td--actor" title="${esc(nkTacNhan(b))}">${esc(nkTacNhan(b, true))}</td>
+    <td class="nk-td nk-td--action">
+      <div class="nk-act-main">
+        <button type="button" class="nk-act-btn" data-nk-mo="${b.id}">${esc(b.hanh_dong)}</button>
+        ${g ? `<span class="nk-dem" title="${esc(nkKhoangGio(g))}">×${esc(g.so_lan)}</span>` : ""}
+      </div>
+      <div class="nk-act-sub">${esc(nhomPhu)}${g ? ` · ${esc(nkKhoangGio(g))} · <button type="button" class="nk-tung" data-nk-tung="${esc(b.kind)}" data-nk-tung-nhan="${esc(b.hanh_dong)}">Xem từng lần</button>` : ""}</div>
+    </td>
+    <td class="nk-td nk-td--target">${dt || '<span class="nk-muted">Chưa xác định</span>'}</td>
+    <td class="nk-td nk-td--result"><span class="nk-kq nk-kq--${kqTone}">${esc(kqText)}</span></td>
+  </tr>`;
 }
 
-async function nkTai() {
+function nkVeBangSuKien(items) {
+  if (!items || !items.length) return '<p class="empty">Không có sự kiện nào khớp bộ lọc.</p>';
+  return `<div class="bang-cuon"><table class="nk-table">
+    <thead>
+      <tr><th scope="col">Thời gian</th><th scope="col">Người thực hiện</th><th scope="col">Hành động</th><th scope="col">Đối tượng</th><th scope="col">Kết quả</th></tr>
+    </thead>
+    <tbody>${items.map(nkDong).join("")}</tbody>
+  </table></div>`;
+}
+
+async function nkTai(imLang = false) {
   const el = nk.el;
   if (!el) return;
   const seq = ++nk.reqSeq;
   const ds = el.querySelector("[data-nk-ds]");
   const trang = el.querySelector("[data-nk-trang]");
+  if (!ds || !trang) return;
   ds.setAttribute("aria-busy", "true");
-  ds.innerHTML = '<p class="empty">Đang tải…</p>';
+  if (!imLang) ds.innerHTML = '<p class="empty">Đang tải…</p>';
   try {
-    let kq;
-    if (nk.xem === "de_xuat") {
-      const truoc = nk.conTro[nk.conTro.length - 1];
-      kq = await api("/nhat-ky/de-xuat?" + new URLSearchParams(truoc ? { truoc } : {}).toString());
-      if (seq !== nk.reqSeq) return;
-      ds.innerHTML = kq.items.length ? kq.items.map(nkDongDeXuat).join("")
-        : '<p class="empty">Chưa có đề xuất nào của AI.</p>';
-    } else {
-      const truoc = nk.conTro[nk.conTro.length - 1];
-      kq = await api("/nhat-ky?" + nkChuoiLoc(truoc ? { truoc } : {}));
-      if (seq !== nk.reqSeq) return;
-      ds.innerHTML = kq.items.length ? kq.items.map(nkDong).join("")
-        : '<p class="empty">Không có sự kiện nào khớp bộ lọc.</p>';
-    }
+    const truoc = nk.conTro[nk.conTro.length - 1];
+    const kq = nk.xem === "de_xuat"
+      ? await api("/nhat-ky/de-xuat?" + new URLSearchParams(truoc ? { truoc } : {}).toString())
+      : await api("/nhat-ky?" + nkChuoiLoc(truoc ? { truoc } : {}));
+    if (seq !== nk.reqSeq) return;
+    ds.innerHTML = nk.xem === "de_xuat"
+      ? (kq.items.length ? `<div class="rows">${kq.items.map(nkDongDeXuat).join("")}</div>` : '<p class="empty">Chưa có đề xuất nào của AI.</p>')
+      : nkVeBangSuKien(kq.items);
     nk.trangNay = kq;
-    trang.innerHTML = `${nk.conTro.length ? '<button type="button" class="btn btn--sm btn--ghost" data-nk-truoc>← Mới hơn</button>' : ""}
-      <span class="hint">Trang ${nk.conTro.length + 1}</span>
-      ${kq.next_cursor ? '<button type="button" class="btn btn--sm btn--ghost" data-nk-sau>Cũ hơn →</button>' : ""}`;
+    const so = (kq.items || []).length;
+    const nhanDem = nk.xem === "de_xuat" ? `${so} đề xuất` : `${so} sự kiện`;
+    trang.innerHTML = (!so && !nk.conTro.length) ? "" : `<span class="nk-footer__meta">${esc(nhanDem)}${nk.conTro.length ? ` · Trang ${nk.conTro.length + 1}` : ""}</span>
+      <nav class="nk-pager" aria-label="Phân trang nhật ký">
+        <button type="button" class="btn btn--sm btn--ghost nk-pager__btn" data-nk-truoc ${nk.conTro.length ? "" : "disabled"} aria-label="Trang trước" title="Mới hơn">‹</button>
+        <span class="nk-pager__num">${nk.conTro.length + 1}</span>
+        <button type="button" class="btn btn--sm btn--ghost nk-pager__btn" data-nk-sau ${kq.next_cursor ? "" : "disabled"} aria-label="Trang sau" title="Cũ hơn">›</button>
+      </nav>`;
   } catch (e) {
     if (seq !== nk.reqSeq) return;
-    ds.innerHTML = `<p class="empty">Không tải được: ${esc(e.message)}</p>`;
+    ds.innerHTML = `<div class="nk-error"><p class="empty" role="alert">Không tải được nhật ký: ${esc(e.message)}</p>
+      <button type="button" class="btn btn--sm btn--ghost" data-nk-thu-lai>Thử lại</button></div>`;
     trang.innerHTML = "";
   } finally {
     if (seq === nk.reqSeq) ds.setAttribute("aria-busy", "false");
   }
 }
 
+/* Tab "Đề xuất của AI & phê duyệt" — giữ nguyên hành vi và cấu trúc hiện có. */
 function nkDongDeXuat(d) {
   const tt = d.trang_thai || {};
   const tone = (tt.ma === "cho_duyet" || tt.ma === "cho_xu_ly_thu_cong" || tt.ma === "dang_thuc_thi")
     ? "assist"
     : (tt.ma === "tu_choi" || tt.ma === "loi") ? "halt" : "auto";
   const quyet = d.nguoi_quyet
-    ? `${tt.ma === "da_xu_ly_thu_cong" ? "xử lý thủ công" : "duyệt"} bởi ${d.nguoi_quyet}${
-        d.luc_quyet ? " lúc " + nkGio(d.luc_quyet) : ""}`
+    ? `${tt.ma === "da_xu_ly_thu_cong" ? "xử lý thủ công" : "duyệt"} bởi ${d.nguoi_quyet}${d.luc_quyet ? " lúc " + nkGioNgan(d.luc_quyet) : ""}`
     : "";
   const sua = d.nguoi_sua ? `sửa bởi ${d.nguoi_sua}` : "";
   return `<div class="row">
@@ -18610,7 +19272,7 @@ function nkDongDeXuat(d) {
     </span>
     <span class="row__side">
       ${d.luot_id && nkCo("nhat_ky.doc") ? `<button type="button" class="row__nut" data-nk-mo-luot="${esc(d.luot_id)}">Xem lượt AI</button>` : ""}
-      <span class="row__time">${esc(nkGio(d.luc_de_xuat))}</span>
+      <span class="row__time">${esc(nkGioNgan(d.luc_de_xuat))}</span>
     </span>
   </div>`;
 }
@@ -18620,24 +19282,27 @@ function nkCT(tieu, chi) {
     : `<div class="ctt__dong"><b>${esc(tieu)}</b><span>${chi}</span></div>`;
 }
 
+function nkKhungNgan(tieuPhu, thanHtml, tieuDe = "") {
+  return `<header class="cvx-ngan__dau">
+    <div class="cvx-ngan__hang"><span class="hint">${esc(tieuPhu)}</span>
+      <button type="button" class="btn btn--sm btn--ghost cvx-ngan__dong" data-nk-dong-ct aria-label="Đóng chi tiết">✕</button></div>
+    ${tieuDe ? `<h3 class="cvx-ngan__ten" id="nkDetailTitle" tabindex="-1">${esc(tieuDe)}</h3>` : ""}
+  </header><div class="cvx-ngan__than">${thanHtml}</div>`;
+}
+
 /* Một lượt AI theo thứ tự: tin khách → các bước → câu trả lời (kèm căn cứ). */
 function nkVeLuot(l) {
   if (!l) return "";
   const buoc = (l.buoc || []).map((b) => `<div class="lichsu__dong">
       <b>${esc(b.hanh_dong)}</b>
-      <span class="msg__meta">${esc(nkGio(b.luc))} · ${esc((b.trang_thai || {}).nhan || "")}${
-        b.ket_qua ? " · " + esc(b.ket_qua) : ""}</span></div>`).join("");
+      <span class="msg__meta">${esc(nkGio(b.luc))} · ${esc((b.trang_thai || {}).nhan || "")}${b.ket_qua ? " · " + esc(nkVietHoaChuoi(b.ket_qua)) : ""}</span></div>`).join("");
   const traLoi = (l.tra_loi || []).map((t) => {
     const dv = t.dau_vet || {};
-    const tl = (dv.tri_thuc || []).map((x) => `<li><b>${esc(x.title || "(không tên)")}</b>${
-      x.version != null ? ` <span class="tag tag--plain">phiên bản ${esc(x.version)}</span>` : ""}${
-      x.trich ? `<blockquote class="ctt__trich">${esc(x.trich)}</blockquote>` : ""}</li>`).join("");
-    const cc = (dv.cong_cu || []).map((c) => `<li><b>${esc(c.ten)}</b>
-      <pre class="pre">${esc(JSON.stringify(c.ket_qua ?? null, null, 2))}</pre></li>`).join("");
+    const tl = (dv.tri_thuc || []).map((x) => `<li><b>${esc(x.title || "(không tên)")}</b>${x.version != null ? ` <span class="tag tag--plain">phiên bản ${esc(x.version)}</span>` : ""}${x.trich ? `<blockquote class="ctt__trich">${esc(x.trich)}</blockquote>` : ""}</li>`).join("");
+    const cc = (dv.cong_cu || []).map((c) => `<li><b>${esc(c.ten)}</b><pre class="pre">${esc(JSON.stringify(c.ket_qua ?? null, null, 2))}</pre></li>`).join("");
     return `<div class="lichsu__dong">
-      <b>Câu trả lời · ${esc(t.trang_thai || "")}</b>
-      <span class="msg__meta">${esc(nkGio(t.luc))}${t.sua_boi ? " · sửa bởi " + esc(t.sua_boi) : ""}${
-        t.duyet_boi ? " · duyệt bởi " + esc(t.duyet_boi) : ""}</span>
+      <b>Câu trả lời · ${esc(nkVietHoaDon(t.trang_thai || ""))}</b>
+      <span class="msg__meta">${esc(nkGio(t.luc))}${t.sua_boi ? " · sửa bởi " + esc(t.sua_boi) : ""}${t.duyet_boi ? " · duyệt bởi " + esc(t.duyet_boi) : ""}</span>
       <p>${esc(t.noi_dung || "")}</p>
       ${dv.luoi ? nkCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma || "")) : ""}
       ${dv.chuyen_nguoi && dv.chuyen_nguoi.co ? nkCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : ""}
@@ -18649,11 +19314,9 @@ function nkVeLuot(l) {
   }).join("");
   return `<section class="lichsu" aria-label="Lượt AI">
     <h4 class="ctt__dau">Lượt AI ${esc(nkNgan(l.luot_id))}</h4>
-    ${l.tin_khach ? `<div class="lichsu__dong"><b>Tin khách</b>
-      <span class="msg__meta">${esc(nkGio(l.tin_khach.luc))}</span>
+    ${l.tin_khach ? `<div class="lichsu__dong"><b>Tin khách</b><span class="msg__meta">${esc(nkGio(l.tin_khach.luc))}</span>
       <p>${esc(l.tin_khach.noi_dung || "(không đọc được nội dung)")}</p></div>` : ""}
-    ${buoc || '<p class="hint">Lượt này không để lại dòng nhật ký nào.</p>'}
-    ${traLoi}
+    ${buoc || '<p class="hint">Lượt này không để lại dòng nhật ký nào.</p>'}${traLoi}
   </section>`;
 }
 
@@ -18668,26 +19331,26 @@ function nkVeChiTiet(b) {
       <button type="button" class="btn btn--sm" data-nk-ket-thuc="${b.id}">Kết thúc sự cố</button>` : "",
     ghi ? `<button type="button" class="btn btn--sm btn--ghost" data-nk-giai-trinh="${b.id}">Giải trình / đính chính</button>` : "",
     b.su_kien_goc ? `<button type="button" class="btn btn--sm btn--ghost" data-nk-mo="${b.su_kien_goc}">Mở dòng gốc #${esc(b.su_kien_goc)}</button>` : "",
+    b.hoi_thoai_id ? `<button type="button" class="btn btn--sm btn--ghost" data-nk-loc-ht="${esc(b.hoi_thoai_id)}">Lọc theo hội thoại</button>` : "",
     `<button type="button" class="btn btn--sm btn--ghost" data-nk-dong-ct>Đóng</button>`,
-  ].join("");
+  ].filter(Boolean).join("");
   const lien = (b.lien_quan || []).map((x) => `<div class="lichsu__dong">
       <b>${esc(x.hanh_dong)}</b>
       <span class="msg__meta">${esc(nkGio(x.luc))} · ${esc(nkTacNhan(x))}</span>
       ${x.chi_tiet && x.chi_tiet.ghi_chu ? `<p>${esc(x.chi_tiet.ghi_chu)}</p>` : ""}
-      ${x.chi_tiet && x.chi_tiet.ket_qua ? `<p><b>Kết quả:</b> ${esc(x.chi_tiet.ket_qua)}</p>` : ""}
+      ${x.chi_tiet && x.chi_tiet.ket_qua ? `<p><b>Kết quả:</b> ${esc(nkVietHoaChuoi(x.chi_tiet.ket_qua))}</p>` : ""}
       ${x.chi_tiet && x.chi_tiet.nhan ? `<p>${esc(x.chi_tiet.nhan)}</p>` : ""}
     </div>`).join("");
   const che = { auto: "AI tự trả lời", assist: "AI soạn nháp chờ duyệt" }[b.che_do_ai] || b.che_do_ai;
-  const uq = { khong_su_dung: "Không sử dụng", co_phe_duyet: "Có phê duyệt", tu_dong: "Tự động" }[b.muc_uy_quyen]
-    || b.muc_uy_quyen;
-  return `<h2 class="panel__head">${esc(b.hanh_dong)}
-      <span class="panel__note">${esc((b.muc_do || {}).nhan || "")} · ${esc((b.nhom || {}).nhan || "")}</span></h2>
-    <div class="ctt">
-      ${nkCT("Thời gian", esc(new Date(b.luc).toLocaleString("vi-VN")))}
-      ${nkCT("Tác nhân", esc(nkTacNhan(b)))}
-      ${nkCT("Tài khoản / đối tượng", nkDoiTuong(b, 6) || "—")}
-      ${nkCT("Trạng thái", esc(tt.nhan || ""))}
-      ${nkCT("Kết quả", esc(b.ket_qua || "—"))}
+  const uq = { khong_su_dung: "Không sử dụng", co_phe_duyet: "Có phê duyệt", tu_dong: "Tự động" }[b.muc_uy_quyen] || b.muc_uy_quyen;
+  const nhomNhan = [nkNhanMuc((b.muc_do || {}).ma, (b.muc_do || {}).nhan), (b.nhom || {}).nhan].filter(Boolean).join(" · ");
+  const than = `<div class="ctt">
+      ${nkCT("Thời gian", esc(nkGio(b.luc)))}
+      ${nkCT("Người thực hiện", esc(nkTacNhan(b)))}
+      ${nkCT("Hành động", esc(b.hanh_dong))}
+      ${nkCT("Tài khoản / đối tượng", nkDoiTuong(b, 6) || "Chưa xác định")}
+      ${nkCT("Trạng thái", esc(tt.nhan || "—"))}
+      ${nkCT("Kết quả", esc(nkKetQuaHienThi(b, b.ket_qua)))}
       ${b.gom ? nkCT("Lặp lại", esc(nkKhoangGio(b.gom))) : ""}
       ${b.che_do_ai ? nkCT("Chế độ AI", esc(che)) : ""}
       ${b.muc_uy_quyen ? nkCT("Mức uỷ quyền", esc(uq)) : ""}
@@ -18698,35 +19361,80 @@ function nkVeChiTiet(b) {
         <pre class="pre">${esc(JSON.stringify(b.chi_tiet || {}, null, 2))}</pre></details>
       ${lien ? `<h4 class="ctt__dau">Sự cố &amp; giải trình</h4><section class="lichsu">${lien}</section>` : ""}
       ${b.luot ? nkVeLuot(b.luot) : ""}
-    </div>
-    <div class="rowbtns">${nut}</div>`;
+    </div><div class="rowbtns nk-ct-actions">${nut}</div>`;
+  return nkKhungNgan(`${nhomNhan} · Chỉ đọc`, than, b.hanh_dong);
+}
+
+function nkMoKhungChiTiet() {
+  const khung = nk.el && nk.el.querySelector("[data-nk-chi-tiet]");
+  const nen = nk.el && nk.el.querySelector("[data-nk-backdrop]");
+  if (!khung) return null;
+  if (khung.hidden) nk.quayVe = document.activeElement;
+  khung.hidden = false;
+  if (nen) nen.hidden = false;
+  document.body?.classList.add("cvx-khoa-cuon");
+  return khung;
+}
+
+function nkDongChiTiet() {
+  nk.moId = null;
+  const khung = nk.el && nk.el.querySelector("[data-nk-chi-tiet]");
+  const nen = nk.el && nk.el.querySelector("[data-nk-backdrop]");
+  if (khung) { khung.hidden = true; khung.innerHTML = ""; }
+  if (nen) nen.hidden = true;
+  nk.el?.querySelectorAll("[data-nk-dong].is-mo").forEach((r) => r.classList.remove("is-mo"));
+  document.body?.classList.remove("cvx-khoa-cuon");
+  const ve = nk.quayVe;
+  nk.quayVe = null;
+  if (ve && document.contains(ve)) ve.focus({ preventScroll: true });
 }
 
 async function nkMo(id) {
-  const khung = nk.el && nk.el.querySelector("[data-nk-chi-tiet]");
+  const khung = nkMoKhungChiTiet();
   if (!khung) return;
   nk.moId = Number(id);
-  khung.hidden = false;
-  khung.innerHTML = '<p class="hint">Đang tải…</p>';
+  nk.el?.querySelectorAll("[data-nk-dong]").forEach((r) => { r.classList.toggle("is-mo", Number(r.dataset.nkDong) === nk.moId); });
+  khung.innerHTML = nkKhungNgan("Chi tiết sự kiện", '<p class="empty">Đang tải…</p>');
   try {
     khung.innerHTML = nkVeChiTiet(await api(`/nhat-ky/${id}`));
+    khung.querySelector("#nkDetailTitle")?.focus({ preventScroll: true });
   } catch (e) {
-    khung.innerHTML = `<p class="empty">Không tải được: ${esc(e.message)}</p>`;
+    khung.innerHTML = nkKhungNgan("Chi tiết sự kiện", `<p class="empty" role="alert">Không tải được: ${esc(e.message)}</p>`);
   }
-  khung.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 async function nkMoLuot(luotId) {
-  const khung = nk.el && nk.el.querySelector("[data-nk-chi-tiet]");
+  const khung = nkMoKhungChiTiet();
   if (!khung) return;
-  khung.hidden = false;
-  khung.innerHTML = '<p class="hint">Đang tải…</p>';
+  khung.innerHTML = nkKhungNgan("Chi tiết lượt AI", '<p class="empty">Đang tải…</p>');
   try {
-    khung.innerHTML = nkVeLuot(await api(`/nhat-ky/luot/${encodeURIComponent(luotId)}`))
-      + '<div class="rowbtns"><button type="button" class="btn btn--sm btn--ghost" data-nk-dong-ct>Đóng</button></div>';
+    const html = nkVeLuot(await api(`/nhat-ky/luot/${encodeURIComponent(luotId)}`))
+      + '<div class="rowbtns nk-ct-actions"><button type="button" class="btn btn--sm btn--ghost" data-nk-dong-ct>Đóng</button></div>';
+    khung.innerHTML = nkKhungNgan("Chi tiết lượt AI · Chỉ đọc", html, `Lượt AI ${nkNgan(luotId)}`);
   } catch (e) {
-    khung.innerHTML = `<p class="empty">Không tải được: ${esc(e.message)}</p>`;
+    khung.innerHTML = nkKhungNgan("Chi tiết lượt AI", `<p class="empty" role="alert">Không tải được: ${esc(e.message)}</p>`);
   }
+}
+
+function nkDongPopLoc() {
+  if (!nk.moLoc) return;
+  nk.moLoc = false;
+  const pop = nk.el && nk.el.querySelector("#nkLocPop");
+  const nut = nk.el && nk.el.querySelector("[data-nk-mo-loc]");
+  if (pop) pop.hidden = true;
+  if (nut) {
+    nut.setAttribute("aria-expanded", "false");
+    nut.classList.toggle("is-on", nkDanhSachChipLoc().length > 0);
+  }
+}
+
+async function nkApDungTim(rawVal) {
+  const val = (rawVal || "").trim();
+  if ((nk.loc.q || "") === val) return;
+  nk.loc = { ...nk.loc, q: val };
+  if (!val) delete nk.loc.q;
+  nk.conTro = [];
+  await nkTai();
 }
 
 /* Ghi một dòng mới (sự cố, bước, kết thúc, giải trình) rồi mở lại dòng gốc. */
@@ -18742,74 +19450,83 @@ async function nkGhi(duong, hop, moLai) {
 }
 
 async function nkXuLyClick(e) {
-  const tim = (k) => e.target.closest(`[${k}]`);
+  const tim = (sel) => e.target.closest(sel);
   let o;
-  if ((o = tim("data-nk-lk"))) {
-    /* Đi tới đối tượng bằng đường điều hướng sẵn có của chuông thông báo
-       (19-thong-bao.js) — một lối thứ hai là một chỗ nữa để lệch. */
+  if ((o = tim("[data-nk-mo-loc]"))) {
+    e.stopPropagation();
+    nk.moLoc = !nk.moLoc;
+    const pop = nk.el.querySelector("#nkLocPop");
+    if (pop) pop.hidden = !nk.moLoc;
+    o.setAttribute("aria-expanded", nk.moLoc ? "true" : "false");
+    o.classList.toggle("is-on", nk.moLoc || nkDanhSachChipLoc().length > 0);
+  } else if ((o = tim("[data-nk-lk]"))) {
     e.stopPropagation();
     const [loai, id] = o.dataset.nkLk.split("|");
     await nkDiToi({ loai, id });
-  } else if ((o = tim("data-nk-tung"))) {
+  } else if ((o = tim("[data-nk-tung]"))) {
     e.stopPropagation();
-    nk.loc = { kind: o.dataset.nkTung, kind_nhan: o.dataset.nkTungNhan };
-    nk.hien = "tat_ca"; nk.gom = false; nk.conTro = [];
+    nk.loc = { ...nk.loc, kind: o.dataset.nkTung, kind_nhan: o.dataset.nkTungNhan };
+    nk.hien = "tat_ca"; nk.gom = false; nk.moLoc = false; nk.conTro = [];
     nkVeKhung(nk.el); await nkTai();
-  } else if (tim("data-nk-bo-kind")) {
-    const { kind: _k, kind_nhan: _n, ...con } = nk.loc;
-    nk.loc = con; nk.conTro = []; nkVeKhung(nk.el); await nkTai();
-  } else if ((o = tim("data-nk-hien"))) {
-    nk.hien = o.dataset.nkHien; nk.conTro = [];
+  } else if ((o = tim("[data-nk-bo-chip]"))) {
+    const k = o.dataset.nkBoChip;
+    if (k === "gom") nk.gom = true;
+    else if (k === "tu") { delete nk.loc.tu; delete nk.loc.tu_o; }
+    else if (k === "den") { delete nk.loc.den; delete nk.loc.den_o; }
+    else if (k === "kind") { delete nk.loc.kind; delete nk.loc.kind_nhan; }
+    else delete nk.loc[k];
+    nk.conTro = []; nk.moLoc = false;
     nkVeKhung(nk.el); await nkTai();
-  } else if ((o = tim("data-nk-xem"))) {
-    nk.xem = o.dataset.nkXem; nk.conTro = [];
+  } else if ((o = tim("[data-nk-hien]"))) {
+    nk.hien = o.dataset.nkHien; nk.conTro = []; nk.moLoc = false;
     nkVeKhung(nk.el); await nkTai();
-  } else if ((o = tim("data-nk-loc-ht"))) {
+  } else if ((o = tim("[data-nk-xem]"))) {
+    nk.xem = o.dataset.nkXem; nk.conTro = []; nk.moLoc = false; nkDongChiTiet();
+    nkVeKhung(nk.el); await nkTai();
+  } else if ((o = tim("[data-nk-loc-ht]"))) {
     e.stopPropagation();
-    nk.loc = { hoi_thoai_id: o.dataset.nkLocHt }; nk.conTro = [];
+    nk.loc = { ...nk.loc, hoi_thoai_id: o.dataset.nkLocHt };
+    nk.conTro = []; nk.moLoc = false;
     nkVeKhung(nk.el); await nkTai();
-  } else if ((o = tim("data-nk-mo-luot"))) {
+  } else if ((o = tim("[data-nk-mo-luot]"))) {
     await nkMoLuot(o.dataset.nkMoLuot);
-  } else if ((o = tim("data-nk-mo"))) {
+  } else if ((o = tim("[data-nk-mo]"))) {
     await nkMo(o.dataset.nkMo);
-  } else if ((o = tim("data-nk-dong"))) {
-    await nkMo(o.dataset.nkDong);
-  } else if (tim("data-nk-dong-ct")) {
-    nk.moId = null;
-    const k = nk.el.querySelector("[data-nk-chi-tiet]"); k.hidden = true; k.innerHTML = "";
-  } else if (tim("data-nk-sau")) {
+  } else if (tim("[data-nk-dong-ct]")) {
+    nkDongChiTiet();
+  } else if (tim("[data-nk-thu-lai]")) {
+    await nkTai();
+  } else if (tim("[data-nk-sau]")) {
     if (nk.trangNay && nk.trangNay.next_cursor) { nk.conTro.push(nk.trangNay.next_cursor); await nkTai(); }
-  } else if (tim("data-nk-truoc")) {
-    nk.conTro.pop(); await nkTai();
-  } else if (tim("data-nk-xoa-loc")) {
-    nk.loc = {}; nk.hien = "nghiep_vu"; nk.gom = true; nk.conTro = [];
+  } else if (tim("[data-nk-truoc]")) {
+    if (nk.conTro.length) { nk.conTro.pop(); await nkTai(); }
+  } else if (tim("[data-nk-xoa-loc]")) {
+    nk.loc = nk.loc.q ? { q: nk.loc.q } : {};
+    nk.gom = true; nk.moLoc = false; nk.conTro = [];
     nkVeKhung(nk.el); await nkTai();
-  } else if (tim("data-nk-csv")) {
-    /* CSV theo đúng bộ lọc và mức đang xem (trừ lượt AI — xuất một lượt thì
-       xem ngay trên màn này là đủ). CSV luôn là từng dòng, không gộp. */
+  } else if (tim("[data-nk-csv]")) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(nk.loc)) {
       if (v && k !== "kind_nhan" && !k.endsWith("_o")) p.set(k, v);
     }
     if (nkMucDo()) p.set("muc_do", nkMucDo());
     window.open("/api/nhat-ky/xuat.csv?" + p.toString(), "_blank");
-  } else if ((o = tim("data-nk-su-co"))) {
+  } else if ((o = tim("[data-nk-su-co]"))) {
     await nkGhi(`/nhat-ky/${o.dataset.nkSuCo}/su-co`, {
       tieu_de: "Đánh dấu sự cố", nut: "Đánh dấu", nguy_hiem: true,
       phu: "Ghi thành một dòng MỚI trỏ về hành động này; dòng gốc giữ nguyên.",
       truong: [{ name: "ghi_chu", label: "Vì sao đây là sự cố", type: "textarea", required: true, maxlength: 2000 }],
     }, o.dataset.nkSuCo);
-  } else if ((o = tim("data-nk-buoc"))) {
+  } else if ((o = tim("[data-nk-buoc]"))) {
     const dm = (nk.danhMuc && nk.danhMuc.buoc_can_thiep) || [];
     await nkGhi(`/nhat-ky/su-co/${o.dataset.nkBuoc}/buoc`, {
       tieu_de: "Bước can thiệp", nut: "Ghi bước",
       truong: [
-        { name: "loai", label: "Đã làm gì", type: "select", required: true,
-          options: dm.map((x) => ({ value: x.ma, label: x.nhan })) },
+        { name: "loai", label: "Đã làm gì", type: "select", required: true, options: dm.map((x) => ({ value: x.ma, label: x.nhan })) },
         { name: "ghi_chu", label: "Ghi chú", type: "textarea", maxlength: 2000 },
       ],
     }, o.dataset.nkBuoc);
-  } else if ((o = tim("data-nk-ket-thuc"))) {
+  } else if ((o = tim("[data-nk-ket-thuc]"))) {
     await nkGhi(`/nhat-ky/su-co/${o.dataset.nkKetThuc}/ket-thuc`, {
       tieu_de: "Kết thúc sự cố", nut: "Kết thúc",
       truong: [
@@ -18817,7 +19534,7 @@ async function nkXuLyClick(e) {
         { name: "ghi_chu", label: "Ghi chú", type: "textarea", maxlength: 2000 },
       ],
     }, o.dataset.nkKetThuc);
-  } else if ((o = tim("data-nk-giai-trinh"))) {
+  } else if ((o = tim("[data-nk-giai-trinh]"))) {
     await nkGhi(`/nhat-ky/${o.dataset.nkGiaiTrinh}/giai-trinh`, {
       tieu_de: "Giải trình / đính chính", nut: "Ghi",
       phu: "Nhật ký không sửa được. Lời giải trình là một dòng mới đi kèm dòng này.",
@@ -18830,17 +19547,12 @@ function nkCapNhatDanhMuc(el) {
   const form = el.querySelector("[data-nk-loc]");
   const dm = nk.danhMuc;
   if (!form || !dm) return;
-  const cap = (name, ds) => {
+  for (const [name, ds] of [["loai_tac_nhan", dm.loai_tac_nhan], ["nguoi_id", dm.nguoi], ["nhom", dm.nhom], ["trang_thai", dm.trang_thai]]) {
     const sel = form.elements[name];
-    if (!sel) return;
-    const html = '<option value="">Tất cả</option>' + (ds || []).map((x) =>
-      `<option value="${esc(x.ma ?? x.id)}">${esc(x.nhan ?? x.ten)}</option>`).join("");
-    ganLuaChon(sel, html);
-  };
-  cap("loai_tac_nhan", dm.loai_tac_nhan);
-  cap("nguoi_id", dm.nguoi);
-  cap("nhom", dm.nhom);
-  cap("trang_thai", dm.trang_thai);
+    if (!sel) continue;
+    ganLuaChon(sel, '<option value="">Tất cả</option>' + (ds || []).map((x) =>
+      `<option value="${esc(x.ma ?? x.id)}">${esc(x.nhan ?? x.ten)}</option>`).join(""));
+  }
 }
 
 window.GAN_TAB = window.GAN_TAB || {};
@@ -18852,38 +19564,36 @@ GAN_TAB["ht-nhat-ky"] = async (el) => {
   }
   nkVeKhung(el);
   el.addEventListener("click", (e) => { nkXuLyClick(e); });
-  el.addEventListener("change", async (e) => {
-    if (!e.target.matches("[data-nk-gom]")) return;
-    nk.gom = e.target.checked; nk.conTro = [];
-    await nkTai();
+  el.addEventListener("input", (e) => {
+    if (!e.target.matches("[data-nk-q]")) return;
+    clearTimeout(nk.timTimer);
+    nk.timTimer = setTimeout(() => nkApDungTim(e.target.value), 300);
   });
-  el.addEventListener("keydown", (e) => {
-    const d = e.target.closest("[data-nk-dong]");
-    if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); nkMo(d.dataset.nkDong); }
+  el.addEventListener("keydown", async (e) => {
+    if (e.key === "Enter" && e.target.matches("[data-nk-q]")) {
+      e.preventDefault(); clearTimeout(nk.timTimer); await nkApDungTim(e.target.value);
+    }
   });
   el.addEventListener("submit", async (e) => {
     const f = e.target.closest("[data-nk-loc]");
     if (!f) return;
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f).entries());
+    const qHien = (el.querySelector("[data-nk-q]")?.value || nk.loc.q || "").trim();
+    const kindCu = nk.loc.kind ? { kind: nk.loc.kind, kind_nhan: nk.loc.kind_nhan } : {};
+    nk.gom = f.elements.gom ? Boolean(f.elements.gom.checked) : true;
     nk.loc = {
-      q: (d.q || "").trim(), loai_doi_tuong: d.loai_doi_tuong || "",
-      tu: nkIso(d.tu), den: nkIso(d.den), tu_o: d.tu, den_o: d.den,
-      loai_tac_nhan: d.loai_tac_nhan, nguoi_id: d.nguoi_id, nhom: d.nhom,
-      trang_thai: d.trang_thai, hoi_thoai_id: (d.hoi_thoai_id || "").trim(),
+      ...kindCu, ...(qHien ? { q: qHien } : {}),
+      loai_doi_tuong: d.loai_doi_tuong || "",
+      tu: nkIso(d.tu), den: nkIso(d.den), tu_o: d.tu || "", den_o: d.den || "",
+      loai_tac_nhan: d.loai_tac_nhan || "", nguoi_id: d.nguoi_id || "", nhom: d.nhom || "",
+      trang_thai: d.trang_thai || "", hoi_thoai_id: (d.hoi_thoai_id || "").trim(),
       luot_id: (d.luot_id || "").trim(),
     };
-    nk.conTro = [];
-    const ghi = el.querySelector("[data-nk-hien-ghi]");
-    if (ghi) ghi.textContent = nkMoTaHien();
-    await nkTai();
+    nk.moLoc = false; nk.conTro = [];
+    nkVeKhung(el); await nkTai();
   });
-  el.addEventListener("toggle", (e) => {
-    if (e.target.matches(".nk-loc-nangcao")) nk.locNangCao = e.target.open;
-  }, true);
-  /* Làm mới trang ĐẦU mỗi lần tab hiện lại — trang sau giữ nguyên, kẻo
-   * người đang đọc trang 3 bị kéo về trang 1. */
-  el.closest("[data-gan]")?.addEventListener("tab:hien", () => { if (!nk.conTro.length) nkTai(); });
+  el.closest("[data-gan]")?.addEventListener("tab:hien", () => { if (!nk.conTro.length) nkTai(true); });
   try {
     nk.danhMuc = await api("/nhat-ky/danh-muc");
     nkCapNhatDanhMuc(el);
@@ -18891,16 +19601,28 @@ GAN_TAB["ht-nhat-ky"] = async (el) => {
   if (!nk.reqSeq) await nkTai();
 };
 
+/* Đóng popover bộ lọc khi bấm ra ngoài hoặc nhấn Escape. */
+document.addEventListener("click", (e) => {
+  if (!nk.moLoc || !nk.el) return;
+  const wrap = nk.el.querySelector(".nk-loc-wrap");
+  if (wrap && !wrap.contains(e.target)) nkDongPopLoc();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !nk.el) return;
+  if (nk.moLoc) { nkDongPopLoc(); nk.el.querySelector("[data-nk-mo-loc]")?.focus(); return; }
+  const ct = nk.el.querySelector("[data-nk-chi-tiet]");
+  if (ct && !ct.hidden) nkDongChiTiet();
+});
+
 async function nkLamMoi() {
-  if (nk.el && !nk.conTro.length && nkCo("nhat_ky.doc")) await nkTai();
+  if (nk.el && !nk.conTro.length && !nk.moLoc && nkCo("nhat_ky.doc")) await nkTai(true);
 }
 window.nkLamMoi = nkLamMoi;
 
 /* ---------------- Nhật ký của MỘT hội thoại ----------------
  * Trong panel "Chi tiết" của hội thoại. Chỉ cần `hoi_thoai.doc` và hội
- * thoại thuộc kênh của người xem (máy chủ chặn) — nhân viên trực thấy "AI
- * đã làm gì với khách mình đang giữ" mà không thấy nhật ký cả cửa hàng.
- * Tải khi BẤM, không tải theo vòng 6 giây. */
+ * thoại thuộc kênh của người xem (máy chủ chặn). Tải khi BẤM. */
 function veNhatKyHoiThoai(c) {
   const id = String(c.id);
   const bo = (state.nkHT || {})[id];
@@ -18913,15 +19635,12 @@ function veNhatKyHoiThoai(c) {
   const dong = bo.items.map((b) => `<div class="lichsu__dong">
       <b>${esc(b.hanh_dong)}</b>
       <span class="msg__meta">${esc(nkGio(b.luc))} · ${esc(nkTacNhan(b))} · ${esc((b.trang_thai || {}).nhan || "")}</span>
-      ${b.ket_qua ? `<p>${esc(b.ket_qua)}</p>` : ""}
+      ${b.ket_qua ? `<p>${esc(nkVietHoaChuoi(b.ket_qua))}</p>` : ""}
       ${b.luot_id && (b.kind === "ai.tu_gui" || b.kind === "ai.soan_nhap")
-        ? `<button type="button" class="msg__goc-nut" data-nk-ht-luot="${esc(id)}|${esc(b.luot_id)}">${
-          bo.luot && bo.luot.luot_id === b.luot_id ? "Ẩn lượt AI" : "Xem lượt AI"}</button>` : ""}
-      ${bo.luot && bo.luot.luot_id === b.luot_id && (b.kind === "ai.tu_gui" || b.kind === "ai.soan_nhap")
-        ? nkVeLuot(bo.luot) : ""}
+      ? `<button type="button" class="msg__goc-nut" data-nk-ht-luot="${esc(id)}|${esc(b.luot_id)}">${bo.luot && bo.luot.luot_id === b.luot_id ? "Ẩn lượt AI" : "Xem lượt AI"}</button>` : ""}
+      ${bo.luot && bo.luot.luot_id === b.luot_id && (b.kind === "ai.tu_gui" || b.kind === "ai.soan_nhap") ? nkVeLuot(bo.luot) : ""}
     </div>`).join("");
-  return `<h4 class="ctt__dau">Nhật ký hội thoại</h4>
-    ${dong || '<p class="hint">Chưa có sự kiện nào.</p>'}`;
+  return `<h4 class="ctt__dau">Nhật ký hội thoại</h4>${dong || '<p class="hint">Chưa có sự kiện nào.</p>'}`;
 }
 
 document.addEventListener("click", async (e) => {

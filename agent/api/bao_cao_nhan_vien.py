@@ -30,6 +30,7 @@ phải giờ UTC (lệch 7 tiếng, cắt đôi ca tối).
 from __future__ import annotations
 
 import io
+import uuid
 from datetime import date, timedelta
 from typing import Any
 
@@ -38,12 +39,43 @@ from fastapi.responses import StreamingResponse
 
 from agent import db
 
-from .routes import can_quyen
+from .phu_thuoc import _xem_tat_ca_kenh, can_quyen
 
 router = APIRouter(prefix="/api/bao-cao", tags=["bao-cao"])
 
 MUI_GIO = "Asia/Ho_Chi_Minh"
 TOI_DA_NGAY = 366
+
+# Phạm vi hội thoại dùng chung cho `/api/phan-tich`, `/api/bao-cao/nhan-vien`
+# và `/api/bao-cao/nhan-vien.xlsx`. Tham số:
+#   $1 tu, $2 den, $3 xem mọi kênh, $4 người hỏi,
+#   $5 account_id, $6 kenh (nền tảng), $7 nhan_vien, $8 ho_so.
+# Hội thoại chưa gắn tài khoản kênh (`account_id IS NULL`) chỉ hiển thị cho
+# tài khoản có `hoi_thoai.xem_tat_ca` ($3 = true).
+HP_BAO_CAO = """
+    SELECT c.id FROM conversations c, khoang k
+    WHERE c.channel <> 'phong_thu'
+      AND c.created_at < k.den
+      AND ($3::bool OR EXISTS (SELECT 1 FROM account_memberships am
+                               WHERE am.account_id = c.account_id AND am.user_id = $4))
+      AND ($5::uuid IS NULL OR c.account_id = $5)
+      AND ($6::text IS NULL OR coalesce(c.nen_tang, c.channel) = $6)
+      AND ($7::uuid IS NULL
+           OR EXISTS (SELECT 1 FROM conversation_assignments ca
+                      WHERE ca.conversation_id = c.id AND ca.assigned_user_id = $7
+                        AND ca.started_at < k.den
+                        AND (ca.ended_at IS NULL OR ca.ended_at >= k.tu))
+           OR EXISTS (SELECT 1 FROM messages ms
+                      WHERE ms.conversation_id = c.id AND ms.gui_boi = $7
+                        AND ms.created_at >= k.tu AND ms.created_at < k.den))
+      AND ($8::text IS NULL
+           OR EXISTS (SELECT 1 FROM messages ma
+                      WHERE ma.conversation_id = c.id AND ma.role = 'agent'
+                        AND ma.ho_so_da_ghi
+                        AND ma.created_at >= k.tu AND ma.created_at < k.den
+                        AND CASE WHEN $8 = 'mac_dinh' THEN ma.agent_ho_so_id IS NULL
+                                 ELSE ma.agent_ho_so_id::text = $8 END))
+"""
 
 _SQL_MAU = f"""
 WITH khoang AS (
@@ -80,6 +112,8 @@ don AS (
     FROM giao g JOIN orders o
       ON o.conversation_id = g.conversation_id
      AND o.created_at >= g.started_at AND o.trang_thai <> 'da_huy'
+    , khoang
+    WHERE o.created_at < khoang.den
     GROUP BY 1
 ),
 diem AS (
@@ -155,11 +189,29 @@ def sql_hieu_suat(pham_vi: str = "", loc_nguoi: str = "") -> str:
     return sql.replace("/*LOC_NGUOI*/", loc_nguoi)
 
 
-_SQL = sql_hieu_suat()
+_SQL_PHAM_VI = sql_hieu_suat(pham_vi=HP_BAO_CAO, loc_nguoi="AND ($7::uuid IS NULL OR id = $7)")
+
+
+def kiem_ho_so(ho_so: str | None) -> str | None:
+    if not ho_so:
+        return None
+    if ho_so == "mac_dinh":
+        return ho_so
+    try:
+        return str(uuid.UUID(ho_so))
+    except ValueError as exc:
+        raise HTTPException(422, "Hồ sơ AI không hợp lệ.") from exc
+
+
+def _hom_nay_vn() -> date:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo(MUI_GIO)).date()
 
 
 def _khoang(tu: date | None, den: date | None) -> tuple[date, date]:
-    den = den or date.today()
+    den = den or _hom_nay_vn()
     tu = tu or den - timedelta(days=6)
     if tu > den:
         raise HTTPException(422, "Ngày bắt đầu phải trước ngày kết thúc.")
@@ -184,17 +236,35 @@ def dong_hieu_suat(rows) -> list[dict[str, Any]]:
     } for r in rows]
 
 
-async def _lay(tu: date, den: date) -> list[dict[str, Any]]:
-    return dong_hieu_suat(await db.fetch(_SQL, tu, den))
+async def _lay(
+    tu: date, den: date, *, xem_het: bool, nguoi_id: uuid.UUID,
+    account_id: uuid.UUID | None = None, kenh: str | None = None,
+    nhan_vien: uuid.UUID | None = None, ho_so: str | None = None,
+) -> list[dict[str, Any]]:
+    ts = (tu, den, xem_het, nguoi_id, account_id, kenh or None, nhan_vien, ho_so)
+    return dong_hieu_suat(await db.fetch(_SQL_PHAM_VI, *ts))
 
 
 @router.get("/nhan-vien")
 async def bao_cao_nhan_vien(
     tu: date | None = Query(None), den: date | None = Query(None),
-    _nguoi: dict = Depends(can_quyen("bao_cao.doc")),
+    account_id: uuid.UUID | None = Query(None),
+    kenh: str | None = Query(None, max_length=40),
+    nhan_vien: uuid.UUID | None = Query(None),
+    ho_so: str | None = Query(None, max_length=40),
+    nguoi: dict = Depends(can_quyen("bao_cao.doc")),
 ) -> dict[str, Any]:
     tu, den = _khoang(tu, den)
-    return {"tu": tu.isoformat(), "den": den.isoformat(), "nhan_vien": await _lay(tu, den)}
+    hs = kiem_ho_so(ho_so)
+    ds = await _lay(tu, den, xem_het=_xem_tat_ca_kenh(nguoi),
+                    nguoi_id=uuid.UUID(str(nguoi["id"])), account_id=account_id,
+                    kenh=kenh, nhan_vien=nhan_vien, ho_so=hs)
+    return {
+        "tu": tu.isoformat(), "den": den.isoformat(),
+        "bo_loc": {"account_id": str(account_id) if account_id else None, "kenh": kenh or None,
+                   "nhan_vien": str(nhan_vien) if nhan_vien else None, "ho_so": hs},
+        "nhan_vien": ds,
+    }
 
 
 COT = [("Nhân viên", "ho_ten"), ("Tên đăng nhập", "ten_dang_nhap"),
@@ -209,19 +279,27 @@ COT = [("Nhân viên", "ho_ten"), ("Tên đăng nhập", "ten_dang_nhap"),
 @router.get("/nhan-vien.xlsx")
 async def xuat_excel(
     tu: date | None = Query(None), den: date | None = Query(None),
+    account_id: uuid.UUID | None = Query(None),
+    kenh: str | None = Query(None, max_length=40),
+    nhan_vien: uuid.UUID | None = Query(None),
+    ho_so: str | None = Query(None, max_length=40),
     nguoi: dict = Depends(can_quyen("bao_cao.doc")),
 ) -> StreamingResponse:
     from openpyxl import Workbook
     from openpyxl.styles import Font
 
     tu, den = _khoang(tu, den)
-    dong = await _lay(tu, den)
+    hs = kiem_ho_so(ho_so)
+    dong = await _lay(tu, den, xem_het=_xem_tat_ca_kenh(nguoi),
+                      nguoi_id=uuid.UUID(str(nguoi["id"])), account_id=account_id,
+                      kenh=kenh, nhan_vien=nhan_vien, ho_so=hs)
     wb = Workbook()
     ws = wb.active
     ws.title = "Hiệu suất nhân viên"
     ws.append([f"Hiệu suất nhân viên {tu.isoformat()} → {den.isoformat()} (giờ Việt Nam)"])
     ws["A1"].font = Font(bold=True)
-    ws.append([])
+    ghi_chu = "Đơn từ hội thoại được giao: đơn không hủy tạo sau thời điểm giao hội thoại trong kỳ (không quy công thành doanh số cá nhân)."
+    ws.append([ghi_chu])
     ws.append([t for t, _ in COT])
     for o in ws[3]:
         o.font = Font(bold=True)

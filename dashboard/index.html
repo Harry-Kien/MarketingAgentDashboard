@@ -77,8 +77,10 @@
             </div>
           </div>
           <div class="chuong__ds" id="chuongDs" role="list"></div>
-          <p class="chuong__phu" id="chuongLoi" role="status" style="margin:6px 12px 0;text-align:center;color:hsl(var(--destructive))" hidden></p>
-          <button type="button" class="btn btn--sm btn--ghost chuong__them" id="chuongThem" hidden>Tải thêm thông báo</button>
+          <p class="chuong__phu" id="chuongLoi" role="status"
+            style="margin:6px 12px 0;text-align:center;color:hsl(var(--destructive))" hidden></p>
+          <button type="button" class="btn btn--sm btn--ghost chuong__them" id="chuongThem" hidden>Tải thêm thông
+            báo</button>
         </div>
       </div>
 
@@ -315,7 +317,8 @@
     <div class="cong cong--hop is-off" id="congHoi" role="dialog" aria-modal="true" aria-labelledby="hoiTen"
       aria-describedby="hoiPhu">
       <form class="cong__form" id="hoiform">
-        <button type="button" class="btn btn--sm btn--ghost cong__dong" id="hoiDongBtn" aria-label="Đóng hộp thoại" hidden>✕</button>
+        <button type="button" class="btn btn--sm btn--ghost cong__dong" id="hoiDongBtn" aria-label="Đóng hộp thoại"
+          hidden>✕</button>
         <h1 class="cong__ten" id="hoiTen"></h1>
         <p class="cong__phu" id="hoiPhu"></p>
         <!-- Khối "điều sẽ xảy ra", cảnh báo và bí mật hiện MỘT lần — hoiHop
@@ -414,15 +417,16 @@
             </div>
             <div class="nhan-loc" id="nhanLocWrap">
               <div class="nhan-loc__thanh">
-                <button type="button" class="btn btn--sm nhan-loc__nut" id="btn-loc-nhan"
-                  aria-expanded="false" aria-controls="nhanLocKhung">
+                <button type="button" class="btn btn--sm nhan-loc__nut" id="btn-loc-nhan" aria-expanded="false"
+                  aria-controls="nhanLocKhung">
                   <span>Bộ lọc</span>
                   <span class="nhan-loc__dem" id="loc-nhan-dem" hidden>0</span>
                   <span class="nhan-loc__mui" aria-hidden="true">▾</span>
                 </button>
                 <button type="button" class="btn btn--sm btn--ghost" id="btn-xoa-loc-nhan" hidden>Xoá bộ lọc</button>
               </div>
-              <div class="nhan-loc__khung" id="nhanLocKhung" role="region" aria-label="Bộ lọc trạng thái đọc và nhãn" hidden></div>
+              <div class="nhan-loc__khung" id="nhanLocKhung" role="region" aria-label="Bộ lọc trạng thái đọc và nhãn"
+                hidden></div>
             </div>
             <div class="filterbar filterbar--nhan" id="nhanfilter" hidden></div>
             <div id="convlist" class="rows"></div>
@@ -579,7 +583,8 @@
               <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
                 aria-label="Giải thích quy tắc tồn kho">?</button>
               <span class="sla-tip" role="tooltip">
-                <span class="sla-tip__y">Tồn kho tự động trừ khi chốt đơn và tự hoàn lại nếu huỷ đơn trước khi hãng lấy hàng. Đơn đã giao hoặc đang hoàn chỉ nhập lại sau khi kiểm tra qua Nhập hàng hoàn.</span>
+                <span class="sla-tip__y">Tồn kho tự động trừ khi chốt đơn và tự hoàn lại nếu huỷ đơn trước khi hãng lấy
+                  hàng. Đơn đã giao hoặc đang hoàn chỉ nhập lại sau khi kiểm tra qua Nhập hàng hoàn.</span>
               </span>
             </span>
             <span class="panel__note">Cập nhật theo đơn chốt và thao tác kho</span>
@@ -618,7 +623,8 @@
               <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
                 aria-label="Giải thích sổ biến động kho">?</button>
               <span class="sla-tip" role="tooltip">
-                <span class="sla-tip__y">Mọi thao tác bán, huỷ đơn, nhập kho, nhập hàng hoàn và kiểm kê đều ghi nhận tồn sau, mã đơn và người thực hiện nếu có.</span>
+                <span class="sla-tip__y">Mọi thao tác bán, huỷ đơn, nhập kho, nhập hàng hoàn và kiểm kê đều ghi nhận tồn
+                  sau, mã đơn và người thực hiện nếu có.</span>
               </span>
             </span>
             <span class="panel__note">Lịch sử tăng giảm tồn theo chứng từ và đơn hàng</span>
@@ -686,7 +692,8 @@
               <section class="panel" id="cvTrongCaPanel">
                 <h2 class="panel__head cvx-khung__dau">Nhân viên trong ca
                   <span class="panel__note" id="cvTrongCaDem"></span>
-                  <button type="button" class="btn btn--sm btn--ghost" id="cvMoLichCa" data-mo-lich-ca="1" hidden>Lịch ca →</button>
+                  <button type="button" class="btn btn--sm btn--ghost" id="cvMoLichCa" data-mo-lich-ca="1" hidden>Lịch
+                    ca →</button>
                 </h2>
                 <div id="cvTrongCa" class="rows">
                   <p class="empty">Đang tải…</p>
@@ -728,124 +735,334 @@
       </section>
 
       <!-- ============ PHÂN TÍCH (id view vẫn là "sohieu") ============
-         Đổi nhãn "Số hiệu" → "Phân tích" theo phiếu việc của chủ dự án
-         (20.11.2026); giữ nguyên id view để thanh bên sắp xếp lại sau này
-         không phải đổi mã. Định nghĩa từng con số ở agent/api/phan_tich.py
-         và docs/phan-tich.md — mọi số đếm theo SỰ KIỆN trong khoảng ngày; ô
-         nào là ảnh chụp "bây giờ" thì nhãn nói vậy. Không nạp theo vòng 6
-         giây: đổi bộ lọc hoặc có sự kiện SLA mới thì mới tính lại. -->
+         Tổ chức thành 4 tab chuẩn (BA-PT-01): Khách hàng & Hội thoại, Hiệu suất
+         vận hành, Hiệu quả bán hàng, Hiệu quả AI Agent. Dùng chung thanh điều
+         hướng, khoảng thời gian (giờ Việt Nam) và Popover Bộ lọc. -->
       <section class="view" data-view="sohieu">
-        <section class="panel">
-          <h2 class="panel__head">Phân tích
-            <span class="panel__note">giờ Việt Nam · đếm theo sự kiện trong khoảng ngày</span>
-          </h2>
-          <form id="ptForm" class="form">
-            <div class="form__row">
-              <label class="field"><span>Từ ngày</span><input type="date" name="tu" required></label>
-              <label class="field"><span>Đến ngày</span><input type="date" name="den" required></label>
-              <label class="field"><span>Nền tảng</span><select name="kenh"></select></label>
-              <label class="field"><span>Tài khoản kênh</span><select name="account_id"></select></label>
-              <label class="field"><span>Nhân viên</span><select name="nhan_vien"></select></label>
-              <label class="field"><span>Hồ sơ AI</span><select name="ho_so"></select></label>
-            </div>
-            <div class="row__nut pt-khoang">
-              <!-- Khoảng nhanh (UX-15-06): đặt Từ/Đến rồi tải lại ngay — chọn
-                 "30 ngày" không bắt người ta tính ngày bắt đầu bằng tay. -->
-              <span class="pt-khoang__nhan">Nhanh:</span>
+        <div class="tabbar pt-tabs" id="ptTabbar" role="tablist" aria-label="Nhóm báo cáo phân tích">
+          <button type="button" role="tab" class="pt-tab is-on" data-pt-tab="khach" aria-controls="pt-tab-khach"
+            aria-selected="true">Khách hàng &amp; Hội thoại</button>
+          <button type="button" role="tab" class="pt-tab" data-pt-tab="van_hanh" aria-controls="pt-tab-van_hanh"
+            aria-selected="false">Hiệu suất vận hành</button>
+          <button type="button" role="tab" class="pt-tab" data-pt-tab="ban_hang" aria-controls="pt-tab-ban_hang"
+            aria-selected="false">Hiệu quả bán hàng</button>
+          <button type="button" role="tab" class="pt-tab" data-pt-tab="ai" aria-controls="pt-tab-ai"
+            aria-selected="false">Hiệu quả AI Agent</button>
+        </div>
+
+        <section class="panel pt-toolbar-panel">
+          <form id="ptForm" class="pt-toolbar">
+            <div class="pt-khoang" role="group" aria-label="Khoảng thời gian nhanh">
               <button type="button" class="chip" data-pt-khoang="0">Hôm nay</button>
-              <button type="button" class="chip" data-pt-khoang="6">7 ngày</button>
+              <button type="button" class="chip is-on" data-pt-khoang="6">7 ngày</button>
               <button type="button" class="chip" data-pt-khoang="29">30 ngày</button>
               <button type="button" class="chip" data-pt-khoang="thang">Tháng này</button>
-              <button type="submit" class="btn btn--sm btn--primary">Xem</button>
+            </div>
+            <div class="pt-ngay-nhom">
+              <label class="dh-date-wrap"><span class="dh-date-lbl">Từ ngày</span><input type="date" name="tu"
+                  class="dh-date" required aria-label="Từ ngày"></label>
+              <label class="dh-date-wrap"><span class="dh-date-lbl">Đến ngày</span><input type="date" name="den"
+                  class="dh-date" required aria-label="Đến ngày"></label>
+              <button type="submit" class="btn btn--sm btn--primary">Áp dụng</button>
+            </div>
+            <div class="nk-loc-wrap pt-loc-wrap">
+              <button type="button" class="btn btn--sm nhan-loc__nut" id="ptBtnLoc" aria-expanded="false"
+                aria-controls="ptLocPop">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>Bộ lọc</span>
+                <span class="nhan-loc__dem" id="ptLocDem" hidden>0</span>
+              </button>
+              <div class="nhan-loc__khung nk-loc-pop pt-loc-pop" id="ptLocPop" role="dialog"
+                aria-label="Bộ lọc báo cáo phân tích" hidden>
+                <div class="nk-loc-grid">
+                  <label class="field"><span>Nền tảng</span><select name="kenh">
+                      <option value="">Tất cả</option>
+                    </select></label>
+                  <label class="field"><span>Tài khoản kênh</span><select name="account_id">
+                      <option value="">Tất cả</option>
+                    </select></label>
+                  <label class="field"><span>Nhân viên</span><select name="nhan_vien">
+                      <option value="">Tất cả</option>
+                    </select></label>
+                  <label class="field"><span>Hồ sơ AI</span><select name="ho_so">
+                      <option value="">Tất cả</option>
+                    </select></label>
+                </div>
+                <div class="nhan-loc__chan">
+                  <button type="button" class="btn btn--sm btn--ghost" id="ptXoaLoc">Xóa lọc</button>
+                  <button type="submit" class="btn btn--sm btn--primary">Áp dụng</button>
+                </div>
+              </div>
             </div>
           </form>
+          <div class="nk-chips pt-chips" id="ptChips" hidden aria-label="Điều kiện lọc đang áp dụng"></div>
         </section>
 
-        <section class="panel">
-          <h2 class="panel__head">Hiệu quả chăm sóc khách hàng
-            <span class="panel__note">tỷ lệ xử lý = hội thoại được giải quyết / hội thoại có hoạt động · "đang mở" là
-              ảnh chụp bây giờ</span>
-          </h2>
-          <div id="ptCskh" class="readout"></div>
-        </section>
+        <section class="panel" id="ptTrangThai" hidden></section>
 
-        <section class="panel">
-          <h2 class="panel__head">Hiệu quả AI Agent
-            <span class="panel__note">chuyển giao = có người can thiệp (kể cả duyệt nháp) · tự động hoá = AI tự giải
-              quyết / hội thoại có hoạt động</span>
-          </h2>
-          <div id="ptAiTong" class="readout"></div>
-          <div class="bang-cuon">
-            <table class="bang" id="ptAi"></table>
-          </div>
-        </section>
+        <div id="ptNoiDung">
+          <!-- TAB 1: KHÁCH HÀNG & HỘI THOẠI -->
+          <div class="pt-pane" id="pt-tab-khach" data-pt-panel="khach" role="tabpanel" aria-labelledby="pt-nut-khach">
+            <div id="ptCskh" class="readout pt-kpi"></div>
+            <div id="ptKhachHienTai" class="pt-tuc-thoi"></div>
 
-        <!-- HIỆU SUẤT NHÂN VIÊN. Cùng câu với báo cáo cũ
-           (agent/api/bao_cao_nhan_vien.py), thu hẹp theo bộ lọc ở trên. File
-           Excel là báo cáo gốc: mọi kênh, chỉ theo khoảng ngày. -->
-        <section class="panel">
-          <h2 class="panel__head">Hiệu suất nhân viên
-            <span class="panel__note">phản hồi tính từ lúc được giao · Excel: mọi kênh theo khoảng ngày</span>
-            <a class="btn btn--sm" id="ptExcel" href="#" download>Xuất Excel</a>
-          </h2>
-          <div class="bang-cuon">
-            <table class="bang" id="ptNhanVien"></table>
-          </div>
-        </section>
-
-        <!-- SLA (UX-15-06): TỔNG QUAN trước — ba tỷ lệ đúng hạn, số vi phạm,
-           đang quá hạn, biểu đồ xu hướng — rồi mới tới bảng chi tiết, thu
-           gọn trong một khối mở ra được. Trước đây năm ô số và hai bảng dài
-           xếp ngang hàng, mắt không biết đọc gì trước. -->
-        <section class="panel">
-          <h2 class="panel__head">Tổng quan SLA
-            <span class="panel__note" id="ptSlaNote">tỷ lệ đáp ứng tính trên mục tiêu có hạn · "quá hạn" là ảnh chụp bây
-              giờ</span>
-          </h2>
-          <div id="ptSla" class="readout"></div>
-          <h3 class="subhead">Tỷ lệ đúng hạn theo ngày</h3>
-          <div id="ptSlaXuHuong" class="pt-xu-huong"></div>
-          <details class="nang-cao pt-chi-tiet">
-            <summary>Phân tích chi tiết — thời gian theo AI / nhân viên, bảng theo ngày</summary>
-            <h3 class="subhead">Thời gian phản hồi và giải quyết</h3>
-            <div class="bang-cuon">
-              <table class="bang" id="ptThoiGian"></table>
+            <div class="split pt-charts">
+              <section class="panel">
+                <h2 class="panel__head">Xu hướng khách hàng và hội thoại
+                  <span class="panel__note">theo ngày (giờ VN)</span>
+                </h2>
+                <div id="ptChartKhach" class="pt-xu-huong"></div>
+              </section>
+              <section class="panel">
+                <h2 class="panel__head">Lưu lượng tin nhắn theo nền tảng
+                  <span class="panel__note">gửi và nhận trong kỳ</span>
+                </h2>
+                <div id="ptChartTin" class="pt-xu-huong"></div>
+              </section>
             </div>
-            <h3 class="subhead">Xu hướng theo ngày</h3>
-            <div class="bang-cuon">
-              <table class="bang" id="ptNgay"></table>
-            </div>
-          </details>
-        </section>
 
-        <section class="panel">
-          <h2 class="panel__head">Chi phí AI
-            <span class="panel__note">7 ngày · dựng từ bảng messages, không cần hệ thống ngoài</span>
-          </h2>
-          <div id="costCards" class="readout"></div>
-          <div class="split">
-            <div>
-              <h3 class="subhead">Theo ngày</h3>
-              <div id="costDays" class="rows"></div>
+            <section class="panel">
+              <h2 class="panel__head">Phân bổ theo nền tảng và tài khoản kênh
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích bảng phân bổ theo kênh">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Chỉ hiển thị tài khoản kênh thuộc phạm vi được phân quyền. Hội thoại nhóm
+                      Zalo và hội thoại chưa gắn hồ sơ vẫn tính vào hội thoại hoạt động và tin nhắn, nhưng không tính
+                      vào cột Khách có nhắn.</span>
+                  </span>
+                </span>
+                <span class="panel__note">trong phạm vi phân quyền</span>
+              </h2>
+              <div class="bang-cuon">
+                <table class="bang" id="ptTheoKenh"></table>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h2 class="panel__head">Chi tiết tin nhắn theo nền tảng và vai trò
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích thời điểm ghi nhận tin nhắn">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Bản nháp do AI soạn trong kỳ nhưng được nhân viên duyệt sau đó vẫn tính
+                      theo thời điểm tạo bản nháp.</span>
+                  </span>
+                </span>
+                <span class="panel__note">tính theo thời điểm tạo tin</span>
+              </h2>
+              <div class="bang-cuon">
+                <table class="bang" id="ptTin"></table>
+              </div>
+            </section>
+          </div>
+
+          <!-- TAB 2: HIỆU SUẤT VẬN HÀNH -->
+          <div class="pt-pane" id="pt-tab-van_hanh" data-pt-panel="van_hanh" role="tabpanel"
+            aria-labelledby="pt-nut-van_hanh" hidden>
+            <div id="ptVhKpi" class="readout pt-kpi"></div>
+            <div id="ptVhHienTai" class="pt-tuc-thoi"></div>
+
+            <div class="split pt-charts">
+              <section class="panel">
+                <h2 class="panel__head">Xu hướng xử lý hội thoại
+                  <span class="panel__note">theo ngày (giờ VN)</span>
+                </h2>
+                <div id="ptChartVhXuHuong" class="pt-xu-huong"></div>
+              </section>
+              <section class="panel">
+                <h2 class="panel__head">Mức độ đáp ứng SLA theo mục tiêu
+                  <span class="sla-tip-boc kho-tip">
+                    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                      aria-label="Giải thích cách tính đáp ứng SLA">?</button>
+                    <span class="sla-tip" role="tooltip">
+                      <span class="sla-tip__y" id="ptSlaTip">Chỉ tính trên các mục tiêu có đặt thời hạn SLA.</span>
+                    </span>
+                  </span>
+                  <span class="panel__note" id="ptSlaNote">chỉ tính mục tiêu có hạn</span>
+                </h2>
+                <div id="ptSlaXuHuong" class="pt-xu-huong"></div>
+              </section>
             </div>
-            <div>
-              <h3 class="subhead">Theo model</h3>
-              <div id="costModels" class="rows"></div>
+
+            <section class="panel">
+              <h2 class="panel__head cvx-khung__dau">Hiệu suất nhân viên
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích bảng hiệu suất nhân viên">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Cột Đơn từ HT được giao đếm đơn không hủy tạo sau thời điểm giao hội thoại
+                      (AI có thể đã tư vấn trước đó, không đồng nghĩa doanh số cá nhân). Xuất Excel áp dụng đúng khoảng
+                      ngày và bộ lọc đang chọn.</span>
+                  </span>
+                </span>
+                <span class="panel__note">đơn phát sinh từ HT được giao</span>
+                <a class="btn btn--sm" id="ptExcel" href="#" download>Xuất Excel</a>
+              </h2>
+              <div class="bang-cuon">
+                <table class="bang" id="ptNhanVien"></table>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h2 class="panel__head">Chi tiết thời gian xử lý và biến động SLA
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích thời gian xử lý và biến động SLA">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Tách riêng phản hồi của AI và nhân viên để câu trả lời nhanh của AI không
+                      che lấp các ca chờ người xử lý. Tổng vi phạm theo ngày bao gồm phản hồi đầu, sau chuyển giao và
+                      giải quyết.</span>
+                  </span>
+                </span>
+                <span class="panel__note">tách AI và nhân viên</span>
+              </h2>
+              <details class="nang-cao pt-chi-tiet" open>
+                <summary>Thời gian phản hồi, giải quyết và bảng theo dõi từng ngày</summary>
+                <h3 class="subhead">Thời gian phản hồi và giải quyết</h3>
+                <div class="bang-cuon">
+                  <table class="bang" id="ptThoiGian"></table>
+                </div>
+                <h3 class="subhead">Diễn biến vận hành theo ngày</h3>
+                <div class="bang-cuon">
+                  <table class="bang" id="ptNgay"></table>
+                </div>
+              </details>
+            </section>
+          </div>
+
+          <!-- TAB 3: HIỆU QUẢ BÁN HÀNG -->
+          <div class="pt-pane" id="pt-tab-ban_hang" data-pt-panel="ban_hang" role="tabpanel"
+            aria-labelledby="pt-nut-ban_hang" hidden>
+            <div id="ptBhGhiChu" class="pt-tuc-thoi" hidden></div>
+            <div id="ptBhKpi" class="readout pt-kpi"></div>
+
+            <div class="split pt-charts">
+              <section class="panel">
+                <h2 class="panel__head">Xu hướng đơn hàng phát sinh
+                  <span class="panel__note">theo ngày tạo đơn (giờ VN)</span>
+                </h2>
+                <div id="ptChartDonXuHuong" class="pt-xu-huong"></div>
+              </section>
+              <section class="panel">
+                <h2 class="panel__head">Cơ cấu trạng thái đơn hàng
+                  <span class="sla-tip-boc kho-tip">
+                    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                      aria-label="Giải thích cơ cấu trạng thái đơn hàng">?</button>
+                    <span class="sla-tip" role="tooltip">
+                      <span class="sla-tip__y">Phân loại theo trạng thái hiện tại của tập đơn hàng được tạo trong kỳ báo
+                        cáo.</span>
+                    </span>
+                  </span>
+                  <span class="panel__note">trạng thái hiện tại của đơn tạo trong kỳ</span>
+                </h2>
+                <div id="ptChartDonTrangThai" class="pt-xu-huong"></div>
+              </section>
+            </div>
+
+            <section class="panel">
+              <h2 class="panel__head">Sản phẩm được đặt nhiều nhất
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích sản phẩm được đặt nhiều nhất">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Tổng hợp số lượng và giá trị sản phẩm trên các đơn chưa hủy được tạo trong
+                      kỳ; chưa giới hạn riêng nhóm đơn đã giao thành công.</span>
+                  </span>
+                </span>
+                <span class="panel__note">trên đơn không hủy tạo trong kỳ</span>
+              </h2>
+              <div class="bang-cuon">
+                <table class="bang" id="ptBhSanPham"></table>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h2 class="panel__head">Kết quả bán hàng theo kênh
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích kết quả bán hàng theo kênh">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Phân bổ các đơn tạo trong kỳ theo nền tảng và tài khoản kênh gắn với hội
+                      thoại. Đơn tạo ngoài hội thoại chỉ hiển thị cho tài khoản có quyền xem toàn bộ kênh.</span>
+                  </span>
+                </span>
+                <span class="panel__note">trạng thái hiện tại của đơn tạo trong kỳ</span>
+              </h2>
+              <div class="bang-cuon">
+                <table class="bang" id="ptBhKenh"></table>
+              </div>
+            </section>
+          </div>
+
+          <!-- TAB 4: HIỆU QUẢ AI AGENT -->
+          <div class="pt-pane" id="pt-tab-ai" data-pt-panel="ai" role="tabpanel" aria-labelledby="pt-nut-ai" hidden>
+            <div id="ptAiTong" class="readout pt-kpi"></div>
+
+            <div class="split pt-charts">
+              <section class="panel">
+                <h2 class="panel__head">Kết quả xử lý của AI
+                  <span class="panel__note">hội thoại có AI tham gia</span>
+                </h2>
+                <div id="ptChartAiKetQua" class="pt-xu-huong"></div>
+              </section>
+              <section class="panel">
+                <h2 class="panel__head">Chi phí AI theo thời gian
+                  <span class="panel__note">theo ngày (giờ VN)</span>
+                </h2>
+                <div id="ptChartAiChiPhi" class="pt-xu-huong"></div>
+              </section>
+            </div>
+
+            <section class="panel">
+              <h2 class="panel__head">Hiệu quả theo hồ sơ AI
+                <span class="sla-tip-boc kho-tip">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                    aria-label="Giải thích chỉ số căn cứ theo hồ sơ AI">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Các cột Có căn cứ, Không căn cứ và Chưa đánh giá phản ánh việc đối chiếu tài
+                      liệu tri thức nội bộ trên tin nhắn do mô hình sinh, không đồng nghĩa độ chính xác thực tế của
+                      AI.</span>
+                  </span>
+                </span>
+                <span class="panel__note">căn cứ tài liệu ≠ độ chính xác AI</span>
+              </h2>
+              <div class="bang-cuon">
+                <table class="bang" id="ptAi"></table>
+              </div>
+            </section>
+
+            <div class="split">
+              <section class="panel">
+                <h2 class="panel__head">Chi phí và hiệu năng theo mô hình
+                  <span class="panel__note">trong kỳ đã chọn</span>
+                </h2>
+                <div class="bang-cuon">
+                  <table class="bang" id="ptAiModel"></table>
+                </div>
+              </section>
+              <section class="panel">
+                <h2 class="panel__head">Hội thoại tốn chi phí nhất trong kỳ
+                  <span class="sla-tip-boc kho-tip">
+                    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                      aria-label="Giải thích xếp hạng hội thoại chi phí cao">?</button>
+                    <span class="sla-tip" role="tooltip">
+                      <span class="sla-tip__y">Xếp hạng theo tổng chi phí tin nhắn AI phát sinh riêng trong khoảng thời
+                        gian báo cáo, không lấy chi phí cộng dồn trọn đời của hội thoại.</span>
+                    </span>
+                  </span>
+                  <span class="panel__note">chi phí phát sinh trong kỳ</span>
+                </h2>
+                <div class="bang-cuon">
+                  <table class="bang" id="ptAiTop"></table>
+                </div>
+              </section>
             </div>
           </div>
-          <h3 class="subhead">Hội thoại tốn nhất</h3>
-          <div id="costTop" class="rows"></div>
-        </section>
-
-        <section class="panel">
-          <h2 class="panel__head">Tin nhắn gửi và nhận
-            <span class="panel__note">theo nền tảng và vai · nháp được duyệt sau vẫn tính ngày tạo nháp</span>
-          </h2>
-          <div class="bang-cuon">
-            <table class="bang" id="ptTin"></table>
-          </div>
-        </section>
-
+        </div>
       </section>
 
       <!-- ============ CÀI ĐẶT · CẤU HÌNH CHUNG ============
@@ -1280,11 +1497,13 @@
             aria-label="Tích hợp hệ thống ngoài" hidden>
             <p class="empty" id="kn-tich-hop-cho">Đang tải các dịch vụ tích hợp…</p>
           </div>
-          <div class="kn-phan ls-hai-cot" id="kn-phan-lich-su" data-kn-thuoc="lich-su" data-ls-tab="kenh" role="tabpanel" aria-label="Lịch sử kết nối"
-            hidden>
+          <div class="kn-phan ls-hai-cot" id="kn-phan-lich-su" data-kn-thuoc="lich-su" data-ls-tab="kenh"
+            role="tabpanel" aria-label="Lịch sử kết nối" hidden>
             <div class="tabs ls-subtabs" role="tablist" aria-label="Nhóm lịch sử kết nối">
-              <button type="button" class="tab is-on" role="tab" data-kn-ls-tab="kenh" aria-selected="true">Tài khoản kênh</button>
-              <button type="button" class="tab" role="tab" data-kn-ls-tab="dich_vu" aria-selected="false">Dịch vụ tích hợp</button>
+              <button type="button" class="tab is-on" role="tab" data-kn-ls-tab="kenh" aria-selected="true">Tài khoản
+                kênh</button>
+              <button type="button" class="tab" role="tab" data-kn-ls-tab="dich_vu" aria-selected="false">Dịch vụ tích
+                hợp</button>
             </div>
             <section class="panel" id="kn-dtg-panel" data-ls-nhom="kenh">
               <h2 class="panel__head">Lịch sử tài khoản kênh

@@ -27,10 +27,17 @@ const m = fn({ toiQuyen: new Set(['nhat_ky.doc']) },
   () => '10:30', () => '10:30', (t, c) => `<div><b>${t}</b><span>${c}</span></div>`,
   async () => ({}), () => {}, async () => null, {}, { addEventListener() {} }, {});
 const ds = JSON.parse(process.argv[2]);
+const locs = {};
+for (const k of ['tat_ca', 'nghiep_vu', 'van_hanh', 'ky_thuat']) {
+  m.nk.hien = k;
+  locs[k] = m.nkChuoiLoc();
+}
+m.nk.hien = 'tat_ca';
 console.log(JSON.stringify({
   dong: ds.map((b) => m.nkDong(b)),
   chi_tiet: m.nkVeChiTiet(ds[0]),
   loc: m.nkChuoiLoc(),
+  locs,
 }));
 """
 
@@ -72,7 +79,7 @@ def test_dong_noi_ai_lam_gi_voi_ai_va_chi_mo_duoc_khi_co_quyen():
     # Đối tượng mở được là NÚT đi tới; không mở được chỉ là chữ.
     assert 'data-nk-lk="don_hang|d1"' in dong
     assert "data-nk-lk=\"hoi_thoai|h1\"" not in dong and "Hội thoại h1" in dong
-    assert "Kết quả: mã đơn: DH1" in dong
+    assert "mã đơn: DH1" in dong and "25/11/2026 10:30" in dong
     # Mã kỹ thuật không lên dòng — chỉ ở phần chi tiết kỹ thuật.
     assert "order.created" not in dong and "erp.ngat_mach" not in gop.split("data-nk-tung=")[0]
     assert "order.created" in kq["chi_tiet"] and "Dữ liệu kỹ thuật" in kq["chi_tiet"]
@@ -81,9 +88,13 @@ def test_dong_noi_ai_lam_gi_voi_ai_va_chi_mo_duoc_khi_co_quyen():
     assert "Kỹ thuật" in gop
 
 
-def test_mac_dinh_chi_nghiep_vu_va_gop_dong_lap():
-    loc = _ve([_ban_ghi()])["loc"]
-    assert "muc_do=nghiep_vu" in loc and "gom=true" in loc
+def test_mac_dinh_tat_ca_gop_dong_lap_va_bon_che_do_doc_lap():
+    kq = _ve([_ban_ghi()])
+    assert "muc_do=" not in kq["loc"] and "gom=true" in kq["loc"]
+    assert "muc_do=" not in kq["locs"]["tat_ca"]
+    assert "muc_do=nghiep_vu" in kq["locs"]["nghiep_vu"] and "van_hanh" not in kq["locs"]["nghiep_vu"]
+    assert "muc_do=van_hanh" in kq["locs"]["van_hanh"] and "nghiep_vu" not in kq["locs"]["van_hanh"]
+    assert "muc_do=ky_thuat" in kq["locs"]["ky_thuat"] and "van_hanh" not in kq["locs"]["ky_thuat"]
 
 
 def test_bo_loc_muc_khong_dung_lop_cua_cong_tac_ai():

@@ -43,7 +43,7 @@ async function refresh() {
        `tabDangHien(id)` cho các khối luôn ở lại dù có mô-đun gắn vào.
        Tab gộp nhiều nguồn thì mỗi nguồn kèm `coQuyen`: thiếu một quyền mà
        vẫn gọi là một 403 chặn mọi loader phía sau, mỗi 6 giây. */
-    if (dangMo("cv-ca-truc")) { await loadTinChet(); await loadVoChu(); await loadCaCuaToi(); await loadTongQuanCa(); }
+    if (dangMo("cv-ca-truc")) { await loadTongQuanCa(); }
     if (dangMo("cv-danh-sach")) await loadCongViec();
     if (tabDangHien("cc-nhan")) {
       if (coQuyen("khach.doc") || $("#truong-ds")) await loadTruongKhach();

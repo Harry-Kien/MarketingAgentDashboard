@@ -466,18 +466,26 @@ async def get_order_detail(
     ]
 
     cv_rows = await db.fetch(
-        "SELECT id, tieu_de, trang_thai, uu_tien, ket_qua, tao_luc, xong_luc "
+        "SELECT id, tieu_de, trang_thai, uu_tien, nhom_viec, nguon, "
+        "       order_id, conversation_id, contact_id, ket_qua, tao_luc, xong_luc "
         "FROM cong_viec WHERE order_id = $1 OR khoa_chong_trung LIKE $2 "
         "ORDER BY tao_luc DESC LIMIT 10",
         oid,
         f"%:{r['ma_don']}",
     )
+    from agent.core import cong_viec as _cv
+
     don["cong_viec"] = [
         {
             "id": str(c["id"]),
             "tieu_de": c["tieu_de"],
             "trang_thai": c["trang_thai"],
             "uu_tien": c["uu_tien"],
+            "uu_tien_hien_thi": _cv.chuan_uu_tien_hien_thi(c["uu_tien"]),
+            "nhan_uu_tien": _cv.NHAN_UU_TIEN_DON_GIAN.get(
+                _cv.chuan_uu_tien_hien_thi(c["uu_tien"]), "Bình thường"
+            ),
+            "nhom_viec": _cv.xac_dinh_nhom_viec(dict(c))[0],
             "ket_qua": c.get("ket_qua") or "",
             "tao_luc": _iso(c["tao_luc"]),
             "xong_luc": _iso(c.get("xong_luc")),

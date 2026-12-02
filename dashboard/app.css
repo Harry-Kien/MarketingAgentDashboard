@@ -8513,6 +8513,22 @@ svg {
 
   .cvx-khung {
     margin-bottom: 0;
+    overflow: visible;
+  }
+
+  .cvx-loc-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .nhan-loc__khung.cvx-loc-khung {
+    left: auto;
+    right: 0;
+    width: min(340px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
   }
 
   .cvx-khung__dau {

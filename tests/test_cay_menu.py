@@ -228,7 +228,7 @@ def test_ten_man_cu_van_dan_toi_dung_tab():
 # ------------------------------------------------------------ chuyển nội dung
 
 @pytest.mark.parametrize("tid,ids", [
-    ("cv-ca-truc", ["readout", "pnChet", "pnVoChu", "queue", "cvTrongCa", "cvChuaGiao", "cvSla"]),
+    ("cv-ca-truc", ["caCuaToi", "readout", "cvCanChuY", "cvTrongCa", "cvSuCoPanel", "dsChet", "dsKenhLoi"]),
     ("cv-danh-sach", ["cv-ds", "cv-them"]),
     ("cc-nhan", ["truong-ds"]),
     ("cc-tu-dong", ["mauNhanhDs", "qtDs", "qtForm"]),

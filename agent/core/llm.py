@@ -123,29 +123,6 @@ def price(model: str, t_in: int, t_out: int, c_read: int = 0, c_write: int = 0) 
     ) / 1_000_000
 
 
-def parse_json(text: str) -> dict | None:
-    """
-    Gỡ JSON ra khỏi câu trả lời của model.
-
-    Model đôi khi bọc JSON trong khối mã dù đã dặn không, hoặc kèm một câu
-    dẫn. Thử lần lượt: nguyên văn -> bỏ rào khối mã -> bốc cặp ngoặc ngoài
-    cùng. Không ra thì trả None để người gọi tự quyết, không ném lỗi.
-    """
-    import re
-
-    cleaned = re.sub(r"^```(?:json)?|```$", "", (text or "").strip(), flags=re.MULTILINE)
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
-        if not match:
-            return None
-        try:
-            return json.loads(match.group(0))
-        except json.JSONDecodeError:
-            return None
-
-
 def cached_system(stable: str, volatile: str = "") -> dict:
     """
     Gói system prompt. Phần ỔN ĐỊNH tách khỏi phần BIẾN ĐỘNG để lớp dưới

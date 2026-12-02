@@ -6,7 +6,6 @@ import os
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -779,11 +778,16 @@ def test_bug_tb_05_doi_phu_trach_viec_hoi_thoai_va_khach_hang(app_that):
         assert qt.put(f"/api/nguoi-dung/{uid}/vai-tro", json={"vai_tro": [vt_nv]}).status_code == 200
         _them_thanh_vien(app_that, tk, uid)
 
-    # A) Công việc quá hạn đổi chủ từ lan -> minh
-    vid = qt.post("/api/cong-viec", json={
-        "tieu_de": "Gọi lại đơn gấp", "nguoi_nhan": lan_id,
+    # A) Công việc quá hạn đổi chủ từ lan -> minh (gắn hội thoại CSKH hợp lệ)
+    _khach_nhan(app_that, tk, "Khách Việc Gấp", "cần gọi lại")
+    cid_viec = _cid_moi_nhat(app_that, tk)
+    r_v = qt.post("/api/cong-viec", json={
+        "nhom_viec": "cskh", "conversation_id": cid_viec,
+        "tieu_de": "Gọi lại khách gấp", "nguoi_nhan": lan_id,
         "han": "2026-01-01T00:00:00Z",
-    }).json()["id"]
+    })
+    assert r_v.status_code == 201, r_v.text
+    vid = r_v.json()["id"]
     assert _chay(app_that, giao_viec.quet_viec_qua_han) == 1
     assert any(x["loai"] == "viec_qua_han" and x["nhom"] == "can_xu_ly" for x in _tb(lan)["thong_bao"])
 
@@ -950,10 +954,11 @@ def test_bug_tb_07_ngu_nghia_trang_thai_de_xuat_ai(app_that):
 
 
 def test_bug_tb_08_meta_token_khong_trung_cong_viec_va_kenh_can_xac_thuc(app_that, monkeypatch):
-    """BUG-TB-08: đã có công việc token Meta đang mở thì không phát trùng kenh_can_xac_thuc."""
+    """BA-CV-01 + BUG-TB-08: giai đoạn chuyển tiếp vẫn phát kenh_can_xac_thuc dù có việc Meta token cũ, đóng thông báo việc cũ và chống trùng."""
     import base64
     from agent.channels.base import ConnectionCheck
     from agent.config import settings
+    from agent.core import thong_bao_noi_bo as tb
     from agent.omnichannel.account_repository import PostgresAccountRepository
     from agent.omnichannel.account_verification import NativeConnectionVerifier
 
@@ -971,18 +976,23 @@ def test_bug_tb_08_meta_token_khong_trung_cong_viec_va_kenh_can_xac_thuc(app_tha
                "INSERT INTO cong_viec (tieu_de, uu_tien, trang_thai, khoa_chong_trung) "
                "VALUES ('Token Facebook sắp hết hạn', 'gap', 'moi', $1) RETURNING id",
                f"kenh:token_meta:{aid}:2026-12-01")["id"]
+    # Giả lập giai đoạn chuyển tiếp từng có thông báo công việc cũ chưa xử lý
+    _chay(app_that, lambda: tb.bao_viec_chua_giao(vid, tieu_de_viec="Token Facebook sắp hết hạn"))
 
     class AdapterHetHan:
         async def verify_connection(self):
             return ConnectionCheck(False, "provider.token_expired", detail={"message": "Expired"})
 
     _chay(app_that, lambda: NativeConnectionVerifier(PostgresAccountRepository(), lambda _a: AdapterHetHan()).verify(UUID(aid), actor_id=uuid4()))
-    assert [x for x in _tb(qt)["thong_bao"] if x["loai"] == "kenh_can_xac_thuc"] == []
-
-    # Khi việc Meta token đã đóng -> verify thất bại mới phát cảnh báo kênh
-    _mot(app_that, "UPDATE cong_viec SET trang_thai = 'xong', xong_luc = now() WHERE id = $1::uuid RETURNING 1", str(vid))
-    _chay(app_that, lambda: NativeConnectionVerifier(PostgresAccountRepository(), lambda _a: AdapterHetHan()).verify(UUID(aid), actor_id=uuid4()))
-    assert len([x for x in _tb(qt)["thong_bao"] if x["loai"] == "kenh_can_xac_thuc"]) == 1
+    _chay(app_that, lambda: tb.bao_kenh_can_xac_thuc(aid, ten_tai_khoan="Fanpage Chính", kenh="facebook", ly_do="Token hết hạn"))
+    ds_tb = _tb(qt)["thong_bao"]
+    kenh_tb = [x for x in ds_tb if x["loai"] == "kenh_can_xac_thuc"]
+    assert len(kenh_tb) == 1 and kenh_tb[0]["nhom"] == "can_xu_ly"
+    assert not any(
+        x["loai"] in ("duoc_giao_viec", "viec_chua_giao") and x["can_xu_ly"]
+        and (x["lien_ket"] or {}).get("id") == str(vid)
+        for x in ds_tb
+    ), "Thông báo công việc kenh:token_meta cũ phải được chốt khi chuyển sang kenh_can_xac_thuc"
 
 
 def test_tech_debt_kh_01_giao_hang_loat_mot_khach(app_that):

@@ -917,15 +917,46 @@ async def xu_ly_webhook_van_chuyen(
         )
         return {"ok": True, "chi_thong_tin": True}
 
-    # Mã hãng không nhận ra: GIỮ NGUYÊN trạng thái cũ, gọi người, và KHÔNG
-    # nói gì với khách. Đoán bừa "đang giao" là trả lời sai cho kiện đã mất.
+    # Mã hãng không nhận ra: chỉ tạo công việc nếu đơn đang giao thực sự cần nghiệp vụ theo dõi;
+    # nếu là lỗi kỹ thuật/đơn đã kết thúc (da_giao/da_huy, thiếu mã vận đơn, hoặc mã trạng thái rỗng)
+    # thì chỉ ghi event + cảnh báo kỹ thuật, KHÔNG tạo cong_viec.
     if st_noi_bo is None:
+        st_don = str(order.get("trang_thai") or order.get("status") or "").strip().lower()
+        co_van_don = bool(str(event.ma_van_don or order.get("ma_van_don") or "").strip())
+        co_ma_trang_thai = bool(str(event.trang_thai_goc or "").strip())
+        la_loi_ky_thuat_hoac_ket_thuc = (
+            st_don in ("da_giao", "da_huy")
+            or not co_van_don
+            or not co_ma_trang_thai
+        )
         await db.log_event(
             "shipping.trang_thai_la", carrier=provider_name,
             ma_don=str(order.get("ma_don") or ""),
             ma_van_don=event.ma_van_don,
             trang_thai_goc=event.trang_thai_goc,
+            chi_canh_bao_ky_thuat=la_loi_ky_thuat_hoac_ket_thuc,
         )
+        if la_loi_ky_thuat_hoac_ket_thuc:
+            from agent import canh_gac
+
+            await canh_gac.bao_dong(
+                tieu_de=f"Webhook {provider_name} gửi mã trạng thái lạ",
+                muc_do="canh_bao",
+                chi_tiet=(
+                    f"Đơn {order.get('ma_don')} (trạng thái={st_don or '?'}, "
+                    f"vận đơn={event.ma_van_don or order.get('ma_van_don') or 'chưa có'}) "
+                    f"nhận mã lạ '{event.trang_thai_goc or 'rỗng'}' — chỉ ghi nhận kỹ thuật, "
+                    "không tạo công việc."
+                ),
+            )
+            return {
+                "ok": True,
+                "can_nguoi_xem": False,
+                "note": (
+                    f"Ghi nhận sự kiện kỹ thuật từ {provider_name} "
+                    "(không tạo công việc vì đơn đã kết thúc hoặc thiếu thông tin vận đơn)."
+                ),
+            }
         # Nhật ký thôi là không ai biết: kiện có thể đang lạc. Sinh VIỆC cho
         # người tra trên trang hãng (rà soát 29.10.2026).
         await cong_viec.tao_tu_van_chuyen(

@@ -241,7 +241,11 @@ LOAI_HANH_DONG: dict[str, str] = {
     ),
     "kenh_can_xac_thuc": (
         "t.da_xu_ly_luc IS NULL AND ca_tb.id IS NOT NULL "
-        "AND ca_tb.status IN ('reauth_required', 'degraded')"
+        "AND (ca_tb.status IN ('reauth_required', 'degraded') "
+        "     OR EXISTS (SELECT 1 FROM events ev_tb "
+        "                WHERE ev_tb.kind IN ('meta.token_sap_het', 'meta.token_chet') "
+        "                  AND ev_tb.detail->>'account_id' = ca_tb.id::text "
+        "                  AND ev_tb.created_at >= greatest(t.tao_luc - interval '1 hour', now() - interval '35 days')))"
     ),
     "tin_nhan_that_bai": (
         "t.da_xu_ly_luc IS NULL AND ob_tb.id IS NOT NULL AND ob_tb.status = 'dead' "
@@ -990,16 +994,18 @@ async def bao_kenh_can_xac_thuc(
         ten = (ten_tai_khoan or str(aid))[:80]
         nd = ly_do.strip() or f"Kênh {kenh_nhan} «{ten}» cần xác thực lại để tiếp tục nhận và gửi tin."
         async with _ket_noi(conn) as c:
-            # BUG-TB-08: sự cố token Meta đã tạo cong_viec đang mở thì không phát trùng kenh_can_xac_thuc.
-            if (kenh or "").lower() in ("facebook", "instagram"):
-                da_co_viec = await c.fetchval(
-                    "SELECT 1 FROM cong_viec "
-                    "WHERE khoa_chong_trung LIKE 'kenh:token_meta:' || $1 || ':%' "
-                    "  AND trang_thai IN ('moi', 'dang_lam') LIMIT 1",
-                    str(aid),
-                )
-                if da_co_viec:
-                    return 0
+            # BA-CV-01 + BUG-TB-08: luôn phát kenh_can_xac_thuc (chống trùng qua khoa_chong_trung)
+            # và chốt các thông báo công việc cũ `kenh:token_meta:<aid>:%` nếu còn mở từ giai đoạn
+            # chuyển tiếp, để không bị mất cảnh báo lẫn không sinh 2 thông báo song song.
+            await c.execute(
+                "UPDATE thong_bao SET da_xu_ly_luc = coalesce(da_xu_ly_luc, now()), "
+                "khoa_chong_trung = NULL "
+                "WHERE da_xu_ly_luc IS NULL AND cong_viec_id IN ("
+                "  SELECT id FROM cong_viec "
+                "  WHERE khoa_chong_trung LIKE 'kenh:token_meta:' || $1 || ':%'"
+                ")",
+                str(aid),
+            )
             nhan = await nguoi_nhan_kenh(c, aid)
             if not nhan:
                 _khong_ai_nhan("kenh_can_xac_thuc", aid)

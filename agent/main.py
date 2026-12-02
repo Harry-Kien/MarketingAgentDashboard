@@ -33,6 +33,7 @@ from agent.api.nhan_su import router as nhan_su_router
 from agent.api.tra_loi_nhanh import router as tra_loi_nhanh_router
 from agent.api.tu_dong_api import router as tu_dong_router
 from agent.api.lich_ca import router as lich_ca_router
+from agent.api.lich_ca import router_ca_truc as ca_truc_router
 from agent.api.hoi_thoai_nhan import router as hoi_thoai_nhan_router
 from agent.api.nhan import router as danh_muc_nhan_router
 from agent.api.bao_cao_nhan_vien import router as bao_cao_nhan_vien_router
@@ -265,22 +266,25 @@ async def canh_han_token_meta_loop() -> None:
                     )
                     # Báo động đi vào webhook — chỗ chủ cửa hàng không mở
                     # (19.11.2026: cảnh báo từ hôm trước mà không ai biết).
-                    # Thêm một CÔNG VIỆC: hiện trên dashboard và tự báo nhân
-                    # viên. Khoá theo ngày hết hạn: mỗi đợt hết hạn một việc.
-                    from datetime import datetime, timedelta, timezone
+                    # BA-CV-01 (S17a): chuyển từ cong_viec sang thong_bao nội bộ
+                    # dẫn thẳng tới Kết nối kênh (`cc-ket-noi`), không đẻ task vào Danh sách công việc.
+                    from agent.core import thong_bao_noi_bo as _tb
 
-                    from agent.core import cong_viec as _cv
-
-                    han = (datetime.now(timezone.utc)
-                           + timedelta(days=max(0.0, float(con or 0)))).date()
-                    await _cv.tao_tu_kenh(
-                        tieu_de=(f"Đăng nhập Facebook lại cho '{acc.display_name[:60]}'"
-                                 + (f" — còn {max(0, int(con or 0))} ngày"
-                                    if kq["muc"] == "sap_het" else " — ĐÃ HẾT HẠN")),
-                        mo_ta=("Quyền dữ liệu Meta của kênh này sắp hết/đã hết: hết là "
-                               "tin khách không về nữa. Vào Kết nối → Kết nối Facebook "
-                               "bằng đăng nhập, chọn lại đúng Trang để gia hạn 90 ngày."),
-                        khoa=f"kenh:token_meta:{acc.id}:{han.isoformat()}",
+                    ly_do = (
+                        f"Token Meta của '{acc.display_name[:60]}' "
+                        + (
+                            f"còn {max(0, int(con or 0))} ngày — vào Kết nối → Kết nối Facebook "
+                            "đăng nhập lại để gia hạn 90 ngày."
+                            if kq["muc"] == "sap_het"
+                            else "ĐÃ HẾT HẠN — tin khách không về nữa. Vào Kết nối → Kết nối Facebook "
+                            "đăng nhập lại ngay."
+                        )
+                    )
+                    await _tb.bao_kenh_can_xac_thuc(
+                        acc.id,
+                        ten_tai_khoan=acc.display_name,
+                        kenh=kenh.value,
+                        ly_do=ly_do,
                     )
                     await canh_gac.bao_dong(
                         tieu_de="Token Meta sắp hết hạn",
@@ -1004,6 +1008,7 @@ app.include_router(tich_hop.router)
 app.include_router(tra_loi_nhanh_router)
 app.include_router(tu_dong_router)
 app.include_router(lich_ca_router)
+app.include_router(ca_truc_router)
 app.include_router(hoi_thoai_nhan_router)
 app.include_router(danh_muc_nhan_router)
 app.include_router(bao_cao_nhan_vien_router)

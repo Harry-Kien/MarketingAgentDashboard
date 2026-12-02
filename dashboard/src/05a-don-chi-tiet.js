@@ -132,14 +132,20 @@ function dhVeTabTongQuan(ct) {
        </button>`
     : "";
   const cvList = Array.isArray(ct.cong_viec) ? ct.cong_viec : [];
-  const cvHtml = cvList.length
+  const taoViecBtn = coQuyen("cong_viec.sua")
+    ? `<button type="button" class="btn btn--sm btn--ghost" data-don-tao-viec="${esc(ct.id)}">+ Tạo việc</button>`
+    : "";
+  const cvHtml = (cvList.length || taoViecBtn)
     ? `<section class="cvx-muc">
-        <h4 class="cvx-muc__tieu">Công việc liên quan (${cvList.length})</h4>
-        <ul class="dh-timeline">${cvList.map((v) => `<li>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+          <h4 class="cvx-muc__tieu" style="margin:0">Công việc liên quan (${cvList.length})</h4>
+          ${taoViecBtn}
+        </div>
+        ${cvList.length ? `<ul class="dh-timeline">${cvList.map((v) => `<li>
           <b>${esc(v.tieu_de)}</b> · <span class="tag tag--plain">${esc(({moi: "Chờ xử lý", dang_lam: "Đang làm", xong: "Hoàn thành", huy: "Đã hủy"})[v.trang_thai] || "Chưa rõ")}</span>
           ${v.ket_qua ? `<div style="margin-top:2px">${esc(v.ket_qua)}</div>` : ""}
           <time>${esc(dhFullTime(v.tao_luc))}</time>
-        </li>`).join("")}</ul>
+        </li>`).join("")}</ul>` : '<p class="cvx-muc__trong">Chưa có công việc nào gắn đơn này.</p>'}
       </section>`
     : "";
 

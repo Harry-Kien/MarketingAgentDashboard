@@ -276,13 +276,20 @@ def _hai_kenh(url: str):
 
 # ------------------------------------------------------------------ đếm chip lọc nhanh
 
+def _khach_id(url: str) -> str:
+    return str(_chay(url, lambda conn: conn.fetchval(
+        "INSERT INTO contacts (display_name) VALUES ('Chị Hoa') RETURNING id"
+    )))
+
+
 def test_danh_sach_tra_so_dem_chip_va_tong_that(csdl_kiem_thu):
     _dung(csdl_kiem_thu)
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
         qua = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-        ids = [khach.post("/api/cong-viec", json={"tieu_de": f"Việc {i}"}).json()["id"]
+        ids = [khach.post("/api/cong-viec", json={"tieu_de": f"Việc {i}", "contact_id": kh_id}).json()["id"]
                for i in range(5)]
-        khach.post("/api/cong-viec", json={"tieu_de": "Gọi khách quá hạn", "han": qua})
+        khach.post("/api/cong-viec", json={"tieu_de": "Gọi khách quá hạn", "contact_id": kh_id, "han": qua})
         khach.put(f"/api/cong-viec/{ids[0]}", json={"trang_thai": "dang_lam", "nguoi_nhan": SEP_ID})
         khach.put(f"/api/cong-viec/{ids[1]}", json={"trang_thai": "xong", "ket_qua": "ok"})
         khach.put(f"/api/cong-viec/{ids[2]}", json={"trang_thai": "huy", "ghi_chu": "trùng"})
@@ -307,18 +314,27 @@ def test_danh_sach_tra_so_dem_chip_va_tong_that(csdl_kiem_thu):
 
 
 def test_dong_viec_mang_tien_do_that_va_lich_su_co_nhom(csdl_kiem_thu):
+    """Lịch sử `tien_do` cũ / tự sinh từ nhập hàng hoàn vẫn được bảo toàn & phân nhóm; API & JOIN thừa đã bỏ."""
+    from agent.core import cong_viec as cv
+
     _dung(csdl_kiem_thu)
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
-        vid = khach.post("/api/cong-viec", json={"tieu_de": "Gọi lại khách"}).json()["id"]
-        d = next(v for v in khach.get("/api/cong-viec").json()["cong_viec"] if v["id"] == vid)
-        assert d["so_tien_do"] == 0 and d["tien_do_cuoi"] is None
-        for chu in ("Đã gọi lần 1", "Khách hẹn 15h"):
-            assert khach.post(f"/api/cong-viec/{vid}/tien-do", json={"noi_dung": chu}).status_code == 201
+        vid = khach.post("/api/cong-viec", json={"tieu_de": "Gọi lại khách", "contact_id": kh_id}).json()["id"]
+        assert khach.post(f"/api/cong-viec/{vid}/tien-do", json={"noi_dung": "test"}).status_code in (404, 405)
+
+        async def chen_ls(conn):
+            for chu in ("Đã gọi lần 1", "Nhập hàng hoàn #1"):
+                await conn.execute(
+                    "INSERT INTO cong_viec_lich_su (cong_viec_id, loai, nguoi_id, ghi_chu) "
+                    "VALUES ($1, 'tien_do', $2, $3)",
+                    UUID(vid), UUID(SEP_ID), chu,
+                )
+
+        _chay(csdl_kiem_thu, chen_ls)
         khach.put(f"/api/cong-viec/{vid}", json={"nguoi_nhan": SEP_ID})
         d = next(v for v in khach.get("/api/cong-viec").json()["cong_viec"] if v["id"] == vid)
-        assert d["so_tien_do"] == 2 and d["tien_do_cuoi"] == "Khách hẹn 15h" and d["tien_do_luc"]
-
-        from agent.core import cong_viec as cv
+        assert "so_tien_do" not in d and "tien_do_cuoi" not in d and "tien_do_luc" not in d
 
         ct = khach.get(f"/api/cong-viec/{vid}").json()
         nhom = [(dong["loai"], dong["nhom"]) for dong in ct["lich_su"]]
@@ -414,6 +430,7 @@ def test_ngu_canh_tao_kenh_khac_la_404(csdl_kiem_thu):
 
 def test_nguoi_nhan_duoc_noi_ca_nghi_va_tai_that(csdl_kiem_thu):
     an, chi, dung = _dung(csdl_kiem_thu, ("an", {}), ("chi", {"ca": False}), ("dung", {}))
+    kh_id = _khach_id(csdl_kiem_thu)
 
     async def nghi(conn):
         await conn.execute(
@@ -422,7 +439,7 @@ def test_nguoi_nhan_duoc_noi_ca_nghi_va_tai_that(csdl_kiem_thu):
     _chay(csdl_kiem_thu, nghi)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
         for i in range(2):
-            khach.post("/api/cong-viec", json={"tieu_de": f"Việc an {i}", "nguoi_nhan": an})
+            khach.post("/api/cong-viec", json={"tieu_de": f"Việc an {i}", "contact_id": kh_id, "nguoi_nhan": an})
         ds = {n["id"]: n for n in khach.get("/api/cong-viec/nguoi-nhan-duoc").json()["nguoi"]}
     assert ds[an]["trong_ca_that"] is True and ds[an]["so_mo"] == 2
     # Không lịch ca: `dang_trong_ca` nói true cho mọi giờ (0034) — không được
@@ -438,10 +455,11 @@ def test_nguoi_nhan_duoc_noi_ca_nghi_va_tai_that(csdl_kiem_thu):
 
 def test_chuong_can_xu_ly_theo_tinh_trang_that(csdl_kiem_thu):
     (an,) = _dung(csdl_kiem_thu, ("an", {}))
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
-        mo = khach.post("/api/cong-viec", json={"tieu_de": "Việc còn mở", "nguoi_nhan": an}).json()["id"]
-        xong = khach.post("/api/cong-viec", json={"tieu_de": "Việc đã xong", "nguoi_nhan": an}).json()["id"]
-        huy = khach.post("/api/cong-viec", json={"tieu_de": "Việc bị hủy", "nguoi_nhan": an}).json()["id"]
+        mo = khach.post("/api/cong-viec", json={"tieu_de": "Việc còn mở", "contact_id": kh_id, "nguoi_nhan": an}).json()["id"]
+        xong = khach.post("/api/cong-viec", json={"tieu_de": "Việc đã xong", "contact_id": kh_id, "nguoi_nhan": an}).json()["id"]
+        huy = khach.post("/api/cong-viec", json={"tieu_de": "Việc bị hủy", "contact_id": kh_id, "nguoi_nhan": an}).json()["id"]
         assert khach.put(f"/api/cong-viec/{xong}", json={"trang_thai": "xong", "ket_qua": "ok"}).status_code == 200
         assert khach.put(f"/api/cong-viec/{huy}", json={"trang_thai": "huy", "ghi_chu": "trùng"}).status_code == 200
 

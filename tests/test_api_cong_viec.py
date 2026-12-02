@@ -134,6 +134,11 @@ def _sep() -> dict:
                      "cong_viec.xem_tat_ca", id=SEP_ID, ten="sep")
 
 
+def _khach_id(url: str, ten: str = "Chị Hoa") -> str:
+    _dung_luoc_do(url)
+    return str(_sql(url, "INSERT INTO contacts (display_name) VALUES ($1) RETURNING id", ten))
+
+
 def _nv(url: str, ten: str = "thao") -> dict:
     _dung_luoc_do(url)
     uid = _sql(url, "INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_bam, "
@@ -142,8 +147,10 @@ def _nv(url: str, ten: str = "thao") -> dict:
 
 
 def test_tao_liet_ke_va_doi_trang_thai(csdl_kiem_thu):
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
         r = khach.post("/api/cong-viec", json={
+            "nhom_viec": "cskh", "contact_id": kh_id,
             "tieu_de": "Gọi lại chị Hoa", "mo_ta": "Hỏi về serum",
             "uu_tien": "cao"})
         assert r.status_code == 201, r.text
@@ -209,9 +216,10 @@ def test_danh_dau_lam_lai_thi_xoa_xong_luc(csdl_kiem_thu):
     lại việc mà quên xoá `xong_luc` thì Postgres ném — và người dùng thấy
     một 500 không nói gì.
     """
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
         vid = khach.post("/api/cong-viec",
-                         json={"tieu_de": "Kiểm kho"}).json()["id"]
+                         json={"tieu_de": "Kiểm hàng khách đặt", "contact_id": kh_id}).json()["id"]
         khach.put(f"/api/cong-viec/{vid}", json={"trang_thai": "xong"})
         r = khach.put(f"/api/cong-viec/{vid}", json={"trang_thai": "dang_lam"})
         assert r.status_code == 200, r.text
@@ -220,9 +228,10 @@ def test_danh_dau_lam_lai_thi_xoa_xong_luc(csdl_kiem_thu):
 
 
 def test_trang_thai_la_thi_422(csdl_kiem_thu):
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
         vid = khach.post("/api/cong-viec",
-                         json={"tieu_de": "Việc thử"}).json()["id"]
+                         json={"tieu_de": "Việc thử", "contact_id": kh_id}).json()["id"]
         r = khach.put(f"/api/cong-viec/{vid}", json={"trang_thai": "dang_treo"})
         assert r.status_code == 422
 
@@ -232,15 +241,31 @@ def test_giao_cho_nguoi_khac_can_quyen_rieng(csdl_kiem_thu):
     Không tách quyền thì bất kỳ ai tạo được việc cũng đẩy được việc sang
     đầu người khác, và màn Công việc của họ đầy thứ họ không nhận.
     """
+    import asyncpg
+
     nv = _nv(csdl_kiem_thu)
+
+    async def dung_ht():
+        conn = await asyncpg.connect(csdl_kiem_thu)
+        try:
+            cid = await _dung_hoi_thoai(conn, ext="giao-quyen")
+            await conn.execute(
+                "INSERT INTO account_memberships (account_id, user_id) "
+                "SELECT account_id, $2::uuid FROM conversations WHERE id = $1",
+                cid, nv["id"])
+            return str(cid)
+        finally:
+            await conn.close()
+
+    cid = asyncio.run(dung_ht())
     with TestClient(_app(csdl_kiem_thu, nv)) as khach:
         # Tạo cho CHÍNH MÌNH: được.
         r = khach.post("/api/cong-viec", json={
-            "tieu_de": "Việc của tôi", "nguoi_nhan": nv["id"]})
+            "tieu_de": "Việc của tôi", "nguoi_nhan": nv["id"], "conversation_id": cid})
         assert r.status_code == 201, r.text
         # Đẩy sang người khác: không.
         r = khach.post("/api/cong-viec", json={
-            "tieu_de": "Việc của sếp", "nguoi_nhan": SEP_ID})
+            "tieu_de": "Việc của sếp", "nguoi_nhan": SEP_ID, "conversation_id": cid})
         assert r.status_code == 403
         assert "cong_viec.giao" in r.json()["detail"]
 
@@ -291,15 +316,18 @@ def test_viec_chua_xong_len_truoc_va_han_gan_len_dau(csdl_kiem_thu):
     Việc KHÔNG có hạn không được chen lên đầu — nó không gấp hơn một việc
     phải xong chiều nay.
     """
+    kh_id = _khach_id(csdl_kiem_thu)
     bay_gio = datetime.now(timezone.utc)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
-        khach.post("/api/cong-viec", json={"tieu_de": "Không hạn"})
+        khach.post("/api/cong-viec", json={"tieu_de": "Không hạn", "contact_id": kh_id})
         khach.post("/api/cong-viec", json={
-            "tieu_de": "Hạn xa", "han": (bay_gio + timedelta(days=7)).isoformat()})
+            "tieu_de": "Hạn xa", "contact_id": kh_id,
+            "han": (bay_gio + timedelta(days=7)).isoformat()})
         khach.post("/api/cong-viec", json={
-            "tieu_de": "Hạn gần", "han": (bay_gio + timedelta(hours=2)).isoformat()})
+            "tieu_de": "Hạn gần", "contact_id": kh_id,
+            "han": (bay_gio + timedelta(hours=2)).isoformat()})
         xong = khach.post("/api/cong-viec",
-                          json={"tieu_de": "Đã xong"}).json()["id"]
+                          json={"tieu_de": "Đã xong", "contact_id": kh_id}).json()["id"]
         khach.put(f"/api/cong-viec/{xong}", json={"trang_thai": "xong"})
 
         ds = [v["tieu_de"] for v in khach.get("/api/cong-viec").json()["cong_viec"]]
@@ -308,10 +336,11 @@ def test_viec_chua_xong_len_truoc_va_han_gan_len_dau(csdl_kiem_thu):
 
 
 def test_co_qua_han_trong_ket_qua(csdl_kiem_thu):
+    kh_id = _khach_id(csdl_kiem_thu)
     with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
         qua = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
         vid = khach.post("/api/cong-viec", json={
-            "tieu_de": "Quá hạn rồi", "han": qua}).json()["id"]
+            "tieu_de": "Quá hạn rồi", "contact_id": kh_id, "han": qua}).json()["id"]
         ds = {v["id"]: v for v in khach.get("/api/cong-viec").json()["cong_viec"]}
         assert ds[vid]["qua_han"] is True
 

@@ -10,13 +10,15 @@
  */
 
 function dongChet(j) {
-  const loi = j.last_error ? String(j.last_error).slice(0, 160) : "không rõ lý do";
+  const loi = j.loi || j.last_error ? String(j.loi || j.last_error).slice(0, 160) : "không rõ lý do";
+  const ten = j.kenh_ten || j.account_name || j.channel || j.kenh || "kênh đã xoá";
+  const khach = j.khach_ten ? ` · ${esc(j.khach_ten)}` : "";
   return `<div class="row">
     <span class="row__flag row__flag--halt"></span>
     <div class="row__main">
-      <b>${esc(j.account_name || j.channel || "kênh đã xoá")}</b>
+      <b>Tin lỗi gửi · ${esc(ten)}${khach}</b>
       <span class="row__sub">${esc(loi)}</span>
-      <span class="row__sub">${j.attempts}/${j.max_attempts} lần thử · ${clock(j.updated_at)}</span>
+      <span class="row__sub">${clock(j.cap_nhat_luc || j.updated_at)}</span>
     </div>
     <div class="row__side">
       <span class="row__nut">
@@ -25,47 +27,6 @@ function dongChet(j) {
       </span>
     </div>
   </div>`;
-}
-
-async function loadTinChet() {
-  /* Quyền thiếu KHÔNG được làm đỏ cả trang: nhân viên thường không có
-     `outbox.doc`, và với họ panel này đơn giản là không tồn tại. */
-  if (!state.toiQuyen.has("outbox.doc")) return;
-  let ds = [];
-  try {
-    ds = (await api("/outbox/jobs?status=dead&limit=50")).items || [];
-  } catch { return; }
-  $("#pnChet").classList.toggle("is-hidden", ds.length === 0);
-  if (!ds.length) return;
-  $("#dsChet").innerHTML = ds.map(dongChet).join("");
-  $("#chetNote").textContent =
-    `${ds.length} tin khách không nhận được · gửi lại hoặc bỏ qua`;
-}
-
-async function loadVoChu() {
-  if (!state.toiQuyen.has("khach.doc")) return;
-  let d = { khach: [] };
-  try { d = await api("/khach-vo-chu?limit=50"); } catch { return; }
-  const ds = d.khach || [];
-  $("#pnVoChu").classList.toggle("is-hidden", ds.length === 0);
-  if (!ds.length) return;
-  $("#dsVoChu").innerHTML = ds.map((k) => `<div class="row">
-    <span class="row__flag row__flag--assist"></span>
-    <div class="row__main">
-      <b>${esc(k.display_name || "khách chưa có tên")}</b>
-      <span class="row__sub">vào hệ thống ${ngayTu(k.first_seen)} ngày trước · nhắn lần cuối ${clock(k.last_seen)}</span>
-    </div>
-    <div class="row__side">
-      <span class="row__nut">
-        <button type="button" class="btn btn--sm" data-giaovc="${esc(k.id)}">Giao cho…</button>
-      </span>
-    </div>
-  </div>`).join("");
-  /* Nói SỐ TỔNG khi danh sách bị cắt: "50 khách" trong khi thật ra 214 là
-     một con số làm người ta yên tâm sai chỗ. */
-  $("#voChuNote").textContent = d.so > ds.length
-    ? `${d.so} khách chưa ai chịu trách nhiệm · đang hiện ${ds.length} cũ nhất`
-    : `${d.so} khách chưa ai chịu trách nhiệm`;
 }
 
 $("#dsChet")?.addEventListener("click", async (e) => {
@@ -79,27 +40,17 @@ $("#dsChet")?.addEventListener("click", async (e) => {
       await api(`/outbox/jobs/${lai.dataset.guilai}/retry`, { method: "POST" });
       toast("Đã xếp lại hàng đợi. Theo dõi vài giây xem nó đi được chưa.");
     } else {
-      /* Bỏ qua là NÓI RA rằng khách sẽ không bao giờ nhận tin này. Không
-         hỏi "có chắc không" — câu ấy không mang thông tin nào. */
       if (!confirm("Bỏ qua tin này? Khách sẽ KHÔNG BAO GIỜ nhận được nó."
                    + " Việc này không hoàn tác được.")) { nut.disabled = false; return; }
       await api(`/outbox/jobs/${bo.dataset.bochet}/cancel`, { method: "POST" });
       toast("Đã bỏ qua.");
     }
-    await loadTinChet();
+    if (typeof loadTongQuanCa === "function") await loadTongQuanCa();
     await loadOverview();
   } catch (err) {
     toast(err.message, true);
     nut.disabled = false;
   }
-});
-
-$("#dsVoChu")?.addEventListener("click", async (e) => {
-  const g = e.target.closest("[data-giaovc]");
-  if (!g) return;
-  await giaoKhach(g.dataset.giaovc, "");
-  await loadVoChu();
-  await loadOverview();
 });
 
 /* ==================== Định tuyến tự động ====================
@@ -501,108 +452,32 @@ function veNutThongBao() {
 }
 veNutThongBao();
 
+function dongBoDemCongViec(n) {
+  const so = Number(n) || 0;
+  const chu = so > 0 ? String(so) : "";
+  if ($("#c-ca")) $("#c-ca").textContent = chu;
+  if ($("#c-congviec")) $("#c-congviec").textContent = chu;
+}
+window.dongBoDemCongViec = dongBoDemCongViec;
+
 async function loadOverview() {
-  if (state.toiQuyen && !state.toiQuyen.has("hoi_thoai.doc")) {
-    const ro = $("#readout");
-    if (ro) ro.hidden = true;
-    const pnQueue = $("#queue")?.closest(".panel");
-    if (pnQueue) pnQueue.hidden = true;
-    return;
-  }
+  if (state.toiQuyen && !state.toiQuyen.has("hoi_thoai.doc")) return;
   const o = await api("/overview");
   applyRuntime(o.runtime);
   if (o.public_base_url) PUBLIC_BASE = o.public_base_url;
   drawTape(o.tape);
 
-  // Huy hiệu "Ca trực" đếm MỌI hội thoại cần người, không riêng cái chờ
-  // duyệt — nếu không thì bảy hội thoại đã chuyển người nằm ngoài con số
-  // và người trực tưởng ca đang êm.
-  $("#c-ca").textContent =
-    (o.conversations.waiting || 0) + (o.conversations.escalated || 0);
+  // Vẫn giữ `/overview` chạy mọi lúc để nuôi huy hiệu thanh bên và trạng thái
+  // runtime, còn 5 khối Tổng quan ca trực nạp qua GET /api/ca-truc/tong-quan
+  // trong loadTongQuanCa() khi đang mở `cv-ca-truc`.
+  if (o.cong_viec && o.cong_viec.can_xu_ly !== undefined && o.cong_viec.can_xu_ly !== null) {
+    dongBoDemCongViec(o.cong_viec.can_xu_ly);
+  } else if (state.toiQuyen && !state.toiQuyen.has("cong_viec.doc")) {
+    dongBoDemCongViec(0);
+  }
   baoKhachCanNguoi(o.conversations.escalated || 0,
     (o.conversations.waiting || 0) + (o.conversations.escalated || 0));
   $("#c-hoithoai").textContent = o.conversations.total || 0;
   $("#rail-cost").textContent = usd(o.cost.total_usd);
-
-  $("#readout").innerHTML = [
-    cell("Hội thoại 24 giờ", o.conversations.total, "cuộc", null, "auto"),
-    /* "AI tự lo" đếm theo sự kiện: hội thoại có tin AI trong 24 giờ mà
-       không ai can thiệp (chuyển người, tiếp quản, nhân viên nhắn, DUYỆT
-       NHÁP). Ô cũ chia `status = auto` cho tổng — duyệt nháp lật assist
-       thành auto, nên hội thoại người duyệt từng câu cũng thành "tự xử lý". */
-    cell("AI tự lo (không người can thiệp)", pct(o.conversations.containment),
-         `${o.conversations.ai_tu_lo}/${o.conversations.ai} có AI`,
-         o.conversations.containment, "auto"),
-    cell("Chờ người", o.conversations.waiting, "cuộc",
-         o.conversations.total ? o.conversations.waiting / o.conversations.total : 0, "assist"),
-    /* TIN CHẾT — ô này chỉ hiện khi có tin chết, và khi hiện thì nó đỏ.
-     *
-     * Một ô luôn hiện "0" là một ô người ta thôi nhìn sau tuần đầu. Ô chỉ
-     * xuất hiện khi có chuyện thì sự xuất hiện của nó CHÍNH LÀ tín hiệu.
-     *
-     * Không cắt theo 24 giờ: tin không gửi được tuần trước vẫn là tin
-     * khách không nhận được. Ba tin đã chết rải hơn một tuần mà không ai
-     * biết, đúng vì không có chỗ nào đếm chúng. */
-    (o.tin_chet && o.tin_chet.so
-      ? cell("Tin KHÔNG gửi được", o.tin_chet.so, "khách không nhận được", 1, "halt")
-      : ""),
-    /* KHÁCH CHƯA CÓ CHỦ — cùng lý lẽ với ô trên: chỉ hiện khi CÓ.
-     *
-     * Chủ dự án chọn "khách chưa giao là của chung, không tự gán chủ", nên
-     * khách vô chủ sẽ tích lại — đó là hệ quả đã biết trước, và một hàng
-     * chờ không ai đếm thì không ai thấy.
-     *
-     * Kèm TUỔI của khách vô chủ lâu nhất, không chỉ số lượng: "412 khách"
-     * là một con số người ta quen mắt sau một tuần; "lâu nhất 62 ngày" thì
-     * không. */
-    /* VIỆC QUÁ HẠN — cùng họ với hai ô trên, cũng chỉ hiện khi CÓ.
-     * Đếm riêng việc CHƯA GIAO cho ai: đó là thứ dễ rơi nhất, vì không ai
-     * thấy nó trong danh sách "việc của tôi". */
-    (o.cong_viec && o.cong_viec.qua_han
-      ? cell("Việc quá hạn", o.cong_viec.qua_han,
-             o.cong_viec.chua_giao
-               ? `${o.cong_viec.chua_giao} việc chưa giao cho ai`
-               : "đều đã có người nhận", 1, "halt")
-      : ""),
-    (o.khach_vo_chu && o.khach_vo_chu.so
-      ? cell("Khách chưa có chủ", o.khach_vo_chu.so,
-             o.khach_vo_chu.lau_nhat
-               ? `lâu nhất ${ngayTu(o.khach_vo_chu.lau_nhat)} ngày`
-               : "chưa giao cho ai", 1, "assist")
-      : ""),
-    cell("Đã chuyển người", o.conversations.escalated, "cuộc",
-         o.conversations.total ? o.conversations.escalated / o.conversations.total : 0, "halt"),
-    cell("Có căn cứ tài liệu", pct(o.quality.grounding), `${o.quality.replies} lượt trả lời`,
-         o.quality.grounding, "auto"),
-    cell("Chi phí mỗi hội thoại", usd(o.cost.per_conversation), `tổng ${usd(o.cost.total_usd)}`,
-         null, "spend"),
-    cell("Token đọc từ cache", o.cost.cache_read.toLocaleString("vi-VN"), "token",
-         o.cost.tokens_in + o.cost.cache_read
-           ? o.cost.cache_read / (o.cost.tokens_in + o.cost.cache_read) : 0, "spend"),
-  ].join("");
-
-  /* limit=200, không phải 12. Khung này là HÀNG ĐỢI, không phải bản tin:
-     cắt ở 12 nghĩa là khi có 20 khách chờ thì 8 người biến mất khỏi màn
-     hình — và với thứ tự chờ-lâu-nhất-trước do API trả về, 8 người mất đi
-     lại chính là 8 người mới nhắn. Thà cuộn dài còn hơn giấu người đang đợi.
-     API đã xếp sẵn ai chờ lâu nhất lên đầu. */
-  /* Khối dưới đây (`#queue`) chỉ tồn tại trong tab Tổng quan ca trực. Nạp nó khi
-     đang mở màn khác là đổ dữ liệu vào DOM bị ẩn.
-     ĐO ĐƯỢC 22.09.2026 trên dashboard đang chạy: `loadOverview()` phát BA
-     request (hồi còn hàng chờ video), và `refresh()` gọi nó mỗi 6 giây bất
-     kể màn nào đang mở — tức 30 request/phút mỗi tab, trong đó hai phần ba
-     kéo tới 200 hội thoại và 30 video mà không ai nhìn. Nhân với số người
-     trực thì đó là tải thật trên máy chủ, đổi lấy không gì cả.
-
-     Vẫn giữ `/overview` chạy mọi lúc: nó nuôi các con số trên thanh điều
-     hướng, và người trực cần thấy "Ca trực" nhảy số kể cả khi đang đứng ở
-     màn khác — đó chính là cách họ biết có việc mới. */
-  if (!dangMo("cv-ca-truc")) return;   // tab Tổng quan ca trực của màn Công việc
-
-  const waiting = await api("/conversations?status=can_nguoi&limit=200");
-  $("#queue").innerHTML = waiting.length
-    ? waiting.map((c) => convRow(c, true)).join("")
-    : '<p class="empty">Không có hội thoại nào đang chờ. Ca trực êm.</p>';
-  wireConvRows("#queue");
 }
 

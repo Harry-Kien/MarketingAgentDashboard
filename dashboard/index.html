@@ -665,76 +665,42 @@
         </div>
         <section class="tabpanel" id="cv-ca-truc" data-gan="cv-ca-truc" role="tabpanel" hidden>
           <div class="tab__goc">
-            <div class="readout" id="readout"></div>
-            <!-- Ca của tôi. Ẩn khi người này chưa xếp ca nào (luôn trực — không có
-               gì để nói). Hiện khi NGOÀI ca: người trực cần biết vì sao không
-               được chia hội thoại mới, thay vì tưởng hệ thống hỏng. -->
+            <!-- A. Thông tin ca trực của tôi -->
             <p class="panel__note ca-cua-toi" id="caCuaToi" hidden></p>
-            <!-- Thông báo trên máy người trực khi có khách cần người. Trình duyệt
-               chỉ cho xin quyền khi người dùng BẤM, nên phải có nút. Ẩn khi đã
-               bật, hoặc trình duyệt không hỗ trợ. -->
             <p class="panel__note" id="batThongBao" hidden></p>
 
-            <!-- HAI Ô BÁO ĐỘNG Ở TRÊN TRƯỚC ĐÂY LÀ NGÕ CỤT.
-               Người trực thấy "Tin KHÔNG gửi được: 3" rồi không đi đâu được —
-               API đã có đủ từ lâu (liệt kê, thử lại, bỏ qua) nhưng không màn
-               hình nào gọi tới. Chuông kêu mà không có cửa thì chỉ tạo ra thói
-               quen bỏ qua chuông.
+            <!-- B. 4 chỉ số tổng quan ca hiện tại -->
+            <div class="readout" id="readout"></div>
 
-               Cả hai panel ẩn khi không có gì: một bảng lúc nào cũng hiện
-               "không có" là một bảng người ta thôi đọc. -->
-            <section class="panel is-hidden" id="pnChet">
-              <h2 class="panel__head">Tin KHÔNG gửi được
-                <span class="panel__note" id="chetNote">khách không nhận được · thử lại hoặc bỏ qua</span>
-              </h2>
-              <div id="dsChet" class="rows"></div>
-            </section>
-
-            <section class="panel is-hidden" id="pnVoChu">
-              <h2 class="panel__head">Khách chưa có chủ
-                <span class="panel__note" id="voChuNote">chưa ai chịu trách nhiệm · giao cho một người</span>
-              </h2>
-              <div id="dsVoChu" class="rows"></div>
-            </section>
-
-            <!-- BA KHỐI CỦA TỔNG QUAN CA TRỰC (phiếu việc 20.11.2026): ai đang trong
-               ca, hội thoại chưa ai nhận, hội thoại quá hạn SLA. Dùng lại đúng API
-               của Lịch ca và bộ lọc hộp thư — không có con số nào tính riêng ở đây.
-               Mỗi khối tự ẩn khi người xem không có quyền đọc nguồn của nó. -->
+            <!-- C & E. Hội thoại cần chú ý + Nhân viên trong ca -->
             <div class="split">
-              <section class="panel" id="cvTrongCaPanel" hidden>
-                <h2 class="panel__head">Nhân viên trong ca
+              <section class="panel" id="cvCanChuYPanel">
+                <h2 class="panel__head cvx-khung__dau">Hội thoại cần chú ý
+                  <span class="panel__note" id="cvCanChuYNote">chưa tiếp nhận · chờ trả lời · quá hạn SLA</span>
+                  <button type="button" class="btn btn--sm btn--ghost" id="cvXemTatCaHt" hidden>Xem tất cả →</button>
+                </h2>
+                <div id="cvCanChuY" class="rows">
+                  <p class="empty">Đang tải…</p>
+                </div>
+              </section>
+              <section class="panel" id="cvTrongCaPanel">
+                <h2 class="panel__head cvx-khung__dau">Nhân viên trong ca
                   <span class="panel__note" id="cvTrongCaDem"></span>
+                  <button type="button" class="btn btn--sm btn--ghost" id="cvMoLichCa" data-mo-lich-ca="1" hidden>Lịch ca →</button>
                 </h2>
                 <div id="cvTrongCa" class="rows">
                   <p class="empty">Đang tải…</p>
                 </div>
               </section>
-              <section class="panel" id="cvChuaGiaoPanel">
-                <h2 class="panel__head">Hội thoại chưa ai nhận
-                  <span class="panel__note">mở hội thoại để nhận hoặc giao</span>
-                </h2>
-                <div id="cvChuaGiao" class="rows">
-                  <p class="empty">Đang tải…</p>
-                </div>
-              </section>
             </div>
-            <section class="panel" id="cvSlaPanel">
-              <h2 class="panel__head">Cảnh báo SLA
-                <span class="panel__note">hội thoại đang quá hạn trả lời hoặc xử lý</span>
+
+            <!-- D. Sự cố cần chú ý (Tin lỗi gửi + Kênh cần xác thực lại) -->
+            <section class="panel is-hidden" id="cvSuCoPanel">
+              <h2 class="panel__head">Sự cố cần chú ý
+                <span class="panel__note" id="cvSuCoNote">tin nhắn lỗi gửi và kênh cần xác thực lại</span>
               </h2>
-              <div id="cvSla" class="rows">
-                <p class="empty">Đang tải…</p>
-              </div>
-            </section>
-
-            <!-- Khối CÔNG VIỆC của tổng quan (phiếu việc mục 14.10): tồn đọng, chưa
-               phân công, ai đang trong ca. Mô-đun 25-cong-viec.js gắn vào đây. -->
-            <div data-gan="cv-ca-truc-viec"></div>
-
-            <section class="panel">
-              <h2 class="panel__head">Chờ người xử lý</h2>
-              <div id="queue" class="rows"></div>
+              <div id="dsChet" class="rows"></div>
+              <div id="dsKenhLoi" class="rows"></div>
             </section>
           </div>
         </section>

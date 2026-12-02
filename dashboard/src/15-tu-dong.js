@@ -298,10 +298,6 @@ async function loadQuyTacLanChay() {
 
 /* ---------------- Biểu mẫu <-> DOM ---------------- */
 
-function _gomQuyTac(f) {
-  return quyTacTuGiaTri(_docForm(f), _khoiHien(f));
-}
-
 function _docForm(f) {
   const v = {
     ten: f.ten.value, thu_tu: f.thu_tu.value, bat: f.bat.checked,

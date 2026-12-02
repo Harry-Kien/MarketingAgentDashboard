@@ -125,15 +125,6 @@ def dich_vu_ket_noi_cua_khoa(khoa: str) -> str | None:
     return None
 
 
-def dich_vu_cua_khoa(khoa: str) -> str:
-    """Khoá thuộc dịch vụ nào; khoá lẻ (CSAT, SLA...) thì theo nhóm của nó."""
-    dv = dich_vu_ket_noi_cua_khoa(khoa)
-    if dv is not None:
-        return dv
-    mo_ta = cau_hinh_dong.DANH_MUC.get(khoa)
-    return mo_ta.nhom if mo_ta else "khac"
-
-
 def lay_dich_vu(ma: str) -> DichVu:
     d = DICH_VU.get(ma)
     if d is None:

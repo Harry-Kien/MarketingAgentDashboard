@@ -304,7 +304,10 @@ $("#chonGiao")?.addEventListener("click", async () => {
       dong();
       state.khachDaChon = new Set();
       await loadContacts();
-      if (dangMo("cv-ca-truc")) { await loadVoChu(); await loadOverview(); }
+      if (dangMo("cv-ca-truc")) {
+        if (typeof loadTongQuanCa === "function") await loadTongQuanCa();
+        await loadOverview();
+      }
     } catch (err) { toast(err.message, true); }
     finally { nut.disabled = false; }
   };

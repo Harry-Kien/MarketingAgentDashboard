@@ -686,7 +686,8 @@ async function loadCongViec() {
      Tổng thì chỉ tăng, và một con số chỉ tăng là con số không ai nhìn. */
   const chuaXong = d.cong_viec.filter(
     (v) => v.trang_thai === "moi" || v.trang_thai === "dang_lam").length;
-  $("#c-congviec").textContent = chuaXong || "";
+  if (typeof dongBoDemCongViec === "function") dongBoDemCongViec(chuaXong);
+  else $("#c-congviec").textContent = chuaXong || "";
   $("#cv-ds").innerHTML = d.cong_viec.length
     ? d.cong_viec.map((v) => cvDong(v, nhanTT, nhanUT)).join("")
     : '<p class="empty">Không có việc nào trong bộ lọc này.</p>';
@@ -709,6 +710,10 @@ $("#cv-loc")?.addEventListener("click", (e) => {
 });
 
 $("#cv-them")?.addEventListener("click", async () => {
+  if (typeof cvxTaoViec === "function") {
+    cvxTaoViec();
+    return;
+  }
   const d = await hoiHop({
     tieu_de: "Việc mới",
     truong: [

@@ -59,29 +59,22 @@ def _man_chua(oid: str) -> str:
 
 def test_hai_khoi_nang_van_thuoc_man_ca_truc():
     """
-    Neo của test dưới. Nếu `#queue` được chuyển sang tab khác thì chốt
-    `!dangMo("cv-ca-truc")` thành sai, và test dưới phải được đọc lại chứ
-    không phải sửa cho xanh.
+    BA-CV-01: Hàng chờ chú ý `#cvCanChuY` và Sự cố `#cvSuCoPanel` thuộc tab
+    `cv-ca-truc`, được nạp duy nhất bởi `loadTongQuanCa()` khi tab đang mở.
     """
-    assert _man_chua("queue") == "cv-ca-truc"
+    assert _man_chua("cvCanChuY") == "cv-ca-truc"
+    assert _man_chua("cvSuCoPanel") == "cv-ca-truc"
 
 
 def test_load_overview_dung_som_khi_khong_o_man_ca_truc():
-    than = _than_ham("loadOverview")
-
-    i_chot = than.find('!dangMo("cv-ca-truc")')
-    assert i_chot != -1, (
-        "loadOverview() không còn chốt `!dangMo(\"cv-ca-truc\")` — nó sẽ lại "
-        "kéo 200 hội thoại mỗi 6 giây ở mọi màn còn lại"
+    """BA-CV-01: `loadOverview()` không còn kéo 200 hội thoại `can_nguoi`, và `loadTongQuanCa()` chỉ chạy khi `dangMo("cv-ca-truc")`."""
+    than_ov = _than_ham("loadOverview")
+    assert "/conversations?status=can_nguoi" not in than_ov, (
+        "loadOverview() không được kéo /conversations?status=can_nguoi nữa"
     )
-
-    for duong in ("/conversations?status=can_nguoi",):
-        i = than.find(duong)
-        assert i != -1, f"không còn gọi {duong} — đọc lại test này"
-        assert i > i_chot, (
-            f"`{duong}` đang gọi TRƯỚC chốt `!dangMo(\"cv-ca-truc\")`, nên "
-            "chốt không chặn được gì"
-        )
+    than_rf = _than_ham("refresh")
+    dong_ca = next((d for d in than_rf.splitlines() if 'dangMo("cv-ca-truc")' in d), "")
+    assert "loadTongQuanCa()" in dong_ca, "loadTongQuanCa() phải bị khoá trong if (dangMo(\"cv-ca-truc\"))"
 
 
 def test_overview_van_chay_o_moi_man():
@@ -92,9 +85,7 @@ def test_overview_van_chay_o_moi_man():
     """
     than = _than_ham("loadOverview")
     i_overview = than.find('api("/overview")')
-    i_chot = than.find('!dangMo("cv-ca-truc")')
     assert i_overview != -1, "loadOverview() không còn gọi /overview"
-    assert i_overview < i_chot, (
-        "`/overview` đang nằm SAU chốt, nên nó ngừng chạy ở 16 màn còn lại "
-        "— các con số trên thanh điều hướng sẽ đứng im"
+    assert '!dangMo("cv-ca-truc")' not in than[:i_overview], (
+        "/overview đang bị chặn khi không ở tab cv-ca-truc"
     )

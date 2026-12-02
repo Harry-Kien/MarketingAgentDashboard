@@ -35,7 +35,9 @@ from agent import db
 
 TRANG_THAI = ("moi", "dang_lam", "xong", "huy")
 UU_TIEN = ("thap", "thuong", "cao", "gap")
+UU_TIEN_DON_GIAN = ("thuong", "gap")
 NGUON = ("nguoi", "agent", "tu_dong", "van_chuyen", "don_hang")
+NHOM_VIEC = ("cskh", "don_hang")
 
 # Mã giữ nguyên (CHECK ở 0022, mọi truy vấn và dữ liệu cũ dùng chúng), chỉ
 # nhãn đổi theo phiếu việc mục 14.7. "Chưa phân công" KHÔNG phải trạng thái
@@ -51,6 +53,15 @@ NHAN_CHUA_PHAN_CONG = "Chưa phân công"
 NHAN_UU_TIEN = {
     "thap": "Thấp", "thuong": "Thường", "cao": "Cao", "gap": "Gấp",
 }
+NHAN_UU_TIEN_DON_GIAN = {
+    "thuong": "Bình thường",
+    "gap": "Khẩn cấp",
+}
+NHAN_NHOM_VIEC = {
+    "cskh": "CSKH",
+    "don_hang": "Đơn hàng",
+}
+NHAN_DU_LIEU_CU = "Dữ liệu cũ"
 # Nguồn việc (mục 14.3). `agent` = AI ĐỀ XUẤT: luôn ra đời chưa phân công,
 # người quyết định ai làm — mức tự quyết của AI là việc của giai đoạn sau.
 NHAN_NGUON = {
@@ -194,6 +205,48 @@ def kiem_uu_tien(gia_tri: str) -> str:
             f"Mức ưu tiên không hợp lệ: {gia_tri!r}. "
             f"Chỉ nhận: {', '.join(UU_TIEN)}")
     return gia_tri
+
+
+def kiem_nhom_viec(gia_tri: str) -> str:
+    if gia_tri not in NHOM_VIEC:
+        raise CongViecHong(
+            f"Loại công việc không hợp lệ: {gia_tri!r}. "
+            f"Chỉ hỗ trợ: {', '.join(NHOM_VIEC)}")
+    return gia_tri
+
+
+def chuan_uu_tien_hien_thi(gia_tri: str | None) -> str:
+    """Ánh xạ 4 mức lưu trữ cũ (`thap`/`thuong`/`cao`/`gap`) về 2 mức hiển thị."""
+    return "gap" if gia_tri in ("cao", "gap") else "thuong"
+
+
+def sql_nhom_viec(bi_danh: str = "cong_viec") -> str:
+    """Biểu thức SQL duy nhất phân loại nhóm việc và fallback dữ liệu lịch sử."""
+    return (
+        f"COALESCE({bi_danh}.nhom_viec, "
+        f"CASE WHEN {bi_danh}.order_id IS NOT NULL "
+        f"          OR {bi_danh}.loai_xu_ly_don IS NOT NULL "
+        f"          OR {bi_danh}.nguon IN ('don_hang', 'van_chuyen') THEN 'don_hang' "
+        f"     WHEN {bi_danh}.conversation_id IS NOT NULL "
+        f"          OR {bi_danh}.contact_id IS NOT NULL THEN 'cskh' "
+        f"     ELSE 'du_lieu_cu' END)"
+    )
+
+
+def xac_dinh_nhom_viec(viec: dict[str, Any]) -> tuple[str, bool]:
+    """Trả về `(nhom_hieu_luc, la_du_lieu_cu)` nhất quán 100% với `sql_nhom_viec()`."""
+    khai_bao = viec.get("nhom_viec")
+    if khai_bao in NHOM_VIEC:
+        return str(khai_bao), False
+    if (
+        viec.get("order_id") is not None
+        or viec.get("loai_xu_ly_don") is not None
+        or viec.get("nguon") in ("don_hang", "van_chuyen")
+    ):
+        return "don_hang", False
+    if viec.get("conversation_id") is not None or viec.get("contact_id") is not None:
+        return "cskh", False
+    return "du_lieu_cu", True
 
 
 # Hai CTE dùng chung cho "ai làm được / ai điều phối được việc $1": `viec`
@@ -610,6 +663,35 @@ def dieu_kien_pham_vi(*, nguoi: dict, so_tham_so: int,
     )
 
 
+async def dem_theo_pham_vi(nguoi: dict[str, Any]) -> dict[str, Any]:
+    """Đếm thống nhất công việc theo đúng phạm vi người xem cho Menu, Tab và Tổng quan."""
+    loc, ts = dieu_kien_pham_vi(nguoi=nguoi, so_tham_so=0)
+    d = await db.fetchrow(
+        "SELECT "
+        "  count(*) FILTER (WHERE cong_viec.trang_thai IN ('moi', 'dang_lam'))::int AS can_xu_ly, "
+        "  count(*) FILTER (WHERE cong_viec.trang_thai = 'moi')::int AS cho_xu_ly, "
+        "  count(*) FILTER (WHERE cong_viec.trang_thai = 'dang_lam')::int AS dang_thuc_hien, "
+        "  count(*) FILTER (WHERE cong_viec.nguoi_nhan IS NULL "
+        "                   AND cong_viec.trang_thai IN ('moi', 'dang_lam'))::int AS chua_phan_cong, "
+        "  count(*) FILTER (WHERE cong_viec.han < now() "
+        "                   AND cong_viec.trang_thai IN ('moi', 'dang_lam'))::int AS qua_han, "
+        "  count(*) FILTER (WHERE cong_viec.trang_thai = 'xong' "
+        "                   AND cong_viec.xong_luc > (date_trunc('day', (now() AT TIME ZONE 'UTC') "
+        "                       + interval '7 hours') - interval '7 hours') AT TIME ZONE 'UTC'"
+        "                  )::int AS xong_hom_nay, "
+        "  min(cong_viec.han) FILTER (WHERE cong_viec.han < now() "
+        "                             AND cong_viec.trang_thai IN ('moi', 'dang_lam')) AS han_cu_nhat "
+        f"FROM cong_viec WHERE {loc}",  # noqa: S608
+        *ts,
+    )
+    if not d:
+        return {
+            "can_xu_ly": 0, "cho_xu_ly": 0, "dang_thuc_hien": 0,
+            "chua_phan_cong": 0, "qua_han": 0, "xong_hom_nay": 0, "han_cu_nhat": None,
+        }
+    return dict(d)
+
+
 async def tao_tu_yeu_cau_xu_ly_don(
     *,
     order_id: UUID,
@@ -632,10 +714,10 @@ async def tao_tu_yeu_cau_xu_ly_don(
         dong = await db.fetchrow(
             """
             INSERT INTO cong_viec (
-                tieu_de, mo_ta, nguon, uu_tien, conversation_id,
+                tieu_de, mo_ta, nguon, nhom_viec, uu_tien, conversation_id,
                 contact_id, order_id, loai_xu_ly_don
             )
-            SELECT $1, $2, 'agent', 'cao', $3::uuid,
+            SELECT $1, $2, 'agent', 'don_hang', 'cao', $3::uuid,
                    c.contact_id, $4::uuid, $5
             FROM (SELECT 1) _
             LEFT JOIN conversations c ON c.id = $3::uuid
@@ -643,6 +725,7 @@ async def tao_tu_yeu_cau_xu_ly_don(
                 WHERE nguon = 'agent'
                   AND trang_thai IN ('moi', 'dang_lam')
             DO UPDATE SET
+                nhom_viec = 'don_hang',
                 order_id = EXCLUDED.order_id,
                 loai_xu_ly_don = EXCLUDED.loai_xu_ly_don,
                 tieu_de = EXCLUDED.tieu_de,
@@ -721,47 +804,17 @@ async def tao_tu_don_hang(
     )
 
 
-async def tao_tu_kenh(*, tieu_de: str, mo_ta: str, khoa: str) -> str | None:
-    """
-    Việc về KÊNH (token sắp hết hạn, phiên mất…), nguồn `tu_dong`.
-
-    Không gắn hội thoại hay đơn: việc là của cả kênh. Khoá chống trùng để vòng
-    canh chạy mỗi ngày không sinh mỗi ngày một việc. Không bao giờ ném — vòng
-    canh gọi tới không được chết vì bảng công việc nấc.
-    """
-    try:
-        dong = await db.fetchrow(
-            "INSERT INTO cong_viec (tieu_de, mo_ta, nguon, uu_tien, khoa_chong_trung) "
-            "VALUES ($1, $2, 'tu_dong', 'cao', $3) "
-            "ON CONFLICT DO NOTHING RETURNING id",
-            tieu_de[:200], mo_ta, khoa[:300])
-        if dong is None:
-            return None
-        from agent import canh_gac
-
-        canh_gac.bao_nhan_vien_nen(tieu_de, "Mở dashboard → Kết nối.")
-        from agent.core import giao_viec
-
-        await giao_viec.bao_neu_chua_giao(dong["id"])
-        return str(dong["id"])
-    except Exception as exc:  # noqa: BLE001
-        import logging
-
-        logging.getLogger("agent.cong_viec").error(
-            "KHÔNG tạo được việc kênh %s: %s: %s", khoa, type(exc).__name__, exc)
-        return None
-
-
 async def _tao_viec_he_thong(
     nguon: str, ma_don: str, *, tieu_de: str, mo_ta: str, khoa: str,
     conversation_id=None, uu_tien: str = "cao",
 ) -> str | None:
     if nguon not in NGUON:
         raise CongViecHong(f"Nguồn việc lạ: {nguon!r}")
+    nhom_mac_dinh = "don_hang" if nguon in ("don_hang", "van_chuyen") else None
     try:
         dong = await db.fetchrow(
             "INSERT INTO cong_viec (tieu_de, mo_ta, nguon, uu_tien, conversation_id, "
-            "                       contact_id, order_id, khoa_chong_trung) "
+            "                       contact_id, order_id, khoa_chong_trung, nhom_viec) "
             # Hội thoại đã kết thúc thì việc KHÔNG gắn vào nó (vẫn gắn khách và đơn).
             # Trigger 0045 cấm việc mở trên hội thoại đã đóng — để nguyên
             # conversation_id là "giao hàng thất bại" của một khách đã chat
@@ -770,14 +823,17 @@ async def _tao_viec_he_thong(
             # liên kết trực tiếp tới bản ghi đơn hàng.
             "SELECT $1, $2, $6, $3, "
             "       CASE WHEN c.state IN ('resolved', 'closed') THEN NULL ELSE c.id END, "
-            "       c.contact_id, o.id, $5 "
+            "       c.contact_id, o.id, $5, "
+            "       COALESCE($8::text, CASE WHEN o.id IS NOT NULL THEN 'don_hang' "
+            "                              WHEN c.id IS NOT NULL OR c.contact_id IS NOT NULL THEN 'cskh' "
+            "                              ELSE NULL END) "
             "FROM (SELECT 1) _ "
             "LEFT JOIN conversations c ON c.id = $4::uuid "
             "LEFT JOIN orders o ON o.ma_don = $7 "
             "ON CONFLICT DO NOTHING RETURNING id",
             tieu_de[:200], mo_ta, kiem_uu_tien(uu_tien),
             str(conversation_id) if conversation_id else None, khoa[:300], nguon,
-            str(ma_don or "").strip() or None,
+            str(ma_don or "").strip() or None, nhom_mac_dinh,
         )
         if dong is None:
             return None

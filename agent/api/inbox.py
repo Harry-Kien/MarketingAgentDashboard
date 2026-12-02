@@ -195,23 +195,25 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         raise ValueError("cursor inbox không hợp lệ") from exc
 
 
+def sla_qua_han_sql(bi_danh: str = "conversation") -> str:
+    """Biểu thức SQL kiểm tra hội thoại đang mở/chờ bị quá hạn SLA phản hồi đầu."""
+    return (
+        f"({bi_danh}.state IN ('open', 'pending') "
+        f"AND {bi_danh}.first_responded_at IS NULL "
+        f"AND {bi_danh}.first_response_due_at IS NOT NULL "
+        f"AND EXISTS ("
+        f"SELECT 1 FROM sla_events breached "
+        f"WHERE breached.conversation_id = {bi_danh}.id "
+        f"AND breached.kind = 'first_response_breached' "
+        f"AND breached.due_at = {bi_danh}.first_response_due_at))"
+    )
+
+
 class PostgresInboxQueryRepository:
     # Bộ lọc "Quá hạn SLA" — CÙNG điều kiện với cột `sla_breached` ở dưới.
     # Hai định nghĩa lệch nhau thì danh sách lọc ra hội thoại không mang huy
     # hiệu "Quá hạn SLA", và người trực thôi tin bộ lọc.
-    _SLA_QUA_HAN_SQL = """
-        (
-            conversation.state IN ('open', 'pending')
-            AND conversation.first_responded_at IS NULL
-            AND conversation.first_response_due_at IS NOT NULL
-            AND EXISTS (
-                SELECT 1 FROM sla_events breached
-                WHERE breached.conversation_id = conversation.id
-                  AND breached.kind = 'first_response_breached'
-                  AND breached.due_at = conversation.first_response_due_at
-            )
-        )
-    """.strip()
+    _SLA_QUA_HAN_SQL = sla_qua_han_sql("conversation")
 
     _SLA_STATUS_COLUMNS_SQL = """
         (

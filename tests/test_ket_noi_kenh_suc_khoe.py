@@ -153,30 +153,30 @@ def test_su_kien_token_khop_dung_tai_khoan(app_that):
     assert dong["token_con_ngay"] == 4.0
 
 
-# ------------------------------------------------------------------ việc từ vòng canh
-def test_tao_viec_kenh_chong_trung_va_bao_nhan_vien(app_that, monkeypatch):
-    from agent import canh_gac, db
-    from agent.core import cong_viec
-    from tests.test_nghiem_thu_saas import _sql
+# ------------------------------------------------------------------ cảnh báo token từ vòng canh (BA-CV-01 S17a)
+def test_tao_viec_kenh_chong_trung_va_bao_nhan_vien(app_that):
+    """BA-CV-01 (S17a): helper `tao_tu_kenh` đã được gỡ bỏ; cảnh báo token chỉ đi qua thông báo kênh chống trùng."""
+    from agent import db
+    from agent.core import cong_viec, thong_bao_noi_bo as tb
+    from tests.test_nghiem_thu_saas import _kenh_webchat, _quan_tri_vao, _sql
 
-    bao: list = []
-    monkeypatch.setattr(canh_gac, "bao_nhan_vien_nen", lambda *a, **k: bao.append(a))
+    assert not hasattr(cong_viec, "tao_tu_kenh")
+    qt = _quan_tri_vao(app_that)
+    acc_id = _kenh_webchat(qt, ten="Fanpage S17a")
 
-    async def tao():
-        a = await cong_viec.tao_tu_kenh(tieu_de="Đăng nhập Facebook lại", mo_ta="x",
-                                        khoa="kenh:token_meta:abc:2026-11-24")
-        b = await cong_viec.tao_tu_kenh(tieu_de="Đăng nhập Facebook lại", mo_ta="x",
-                                        khoa="kenh:token_meta:abc:2026-11-24")
-        n = await db.fetchrow("SELECT count(*) AS n FROM cong_viec "
-                              "WHERE khoa_chong_trung = 'kenh:token_meta:abc:2026-11-24'")
-        return a, b, n["n"]
-    a, b, n = _sql(app_that, tao)
-    assert a is not None and b is None and n == 1
-    assert len(bao) == 1, "việc mới phải báo nhân viên đúng một lần"
+    async def chay():
+        await tb.bao_kenh_can_xac_thuc(acc_id, ten_tai_khoan="Fanpage S17a", kenh="facebook", ly_do="Token sắp hết")
+        await tb.bao_kenh_can_xac_thuc(acc_id, ten_tai_khoan="Fanpage S17a", kenh="facebook", ly_do="Token sắp hết")
+        r_cv = await db.fetchrow("SELECT count(*) AS n FROM cong_viec")
+        return r_cv["n"]
+
+    n_cv = _sql(app_that, chay)
+    ds_tb = [x for x in qt.get("/api/toi/thong-bao").json()["thong_bao"] if x["loai"] == "kenh_can_xac_thuc"]
+    assert n_cv == 0 and len(ds_tb) == 1 and ds_tb[0]["lien_ket"]["id"] == acc_id
 
 
 def test_vong_canh_token_sinh_viec():
-    """Nguồn: vòng canh token phải gọi tao_tu_kenh và ghi account_id."""
+    """BA-CV-01 (S17a): vòng canh token phải gọi bao_kenh_can_xac_thuc() và ghi account_id."""
     import inspect
 
     from agent import main
@@ -184,7 +184,8 @@ def test_vong_canh_token_sinh_viec():
     src = inspect.getsource(main)
     khoi = src[src.index('"meta.token_sap_het" if kq["muc"] == "sap_het"'):][:2500]
     assert "account_id=str(acc.id)" in khoi
-    assert "tao_tu_kenh(" in khoi
+    assert "bao_kenh_can_xac_thuc(" in khoi
+    assert "tao_tu_kenh(" not in khoi
 
 
 # ------------------------------------------------------------------ kênh website

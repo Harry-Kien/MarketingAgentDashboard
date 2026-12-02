@@ -258,7 +258,8 @@ def test_api_chi_thay_cua_minh_doc_khong_lam_xong_viec_gi(app_that, monkeypatch)
     tk = _kenh_webchat(qt)
     lan_id, lan = _nhan_vien_moi(qt, "lan")
     _them_thanh_vien(app_that, tk, lan_id)
-    r = qt.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Hoa", "nguoi_nhan": lan_id})
+    kh_id = str(_mot(app_that, "INSERT INTO contacts (display_name) VALUES ('Khách TB') RETURNING id")["id"])
+    r = qt.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Hoa", "nguoi_nhan": lan_id, "contact_id": kh_id})
     assert r.status_code == 201, r.text
     vid = r.json()["id"]
     _khach_nhan(app_that, tk, "Chị Hoa", "cần tư vấn")
@@ -326,11 +327,12 @@ def test_giao_viec_cho_nguoi_khac_thi_bao_tu_giao_thi_khong(app_that):
     qt = _quan_tri_vao(app_that)
     lan_id, lan = _nhan_vien_moi(qt, "lan")
     qt_id = str(_mot(app_that, "SELECT id FROM nguoi_dung WHERE ten_dang_nhap = 'sep'")["id"])
+    kh_id = str(_mot(app_that, "INSERT INTO contacts (display_name) VALUES ('Khách TB') RETURNING id")["id"])
     assert qt.post("/api/cong-viec", json={"tieu_de": "Việc tôi tự làm",
-                                           "nguoi_nhan": qt_id}).status_code == 201
+                                           "nguoi_nhan": qt_id, "contact_id": kh_id}).status_code == 201
     assert _tb(qt)["chua_doc"] == 0, "tự giao cho mình mà vẫn tự báo mình"
 
-    vid = qt.post("/api/cong-viec", json={"tieu_de": "Kiểm kho"}).json()["id"]
+    vid = qt.post("/api/cong-viec", json={"tieu_de": "Kiểm kho", "contact_id": kh_id}).json()["id"]
     assert _tb(lan)["chua_doc"] == 0
     assert qt.put(f"/api/cong-viec/{vid}", json={"nguoi_nhan": lan_id}).status_code == 200
     assert _tb(lan)["thong_bao"][0]["noi_dung"] == "Kiểm kho"

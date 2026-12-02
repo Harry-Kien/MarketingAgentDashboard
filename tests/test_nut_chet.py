@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
+CSS = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
 
 # Thuộc tính mang DỮ LIỆU cho một handler khác đọc, không phải nút.
 CHI_DE_DOC = {
@@ -39,6 +40,8 @@ CHI_DE_DOC = {
     "chuloc", "kieu", "ma", "truong", "so",
     "account-id",  # trong ĐOẠN MÃ NHÚNG widget website — widget.js đọc, không phải nút
     "qt-nhom",    # mốc ba nhóm của biểu mẫu quy tắc — test_tu_dong_giao_dien đọc, không phải nút
+    "ls-nhom",    # thẻ <section> cột Lịch sử — app.css ẩn/hiện theo [data-ls-tab] trên mobile; nút thật là data-ls-subtab / data-kn-ls-tab
+    "ls-cot",     # mốc định danh <section> cột Lịch sử nhân sự — test Playwright đọc, không phải nút
 }
 
 
@@ -58,6 +61,13 @@ def test_moi_data_hanh_dong_deu_co_handler():
             chet.append("data-" + d)
     assert not chet, f"vẽ ra mà không gì bắt sự kiện: {chet}"
     assert len(sinh) > 60, "bộ đọc quét được quá ít — hỏng rồi vẫn xanh"
+    # Khoá chặt lý do ngoại lệ của Lịch sử (BA-LS-01): ls-nhom/ls-cot chỉ gắn trên
+    # <section>, có selector CSS tương ứng, còn nút chuyển tab mobile có handler thật.
+    assert '[data-ls-nhom="' in CSS
+    assert not re.search(r"<(?:button|a|input|select)\b[^>]*\bdata-ls-(?:nhom|cot)\b", HTML + JS)
+    for nut_tab in ("ls-subtab", "kn-ls-tab"):
+        assert f'data-{nut_tab}="' in HTML + JS
+        assert ("dataset." + _camel(nut_tab)) in JS or f"[data-{nut_tab}" in JS
 
 
 def test_moi_dieu_khien_co_id_deu_duoc_nhac_toi():

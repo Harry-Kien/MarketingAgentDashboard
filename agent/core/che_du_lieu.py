@@ -111,11 +111,6 @@ def _tach_sdt(ung_vien: str) -> tuple[int, str] | None:
     return None
 
 
-def _chuan_sdt(s: str) -> str:
-    kq = _tach_sdt(s)
-    return kq[1] if kq else re.sub(r"\D", "", s)
-
-
 class MatNa:
     """Bảng mã cho MỘT lượt: che trước khi gửi model, mở khi nhận về."""
 

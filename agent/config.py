@@ -516,10 +516,6 @@ class Settings(BaseSettings):
     odoo_dang_nhap: str = ""
     odoo_api_key: str = ""
 
-    @property
-    def langfuse_on(self) -> bool:
-        return bool(self.langfuse_public_key and self.langfuse_secret_key)
-
 
 @lru_cache
 def get_settings() -> Settings:

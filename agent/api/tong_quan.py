@@ -181,20 +181,12 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
         + sql_khong_phai_nhom("contacts")
     ) or {}
 
-    # VIỆC QUÁ HẠN — cùng họ với hai ô trên, cũng không cắt theo 24 giờ.
-    #
-    # Việc đã `xong` hoặc `huy` KHÔNG tính, dù hạn đã qua. Đếm chúng vào là
-    # con số chỉ tăng và không bao giờ giảm — và một con số chỉ tăng là con
-    # số người ta thôi nhìn sau tuần đầu.
-    #
-    # Đếm riêng việc CHƯA GIAO cho ai: đó là thứ dễ rơi nhất, vì không ai
-    # thấy nó trong danh sách "việc của tôi".
-    viec = await db.fetchrow(
-        "SELECT count(*) FILTER (WHERE han < now()) AS qua_han, "
-        "       count(*) FILTER (WHERE nguoi_nhan IS NULL) AS chua_giao, "
-        "       min(han) FILTER (WHERE han < now()) AS han_cu_nhat "
-        "FROM cong_viec WHERE trang_thai IN ('moi', 'dang_lam')"
-    ) or {}
+    # VIỆC CẦN XỬ LÝ & QUÁ HẠN — dùng chung `cong_viec.dem_theo_pham_vi` để
+    # đồng bộ số đếm giữa menu Công việc, tab Danh sách công việc và Tổng quan ca trực.
+    from agent.core import cong_viec as cv
+
+    co_doc_cv = "cong_viec.doc" in (_quyen.get("quyen") or ())
+    viec = await cv.dem_theo_pham_vi(_quyen) if co_doc_cv else {}
 
     total = int(conv.get("total") or 0)
     handled = int(conv.get("handled") or 0)
@@ -242,8 +234,9 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
             ),
         },
         "cong_viec": {
+            "can_xu_ly": int(viec.get("can_xu_ly") or 0) if co_doc_cv else None,
             "qua_han": int(viec.get("qua_han") or 0),
-            "chua_giao": int(viec.get("chua_giao") or 0),
+            "chua_giao": int(viec.get("chua_phan_cong") or 0),
             "han_cu_nhat": (
                 viec["han_cu_nhat"].isoformat()
                 if viec.get("han_cu_nhat") else None

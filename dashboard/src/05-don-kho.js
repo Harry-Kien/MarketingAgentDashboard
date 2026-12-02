@@ -610,6 +610,22 @@ function dhGanSuKien() {
       $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
       return;
     }
+    const donTaoViec = e.target.closest("[data-don-tao-viec]");
+    if (donTaoViec && typeof cvxTaoViec === "function") {
+      const ct = dhState.detail;
+      if (ct && String(ct.id) === String(donTaoViec.dataset.donTaoViec)) {
+        cvxTaoViec({
+          nhom_viec: "don_hang",
+          order_id: ct.id,
+          ma_don: ct.ma_don,
+          order_trang_thai: ct.trang_thai,
+          conversation_id: ct.conversation_id,
+          contact_id: ct.contact_id,
+          ten_khach: ct.khach_ten,
+        });
+      }
+      return;
+    }
     const moHt = e.target.closest("[data-omo-ht]");
     if (moHt) {
       const cid = moHt.dataset.omoHt;

@@ -207,9 +207,6 @@ def quen_bi_mat() -> None:
     LocBiMat._bi_mat = None
 
 
-_DA_CAI = False
-
-
 def dung_nhat_ky() -> None:
     """
     Cài bộ lọc và hạ mức ồn. Gọi MỘT LẦN lúc khởi động ứng dụng.
@@ -217,8 +214,6 @@ def dung_nhat_ky() -> None:
     An toàn khi gọi lại: uvicorn dựng handler của nó sau khi ứng dụng khởi
     động, nên hàm này còn được gọi lại từ `main.py` để quét lượt nữa.
     """
-    global _DA_CAI
-
     # `httpx` ghi URL đầy đủ ở INFO — đúng đường đã rò token Meta. Lời gọi
     # ERP đã có nhật ký riêng trong `Cong`, nên hạ xuống WARNING không mất
     # thông tin nào đang được dùng.
@@ -235,8 +230,3 @@ def dung_nhat_ky() -> None:
         for h in getattr(logger, "handlers", []):
             if not any(isinstance(f, LocBiMat) for f in h.filters):
                 h.addFilter(loc)
-    _DA_CAI = True
-
-
-def da_cai() -> bool:
-    return _DA_CAI

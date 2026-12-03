@@ -249,3 +249,67 @@ def test_dau_cuoi_khong_can_cu_thi_khach_khong_nhan_cau_khang_dinh(app_that, mon
     assert dv["can_cu"]["ma"] == "khong_co", dv["can_cu"]
     assert dv["can_cu"]["cau_cho"] == dau_vet_ai.CAU_CHO_TRUNG_LAP
     assert trang_thai == "escalated"
+
+
+# ══ Lưới ③ cũng bắt NGUỒN MÂU THUẪN (TC-16-001, quan sát khi nghiệm thu 03.12) ══
+#
+# Trước đây "Nguồn mâu thuẫn" chỉ là NHÃN cho người duyệt. Lưới ③ chỉ xét
+# căn cứ YẾU, mà bản nháp mâu thuẫn thì có dữ liệu công cụ (co_du_lieu=True)
+# nên lọt qua — ở chế độ tự động, khách nhận một trong hai con số, do model
+# chọn giùm. Đúng thứ hướng dẫn của nhãn cấm: "Không chọn giùm nguồn nào".
+
+def _san_mau_thuan(monkeypatch, trich_tai_lieu: str):
+    async def fetchrow(sql, *a):
+        return {"cost_usd": 0.0}
+
+    async def con_ngan_sach():
+        return True, 0.0, 0.0
+
+    async def retrieve(q, k=5, **kw):
+        return [brain.rag.Passage(doc_title="Bảng giá tháng 10", content=trich_tai_lieu,
+                                  score=0.9)]
+
+    async def cong_cu_dang_bat(tat_ca):
+        return tat_ca
+
+    kich_ban = [
+        LLMResult(text="", model="m", cost_usd=0.0, tool_calls=[
+            {"id": "c1", "name": "tra_cuu_san_pham", "input": {"ten_san_pham": "kem dưỡng"}}]),
+        LLMResult(text="Dạ Kem dưỡng ẩm Aurora giá 245.000đ ạ.", model="m", cost_usd=0.0,
+                  stop_reason="STOP"),
+    ]
+
+    async def complete(**kw):
+        return kich_ban.pop(0)
+
+    async def run_tool(name, args, conversation_id=None):
+        return {"tim_thay": True, "ten": "Kem dưỡng ẩm Aurora", "gia": 245000}
+
+    async def log_event(*a, **k):
+        return None
+
+    monkeypatch.setattr(brain.db, "fetchrow", fetchrow)
+    monkeypatch.setattr(brain.db, "log_event", log_event)
+    monkeypatch.setattr(brain.ngan_sach, "con_ngan_sach", con_ngan_sach)
+    monkeypatch.setattr(brain.ngan_sach, "ghi_nhan", lambda c: None)
+    monkeypatch.setattr(brain.rag, "retrieve", retrieve)
+    monkeypatch.setattr(brain.rag, "as_context", lambda p: "")
+    monkeypatch.setattr(brain.kho_ky_nang, "cong_cu_dang_bat", cong_cu_dang_bat)
+    monkeypatch.setattr(brain.llm, "complete", complete)
+    monkeypatch.setattr(brain.tools, "run_tool", run_tool)
+    return asyncio.run(brain.respond(conversation_id=uuid.uuid4(), history=[],
+                                     question="kem dưỡng ẩm Aurora giá bao nhiêu?"))
+
+
+def test_nguon_mau_thuan_thi_luoi_3_chuyen_nguoi_khong_tu_gui(monkeypatch):
+    r = _san_mau_thuan(monkeypatch, "Kem dưỡng ẩm Aurora 199.000đ — ưu đãi tháng 10.")
+    assert dau_vet_ai.phan_loai_can_cu(r, nguong=0.55)["ma"] == "mau_thuan"
+    assert r.escalate is True and r.luoi_bat == "tin_cay_thap"
+    assert "mâu thuẫn" in r.escalate_reason.lower()
+
+
+def test_nguon_khop_nhau_thi_khong_chuyen_nguoi(monkeypatch):
+    """Đối chứng: cùng kịch bản, tài liệu cùng giá — lưới không được bắt oan."""
+    r = _san_mau_thuan(monkeypatch, "Kem dưỡng ẩm Aurora 245.000đ — ưu đãi tháng 10.")
+    assert dau_vet_ai.phan_loai_can_cu(r, nguong=0.55)["ma"] == "du"
+    assert r.escalate is False and r.luoi_bat is None

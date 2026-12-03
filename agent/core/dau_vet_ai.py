@@ -96,9 +96,10 @@ def _nhan_luoi(ma: str | None) -> tuple[str, bool]:
 #   du         còn lại.
 #
 # Chặn trả lời thiếu căn cứ KHÔNG nằm ở đây: lưới ③ `tin_cay_thap` trong
-# agent.py chuyển người khi căn cứ yếu, và tin bị chuyển người không bao giờ
-# tự gửi. Đây là NHÃN cho người duyệt — để họ không phải mở "Xem căn cứ" mới
-# biết bản nháp đứng trên cái gì.
+# agent.py chuyển người khi căn cứ yếu HOẶC nguồn mâu thuẫn (gọi `_mau_thuan`
+# bên dưới), và tin bị chuyển người không bao giờ tự gửi. Đây là NHÃN cho
+# người duyệt — để họ không phải mở "Xem căn cứ" mới biết bản nháp đứng trên
+# cái gì.
 TRANG_THAI_CAN_CU = {
     "du": "Đủ căn cứ",
     "chua_du": "Căn cứ chưa đầy đủ",

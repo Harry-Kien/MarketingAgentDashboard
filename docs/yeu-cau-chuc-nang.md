@@ -547,7 +547,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 | 16.4 | Không có căn cứ thì lưới tin cậy thấp chuyển người; tin chuyển người không bao giờ tự gửi | Đạt | `test_can_cu_ban_nhap::test_khong_tai_lieu_khong_du_lieu_thi_luoi_tin_cay_thap_chuyen_nguoi`<br>`test_can_cu_ban_nhap::test_tin_chuyen_nguoi_khong_bao_gio_tu_gui` |
 | 16.5 | Phân loại hỏng không làm mất dấu vết, và nói là hỏng | Đạt | `test_can_cu_ban_nhap::test_dau_vet_mang_phan_loai_va_khong_lam_vo_dau_vet_khi_hong` |
 
-Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **54** hàm test.
+Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **56** hàm test.
 
 **Nơi hiện thực**
 
@@ -837,7 +837,7 @@ Toàn repo: **410+** tệp test, **4100+** hàm test (đếm `def test_` bằng 
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
 | 14. Phân công công việc | 3 | 60 |
 | 15. SLA | 3 | 59 |
-| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 54 |
+| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 56 |
 | 17. Ba cấp ủy quyền hành động của AI | 2 | 39 |
 | 18. Trách nhiệm giải trình của AI | 3 | 32 |
 | 19. Thông báo nội bộ (chuông) | 2 | 49 |

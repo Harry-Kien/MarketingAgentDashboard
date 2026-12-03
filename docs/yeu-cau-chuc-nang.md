@@ -216,7 +216,7 @@ Test canh nêu tên: **15**; các tệp test ấy (6 tệp) có tổng **87** h�
 | 6.5 | Ghi chú xen trong luồng tin theo thời gian, kèm tên nhân viên và giờ; chỉ người có quyền ghi chú mới thấy kiểu ghi chú | Đạt | `test_thanh_thong_tin_hoi_thoai::test_ghi_chu_xen_trong_luong_theo_thoi_gian`<br>`test_thanh_thong_tin_hoi_thoai::test_che_do_soan_chi_cho_nguoi_co_quyen_ghi_chu` |
 | 6.6 | Mở lại hội thoại đã giải quyết (cần quyền nhận hội thoại) | Đạt | `test_nhom_khong_phai_khach::test_mo_lai_tay_hoi_thoai_da_giai_quyet`<br>`test_nhom_khong_phai_khach::test_mo_lai_tay_can_quyen_nhan` |
 
-Test canh nêu tên: **14**; các tệp test ấy (2 tệp) có tổng **24** hàm test.
+Test canh nêu tên: **14**; các tệp test ấy (2 tệp) có tổng **25** hàm test.
 
 **Nơi hiện thực**
 
@@ -320,7 +320,7 @@ Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **92** h�
 | 9.7 (bảng 9.7) | Nhóm Zalo KHÔNG là khách hàng trong Customer 360: không vào danh sách, tìm kiếm, đếm khách vô chủ/khách mới; không gộp được; không có nút Customer 360 | Đạt | `test_nhom_khong_phai_khach::test_danh_sach_va_tim_khach_khong_co_nhom`<br>`test_nhom_khong_phai_khach::test_khach_vo_chu_va_khach_moi_khong_dem_nhom`<br>`test_nhom_khong_phai_khach::test_khong_gop_duoc_nhom_vao_mot_nguoi`<br>`test_nhom_khong_phai_khach::test_dich_vu_gop_tu_chan_nhom_khong_chi_route`<br>`test_thanh_thong_tin_hoi_thoai::test_nhom_khong_co_nut_customer_360` |
 | 9.8 (bảng 9.10) | AI tham gia trả lời trong nhóm *Bảng ghi là hướng phát triển sau; hiện AI không chạy trong nhóm (test ở yêu cầu 9.6).* | Ngoài phạm vi theo bảng | — |
 
-Test canh nêu tên: **17**; các tệp test ấy (4 tệp) có tổng **59** hàm test.
+Test canh nêu tên: **17**; các tệp test ấy (4 tệp) có tổng **60** hàm test.
 
 **Nơi hiện thực**
 
@@ -542,7 +542,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 | 16.4 | Không có căn cứ thì lưới tin cậy thấp chuyển người; tin chuyển người không bao giờ tự gửi | Đạt | `test_can_cu_ban_nhap::test_khong_tai_lieu_khong_du_lieu_thi_luoi_tin_cay_thap_chuyen_nguoi`<br>`test_can_cu_ban_nhap::test_tin_chuyen_nguoi_khong_bao_gio_tu_gui` |
 | 16.5 | Phân loại hỏng không làm mất dấu vết, và nói là hỏng | Đạt | `test_can_cu_ban_nhap::test_dau_vet_mang_phan_loai_va_khong_lam_vo_dau_vet_khi_hong` |
 
-Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **53** hàm test.
+Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **54** hàm test.
 
 **Nơi hiện thực**
 
@@ -823,16 +823,16 @@ Toàn repo: **410+** tệp test, **4100+** hàm test (đếm `def test_` bằng 
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 1 | 22 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 89 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 87 |
-| 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 2 | 24 |
+| 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 2 | 25 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 4 | 52 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 92 |
-| 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 59 |
+| 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 60 |
 | 10. Media khách gửi | 1 | 39 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
 | 14. Phân công công việc | 3 | 60 |
 | 15. SLA | 3 | 59 |
-| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 53 |
+| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 54 |
 | 17. Ba cấp ủy quyền hành động của AI | 2 | 39 |
 | 18. Trách nhiệm giải trình của AI | 3 | 32 |
 | 19. Thông báo nội bộ (chuông) | 2 | 49 |

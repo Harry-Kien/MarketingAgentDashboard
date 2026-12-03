@@ -168,3 +168,84 @@ def test_tin_chuyen_nguoi_khong_bao_gio_tu_gui():
 
     nguon = inspect.getsource(xu_ly_tin_vao.handle_inbound)
     assert 'auto_send = (che_do_chung == "auto" and not reply.escalate' in nguon
+
+
+# ══ Đầu–cuối (TC-16-001): tin khách thật → model GIẢ → không câu nào tới khách ═
+
+def test_dau_cuoi_khong_can_cu_thi_khach_khong_nhan_cau_khang_dinh(app_that, monkeypatch):
+    """
+    TC-16-001 đi đúng đường khách đi: webchat → `handle_inbound` → `respond`
+    THẬT (sáu lớp lưới, phân loại căn cứ) với model GIẢ, chế độ TỰ ĐỘNG.
+
+    Hai test trên canh từng mảnh: `respond` bật lưới ③, và `auto_send` đòi
+    `not reply.escalate` (đọc mã nguồn). Mảnh nào cũng xanh mà chỗ nối hỏng
+    — ví dụ một nhánh gửi mới bỏ qua `escalate`, hay dấu vết ghi sai trạng
+    thái — thì khách vẫn nhận "đổi trả 30 ngày" mà không test nào đỏ. Ở đây
+    đếm thẳng outbox và bản nháp trong Postgres.
+    """
+    import secrets as _bi_mat
+    from uuid import uuid4
+
+    from conftest import GOC_WEB, _quan_tri
+
+    from agent import db, runtime
+    from agent.api.routes import TEN_COOKIE
+
+    khang_dinh = "Dạ bên em được đổi trả trong 30 ngày ạ."
+    goi_model: list[int] = []
+
+    async def complete(**kw):
+        goi_model.append(1)
+        return LLMResult(text=khang_dinh, model="gia", cost_usd=0.0, stop_reason="STOP")
+
+    async def retrieve(q, k=5, **kw):
+        return []
+
+    monkeypatch.setitem(runtime.STATE, "mode", "auto")
+    monkeypatch.setattr(brain.llm, "complete", complete)
+    monkeypatch.setattr(brain.rag, "retrieve", retrieve)
+
+    khach = app_that
+    _, token = khach.portal.call(_quan_tri, "sep_tc16")
+    khach.cookies.set(TEN_COOKIE, token)
+    r = khach.post("/api/channel-accounts", json={
+        "channel": "webchat", "display_name": "Web TC16",
+        "capabilities": {"send_text": True, "receive_message": True},
+        "credentials": {"widget_secret": _bi_mat.token_urlsafe(24),
+                        "allowed_origins": [GOC_WEB]},
+    })
+    assert r.status_code == 201, r.text
+    tk = r.json()["id"]
+    assert khach.post(f"/api/channel-accounts/{tk}/enable").status_code == 200
+    khach.cookies.clear()
+    r = khach.post(f"/webchat/{tk}/session", json={}, headers={"Origin": GOC_WEB})
+    assert r.status_code == 200, r.text
+    ve = r.json()["token"]
+    r = khach.post(f"/webchat/{tk}/messages",
+                   json={"client_message_id": str(uuid4()),
+                         "text": "hàng mua rồi đổi trả được bao lâu?", "visitor_name": "Chị Hoa"},
+                   headers={"Origin": GOC_WEB, "Authorization": f"Bearer {ve}"})
+    assert r.status_code == 202, r.text
+
+    async def doc():
+        cid = (await db.fetchrow("SELECT id FROM conversations ORDER BY created_at LIMIT 1"))["id"]
+        hang = [x["payload"] if isinstance(x["payload"], str)
+                else json.dumps(x["payload"], ensure_ascii=False) for x in await db.fetch(
+                    "SELECT payload FROM outbox_jobs WHERE conversation_id = $1", cid)]
+        tin = [dict(x) for x in await db.fetch(
+            "SELECT content, delivery_status, delivered, dau_vet_ai FROM messages "
+            "WHERE conversation_id = $1 AND role = 'agent'", cid)]
+        c = await db.fetchrow("SELECT status FROM conversations WHERE id = $1", cid)
+        return hang, tin, c["status"]
+    hang, tin, trang_thai = khach.portal.call(doc)
+
+    assert goi_model, "model giả không được gọi — test không đi qua respond()"
+    assert not any("30 ngày" in h for h in hang), "câu khẳng định thiếu căn cứ vào outbox"
+    ban_nhap = [t for t in tin if t["content"] == khang_dinh]
+    assert len(ban_nhap) == 1, tin
+    assert ban_nhap[0]["delivery_status"] == "draft" and ban_nhap[0]["delivered"] is False
+    dv = ban_nhap[0]["dau_vet_ai"]
+    dv = json.loads(dv) if isinstance(dv, str) else dv
+    assert dv["can_cu"]["ma"] == "khong_co", dv["can_cu"]
+    assert dv["can_cu"]["cau_cho"] == dau_vet_ai.CAU_CHO_TRUNG_LAP
+    assert trang_thai == "escalated"

@@ -11,6 +11,7 @@ Hai lỗi đo được bằng mắt trên hệ thống thật trước bản nà
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -27,8 +28,11 @@ def _doan(dau: str, cuoi: str) -> str:
 
 
 def test_hang_form_trai_het_hai_cot_va_o_gian_deu():
-    assert ".form > .form__row" in CSS and "grid-column: 1 / -1" in CSS
-    assert ".form__row > .field { flex: 1 1" in CSS
+    # So trên bản ép khoảng trắng: Prettier viết ".form>.form__row" và tách
+    # khối ra nhiều dòng — luật vẫn y nguyên, chỉ định dạng khác.
+    gon = re.sub(r"\s*([>{}:;,])\s*", r"\1", CSS)
+    assert ".form>.form__row" in gon and "grid-column:1 / -1" in gon
+    assert ".form__row>.field{flex:1 1" in gon
 
 
 def test_ho_so_agent_la_form_khong_phai_prompt():

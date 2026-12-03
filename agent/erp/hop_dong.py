@@ -188,3 +188,24 @@ class NguonGhiERP(Protocol):
     async def an_danh_khach(self, sdt: str) -> int: ...
 
     async def trang_thai_giao(self, erp_ma_don: str) -> str | None: ...
+
+
+@runtime_checkable
+class NguonSuaDonERP(Protocol):
+    """Năng lực SỬA dòng hàng của một đơn đã submit — tuỳ chọn, chỉ ERPNext.
+
+    VÌ SAO LÀ MỘT HỢP ĐỒNG RIÊNG, KHÔNG GỘP VÀO `NguonGhiERP`
+    -------------------------------------------------------
+    Tạo đơn mọi adapter ghi đều làm được; sửa một chứng từ ĐÃ VÀO SỔ thì
+    mỗi ERP một luật (ERPNext: "Update Items"; Odoo: sửa thẳng `sale.order`
+    khi chưa xuất kho). Gộp vào là ép Odoo hiện thực một đường chưa ai kiểm
+    trên máy thật. Tách ra thì `isinstance(nguon, NguonSuaDonERP)` là câu hỏi
+    "có đường tự động không" — trả lời "không" thì đề xuất sửa đơn rơi về
+    xử lý tay, đúng như trước khi có đường này.
+    """
+
+    async def doc_don_day_du(self, erp_ma_don: str) -> dict: ...
+
+    async def chung_tu_phu_thuoc(self, erp_ma_don: str) -> dict[str, list[str]]: ...
+
+    async def sua_dong_don(self, erp_ma_don: str, dong: list[dict]) -> None: ...

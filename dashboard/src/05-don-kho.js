@@ -268,6 +268,7 @@ async function loadOrders() {
 // con số tĩnh trong file JSON — bán trăm đơn vẫn báo y nguyên.
 const KHO_LY_DO = {
   ban: "bán", huy_don: "huỷ đơn", nhap: "nhập hàng", kiem_ke: "kiểm kê",
+  sua_don: "sửa đơn",
 };
 
 $$("#khofilter .chip").forEach((chip) =>

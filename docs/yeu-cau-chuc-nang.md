@@ -542,7 +542,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 | 16.4 | Không có căn cứ thì lưới tin cậy thấp chuyển người; tin chuyển người không bao giờ tự gửi | Đạt | `test_can_cu_ban_nhap::test_khong_tai_lieu_khong_du_lieu_thi_luoi_tin_cay_thap_chuyen_nguoi`<br>`test_can_cu_ban_nhap::test_tin_chuyen_nguoi_khong_bao_gio_tu_gui` |
 | 16.5 | Phân loại hỏng không làm mất dấu vết, và nói là hỏng | Đạt | `test_can_cu_ban_nhap::test_dau_vet_mang_phan_loai_va_khong_lam_vo_dau_vet_khi_hong` |
 
-Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **53** hàm test.
+Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **55** hàm test.
 
 **Nơi hiện thực**
 
@@ -571,16 +571,16 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba m�
 | 17.8 | Từ chối bản nháp AI: bản nháp thành huỷ, không gửi được nữa | Đạt | `test_uy_quyen_ai_csdl::test_tu_choi_ban_nhap_ai_khong_gui_duoc_nua` |
 | 17.9 | Mọi hành động trong danh mục áp được ba mức *Hành động chưa có đường thi hành hiện "Chưa hỗ trợ — chuyển nhân viên", không đặt mức được — xem bảng bên dưới.* | Đạt một phần | `test_uy_quyen_ai::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong` |
 
-Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **39** hàm test.
+Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **41** hàm test.
 
-**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 9 hành động, 3 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
+**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 9 hành động, 4 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
 
 | Hành động | Có đường thi hành | Mức mặc định | Đặt mức được |
 |---|---|---|---|
 | Tạo đơn hàng | có | Tự động | có |
 | Huỷ đơn hàng | có | Có phê duyệt | có |
 | Chuyển nhân viên theo quy tắc | có | Tự động | không |
-| Sửa đơn đã xác nhận | không | Có phê duyệt | không |
+| Sửa đơn đã xác nhận | có | Có phê duyệt | có |
 | Hoàn tiền | không | Có phê duyệt | không |
 | Giảm giá ngoài chính sách | không | Có phê duyệt | không |
 | Đổi / trả hàng ngoài chính sách | không | Có phê duyệt | không |
@@ -747,7 +747,7 @@ Số liệu đếm từ mã lúc sinh:
 
 - Route `/api` và `/tich-hop` trên app thật: **298** — **282** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
-- Migration SQL đã chốt checksum: **65** tệp.
+- Migration SQL đã chốt checksum: **66** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
 
 ## Bảo mật
@@ -832,8 +832,8 @@ Toàn repo: **410+** tệp test, **4100+** hàm test (đếm `def test_` bằng 
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
 | 14. Phân công công việc | 3 | 60 |
 | 15. SLA | 3 | 59 |
-| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 53 |
-| 17. Ba cấp ủy quyền hành động của AI | 2 | 39 |
+| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 55 |
+| 17. Ba cấp ủy quyền hành động của AI | 2 | 41 |
 | 18. Trách nhiệm giải trình của AI | 3 | 32 |
 | 19. Thông báo nội bộ (chuông) | 2 | 49 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |

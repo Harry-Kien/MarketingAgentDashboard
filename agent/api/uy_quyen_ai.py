@@ -82,6 +82,8 @@ async def sua_chinh_sach(body: ChinhSachIn,
             loi.append(f"«{hd.ten}» không đổi được mức")
         elif m.muc not in uy_quyen.MUC:
             loi.append(f"Mức không hợp lệ cho «{hd.ten}»: {m.muc!r}")
+        elif m.muc not in hd.muc_cho_phep:
+            loi.append(f"«{hd.ten}» không đặt được mức {uy_quyen.NHAN_MUC[m.muc]}")
         elif m.nguong_vnd is not None and not hd.co_nguong:
             loi.append(f"«{hd.ten}» không có ngưỡng giá trị")
     if loi:
@@ -105,7 +107,7 @@ async def ds_de_xuat(hoi_thoai: str,
 
 async def _kiem_quyen_de_xuat(de_xuat_id: uuid.UUID, nguoi: dict) -> dict:
     dong = await db.fetchrow(
-        "SELECT conversation_id, hanh_dong FROM ai_de_xuat WHERE id = $1", de_xuat_id)
+        "SELECT conversation_id, hanh_dong, order_id FROM ai_de_xuat WHERE id = $1", de_xuat_id)
     if dong is None:
         raise HTTPException(404, "Không có đề xuất này")
     await chan_neu_ngoai_kenh(dong["conversation_id"], nguoi)
@@ -124,23 +126,12 @@ async def _thi_hanh(dx: dict, nguoi: dict) -> tuple[bool, dict, str | None, Any]
     ts = dx.get("tham_so") or {}
     cid = dx["conversation_id"]
     if hanh_dong == "sua_don":
-        thu_cong = {"can_xu_ly_thu_cong": True, "da_sua": False}
-        try:
-            hien_tai = await thao_tac_don.bang_chung_sua_don(ts.get("ma_don", ""), cid)
-        except thao_tac_don.LoiThaoTacDon as exc:
-            return False, ({} if exc.ma >= 500 else thu_cong), str(exc), None
-        except ValueError:
-            return False, thu_cong, "Dữ liệu đề xuất không hợp lệ; cần nhân viên kiểm tra.", None
-        truoc = (dx.get("de_xuat") or {}).get("truoc")
-        if hien_tai != truoc or str(dx.get("order_id")) != hien_tai["order_id"]:
-            return False, thu_cong, "Đơn đã thay đổi; cần kiểm tra và tạo đề xuất mới.", None
-        erp = hien_tai.get("erp") or {}
-        huong = ("Đơn Draft cần cập nhật qua API có validation. " if erp.get("docstatus") == 0
-                 else "Đơn Submit cần nghiệp vụ Update Items; nếu cần amendment phải có quy trình riêng. ")
-        return (False, thu_cong, "CHƯA sửa đơn. " + huong
-                + "Chưa xác minh môi trường ERP test, quyền API, Delivery Note, Sales Invoice, "
-                "Payment, Stock Reservation và vận chuyển. Không tự PUT, hủy hoặc tạo đơn mới; "
-                "nhân viên cần xử lý và đối soát thủ công.", None)
+        # Luật sửa đơn (khi nào tự động trên ERPNext, khi nào xử lý tay) nằm
+        # MỘT chỗ: agent/core/thuc_thi_sua_don.py.
+        from agent.core import thuc_thi_sua_don
+
+        ok, kq, loi = await thuc_thi_sua_don.thuc_hien(dx, actor=_ten(nguoi))
+        return ok, kq, loi, None
     if hanh_dong == "tao_don" and dx.get("order_id"):
         # Đơn đã ghi ở `cho_duyet` (Tự động vượt ngưỡng / Có phê duyệt):
         # duyệt = chính nút Duyệt của màn Đơn hàng, đủ chốt trạng thái + ERP.
@@ -197,7 +188,21 @@ class HoanTatThuCongIn(BaseModel):
 async def duyet_de_xuat(de_xuat_id: str,
                         nguoi: dict = Depends(can_quyen("ai.duyet"))) -> dict:
     did = _uuid(de_xuat_id, "đề xuất")
-    await _kiem_quyen_de_xuat(did, nguoi)
+    thong_tin = await _kiem_quyen_de_xuat(did, nguoi)
+    if thong_tin["hanh_dong"] == "sua_don" and thong_tin.get("order_id"):
+        # Khoá đơn TRƯỚC khi nhận duyệt: đơn đang bị một đề xuất sửa khác
+        # ghi thì trả 409 và đề xuất này vẫn `cho_duyet` — bấm lại sau là
+        # được, không "tiêu" mất đề xuất vào trạng thái lỗi.
+        from agent.core import thuc_thi_sua_don
+
+        async with thuc_thi_sua_don.khoa_don(thong_tin["order_id"]) as co_khoa:
+            if not co_khoa:
+                raise HTTPException(409, "Đơn đang được sửa bởi một đề xuất khác — thử lại sau ít giây.")
+            return await _duyet_va_thi_hanh(did, nguoi)
+    return await _duyet_va_thi_hanh(did, nguoi)
+
+
+async def _duyet_va_thi_hanh(did: uuid.UUID, nguoi: dict) -> dict:
     try:
         dx = await uy_quyen.nhan_duyet(did, nguoi)
     except uy_quyen.LoiDeXuat as exc:

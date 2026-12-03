@@ -133,6 +133,54 @@ async def giu_hang(items: list[dict], ma_don: str) -> tuple[bool, str]:
 # Mọi lý do CỘNG HÀNG LẠI vào kho. Thêm lý do mới mà quên khai ở đây vẫn an
 # toàn: `tra_hang` luôn gộp thêm `ly_do` của chính lời gọi vào tập này.
 LY_DO_HOAN = frozenset({"huy_don", "hoan_hang", "erp_tu_choi"})
+# Mọi lý do GIỮ hàng cho một đơn — `tra_hang` hoàn số RÒNG của chúng.
+# `sua_don` KHÔNG được nằm trong LY_DO_HOAN: nó không phải một lần hoàn, và
+# xếp nhầm vào đó là một lần sửa đơn chặn luôn việc trả kho khi huỷ.
+LY_DO_GIU = frozenset({"ban", "sua_don"})
+
+
+async def dieu_chinh_theo_sua_don(ma_don: str, thay_doi: dict[str, int]) -> tuple[bool, str]:
+    """
+    Giữ thêm / trả bớt hàng khi một đơn ĐÃ GIỮ HÀNG được sửa số lượng.
+
+    `thay_doi[ma]` = số lượng MỚI − số lượng CŨ: dương là giữ thêm (phải đủ
+    hàng), âm là trả bớt. Ghi sổ `sua_don` cùng `ma_don`, để `tra_hang` lúc
+    huỷ hoàn đúng số ròng — cùng một sổ với lúc lên đơn, không phải sổ riêng.
+
+    Nguyên tử như `giu_hang`: thiếu một mã thì KHÔNG đổi mã nào. Đơn đã
+    hoàn kho (huỷ/hoàn hàng) thì từ chối: giữ thêm cho một đơn đã trả kho là
+    trừ hàng của một đơn không còn sống.
+    """
+    gop = {str(ma): int(sl) for ma, sl in thay_doi.items() if ma and int(sl) != 0}
+    if not gop:
+        return True, ""
+    async with db.pool().acquire() as conn:
+        async with conn.transaction():
+            # Cùng khoá với `tra_hang`: huỷ đơn và sửa đơn chạy đè nhau thì một
+            # bên phải chờ bên kia, không được cùng thấy "chưa hoàn".
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('tra_hang:' || $1))", ma_don)
+            if await conn.fetchrow(
+                "SELECT 1 FROM kho_bien_dong WHERE ma_don = $1 AND ly_do = ANY($2::text[]) LIMIT 1",
+                ma_don, sorted(LY_DO_HOAN),
+            ):
+                return False, f"Đơn {ma_don} đã trả hàng về kho — không giữ thêm được."
+            for ma in sorted(gop):
+                row = await conn.fetchrow(
+                    "SELECT so_luong FROM ton_kho WHERE ma = $1 FOR UPDATE", ma)
+                if row is None:
+                    return False, f"Mã {ma} không có trong kho."
+                if gop[ma] > 0 and int(row["so_luong"]) < gop[ma]:
+                    con = int(row["so_luong"])
+                    return False, (f"{ma} chỉ còn {con} sản phẩm, không đủ giữ thêm {gop[ma]}."
+                                   if con else f"{ma} đã hết hàng.")
+            for ma in sorted(gop):
+                await conn.execute(
+                    "UPDATE ton_kho SET so_luong = so_luong - $2, cap_nhat_luc = now() "
+                    "WHERE ma = $1", ma, gop[ma])
+                await conn.execute(
+                    "INSERT INTO kho_bien_dong (ma, thay_doi, ly_do, ma_don) "
+                    "VALUES ($1, $2, 'sua_don', $3)", ma, -gop[ma], ma_don)
+    return True, ""
 
 
 async def tra_hang(ma_don: str, ly_do: str = "huy_don") -> int:
@@ -158,9 +206,15 @@ async def tra_hang(ma_don: str, ly_do: str = "huy_don") -> int:
             )
             if da_hoan:
                 return 0
+            # Trả theo số RÒNG của `ban` và `sua_don` (dòng sửa đơn: âm = giữ
+            # thêm, dương = đã trả bớt). Chỉ đọc `ban` thì đơn 1 chai sửa lên 3
+            # rồi huỷ chỉ trả 1 — kho mất 2 chai vĩnh viễn; đơn 3 sửa xuống 1
+            # rồi huỷ trả 3 — kho thừa 2 chai không có trên kệ.
             ban = await conn.fetch(
-                "SELECT ma, thay_doi FROM kho_bien_dong WHERE ma_don = $1 AND ly_do = 'ban'",
-                ma_don,
+                "SELECT ma, -SUM(thay_doi)::int AS thay_doi FROM kho_bien_dong "
+                "WHERE ma_don = $1 AND ly_do = ANY($2::text[]) "
+                "GROUP BY ma HAVING SUM(thay_doi) < 0 ORDER BY ma",
+                ma_don, sorted(LY_DO_GIU),
             )
             if not ban:
                 return 0

@@ -67,7 +67,7 @@ KHONG_TAT_DUOC = frozenset({"chuyen_nhan_vien"})
 SO_DANG_KY: tuple[KyNang, ...] = (
     KyNang(
         ten="de_xuat_sua_don", nhom="sau_ban", muc_rui_ro="ghi_nhan",
-        tom_tat="Đề xuất sửa số lượng, chờ duyệt và xử lý thủ công; KHÔNG sửa đơn.",
+        tom_tat="Đề xuất sửa số lượng chờ người duyệt; AI KHÔNG tự sửa đơn.",
         tat_thi_mat_gi="Yêu cầu sửa đơn chuyển nhân viên, không tạo thẻ đề xuất.",
     ),
     KyNang(

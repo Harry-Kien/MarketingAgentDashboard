@@ -13,7 +13,7 @@ Bật/tắt được từ dashboard; nội dung thì phải sửa mã.
 
 | Kỹ năng | Nhóm | Rủi ro | Việc | Cần |
 |---|---|---|---|---|
-| `de_xuat_sua_don` | Sau bán | ghi nhận | Đề xuất sửa số lượng, chờ duyệt và xử lý thủ công; KHÔNG sửa đơn. | — |
+| `de_xuat_sua_don` | Sau bán | ghi nhận | Đề xuất sửa số lượng chờ người duyệt; AI KHÔNG tự sửa đơn. | — |
 | `tim_kien_thuc` | Tư vấn | đọc | Tra kho tài liệu công ty để trả lời có căn cứ. | kho tri thức |
 | `tra_cuu_san_pham` | Tư vấn | đọc | Giá, tồn kho, thành phần của một mã hàng. | ERP |
 | `goi_y_san_pham` | Tư vấn | đọc | Lọc sản phẩm theo loại da, nhu cầu và ngân sách. | ERP |

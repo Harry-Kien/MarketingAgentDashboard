@@ -73,6 +73,9 @@ NHAN_TRANG_THAI = {
 }
 CHE_DO = ("goi_y", "tu_dong")
 MUC_HANH_DONG_LA = "khong_su_dung"
+# `ket_qua.qua` của một đề xuất sửa đơn đã được hệ thống sửa THẬT trên ERP —
+# phân biệt với `xu_ly_thu_cong` (người sửa tay, hệ thống chỉ đối soát).
+QUA_SUA_ERP = "tu_dong_erp"
 
 # Hạn chờ duyệt mặc định. Đơn vị GIỜ: đề xuất là việc trong ca, không phải
 # việc trong tuần — để lâu thì tồn kho, giá, ý khách đều đã khác.
@@ -97,6 +100,10 @@ class HanhDong:
     quyen_thi_hanh: str | None = None
     co_nguong: bool = False
     ghi_chu: str = ""
+    # Các mức quản trị được chọn. Mặc định cả ba; hành động nào không được
+    # tự động (sửa đơn đã vào sổ) thì bỏ `tu_dong` ở đây — và CSDL cũng chặn
+    # (migration 0070), vì một ràng buộc chỉ nằm ở một chỗ là ràng buộc trượt.
+    muc_cho_phep: tuple[str, ...] = ("khong_su_dung", "co_phe_duyet", "tu_dong")
 
 
 DANH_MUC: dict[str, HanhDong] = {
@@ -123,10 +130,14 @@ DANH_MUC: dict[str, HanhDong] = {
                 "người. Tắt nó là để các lớp ấy phán đúng rồi không còn chỗ giao việc."),
     "sua_don": HanhDong(
         "sua_don", "Sửa đơn đã xác nhận",
-        "Đổi sản phẩm, số lượng, giá trị hay thông tin giao hàng quan trọng.",
-        ho_tro=False, mac_dinh="co_phe_duyet", quyen_thi_hanh="don.sua",
-        ghi_chu="AI chỉ đề xuất sửa số lượng để nhân viên duyệt. Chưa có API sửa "
-                "Sales Order tương thích; sau duyệt vẫn cần xử lý thủ công."),
+        "Đổi số lượng sản phẩm trên đơn đã chốt, theo yêu cầu của khách.",
+        ho_tro=True, mac_dinh="co_phe_duyet", quyen_thi_hanh="don.sua",
+        muc_cho_phep=("khong_su_dung", "co_phe_duyet"),
+        ghi_chu="AI chỉ ĐỀ XUẤT; không bao giờ tự sửa. Người duyệt bấm Duyệt thì hệ "
+                "thống kiểm lại (đơn chưa giao, chưa có vận đơn, chưa lập hoá đơn, "
+                "giá danh mục, tồn kho) rồi sửa Sales Order trên ERPNext bằng "
+                "«Update Items». Không đủ điều kiện, hoặc ERP không phải ERPNext, "
+                "thì đề xuất chuyển sang chờ nhân viên xử lý tay."),
     "hoan_tien": HanhDong(
         "hoan_tien", "Hoàn tiền", "Trả lại tiền khách đã thanh toán.",
         ho_tro=False, mac_dinh="co_phe_duyet",
@@ -155,6 +166,10 @@ DANH_MUC: dict[str, HanhDong] = {
 CONG_CU_HANH_DONG: dict[str, str] = {
     "tao_don_hang": "tao_don",
     "xin_huy_don": "huy_don",
+    # Công cụ này CHỈ tạo đề xuất, ở mọi mức — mức chỉ quyết AI được đề
+    # xuất hay phải chuyển người (Không sử dụng). Xếp ở đây để chốt ở
+    # `tools.run_tool` chặn nó như mọi hành động khác, không có lối riêng.
+    "de_xuat_sua_don": "sua_don",
 }
 # Chỉ đọc. Không cần dòng chính sách nào (phiếu việc 17.5).
 CONG_CU_DOC = frozenset({
@@ -222,7 +237,10 @@ def muc_hop_le(hd: HanhDong, muc: str | None) -> str:
         return "khong_su_dung"
     if not hd.cau_hinh_duoc:
         return hd.mac_dinh
-    return muc if muc in MUC else hd.mac_dinh
+    # Giá trị ngoài `muc_cho_phep` (dòng chèn tay, bản mã cũ) về MẶC ĐỊNH,
+    # không giữ nguyên: "sửa đơn" đọc ra `tu_dong` mà vẫn dùng là đúng thứ
+    # chủ dự án cấm.
+    return muc if muc in MUC and muc in hd.muc_cho_phep else hd.mac_dinh
 
 
 async def muc_cua(ma: str) -> str:
@@ -266,7 +284,8 @@ async def mo_ta_chinh_sach() -> dict[str, Any]:
         ds.append({
             "ma": hd.ma, "ten": hd.ten, "mo_ta": hd.mo_ta, "ghi_chu": hd.ghi_chu,
             "ho_tro": hd.ho_tro, "cau_hinh_duoc": hd.ho_tro and hd.cau_hinh_duoc,
-            "ho_tro_de_xuat": hd.ho_tro or hd.ma == "sua_don",
+            "ho_tro_de_xuat": hd.ho_tro,
+            "muc_cho_phep": [m for m in MUC if m in hd.muc_cho_phep],
             "muc": muc, "nhan_muc": NHAN_MUC[muc],
             "mac_dinh": hd.mac_dinh if hd.ho_tro else "khong_su_dung",
             "da_doi": bool(dong) and hd.ho_tro and hd.cau_hinh_duoc,
@@ -299,6 +318,8 @@ async def luu_chinh_sach(ma: str, muc: str, *, nguong_vnd: int | None = None,
         raise ValueError(f"«{hd.ten}» không đổi được: {hd.ghi_chu}")
     if muc not in MUC:
         raise ValueError(f"Mức không hợp lệ: {muc!r}.")
+    if muc not in hd.muc_cho_phep:
+        raise ValueError(f"«{hd.ten}» không đặt được mức {NHAN_MUC[muc]}.")
     if nguong_vnd is not None and not hd.co_nguong:
         raise ValueError(f"«{hd.ten}» không có ngưỡng giá trị.")
     if nguong_vnd is not None and nguong_vnd < 0:
@@ -359,8 +380,6 @@ async def che_do_hieu_luc(conversation_id: Any) -> tuple[str, str]:
 
 
 async def phan_loai_cong_cu(ten: str) -> str:
-    if ten == "de_xuat_sua_don":
-        return "de_xuat_thu_cong"
     """`doc` | `chuyen_nguoi` | `hanh_dong` | `mcp_ghi` | `la`."""
     if ten in CONG_CU_DOC:
         return "doc"
@@ -468,10 +487,7 @@ async def tao_de_xuat(
     if cid is None:
         raise ValueError("Đề xuất phải thuộc một hội thoại (phiếu việc 17.14).")
     hd = DANH_MUC.get(quyet.hanh_dong)
-    chi_de_xuat = (quyet.hanh_dong == "sua_don" and quyet.muc == "co_phe_duyet"
-                  and quyet.che_do == "goi_y")
-    if hd is None or (not hd.ho_tro and not chi_de_xuat):
-        # Ngoại lệ sửa đơn chỉ duyệt yêu cầu xử lý thủ công, không thi hành ERP.
+    if hd is None or not hd.ho_tro:
         raise ValueError(f"Hành động {quyet.hanh_dong!r} không có đường thi hành.")
     gio = await han_gio()
     dong = await db.fetchrow(
@@ -554,9 +570,7 @@ async def nhan_duyet(de_xuat_id: UUID, nguoi: dict) -> dict:
                                 + NHAN_TRANG_THAI.get(dong["trang_thai"], dong["trang_thai"]))
             # Chính sách đổi SAU khi đề xuất ra đời: quản trị đã nói AI không
             # được làm việc này nữa, thì đề xuất cũ cũng không chạy.
-            # Sửa đơn là duyệt yêu cầu thủ công; ho_tro=False vẫn khóa thực thi.
-            if (dong["hanh_dong"] != "sua_don"
-                    and await muc_cua(dong["hanh_dong"]) == "khong_su_dung"):
+            if await muc_cua(dong["hanh_dong"]) == "khong_su_dung":
                 raise LoiDeXuat(409, "Chính sách hiện tại không cho AI làm việc này "
                                      "(Không sử dụng) — đề xuất không còn hiệu lực.")
             dong = await conn.fetchrow(
@@ -762,6 +776,8 @@ async def liet_ke(conversation_id: UUID, *, nguoi: dict | None = None) -> list[d
         nhan_tt = (
             "Đã xử lý thủ công"
             if da_thu_cong
+            else "Đã sửa đơn trên ERPNext"
+            if r["trang_thai"] == "da_thuc_hien" and kq_obj.get("qua") == QUA_SUA_ERP
             else NHAN_TRANG_THAI.get(r["trang_thai"], r["trang_thai"])
         )
         ra.append({

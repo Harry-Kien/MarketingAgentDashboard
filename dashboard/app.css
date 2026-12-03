@@ -3985,7 +3985,7 @@ body.is-ngan-mo { overflow: hidden; }
 .the-ql__ten { display: inline-flex; align-items: center; gap: 4px; }
 .the-ql__dem { font-size: 12px; color: hsl(var(--muted-foreground)); }
 .the-ql__nut { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.the-ql__bat { display: inline-flex; align-items: center; padding: 0 4px; }
+.the-ql__bat { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; font-size: 13px; }
 .the-ql__bang { flex-basis: 100%; padding: 4px 0 0 32px; }
 .the-ql__sua { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .the-ql__sua input { height: 32px; padding: 4px 8px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--background)); color: inherit; font: inherit; }

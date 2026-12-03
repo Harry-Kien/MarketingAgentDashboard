@@ -11727,7 +11727,7 @@ async function _veQuanLyNhan(el, chiVe = false) {
         <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ql-xuong="${esc(n.id)}" aria-label="Xuống"${i < ds.length - 1 ? "" : " disabled"}>↓</button>
         <button type="button" class="btn btn--sm btn--ghost" data-ql-doi-ten="${esc(n.id)}">Đổi tên</button>
         <label class="the-ql__bat" title="${n.dang_dung ? "Đang dùng" : "Ngừng dùng"}"><input type="checkbox" role="switch"
-          data-ql-bat="${esc(n.id)}"${n.dang_dung ? " checked" : ""} aria-label="Dùng thẻ ${esc(n.ten)}"></label>
+          data-ql-bat="${esc(n.id)}"${n.dang_dung ? " checked" : ""} aria-label="Dùng thẻ ${esc(n.ten)}"> Dùng</label>
         ${dung ? "" : `<button type="button" class="btn btn--sm btn--ghost btn--halt" data-ql-xoa="${esc(n.id)}"
           title="Chỉ xoá được thẻ chưa từng dùng">Xoá</button>`}
       </span>` : ""}

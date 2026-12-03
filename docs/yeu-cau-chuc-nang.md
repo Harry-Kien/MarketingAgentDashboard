@@ -108,7 +108,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 20 — Quả
 | 3.7 | Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ khách chỉ xem trên dòng danh sách, tạo thẻ ngay khi gắn theo quyền | Đạt | `test_nhan_kieu_zalo::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc`<br>`test_nhan_kieu_zalo::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han`<br>`test_nhan_kieu_zalo::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai`<br>`test_nhan_kieu_zalo::test_tao_va_gan_theo_cong_tac_nhan_vien` |
 | 3.8 | Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình | Đạt | `test_nhan_kieu_zalo::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo`<br>`test_nhan_kieu_zalo::test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung`<br>`test_nhan_kieu_zalo::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten`<br>`test_nhan_kieu_zalo::test_gioi_han_the_tren_mot_hoi_thoai`<br>`test_nhan_kieu_zalo::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen` |
 
-Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **37** hàm test.
+Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **38** hàm test.
 
 **Nơi hiện thực**
 
@@ -825,7 +825,7 @@ Toàn repo: **410+** tệp test, **4100+** hàm test (đếm `def test_` bằng 
 |---|---|---|
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
-| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 37 |
+| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 89 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 86 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 2 | 24 |

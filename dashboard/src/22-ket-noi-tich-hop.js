@@ -343,7 +343,7 @@ async function ganKetNoiTichHop(goc) {
     state.knttTk = Object.fromEntries(d.kenh.flatMap((p) => p.tai_khoan.map((t) => [t.id, t])));
     goc.innerHTML = `<section class="panel knh-th">
       <h2 class="panel__head">Tích hợp hệ thống ngoài
-        <span class="panel__note">${d.vault_san_sang ? "bí mật được mã hoá, chỉ hiện 4 ký tự cuối"
+        <span class="panel__note">${d.vault_san_sang ? "bí mật được mã hoá, không hiện lại sau khi lưu"
           : "chưa bật mã hoá bí mật — chỉ xem được"}</span>
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button></h2>
       <div class="knh-dv-ds">${d.dich_vu.map((dv) => knttTheDichVu(dv)).join("")}</div>

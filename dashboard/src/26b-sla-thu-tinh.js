@@ -81,7 +81,7 @@ function slaVeKetQuaThu(r) {
       ? ` <span class="tag tag--assist">không có mức ${esc(SLA_UU_TIEN[r.uu_tien] || r.uu_tien)} → dùng mức thường</span>` : ""}.`;
   const gr = cs.gio_rieng
     ? `<p class="sla-mo-ta">Chính sách có giờ riêng ${esc(cs.gio_rieng.bat_dau)}h–${esc(cs.gio_rieng.ket_thuc)}h —
-      ${cs.gio_rieng_co_tac_dung ? "ĐANG áp thay lịch .env." : "không áp vì đã có lịch chung."}</p>` : "";
+      ${cs.gio_rieng_co_tac_dung ? "ĐANG áp thay lịch mặc định." : "không áp vì đã có lịch chung."}</p>` : "";
   const the = r.muc_tieu.map((m) => `<div class="sla-kq-the">
       <div class="sla-kq-the__dau">
         <b>${esc(m.ten)}</b>

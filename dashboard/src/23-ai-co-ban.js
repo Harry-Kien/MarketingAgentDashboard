@@ -113,7 +113,7 @@ async function ganAiCoBan(goc) {
        tiêu đề và hai thẻ nằm trơ trên nền trang, trông như một màn khác. */
     goc.innerHTML = `<section class="panel ai-ncc">
       <h2 class="panel__head">Nhà cung cấp và model
-        <span class="panel__note">${duLieu.vault_san_sang ? "khoá được mã hoá, chỉ hiện 4 ký tự cuối"
+        <span class="panel__note">${duLieu.vault_san_sang ? "khoá được mã hoá, không hiện lại sau khi lưu"
           : "chưa bật mã hoá khoá — chỉ xem được"}</span></h2>
       ${aiTheNhaCungCap(duLieu)}
       ${aiTheThongBao(duLieu)}

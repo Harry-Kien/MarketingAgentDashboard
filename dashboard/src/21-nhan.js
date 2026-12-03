@@ -212,7 +212,9 @@ function _plDatCho(p, neo) {
   const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
   const top = r.bottom + 6 + h > window.innerHeight && r.top - 6 - h > 8 ? r.top - 6 - h : r.bottom + 6;
   p.style.left = `${left}px`;
-  p.style.top = `${Math.max(8, top)}px`;
+  // Không chỗ trên lẫn dưới (neo giữa màn hình thấp): kéo lên cho vừa
+  // đáy — ô tràn khỏi màn hình là mấy thẻ cuối không ai bấm tới được.
+  p.style.top = `${Math.max(8, Math.min(top, window.innerHeight - h - 8))}px`;
 }
 
 function _plVe() {

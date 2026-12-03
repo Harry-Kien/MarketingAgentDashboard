@@ -3885,6 +3885,10 @@ body.is-ngan-mo { overflow: hidden; }
  * trong (chỉ xem) — hai loại phải khác nhau bằng HÌNH, không chỉ bằng chữ. */
 .row-boc { position: relative; }
 .row-boc:last-child > .row { border-bottom: 0; }
+/* Chừa chỗ dưới cột phải cho nút Phân loại — không thì nút đè lên giờ và
+ * số chưa đọc (đo ở 375px: "11 phút" nằm dưới nút). */
+.row-boc > .row .row__side { padding-bottom: 32px; }
+@media (hover: none) { .row-boc > .row .row__side { padding-bottom: 40px; } }
 .row__phan-loai {
   position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center;
   justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 6px;
@@ -3925,7 +3929,7 @@ body.is-ngan-mo { overflow: hidden; }
 .pl-pop:focus { outline: none; }
 .pl-pop__dau { display: flex; align-items: center; gap: 8px; padding: 4px 4px 8px; }
 .pl-pop__dau b { white-space: nowrap; }
-.pl-pop__phu { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.pl-pop__phu { color: hsl(var(--muted-foreground)); font-size: 12px; white-space: nowrap; }
 .pl-pop__dong { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: hsl(var(--muted-foreground)); padding: 4px 8px; }
 .pl-pop__tim, .pl-pop__o {
   width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 4px 8px; height: 32px;

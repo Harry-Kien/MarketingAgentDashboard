@@ -3492,6 +3492,7 @@ body.cvx-khoa-cuon { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .chuong__xoay { animation-duration: 2s; }
   .cvx-tao__ngan, .cvx-ngan { animation: none; }
+}
 /* ================= UX hội thoại, nhãn, quy tắc (đợt UX-06-01 … MD-UX-18-02) =================
  * Theo docs/design.md: phẳng, viền và tông màu mang thứ bậc; bóng chỉ cho
  * thứ thật sự nổi lên (ngăn bên, menu); thẻ nhỏ bo 4px; khoảng cách theo
@@ -3668,6 +3669,7 @@ body.cvx-khoa-cuon { overflow: hidden; }
 .qt-form__nut {
   position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px;
   background: hsl(var(--card)); border-top: 1px solid hsl(var(--border));
+}
 /* ================= HỘP XÁC NHẬN CHUNG (#congHoi, hoiHop — 07-noi-dung.js) =================
    Hộp dùng lại lớp phủ `.cong` của màn đăng nhập nhưng là HỘP NỔI trên màn
    đang làm, không phải một trang mới: nền mờ cho người ta còn thấy mình

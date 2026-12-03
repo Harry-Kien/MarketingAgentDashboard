@@ -11666,7 +11666,7 @@ function tenNhanTheoId(id) {
 window.GAN_TAB = window.GAN_TAB || {};
 GAN_TAB["cc-nhan"] = (el) => moQuanLyNhan(el);
 
-const QL = { loai: "hoi_thoai", sua: null, mau: null, keo: null };
+const QL = { loai: "hoi_thoai", sua: null, mau: null, keo: null, hang: null };
 
 async function moQuanLyNhan(el) {
   if (!el) return;
@@ -11808,8 +11808,15 @@ async function _xepNhan(el, ids) {
   const cu = d.nhan.map((n) => ({ ...n }));
   ids.forEach((id, i) => { const n = d.nhan.find((x) => x.id === id); if (n) n.thu_tu = (i + 1) * 10; });
   await _veQuanLyNhan(el, true);
+  // XẾP HÀNG các lần gửi: bấm ↑ hai lần nhanh là hai PATCH bay song song,
+  // và cái tới máy chủ SAU thắng — đo được trên bản xem trước: thẻ chỉ
+  // lên một bậc dù màn hình vẽ hai. Gửi nối đuôi thì thứ tự cuối là thứ
+  // tự người ta thấy.
+  const gui = (QL.hang || Promise.resolve()).catch(() => {})
+    .then(() => api("/nhan/thu-tu", { method: "PATCH", body: JSON.stringify({ loai: QL.loai, ids }) }));
+  QL.hang = gui;
   try {
-    await api("/nhan/thu-tu", { method: "PATCH", body: JSON.stringify({ loai: QL.loai, ids }) });
+    await gui;
   } catch (e) {
     d.nhan = cu;
     toast(e.message, true);

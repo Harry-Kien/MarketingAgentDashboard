@@ -27,7 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import nguoi_thu
-from test_nhan_dong import QT, _app, _dung, _sql, _tao
+from tests.test_nhan_dong import QT, _app, _dung, _sql, _tao
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
@@ -383,6 +383,26 @@ def test_o_phan_loai_gan_o_body_va_dong_bang_esc_hoac_bam_ngoai():
     assert "hoiHop(" in ql and "confirm(" not in ql
     # Xếp lại đi đường riêng, gửi TOÀN BỘ id; không PUT từng thẻ.
     assert '"/nhan/thu-tu"' in _ham("_xepNhan") and 'method: "PATCH"' in _ham("_xepNhan")
+    # Hai lần ↑ nhanh không được bay song song (cái tới sau thắng): nối đuôi.
+    assert "QL.hang = gui" in _ham("_xepNhan")
+
+
+def test_app_css_dong_du_ngoac():
+    """
+    Một `@media {` thiếu `}` nuốt MỌI quy tắc phía sau vào khổ ≤560px — đo
+    được trên bản xem trước 03.12.2026: kiểu của ô Phân loại, màn Công việc,
+    Nhân sự chỉ có hiệu lực trên điện thoại; máy tính hiện nút trần. Không
+    nổ, không cảnh báo — trình duyệt lặng lẽ coi phần còn lại là bên trong.
+    """
+    css = re.sub(r"/\*.*?\*/", "", (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8"), flags=re.S)
+    sau = 0
+    for i, ch in enumerate(css):
+        sau += {"{": 1, "}": -1}.get(ch, 0)
+        assert sau >= 0, f"thừa '}}' ở ký tự {i}"
+    assert sau == 0, f"thiếu {sau} dấu '}}' trong app.css"
+    # Quy tắc của ô Phân loại nằm ở cấp ngoài cùng, không lọt vào @media nào.
+    i = css.index(".pl-pop {")
+    assert css[:i].count("{") == css[:i].count("}")
 
 
 def test_ten_hai_loai_thong_nhat_tren_giao_dien():

@@ -134,6 +134,8 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "order.approve": ("Duyệt đơn", _N),
     "order.cancel": ("Huỷ đơn", _N),
     "order.cancel_can_huy_tay": ("Huỷ đơn — cần huỷ tay bên ERP/vận chuyển", _N),
+    "don.sua": ("Sửa đơn đã xác nhận (Sales Order ERPNext + sổ đơn)", _N),
+    "don.sua_can_doi_soat": ("Sửa đơn cần đối soát với ERPNext", _N),
     "order.xin_huy": ("Ghi yêu cầu huỷ đơn", _N),
     "order.xin_doi_tra": ("Ghi yêu cầu đổi trả", _N),
     "order.giu_hang_loi": ("Không giữ được hàng cho đơn", _N),

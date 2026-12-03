@@ -934,7 +934,7 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     if name == "de_xuat_sua_don":
         from agent.core.thao_tac_don import de_xuat_sua_don
 
-        return await de_xuat_sua_don(args, conversation_id)
+        return await de_xuat_sua_don(args, conversation_id, quyet=quyet)
 
     if name == "xin_doi_tra":
         return await _xin_doi_tra(args, conversation_id)

@@ -3110,6 +3110,7 @@ async function loadOrders() {
 // con số tĩnh trong file JSON — bán trăm đơn vẫn báo y nguyên.
 const KHO_LY_DO = {
   ban: "bán", huy_don: "huỷ đơn", nhap: "nhập hàng", kiem_ke: "kiểm kê",
+  sua_don: "sửa đơn",
 };
 
 $$("#khofilter .chip").forEach((chip) =>
@@ -16573,8 +16574,11 @@ function dxDongChinhSach(h, sua) {
   } else if (!h.cau_hinh_duoc) {
     o = `<span class="tag tag--auto">${esc(h.nhan_muc)} · luôn bật</span>`;
   } else {
+    /* Chỉ mời những mức máy chủ nhận (`muc_cho_phep`): «Sửa đơn đã xác nhận»
+       không có Tự động — chọn rồi mới nhận 422 là mời người ta thử sai. */
+    const mucs = h.muc_cho_phep || ["khong_su_dung", "co_phe_duyet", "tu_dong"];
     o = `<select data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Mức cho ${esc(h.ten)}">${
-      ["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === h.muc ? " selected" : ""}>${
+      mucs.map((m) => `<option value="${m}"${m === h.muc ? " selected" : ""}>${
         esc({ khong_su_dung: "Không sử dụng", co_phe_duyet: "Có phê duyệt", tu_dong: "Tự động" }[m])}</option>`).join("")}
       </select>`;
   }
@@ -16642,7 +16646,7 @@ async function ganChinhSachUyQuyen(goc) {
           <li>Hành động mới chưa có trong danh sách: mặc định <b>${esc(d.hanh_dong_la)}</b> (chuyển nhân viên).</li>
         </ul>
       </details>
-      <p class="dong-canh-bao" role="note">Sửa đơn trên ERPNext: chưa tự động — nhân viên xử lý thủ công.</p>
+      <p class="dong-canh-bao" role="note">Sửa đơn đã xác nhận: AI chỉ đề xuất. Người duyệt bấm Duyệt thì hệ thống sửa Sales Order trên ERPNext nếu đủ điều kiện; không đủ thì chuyển xử lý thủ công.</p>
       ${dxNhomChinhSach(
         "Cấu hình được",
         "Chọn Không sử dụng, Có phê duyệt hoặc Tự động (theo ngưỡng nếu có).",
@@ -16740,6 +16744,16 @@ function dxKetQua(d) {
   }
   if (d.trang_thai === "da_thuc_hien" && d.ket_qua) {
     const k = d.ket_qua;
+    if (k.qua === "tu_dong_erp") {
+      const t = k.truoc || {};
+      const s = k.sau || {};
+      const dongERP = [
+        `<b>Đã sửa Sales Order ${esc(k.erp_ma_don || "?")} trên ERPNext</b> — duyệt bởi ${esc(k.boi || "?")}`,
+        k.ma_don ? `Mã đơn ${esc(k.ma_don)}` : "",
+        t.tong_tien != null && s.tong_tien != null ? `Tổng: ${esc(dxTien(t.tong_tien))} → ${esc(dxTien(s.tong_tien))}` : "",
+      ].filter(Boolean);
+      return `<p class="row__sub">${dongERP.join("<br>")}</p>`;
+    }
     if (k.qua === "xu_ly_thu_cong") {
       const dongTC = [
         `<b>Đã xử lý thủ công bởi ${esc(k.boi || "?")}</b> (không tự động sửa ERPNext)`,
@@ -16792,7 +16806,8 @@ function veTheDeXuat(d) {
       <p class="row__sub"><b>Vì sao cần duyệt:</b> ${esc(d.ly_do_can_duyet)}</p>
       <div class="dx-the__hai">
         <div><h4 class="ctt__dau">Trước</h4>${dxTrangThaiDon(dx.truoc)}</div>
-        <div><h4 class="ctt__dau">${d.hanh_dong === "sua_don" ? "Khách yêu cầu — chưa sửa đơn" : "Sau khi thực hiện"}</h4>${dxTrangThaiDon(dx.sau)}</div>
+        <div><h4 class="ctt__dau">${d.hanh_dong !== "sua_don" ? "Sau khi thực hiện"
+          : d.trang_thai === "da_thuc_hien" ? "Sau khi sửa" : "Khách yêu cầu — chưa sửa đơn"}</h4>${dxTrangThaiDon(dx.sau)}</div>
       </div>
       <h4 class="ctt__dau">Căn cứ hệ thống đã kiểm</h4>
       ${(cc.nguon || []).length ? `<ul class="ctt__ds">${ds(cc.nguon)}</ul>` : '<p class="hint">Không có.</p>'}

@@ -31,7 +31,7 @@ from typing import Any
 
 from agent.erp import ho_so as ho_so_tu_van
 from agent.erp.anh_xa import AnhXa, doc_anh_xa
-from agent.erp.hop_dong import Gia, Lo, LoiERP, NguonERP, TonKho
+from agent.erp.hop_dong import Gia, Lo, LoiERP, NguonERP, NguonSuaDonERP, TonKho
 
 
 # Trần số lời gọi ERP chạy cùng lúc khi nạp danh mục. Bắn 100 lời gọi một
@@ -136,6 +136,41 @@ class Cong:
                 "không hỗ trợ đối soát Sales Order"
             )
         return await self._goi_co_thu_lai(ham, erp_ma_don)
+
+    @property
+    def ho_tro_sua_don(self) -> bool:
+        """Nguồn này có đường sửa Sales Order đã submit không (chỉ ERPNext).
+
+        Dò bằng hợp đồng, không bằng tên `ERP_LOAI`: adapter giả trong test
+        hay một ERP khác sau này có hay không có năng lực là chuyện của
+        chính nó, không phải của một chuỗi cấu hình.
+        """
+        return isinstance(self._nguon, NguonSuaDonERP)
+
+    def _nguon_sua(self) -> NguonSuaDonERP:
+        if not isinstance(self._nguon, NguonSuaDonERP):
+            raise LoiERP(
+                f"Nguồn ERP {getattr(self._nguon, 'ten', '?')!r} không hỗ trợ sửa Sales Order"
+            )
+        return self._nguon
+
+    async def doc_don_day_du(self, erp_ma_don: str) -> dict:
+        """Đọc Sales Order đầy đủ — sống, không cache, có thử lại (là ĐỌC)."""
+        return await self._goi_co_thu_lai(self._nguon_sua().doc_don_day_du, erp_ma_don)
+
+    async def chung_tu_phu_thuoc(self, erp_ma_don: str) -> dict[str, list[str]]:
+        return await self._goi_co_thu_lai(self._nguon_sua().chung_tu_phu_thuoc, erp_ma_don)
+
+    async def sua_dong_don(self, erp_ma_don: str, dong: list[dict]) -> None:
+        """GHI: gọi ĐÚNG MỘT lần, không qua `_goi_co_thu_lai`.
+
+        Thử lại mù một lời ghi là nguy cơ ghi hai lần (dòng MỚI không có
+        `docname` sẽ được thêm hai lần). Cũng không bọc `wait_for` theo hạn
+        4 giây của đường chat: cắt ngang một lời ghi đang bay là tự tạo ra
+        trạng thái "không biết ERP đã ghi chưa". Hạn ở đây là hạn của client
+        HTTP trong adapter; hỏng thì tầng trên ĐỌC LẠI đơn để biết sự thật.
+        """
+        await self._nguon_sua().sua_dong_don(erp_ma_don, dong)
 
     async def lo_hang(self, ma: str, bo_qua_cache: bool = False) -> list[Lo] | None:
         """

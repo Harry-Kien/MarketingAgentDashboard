@@ -379,6 +379,9 @@ def test_o_phan_loai_gan_o_body_va_dong_bang_esc_hoac_bam_ngoai():
     assert "document.body.appendChild(p)" in _ham("moPhanLoai")
     assert 'ev.key === "Escape"' in src and "_plDong(false)" in src
     assert "confirm(" not in src and "prompt(" not in src
+    # Ô tên thẻ mới KHÔNG dùng chung biến với ô tìm: dùng chung là gõ tên thì
+    # danh sách co lại dưới tay, nút "Tạo và gắn" chạy mất.
+    assert 'value="${esc(m.tenMoi)}"' in _ham("_plVe")
     ql = (SRC / "21b-nhan-quan-ly.js").read_text(encoding="utf-8")
     assert "hoiHop(" in ql and "confirm(" not in ql
     # Xếp lại đi đường riêng, gửi TOÀN BỘ id; không PUT từng thẻ.

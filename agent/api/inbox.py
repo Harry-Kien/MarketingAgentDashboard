@@ -355,6 +355,9 @@ class PostgresInboxQueryRepository:
                    account.channel, account.display_name AS account_name,
                    conversation.nen_tang, conversation.customer_name,
                    conversation.customer_ref, conversation.status,
+                   -- Ô "Phân loại" mở từ dòng danh sách có lối "Sửa trong
+                   -- Customer 360" — cần biết khách nào đứng sau.
+                   conversation.contact_id,
                    -- Nhóm Zalo (1): dashboard gắn nhãn "Nhóm" — người trực
                    -- phải biết trước khi mở là mình sắp nói với cả nhóm.
                    conversation.thread_type,

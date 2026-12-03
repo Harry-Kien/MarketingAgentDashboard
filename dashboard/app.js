@@ -11288,7 +11288,7 @@ async function moPhanLoai(neo, { loai, dich }) {
     : ((state.theKhachMo && state.theKhachMo.id === String(dich)) ? state.theKhachMo.ds : []);
   PL.mo = { neo, loai, dich, ds: d.nhan || [], cd: d.cai_dat || {}, ht,
             gan: new Set(daGan.map((n) => String(n.id))), dangGui: new Set(),
-            tim: "", tao: false, mau: ((d.cai_dat || {}).bang_mau_chon || [{}])[0].mau || "#1d4ed8" };
+            tim: "", tenMoi: "", tao: false, mau: ((d.cai_dat || {}).bang_mau_chon || [{}])[0].mau || "#1d4ed8" };
   const p = document.createElement("div");
   p.id = "phanLoaiPop";
   p.className = "pl-pop";
@@ -11333,7 +11333,7 @@ function _plVe() {
   const tao = !m.cd.duoc_tao ? "" : m.tao
     ? `<form class="pl-pop__tao" data-pl-form>
          <input class="pl-pop__o" name="ten" maxlength="80" required placeholder="Tên thẻ mới"
-           aria-label="Tên thẻ mới" autocomplete="off" value="${esc(m.tim)}">
+           aria-label="Tên thẻ mới" autocomplete="off" value="${esc(m.tenMoi)}">
          ${bangMauHtml(m.cd.bang_mau_chon, m.mau, "pl-mau")}
          <span class="pl-pop__nut"><button type="button" class="btn btn--sm btn--ghost" data-pl-huy-tao>Huỷ</button>
          <button type="submit" class="btn btn--sm btn--primary">Tạo và gắn</button></span>
@@ -11428,6 +11428,7 @@ async function _plTao(form) {
     m.gan.add(String(n.id));
     m.tao = false;
     m.tim = "";
+    m.tenMoi = "";
     toast(`Đã gắn «${n.ten}».`);
     _plVe();
     _plDongBo(m);
@@ -11451,12 +11452,15 @@ document.addEventListener("click", async (ev) => {
   if (!b) return;
   if (b.dataset.plChon) return _plBat(b.dataset.plChon);
   if (b.hasAttribute("data-pl-dong")) return _plDong();
-  if (b.hasAttribute("data-pl-mo-tao")) { PL.mo.tao = true; _plVe(); $("#phanLoaiPop input[name=ten]")?.focus(); return; }
+  if (b.hasAttribute("data-pl-mo-tao")) { PL.mo.tao = true; PL.mo.tenMoi = PL.mo.tim; _plVe(); $("#phanLoaiPop input[name=ten]")?.focus(); return; }
   if (b.hasAttribute("data-pl-huy-tao")) { PL.mo.tao = false; _plVe(); return; }
   if (b.dataset.plMau) {
     PL.mo.mau = b.dataset.plMau;
     const ten = $("#phanLoaiPop input[name=ten]");
-    PL.mo.tim = ten ? ten.value : PL.mo.tim;
+    // Giữ chữ đang gõ ở ô TÊN MỚI, tách khỏi ô tìm: dùng chung một biến
+    // là gõ tên mới thì danh sách bị lọc theo nó và co lại dưới tay
+    // người bấm — nút "Tạo và gắn" chạy mất (đo được trên bản xem trước).
+    PL.mo.tenMoi = ten ? ten.value : PL.mo.tenMoi;
     _plVe();
     return;
   }

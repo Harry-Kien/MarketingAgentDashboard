@@ -3924,6 +3924,7 @@ body.is-ngan-mo { overflow: hidden; }
 }
 .pl-pop:focus { outline: none; }
 .pl-pop__dau { display: flex; align-items: center; gap: 8px; padding: 4px 4px 8px; }
+.pl-pop__dau b { white-space: nowrap; }
 .pl-pop__phu { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .pl-pop__dong { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: hsl(var(--muted-foreground)); padding: 4px 8px; }
 .pl-pop__tim, .pl-pop__o {

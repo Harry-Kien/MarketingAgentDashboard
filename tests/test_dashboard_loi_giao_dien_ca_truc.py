@@ -359,7 +359,7 @@ def test_xoa_tai_lieu_phai_hoi(dau):
 
 def test_kho_hep_cuon_toi_chi_tiet():
     assert '"(max-width: 1180px)"' in JS
-    assert re.search(r"@media \(max-width: 1180px\)\s*\{\s*\.split, \.convo",
+    assert re.search(r"@media \(max-width: 1180px\)\s*\{\s*\.split,\s*\.convo",
                      (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")), (
         "điểm gãy CSS đổi thì hằng KHO_HEP_HOI_THOAI phải đổi theo")
     cuon = _than_ham("cuonToiChiTietNeuHep")

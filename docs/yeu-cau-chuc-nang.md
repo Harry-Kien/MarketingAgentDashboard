@@ -16,7 +16,7 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** 
 |---|---|---|---|---|---|
 | 1 | Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | Đạt | 3/3 | 5 | 1 |
 | 2 | Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | Đạt một phần | 4/5 | 8 | — |
-| 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 6/6 | 17 | 20 |
+| 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 26 | 20 |
 | 4 | Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | Đạt | 9/9 (+1 ngoài phạm vi) | 20 | 19 |
 | 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 6/7 | 15 | 4, 9 |
 | 6 | Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | Đạt | 6/6 | 14 | — |
@@ -105,12 +105,14 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 20 — Quả
 | 3.4 | Nhãn chữ tự do cũ chuyển sang danh mục; không còn đường ghi chữ tự do | Đạt | `test_nhan_dong::test_migration_chuyen_du_lieu_cu`<br>`test_nhan_dong::test_khong_ma_nao_con_ghi_bang_chu_tu_do_cu`<br>`test_nhan_dong::test_khong_con_o_go_nhan_chu_tu_do` |
 | 3.5 | Quy tắc tự động tách điều kiện/hành động theo nhãn khách và nhãn hội thoại (theo id) | Đạt | `test_nhan_dong::test_quy_tac_tach_nhan_khach_va_nhan_hoi_thoai`<br>`test_nhan_dong::test_bieu_mau_quy_tac_tach_hai_loai_nhan` |
 | 3.6 | Gộp khách gộp nhãn (hoàn tác gỡ đúng phần đã chép); PDPD tra cứu kể tên nhãn và xoá liên kết | Đạt | `test_nhan_dong::test_gop_khach_gop_nhan_va_hoan_tac_go_dung_phan_chep`<br>`test_nhan_dong::test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket` |
+| 3.7 | Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ khách chỉ xem trên dòng danh sách, tạo thẻ ngay khi gắn theo quyền | Đạt | `test_nhan_kieu_zalo::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc`<br>`test_nhan_kieu_zalo::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han`<br>`test_nhan_kieu_zalo::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai`<br>`test_nhan_kieu_zalo::test_tao_va_gan_theo_cong_tac_nhan_vien` |
+| 3.8 | Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình | Đạt | `test_nhan_kieu_zalo::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo`<br>`test_nhan_kieu_zalo::test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung`<br>`test_nhan_kieu_zalo::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten`<br>`test_nhan_kieu_zalo::test_gioi_han_the_tren_mot_hoi_thoai`<br>`test_nhan_kieu_zalo::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen` |
 
-Test canh nêu tên: **17**; các tệp test ấy (1 tệp) có tổng **22** hàm test.
+Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **38** hàm test.
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/nhan.py`, `agent/api/nhan.py`, `agent/api/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/21-nhan.js`
+- Mã: `agent/core/nhan.py`, `agent/api/nhan.py`, `agent/api/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/21-nhan.js`, `dashboard/src/21a-nhan-loc.js`, `dashboard/src/21b-nhan-quan-ly.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nhan` — `cau_hinh.doc`
     - `POST /api/nhan` — `cau_hinh.sua`
@@ -118,7 +120,10 @@ Test canh nêu tên: **17**; các tệp test ấy (1 tệp) có tổng **22** h�
     - `POST /api/nhan/{nhan_id}/ngung` — `cau_hinh.sua`
     - `GET /api/nhan/hoi-thoai` — `hoi_thoai.doc`
     - `GET /api/nhan/khach` — `khach.doc`
+    - `PATCH /api/nhan/thu-tu` — `cau_hinh.sua`
+    - `POST /api/nhan/bo-goi-y` — `cau_hinh.sua`
     - `POST /api/inbox/conversations/{conversation_id}/nhan` — `hoi_thoai.ghi_chu`
+    - `POST /api/inbox/conversations/{conversation_id}/nhan/tao` — `hoi_thoai.ghi_chu`
 - Giao diện: tab `cc-nhan`
 
 **Lệch so với bảng / ghi chú**
@@ -155,7 +160,7 @@ Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **89** h�
 5. Công việc (`congviec`) — tab: Tổng quan ca trực (`cv-ca-truc`), Danh sách công việc (`cv-danh-sach`)
 6. Phân tích (`sohieu`)
 7. Cài đặt & Quản trị (thu gọn được)
-    - Cấu hình chung (`cauhinhchung`) — tab: Quản lý nhãn (`cc-nhan`), Tin nhắn & Quy tắc tự động (`cc-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
+    - Cấu hình chung (`cauhinhchung`) — tab: Thẻ phân loại (`cc-nhan`), Tin nhắn & Quy tắc tự động (`cc-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
     - Cấu hình AI Agent (`cauhinhai`) — tab: Cấu hình cơ bản (`ai-co-ban`), Tri thức (RAG) (`ai-tri-thuc`), Kỹ năng & Công cụ (`ai-ky-nang`), Chính sách & Ủy quyền (`ai-chinh-sach`), Phòng thử (`ai-phong-thu`)
     - Nhân sự & Phân quyền (`nhansu`) — tab: Nhân viên (`ns-nhan-vien`), Vai trò & Quyền (`ns-vai-tro`), Lịch sử (`ns-lich-su`), Lịch ca (`ns-lich-ca`)
     - Hệ thống & Nhật ký (`hethong`) — tab: Sức khoẻ hệ thống (`ht-suc-khoe`), Sao lưu & Bảo trì (`ht-sao-luu`), Nhật ký hoạt động (`ht-nhat-ky`)
@@ -745,7 +750,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **298** — **282** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **301** — **285** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **65** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -820,7 +825,7 @@ Toàn repo: **410+** tệp test, **4100+** hàm test (đếm `def test_` bằng 
 |---|---|---|
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
-| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 1 | 22 |
+| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 89 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 87 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 2 | 25 |

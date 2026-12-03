@@ -168,7 +168,7 @@ console.log(JSON.stringify({ dau: _dongQuyTac(q, 0, 2, true), cuoi: _dongQuyTac(
     assert "Đang tắt" in dau
     assert re.search(r'data-qt-len="q1"\s+disabled', dau), "quy tắc đầu không đưa lên được nữa"
     assert re.search(r'data-qt-xuong="q1"\s+disabled', kq["cuoi"])
-    assert "Nếu</b> ngoài giờ và hội thoại có nhãn Chờ hàng" in dau
+    assert "Nếu</b> ngoài giờ và hội thoại có thẻ Chờ hàng" in dau
     assert "Thì</b> gửi mẫu /chao" in dau
     # Không có quyền sửa: thấy công tắc (bị khoá) nhưng không có nút sửa/xếp.
     assert "disabled" in kq["xem"] and "data-qt-sua" not in kq["xem"] and "data-qt-len" not in kq["xem"]

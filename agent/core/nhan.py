@@ -32,8 +32,35 @@ TEN_LOAI = {"khach": "Nhãn khách hàng", "hoi_thoai": "Nhãn hội thoại"}
 # khớp nhau và mọi màu đủ tương phản với chữ trắng (WCAG AA, ≥ 4.5:1).
 BANG_MAU = ("#1d4ed8", "#15803d", "#b45309", "#b91c1c",
             "#6d28d9", "#0e7490", "#be185d", "#4b5563")
+
+# Ô màu dựng sẵn của bộ chọn màu (kiểu "Phân loại" của Zalo): người gắn thẻ
+# bấm một ô, không phải mò mã #rrggbb. Là TẬP CHA của BANG_MAU — nhãn cũ đã
+# chia màu vòng vẫn thấy ô của mình được chọn — cộng thêm vàng và chàm. Mọi
+# ô đủ tương phản với chữ trắng (test canh): "vàng" là vàng đậm, vì vàng
+# chanh chữ trắng là thẻ không ai đọc được trên danh sách hội thoại.
+BANG_MAU_CHON: tuple[tuple[str, str], ...] = (
+    ("Đỏ", "#b91c1c"), ("Cam", "#b45309"), ("Vàng", "#a16207"),
+    ("Xanh lá", "#15803d"), ("Xanh ngọc", "#0e7490"), ("Xanh dương", "#1d4ed8"),
+    ("Chàm", "#4338ca"), ("Tím", "#6d28d9"), ("Hồng", "#be185d"), ("Xám", "#4b5563"),
+)
+
+# Bộ thẻ gợi ý cho cửa hàng mới — tạo bằng MỘT nút có người bấm (POST
+# /api/nhan/bo-goi-y), KHÔNG bằng migration: dữ liệu chèn lặng lẽ vào CSDL
+# đang chạy là thẻ không ai chọn, và thẻ đã gắn thì không xoá được nữa. Nút
+# chỉ thêm tên CHƯA có (không phân biệt hoa thường) nên bấm lại vô hại.
+BO_GOI_Y: dict[str, tuple[tuple[str, str], ...]] = {
+    "hoi_thoai": (("Chờ hàng về", "#1d4ed8"), ("Chờ thanh toán", "#b45309"),
+                  ("Đã chốt đơn", "#15803d"), ("Khiếu nại", "#b91c1c"),
+                  ("Trả lời sau", "#6d28d9"), ("Khách sỉ", "#0e7490")),
+    "khach": (("VIP", "#a16207"), ("Khách quen", "#15803d"),
+              ("Khách sỉ", "#0e7490"), ("Cần chăm sóc", "#be185d")),
+}
 TEN_TOI_DA = 80
 MO_TA_TOI_DA = 300
+# Trần CỨNG của giới hạn thẻ/hội thoại. Cấu hình chỉnh trong khoảng này;
+# quá 10 thẻ thì dòng danh sách hội thoại không còn chỗ, và thẻ hết là thẻ.
+TOI_DA_HOI_THOAI_TRAN = 10
+TOI_DA_HOI_THOAI_MAC_DINH = 5
 
 _MAU = re.compile(r"^#[0-9a-f]{6}$")
 
@@ -163,10 +190,97 @@ async def ghi_su_kien(conn, kind: str, actor: str, ref_id: UUID | None,
         kind, actor, ref_id, detail)
 
 
+def _doc_cau_hinh(khoa: str) -> str:
+    # Nhập muộn: cau_hinh_dong kéo theo vault và llm — lõi nhãn được test
+    # thuần nhập vào mà không cần chúng.
+    from agent import cau_hinh_dong
+
+    return str(cau_hinh_dong.lay(khoa) or "").strip()
+
+
+def toi_da_hoi_thoai() -> int:
+    """Số thẻ tối đa trên MỘT hội thoại (NHAN_TOI_DA_HOI_THOAI, 1–10, mặc định 5)."""
+    try:
+        v = int(_doc_cau_hinh("NHAN_TOI_DA_HOI_THOAI"))
+    except ValueError:
+        v = TOI_DA_HOI_THOAI_MAC_DINH
+    return max(1, min(TOI_DA_HOI_THOAI_TRAN, v))
+
+
+def hien_the_khach() -> bool:
+    """Hiện thẻ khách hàng trên danh sách hội thoại (mặc định BẬT)."""
+    return _doc_cau_hinh("NHAN_HIEN_THE_KHACH") != "tat"
+
+
+def nv_tao_the() -> bool:
+    """Người có `hoi_thoai.ghi_chu` tạo được THẺ HỘI THOẠI mới khi gắn (mặc định TẮT)."""
+    return _doc_cau_hinh("NHAN_NV_TAO_THE") == "bat"
+
+
+def duoc_tao_khi_gan(quyen: Any, loai: str) -> bool:
+    """
+    Ai được tạo thẻ mới ngay trong ô "Phân loại". MỘT hàm cho cả máy chủ
+    (chặn) lẫn phản hồi gửi giao diện (ẩn nút) — hai chỗ tự viết luật là
+    hai luật lệch nhau, và nút hiện ra để bấm vào một 403.
+
+    Thẻ KHÁCH HÀNG không bao giờ mở cho nhân viên: nó đi theo con người qua
+    mọi kênh, là từ vựng của cả cửa hàng chứ không phải của một ca trực.
+    """
+    quyen = set(quyen or ())
+    if "cau_hinh.sua" in quyen:
+        return True
+    return loai == "hoi_thoai" and "hoi_thoai.ghi_chu" in quyen and nv_tao_the()
+
+
+async def thu_tu_cuoi(conn, loai: str) -> int:
+    """Thẻ mới đứng CUỐI danh sách đã xếp — không chen vào giữa thứ tự người ta đã kéo."""
+    cuoi = await conn.fetchval("SELECT max(thu_tu) FROM nhan WHERE loai = $1", loai)
+    return min(10000, int(cuoi or 0) + 10)
+
+
+async def tao(conn, *, loai: str, ten: str, mau: str, mo_ta: str, thu_tu: int,
+              tao_boi: UUID | None, actor: str, nguon: str = "") -> dict[str, Any]:
+    """
+    Chèn một thẻ và ghi `nhan.tao` trong CÙNG giao dịch. Trùng tên do người
+    gọi xét trước (mỗi đường trả lời trùng tên một kiểu); chỉ mục
+    `uq_nhan_loai_ten` vẫn là chốt cuối.
+    """
+    r = await conn.fetchrow(
+        "INSERT INTO nhan (loai, ten, mau, mo_ta, thu_tu, tao_boi) "
+        "VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
+        loai, ten, mau, mo_ta, thu_tu, tao_boi)
+    chi_tiet = {"loai": loai, "ten": ten, "mau": mau}
+    if nguon:
+        chi_tiet["nguon"] = nguon
+    await ghi_su_kien(conn, "nhan.tao", actor, r["id"], chi_tiet)
+    return dict(r)
+
+
 async def gan_hoi_thoai(conn, *, conversation_id: UUID, nhan_id: UUID,
                         gan_boi: UUID | None, actor: str) -> tuple[dict[str, Any], bool]:
-    """Gắn nhãn hội thoại. Trả (nhãn, có gắn MỚI không). Gọi trong giao dịch."""
+    """
+    Gắn nhãn hội thoại. Trả (nhãn, có gắn MỚI không). Gọi trong giao dịch.
+
+    Giới hạn số thẻ chốt Ở ĐÂY, không ở API: quy tắc tự động cũng gắn qua
+    hàm này. Chốt ở API thì quy tắc lặng lẽ dán thẻ thứ mười một; chốt ở
+    đây thì lần chạy quy tắc ghi "hỏng" kèm lý do — to, đọc được.
+    """
     n = await _lay_de_gan(conn, nhan_id, "hoi_thoai")
+    # Khoá theo hội thoại tới hết giao dịch: hai người cùng bấm thẻ thứ năm
+    # thì cả hai đều đếm thấy 4 và cùng gắn — thành 6. Khoá tư vấn thay cho
+    # FOR UPDATE dòng hội thoại để không chặn các cập nhật khác của nó.
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 56))",
+                       str(conversation_id))
+    if await conn.fetchval("SELECT 1 FROM hoi_thoai_gan_nhan "
+                           "WHERE conversation_id = $1 AND nhan_id = $2",
+                           conversation_id, nhan_id):
+        return n, False
+    toi_da = toi_da_hoi_thoai()
+    so = int(await conn.fetchval("SELECT count(*) FROM hoi_thoai_gan_nhan "
+                                 "WHERE conversation_id = $1", conversation_id) or 0)
+    if so >= toi_da:
+        raise NhanHong(f"Hội thoại đã có {so} thẻ — tối đa {toi_da}. Gỡ bớt một thẻ, "
+                       "hoặc tăng giới hạn ở Cấu hình chung → Thẻ phân loại.")
     moi = await conn.fetchval(
         "INSERT INTO hoi_thoai_gan_nhan (conversation_id, nhan_id, gan_boi) "
         "VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING true",

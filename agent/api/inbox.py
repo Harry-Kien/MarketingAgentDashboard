@@ -50,6 +50,9 @@ class InboxFilters:
     # cho đường cũ; id là đường chính — đổi tên nhãn không làm gãy bộ lọc
     # đang chọn trên màn hình.
     nhan_id: UUID | None = None
+    # Lọc theo THẺ KHÁCH HÀNG của người đứng sau hội thoại ("mọi hội thoại
+    # của khách VIP"). Route chỉ nhận khi người xem có `khach.doc`.
+    nhan_khach_id: UUID | None = None
 
 
 # Tên hiển thị của một người dùng: họ tên, không có thì tên đăng nhập. MỘT
@@ -58,6 +61,22 @@ class InboxFilters:
 def _ten_nguoi_sql(dieu_kien: str) -> str:
     return ("(SELECT coalesce(nullif(nd.ho_ten, ''), nd.ten_dang_nhap) "
             f"FROM nguoi_dung nd WHERE {dieu_kien})")
+
+
+def _sql_the_khach(bat: bool) -> str:
+    """
+    Thẻ KHÁCH HÀNG của người đứng sau hội thoại — chỉ để XEM trên danh sách
+    và trong ô Phân loại (sửa ở Customer 360). `bat` là hằng Python do route
+    tính (công tắc NHAN_HIEN_THE_KHACH + quyền `khach.doc`), không bao giờ
+    là chữ người dùng gửi; tắt thì trả mảng rỗng, không chạy truy vấn con.
+    """
+    if not bat:
+        return "'[]'::jsonb"
+    return nhan_loi.sql_nhan_da_gan("khach_gan_nhan", "contact_id", "conversation.contact_id")
+
+
+def _the_khach_cho(user: dict) -> bool:
+    return nhan_loi.hien_the_khach() and "khach.doc" in user.get("quyen", ())
 
 
 _LOAI_TAC_GIA = {"customer": "khach", "agent": "ai", "staff": "nhan_vien",
@@ -259,6 +278,7 @@ class PostgresInboxQueryRepository:
         filters: InboxFilters,
         cursor: tuple[datetime, UUID] | None,
         limit: int,
+        the_khach: bool = False,
     ) -> list[dict[str, Any]]:
         args: list[Any] = [user_id, is_admin]
 
@@ -297,6 +317,12 @@ class PostgresInboxQueryRepository:
                 "WHERE nhan_loc.conversation_id = conversation.id "
                 f"AND nhan_loc.nhan_id = {bind(filters.nhan_id)})"
             )
+        if filters.nhan_khach_id is not None:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM khach_gan_nhan nhan_khach_loc "
+                "WHERE nhan_khach_loc.contact_id = conversation.contact_id "
+                f"AND nhan_khach_loc.nhan_id = {bind(filters.nhan_khach_id)})"
+            )
         if filters.nhan:
             clauses.append(
                 "EXISTS (SELECT 1 FROM hoi_thoai_gan_nhan nhan_loc "
@@ -329,6 +355,9 @@ class PostgresInboxQueryRepository:
                    account.channel, account.display_name AS account_name,
                    conversation.nen_tang, conversation.customer_name,
                    conversation.customer_ref, conversation.status,
+                   -- Ô "Phân loại" mở từ dòng danh sách có lối "Sửa trong
+                   -- Customer 360" — cần biết khách nào đứng sau.
+                   conversation.contact_id,
                    -- Nhóm Zalo (1): dashboard gắn nhãn "Nhóm" — người trực
                    -- phải biết trước khi mở là mình sắp nói với cả nhóm.
                    conversation.thread_type,
@@ -357,6 +386,7 @@ class PostgresInboxQueryRepository:
                    ) AS nhan,
                    {nhan_loi.sql_nhan_da_gan("hoi_thoai_gan_nhan", "conversation_id", "conversation.id")}
                        AS nhan_chi_tiet,
+                   {_sql_the_khach(the_khach)} AS nhan_khach_chi_tiet,
                    (
                        SELECT count(*)
                        FROM messages unread_message
@@ -392,10 +422,12 @@ class PostgresInboxQueryRepository:
         conversation_id: UUID,
         user_id: UUID,
         is_admin: bool,
+        the_khach: bool = False,
     ) -> dict[str, Any] | None:
         sql = f"""
             SELECT conversation.*, account.display_name AS account_name,
                    account.channel AS account_channel,
+                   {_sql_the_khach(the_khach)} AS nhan_khach_chi_tiet,
                    {_ten_nguoi_sql("nd.id = conversation.assigned_to")} AS assigned_to_ten,
                    (SELECT team.name FROM teams team
                     WHERE team.id = conversation.assigned_team_id) AS assigned_team_ten,
@@ -806,6 +838,7 @@ async def list_inbox_conversations(
     assignee_id: UUID | None = None,
     nhan: str | None = Query(None, max_length=80),
     nhan_id: UUID | None = None,
+    nhan_khach_id: UUID | None = None,
     q: str | None = Query(None, max_length=100),
     chua_giao: bool = False,
     loai: Literal["nhom", "rieng"] | None = None,
@@ -825,6 +858,10 @@ async def list_inbox_conversations(
         # Hai điều kiện loại trừ nhau: trả danh sách rỗng là để người trực
         # tưởng "không có hội thoại nào" — nói thẳng là bộ lọc mâu thuẫn.
         raise HTTPException(422, "chua_giao và assignee_id không dùng cùng nhau")
+    if nhan_khach_id is not None and "khach.doc" not in user.get("quyen", ()):
+        # Lọc theo thẻ khách là hỏi "khách nào là VIP" — cùng hàng rào với
+        # Customer 360, không mở qua cửa hộp thư.
+        raise HTTPException(403, "Thiếu quyền: khach.doc")
     user_id, is_admin = _user_scope(user)
     rows = await repository.list_conversations(
         user_id=user_id,
@@ -835,9 +872,11 @@ async def list_inbox_conversations(
                              (nhan or "").strip() or None,
                              q.strip() if q and len(q.strip()) >= 2 else None,
                              chua_giao=chua_giao, loai_thread=loai,
-                             qua_han_sla=qua_han_sla, nhan_id=nhan_id),
+                             qua_han_sla=qua_han_sla, nhan_id=nhan_id,
+                             nhan_khach_id=nhan_khach_id),
         cursor=decoded,
         limit=limit + 1,
+        the_khach=_the_khach_cho(user),
     )
     has_more = len(rows) > limit
     visible = rows[:limit]
@@ -859,6 +898,9 @@ async def inbox_conversation_detail(
         conversation_id=conversation_id,
         user_id=user_id,
         is_admin=is_admin,
+        # Ô Phân loại hiện thẻ khách (chỉ đọc) theo quyền, KHÔNG theo công
+        # tắc danh sách — công tắc chỉ dọn chỗ trên dòng danh sách.
+        the_khach="khach.doc" in user.get("quyen", ()),
     )
     if conversation is None:
         raise HTTPException(404, "Không tìm thấy hội thoại")

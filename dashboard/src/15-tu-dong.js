@@ -29,15 +29,15 @@ const QT_DK = [
   { o: "chua_tu", ten: "Tin có chứa từ" },
   { o: "ngoai_gio", ten: "Giờ làm việc" },
   { o: "lan_dau", ten: "Tin đầu tiên" },
-  { o: "nhan_hoi_thoai_co", ten: "Hội thoại CÓ nhãn" },
-  { o: "nhan_hoi_thoai_khong", ten: "Hội thoại CHƯA có nhãn" },
-  { o: "nhan_khach_co", ten: "Khách CÓ nhãn" },
-  { o: "nhan_khach_khong", ten: "Khách CHƯA có nhãn" },
+  { o: "nhan_hoi_thoai_co", ten: "Hội thoại CÓ thẻ hội thoại" },
+  { o: "nhan_hoi_thoai_khong", ten: "Hội thoại CHƯA có thẻ hội thoại" },
+  { o: "nhan_khach_co", ten: "Khách CÓ thẻ khách hàng" },
+  { o: "nhan_khach_khong", ten: "Khách CHƯA có thẻ khách hàng" },
 ];
 const QT_HD = [
   { o: "hd_gui_mau", loai: "gui_mau", ten: "Gửi mẫu trả lời nhanh" },
-  { o: "hd_gan_nhan_hoi_thoai", loai: "gan_nhan_hoi_thoai", ten: "Gắn nhãn hội thoại" },
-  { o: "hd_gan_nhan_khach", loai: "gan_nhan_khach", ten: "Gắn nhãn khách hàng" },
+  { o: "hd_gan_nhan_hoi_thoai", loai: "gan_nhan_hoi_thoai", ten: "Gắn thẻ hội thoại" },
+  { o: "hd_gan_nhan_khach", loai: "gan_nhan_khach", ten: "Gắn thẻ khách hàng" },
   { o: "hd_tao_viec", loai: "tao_viec", ten: "Tạo công việc" },
   { o: "hd_chuyen_nguoi", loai: "chuyen_nguoi", ten: "Chuyển cho nhân viên" },
 ];
@@ -135,16 +135,16 @@ function _moTaQuyTacPhan(q) {
   // Nhãn theo id (0056) — đọc tên qua `tenNhanTheoId` (21-nhan.js). Khoá
   // chữ cũ còn sót thì vẫn hiện chữ.
   const ten = (ds) => (ds || []).map(tenNhanTheoId).join(" / ");
-  if (dk.nhan_hoi_thoai_co) neu.push("hội thoại có nhãn " + ten(dk.nhan_hoi_thoai_co));
-  if (dk.nhan_hoi_thoai_khong) neu.push("hội thoại chưa có nhãn " + ten(dk.nhan_hoi_thoai_khong));
-  if (dk.nhan_khach_co) neu.push("khách có nhãn " + ten(dk.nhan_khach_co));
-  if (dk.nhan_khach_khong) neu.push("khách chưa có nhãn " + ten(dk.nhan_khach_khong));
+  if (dk.nhan_hoi_thoai_co) neu.push("hội thoại có thẻ " + ten(dk.nhan_hoi_thoai_co));
+  if (dk.nhan_hoi_thoai_khong) neu.push("hội thoại chưa có thẻ " + ten(dk.nhan_hoi_thoai_khong));
+  if (dk.nhan_khach_co) neu.push("khách có thẻ " + ten(dk.nhan_khach_co));
+  if (dk.nhan_khach_khong) neu.push("khách chưa có thẻ " + ten(dk.nhan_khach_khong));
   if (dk.nhan_co) neu.push("có nhãn " + dk.nhan_co);
   if (dk.nhan_khong) neu.push("chưa có nhãn " + dk.nhan_khong);
   const thi = (q.hanh_dong || []).map((h) => ({
     gan_nhan: "gắn nhãn " + h.nhan,
-    gan_nhan_hoi_thoai: "gắn nhãn hội thoại " + tenNhanTheoId(h.nhan_id),
-    gan_nhan_khach: "gắn nhãn khách " + tenNhanTheoId(h.nhan_id),
+    gan_nhan_hoi_thoai: "gắn thẻ hội thoại " + tenNhanTheoId(h.nhan_id),
+    gan_nhan_khach: "gắn thẻ khách hàng " + tenNhanTheoId(h.nhan_id),
     gui_mau: "gửi mẫu /" + h.ma_tat,
     tao_viec: "tạo việc «" + h.tieu_de + "»" + (h.giao_tu_dong ? " (tự phân công)" : ""),
     chuyen_nguoi: "chuyển cho nhân viên",

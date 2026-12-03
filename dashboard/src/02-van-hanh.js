@@ -353,7 +353,7 @@ $("#dsRetention")?.addEventListener("click", async (e) => {
    bao giờ chạy. */
 async function rtYeuCauDem(contactId) {
   const d = await hoiHop({
-    tieu_de: "Đếm dữ liệu sẽ xoá",
+    tieu_de: "Kiểm đếm dữ liệu sẽ xóa",
     phu: "Chỉ đếm, chưa xoá gì. Một người khác phải duyệt ở Hệ thống & Nhật ký → Sao lưu & Bảo trì. Lý do ghi vào nhật ký.",
     truong: [{ name: "ly_do", label: "Lý do", value: "Khách yêu cầu xoá dữ liệu",
                required: true, maxlength: 500 }],

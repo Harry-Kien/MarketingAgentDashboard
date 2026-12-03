@@ -19,10 +19,15 @@ import uuid
 import asyncpg
 import pytest
 
-pytestmark = pytest.mark.skipif(os.getenv("RUN_KHO_BROWSER") != "1", reason="Opt-in real browser / kiemthu")
+from conftest import co_bat_trinh_duyet
+
+pytestmark = pytest.mark.skipif(
+    not co_bat_trinh_duyet("RUN_KHO_BROWSER"),
+    reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1 hoặc RUN_KHO_BROWSER=1)",
+)
 
 
-def test_kho_desktop_mobile(monkeypatch):
+def test_kho_desktop_mobile(monkeypatch, tmp_path):
     import uvicorn
     from playwright.sync_api import expect, sync_playwright
     from agent import db
@@ -31,14 +36,14 @@ def test_kho_desktop_mobile(monkeypatch):
     from agent.core.xac_thuc import bam_token
     from agent.main import app
 
-    dsn = os.environ["DATABASE_URL"]
+    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
     assert urlsplit(dsn).path == "/kiemthu", "Never run UI fixtures on production"
     marker = "UXKHO-" + uuid.uuid4().hex[:6]
     uid, token = uuid.uuid4(), uuid.uuid4().hex + uuid.uuid4().hex
     skus = [f"{marker}-{i:02d}" for i in range(12)]
     order_id = uuid.uuid4()
     ma_don = f"{marker}-DON-RET"
-    shots = Path("docs/uat_evidence_kho")
+    shots = tmp_path / "uat_evidence_kho"
     shots.mkdir(exist_ok=True)
     now = datetime.now(timezone.utc)
 

@@ -13,6 +13,11 @@ from agent import db, runtime
 from agent.channels import registry as channels
 from agent.config import settings
 from agent.core import nhat_ky_kiem_toan
+from agent.core.lien_he_nhom import sql_khong_phai_nhom
+from agent.core.nen_tang import (
+    sql_khong_phai_hoi_thoai_phong_thu,
+    sql_khong_phai_khach_phong_thu,
+)
 
 from .phu_thuoc import (
     _num,
@@ -85,6 +90,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
                coalesce(sum(cost_usd), 0)                            AS cost
         -- hội thoại phòng thử không phải khách
         FROM conversations c WHERE updated_at >= $1 AND channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
           AND {pham_vi % (2, 3)}
         """,
         since, xem_het, nguoi_id,
@@ -93,15 +99,17 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
     msg = await db.fetchrow(
         f"""
         SELECT count(*)                                           AS replies,
-               count(*) FILTER (WHERE grounded IS TRUE)            AS grounded,
-               coalesce(avg(latency_ms), 0)                        AS latency,
-               coalesce(sum(tokens_in), 0)                         AS tin,
-               coalesce(sum(tokens_out), 0)                        AS tout,
-               coalesce(sum(cache_read), 0)                        AS cached
-        FROM messages m WHERE m.role = 'agent' AND m.created_at >= $1
-          AND ($2 OR EXISTS (SELECT 1 FROM conversations c
-                             WHERE c.id = m.conversation_id
-                               AND {pham_vi % (2, 3)}))
+               count(*) FILTER (WHERE m.grounded IS TRUE)         AS grounded,
+               coalesce(avg(m.latency_ms), 0)                     AS latency,
+               coalesce(sum(m.tokens_in), 0)                      AS tin,
+               coalesce(sum(m.tokens_out), 0)                     AS tout,
+               coalesce(sum(m.cache_read), 0)                     AS cached
+        FROM messages m
+        JOIN conversations c ON c.id = m.conversation_id
+        WHERE m.role = 'agent' AND m.created_at >= $1
+          AND c.channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
+          AND {pham_vi % (2, 3)}
         """,
         since, xem_het, nguoi_id,
     ) or {}
@@ -123,6 +131,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
             SELECT DISTINCT m.conversation_id
             FROM messages m JOIN conversations c ON c.id = m.conversation_id
             WHERE m.role = 'agent' AND m.created_at >= $1 AND c.channel <> 'phong_thu'
+              AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
               AND {pham_vi % (2, 3)}
         )
         SELECT count(*) AS ai,
@@ -140,6 +149,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
         FROM conversations c
         -- hội thoại phòng thử không phải khách
         WHERE channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
           AND {pham_vi % (1, 2)}
         ORDER BY updated_at DESC
         LIMIT 72
@@ -173,12 +183,11 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
     #
     # Dùng đúng mệnh đề của `/api/khach-vo-chu`: hai định nghĩa lệch nhau là
     # con số nói một đằng, danh sách hiện một nẻo.
-    from agent.core.lien_he_nhom import sql_khong_phai_nhom
-
     vo_chu = await db.fetchrow(
         "SELECT count(*) AS n, min(first_seen) AS lau_nhat FROM contacts "
         "WHERE owner_user_id IS NULL AND status = 'active' AND "
-        + sql_khong_phai_nhom("contacts")
+        + sql_khong_phai_nhom("contacts") + " AND "
+        + sql_khong_phai_khach_phong_thu("contacts")
     ) or {}
 
     # VIỆC CẦN XỬ LÝ & QUÁ HẠN — dùng chung `cong_viec.dem_theo_pham_vi` để
@@ -354,7 +363,7 @@ async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.d
     xem_het = _xem_tat_ca_kenh(_quyen)
     nguoi_id = uuid.UUID(str(_quyen["id"]))
     pham_vi_sql = (
-        "c.channel <> 'phong_thu' "
+        f"c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
         "AND ($3::bool OR EXISTS (SELECT 1 FROM account_memberships am "
         "                         WHERE am.account_id = c.account_id AND am.user_id = $4))"
     )
@@ -467,7 +476,7 @@ async def analytics_khach(ngay: int = 30, _quyen: dict = Depends(can_quyen("bao_
     xem_het = _xem_tat_ca_kenh(_quyen)
     nguoi_id = uuid.UUID(str(_quyen["id"]))
     pham_vi_sql = (
-        "c.channel <> 'phong_thu' "
+        f"c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
         "AND ($2::bool OR EXISTS (SELECT 1 FROM account_memberships am "
         "                         WHERE am.account_id = c.account_id AND am.user_id = $3))"
     )

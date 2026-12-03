@@ -7,7 +7,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
@@ -70,6 +70,9 @@ def test_kiemthu_api_race_reject_audit(monkeypatch):
             assert before == await db.fetchrow("SELECT * FROM ai_de_xuat WHERE id=$1", legacy_id)
             monkeypatch.setattr(uy_quyen, "han_gio", AsyncMock(return_value=24))
             monkeypatch.setattr(thong_bao_noi_bo, "bao_can_duyet_de_xuat", AsyncMock())
+            # Schema tối thiểu không có thông báo: cô lập cả hai đầu vòng đời.
+            dong_thong_bao = AsyncMock()
+            monkeypatch.setattr(thong_bao_noi_bo, "ket_thuc_duyet_de_xuat", dong_thong_bao)
             erp = AsyncMock(return_value=dict(name="SO-TEST", docstatus=1,
                 status="To Deliver and Bill", modified="v1"))
             monkeypatch.setattr(nha_may, "cong", lambda: type("ERP", (), {"doc_don": erp})())
@@ -109,6 +112,9 @@ def test_kiemthu_api_race_reject_audit(monkeypatch):
                 assert (await client.post(reject_path, json={"ly_do": " "})).status_code == 422
                 assert (await client.post(reject_path, json={"ly_do": "Khách đổi ý"})).status_code == 200
                 assert (await client.post(reject_path, json={"ly_do": "Lặp"})).status_code == 409
+            assert dong_thong_bao.await_args_list == [
+                call(None, UUID(did)), call(None, UUID(rejected["de_xuat_id"])),
+            ]
             order = await db.fetchrow("SELECT * FROM orders WHERE id=$1", oid)
             assert order["items"][0]["so_luong"] == 1 and order["trang_thai"] == "da_chot"
             audits = await db.fetch("SELECT kind,actor,detail FROM events")

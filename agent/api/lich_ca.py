@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import db
+from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
 
 from .routes import can_quyen
 
@@ -316,7 +317,8 @@ async def tong_quan_ca_truc(nguoi: dict = Depends(can_quyen("cong_viec.doc"))) -
             "    AND c.assigned_to IS NULL)::int AS chua_tiep_nhan, "
             f" count(*) FILTER (WHERE {sla_sql})::int AS qua_han_sla, "  # noqa: S608
             f" count(*) FILTER (WHERE c.state IN ('open', 'pending') AND {dk_chu_y})::int AS can_chu_y "
-            f"FROM conversations c WHERE c.channel <> 'phong_thu' AND {pham_vi_ht}",
+            f"FROM conversations c WHERE c.channel <> 'phong_thu' "
+            f"AND {sql_khong_phai_hoi_thoai_phong_thu('c')} AND {pham_vi_ht}",
             xem_moi_ht, uid,
         )
         hoi_thoai_chua_tiep_nhan = int(dem_ht["chua_tiep_nhan"] or 0) if dem_ht else 0
@@ -334,7 +336,8 @@ async def tong_quan_ca_truc(nguoi: dict = Depends(can_quyen("cong_viec.doc"))) -
             "LEFT JOIN contacts ct ON ct.id = c.contact_id "
             "LEFT JOIN nguoi_dung nd ON nd.id = c.assigned_to "
             "LEFT JOIN channel_accounts ca ON ca.id = c.account_id "
-            f"WHERE c.channel <> 'phong_thu' AND c.state IN ('open', 'pending') "  # noqa: S608
+            f"WHERE c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
+            "AND c.state IN ('open', 'pending') "  # noqa: S608
             f"  AND {pham_vi_ht} AND {dk_chu_y} "
             f"ORDER BY {sla_sql} DESC, (c.status = 'escalated') DESC, "
             "         (c.assigned_to IS NULL) DESC, c.updated_at ASC "
@@ -370,6 +373,7 @@ async def tong_quan_ca_truc(nguoi: dict = Depends(can_quyen("cong_viec.doc"))) -
         "SELECT nd.id, coalesce(nd.ho_ten, nd.ten_dang_nhap) AS ten, "
         "       (SELECT count(*)::int FROM conversations c "
         "        WHERE c.assigned_to = nd.id AND c.channel <> 'phong_thu' "
+        f"         AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
         f"         AND c.state IN ('open', 'pending') AND {pham_vi_ht}) AS hoi_thoai_mo "  # noqa: S608
         "FROM nguoi_dung nd "
         "WHERE NOT nd.khoa "

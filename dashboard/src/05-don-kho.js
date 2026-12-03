@@ -298,7 +298,7 @@ function dhVeBang(items) {
         <span class="dh-cust">${esc(o.khach_ten)}</span>
         <span class="dh-sub">${esc(o.khach_sdt || "—")}</span>
       </td>
-      <td>${srcBadge(o.channel, o.nen_tang)}</td>
+      <td>${srcBadge(o.channel, o.nen_tang, o.acc_channel, o.cv_channel)}</td>
       <td>
         <span class="dh-stack">
           <span class="tag tag--${ORDER_TONE[o.trang_thai] || "plain"}">${esc(ORDER_LABEL[o.trang_thai] || o.trang_thai)}</span>
@@ -324,7 +324,7 @@ function dhVeBang(items) {
       </div>
       <div class="dh-card__mid">
         <span><b>${esc(o.khach_ten)}</b> · ${esc(o.khach_sdt || "—")}</span>
-        ${srcBadge(o.channel, o.nen_tang)}
+        ${srcBadge(o.channel, o.nen_tang, o.acc_channel, o.cv_channel)}
       </div>
       <div class="dh-card__mid">
         <span>${dhThanhToanBadge(o)}</span>
@@ -715,7 +715,10 @@ async function loadOrders() {
     const channels = $("#orderChannel");
     for (const channel of data.kenh_co || []) {
       if (channels && ![...channels.options].some(option => option.value === channel)) {
-        channels.add(new Option(CHANNEL_LABEL[channel] || NEN_TANG_LABEL[channel] || channel, channel));
+        const nhan = typeof tenKenhTiepNhan === "function"
+          ? tenKenhTiepNhan(channel)
+          : (CHANNEL_LABEL[channel] || NEN_TANG_LABEL[channel] || channel);
+        channels.add(new Option(nhan, channel));
       }
     }
     dhCapNhatChip(data.dem_trang_thai);

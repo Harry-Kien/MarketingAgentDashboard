@@ -335,3 +335,36 @@ def test_ba_ht_01_vong_doi_api_va_account_agent_bat(csdl_kiem_thu):
             "expected_version": v_tat2, "reason": "NV2 thử giành việc",
         })
         assert r_gianh.status_code == 403
+
+
+def test_split_button_hoi_thoai_va_bao_toan_ux09_01():
+    """Giữ từ test_dot6b3_ux_regression.py: Split Button xử lý hội thoại và giữ nguyên UX hội thoại nhóm."""
+    assert ".hd-split {" in CSS and ".hd-split .hd-split__mui" in CSS
+    js03b = (ROOT / "dashboard" / "src" / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    tt_fn = ht_js[ht_js.index("function trangThaiChamHT"):ht_js.index("function nguoiTinCuoi")]
+    ma = (
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        "const state = { toiId: 'u1', moHanhDong: null, moChiTietHT: null, toiQuyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']) };\n"
+        "function laNhom(c){return Number(c.thread_type||0)===1;}\n"
+        "function nhanHoiThoaiHtml(){return '';}\n"
+        + tt_fn + "\n"
+        + js03b.split("document.addEventListener")[0]
+        + """
+        const ql = { toiId: 'u1', quyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']), giaoDuoc: true };
+        const nv = { toiId: 'u1', quyen: new Set(['hoi_thoai.nhan']), giaoDuoc: false };
+        const autoQl = veHanhDongXuLy({ id: 'c1', mode: 'auto', status: 'auto' }, hanhDongXuLy({ id: 'c1', mode: 'auto', status: 'auto' }, ql));
+        const cuaToi = veHanhDongXuLy({ id: 'c2', mode: 'human', status: 'escalated', assigned_to: 'u1' }, hanhDongXuLy({ id: 'c2', mode: 'human', status: 'escalated', assigned_to: 'u1' }, ql));
+        const resolved = veHanhDongXuLy({ id: 'c3', state: 'resolved', mode: 'auto', status: 'auto' }, hanhDongXuLy({ id: 'c3', state: 'resolved', mode: 'auto', status: 'auto' }, ql));
+        const khacNv = veThanhThongTin({ id: 'c4', customer_name: 'Khách', mode: 'human', status: 'escalated', assigned_to: 'u2', assigned_to_ten: 'An' }, hanhDongXuLy({ id: 'c4', mode: 'human', status: 'escalated', assigned_to: 'u2', assigned_to_ten: 'An' }, nv));
+        const nhomHeader = veThanhThongTin({ id: 'c5', customer_name: 'Nhóm Sỉ', thread_type: 1, mode: 'auto', status: 'auto' }, hanhDongXuLy({ id: 'c5', thread_type: 1, mode: 'auto', status: 'auto' }, ql));
+        console.log(JSON.stringify({ autoQl, cuaToi, resolved, khacNv, nhomHeader }));
+        """
+    )
+    r = _node(ma)
+    assert 'class="hd-split"' in r["autoQl"] and "Tiếp quản" in r["autoQl"] and "Trả về AI" not in r["autoQl"]
+    assert 'class="hd-split"' in r["cuaToi"] and "Đã giải quyết" in r["cuaToi"] and "Trả về AI" in r["cuaToi"]
+    assert 'class="hd-split"' not in r["resolved"] and "Mở lại" in r["resolved"]
+    assert 'class="hd-split"' not in r["khacNv"] and "An tiếp quản" in r["khacNv"]
+    assert "nhomBadge" not in js03b.split("function veThanhThongTin")[1].split("document.addEventListener")[0]
+    assert 'id="open-contact"' not in r["nhomHeader"]

@@ -14,6 +14,14 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import cong_viec as cong_viec_core, kho
+from agent.core.nen_tang import (
+    ADAPTER_CU,
+    TEN_NEN_TANG,
+    THU_TU_NEN_TANG,
+    chuan_hoa_nen_tang,
+    sql_khong_phai_don_phong_thu,
+    sql_nen_tang_tin_cay,
+)
 from agent.erp.hop_dong import LoiERP
 
 from .phu_thuoc import (
@@ -68,6 +76,8 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
                      for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
     sql = ("SELECT o.*, "
            "cv_ord.nen_tang AS nen_tang, "
+           "cv_ord.channel AS cv_channel, "
+           "cv_acc.channel AS acc_channel, "
            "r.trang_thai AS van_don_trang_thai_yeucau, "
            "r.client_order_code AS van_don_client_order_code, "
            "r.ly_do_chan AS van_don_ly_do_chan, "
@@ -75,8 +85,10 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
            "r.loi_cuoi AS van_don_loi_cuoi "
            "FROM orders o "
            "LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id "
+           "LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id "
            "LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id "
-           "WHERE ($1 OR EXISTS (SELECT 1 FROM conversations cv "
+           f"WHERE {sql_khong_phai_don_phong_thu('o')} "
+           "AND ($1 OR EXISTS (SELECT 1 FROM conversations cv "
            "  JOIN account_memberships am ON am.account_id = cv.account_id "
            "  WHERE cv.id = o.conversation_id AND am.user_id = $2))")
     args: list = [xem_tat_ca, uuid.UUID(str(_quyen["id"]))]
@@ -97,6 +109,8 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
             "trang_thai": r["trang_thai"],
             "channel": r["channel"],
             "nen_tang": r.get("nen_tang"),
+            "cv_channel": r.get("cv_channel"),
+            "acc_channel": r.get("acc_channel"),
             "ghi_chu": r["ghi_chu"],
             "conversation_id": str(r["conversation_id"]) if r["conversation_id"] else None,
             "created_at": r["created_at"].isoformat(),
@@ -151,6 +165,42 @@ def _pham_vi_don(nguoi: dict) -> tuple[bool, uuid.UUID]:
     return xem_tat_ca, uuid.UUID(str(nguoi["id"]))
 
 
+async def _kiem_don_ghi_duoc(oid: uuid.UUID, nguoi: dict) -> None:
+    """Chặn thao tác nghiệp vụ trên đơn Phòng thử hoặc ngoài phạm vi kênh được cấp quyền.
+
+    Đơn hợp lệ không gắn hội thoại (`conversation_id IS NULL`) vẫn cho phép tài
+    khoản có quyền `don.sua` thao tác để giữ tương thích luồng nội bộ; đơn có
+    hội thoại bắt buộc thuộc `account_memberships` trừ khi có quyền xem tất cả.
+    """
+    xem_tat_ca, uid = _pham_vi_don(nguoi)
+    hop_le = await db.fetchrow(
+        f"""
+        SELECT 1 FROM orders o
+        WHERE o.id = $1
+          AND {sql_khong_phai_don_phong_thu("o")}
+          AND (
+              $2::bool
+              OR o.conversation_id IS NULL
+              OR EXISTS (
+                  SELECT 1 FROM conversations cv
+                  JOIN account_memberships am ON am.account_id = cv.account_id
+                  WHERE cv.id = o.conversation_id AND am.user_id = $3
+              )
+          )
+        """,
+        oid,
+        xem_tat_ca,
+        uid,
+    )
+    if not hop_le:
+        raise HTTPException(404, "Không có đơn này")
+
+
+_SQL_NEN_TANG_DON = sql_nen_tang_tin_cay(
+    "cv_ord.nen_tang", "cv_acc.channel", "cv_ord.channel", "o.channel"
+)
+
+
 def _dong_don_api(r: dict) -> dict:
     return {
         "id": str(r["id"]),
@@ -163,6 +213,8 @@ def _dong_don_api(r: dict) -> dict:
         "trang_thai": r["trang_thai"],
         "channel": r["channel"],
         "nen_tang": r.get("nen_tang"),
+        "cv_channel": r.get("cv_channel"),
+        "acc_channel": r.get("acc_channel"),
         "ghi_chu": r["ghi_chu"],
         "conversation_id": str(r["conversation_id"]) if r.get("conversation_id") else None,
         "created_at": _iso(r["created_at"]),
@@ -206,9 +258,11 @@ async def list_orders_bang(
     from_sql = (
         "FROM orders o "
         "LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id "
+        "LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id "
         "LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id "
     )
     base_where = (
+        f"{sql_khong_phai_don_phong_thu('o')} AND "
         "($1 OR EXISTS (SELECT 1 FROM conversations cv "
         "  JOIN account_memberships am ON am.account_id = cv.account_id "
         "  WHERE cv.id = o.conversation_id AND am.user_id = $2))"
@@ -233,13 +287,17 @@ async def list_orders_bang(
     )
     kenh_rows = await db.fetch(
         f"""
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(LOWER(cv_ord.nen_tang)), ''), LOWER(o.channel)) AS kenh
+        SELECT DISTINCT {_SQL_NEN_TANG_DON} AS kenh
         {from_sql}
         WHERE {base_where}
-        ORDER BY 1
         """,
         xem_tat_ca,
         uid,
+    )
+    thu_tu_nt = {m: i for i, m in enumerate(THU_TU_NEN_TANG)}
+    kenh_co = sorted(
+        {r["kenh"] for r in kenh_rows if r.get("kenh")},
+        key=lambda x: (thu_tu_nt.get(x, 99), TEN_NEN_TANG.get(x, x)),
     )
 
     # 2. Bộ lọc chi tiết
@@ -277,22 +335,17 @@ async def list_orders_bang(
 
     ch = (channel or "all").strip().lower()
     if ch and ch != "all":
-        if ch == "facebook":
-            where.append(
-                "(LOWER(o.channel) IN ('facebook', 'messenger') "
-                "OR LOWER(COALESCE(cv_ord.nen_tang, '')) IN ('facebook', 'facebookpage', 'facebook_comment'))"
-            )
-        elif ch == "webchat":
-            where.append(
-                "(LOWER(o.channel) IN ('webchat', 'web') "
-                "OR LOWER(COALESCE(cv_ord.nen_tang, '')) IN ('webchat', 'webwidget'))"
-            )
-        else:
+        ma_ch = chuan_hoa_nen_tang(ch) or ch
+        if ma_ch in TEN_NEN_TANG:
+            args.append(ma_ch)
+            where.append(f"{_SQL_NEN_TANG_DON} = ${len(args)}")
+        elif ch in ADAPTER_CU:
             args.append(ch)
             idx_c = len(args)
-            where.append(
-                f"(LOWER(o.channel) = ${idx_c} OR LOWER(COALESCE(cv_ord.nen_tang, '')) = ${idx_c})"
-            )
+            where.append(f"(LOWER(o.channel) = ${idx_c} OR LOWER(COALESCE(cv_ord.channel, '')) = ${idx_c})")
+        else:
+            args.append(ma_ch)
+            where.append(f"{_SQL_NEN_TANG_DON} = ${len(args)}")
 
     tt_pay = (thanh_toan or "all").strip()
     if tt_pay == "chua_thu":
@@ -339,6 +392,8 @@ async def list_orders_bang(
         f"""
         SELECT o.*,
                cv_ord.nen_tang AS nen_tang,
+               cv_ord.channel AS cv_channel,
+               cv_acc.channel AS acc_channel,
                r.trang_thai AS van_don_trang_thai_yeucau,
                r.client_order_code AS van_don_client_order_code,
                r.ly_do_chan AS van_don_ly_do_chan,
@@ -373,7 +428,7 @@ async def list_orders_bang(
             "da_giao": int(s.get("da_giao") or 0),
             "da_huy": int(s.get("da_huy") or 0),
         },
-        "kenh_co": [r["kenh"] for r in kenh_rows if r.get("kenh")],
+        "kenh_co": kenh_co,
     }
 
 
@@ -386,9 +441,11 @@ async def get_order_detail(
     oid = _uuid_don(order_id)
     xem_tat_ca, uid = _pham_vi_don(nguoi)
     r = await db.fetchrow(
-        """
+        f"""
         SELECT o.*,
                cv_ord.nen_tang AS nen_tang,
+               cv_ord.channel AS cv_channel,
+               cv_acc.channel AS acc_channel,
                cv_ord.customer_name AS conv_customer_name,
                cv_ord.state AS conv_state,
                r.trang_thai AS van_don_trang_thai_yeucau,
@@ -402,8 +459,10 @@ async def get_order_detail(
                r.doi_soat_tiep_luc AS van_don_doi_soat_tiep_luc
         FROM orders o
         LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id
+        LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id
         LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id
         WHERE o.id = $1
+          AND {sql_khong_phai_don_phong_thu("o")}
           AND ($2 OR EXISTS (SELECT 1 FROM conversations cv
               JOIN account_memberships am ON am.account_id = cv.account_id
               WHERE cv.id = o.conversation_id AND am.user_id = $3))
@@ -535,6 +594,7 @@ async def lay_bang_chung_xu_ly_don(
 ) -> dict:
     """Đọc snapshot ERP cho UI; không nhận timestamp do nhân viên tự nhập."""
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     try:
         return await cong_viec_core.lay_bang_chung_xu_ly_don(
             order_id=oid,
@@ -563,6 +623,7 @@ async def xac_nhan_ket_qua_xu_ly_don(
 ) -> dict:
     """Ghi nhận kết quả người đã làm trên ERP; endpoint này chỉ ĐỌC ERP."""
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     try:
         ket_qua = await cong_viec_core.xac_nhan_ket_qua_don(
             order_id=oid,
@@ -625,13 +686,15 @@ async def approve_order(order_id: str, nguoi: dict = Depends(can_quyen("don.sua"
     from agent.erp import day_don
 
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     # Đặt lại `erp_so_lan_thu`: đơn về `cho_duyet` có thể vì vòng nền ERP đã
     # BỎ CUỘC sau 8 lần. Không đặt lại thì duyệt xong, ERP chớp một lần là
     # vòng nền thấy "đã thử 9 lần" và bỏ cuộc ngay — người sửa xong cấu hình
     # rồi bấm Duyệt mà đơn không bao giờ được thử lại (rà soát 11.2026).
     don = await db.fetchrow(
-        "UPDATE orders SET trang_thai='da_chot', erp_so_lan_thu=0, erp_loi=NULL, "
-        "updated_at=now() WHERE id=$1 AND trang_thai='cho_duyet' RETURNING *", oid,
+        f"UPDATE orders SET trang_thai='da_chot', erp_so_lan_thu=0, erp_loi=NULL, "
+        f"updated_at=now() WHERE id=$1 AND trang_thai='cho_duyet' "
+        f"AND {sql_khong_phai_don_phong_thu('orders')} RETURNING *", oid,
     )
     if don is None:
         hien = await db.fetchrow("SELECT trang_thai FROM orders WHERE id=$1", oid)
@@ -672,6 +735,7 @@ async def cancel_order(order_id: str, _quyen: dict = Depends(can_quyen("don.sua"
     from agent.core import thao_tac_don, uy_quyen
 
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, _quyen)
     ten = str(_quyen.get("ten_dang_nhap") or _quyen.get("id") or "")
     try:
         kq = await thao_tac_don.huy_don(oid, actor=ten or "system")
@@ -706,9 +770,11 @@ async def da_thu_tien(order_id: str, body: DaThuTienIn,
     khoản ngân hàng. Ghi ai bấm, lúc nào, vào cả đơn lẫn nhật ký.
     """
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     don = await db.fetchrow(
-        "UPDATE orders SET so_tien_da_thu=$2, da_thu_luc=now(), da_thu_boi=$3, "
-        "updated_at=now() WHERE id=$1 AND trang_thai <> 'da_huy' "
+        f"UPDATE orders SET so_tien_da_thu=$2, da_thu_luc=now(), da_thu_boi=$3, "
+        f"updated_at=now() WHERE id=$1 AND trang_thai <> 'da_huy' "
+        f"AND {sql_khong_phai_don_phong_thu('orders')} "
         "RETURNING ma_don, tong_tien, so_tien_da_thu, ma_van_don",
         oid, body.so_tien, _nguoi_id(nguoi),
     )
@@ -768,11 +834,12 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
     from agent.shipping import service
 
     hang = ((body.hang if body else "") or settings.shipping_provider or "mock").strip().lower()
+    oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     if hang not in HANG_THAT:
         raise HTTPException(
             409, f"Chưa nối hãng vận chuyển thật (đang là '{hang}'). Đặt SHIPPING_PROVIDER="
                  "ghn hoặc ghtk cùng khoá API của hãng trong .env rồi khởi động lại.")
-    oid = _uuid_don(order_id)
     don = await db.fetchrow("SELECT ma_don FROM orders WHERE id=$1", oid)
     if don is None:
         raise HTTPException(404, "Không có đơn này")
@@ -816,17 +883,27 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
 
 @router.get("/orders/{order_id}/shipping-reconciliation")
 async def xem_doi_soat_van_don(
-    order_id: str, _quyen: dict = Depends(can_quyen("don.doc"))
+    order_id: str, nguoi: dict = Depends(can_quyen("don.doc"))
 ) -> dict:
     """Xem trạng thái yêu cầu tạo vận đơn và tiến trình đối soát với GHN."""
     from agent.shipping.doi_soat import lay_trang_thai_doi_soat
 
     oid = _uuid_don(order_id)
+    xem_tat_ca, uid = _pham_vi_don(nguoi)
     don = await db.fetchrow(
-        "SELECT id, ma_don, ma_van_don, don_vi_van_chuyen, trang_thai_giao_hang, "
-        "erp_ma_don, erp_van_chuyen_trang_thai "
-        "FROM orders WHERE id = $1",
+        f"""
+        SELECT o.id, o.ma_don, o.ma_van_don, o.don_vi_van_chuyen, o.trang_thai_giao_hang,
+               o.erp_ma_don, o.erp_van_chuyen_trang_thai
+        FROM orders o
+        WHERE o.id = $1
+          AND {sql_khong_phai_don_phong_thu("o")}
+          AND ($2 OR EXISTS (SELECT 1 FROM conversations cv
+              JOIN account_memberships am ON am.account_id = cv.account_id
+              WHERE cv.id = o.conversation_id AND am.user_id = $3))
+        """,
         oid,
+        xem_tat_ca,
+        uid,
     )
     if don is None:
         raise HTTPException(404, "Không có đơn này")
@@ -862,6 +939,7 @@ async def doi_soat_van_don_ngay(
     from agent.shipping.doi_soat import kiem_tra_lai_thu_cong
 
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     kq = await kiem_tra_lai_thu_cong(
         oid, actor=str(nguoi.get("ten_dang_nhap") or "staff")
     )
@@ -889,6 +967,7 @@ async def xac_nhan_van_don_thu_cong(
     from agent.shipping.doi_soat import xac_nhan_thu_cong
 
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     kq = await xac_nhan_thu_cong(
         oid,
         ket_qua=body.ket_qua,
@@ -912,6 +991,7 @@ async def thu_lai_dong_bo_van_don_erp(
     from agent.erp.dong_bo_van_don import cho_thu_lai, dong_bo_ngay
 
     oid = _uuid_don(order_id)
+    await _kiem_don_ghi_duoc(oid, nguoi)
     don = await db.fetchrow(
         "SELECT id, ma_don, ma_van_don, erp_ma_don FROM orders WHERE id=$1", oid
     )

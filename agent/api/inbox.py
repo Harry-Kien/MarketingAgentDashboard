@@ -17,6 +17,17 @@ from pydantic import BaseModel, Field, field_validator
 from agent import db
 from agent.config import settings
 from agent.core import nhan as nhan_loi
+from agent.core.nen_tang import (
+    ADAPTER_CU,
+    BI_DANH_NEN_TANG as _BI_DANH_NEN_TANG,
+    TEN_NEN_TANG as _TEN_NEN_TANG,
+    chuan_hoa_nen_tang as _chuan_hoa_nen_tang,
+    sap_xep_nen_tang,
+    sql_khong_phai_hoi_thoai_phong_thu,
+    sql_khong_phai_tai_khoan_phong_thu,
+    sql_la_tai_khoan_phong_thu,
+    sql_nen_tang_tin_cay,
+)
 from agent.omnichannel.routing import (
     AssignmentDenied,
     ConversationConflict,
@@ -84,36 +95,10 @@ _SU_KIEN_LICH_SU = {
 
 _TEN_CHE_DO = {"auto": "AI tự trả lời", "assist": "AI soạn, người duyệt trước khi gửi"}
 
-# Chuẩn hoá nền tảng tiếp nhận cho bộ lọc danh sách hội thoại (BA-UX-01):
-# Zalo cá nhân ("Zalo") và Zalo OA ("Zalo OA") luôn tách riêng; các bí danh
-# kênh cũ của cùng một nền tảng gom về đúng nền tảng thực tế.
-_THU_TU_NEN_TANG = ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat")
-_TEN_NEN_TANG = {
-    "zalo_personal": "Zalo",
-    "zalo_oa": "Zalo OA",
-    "facebook": "Facebook",
-    "instagram": "Instagram",
-    "whatsapp": "WhatsApp",
-    "webchat": "Web chat",
-}
-_BI_DANH_NEN_TANG = {
-    "zalo_personal": ("zalo_personal",),
-    "zalo_oa": ("zalo_oa",),
-    "facebook": ("facebook", "messenger", "facebookpage", "facebook_comment"),
-    "instagram": ("instagram",),
-    "whatsapp": ("whatsapp",),
-    "webchat": ("webchat", "web", "webwidget"),
-}
-
-
-def _chuan_hoa_nen_tang(raw: str | None) -> str | None:
-    s = (raw or "").strip().lower()
-    if not s or s in ("phong_thu", "chatwoot"):
-        return None
-    for ma, nhom in _BI_DANH_NEN_TANG.items():
-        if s in nhom:
-            return ma
-    return s
+# Biểu thức SQL xác định nền tảng thực tế dùng chung giữa bộ lọc và truy vấn hộp thư (BA-KENH-01.1).
+_SQL_NEN_TANG_HT = sql_nen_tang_tin_cay(
+    "conversation.nen_tang", "account.channel", "conversation.channel"
+)
 
 
 def _iso(luc: Any) -> Any:
@@ -316,28 +301,24 @@ class PostgresInboxQueryRepository:
             return f"${len(args)}"
 
         clauses = [
+            sql_khong_phai_hoi_thoai_phong_thu("conversation"),
             "($2 OR EXISTS ("
             "SELECT 1 FROM account_memberships membership "
             "WHERE membership.account_id = conversation.account_id "
-            "AND membership.user_id = $1))"
+            "AND membership.user_id = $1))",
         ]
         if filters.account_id is not None:
             clauses.append(f"conversation.account_id = {bind(filters.account_id)}")
         if filters.channel:
-            ma_kenh = _chuan_hoa_nen_tang(filters.channel) or filters.channel.strip().lower()
-            nhom = _BI_DANH_NEN_TANG.get(ma_kenh)
-            if nhom and len(nhom) > 1:
-                p = bind(list(nhom))
-                clauses.append(
-                    f"(lower(account.channel) = ANY({p}::text[]) "
-                    f"OR lower(coalesce(conversation.nen_tang, '')) = ANY({p}::text[]))"
-                )
+            raw_ch = filters.channel.strip().lower()
+            ma_kenh = _chuan_hoa_nen_tang(raw_ch) or raw_ch
+            if ma_kenh in _TEN_NEN_TANG or ma_kenh in _BI_DANH_NEN_TANG:
+                clauses.append(f"{_SQL_NEN_TANG_HT} = {bind(ma_kenh)}")
+            elif raw_ch in ADAPTER_CU:
+                p = bind(raw_ch)
+                clauses.append(f"(lower(account.channel) = {p} OR lower(conversation.channel) = {p})")
             else:
-                p = bind(nhom[0] if nhom else ma_kenh)
-                clauses.append(
-                    f"(account.channel = {p} "
-                    f"OR lower(coalesce(conversation.nen_tang, '')) = {p})"
-                )
+                clauses.append(f"{_SQL_NEN_TANG_HT} = {bind(ma_kenh)}")
         if filters.status:
             clauses.append(f"conversation.status = {bind(filters.status)}")
         if filters.assignee_id is not None:
@@ -405,6 +386,7 @@ class PostgresInboxQueryRepository:
         limit_param = bind(max(1, min(limit, 100)))
         sql = f"""
             SELECT conversation.id, conversation.account_id,
+                   conversation.channel AS conv_channel,
                    account.channel, account.display_name AS account_name,
                    conversation.nen_tang, conversation.customer_name,
                    conversation.customer_ref, conversation.status,
@@ -485,6 +467,7 @@ class PostgresInboxQueryRepository:
             FROM conversations conversation
             JOIN channel_accounts account ON account.id = conversation.account_id
             WHERE conversation.id = $1
+              AND {sql_khong_phai_hoi_thoai_phong_thu("conversation")}
               AND ($3 OR EXISTS (
                   SELECT 1 FROM account_memberships membership
                   WHERE membership.account_id = conversation.account_id
@@ -540,10 +523,11 @@ class PostgresInboxQueryRepository:
             result["messages"].append(message)
         return result
 
-    _THAY_DUOC_SQL = """
+    _THAY_DUOC_SQL = f"""
         SELECT conversation.account_id
         FROM conversations conversation
         WHERE conversation.id = $1
+          AND {sql_khong_phai_hoi_thoai_phong_thu("conversation")}
           AND ($3 OR EXISTS (
               SELECT 1 FROM account_memberships membership
               WHERE membership.account_id = conversation.account_id
@@ -621,7 +605,8 @@ class PostgresInboxQueryRepository:
                                 FILTER (WHERE team.id IS NOT NULL), '[]') AS nhom,
                        (SELECT count(*) FROM conversations dang
                         WHERE dang.assigned_to = nd.id
-                          AND dang.state IN ('open', 'pending'))::int AS dang_giu
+                          AND dang.state IN ('open', 'pending')
+                          AND {sql_khong_phai_hoi_thoai_phong_thu("dang")})::int AS dang_giu
                 FROM account_memberships membership
                 JOIN nguoi_dung nd ON nd.id = membership.user_id AND NOT nd.khoa
                 LEFT JOIN team_members tm ON tm.user_id = nd.id
@@ -655,10 +640,11 @@ class PostgresInboxQueryRepository:
         """Kênh và nhân viên người này THẤY được — nguồn cho các ô lọc hộp thư."""
         async with self._pool_provider().acquire() as connection:
             kenh = await connection.fetch(
-                """
+                f"""
                 SELECT account.id, account.display_name AS ten, account.channel
                 FROM channel_accounts account
-                WHERE ($2 OR EXISTS (
+                WHERE {sql_khong_phai_tai_khoan_phong_thu("account")}
+                  AND ($2 OR EXISTS (
                     SELECT 1 FROM account_memberships membership
                     WHERE membership.account_id = account.id
                       AND membership.user_id = $1))
@@ -667,12 +653,14 @@ class PostgresInboxQueryRepository:
                 user_id, is_admin,
             )
             nguoi = await connection.fetch(
-                """
+                f"""
                 SELECT DISTINCT nd.id,
                        coalesce(nullif(nd.ho_ten, ''), nd.ten_dang_nhap) AS ten
                 FROM account_memberships membership
+                JOIN channel_accounts acc_m ON acc_m.id = membership.account_id
                 JOIN nguoi_dung nd ON nd.id = membership.user_id AND NOT nd.khoa
-                WHERE ($2 OR EXISTS (
+                WHERE {sql_khong_phai_tai_khoan_phong_thu("acc_m")}
+                  AND ($2 OR EXISTS (
                     SELECT 1 FROM account_memberships mine
                     WHERE mine.account_id = membership.account_id
                       AND mine.user_id = $1))
@@ -681,12 +669,12 @@ class PostgresInboxQueryRepository:
                 user_id, is_admin,
             )
             nt_ht = await connection.fetch(
-                """
-                SELECT DISTINCT conversation.nen_tang
+                f"""
+                SELECT DISTINCT {_SQL_NEN_TANG_HT} AS ma
                 FROM conversations conversation
                 JOIN channel_accounts account ON account.id = conversation.account_id
-                WHERE conversation.nen_tang IS NOT NULL
-                  AND conversation.channel <> 'phong_thu'
+                WHERE conversation.channel <> 'phong_thu'
+                  AND {sql_khong_phai_hoi_thoai_phong_thu("conversation")}
                   AND ($2 OR EXISTS (
                       SELECT 1 FROM account_memberships membership
                       WHERE membership.account_id = conversation.account_id
@@ -697,17 +685,13 @@ class PostgresInboxQueryRepository:
         ds_nt: set[str] = set()
         for r in kenh:
             ma = _chuan_hoa_nen_tang(r["channel"])
-            if ma:
+            if ma and ma != "phong_thu":
                 ds_nt.add(ma)
         for r in nt_ht:
-            ma = _chuan_hoa_nen_tang(r["nen_tang"])
-            if ma:
+            ma = _chuan_hoa_nen_tang(r["ma"]) or r["ma"]
+            if ma and ma != "phong_thu":
                 ds_nt.add(ma)
-        thu_tu = {m: i for i, m in enumerate(_THU_TU_NEN_TANG)}
-        nen_tang = [
-            {"ma": m, "ten": _TEN_NEN_TANG.get(m, m)}
-            for m in sorted(ds_nt, key=lambda x: (thu_tu.get(x, 99), _TEN_NEN_TANG.get(x, x)))
-        ]
+        nen_tang = sap_xep_nen_tang(ds_nt)
         return {
             "kenh": [dict(r) for r in kenh],
             "nguoi": [dict(r) for r in nguoi],
@@ -723,10 +707,11 @@ class PostgresInboxQueryRepository:
     ) -> bool:
         async with self._pool_provider().acquire() as connection:
             allowed = await connection.fetchrow(
-                """
+                f"""
                 SELECT conversation.account_id
                 FROM conversations conversation
                 WHERE conversation.id = $1
+                  AND {sql_khong_phai_hoi_thoai_phong_thu("conversation")}
                   AND ($3 OR EXISTS (
                       SELECT 1 FROM account_memberships membership
                       WHERE membership.account_id = conversation.account_id
@@ -762,10 +747,15 @@ class PostgresInboxQueryRepository:
     ) -> list[dict[str, Any]]:
         async with self._pool_provider().acquire() as connection:
             rows = await connection.fetch(
-                """
+                f"""
                 SELECT event.*
                 FROM inbox_events event
                 WHERE event.sequence_id > $1
+                  AND NOT EXISTS (
+                      SELECT 1 FROM channel_accounts acc_pt
+                      WHERE acc_pt.id = event.account_id
+                        AND {sql_la_tai_khoan_phong_thu("acc_pt")}
+                  )
                   AND ($4 OR EXISTS (
                       SELECT 1 FROM account_memberships membership
                       WHERE membership.account_id = event.account_id

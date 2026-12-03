@@ -545,3 +545,288 @@ def test_che_do_goi_y_ban_nhap_cho_duyet_thi_bao_mot_lan_moi_hoi_thoai(app_that,
     assert len(t) == 1, t
     assert t[0]["lien_ket"] == {"loai": "hoi_thoai", "id": cid}
     assert _mot(app_that, "SELECT count(*) n FROM cong_viec")["n"] == 0
+
+
+# ------------------------------------------------------------------ giữ từ test_dot6b2_ux_regression.py & test_bug19_01_hidden.py
+
+def test_ux19_03_chuan_hoa_thong_bao_khong_lo_ma_ky_thuat():
+    from agent.core import thong_bao_noi_bo as tb
+
+    loi_tool = tb.chuan_hoa_noi_dung_thong_bao("ai_chuyen_giao", "Model dừng bất thường (tool_calls)")
+    assert "tool_calls" not in loi_tool
+    assert "lỗi kỹ thuật" in loi_tool.lower()
+
+    thieu_tin_cay = tb.chuan_hoa_noi_dung_thong_bao("ai_chuyen_giao", "Độ tin cậy thấp (0.32)")
+    assert "0.32" not in thieu_tin_cay
+    assert "căn cứ" in thieu_tin_cay.lower()
+
+    cat_do_dai = tb.chuan_hoa_noi_dung_thong_bao("ai_chuyen_giao", "Model dừng bất thường (MAX_TOKENS)")
+    assert "MAX_TOKENS" not in cat_do_dai
+    assert "độ dài" in cat_do_dai.lower()
+
+    an_toan = tb.chuan_hoa_noi_dung_thong_bao("ai_chuyen_giao", "Nội dung cần nhân viên kiểm tra (SAFETY)")
+    assert "SAFETY" not in an_toan
+
+    assert set(tb.LOAI) == set(tb._HUONG_DAN)
+
+
+def test_ux19_03_frontend_lam_sach_va_huong_dan():
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    assert node, "Cần node để kiểm thử UI JS"
+    tb_js = (ROOT / "dashboard" / "src" / "19-thong-bao.js").read_text(encoding="utf-8")
+    ma = (
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        "function clock(x){return '21:00';}\n"
+        "function $(s){return null;}\n"
+        + tb_js.split('$("#chuongNut")?.addEventListener')[0]
+        + """
+        const h1 = dongThongBao({id:'1', loai:'ai_chuyen_giao', nhan_loai:'AI chuyển giao', tieu_de:'AI chuyển hội thoại', noi_dung:'Model dừng bất thường (tool_calls)', tao_luc:'2026-11-25T21:00:00Z', da_doc:false});
+        const h2 = dongThongBao({id:'2', loai:'ai_chuyen_giao', nhan_loai:'AI chuyển giao', tieu_de:'AI chuyển hội thoại', noi_dung:'Độ tin cậy thấp (0.25)', tao_luc:'2026-11-25T21:00:00Z', da_doc:true});
+        console.log(JSON.stringify({ h1, h2 }));
+        """
+    )
+    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    assert r.returncode == 0, r.stderr
+    res = json.loads(r.stdout)
+    assert "tool_calls" not in res["h1"]
+    assert "lỗi kỹ thuật" in res["h1"].lower()
+    assert "chuong__huongdan" in res["h1"]
+    assert "0.25" not in res["h2"]
+    assert "căn cứ" in res["h2"].lower()
+
+
+def test_ux16_03_phan_biet_loai_loi_ai():
+    from agent.core import agent as brain
+
+    assert "lỗi kỹ thuật" in brain._mo_ta_ly_do_dung("tool_calls").lower()
+    assert "vượt giới hạn độ dài" in brain._mo_ta_ly_do_dung("MAX_TOKENS").lower()
+    assert "nhân viên kiểm tra" in brain._mo_ta_ly_do_dung("SAFETY").lower()
+
+
+def test_hidden_la_quy_tac_nen_toan_dashboard():
+    compact = " ".join((ROOT / "dashboard/app.css").read_text(encoding="utf-8").split())
+    assert "[hidden] { display: none !important; }" in compact
+
+
+def test_hidden_thang_btn_inline_flex():
+    compact = " ".join((ROOT / "dashboard/app.css").read_text(encoding="utf-8").split())
+    assert compact.index("[hidden] { display: none !important; }") < compact.index(
+        ".btn { display: inline-flex;"
+    )
+
+
+def test_nut_xem_them_doc_con_nua_tu_backend():
+    js = (ROOT / "dashboard/src/19-thong-bao.js").read_text(encoding="utf-8")
+    assert 'chuong.conNua = d.con_nua;' in js
+    assert '$("#chuongThem").hidden = !chuong.conNua;' in js
+
+
+def test_danh_sach_rong_khong_tu_bat_nut_xem_them():
+    """Danh sách rỗng chỉ vẽ empty-state; quyền hiện nút vẫn do con_nua."""
+    js = (ROOT / "dashboard/src/19-thong-bao.js").read_text(encoding="utf-8")
+    assert "chuong.ds.length" in js
+    assert "chuong.conNua" in js
+    assert "chuong.ds.length ||" not in js
+
+
+def test_cac_component_hidden_khac_van_duoc_bao_ve():
+    """Lưới hồi quy cho form, tab, rail và popup ngoài nút thông báo."""
+    html = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")
+    for marker in (
+        'id="loginMa" hidden',
+        'id="railCaiDatCon" hidden',
+        'class="tabpanel" id="cv-ca-truc" data-gan="cv-ca-truc" role="tabpanel" hidden',
+        'id="chuongKhung" role="dialog" aria-label="Thông báo" hidden',
+    ):
+        assert marker in html
+
+
+# =====================================================================
+#  BA-TB-01 API Chưa đọc vs Cần xử lý (từ test_ba_tb_01_trang_thai_thong_bao.py)
+# =====================================================================
+
+def test_ba_tb_01_giao_lai_hoi_thoai_va_doc_tat_ca_giu_nguyen_can_xu_ly(app_that, monkeypatch):
+    """
+    1) Giao hội thoại Lan -> Lan đọc -> chuyển Minh -> giao lại Lan: lượt cũ không hồi sinh.
+    2) Đánh dấu tất cả đã đọc không làm mất dòng Cần xử lý.
+    3) Nhân viên khác duyệt đơn / hoàn thành việc -> người chưa đọc tự hết Cần xử lý nhưng giữ chưa đọc.
+    """
+    _ghi_bao(monkeypatch)
+    qt = _quan_tri_vao(app_that)
+    tk = _kenh_webchat(qt)
+
+    r_vt = qt.post("/api/vai-tro", json={
+        "ten": "NV TB01", "quyen": ["hoi_thoai.doc", "hoi_thoai.nhan", "don.doc", "don.sua"],
+    })
+    assert r_vt.status_code == 201, r_vt.text
+    vt = r_vt.json()["id"]
+    lan_id, lan = _nhan_vien_moi(qt, "lan_tb01", vai_tro=None)
+    minh_id, minh = _nhan_vien_moi(qt, "minh_tb01", vai_tro=None)
+    for uid in (lan_id, minh_id):
+        assert qt.put(f"/api/nguoi-dung/{uid}/vai-tro", json={"vai_tro": [vt]}).status_code == 200
+        _mot(app_that, "INSERT INTO account_memberships(account_id, user_id) VALUES($1::uuid, $2::uuid) RETURNING account_id", tk, uid)
+
+    _khach_nhan(app_that, tk, "Chị Hoa TB01", "cần hỗ trợ")
+    cid = _cid_moi_nhat(app_that, tk)
+
+    # Giao Lan lần 1
+    v1 = _mot(app_that, "SELECT version FROM conversations WHERE id = $1::uuid", cid)["version"]
+    r1 = qt.post(f"/api/inbox/conversations/{cid}/takeover",
+                 json={"expected_version": v1, "reason": "Giao Lan", "assignee_id": lan_id})
+    assert r1.status_code == 200
+    d_lan1 = _tb(lan)
+    # 1 ai_chuyen_giao (da_xu_ly vì đã takeover, vẫn chưa đọc) + 1 duoc_giao_hoi_thoai (can_xu_ly, chưa đọc)
+    assert d_lan1["can_xu_ly"] == 1 and d_lan1["chua_doc"] == 2
+    tb_lan_cu_id = [x["id"] for x in d_lan1["thong_bao"] if x["loai"] == "duoc_giao_hoi_thoai"][0]
+
+    # Lan đọc thông báo duoc_giao_hoi_thoai nhưng chưa xử lý hội thoại -> vẫn Cần xử lý = 1
+    assert lan.post(f"/api/toi/thong-bao/{tb_lan_cu_id}/da-doc").status_code == 200
+    d_sau_doc = _tb(lan)
+    assert d_sau_doc["chua_doc"] == 1 and d_sau_doc["can_xu_ly"] == 1
+
+    # Chuyển sang Minh -> Lan hết Cần xử lý
+    r2 = qt.post(f"/api/inbox/conversations/{cid}/takeover",
+                 json={"expected_version": r1.json()["version"], "reason": "Chuyển Minh", "assignee_id": minh_id})
+    assert r2.status_code == 200
+    assert _tb(lan)["can_xu_ly"] == 0
+
+    # Giao NGƯỢC LẠI cho Lan lần 2 -> CHỈ có 1 dòng Cần xử lý mới (lượt cũ không hồi sinh)
+    r3 = qt.post(f"/api/inbox/conversations/{cid}/takeover",
+                 json={"expected_version": r2.json()["version"], "reason": "Giao lại Lan", "assignee_id": lan_id})
+    assert r3.status_code == 200
+    d_lan2 = _tb(lan)
+    giao_lan = [x for x in d_lan2["thong_bao"] if x["loai"] == "duoc_giao_hoi_thoai"]
+    assert len(giao_lan) == 2
+    assert d_lan2["can_xu_ly"] == 1, f"Không được hồi sinh lượt cũ: {giao_lan}"
+    cu_item = [x for x in giao_lan if x["id"] == tb_lan_cu_id][0]
+    moi_item = [x for x in giao_lan if x["id"] != tb_lan_cu_id][0]
+    assert cu_item["nhom"] == "da_xu_ly" and moi_item["nhom"] == "can_xu_ly"
+
+    # Tạo đơn chờ duyệt (từ ERP bỏ cuộc danh_dau_bo_cuoc) -> cả Lan (được giao HT) và Quản trị thấy hoặc chỉ Lan
+    from agent.erp.vong_dong_bo import PostgresKhoDon
+
+    oid = str(uuid4())
+    _mot(
+        app_that,
+        "INSERT INTO orders (id, ma_don, channel, khach_ten, khach_sdt, khach_dia_chi, items, tong_tien, trang_thai, conversation_id) "
+        "VALUES ($1::uuid, 'DH-TB01-ERP', 'webchat', 'Chị Hoa TB01', '0909222333', 'HCM', '[]', 350000, 'cho_dong_bo', $2::uuid) RETURNING id",
+        oid, cid,
+    )
+    _chay(app_that, PostgresKhoDon().danh_dau_bo_cuoc, UUID(oid), "ERP timeout")
+    assert _tb(lan)["can_xu_ly"] == 2
+    assert _tb(lan)["chua_doc"] == 3
+
+    # Bấm Đánh dấu tất cả đã đọc -> chua_doc = 0, can_xu_ly VẪN = 2!
+    assert lan.post("/api/toi/thong-bao/da-doc-het").status_code == 200
+    sau_doc_het = _tb(lan)
+    assert sau_doc_het["chua_doc"] == 0
+    assert sau_doc_het["can_xu_ly"] == 2
+
+    # Quản trị (người khác) duyệt đơn thành công -> thông báo đơn chuyển da_xu_ly cho Lan
+    # Chú ý không gọi ERP thật nên patch day_don_da_luu
+    from types import SimpleNamespace
+    from agent.erp import day_don
+
+    async def _erp_ok(*a, **kw):
+        return SimpleNamespace(ket_cuc="thanh_cong", erp_ma_don="SO-TEST-01", ly_do="")
+
+    monkeypatch.setattr(day_don, "day_don_da_luu", _erp_ok)
+    r_app = qt.post(f"/api/orders/{oid}/approve")
+    assert r_app.status_code == 200, r_app.text
+    assert r_app.json()["erp"] == "thanh_cong"
+
+    sau_duyet = _tb(lan)
+    assert sau_duyet["can_xu_ly"] == 1
+    don_tb = [x for x in sau_duyet["thong_bao"] if x["loai"] == "can_duyet"][0]
+    assert don_tb["nhom"] == "da_xu_ly"
+
+
+def test_ba_kenh_01_1_va_01_2_thong_bao_sach_kenh_va_phong_thu(app_that):
+    """
+    Kiểm chứng BA-KENH-01.1 & BA-KENH-01.2 trên Thông báo nội bộ:
+      - Thông báo trên hội thoại `zalocrm`/`chatwoot` hiển thị nhãn nền tảng chuẩn hoặc `Chưa xác định`,
+        không lộ tên adapter `zalocrm`/`chatwoot`.
+      - Thông báo gắn với hội thoại/đơn hàng `phong_thu` bị loại khỏi danh sách và bộ đếm `can_xu_ly`/`chua_doc`.
+    """
+    from agent.core import thong_bao_noi_bo as tb_nb
+
+    qt = _quan_tri_vao(app_that)
+    r_toi = qt.get("/api/toi")
+    assert r_toi.status_code == 200
+    qt_id = UUID(r_toi.json()["id"])
+
+    async def dung_va_gui():
+        from agent import db
+        async with db._pool.acquire() as conn:
+            tk_crm = await conn.fetchval(
+                "INSERT INTO channel_accounts (channel, display_name, status, external_account_id) "
+                "VALUES ('zalocrm', 'CRM TB', 'disabled', 'crm-tb-1') RETURNING id"
+            )
+            tk_pt = await conn.fetchval(
+                "INSERT INTO channel_accounts (channel, display_name, status, external_account_id) "
+                "VALUES ('webchat', 'Phòng thử agent', 'disabled', 'phong-thu') RETURNING id"
+            )
+
+            async def tao_ht(tk, ch, nt, ext, ten):
+                kh = await conn.fetchval("INSERT INTO contacts (display_name) VALUES ($1) RETURNING id", ten)
+                cp = await conn.fetchval(
+                    "INSERT INTO contact_points (contact_id, channel_account_id, external_user_id) "
+                    "VALUES ($1, $2, $3) RETURNING id",
+                    kh, tk, ext,
+                )
+                return await conn.fetchval(
+                    "INSERT INTO conversations (account_id, channel, nen_tang, external_id, customer_ref, customer_name, contact_id, contact_point_id, status, mode, state) "
+                    "VALUES ($1, $2, $3, $4, $4, $5, $6, $7, 'escalated', 'human', 'open') RETURNING id",
+                    tk, ch, nt, ext, ten, kh, cp,
+                )
+
+            c_zl = await tao_ht(tk_crm, "zalocrm", "zalo_personal", "u-tb-zl", "Khách TB Zalo")
+            c_kr = await tao_ht(tk_crm, "zalocrm", None, "u-tb-kr", "Khách TB Chưa XĐ")
+            c_pt = await tao_ht(tk_pt, "phong_thu", "phong_thu", "phong-thu", "Khách thử TB")
+            dh_pt = await conn.fetchval(
+                "INSERT INTO orders (ma_don, channel, khach_ten, khach_sdt, khach_dia_chi, items, tong_tien, trang_thai, conversation_id) "
+                "VALUES ('DH-TB-PT', 'khac', 'Khách thử TB', '0909000111', 'HCM', '[]', 100000, 'cho_duyet', $1) RETURNING id",
+                c_pt,
+            )
+            await tb_nb._ghi(
+                conn, [qt_id],
+                loai="ai_chuyen_giao",
+                tieu_de="Chuyển khách TB Zalo",
+                conversation_id=c_zl,
+            )
+            await tb_nb._ghi(
+                conn, [qt_id],
+                loai="ai_chuyen_giao",
+                tieu_de="Chuyển khách TB chưa rõ",
+                conversation_id=c_kr,
+            )
+            await tb_nb._ghi(
+                conn, [qt_id],
+                loai="ai_chuyen_giao",
+                tieu_de="Chuyển khách thử",
+                conversation_id=c_pt,
+            )
+            await tb_nb._ghi(
+                conn, [qt_id],
+                loai="can_duyet",
+                tieu_de="Đơn thử cần duyệt",
+                order_id=dh_pt,
+            )
+        return str(c_zl), str(c_kr), str(c_pt), str(dh_pt)
+
+    c_zl, c_kr, c_pt, dh_pt = _chay(app_that, dung_va_gui)
+    tb = _tb(qt)
+    assert tb["can_xu_ly"] == 2
+    assert tb["chua_doc"] == 2
+    ds = {x["lien_ket"]["id"]: x for x in tb["thong_bao"]}
+    assert set(ds.keys()) == {c_zl, c_kr}
+    assert c_pt not in ds and dh_pt not in ds
+    assert ds[c_zl]["kenh"] == "Zalo"
+    assert ds[c_kr]["kenh"] == "Chưa xác định"
+    for item in ds.values():
+        kenh_txt = (item.get("kenh") or "").lower()
+        assert "zalocrm" not in kenh_txt and "chatwoot" not in kenh_txt and "phong_thu" not in kenh_txt

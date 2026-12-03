@@ -16,7 +16,8 @@ const PT_LOC_TRUONG = [
 const ptState = { tab: "khach", moLoc: false, duLieu: null, reqSeq: 0 };
 
 function _ptTenKenh(k) {
-  if (!k) return "Không rõ";
+  if (!k || String(k).trim().toLowerCase() === "khong_ro") return "Chưa xác định";
+  if (typeof tenKenhTiepNhan === "function") return tenKenhTiepNhan(k);
   const s = String(k).toLowerCase();
   return (typeof CHANNEL_LABEL !== "undefined" && CHANNEL_LABEL[s])
     || NEN_TANG_LABEL[s] || KENH_TEN[k] || k;

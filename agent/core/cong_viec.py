@@ -32,6 +32,10 @@ from typing import Any
 from uuid import UUID
 
 from agent import db
+from agent.core.nen_tang import (
+    sql_khong_phai_cong_viec_phong_thu,
+    sql_khong_phai_don_phong_thu,
+)
 
 TRANG_THAI = ("moi", "dang_lam", "xong", "huy")
 UU_TIEN = ("thap", "thuong", "cao", "gap")
@@ -394,12 +398,14 @@ async def lay_bang_chung_xu_ly_don(
     """Đọc snapshot ERP hiện hành cho đúng Pending Action và phạm vi người dùng."""
     async with db.pool().acquire() as conn:
         row = await conn.fetchrow(
-            """
+            f"""
             SELECT v.id, v.order_id, v.loai_xu_ly_don, v.trang_thai,
                    v.ket_qua_xu_ly_don, v.nguoi_nhan, o.erp_ma_don
             FROM cong_viec v
             LEFT JOIN orders o ON o.id = v.order_id
             WHERE v.id = $1
+              AND {sql_khong_phai_cong_viec_phong_thu("v")}
+              AND (o.id IS NULL OR {sql_khong_phai_don_phong_thu("o")})
             """,
             cong_viec_id,
         )
@@ -459,13 +465,15 @@ async def xac_nhan_ket_qua_don(
 
     async with db.pool().acquire() as conn:
         row = await conn.fetchrow(
-            """
+            f"""
             SELECT v.id, v.order_id, v.loai_xu_ly_don, v.trang_thai,
                    v.ket_qua_xu_ly_don, v.nguoi_nhan,
                    o.erp_ma_don, o.erp_dong_bo_luc
             FROM cong_viec v
             LEFT JOIN orders o ON o.id = v.order_id
             WHERE v.id = $1
+              AND {sql_khong_phai_cong_viec_phong_thu("v")}
+              AND (o.id IS NULL OR {sql_khong_phai_don_phong_thu("o")})
             """,
             cong_viec_id,
         )
@@ -552,10 +560,12 @@ async def xac_nhan_ket_qua_don(
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             locked = await conn.fetchrow(
-                """
+                f"""
                 SELECT id, order_id, loai_xu_ly_don, trang_thai,
                        ket_qua_xu_ly_don, nguoi_nhan
-                FROM cong_viec WHERE id = $1 FOR UPDATE
+                FROM cong_viec WHERE id = $1
+                  AND {sql_khong_phai_cong_viec_phong_thu("cong_viec")}
+                FOR UPDATE
                 """,
                 cong_viec_id,
             )
@@ -666,6 +676,7 @@ def dieu_kien_pham_vi(*, nguoi: dict, so_tham_so: int,
 async def dem_theo_pham_vi(nguoi: dict[str, Any]) -> dict[str, Any]:
     """Đếm thống nhất công việc theo đúng phạm vi người xem cho Menu, Tab và Tổng quan."""
     loc, ts = dieu_kien_pham_vi(nguoi=nguoi, so_tham_so=0)
+    khong_phong_thu = sql_khong_phai_cong_viec_phong_thu("cong_viec")
     d = await db.fetchrow(
         "SELECT "
         "  count(*) FILTER (WHERE cong_viec.trang_thai IN ('moi', 'dang_lam'))::int AS can_xu_ly, "
@@ -681,7 +692,7 @@ async def dem_theo_pham_vi(nguoi: dict[str, Any]) -> dict[str, Any]:
         "                  )::int AS xong_hom_nay, "
         "  min(cong_viec.han) FILTER (WHERE cong_viec.han < now() "
         "                             AND cong_viec.trang_thai IN ('moi', 'dang_lam')) AS han_cu_nhat "
-        f"FROM cong_viec WHERE {loc}",  # noqa: S608
+        f"FROM cong_viec WHERE {khong_phong_thu} AND {loc}",  # noqa: S608
         *ts,
     )
     if not d:

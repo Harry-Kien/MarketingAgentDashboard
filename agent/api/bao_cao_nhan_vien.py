@@ -38,6 +38,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from agent import db
+from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu, sql_nen_tang_tin_cay
 
 from .phu_thuoc import _xem_tat_ca_kenh, can_quyen
 
@@ -46,20 +47,24 @@ router = APIRouter(prefix="/api/bao-cao", tags=["bao-cao"])
 MUI_GIO = "Asia/Ho_Chi_Minh"
 TOI_DA_NGAY = 366
 
+_SQL_NEN_TANG_HP = sql_nen_tang_tin_cay("c.nen_tang", "tk_hp.channel", "c.channel")
+
 # Phạm vi hội thoại dùng chung cho `/api/phan-tich`, `/api/bao-cao/nhan-vien`
 # và `/api/bao-cao/nhan-vien.xlsx`. Tham số:
 #   $1 tu, $2 den, $3 xem mọi kênh, $4 người hỏi,
 #   $5 account_id, $6 kenh (nền tảng), $7 nhan_vien, $8 ho_so.
 # Hội thoại chưa gắn tài khoản kênh (`account_id IS NULL`) chỉ hiển thị cho
 # tài khoản có `hoi_thoai.xem_tat_ca` ($3 = true).
-HP_BAO_CAO = """
-    SELECT c.id FROM conversations c, khoang k
+HP_BAO_CAO = f"""
+    SELECT c.id FROM conversations c
+    LEFT JOIN channel_accounts tk_hp ON tk_hp.id = c.account_id, khoang k
     WHERE c.channel <> 'phong_thu'
+      AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
       AND c.created_at < k.den
       AND ($3::bool OR EXISTS (SELECT 1 FROM account_memberships am
                                WHERE am.account_id = c.account_id AND am.user_id = $4))
       AND ($5::uuid IS NULL OR c.account_id = $5)
-      AND ($6::text IS NULL OR coalesce(c.nen_tang, c.channel) = $6)
+      AND ($6::text IS NULL OR {_SQL_NEN_TANG_HP} = $6)
       AND ($7::uuid IS NULL
            OR EXISTS (SELECT 1 FROM conversation_assignments ca
                       WHERE ca.conversation_id = c.id AND ca.assigned_user_id = $7

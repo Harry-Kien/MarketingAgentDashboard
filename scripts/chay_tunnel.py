@@ -109,7 +109,7 @@ def _giet_tunnel_cu(*, chay=subprocess.run, nghi=time.sleep) -> int:
     ------------------------------------------
     `taskkill` trả về trước khi tiến trình nhả xong handle ghi `tunnel.log`.
     Mở lại file ngay là canh một cuộc đua với hệ điều hành — đã thua thật
-    một lần, xem tests/test_chay_tunnel_nhat_ky.py. Không tắt được gì thì
+    một lần, xem tests/test_chay_tunnel.py. Không tắt được gì thì
     không có handle nào để chờ, nên không bắt người dùng đợi vô ích.
     """
     if sys.platform == "win32":

@@ -101,6 +101,11 @@ async def _seed(
         contact_id = await connection.fetchval(
             "INSERT INTO contacts (display_name) VALUES ('Khach DEV-09') RETURNING id"
         )
+        # Quyền sửa đơn không thay thế quyền truy cập tài khoản kênh.
+        await connection.execute(
+            "INSERT INTO account_memberships (account_id, user_id) VALUES ($1, $2)",
+            account_id, USER_ID,
+        )
         point_id = await connection.fetchval(
             """
             INSERT INTO contact_points (
@@ -208,6 +213,60 @@ def _patch_erp(monkeypatch: pytest.MonkeyPatch, document=None, error=None):
         return document
 
     monkeypatch.setattr(cong_viec, "_doc_don_erp", read)
+
+
+def test_ba_kenh_01_2_task_ngoai_membership_khong_doc_erp_hay_ghi_ket_qua(
+    csdl_kiem_thu, monkeypatch,
+):
+    from unittest.mock import AsyncMock
+
+    from agent.core import cong_viec
+
+    case = asyncio.run(_seed(csdl_kiem_thu))
+    asyncio.run(_row(
+        csdl_kiem_thu,
+        "DELETE FROM account_memberships WHERE user_id=$1 RETURNING user_id", USER_ID,
+    ))
+    doc = AsyncMock(side_effect=AssertionError("Không được đọc ERP ngoài phạm vi kênh"))
+    monkeypatch.setattr(cong_viec, "_doc_don_erp", doc)
+    with TestClient(_app(csdl_kiem_thu, _user(*PERMISSIONS))) as client:
+        assert client.get(
+            f"/api/orders/{case['order_id']}/action-evidence",
+            params={"cong_viec_id": str(case["task_id"])},
+        ).status_code == 404
+        assert client.post(
+            f"/api/orders/{case['order_id']}/confirm-action-result",
+            json=_body(case, result="cho_doi_soat"),
+        ).status_code == 404
+    row = asyncio.run(_row(
+        csdl_kiem_thu, "SELECT trang_thai, xu_ly_luc FROM cong_viec WHERE id=$1", case["task_id"],
+    ))
+    assert tuple(row.values()) == ("moi", None)
+    doc.assert_not_awaited()
+
+
+def test_ba_kenh_01_2_kiem_lai_phong_thu_sau_khi_cho_erp(csdl_kiem_thu, monkeypatch):
+    """Dữ liệu nguồn đổi trong lúc đọc ERP: chốt trong transaction phải kiểm lại."""
+    from agent import db
+    from agent.core import cong_viec
+
+    case = asyncio.run(_seed(csdl_kiem_thu, action="huy"))
+
+    async def doc_va_doi_nguon(_erp_reference):
+        await db.execute("UPDATE orders SET channel='phong_thu' WHERE id=$1", case["order_id"])
+        return _erp_doc(case, cancelled=True)
+
+    monkeypatch.setattr(cong_viec, "_doc_don_erp", doc_va_doi_nguon)
+    with TestClient(_app(csdl_kiem_thu, _user(*PERMISSIONS))) as client:
+        r = client.post(
+            f"/api/orders/{case['order_id']}/confirm-action-result", json=_body(case, loai="huy"),
+        )
+        assert r.status_code == 404, r.text
+    row = asyncio.run(_row(
+        csdl_kiem_thu,
+        "SELECT trang_thai, ket_qua_xu_ly_don, xu_ly_luc FROM cong_viec WHERE id=$1", case["task_id"],
+    ))
+    assert tuple(row.values()) == ("moi", None, None)
 
 
 def test_tc01_confirm_verified_edit_completes_task(

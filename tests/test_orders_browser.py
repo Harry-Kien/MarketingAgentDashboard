@@ -19,10 +19,15 @@ import uuid
 import asyncpg
 import pytest
 
-pytestmark = pytest.mark.skipif(os.getenv("RUN_ORDER_BROWSER") != "1", reason="Opt-in real browser / kiemthu")
+from conftest import co_bat_trinh_duyet
+
+pytestmark = pytest.mark.skipif(
+    not co_bat_trinh_duyet("RUN_ORDER_BROWSER"),
+    reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1 hoặc RUN_ORDER_BROWSER=1)",
+)
 
 
-def test_orders_desktop_mobile(monkeypatch):
+def test_orders_desktop_mobile(monkeypatch, tmp_path):
     import uvicorn
     from playwright.sync_api import sync_playwright, expect
     from agent import db
@@ -31,12 +36,12 @@ def test_orders_desktop_mobile(monkeypatch):
     from agent.api.routes import TEN_COOKIE
     from agent.main import app
 
-    dsn = os.environ["DATABASE_URL"]
+    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
     assert urlsplit(dsn).path == "/kiemthu", "Never run UI fixtures on production"
     marker = "UX-ORDER-" + uuid.uuid4().hex[:8]
     uid, token = uuid.uuid4(), uuid.uuid4().hex + uuid.uuid4().hex
     ids = [uuid.uuid4() for _ in range(23)]
-    shots = Path("docs/uat_evidence_orders")
+    shots = tmp_path / "uat_evidence_orders"
     shots.mkdir(exist_ok=True)
 
     async def setup():

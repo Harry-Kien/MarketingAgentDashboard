@@ -541,6 +541,7 @@ def _norm(s: str) -> str:
     có phân biệt dấu thì agent sẽ báo "không tìm thấy" cho sản phẩm có thật
     — mất đơn vì lý do hoàn toàn kỹ thuật.
     """
+    # pyrefly: ignore[unnecessary-type-conversion]
     text = unicodedata.normalize("NFD", str(s).lower())
     text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
     return " ".join(text.replace("đ", "d").split())
@@ -698,6 +699,7 @@ async def run_tool(name: str, args: dict, conversation_id=None) -> dict:
                 "cong_cu.goi", ref_id=ref_id,
                 ten=name, goi=_goi_cua(name), ok=False, loi=type(exc).__name__,
                 ms=int((time.perf_counter() - bat_dau) * 1000),
+                # pyrefly: ignore[unnecessary-type-conversion]
                 thu_nghiem=bool(thu_nghiem.dang_thu.get()),
             )
         except Exception:  # noqa: BLE001 — số đo hỏng không được che lỗi gốc
@@ -716,6 +718,7 @@ async def run_tool(name: str, args: dict, conversation_id=None) -> dict:
             ten=name, goi=_goi_cua(name),
             ok=not (isinstance(out, dict) and "loi" in out),
             ms=int((time.perf_counter() - bat_dau) * 1000),
+            # pyrefly: ignore[unnecessary-type-conversion]
             thu_nghiem=bool(thu_nghiem.dang_thu.get()),
             khong_khop=_khoa_truot(name, args, out) if isinstance(out, dict) else None,
         )
@@ -1134,6 +1137,7 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
     if thieu_ho_so:
         ket_qua["thieu_ho_so_tu_van"] = thieu_ho_so
         ket_qua["ghi_chu"] = (
+            # pyrefly: ignore[bad-assignment]
             "Vài mặt hàng khác cũng khớp tiêu chí nhưng chưa có hồ sơ tư "
             "vấn nên đã bị loại khỏi danh sách gợi ý. KHÔNG nhắc tên chúng "
             "với khách."
@@ -1236,58 +1240,84 @@ async def _luu_don_moi(*, conversation_id, khach_ten: str, khach_sdt: str,
     ---------------------------------------------------
     Trùng `ma_don` thì sinh mã khác và thử lại. Lỗi khác là LỖI THẬT —
     không bao giờ được thành câu "đơn đã ghi nhận".
+
+    RÀNG BUỘC HỘI THOẠI KHI TẠO ĐƠN (BA-KENH-01.3)
+    ----------------------------------------------
+    Mọi đơn tạo mới qua luồng tạo đơn phải gắn một `conversation_id` hợp lệ
+    và tồn tại trong `conversations` tại thời điểm lưu đơn, lấy nguyên nguồn
+    `conversations.channel` trong cùng giao dịch. Tham số `channel` truyền từ
+    ngoài bị bỏ qua để không bao giờ ghi đè nguồn hội thoại hoặc âm thầm
+    rơi về `'khong_ro'` khi thiếu hội thoại.
     """
     import hashlib
 
     import asyncpg
 
-    if conversation_id is not None:
-        van_tay = hashlib.md5(
-            json.dumps(lines, sort_keys=True, ensure_ascii=False).encode("utf-8")
-        ).hexdigest()
-        khoa = f"tao_don:{conversation_id}:{van_tay}"
-    else:
-        khoa = ""
+    _ = channel  # Không cho phép nguồn truyền ngoài ghi đè `conversations.channel`.
+    cid = _uuid_hoac_none(conversation_id)
+    if cid is None:
+        return {
+            "tao_duoc": False,
+            "ly_do": (
+                "Thiếu mã hội thoại hợp lệ để gắn đơn hàng. Đơn CHƯA được "
+                "ghi nhận — xin lỗi khách và chuyển nhân viên."
+            ),
+            "can_chuyen_nhan_vien": True,
+        }
+
+    van_tay = hashlib.md5(
+        json.dumps(lines, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    khoa = f"tao_don:{cid}:{van_tay}"
 
     try:
         async with db.pool().acquire() as conn:
             async with conn.transaction():
-                if khoa:
-                    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", khoa)
-                    cu = await conn.fetchrow(
-                        "SELECT ma_don, trang_thai FROM orders "
-                        "WHERE conversation_id = $1 AND items = $2::jsonb "
-                        "  AND trang_thai <> 'da_huy' "
-                        "  AND created_at > now() - make_interval(secs => $3) "
-                        "ORDER BY created_at DESC LIMIT 1",
-                        conversation_id, lines, float(CUA_SO_CHONG_TRUNG_GIAY),
-                    )
-                    if cu is not None:
-                        await db.log_event("order.trung_bo_qua", actor="agent", ma_don=cu["ma_don"])
-                        return {
-                            "tao_duoc": False,
-                            "trung_don": True,
-                            "ma_don": cu["ma_don"],
-                            "trang_thai": cu["trang_thai"],
-                            "ly_do": (
-                                f"Đơn {cu['ma_don']} với đúng các sản phẩm này vừa "
-                                "được tạo vài phút trước. Đọc lại MÃ ĐƠN này cho "
-                                "khách, KHÔNG tạo thêm. Nếu khách muốn mua thêm "
-                                "một đơn nữa thật, hỏi rõ rồi chuyển nhân viên."
-                            ),
-                        }
-                # Lấy đúng nguồn kênh từ hội thoại trong cùng giao dịch để không
-                # rơi về DEFAULT 'zalocrm' của bảng orders (TEST-17-01).
-                kenh = (channel or "").strip() or None
-                if conversation_id is not None:
-                    kenh_ht = await conn.fetchval(
-                        "SELECT channel FROM conversations WHERE id = $1",
-                        conversation_id,
-                    )
-                    if kenh_ht and str(kenh_ht).strip():
-                        kenh = str(kenh_ht).strip()
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", khoa)
+                cu = await conn.fetchrow(
+                    "SELECT ma_don, trang_thai FROM orders "
+                    "WHERE conversation_id = $1 AND items = $2::jsonb "
+                    "  AND trang_thai <> 'da_huy' "
+                    "  AND created_at > now() - make_interval(secs => $3) "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    cid, lines, float(CUA_SO_CHONG_TRUNG_GIAY),
+                )
+                if cu is not None:
+                    await db.log_event("order.trung_bo_qua", actor="agent", ma_don=cu["ma_don"])
+                    return {
+                        "tao_duoc": False,
+                        "trung_don": True,
+                        "ma_don": cu["ma_don"],
+                        "trang_thai": cu["trang_thai"],
+                        "ly_do": (
+                            f"Đơn {cu['ma_don']} với đúng các sản phẩm này vừa "
+                            "được tạo vài phút trước. Đọc lại MÃ ĐƠN này cho "
+                            "khách, KHÔNG tạo thêm. Nếu khách muốn mua thêm "
+                            "một đơn nữa thật, hỏi rõ rồi chuyển nhân viên."
+                        ),
+                    }
+                # Kiểm tra tồn tại của hội thoại và lấy đúng nguồn kỹ thuật trong
+                # cùng giao dịch — không fallback `'khong_ro'` khi hội thoại mất.
+                kenh_ht = await conn.fetchval(
+                    "SELECT channel FROM conversations WHERE id = $1",
+                    cid,
+                )
+                kenh = str(kenh_ht).strip() if kenh_ht is not None else ""
                 if not kenh:
-                    kenh = "khong_ro"
+                    await db.log_event(
+                        "order.tu_choi_thieu_hoi_thoai",
+                        actor="agent",
+                        ref_id=cid,
+                        ly_do="Hội thoại không tồn tại" if kenh_ht is None else "Hội thoại thiếu channel",
+                    )
+                    return {
+                        "tao_duoc": False,
+                        "ly_do": (
+                            "Không tìm thấy hội thoại hợp lệ để gắn đơn hàng. "
+                            "Đơn CHƯA được ghi nhận — xin lỗi khách và chuyển nhân viên."
+                        ),
+                        "can_chuyen_nhan_vien": True,
+                    }
                 for _ in range(5):
                     ma_don = _sinh_ma_don()
                     try:
@@ -1301,7 +1331,7 @@ async def _luu_don_moi(*, conversation_id, khach_ten: str, khach_sdt: str,
                                                     tong_tien, trang_thai, ghi_chu)
                                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, ma_don
                                 """,
-                                ma_don, conversation_id, kenh, khach_ten, khach_sdt,
+                                ma_don, cid, kenh, khach_ten, khach_sdt,
                                 khach_dia_chi, lines, tong, trang_thai, ghi_chu,
                             )
                         return {"row": dict(row)}
@@ -1437,9 +1467,11 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
             "don_gia": int(sp["gia"]), "so_luong": sl, "thanh_tien": thanh_tien,
         })
 
+    # pyrefly: ignore[unnecessary-type-conversion]
     if tong_phai_bang is not None and tong != int(tong_phai_bang):
         return {
             "tao_duoc": False,
+            # pyrefly: ignore[unnecessary-type-conversion]
             "ly_do": (f"Tổng tiền đã đổi so với lúc đề xuất ({int(tong_phai_bang):,}đ → "
                       f"{tong:,}đ). Không thi hành — cần đề xuất lại.").replace(",", "."),
         }

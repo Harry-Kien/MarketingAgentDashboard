@@ -136,7 +136,7 @@ def test_kho_dien_thoai_nut_du_cao_va_nhan_khong_tran():
             i += 1
         khoi_mobile.append(CSS[start:i - 1])
         pos = i
-    mobile = "\n".join(khoi_mobile)
+    mobile = " ".join("\n".join(khoi_mobile).split())
     assert ".btn--sm, .chip { padding: 7px 12px; min-height: 34px; }" in mobile
     assert ".row__side { max-width: 46%; flex-wrap: wrap; }" in mobile
     assert ".tag, .src, .pill { white-space: normal;" in mobile

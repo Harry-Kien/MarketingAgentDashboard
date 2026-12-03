@@ -53,6 +53,14 @@ from typing import Any
 from uuid import UUID
 
 from agent import db
+from agent.core.nen_tang import (
+    sql_la_cong_viec_phong_thu,
+    sql_la_don_phong_thu,
+    sql_la_hoi_thoai_phong_thu,
+    sql_la_khach_phong_thu,
+    sql_la_tai_khoan_phong_thu,
+    ten_nen_tang,
+)
 
 log = logging.getLogger("agent.thong_bao")
 
@@ -267,7 +275,20 @@ _CTE_PHAM_VI = """
     )
 """
 
+_SQL_KHONG_PHAI_PHONG_THU = (
+    f"NOT ((c.id IS NOT NULL AND {sql_la_hoi_thoai_phong_thu('c')}) "
+    f"OR (v.id IS NOT NULL AND {sql_la_cong_viec_phong_thu('v')}) "
+    f"OR (o.id IS NOT NULL AND {sql_la_don_phong_thu('o')}) "
+    f"OR (ct_tb.id IS NOT NULL AND {sql_la_khach_phong_thu('ct_tb')}) "
+    f"OR (ca_tb.id IS NOT NULL AND {sql_la_tai_khoan_phong_thu('ca_tb')}) "
+    f"OR (coalesce(dx.conversation_id, dx_k.conversation_id) IS NOT NULL "
+    f"AND EXISTS (SELECT 1 FROM conversations c_dx "
+    f"WHERE c_dx.id = coalesce(dx.conversation_id, dx_k.conversation_id) "
+    f"AND {sql_la_hoi_thoai_phong_thu('c_dx')})))"
+)
+
 _SQL_MO_DUOC = (
+    f"({_SQL_KHONG_PHAI_PHONG_THU}) AND "
     "coalesce(pm.hoat_dong, false) AND CASE "
     "WHEN t.cong_viec_id IS NOT NULL THEN ("
     "  v.id IS NOT NULL AND (pm.qt OR ('cong_viec.doc' = ANY(pm.quyen) AND ("
@@ -1426,6 +1447,9 @@ async def liet_ke(nguoi_id: UUID, *, chi_chua_doc: bool = False,
         "       t.tao_luc, t.da_doc_luc, "
         "       coalesce(c.customer_name, ct_tb.display_name) AS ten_khach, "
         "       coalesce(ca.channel, ca_tb.channel) AS kenh, "
+        "       c.nen_tang AS conv_nen_tang, "
+        "       c.channel AS conv_channel, "
+        "       o.channel AS order_channel, "
         "       coalesce(dx.trang_thai, dx_k.trang_thai) AS dx_trang_thai, "
         "       coalesce(dx.het_han_luc, dx_k.het_han_luc) AS dx_het_han_luc, "
         "       o.trang_thai AS don_trang_thai, "
@@ -1441,6 +1465,7 @@ async def liet_ke(nguoi_id: UUID, *, chi_chua_doc: bool = False,
         f"{_JOIN_TINH_TRANG}"
         "LEFT JOIN channel_accounts ca ON ca.id = c.account_id "
         "WHERE t.nguoi_nhan_id = $1 AND ($2::bool IS FALSE OR t.da_doc_luc IS NULL) "
+        f"  AND ({_SQL_KHONG_PHAI_PHONG_THU}) "
         f"  AND ($5::bool IS FALSE OR {_SQL_CAN_XU_LY}) "
         "  AND ($6::timestamptz IS NULL OR $7::uuid IS NULL "
         "       OR t.tao_luc < $6 OR (t.tao_luc = $6 AND t.id < $7)) "
@@ -1473,7 +1498,12 @@ async def liet_ke(nguoi_id: UUID, *, chi_chua_doc: bool = False,
                          else "Thông báo thuộc đối tượng đã xóa hoặc bạn không còn quyền truy cập."),
             "huong_dan": _HUONG_DAN.get(r["loai"], "") if mo_duoc else "",
             "ten_khach": r["ten_khach"] if mo_duoc else None,
-            "kenh": TEN_KENH.get(r["kenh"] or "", r["kenh"]) if mo_duoc else None,
+            "kenh": (
+                ten_nen_tang(
+                    r["conv_nen_tang"], r["kenh"], r["conv_channel"], r["order_channel"],
+                    mac_dinh=("khong_ro" if any((r["conv_nen_tang"], r["kenh"], r["conv_channel"], r["order_channel"])) else None),
+                ) or None
+            ) if mo_duoc else None,
             "tao_luc": r["tao_luc"].isoformat(),
             "da_doc": r["da_doc_luc"] is not None,
             "lien_ket": _lien_ket(r) if mo_duoc else None,

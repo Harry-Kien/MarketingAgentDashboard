@@ -279,7 +279,7 @@ function dhVeChiTiet() {
   panel.innerHTML = `<header class="cvx-ngan__dau">
       <div class="cvx-ngan__hang">
         <span class="tag tag--${ORDER_TONE[ct.trang_thai] || "plain"}">${esc(ORDER_LABEL[ct.trang_thai] || ct.trang_thai)}</span>
-        ${srcBadge(ct.channel, ct.nen_tang)}
+        ${srcBadge(ct.channel, ct.nen_tang, ct.acc_channel, ct.cv_channel)}
         <button type="button" class="btn btn--sm btn--ghost cvx-ngan__dong" data-odong aria-label="Đóng chi tiết">✕</button>
       </div>
       <h3 class="cvx-ngan__ten" id="orderDetailTitle" tabindex="-1">${esc(ct.ma_don)}</h3>

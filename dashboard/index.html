@@ -455,30 +455,37 @@
         </section>
         <div class="customer360">
           <aside class="panel customer360__list">
-            <h2 class="panel__head">Customer 360
-              <span class="panel__note">hợp nhất có kiểm soát</span>
-              <button type="button" class="btn btn--sm btn--ghost" id="gopMo">Gộp trùng</button>
+            <h2 class="panel__head">Khách hàng
+              <span class="kh-head-nut">
+                <button type="button" class="btn btn--sm btn--ghost" id="khachChonMo" hidden>Phân công</button>
+                <button type="button" class="btn btn--sm btn--ghost" id="gopMo">Gộp trùng</button>
+              </span>
             </h2>
             <form id="contactsearch" class="searchline">
-              <input name="q" maxlength="120" placeholder="Tìm theo tên…" aria-label="Tìm khách hàng">
+              <input name="q" maxlength="120" placeholder="Tìm theo tên, SĐT, email…" aria-label="Tìm khách hàng">
               <button class="btn btn--sm" type="submit">Tìm</button>
             </form>
             <div class="filterbar" id="contactloc" role="group" aria-label="Lọc khách theo người phụ trách">
               <button type="button" class="chip is-on" data-chuloc="tat_ca">Tất cả<b class="chip__dem"></b></button>
-              <button type="button" class="chip" data-chuloc="cua_toi">Khách của tôi<b class="chip__dem"></b></button>
-              <button type="button" class="chip" data-chuloc="vo_chu">Chưa có chủ<b class="chip__dem"></b></button>
+              <button type="button" class="chip" data-chuloc="cua_toi">Của tôi<b class="chip__dem"></b></button>
+              <button type="button" class="chip" data-chuloc="vo_chu">Chưa phân công<b class="chip__dem"></b></button>
             </div>
-            <!-- Lọc theo NHÃN KHÁCH (danh mục 0056) — lọc ở máy chủ, không ở đây. -->
-            <select id="contactLocNhan" class="filterbar__chon" aria-label="Lọc khách theo nhãn khách hàng"
-              hidden></select>
-            <!-- Thanh giao hàng loạt: chỉ hiện khi đã tick ít nhất một khách.
-           Giao từng khách bằng cách mở từng hồ sơ là việc người ta bỏ dở
-           ở khách thứ mười — và mười khách còn lại thành "vô chủ" mãi. -->
+            <!-- Bộ lọc nhãn khách hàng đặt trong popover tái sử dụng .nhan-loc__khung (BA-KH-01). -->
+            <div class="kh-loc-hang">
+              <div class="nhan-loc__wrap" id="khachLocWrap">
+                <button type="button" class="btn btn--sm btn--ghost nhan-loc__nut" id="btn-loc-khach"
+                  aria-expanded="false" aria-controls="khachLocKhung">Bộ lọc<b id="khach-loc-dem" class="nhan-loc__dem" hidden></b></button>
+                <div id="khachLocKhung" class="nhan-loc__khung kh-loc__khung" role="dialog" aria-label="Lọc khách hàng theo nhãn" hidden></div>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost" id="btn-xoa-loc-khach" hidden>Xóa lọc</button>
+            </div>
+            <div id="khachLocChips" class="nhanfilter" hidden></div>
+            <!-- Thanh chọn hàng loạt: chỉ hiện khi bật chế độ Phân công hoặc Gộp khách hàng. -->
             <div class="chonbar is-hidden" id="chonbar">
               <span id="chonDem">Đã chọn 0</span>
               <span class="row__nut">
                 <button type="button" class="btn btn--sm btn--primary" id="chonGiao">Giao cho…</button>
-                <button type="button" class="btn btn--sm btn--ghost" id="chonHuy">Bỏ chọn</button>
+                <button type="button" class="btn btn--sm btn--ghost" id="chonHuy">Hủy chọn</button>
               </span>
             </div>
             <div id="contactlist" class="rows">
@@ -486,7 +493,7 @@
             </div>
           </aside>
           <section class="panel customer360__detail" id="contactdetail">
-            <p class="empty">Chọn một khách hàng để xem danh tính đa kênh, hội thoại và consent.</p>
+            <p class="empty">Chọn một khách hàng ở danh sách bên trái để xem hồ sơ Customer 360.</p>
           </section>
         </div>
       </section>
@@ -520,10 +527,9 @@
                 <select id="orderChannel" class="dh-sel" aria-label="Lọc theo kênh">
                   <option value="all">Mọi kênh</option>
                   <option value="webchat">Web chat</option>
-                  <option value="zalo_personal">Zalo cá nhân</option>
+                  <option value="zalo_personal">Zalo</option>
                   <option value="zalo_oa">Zalo OA</option>
                   <option value="facebook">Facebook</option>
-                  <option value="zalocrm">Zalo CRM (cũ)</option>
                 </select>
                 <select id="orderPay" class="dh-sel" aria-label="Lọc theo thanh toán">
                   <option value="all">Mọi thanh toán</option>

@@ -18,6 +18,7 @@ from uuid import UUID
 
 from agent import db
 from agent.core import kho
+from agent.core.nen_tang import sql_khong_phai_don_phong_thu
 
 
 class LoiThaoTacDon(Exception):
@@ -273,11 +274,14 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             hien = await conn.fetchrow(
-                """
+                f"""
                 SELECT trang_thai, conversation_id, ma_don, erp_ma_don,
                        ma_van_don, don_vi_van_chuyen, trang_thai_giao_hang,
                        van_don_da_lay_hang, so_tien_da_thu
-                FROM orders WHERE id=$1 FOR UPDATE
+                FROM orders
+                WHERE id = $1
+                  AND {sql_khong_phai_don_phong_thu("orders")}
+                FOR UPDATE
                 """,
                 oid,
             )

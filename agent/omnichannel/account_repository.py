@@ -9,6 +9,7 @@ from uuid import UUID
 import asyncpg
 
 from agent import db
+from agent.core.nen_tang import sql_khong_phai_tai_khoan_phong_thu
 from agent.security.credential_vault import SealedCredential
 
 from .account_service import AccountAlreadyExists, AccountNotFound
@@ -183,18 +184,25 @@ class PostgresAccountRepository:
         is_admin: bool,
     ) -> list[ChannelAccount]:
         async with self._pool_provider().acquire() as conn:
+            dk_phong_thu = sql_khong_phai_tai_khoan_phong_thu("account")
             if is_admin:
                 rows = await conn.fetch(
-                    "SELECT * FROM channel_accounts ORDER BY channel, display_name"
+                    f"""
+                    SELECT account.*
+                    FROM channel_accounts AS account
+                    WHERE {dk_phong_thu}
+                    ORDER BY account.channel, account.display_name
+                    """
                 )
             else:
                 rows = await conn.fetch(
-                    """
+                    f"""
                     SELECT account.*
                     FROM channel_accounts AS account
                     JOIN account_memberships AS membership
                       ON membership.account_id = account.id
                     WHERE membership.user_id = $1
+                      AND {dk_phong_thu}
                     ORDER BY account.channel, account.display_name
                     """,
                     user_id,

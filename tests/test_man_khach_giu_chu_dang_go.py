@@ -216,3 +216,115 @@ def test_chi_mot_cho_doi_man():
 def test_ham_giu_chu_van_con(ten: str):
     """Xoá một trong bốn hàm này là mở lại lỗ, nên đỏ ngay chứ không âm thầm."""
     assert _than_ham(ten), f"thiếu {ten}() — cơ chế giữ chữ đang gõ đã bị gỡ"
+
+
+def test_c360_5_tab_popover_checkbox_an_mac_dinh_va_khong_giat_khi_polling():
+    """BA-KH-01: kiểm chứng logic JS thật trong Node:
+    - 5 tab dùng chung thanh tiêu đề, tên nền tảng & trạng thái đồng bộ BA-UX-01/BA-HT-01.
+    - Danh tính ưu tiên tên trên nền tảng trước tên nền tảng & tài khoản kết nối.
+    - Polling lặp lại khi dữ liệu không đổi -> 0 lần ghi đè innerHTML, giữ nguyên tab & scrollTop.
+    """
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("cần node để kiểm tra JS Customer 360")
+    ht_js = (GOC / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    kh_js = (GOC / "dashboard" / "src" / "04-khach-hang.js").read_text(encoding="utf-8")
+    ct_js = (GOC / "dashboard" / "src" / "04b-khach-chi-tiet.js").read_text(encoding="utf-8")
+    kenh_fn = ht_js[ht_js.index("const CHANNEL_LABEL"):ht_js.index("function srcBadge")]
+    tt_fn = ht_js[ht_js.index("function trangThaiChamHT"):ht_js.index("function nguoiTinCuoi")]
+    script = (
+        "const dom = {};\n"
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        "function clock(x){return x ? '10:30' : '—';}\n"
+        "function $(s){return dom[s] || null;}\n"
+        "function $$(s, r){return [];}\n"
+        "function nhanKhachHtml(){return '<div class=\"nhan-wrap\">VIP</div>';}\n"
+        "function ganLuaChon(){}\n"
+        "function toast(){}\n"
+        "function vnd(n){return Number(n||0).toLocaleString('vi-VN')+'đ';}\n"
+        "const ORDER_LABEL = { da_chot: 'Đã chốt' };\n"
+        "const NHAN_GIAO = { delivering: 'đang giao' };\n"
+        "const VAN_DON_YEU_CAU_LABEL = { not_sent: 'Chưa gửi hãng' };\n"
+        "const document = { activeElement: null, addEventListener(){}, getElementById(){return null;} };\n"
+        "const truongKhach = { ds: [] };\n"
+        "const state = { toiId: 'u1', toiQuyen: new Set(['khach.doc','khach.sua','khach.giao','khach.gop','khach.xoa','don.doc']), view: 'khachhang', openContact: 'c1', contactTab: 'tong_quan', khachLichSu: { c1: { dangTai: false, su_kien: [{ loai: 'hop_nhat', tieu_de: 'Hợp nhất khách hàng', mo_ta: 'Gộp A vào B', nguoi_thuc_hien: 'Admin', luc: '2026-12-01T10:00:00Z', merge_id: 'm1', can_undo: true }], loi: '' } } };\n"
+        "let writes = 0;\n"
+        "const detailEl = { dataset: {}, scrollTop: 180, _html: '', addEventListener(){}, querySelector(){return null;}, querySelectorAll(){return [];}, get innerHTML(){return this._html;}, set innerHTML(v){writes++; this._html = v;} };\n"
+        "dom['#contactdetail'] = detailEl;\n"
+        "const sample = {\n"
+        "  id: 'c1', display_name: 'Nguyễn Thị Lan', phone: '0909123456', email: 'lan@example.com', pii_masked: false,\n"
+        "  status: 'active', version: 3, first_seen: '2026-11-01T00:00:00Z', last_seen: '2026-12-01T00:00:00Z',\n"
+        "  owner_user_id: 'u1', owner_ho_ten: 'Lan NV', owner_ten_dang_nhap: 'lan',\n"
+        "  contact_points: [{ channel: 'zalo_personal', account_name: 'Zalo Shop 1', platform_name: 'Lan Zalo', handle: 'lanzl', last_seen: '2026-12-01T00:00:00Z' }],\n"
+        "  ai_memory: [{ noi_dung: 'Loại da: da dầu', nguon: 'khach_noi', channel: 'zalo_personal', luc: '2026-12-01T00:00:00Z' }],\n"
+        "  notes: [{ body: 'Khách thích giao sáng', visibility: 'team', created_at: '2026-12-01T00:00:00Z' }],\n"
+        "  conversations: [{ id: 'cv1', channel: 'zalo_oa', account_name: 'OA Chính', mode: 'auto', status: 'auto', state: 'open', updated_at: '2026-12-01T00:00:00Z' }],\n"
+        "  can_view_orders: true,\n"
+        "  orders: [{ id: 'o1', ma_don: 'DH-001', created_at: '2026-12-01T00:00:00Z', tong_tien: 320000, trang_thai: 'da_chot', trang_thai_giao_hang: 'delivering' }],\n"
+        "  consents: [{ purpose: 'cham_soc', status: 'granted', source: 'chat' }],\n"
+        "  retention_jobs: [],\n"
+        "};\n"
+        "async function api(u){ if (u === '/contacts/c1') return sample; return {}; }\n"
+        + kenh_fn + "\n" + tt_fn + "\n" + kh_js + "\n" + ct_js + "\n"
+        + """
+        async function run() {
+          await loadContactDetail('c1');
+          const tqHtml = detailEl.innerHTML;
+          const w1 = writes;
+          detailEl.scrollTop = 240;
+          // 10 chu kỳ polling liên tiếp (~60s) dữ liệu không đổi -> 0 DOM mutation
+          for (let i = 0; i < 10; i++) await loadContactDetail('c1');
+          const wAfterPoll = writes;
+          const scrollAfterPoll = detailEl.scrollTop;
+
+          state.contactTab = 'hoi_thoai'; _veChiTietKhach(sample, true); const htHtml = detailEl.innerHTML;
+          state.contactTab = 'don_hang'; _veChiTietKhach(sample, true); const dhHtml = detailEl.innerHTML;
+          state.contactTab = 'lich_su'; _veChiTietKhach(sample, true); const lsHtml = detailEl.innerHTML;
+          state.khachLichSu.c1 = { dangTai: false, su_kien: [], loi: 'Not Found' };
+          const lsErrHtml = _veTabLichSu('c1');
+          state.khachLichSu.c1 = { dangTai: false, su_kien: [], loi: '' };
+          const lsEmptyHtml = _veTabLichSu('c1');
+          state.contactTab = 'rieng_tu'; _veChiTietKhach(sample, true); const rtHtml = detailEl.innerHTML;
+          const noDonHtml = _veTabDonHang({ ...sample, can_view_orders: false, orders: [] });
+          const kenhDedup = _kenhKhachTomTat({ channels: ['zalo_personal', 'facebook', 'messenger', 'zalo_personal', ''] });
+          const kenhRong = _kenhKhachTomTat({ channels: [] });
+          const chuChuaGiao = chuKhach({ owner_user_id: null });
+          console.log(JSON.stringify({ w1, wAfterPoll, scrollAfterPoll, tqHtml, htHtml, dhHtml, lsHtml, lsErrHtml, lsEmptyHtml, rtHtml, noDonHtml, kenhDedup, kenhRong, chuChuaGiao }));
+        }
+        run();
+        """
+    )
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["w1"] == 1
+    assert out["wAfterPoll"] == 1, "Polling không đổi dữ liệu không được ghi lại innerHTML"
+    assert out["scrollAfterPoll"] == 240
+    # Nền tảng loại bỏ trùng lặp, không suy đoán khi rỗng; thuật ngữ Chưa phân công
+    assert out["kenhDedup"] == "Zalo · Facebook"
+    assert out["kenhRong"] == ""
+    assert "Chưa phân công" in out["chuChuaGiao"] and "chưa có chủ" not in out["chuChuaGiao"].lower()
+    # Header cố định không còn badge PII; Tổng quan dùng tiêu đề Kênh liên hệ
+    assert "kh-sticky-top" in out["tqHtml"] and "privacy-pill" not in out["tqHtml"]
+    assert "Kênh liên hệ" in out["tqHtml"] and "Danh tính và kênh liên hệ" not in out["tqHtml"]
+    # Tab Tổng quan: tên trên nền tảng đứng trước tên nền tảng & tài khoản
+    assert out["tqHtml"].index("Lan Zalo") < out["tqHtml"].index("Zalo · Zalo Shop 1")
+    assert "Loại da: da dầu" in out["tqHtml"] and "Khách thích giao sáng" in out["tqHtml"]
+    # Tab Hội thoại: tái sử dụng tenKenhTiepNhan + trangThaiChamHT
+    assert "Zalo OA" in out["htHtml"] and "AI xử lý" in out["htHtml"] and "conv-dot--ai" in out["htHtml"]
+    # Tab Đơn hàng: hiển thị đúng đơn liên kết và thông báo khi thiếu quyền don.doc
+    assert "DH-001" in out["dhHtml"] and "Đã chốt" in out["dhHtml"] and "đang giao" in out["dhHtml"]
+    assert "don.doc" in out["noDonHtml"]
+    # Tab Lịch sử: phân biệt lỗi tải API và trạng thái rỗng
+    assert "Hợp nhất khách hàng" in out["lsHtml"] and "data-merge-undo" in out["lsHtml"]
+    assert "kh-err" in out["lsErrHtml"] and "Not Found" in out["lsErrHtml"]
+    assert "kh-empty" in out["lsEmptyHtml"] and "Not Found" not in out["lsEmptyHtml"]
+    # Tab Quyền riêng tư: chuẩn hóa thuật ngữ
+    assert "v3" in out["rtHtml"] and "contact-consent-form" in out["rtHtml"] and "data-contact-rt" in out["rtHtml"]
+    assert "Quyền xem dữ liệu cá nhân" in out["rtHtml"] and "Được phép xem dữ liệu cá nhân" in out["rtHtml"]
+    assert "Sự đồng ý sử dụng dữ liệu" in out["rtHtml"] and "(Consent)" not in out["rtHtml"]
+    assert "Kiểm đếm dữ liệu sẽ xóa" in out["rtHtml"] and "quy trình phê duyệt hai người" in out["rtHtml"]

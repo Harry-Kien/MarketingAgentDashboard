@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import rag
+from agent.core.nen_tang import sql_khong_phai_tai_khoan_phong_thu
 
 from .phu_thuoc import can_quyen
 
@@ -79,14 +80,15 @@ async def knowledge_accounts(
         raise HTTPException(403, "Không xác định được phạm vi tài khoản") from exc
     can_see_all = "hoi_thoai.xem_tat_ca" in (user.get("quyen") or ())
     rows = await db.fetch(
-        """
+        f"""
         SELECT account.id, account.display_name, account.channel
         FROM channel_accounts account
-        WHERE $2 OR EXISTS (
+        WHERE {sql_khong_phai_tai_khoan_phong_thu("account")}
+          AND ($2 OR EXISTS (
             SELECT 1 FROM account_memberships membership
             WHERE membership.account_id=account.id
               AND membership.user_id=$1
-        )
+          ))
         ORDER BY (account.status='active') DESC, account.display_name
         """,
         user_id,

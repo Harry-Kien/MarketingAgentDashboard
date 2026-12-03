@@ -177,3 +177,69 @@ def test_quyen_va_pham_vi_bang_chi_tiet(app_that):
         assert qt.get(f"/api/orders/{oid}").status_code == 403
     finally:
         app.dependency_overrides.pop(nguoi_da_dang_nhap, None)
+
+
+def test_ba_kenh_01_1_loc_don_hang_legacy_va_chua_xac_dinh(app_that):
+    """BA-KENH-01.1: đơn zalocrm xác định nguồn qua hội thoại/tài khoản, hoặc về Chưa xác định nếu thiếu căn cứ."""
+    from pathlib import Path
+
+    qt = _quan_tri_vao(app_that)
+
+    async def seed():
+        acc_zl, acc_crm = uuid.uuid4(), uuid.uuid4()
+        ct_id, cp_zl, cp_crm = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        cv_zl, cv_web, cv_unk = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        o_zl, o_web, o_unk = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        mk = uuid.uuid4().hex[:6]
+        items = [{"ma": "SP-K011", "ten": "Kem Test", "don_gia": 100000, "so_luong": 1, "thanh_tien": 100000}]
+        await db.execute(
+            "INSERT INTO channel_accounts(id,channel,display_name,external_account_id,status) "
+            "VALUES($1,'zalo_personal','Zalo Thật',$2,'active'),($3,'zalocrm','CRM Cũ',$4,'disabled')",
+            acc_zl, f"zl-{mk}", acc_crm, f"crm-{mk}",
+        )
+        await db.execute("INSERT INTO contacts(id,display_name) VALUES($1,'Khách Đơn K011')", ct_id)
+        await db.execute(
+            "INSERT INTO contact_points(id,contact_id,channel_account_id,external_user_id) "
+            "VALUES($1,$2,$3,$4),($5,$2,$6,$7)",
+            cp_zl, ct_id, acc_zl, f"u-zl-{mk}", cp_crm, acc_crm, f"u-crm-{mk}",
+        )
+        await db.execute(
+            "INSERT INTO conversations(id,account_id,contact_id,contact_point_id,channel,nen_tang,external_id,customer_name,customer_ref) "
+            "VALUES($1,$2,$3,$4,'zalocrm',NULL,$5,'A',$5),"
+            "($6,$7,$3,$8,'zalocrm','webchat',$9,'B',$9),"
+            "($10,$7,$3,$8,'zalocrm',NULL,$11,'C',$11)",
+            cv_zl, acc_zl, ct_id, cp_zl, f"cv-zl-{mk}",
+            cv_web, acc_crm, cp_crm, f"cv-wb-{mk}",
+            cv_unk, f"cv-un-{mk}",
+        )
+        m_zl, m_web, m_unk = f"DH-K11-Z-{mk}", f"DH-K11-W-{mk}", f"DH-K11-U-{mk}"
+        await db.execute(
+            "INSERT INTO orders(id,ma_don,conversation_id,channel,khach_ten,khach_sdt,khach_dia_chi,items,tong_tien,trang_thai) "
+            "VALUES($1,$2,$3,'zalocrm','Khách A','0901','HN',$4::jsonb,100000,'da_chot'),"
+            "($5,$6,$7,'zalocrm','Khách B','0902','HN',$4::jsonb,100000,'da_chot'),"
+            "($8,$9,$10,'zalocrm','Khách C','0903','HN',$4::jsonb,100000,'da_chot')",
+            o_zl, m_zl, cv_zl, items,
+            o_web, m_web, cv_web,
+            o_unk, m_unk, cv_unk,
+        )
+        return m_zl, m_web, m_unk
+
+    m_zl, m_web, m_unk = _chay(app_that, seed())
+    bang = qt.get("/api/orders/bang").json()
+    assert "zalocrm" not in bang["kenh_co"] and "chatwoot" not in bang["kenh_co"]
+    assert {"zalo_personal", "webchat", "khong_ro"} <= set(bang["kenh_co"])
+
+    zl_items = qt.get("/api/orders/bang?channel=zalo_personal").json()["items"]
+    assert any(x["ma_don"] == m_zl and x["channel"] == "zalocrm" and x["acc_channel"] == "zalo_personal" for x in zl_items)
+    assert all(x["ma_don"] not in (m_web, m_unk) for x in zl_items)
+
+    wb_items = qt.get("/api/orders/bang?channel=webchat").json()["items"]
+    assert any(x["ma_don"] == m_web and x["nen_tang"] == "webchat" for x in wb_items)
+    assert all(x["ma_don"] != m_unk for x in wb_items)
+
+    unk_items = qt.get("/api/orders/bang?channel=khong_ro").json()["items"]
+    assert any(x["ma_don"] == m_unk and x["channel"] == "zalocrm" for x in unk_items)
+
+    html = (Path(__file__).resolve().parents[1] / "dashboard" / "index.html").read_text(encoding="utf-8")
+    sel = html[html.index('id="orderChannel"'):html.index("</select>", html.index('id="orderChannel"'))]
+    assert 'value="zalocrm"' not in sel and "Zalo cá nhân" not in sel and ">Zalo<" in sel

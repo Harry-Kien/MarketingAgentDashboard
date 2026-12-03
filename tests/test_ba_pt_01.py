@@ -657,3 +657,111 @@ def test_ba_pt_01_giao_dien_4_tab_popover_va_bieu_do_tai_su_dung():
     assert kq["coSvgDuongKhiKhach0"] and kq["coSvgCotZeroVaNull"] and kq["coSvgDonut"] and kq["donutRong"]
     assert kq["khGhiChuNhom"] and kq["khGuiCoHeThong"] and kq["bhChuan02"] and kq["bhThieuKhongGiaDinh0"] and kq["bhMau0"]
     assert kq["qs"] == "tu=2026-11-26&den=2026-12-02&kenh=facebook&account_id=acc-1&ho_so=mac_dinh"
+
+
+def test_ba_kenh_01_1_va_01_2_phan_tich_sach_adapter_va_phong_thu(csdl_kiem_thu):
+    """
+    Kiểm chứng bổ sung BA-KENH-01.1 & BA-KENH-01.2 tại module Phân tích & Chi phí:
+      - Không xuất hiện tên adapter kỹ thuật (`zalocrm`, `chatwoot`) hay `phong_thu` trong `/api/phan-tich/bo-loc`
+        và kết quả `/api/phan-tich`.
+      - Dữ liệu `zalocrm`/`chatwoot` có căn cứ nền tảng được gộp đúng nhóm; thiếu căn cứ vào `khong_ro`.
+      - Dữ liệu Phòng thử (kể cả biến thể `webchat` + `external_id='phong-thu'` hay đơn `channel='khac'`
+        gắn hội thoại Phòng thử) không lọt vào `khong_ro`, `theo_kenh`, `ban_hang`, `/api/cost`, hay `/api/bao-cao/nhan-vien`.
+    """
+    async def seed():
+        conn = await asyncpg.connect(csdl_kiem_thu)
+        await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
+        try:
+            await conn.execute(
+                "INSERT INTO nguoi_dung (id, ten_dang_nhap, mat_khau_bam, ho_ten) "
+                "VALUES ($1, 'qt_pt012', 'x', 'Quản trị PT') ON CONFLICT DO NOTHING", QT,
+            )
+            tk_crm = await conn.fetchval(
+                "INSERT INTO channel_accounts (channel, display_name, status, external_account_id) "
+                "VALUES ('zalocrm', 'CRM Lịch Sử', 'disabled', 'crm-pt-1') RETURNING id"
+            )
+            tk_cw = await conn.fetchval(
+                "INSERT INTO channel_accounts (channel, display_name, status, external_account_id) "
+                "VALUES ('chatwoot', 'Chatwoot Lịch Sử', 'disabled', 'cw-pt-1') RETURNING id"
+            )
+            tk_pt = await conn.fetchval(
+                "INSERT INTO channel_accounts (channel, display_name, status, external_account_id) "
+                "VALUES ('webchat', 'Phòng thử agent', 'disabled', 'phong-thu') RETURNING id"
+            )
+
+            ngay = datetime(2026, 12, 1, 10, 0, tzinfo=VN_TZ)
+
+            async def tao_ht(tk, ch, nt, ext, ten, assigned_to=None):
+                kh = await conn.fetchval("INSERT INTO contacts (display_name) VALUES ($1) RETURNING id", ten)
+                cp = await conn.fetchval(
+                    "INSERT INTO contact_points (contact_id, channel_account_id, external_user_id) "
+                    "VALUES ($1, $2, $3) RETURNING id",
+                    kh, tk, ext,
+                )
+                return await conn.fetchval(
+                    "INSERT INTO conversations (account_id, channel, nen_tang, external_id, customer_ref, customer_name, "
+                    "contact_id, contact_point_id, assigned_to, created_at, updated_at) "
+                    "VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, $9) RETURNING id",
+                    tk, ch, nt, ext, ten, kh, cp, assigned_to, ngay,
+                )
+
+            c_zl = await tao_ht(tk_crm, "zalocrm", "zalo_personal", "u-pt-zl", "Khách CRM ZL", QT)
+            c_fb = await tao_ht(tk_cw, "chatwoot", "facebookpage", "u-pt-fb", "Khách CW FB")
+            await tao_ht(tk_crm, "zalocrm", None, "u-pt-kr", "Khách CRM Mù Nguồn")
+            c_pt1 = await tao_ht(tk_pt, "phong_thu", "phong_thu", "phong-thu-1", "Khách thử 1", QT)
+            c_pt2 = await tao_ht(tk_pt, "webchat", None, "phong-thu", "Khách thử 2")
+
+            await conn.execute(
+                "INSERT INTO conversation_assignments (conversation_id, assigned_user_id, reason, source, started_at) VALUES "
+                "($1, $3, 'test', 'manual', $4), ($2, $3, 'test', 'manual', $4)",
+                c_zl, c_pt1, QT, ngay,
+            )
+
+            for cid, cost in ((c_zl, 0.04), (c_fb, 0.06), (c_pt1, 1.50), (c_pt2, 2.50)):
+                await conn.execute(
+                    "INSERT INTO messages (conversation_id, role, content, model, cost_usd, tokens_in, tokens_out, created_at) "
+                    "VALUES ($1, 'agent', 'Xin chào', 'gpt-test', $2, 100, 50, $3)",
+                    cid, cost, ngay,
+                )
+
+            await conn.execute(
+                "INSERT INTO orders (ma_don, channel, khach_ten, khach_sdt, khach_dia_chi, items, tong_tien, trang_thai, conversation_id, created_at) VALUES "
+                "('DH-PT012-ZL', 'zalocrm', 'Khách CRM ZL', '0901111222', 'HCM', '[]', 400000, 'da_chot', $1, $4), "
+                "('DH-PT012-LEAK', 'khac', 'Khách thử 1', '0909999888', 'HCM', '[]', 999000, 'da_chot', $2, $4), "
+                "('DH-PT012-LEAK2', 'khac', 'Khách thử 2', '0909999777', 'HCM', '[]', 888000, 'da_chot', $3, $4)",
+                c_zl, c_pt1, c_pt2, ngay,
+            )
+            return {"tk_pt": str(tk_pt), "c_pt1": str(c_pt1), "c_pt2": str(c_pt2)}
+        finally:
+            await conn.close()
+
+    qt = nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca", id=str(QT), ten="qt_pt012")
+    with TestClient(_app_pt(csdl_kiem_thu, qt)) as k:
+        d = asyncio.run(seed())
+
+        bl = k.get("/api/phan-tich/bo-loc").json()
+        assert d["tk_pt"] not in {x["id"] for x in bl["tai_khoan"]}
+        assert "zalocrm" not in bl["kenh"] and "chatwoot" not in bl["kenh"]
+        assert "phong_thu" not in bl["kenh"] and "webchat" not in bl["kenh"]
+        assert set(bl["kenh"]) == {"zalo_personal", "facebook", "khong_ro"}
+
+        o = k.get("/api/phan-tich?tu=2026-12-01&den=2026-12-01").json()
+        assert o["hoi_thoai"]["hoat_dong"] == 2  # c_zl, c_fb (2 phong_thu bi loai)
+        assert o["hoi_thoai"]["moi"] == 3        # c_zl, c_fb, c_kr
+        assert {x["kenh"] for x in o["theo_kenh"]} == {"zalo_personal", "facebook", "khong_ro"}
+        assert round(o["chi_phi_ai"]["tong"]["chi_phi_usd"], 4) == 0.10
+        assert o["ban_hang"]["tong_don"] == 1
+        assert o["ban_hang"]["gia_tri_khong_huy"] == 400000
+
+        # Lọc riêng khong_ro -> chỉ thấy c_kr, KHÔNG kéo c_pt2 (webchat/phong-thu)
+        o_kr = k.get("/api/phan-tich?tu=2026-12-01&den=2026-12-01&kenh=khong_ro").json()
+        assert o_kr["hoi_thoai"]["moi"] == 1
+        assert o_kr["chi_phi_ai"]["tong"]["so_tin"] == 0
+
+        # Nhân viên & /api/cost
+        nv_map = {x["ten_dang_nhap"]: x for x in k.get("/api/bao-cao/nhan-vien?tu=2026-12-01&den=2026-12-01").json()["nhan_vien"]}
+        assert nv_map["qt_pt012"]["hoi_thoai"] == 1  # chỉ c_zl, không tính c_pt1
+
+        cost = k.get("/api/cost?ngay=365").json()
+        top_ids = {x["id"] for x in cost["hoi_thoai_dat_nhat"]}
+        assert d["c_pt1"] not in top_ids and d["c_pt2"] not in top_ids

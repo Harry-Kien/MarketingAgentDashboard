@@ -4,16 +4,22 @@ Khách chưa có chủ phải nhìn thấy được.
 Chủ dự án chọn "khách chưa giao là của chung, không tự gán chủ". Hệ quả đã
 biết trước ngay lúc chọn: phần lớn khách sẽ ở mãi trạng thái vô chủ.
 
-Một hàng chờ không ai đếm thì không ai thấy. File này canh rằng con số ấy
-tồn tại, khớp với danh sách, và chỉ hiện khi CÓ chuyện.
+Một hàng chờ không ai đếm thì không ai thấy. File này canh bộ đếm Backend
+và bộ lọc Chưa phân công tại Customer 360.
+
+BA-CV-01 (c702030) đã bỏ loadVoChu và ô tuổi khách vô chủ ở Tổng quan.
+BA-KH-01 giữ nghiệp vụ phân công tại Customer 360; không khôi phục ô cũ.
 
 Cùng khuôn với `tests/test_tin_chet_phai_keu.py` — cùng một loại lỗi.
 """
 from __future__ import annotations
 
 from tests.nguon_api import nguon_api
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -57,24 +63,68 @@ def test_khong_cat_theo_24_gio():
     )
 
 
-def test_o_chi_hien_khi_CO_khach_vo_chu():
-    """
-    Một ô luôn hiện "0" là một ô người ta thôi nhìn sau tuần đầu. Ô chỉ xuất
-    hiện khi có chuyện thì sự xuất hiện của nó CHÍNH LÀ tín hiệu.
-    """
-    m = re.search(r"o\.khach_vo_chu && o\.khach_vo_chu\.so", JS)
-    assert m, "dashboard phải kiểm có khách vô chủ trước khi vẽ ô"
+def test_customer_360_loc_va_dem_chua_phan_cong_ke_ca_khach_cu():
+    """Chạy hàm JS thật: số đếm khớp danh sách và cập nhật sau phân công.
 
-
-def test_o_hien_ca_TUOI_khong_chi_so_luong():
+    Test BA-KH-01 ở test_man_khach_giu_chu_dang_go đã bảo vệ nhãn
+    Chưa phân công. Ở đây bảo vệ hành vi lọc/đếm, không lặp test nhãn đó.
     """
-    "412 khách" là con số người ta quen mắt sau một tuần. "lâu nhất 62 ngày"
-    thì không — nó nói rằng có người đã chờ hai tháng.
-    """
-    vt = JS.index("Khách chưa có chủ")
-    doan = JS[vt:vt + 400]
-    assert "lau_nhat" in doan
-    assert "ngày" in doan
+    node = shutil.which("node")
+    assert node, "Cần Node.js để kiểm thử hành vi Customer 360"
+    nguon = (ROOT / "dashboard/src/04-khach-hang.js").read_text(encoding="utf-8")
+    ham = re.search(r"async function loadContacts\(\) \{.*?\n\}", nguon, re.S)
+    assert ham, "Không tìm thấy hàm nạp Customer 360"
+    script = r'''
+      const dom = {};
+      function $(sel) {
+        return dom[sel] ||= { textContent: '', innerHTML: '', scrollTop: 0,
+          count: { textContent: '' }, querySelector() { return this.count; } };
+      }
+      const state = { view: 'khachhang', chuLoc: 'vo_chu', toiId: 'nv1',
+        toiQuyen: new Set(), khachDaChon: new Set() };
+      const contacts = [
+        { id: 'cu', display_name: 'Khách chờ lâu', owner_user_id: null,
+          first_seen: '2020-01-01T00:00:00Z', last_seen: '2020-01-01T00:00:00Z' },
+        { id: 'toi', display_name: 'Khách của tôi', owner_user_id: 'nv1' },
+        { id: 'khac', display_name: 'Khách người khác', owner_user_id: 'nv2' }
+      ];
+      async function api() { return contacts; }
+      function _taiDanhMucNhanKhach() {}
+      function _khachNhanDangLoc() { return []; }
+      function gopDoO() {}
+      function _veChipLocKhach() {}
+      function veChonBar() {}
+      function _kenhKhachTomTat() { return ''; }
+      function esc(v) { return v; }
+      function clock(v) { return v || ''; }
+      function snapshot() {
+        return { html: $('#contactlist').innerHTML,
+          so: $('[data-chuloc="vo_chu"]').count.textContent,
+          tong: $('[data-chuloc="tat_ca"]').count.textContent,
+          cuaToi: $('[data-chuloc="cua_toi"]').count.textContent };
+      }
+    ''' + ham.group(0) + r'''
+      (async () => {
+        await loadContacts(); const truoc = snapshot();
+        contacts[0].owner_user_id = 'nv1';
+        await loadContacts(); const sau = snapshot();
+        state.chuLoc = 'cua_toi'; await loadContacts(); const cuaToi = snapshot();
+        console.log(JSON.stringify({ truoc, sau, cuaToi }));
+      })().catch(e => { console.error(e); process.exitCode = 1; });
+    '''
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+    assert r.returncode == 0, r.stderr
+    kq = json.loads(r.stdout)
+    assert (kq["truoc"]["so"], kq["truoc"]["tong"], kq["truoc"]["cuaToi"]) == (" 1", " 3", " 1")
+    assert 'data-contact="cu"' in kq["truoc"]["html"]
+    assert 'data-contact="toi"' not in kq["truoc"]["html"]
+    assert 'data-contact="khac"' not in kq["truoc"]["html"]
+    assert (kq["sau"]["so"], kq["sau"]["tong"], kq["sau"]["cuaToi"]) == ("", " 3", " 2")
+    assert 'data-contact=' not in kq["sau"]["html"]
+    assert "Mọi khách trong phạm vi của bạn đều đã có người phụ trách." in kq["sau"]["html"]
+    assert 'data-contact="cu"' in kq["cuaToi"]["html"]
+    assert 'data-contact="toi"' in kq["cuaToi"]["html"]
+    assert 'data-contact="khac"' not in kq["cuaToi"]["html"]
 
 
 def test_co_ham_doi_ngay():

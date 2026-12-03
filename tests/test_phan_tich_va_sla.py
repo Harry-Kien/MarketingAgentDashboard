@@ -552,6 +552,53 @@ def test_phan_tich_chi_thay_kenh_duoc_giao(csdl_kiem_thu):
         assert k.get("/api/phan-tich").status_code == 403
 
 
+def test_ba_kenh_01_1_phan_tich_gom_nen_tang_va_an_adapter_cu(csdl_kiem_thu):
+    """BA-KENH-01.1: /api/phan-tich/bo-loc và số liệu gộp nền tảng thật, không hiện zalocrm/chatwoot."""
+    qt = nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca", "hoi_thoai.doc")
+
+    async def seed_legacy(conn, _pool):
+        acc_crm = await conn.fetchval(
+            "INSERT INTO channel_accounts(channel,display_name,external_account_id,status) "
+            "VALUES('zalocrm','CRM Cũ','pt-crm-1','disabled') RETURNING id"
+        )
+        kh = await conn.fetchval("INSERT INTO contacts(display_name) VALUES('Khách PT') RETURNING id")
+        cp1 = await conn.fetchval(
+            "INSERT INTO contact_points(contact_id,channel_account_id,external_user_id) "
+            "VALUES($1,$2,'u-pt-1') RETURNING id",
+            kh, acc_crm,
+        )
+        cp2 = await conn.fetchval(
+            "INSERT INTO contact_points(contact_id,channel_account_id,external_user_id) "
+            "VALUES($1,$2,'u-pt-2') RETURNING id",
+            kh, acc_crm,
+        )
+        await conn.execute(
+            "INSERT INTO conversations(account_id,contact_id,contact_point_id,channel,nen_tang,external_id,customer_name,customer_ref) "
+            "VALUES($1,$2,$3,'zalocrm','zalo_personal','pt-crm-zl','A','u-pt-1'),"
+            "($1,$2,$4,'zalocrm',NULL,'pt-crm-un','B','u-pt-2')",
+            acc_crm, kh, cp1, cp2,
+        )
+        await conn.execute(
+            "INSERT INTO orders(ma_don,conversation_id,channel,khach_ten,khach_sdt,khach_dia_chi,items,tong_tien,trang_thai) "
+            "VALUES('DH-PT-K011',NULL,'zalocrm','Khách Lẻ','0901','HN','[]'::jsonb,150000,'da_chot')"
+        )
+
+    with TestClient(_app(csdl_kiem_thu, qt)) as k:
+        _chay(csdl_kiem_thu, seed_legacy)
+        bl = k.get("/api/phan-tich/bo-loc").json()
+        assert "zalocrm" not in bl["kenh"] and "chatwoot" not in bl["kenh"]
+        assert {"zalo_personal", "khong_ro"} <= set(bl["kenh"])
+
+        o_zl = k.get("/api/phan-tich?kenh=zalo_personal").json()
+        assert o_zl["hoi_thoai"]["moi"] == 1
+        assert o_zl["ban_hang"]["tong_don"] == 0
+
+        o_unk = k.get("/api/phan-tich?kenh=khong_ro").json()
+        assert o_unk["hoi_thoai"]["moi"] == 1
+        assert o_unk["ban_hang"]["tong_don"] == 1
+        assert [x["kenh"] for x in o_unk["ban_hang"]["theo_kenh"]] == ["khong_ro"]
+
+
 # ============================================================ cấu hình, chính sách, giao diện
 
 def test_chinh_sach_sla_kiem_gio_rieng():

@@ -39,9 +39,12 @@ def test_tick_song_qua_vong_lam_moi():
 def test_o_tick_nam_ngoai_nut_hang():
     """<button> không được chứa điều khiển khác — tick phải là anh em của nút."""
     i = JS.index('<label class="chonkhach"')
-    j = JS.index('<button type="button" class="row row--avatar', i)
+    j = JS.index('<button type="button" class="row kh-row', i)
     assert "</label>" in JS[i:j]
 
 
 def test_khong_co_quyen_giao_thi_khong_thay_o_tick():
-    assert 'giaoDuoc ? `<label class="chonkhach"' in JS
+    # BA-KH-01: không hiển thị checkbox thường trực; chỉ hiện khi bật chế độ Phân công
+    # (có khach.giao) hoặc Gộp khách hàng (có khach.gop).
+    assert 'const hienTick = (cheDo === "giao" && giaoDuoc) || (cheDo === "gop" && gopDuoc);' in JS
+    assert 'hienTick ? `<label class="chonkhach"' in JS

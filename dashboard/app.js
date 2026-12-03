@@ -1261,7 +1261,7 @@ $("#dsRetention")?.addEventListener("click", async (e) => {
    bao giờ chạy. */
 async function rtYeuCauDem(contactId) {
   const d = await hoiHop({
-    tieu_de: "Đếm dữ liệu sẽ xoá",
+    tieu_de: "Kiểm đếm dữ liệu sẽ xóa",
     phu: "Chỉ đếm, chưa xoá gì. Một người khác phải duyệt ở Hệ thống & Nhật ký → Sao lưu & Bảo trì. Lý do ghi vào nhật ký.",
     truong: [{ name: "ly_do", label: "Lý do", value: "Khách yêu cầu xoá dữ liệu",
                required: true, maxlength: 500 }],
@@ -1398,60 +1398,66 @@ function nutDuyetDuoc() {
   return !!(state.toiQuyen && state.toiQuyen.has("ai.duyet"));
 }
 
+/* Nhãn nền tảng giao tiếp thống nhất (BA-KENH-01.1):
+ * phân biệt nền tảng khách hàng (`Zalo`, `Zalo OA`, `Facebook`, `Instagram`,
+ * `WhatsApp`, `Web chat`) với adapter kỹ thuật cũ (`zalocrm`, `chatwoot`)
+ * và nguồn chưa xác định (`khong_ro` -> `Chưa xác định`). */
 const CHANNEL_LABEL = {
-  zalo_personal: "Zalo cá nhân", zalo_oa: "Zalo OA",
+  zalo_personal: "Zalo", zalo_oa: "Zalo OA",
   facebook: "Facebook", messenger: "Facebook", instagram: "Instagram",
   whatsapp: "WhatsApp", webchat: "Web chat", web: "Web chat",
+  khong_ro: "Chưa xác định",
 };
 
-/* Nhãn nền tảng chuẩn hoá cho Compact Inbox và ô Kênh tiếp nhận (BA-UX-01):
- * Zalo cá nhân hiển thị ngắn là "Zalo", tách riêng với "Zalo OA". */
+const ADAPTER_KENH_CU = new Set(["zalocrm", "chatwoot"]);
+
 const KENH_TIEP_NHAN_LABEL = {
-  zalo_personal: "Zalo", zalo_oa: "Zalo OA",
-  facebook: "Facebook", messenger: "Facebook", facebookpage: "Facebook", facebook_comment: "Facebook",
-  instagram: "Instagram", whatsapp: "WhatsApp",
-  webchat: "Web chat", web: "Web chat", webwidget: "Web chat",
+  ...CHANNEL_LABEL,
+  facebookpage: "Facebook", facebook_comment: "Facebook",
+  webwidget: "Web chat",
 };
 
-function tenKenhTiepNhan(ch, nenTang) {
-  const goc = String(nenTang || "").trim().toLowerCase();
-  if (goc && KENH_TIEP_NHAN_LABEL[goc]) return KENH_TIEP_NHAN_LABEL[goc];
-  if (goc && NEN_TANG_LABEL[goc]) return NEN_TANG_LABEL[goc];
-  const k = String(ch || "").trim().toLowerCase();
-  if (k && KENH_TIEP_NHAN_LABEL[k]) return KENH_TIEP_NHAN_LABEL[k];
-  return CHANNEL_LABEL[k] || ch || "Web chat";
+const NEN_TANG_LABEL = {
+  facebookpage: "Facebook", facebook: "Facebook", facebook_comment: "Facebook",
+  instagram: "Instagram", whatsapp: "WhatsApp",
+  webwidget: "Web chat", webchat: "Web chat", web: "Web chat",
+  email: "Email", telegram: "Telegram",
+  twiliosms: "SMS", line: "LINE", api: "API",
+  khong_ro: "Chưa xác định",
+};
+
+function _maNenTangThucTe(ch, nenTang, ...phu) {
+  const ds = [nenTang, ...phu, ch];
+  for (const raw of ds) {
+    const k = String(raw || "").trim().toLowerCase();
+    if (!k || k === "khong_ro" || ADAPTER_KENH_CU.has(k)) continue;
+    return k;
+  }
+  return "khong_ro";
 }
 
-/* Một connector tương thích có thể là HỘP THƯ GỘP: Facebook Messenger, Instagram DM, WhatsApp,
-   chat website, email, Telegram đều đổ về cùng một kênh. Hiện huy hiệu
-   tên connector là mất đúng thông tin người trực cần — khách này đến từ đâu.
-   Tên lớp connector có dạng "Channel::FacebookPage"; bộ đọc đã cắt phần
-   "Channel::" nên ở đây chỉ còn phần đuôi. */
-const NEN_TANG_LABEL = {
-  facebookpage: "Facebook", facebook: "Facebook", facebook_comment: "Bình luận FB",
-  instagram: "Instagram", whatsapp: "WhatsApp",
-  webwidget: "Web chat", email: "Email", telegram: "Telegram",
-  twiliosms: "SMS", line: "LINE", api: "API",
-};
+function tenKenhTiepNhan(ch, nenTang, ...phu) {
+  const k = _maNenTangThucTe(ch, nenTang, ...phu);
+  return KENH_TIEP_NHAN_LABEL[k] || NEN_TANG_LABEL[k] || CHANNEL_LABEL[k] || (k === "khong_ro" ? "Chưa xác định" : k);
+}
 
-/* Nền tảng nào chưa có màu riêng thì dùng màu connector tương thích. */
+/* Nền tảng nào chưa có màu riêng thì dùng màu trung tính. */
 const NEN_TANG_MAU = {
-  facebook: "facebook", "bình luận fb": "facebook", instagram: "instagram", whatsapp: "whatsapp",
-  "web chat": "web", email: "chatwoot", telegram: "chatwoot",
-  sms: "chatwoot", line: "chatwoot", api: "chatwoot",
+  zalo: "zalo_personal", "zalo oa": "zalo_oa",
+  facebook: "facebook", instagram: "instagram", whatsapp: "whatsapp",
+  "web chat": "web", "chưa xác định": "plain",
+  email: "chatwoot", telegram: "chatwoot", sms: "chatwoot", line: "chatwoot", api: "chatwoot",
 };
 
-function srcBadge(ch, nenTang) {
-  const goc = String(nenTang || "").toLowerCase();
-  const ten = NEN_TANG_LABEL[goc];
-  if (ten) {
-    const mau = NEN_TANG_MAU[ten.toLowerCase()] || "chatwoot";
-    // Ghi rõ đường đi khi rê chuột: người trực biết trả lời qua đâu.
-    const qua = CHANNEL_LABEL[ch] || ch;
-    return `<span class="src src--${esc(mau)}" title="${esc(ten)} qua ${esc(qua)}">${esc(ten)}</span>`;
-  }
-  const key = ch || "web";
-  return `<span class="src src--${esc(key)}">${esc(CHANNEL_LABEL[key] || key)}</span>`;
+function srcBadge(ch, nenTang, ...phu) {
+  const k = _maNenTangThucTe(ch, nenTang, ...phu);
+  const ten = tenKenhTiepNhan(ch, nenTang, ...phu);
+  const mau = NEN_TANG_MAU[ten.toLowerCase()] || (k === "khong_ro" ? "plain" : k);
+  const goc = String(ch || "").trim().toLowerCase();
+  const title = ADAPTER_KENH_CU.has(goc) && k !== "khong_ro"
+    ? `${ten} (dữ liệu lịch sử)`
+    : ten;
+  return `<span class="src src--${esc(mau)}" title="${esc(title)}">${esc(ten)}</span>`;
 }
 
 /* Ngưỡng để một ô chờ chuyển sang màu cảnh báo. Khớp với
@@ -1538,7 +1544,7 @@ function nguoiTinCuoi(c) {
 function convRow(c, hangDoi) {
   const tt = trangThaiChamHT(c, state && state.toiId);
   const ai = nguoiTinCuoi(c);
-  const kenhTen = tenKenhTiepNhan(c.channel || c.account_channel, c.nen_tang);
+  const kenhTen = tenKenhTiepNhan(c.channel, c.nen_tang, c.account_channel, c.conv_channel);
   const customer = c.customer_name || c.customer || "Khách";
   const unread = Number(c.unread_count || 0);
   const tinHtml = c.typing
@@ -1954,8 +1960,8 @@ async function loadThread(id) {
       ${anh}
       ${than}
       ${m.noi_dung_goc && state.xemGoc === m.id
-        ? `<div class="msg__goc"><span class="msg__goc-nhan">Bản AI đã viết</span>${esc(m.noi_dung_goc)}</div>`
-        : ""}
+          ? `<div class="msg__goc"><span class="msg__goc-nhan">Bản AI đã viết</span>${esc(m.noi_dung_goc)}</div>`
+          : ""}
       <div class="msg__meta">
         <span>${esc(meta)}</span>
         ${ghiChuNguoiXuLy(m)}
@@ -2690,63 +2696,213 @@ function veCheDoSoan(id, ghiChuDuoc) {
     ${the("tra_loi", "Trả lời khách", !ghi)}${the("ghichu", "Ghi chú nội bộ", ghi)}
   </div>`;
 }
-/* ---------------- Customer 360 ---------------- */
+/* ---------------- Customer 360: Danh sách, Bộ lọc, Phân công & Gộp (BA-KH-01) ---------------- */
+
+const khachLocUi = { mo: false, dm: [], daTai: false, nhap: [] };
+
+function _chuVietTat(ten) {
+  const tu = String(ten || "").trim().split(/\s+/).filter(Boolean);
+  if (!tu.length) return "K";
+  if (tu.length === 1) return tu[0].slice(0, 2).toUpperCase();
+  return (tu[0][0] + tu[tu.length - 1][0]).toUpperCase();
+}
+
+function _kenhKhachTomTat(contact) {
+  const ds = (contact.channels || [])
+    .filter((ch) => String(ch || "").trim())
+    .map((ch) => (typeof tenKenhTiepNhan === "function" ? tenKenhTiepNhan(ch) : ch));
+  return [...new Set(ds.filter(Boolean))].join(" · ");
+}
 
 function openCustomer(id) {
   state.openContact = id;
+  state.contactTab = "tong_quan";
   /* Đi qua `doiMan` chứ KHÔNG gọi thẳng `loadContacts()`.
-   *
-   * Bản cũ gọi thẳng, nên thiếu `loadTruongKhach()` mà `refresh()` vẫn gọi
-   * cho màn này. Hệ quả: `oTruongKhach()` thấy `truongKhach.ds` rỗng và
-   * `return ""` — toàn bộ trường tuỳ biến BIẾN MẤT, không báo gì, cho tới
-   * khi vòng 6 giây tình cờ vá lại. Mở hồ sơ khách từ hội thoại là đúng
-   * đường đi vào lỗi ấy. */
+   * Bản cũ gọi thẳng nên thiếu `loadTruongKhach()` khiến trường tùy biến mất. */
   doiMan("khachhang");
 }
 
+/* ==================== Tìm kiếm & Popover Bộ lọc nhãn khách ==================== */
+
 $("#contactsearch")?.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  clearTimeout(state.henTimKhach);
   state.contactQuery = String(new FormData(ev.target).get("q") || "").trim();
   loadContacts();
 });
 
+$("#contactsearch input[name='q']")?.addEventListener("input", (ev) => {
+  clearTimeout(state.henTimKhach);
+  const v = String(ev.target.value || "").trim();
+  state.henTimKhach = setTimeout(() => {
+    if (state.contactQuery === v) return;
+    state.contactQuery = v;
+    loadContacts();
+  }, 260);
+});
+
+function _khachNhanDangLoc() {
+  if (!Array.isArray(state.khachNhanIds)) {
+    state.khachNhanIds = state.khachNhan ? [String(state.khachNhan)] : [];
+  }
+  return state.khachNhanIds;
+}
+
+function _veChipLocKhach() {
+  const ids = _khachNhanDangLoc();
+  const dem = $("#khach-loc-dem");
+  if (dem) {
+    dem.textContent = ids.length ? String(ids.length) : "";
+    dem.hidden = !ids.length;
+  }
+  const btnXoa = $("#btn-xoa-loc-khach");
+  if (btnXoa) btnXoa.hidden = !ids.length;
+  $("#btn-loc-khach")?.classList.toggle("is-on", ids.length > 0 || khachLocUi.mo);
+
+  const hop = $("#khachLocChips");
+  if (!hop) return;
+  if (!ids.length) {
+    hop.innerHTML = "";
+    hop.hidden = true;
+    return;
+  }
+  const map = new Map(khachLocUi.dm.map((n) => [String(n.id), n]));
+  hop.hidden = false;
+  hop.innerHTML = ids.map((id) => {
+    const n = map.get(String(id));
+    const ten = n ? n.ten : "Nhãn";
+    const mau = n ? n.mau : "#64748b";
+    return `<span class="nhanfilter__chip"><span class="nhan-loc__cham" style="background:${esc(mau)}"></span>`
+      + `${esc(ten)}<button type="button" class="nhanfilter__go" data-khl-bo="${esc(id)}" aria-label="Bỏ lọc ${esc(ten)}">×</button></span>`;
+  }).join("");
+}
+
+function _veKhungLocKhach() {
+  const khung = $("#khachLocKhung");
+  const nut = $("#btn-loc-khach");
+  if (nut) {
+    nut.setAttribute("aria-expanded", khachLocUi.mo ? "true" : "false");
+    nut.classList.toggle("is-on", khachLocUi.mo || _khachNhanDangLoc().length > 0);
+  }
+  if (!khung) return;
+  khung.hidden = !khachLocUi.mo;
+  if (!khachLocUi.mo) return;
+  const chon = new Set(khachLocUi.nhap.map(String));
+  const ds = khachLocUi.dm || [];
+  khung.innerHTML = `
+    <div class="nhan-loc__cot">
+      <div class="nhan-loc__tieu">Nhãn khách hàng</div>
+      <div class="nhan-loc__ds">${ds.length ? ds.map((n) => `
+        <label class="nhan-loc__muc">
+          <input type="checkbox" data-khl-chon="${esc(n.id)}"${chon.has(String(n.id)) ? " checked" : ""}>
+          <span class="nhan-loc__cham" style="background:${esc(n.mau || "#64748b")}"></span>
+          <span>${esc(n.ten)}</span>
+        </label>`).join("") : '<p class="empty">Chưa có nhãn khách hàng.</p>'}</div>
+    </div>
+    <div class="nhan-loc__chan">
+      <button type="button" class="btn btn--sm btn--ghost" data-khl-xoa="1">Xóa lọc</button>
+      <button type="button" class="btn btn--sm btn--primary" data-khl-ap-dung="1">Áp dụng</button>
+    </div>`;
+}
+
+async function _taiDanhMucNhanKhach(batBuoc = false) {
+  if (khachLocUi.daTai && !batBuoc) return;
+  try {
+    const r = await api("/nhan/khach");
+    khachLocUi.dm = r.nhan || [];
+    khachLocUi.daTai = true;
+    const hopLe = new Set(khachLocUi.dm.map((n) => String(n.id)));
+    state.khachNhanIds = _khachNhanDangLoc().filter((id) => hopLe.has(String(id)));
+  } catch { /* giữ danh mục gần nhất nếu lỗi mạng tạm thời */ }
+}
+
+async function _moHoacDongLocKhach(mo) {
+  khachLocUi.mo = Boolean(mo);
+  if (khachLocUi.mo) {
+    khachLocUi.nhap = [..._khachNhanDangLoc()];
+    _veKhungLocKhach();
+    await _taiDanhMucNhanKhach(true);
+  }
+  _veKhungLocKhach();
+  _veChipLocKhach();
+}
+
+function _xoaLocNhanKhach() {
+  state.khachNhanIds = [];
+  state.khachNhan = "";
+  khachLocUi.nhap = [];
+  khachLocUi.mo = false;
+  _veKhungLocKhach();
+  _veChipLocKhach();
+  loadContacts();
+}
+
+$("#btn-loc-khach")?.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  _moHoacDongLocKhach(!khachLocUi.mo);
+});
+
+$("#btn-xoa-loc-khach")?.addEventListener("click", () => _xoaLocNhanKhach());
+
+$("#khachLocKhung")?.addEventListener("change", (ev) => {
+  const cb = ev.target.closest("[data-khl-chon]");
+  if (!cb) return;
+  const id = String(cb.dataset.khlChon);
+  const s = new Set(khachLocUi.nhap.map(String));
+  if (cb.checked) s.add(id);
+  else s.delete(id);
+  khachLocUi.nhap = [...s];
+});
+
+$("#khachLocKhung")?.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-khl-ap-dung]")) {
+    state.khachNhanIds = [...khachLocUi.nhap];
+    state.khachNhan = state.khachNhanIds[0] || "";
+    khachLocUi.mo = false;
+    _veKhungLocKhach();
+    _veChipLocKhach();
+    loadContacts();
+    return;
+  }
+  if (ev.target.closest("[data-khl-xoa]")) _xoaLocNhanKhach();
+});
+
+$("#khachLocChips")?.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-khl-bo]");
+  if (!b) return;
+  const id = String(b.dataset.khlBo);
+  state.khachNhanIds = _khachNhanDangLoc().filter((x) => String(x) !== id);
+  khachLocUi.nhap = [...state.khachNhanIds];
+  _veChipLocKhach();
+  loadContacts();
+});
+
+document.addEventListener("click", (ev) => {
+  if (!khachLocUi.mo) return;
+  const wrap = $("#khachLocWrap");
+  if (wrap && !wrap.contains(ev.target)) _moHoacDongLocKhach(false);
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && khachLocUi.mo) {
+    _moHoacDongLocKhach(false);
+    $("#btn-loc-khach")?.focus();
+  }
+});
+
+/* ==================== Nhãn người phụ trách ==================== */
+
 function chuKhach(contact) {
-  /* Hiện TÊN người phụ trách, không hiện UUID và không để trống.
-   *
-   * Để trống thì "chưa giao cho ai" trông hệt như "chưa tải xong", và người
-   * trực không biết mình có được vào hay không.
-   *
-   * KHÁCH CỦA CHÍNH MÌNH PHẢI KHÁC MÀU, KHÔNG CHỈ KHÁC TÊN.
-   * Hiện đúng tên người là chưa đủ: nhân viên phải đọc từng dòng rồi tự đối
-   * chiếu với tên mình — ở danh sách 100 khách thì không ai làm. Ba trạng
-   * thái, ba màu, đọc được bằng cách liếc:
-   *     của mình      → xanh, chữ "Bạn phụ trách"
-   *     của người khác → xám, tên người ấy
-   *     chưa giao      → vàng, "chưa có chủ" (của chung, ai cũng trả lời được)
-   */
   if (contact.owner_user_id && contact.owner_user_id === state.toiId) {
     return '<span class="pill pill--toi">Bạn phụ trách</span>';
   }
   if (contact.owner_ho_ten || contact.owner_ten_dang_nhap) {
     return `<span class="pill">${esc(contact.owner_ho_ten || contact.owner_ten_dang_nhap)}</span>`;
   }
-  return '<span class="pill pill--warn">chưa có chủ</span>';
+  return '<span class="pill pill--warn">Chưa phân công</span>';
 }
 
-/* ==================== Gộp khách trùng ====================
- *
- * Một người nhắn Zalo rồi nhắn Facebook là HAI contact trong CSDL, và không
- * có gì tự nối lại. API gộp có đủ ba việc — xem trước, gộp, hoàn tác —
- * nhưng không màn hình nào gọi tới, nên lịch sử của một khách nằm rải ở hai
- * chỗ và người trực trả lời mà không thấy nửa còn lại.
- *
- * XEM TRƯỚC LÀ BẮT BUỘC, KHÔNG PHẢI TÙY CHỌN.
- * Gộp dồn hội thoại và danh tính sang một bên rồi đánh dấu bên kia là đã
- * gộp. Hoàn tác được, nhưng chỉ khi biết mình vừa gộp nhầm — mà gộp nhầm
- * hai khách trùng tên thì không ai nhận ra. Nên nút Gộp chỉ hiện SAU khi đã
- * xem trước, và xem trước nói rõ mỗi bên có bao nhiêu hội thoại, bao nhiêu
- * danh tính.
- */
+/* ==================== Gộp khách trùng & Chọn hàng loạt ==================== */
 
 function gopDoO(ds) {
   const o = $("#gopNguon");
@@ -2754,21 +2910,45 @@ function gopDoO(ds) {
   const html = (ds || []).map((c) =>
     `<option value="${esc(c.id)}">${esc(c.display_name || "Khách")}`
     + ` · ${c.contact_point_count || 0} danh tính</option>`).join("");
-  // loadContacts() gọi hàm này mỗi 6 giây: gán trần là hai ô nhảy về khách
-  // đầu danh sách giữa lúc người ta đang chọn — rồi gộp nhầm người.
   ganLuaChon(o, html);
   ganLuaChon($("#gopDich"), html);
 }
 
-$("#gopMo")?.addEventListener("click", () => {
+function _datCheDoKhach(cheDo, nguonMacDinh = null) {
+  state.khachCheDo = cheDo || "";
+  state.khachDaChon = new Set();
   const pn = $("#pnGop");
-  pn.classList.toggle("is-hidden");
-  if (!pn.classList.contains("is-hidden")) gopDoO(state.danhSachKhach);
+  if (cheDo === "gop") {
+    pn?.classList.remove("is-hidden");
+    gopDoO(state.danhSachKhach);
+    if (nguonMacDinh) {
+      state.khachDaChon.add(String(nguonMacDinh));
+      const oN = $("#gopNguon");
+      if (oN) oN.value = String(nguonMacDinh);
+    }
+  } else {
+    pn?.classList.add("is-hidden");
+    const kq = $("#gopKetQua");
+    if (kq) kq.innerHTML = "";
+  }
+  $("#gopMo")?.classList.toggle("is-on", state.khachCheDo === "gop");
+  $("#khachChonMo")?.classList.toggle("is-on", state.khachCheDo === "giao");
+  veChonBar();
+  const box = $("#contactlist");
+  if (box) box._contactListSig = "";
+  loadContacts();
+}
+
+$("#gopMo")?.addEventListener("click", () => {
+  _datCheDoKhach(state.khachCheDo === "gop" ? "" : "gop");
+});
+
+$("#khachChonMo")?.addEventListener("click", () => {
+  _datCheDoKhach(state.khachCheDo === "giao" ? "" : "giao");
 });
 
 $("#gopDong")?.addEventListener("click", () => {
-  $("#pnGop").classList.add("is-hidden");
-  $("#gopKetQua").innerHTML = "";
+  _datCheDoKhach("");
 });
 
 $("#gopXem")?.addEventListener("click", async () => {
@@ -2790,13 +2970,7 @@ $("#gopXem")?.addEventListener("click", async () => {
         <span class="row__sub">${x.conversation_count} hội thoại · ${x.point_count} danh tính</span>
       </div>
     </div>`;
-    /* `can_manage` false nghĩa là người này không quản được mọi kênh của cả
-       hai khách. Máy chủ sẽ từ chối — nói trước ở đây thay vì để họ điền
-       xong lý do rồi mới ăn 403. */
     $("#gopKetQua").innerHTML = ben("nguon", d.source) + ben("dich", d.target)
-      /* Câu cảnh báo là `panel__note`, KHÔNG phải một `.row` nữa: `.row__main`
-         không có `<b>` thì co lại gần bằng không và chữ biến mất — nhìn trên
-         trình duyệt mới thấy, đọc mã thì không. */
       + (d.can_manage
         ? `<p class="panel__note">Hoàn tác được sau khi gộp, nhưng chỉ khi bạn
              nhận ra mình gộp nhầm — nên xem kỹ hai dòng trên.</p>
@@ -2819,9 +2993,6 @@ $("#gopXem")?.addEventListener("click", async () => {
       const nut = $("#gopLam");
       nut.disabled = true;
       try {
-        /* Gửi kèm `version` đọc được lúc xem trước. Ai đó sửa một trong hai
-           khách giữa lúc xem và lúc bấm thì máy chủ trả 409 và KHÔNG gộp —
-           đúng hơn là gộp theo một bản xem trước đã cũ. */
         const r = await api("/contacts/merge", {
           method: "POST",
           body: JSON.stringify({
@@ -2830,18 +3001,14 @@ $("#gopXem")?.addEventListener("click", async () => {
             expected_target_version: d.target.version,
           }),
         });
-        /* Nút hoàn tác nằm NGAY trong kết quả, giữ đủ merge_id.
-         *
-         * Trước đây chỉ có toast "Hoàn tác được bằng mã 1a2b3c4d…": tám ký
-         * tự đầu không gọi được route nào, toast biến mất sau vài giây, và
-         * dashboard không có chỗ nào để dán mã. Lời hứa "hoàn tác được" là
-         * lời hứa không ai thực hiện nổi — đúng lúc vừa gộp nhầm hai khách. */
         toast("Đã gộp hai khách.");
         $("#gopKetQua").innerHTML = `<p class="panel__note">Đã gộp. Gộp nhầm thì
              hoàn tác ngay ở đây — hội thoại và danh tính trả về khách cũ.</p>
            <div class="row__nut">
              <button type="button" class="btn btn--sm" data-merge-undo="${esc(r.merge_id)}">Hoàn tác</button>
            </div>`;
+        state.khachLichSu = {};
+        if (state.openContact === d.source.id) state.openContact = d.target.id;
         await loadContacts();
       } catch (e) {
         toast(e.ma === 409
@@ -2853,8 +3020,30 @@ $("#gopXem")?.addEventListener("click", async () => {
   } catch (e) { toast(e.message, true); }
 });
 
-/* Hoàn tác một lần gộp. Hỏi lý do = bước xác nhận: route bắt buộc `reason`
- * (ghi vào lịch sử), và một hộp phải điền thì không ai bấm nhầm. */
+async function _hoanTacGopNut(nut) {
+  const hoi = await hoiHop({
+    tieu_de: "Hoàn tác lần gộp này?",
+    phu: "Hai khách tách lại như trước khi gộp. Lý do ghi vào lịch sử.",
+    truong: [{ name: "ly_do", label: "Vì sao hoàn tác", value: "Gộp nhầm",
+               required: true, maxlength: 500 }],
+    nut: "Hoàn tác", nguy_hiem: true,
+  });
+  if (!hoi || !hoi.ly_do) return;
+  nut.disabled = true;
+  try {
+    await api(`/contacts/merges/${encodeURIComponent(nut.dataset.mergeUndo)}/undo`, {
+      method: "POST", body: JSON.stringify({ reason: hoi.ly_do }),
+    });
+    toast("Đã hoàn tác — hai khách đã tách lại.");
+    state.khachLichSu = {};
+    _datCheDoKhach("");
+    await loadContacts();
+  } catch (err) {
+    toast(err.message, true);
+    nut.disabled = false;
+  }
+}
+
 $("#gopKetQua")?.addEventListener("click", async (e) => {
   const nut = e.target.closest("[data-merge-undo]");
   if (!nut) return;
@@ -2872,8 +3061,8 @@ $("#gopKetQua")?.addEventListener("click", async (e) => {
       method: "POST", body: JSON.stringify({ reason: hoi.ly_do }),
     });
     toast("Đã hoàn tác — hai khách đã tách lại.");
-    $("#gopKetQua").innerHTML = "";
-    $("#pnGop").classList.add("is-hidden");
+    state.khachLichSu = {};
+    _datCheDoKhach("");
     await loadContacts();
   } catch (err) {
     toast(err.message, true);
@@ -2881,15 +3070,16 @@ $("#gopKetQua")?.addEventListener("click", async (e) => {
   }
 });
 
+/* ==================== Danh sách khách hàng bên trái ==================== */
+
 async function loadContacts() {
   const listSeq = (state.contactListSeq = (state.contactListSeq || 0) + 1);
-  napLocNhanKhach();          // không chờ: ô lọc nhãn không được chặn danh sách
-  const locNhan = state.khachNhan ? `&nhan_id=${encodeURIComponent(state.khachNhan)}` : "";
-  const contacts = await api(`/contacts?limit=100&q=${encodeURIComponent(state.contactQuery)}${locNhan}`);
+  _taiDanhMucNhanKhach();
+  const idsNhan = _khachNhanDangLoc();
+  const qsNhan = idsNhan.map((id) => `&nhan_ids=${encodeURIComponent(id)}`).join("");
+  const contacts = await api(`/contacts?limit=100&q=${encodeURIComponent(state.contactQuery || "")}${qsNhan}`);
   if (listSeq !== state.contactListSeq || state.view !== "khachhang") return;
-  /* Lọc Ở PHÍA GIAO DIỆN là có chủ ý và chỉ hợp lệ vì nó KHÔNG phải lớp bảo
-   * vệ: máy chủ đã lọc theo mức tầm nhìn trước khi trả về. Ba chip này chỉ
-   * thu hẹp thứ người dùng đã được phép thấy. */
+
   const loc = state.chuLoc || "tat_ca";
   const hien = contacts.filter((c) =>
     loc === "cua_toi" ? c.owner_user_id && c.owner_user_id === state.toiId
@@ -2897,8 +3087,7 @@ async function loadContacts() {
     : true);
   state.danhSachKhach = contacts;
   $("#c-khachhang").textContent = contacts.length || "";
-  /* Số ngay trên chip lọc. Không có nó thì phải bấm từng chip mới biết mình
-     có bao nhiêu khách — và "Khách của tôi" rỗng trông hệt như bộ lọc hỏng. */
+
   const demToi = contacts.filter((c) => c.owner_user_id && c.owner_user_id === state.toiId).length;
   const demVoChu = contacts.filter((c) => !c.owner_user_id).length;
   const datDem = (sel, n) => {
@@ -2909,59 +3098,130 @@ async function loadContacts() {
   datDem('[data-chuloc="cua_toi"]', demToi);
   datDem('[data-chuloc="vo_chu"]', demVoChu);
   gopDoO(contacts);
-  /* Ô tick nằm NGOÀI nút hàng (nút không được chứa điều khiển khác), và
-     trạng thái tick sống trong state.khachDaChon để qua vòng làm mới 6 giây
-     không mất — tick mười khách rồi thấy mất sạch là thứ người ta bỏ luôn. */
+  _veChipLocKhach();
+
   const giaoDuoc = state.toiQuyen.has("khach.giao");
+  const gopDuoc = state.toiQuyen.has("khach.gop");
+  const nutChon = $("#khachChonMo");
+  if (nutChon) nutChon.hidden = !giaoDuoc;
+  const nutGop = $("#gopMo");
+  if (nutGop) nutGop.hidden = !gopDuoc;
+
+  const cheDo = state.khachCheDo || "";
+  const hienTick = (cheDo === "giao" && giaoDuoc) || (cheDo === "gop" && gopDuoc);
   state.khachDaChon = state.khachDaChon || new Set();
   for (const id of [...state.khachDaChon]) {
     if (!contacts.some((c) => c.id === id)) state.khachDaChon.delete(id);
   }
-  $("#contactlist").innerHTML = hien.length ? hien.map((contact) => `
-    <div class="row-wrap">${giaoDuoc ? `<label class="chonkhach" title="Chọn để giao hàng loạt">
+
+  const listHtml = hien.length ? hien.map((contact) => {
+    const kenh = _kenhKhachTomTat(contact);
+    return `
+    <div class="row-wrap">${hienTick ? `<label class="chonkhach" title="${cheDo === "gop" ? "Chọn để gộp khách hàng" : "Chọn để phân công hàng loạt"}">
       <input type="checkbox" data-chon="${contact.id}"${state.khachDaChon.has(contact.id) ? " checked" : ""}></label>` : ""}
-    <button type="button" class="row row--avatar ${state.openContact === contact.id ? "is-on" : ""}" data-contact="${contact.id}">
-      <span class="avatar">${esc((contact.display_name || "K").slice(0, 1).toUpperCase())}</span>
-      <span class="row__body"><span class="row__title">${esc(contact.display_name || "Khách")}</span>
-        <span class="row__sub">${esc(contact.phone || contact.email || "Chưa có SĐT/email")} · ${contact.contact_point_count || 0} danh tính</span></span>
-      <span class="row__side">${chuKhach(contact)}<span class="row__time">${clock(contact.last_seen)}</span></span>
-    </button></div>`).join("")
+    <button type="button" class="row kh-row ${state.openContact === contact.id ? "is-on" : ""}" data-contact="${contact.id}">
+      <span class="kh-row__top"><span class="row__title">${esc(contact.display_name || "Khách")}</span><span class="row__time">${clock(contact.last_seen)}</span></span>
+      <span class="kh-row__kenh">${esc(kenh || "—")}</span>
+    </button></div>`;
+  }).join("")
     : `<p class="empty">${loc === "cua_toi"
         ? "Chưa có khách nào được giao cho bạn."
         : loc === "vo_chu"
           ? "Mọi khách trong phạm vi của bạn đều đã có người phụ trách."
           : "Không tìm thấy khách hàng trong phạm vi tài khoản của bạn."}</p>`;
-  $$("#contactlist [data-contact]").forEach((row) => row.addEventListener("click", () => {
-    state.openContact = row.dataset.contact;
-    if (typeof _dongBoUrl === "function") _dongBoUrl("push");
-    loadContacts();
-  }));
-  $$("#contactlist [data-chon]").forEach((o) => o.addEventListener("change", () => {
-    if (o.checked) state.khachDaChon.add(o.dataset.chon);
-    else state.khachDaChon.delete(o.dataset.chon);
-    veChonBar();
-  }));
+
+  const box = $("#contactlist");
+  const listSig = JSON.stringify([
+    loc, cheDo, hienTick, state.openContact || "",
+    [...(state.khachDaChon || [])],
+    hien.map((c) => [c.id, c.display_name, c.last_seen, c.channels]),
+  ]);
+  if (box && box._contactListSig !== listSig) {
+    const cuon = box.scrollTop;
+    box.innerHTML = listHtml;
+    box._contactListSig = listSig;
+    box.scrollTop = cuon;
+  } else if (box) {
+    // Dữ liệu không đổi -> chỉ cập nhật nhãn thời gian tương đối tại chỗ, không dựng lại DOM
+    hien.forEach((c) => {
+      const tEl = box.querySelector(`[data-contact="${c.id}"] .row__time`);
+      const moi = clock(c.last_seen);
+      if (!tEl || tEl.textContent === moi) return;
+      if (tEl.firstChild && tEl.firstChild.nodeType === 3) tEl.firstChild.nodeValue = moi;
+      else tEl.textContent = moi;
+    });
+  }
   veChonBar();
   if (state.openContact) await loadContactDetail(state.openContact);
 }
 
-function veChonBar() {
-  const n = (state.khachDaChon || new Set()).size;
-  $("#chonbar")?.classList.toggle("is-hidden", n === 0);
-  const d = $("#chonDem");
-  if (d) d.textContent = `Đã chọn ${n} khách`;
-}
-
-$("#chonHuy")?.addEventListener("click", () => {
-  state.khachDaChon = new Set();
+$("#contactlist")?.addEventListener("click", (ev) => {
+  const row = ev.target.closest("[data-contact]");
+  if (!row) return;
+  const cid = row.dataset.contact;
+  if (state.openContact !== cid) {
+    state.openContact = cid;
+    state.contactTab = "tong_quan";
+    const oGoc = $("#contactdetail");
+    if (oGoc) {
+      oGoc.dataset.contactId = "";
+      oGoc.dataset.contactSig = "";
+      oGoc.innerHTML = '<p class="empty">Đang tải hồ sơ khách hàng…</p>';
+    }
+    if (typeof _dongBoUrl === "function") _dongBoUrl("push");
+  }
   loadContacts();
 });
 
-/*
- * Giao hàng loạt: cùng lớp phủ chọn người với giao lẻ, nhưng gọi endpoint
- * một-giao-dịch. Không lặp endpoint đơn N lần: rớt mạng giữa chừng là nửa
- * số khách có chủ, nửa không, và người bấm không biết dừng ở đâu.
- */
+$("#contactlist")?.addEventListener("change", (ev) => {
+  const o = ev.target.closest("[data-chon]");
+  if (!o) return;
+  const id = o.dataset.chon;
+  if (state.khachCheDo === "gop") {
+    if (o.checked) {
+      if (state.khachDaChon.size >= 2) {
+        o.checked = false;
+        toast("Chế độ gộp chỉ chọn tối đa 2 khách hàng.", true);
+        return;
+      }
+      state.khachDaChon.add(id);
+    } else {
+      state.khachDaChon.delete(id);
+    }
+    const chon = [...state.khachDaChon];
+    if (chon[0] && $("#gopNguon")) $("#gopNguon").value = chon[0];
+    if (chon[1] && $("#gopDich")) $("#gopDich").value = chon[1];
+  } else {
+    if (o.checked) state.khachDaChon.add(id);
+    else state.khachDaChon.delete(id);
+  }
+  veChonBar();
+});
+
+function veChonBar() {
+  const n = (state.khachDaChon || new Set()).size;
+  const cheDo = state.khachCheDo || "";
+  const hienBar = (cheDo === "giao" && state.toiQuyen.has("khach.giao"))
+    || (cheDo === "gop" && state.toiQuyen.has("khach.gop"))
+    || n > 0;
+  $("#chonbar")?.classList.toggle("is-hidden", !hienBar);
+  const d = $("#chonDem");
+  if (d) {
+    d.textContent = cheDo === "gop"
+      ? `Chế độ gộp: đã chọn ${n}/2 khách`
+      : `Đã chọn ${n} khách`;
+  }
+  const nutGiao = document.getElementById("chonGiao");
+  if (nutGiao) {
+    nutGiao.hidden = cheDo === "gop";
+    nutGiao.disabled = n === 0;
+  }
+}
+
+$("#chonHuy")?.addEventListener("click", () => {
+  _datCheDoKhach("");
+});
+
 $("#chonGiao")?.addEventListener("click", async () => {
   const ids = [...(state.khachDaChon || [])];
   if (!ids.length) return;
@@ -2994,8 +3254,8 @@ $("#chonGiao")?.addEventListener("click", async () => {
         ? `Đã giao ${r.so_khach} khách cho ${r.owner_ho_ten}.`
         : `Đã thu hồi ${r.so_khach} khách về của chung.`);
       dong();
-      state.khachDaChon = new Set();
-      await loadContacts();
+      state.khachLichSu = {};
+      _datCheDoKhach("");
       if (dangMo("cv-ca-truc")) {
         if (typeof loadTongQuanCa === "function") await loadTongQuanCa();
         await loadOverview();
@@ -3014,11 +3274,6 @@ $("#contactloc")?.addEventListener("click", (e) => {
 });
 
 async function giaoKhach(id, chuHienTai) {
-  /* CHỌN từ danh sách, không gõ tên. Bản cũ là hộp thoại của trình duyệt
-     liệt kê tên đăng nhập rồi bắt gõ lại: gõ sai một chữ là "Không có nhân
-     viên tên…", và không gì trên màn hình cho biết tên đúng viết thế nào.
-
-     Trả về Promise để nơi gọi (Ca trực, Khách hàng) chờ xong rồi tải lại. */
   let ds;
   try { ds = (await api("/nguoi-dung")).nguoi_dung.filter((n) => !n.khoa); }
   catch (e) { toast(e.message, true); return; }
@@ -3055,6 +3310,7 @@ async function giaoKhach(id, chuHienTai) {
           toast(`Đã giao cho ${o.options[o.selectedIndex].text}.`);
         }
         dong();
+        state.khachLichSu = {};
         if (state.view === "khachhang") await loadContacts();
         xong(true);
       } catch (err) { toast(err.message, true); }
@@ -3063,11 +3319,9 @@ async function giaoKhach(id, chuHienTai) {
   });
 }
 
+/* ==================== Trường tùy chỉnh & Giữ dữ liệu đang gõ ==================== */
 
 function oTruongKhach(contact) {
-  /* Vẽ ô nhập theo KIỂU. Vẽ tất cả thành ô chữ cũng "chạy" — máy chủ vẫn
-     kiểm — nhưng khi ấy người trực gõ sai rồi mới biết, mỗi lần một lần.
-     Ô đúng kiểu là lớp phòng thứ nhất; máy chủ là lớp thứ hai. */
   if (!truongKhach.ds.length) return "";
   const co = contact.profile || {};
   const o = truongKhach.ds.map((t) => {
@@ -3095,20 +3349,14 @@ function oTruongKhach(contact) {
     return `<label class="field tk__o" for="${id}">
       <span>${esc(t.nhan)}${t.bat_buoc ? " *" : ""}</span>${nhap}</label>`;
   }).join("");
-  return `<h3 class="subhead">Thông tin thêm</h3>
+  return `<section class="kh-sec"><h3 class="subhead">Trường thông tin tùy chỉnh</h3>
     <form id="contact-truong-form" class="form">${o}
-      <button class="btn btn--sm" type="submit">Lưu thông tin thêm</button></form>`;
+      <button class="btn btn--sm" type="submit">Lưu thông tin thêm</button></form></section>`;
 }
 
-/* Khoá nhận dạng một ô nhập, BỀN qua mỗi lần dựng lại DOM.
- *
- * Không dùng tham chiếu phần tử được: sau `innerHTML` thì phần tử cũ đã
- * chết. Phải là khoá tính từ nội dung — mã trường, hoặc form + tên ô. */
 function _khoaO(o) {
   if (o.dataset.tkNhieu) return `tkn:${o.dataset.tkNhieu}:${o.value}`;
   if (o.dataset.tk) return `tk:${o.dataset.tk}`;
-  // Màn Cấu hình: ô không nằm trong form, không có name — thiếu hai dòng
-  // này thì MỌI ô ở đó cùng khoá "khong-form:" và giá trị ô này đè sang ô kia.
   if (o.dataset.ch) return `ch:${o.dataset.ch}`;
   if (o.dataset.apiKhoa) return `api:${o.dataset.apiKhoa}`;
   const f = o.closest("form");
@@ -3116,15 +3364,6 @@ function _khoaO(o) {
   return `${f ? f.id : "khong-form"}:${o.name || ""}`;
 }
 
-/* Ô này người ta có TỰ SỬA không?
- *
- * Phân biệt được điều đó mới là phần khó. Giữ lại TẤT CẢ các ô thì một
- * đồng nghiệp vừa đổi trường tuỳ biến ở máy khác sẽ bị giá trị cũ trên
- * màn này đè ngược lại — chữa một lỗi im lặng bằng một lỗi im lặng tệ hơn.
- *
- * `defaultValue`/`defaultChecked` chính là giá trị vừa dựng từ dữ liệu máy
- * chủ (DOM sinh bằng innerHTML nên thuộc tính HTML là bản của máy chủ).
- * Lệch với nó nghĩa là người dùng đã gõ. */
 function _oDaSua(o) {
   if (o.type === "checkbox" || o.type === "radio") return o.checked !== o.defaultChecked;
   if (o.tagName === "SELECT") {
@@ -3144,7 +3383,6 @@ function _luuDangGo(goc) {
     }
     if (document.activeElement === o) {
       giu.oFocus = k;
-      // selectionStart ném với input type=email/number -> bọc try.
       try { giu.dau = o.selectionStart; giu.cuoi = o.selectionEnd; } catch { /* không có con trỏ */ }
     }
   });
@@ -3168,96 +3406,311 @@ function _traDangGo(goc, giu) {
     }
   });
 }
+/* ---------------- Customer 360: Chi tiết 5 tab & Chống giật polling (BA-KH-01) ---------------- */
 
-async function loadContactDetail(id) {
-  const detailSeq = (state.contactDetailSeq = (state.contactDetailSeq || 0) + 1);
-  let contact;
-  try { contact = await api(`/contacts/${id}`); }
-  catch (e) {
-    if (detailSeq !== state.contactDetailSeq || state.view !== "khachhang") return;
-    $("#contactdetail").innerHTML = `<p class="empty">${esc(e.message)}</p>`;
-    if (state.openContact === id && (e.ma === 404 || e.ma === 403 || e.ma === 422)) {
-      state.openContact = null;
-      toast(e.message, true);
-      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
-    }
-    return;
+const KH_TABS = [
+  { id: "tong_quan", nhan: "Tổng quan" },
+  { id: "hoi_thoai", nhan: "Hội thoại" },
+  { id: "don_hang", nhan: "Đơn hàng" },
+  { id: "lich_su", nhan: "Lịch sử" },
+  { id: "rieng_tu", nhan: "Quyền riêng tư" },
+];
+
+const KH_TRANG_THAI = {
+  active: "Đang hoạt động",
+  merged: "Đã hợp nhất",
+  deleted: "Đã xóa",
+};
+
+const KH_AI_NGUON = {
+  hanh_dong: "Từ hành động AI",
+  don_hang: "Từ đơn hàng",
+  khach_noi: "Khách cung cấp",
+  agent_ghi: "AI ghi nhận",
+};
+
+const KH_CONSENT_NHAN = {
+  granted: "Đồng ý",
+  denied: "Từ chối",
+  withdrawn: "Rút lại",
+};
+
+const KH_RT_TRANG_THAI = {
+  pending_approval: "Chờ phê duyệt",
+  approved: "Đã duyệt",
+  completed: "Đã thực hiện",
+  rejected: "Từ chối",
+  failed: "Lỗi thực hiện",
+};
+
+function _veTabTongQuan(contact) {
+  const coGiao = state.toiQuyen.has("khach.giao");
+  const coSua = state.toiQuyen.has("khach.sua");
+  const points = (contact.contact_points || []).map((point) => {
+    const tenNenTang = typeof tenKenhTiepNhan === "function"
+      ? tenKenhTiepNhan(point.channel, point.nen_tang_chuan || point.nen_tang, point.conv_channel)
+      : point.channel;
+    const tenKhachKenh = point.platform_name || point.handle || point.external_user_id || contact.display_name || "Khách";
+    const phu = [tenNenTang, point.account_name, point.handle && point.handle !== tenKhachKenh ? point.handle : ""]
+      .filter(Boolean).join(" · ");
+    return `<div class="identity-card kh-id-card">
+      <div class="kh-id-card__main">
+        <b>${esc(tenKhachKenh)}</b>
+        <small>${esc(phu)}</small>
+      </div>
+      <span>${clock(point.last_seen)}</span>
+    </div>`;
+  }).join("");
+
+  const aiMem = contact.an_noi_dung
+    ? '<p class="kh-empty">Thông tin AI ghi nhớ đang ẩn theo mức tầm nhìn khách hàng.</p>'
+    : (contact.ai_memory || []).length
+      ? `<div class="kh-mem-list">${contact.ai_memory.map((m) => `
+          <div class="kh-mem-item">
+            <p>${esc(m.noi_dung)}</p>
+            <small>${esc(KH_AI_NGUON[m.nguon] || m.nguon)} · ${esc(typeof tenKenhTiepNhan === "function" ? tenKenhTiepNhan(m.channel, m.nen_tang_chuan) : (m.channel || ""))}${m.luc ? ` · ${clock(m.luc)}` : ""}</small>
+          </div>`).join("")}</div>`
+      : '<p class="kh-empty">AI chưa ghi nhớ thông tin nào về khách hàng này.</p>';
+
+  const notes = contact.an_noi_dung
+    ? '<p class="kh-empty">Ghi chú nội bộ đang ẩn theo mức tầm nhìn khách hàng.</p>'
+    : (contact.notes || []).length
+      ? `<div class="contact-notes">${contact.notes.map((note) => `
+          <article class="contact-note"><p>${esc(note.body)}</p>
+          <small>${note.visibility === "manager" ? "Quản lý" : "Cả đội"} · ${clock(note.created_at)}</small></article>`).join("")}</div>`
+      : '<p class="kh-empty">Chưa có ghi chú nội bộ.</p>';
+
+  return `
+    <div class="profile-grid kh-grid">
+      <div><span>Người phụ trách</span>
+        <div class="kh-owner-box">${chuKhach(contact)}${coGiao
+          ? ` <button type="button" class="btn btn--sm btn--ghost" data-contact-giao="${esc(contact.id)}" data-chu="${esc(contact.owner_ten_dang_nhap || "")}">Phân công</button>`
+          : ""}</div>
+      </div>
+      <div><span>Lần đầu tương tác</span><b>${clock(contact.first_seen)}</b></div>
+      <div><span>Tương tác gần nhất</span><b>${clock(contact.last_seen)}</b></div>
+      <div><span>Trạng thái</span><b>${esc(KH_TRANG_THAI[contact.status] || contact.status)}</b></div>
+    </div>
+    <section class="kh-sec">${nhanKhachHtml(contact)}</section>
+    ${oTruongKhach(contact)}
+    <section class="kh-sec"><h3 class="subhead">Kênh liên hệ</h3>
+      ${points ? `<div class="identity-grid">${points}</div>` : '<p class="kh-empty">Chưa có kênh liên hệ.</p>'}</section>
+    <section class="kh-sec"><h3 class="subhead">Thông tin AI ghi nhớ</h3>${aiMem}</section>
+    <section class="kh-sec"><h3 class="subhead">Ghi chú nội bộ</h3>
+      ${notes}
+      ${coSua && !contact.an_noi_dung ? `<form id="contact-note-form" class="note-form">
+        <textarea name="body" maxlength="5000" required placeholder="Thông tin cần bàn giao cho đội chăm sóc…"></textarea>
+        <div class="kh-note-act">
+          <select name="visibility" aria-label="Ai đọc được ghi chú này"><option value="team">Cả đội</option><option value="manager">Quản lý</option></select>
+          <button class="btn btn--sm" type="submit">Lưu ghi chú</button>
+        </div></form>` : ""}
+    </section>`;
+}
+
+function _veTabHoiThoai(contact) {
+  const ds = contact.conversations || [];
+  if (!ds.length) return '<p class="empty">Khách hàng chưa có hội thoại nào trong phạm vi kênh của bạn.</p>';
+  return `<div class="timeline kh-conv-list">${ds.map((conv) => {
+    const kenh = typeof tenKenhTiepNhan === "function"
+      ? tenKenhTiepNhan(conv.channel, conv.nen_tang_chuan || conv.nen_tang, conv.conv_channel)
+      : conv.channel;
+    const convTt = conv.co_ban_nhap_cho_duyet
+      ? { ...conv, last_role: "agent", last_delivery_status: "draft" }
+      : conv;
+    const tt = typeof trangThaiChamHT === "function"
+      ? trangThaiChamHT(convTt, state && state.toiId)
+      : { lop: "ai", ten: conv.status || "Mở" };
+    return `<button class="timeline-item kh-conv-item" type="button" data-open-conv="${esc(conv.id)}">
+      <span class="kh-conv-item__main">
+        <span class="kh-conv-item__kenh">${esc(kenh)}${conv.account_name ? ` · <small>${esc(conv.account_name)}</small>` : ""}</span>
+        <span class="convo__tt" title="${esc(tt.ten)}"><span class="conv-dot conv-dot--${esc(tt.lop)}" aria-hidden="true"></span><span>${esc(tt.ten)}</span></span>
+      </span>
+      <span class="kh-conv-item__right">
+        <time>${clock(conv.updated_at)}</time>
+        <span class="kh-link">Mở hội thoại →</span>
+      </span>
+    </button>`;
+  }).join("")}</div>`;
+}
+
+function _veTabDonHang(contact) {
+  if (contact.an_noi_dung) {
+    return '<p class="empty">Đơn hàng đang ẩn theo mức tầm nhìn khách hàng.</p>';
   }
-  if (detailSeq !== state.contactDetailSeq || state.openContact !== id || state.view !== "khachhang") return;
-  const points = (contact.contact_points || []).map((point) => `
-    <div class="identity-card">${srcBadge(point.channel)}<div><b>${esc(point.account_name)}</b>
-      <small>${esc(point.handle || point.external_user_id)}</small></div>
-      <span>${clock(point.last_seen)}</span></div>`).join("");
-  const consents = (contact.consents || []).map((consent) => `
-    <span class="consent consent--${esc(consent.status)}">${esc(consent.purpose)} · ${esc(consent.status)}</span>`).join("");
-  const notes = (contact.notes || []).map((note) => `
-    <article class="contact-note"><p>${esc(note.body)}</p><small>${esc(note.visibility)} · ${clock(note.created_at)}</small></article>`).join("");
-  const conversations = (contact.conversations || []).map((conv) => `
-    <button class="timeline-item" type="button" data-open-conv="${conv.id}">
-      ${srcBadge(conv.channel)}<span>${esc(conv.account_name)} · ${esc(conv.status)}</span><time>${clock(conv.updated_at)}</time>
-    </button>`).join("");
-  /* Panel này bị dựng lại mỗi 6 giây (refresh -> loadContacts -> hàm này).
-   * Không giữ chữ đang gõ thì ô ghi chú bàn giao 5000 ký tự biến mất giữa
-   * chừng: không lỗi, không toast, người trực chỉ thấy ô trống và tưởng
-   * mình bấm nhầm. Cùng bài đã giải cho ô sửa tin nhắn bằng `state.suaText`
-   * và cho ô Sức khoẻ kênh bằng `state.sucKhoeKenh`. */
-  const oGoc = $("#contactdetail");
-  const dangGo = _luuDangGo(oGoc);
-  oGoc.innerHTML = `
-    <div class="profile-head"><span class="avatar avatar--lg">${esc((contact.display_name || "K").slice(0, 1).toUpperCase())}</span>
-      <div><p class="eyebrow">CUSTOMER 360</p><h2>${esc(contact.display_name || "Khách")}</h2>
-        <p>${esc(contact.phone || "Chưa có số điện thoại")} · ${esc(contact.email || "Chưa có email")}</p></div>
-      <span class="privacy-pill">${contact.pii_masked ? "PII đã ẩn theo quyền" : "PII được phép xem"}</span></div>
-    <div class="profile-grid"><div><span>Trạng thái</span><b>${esc(contact.status)}</b></div><div><span>Phiên bản</span><b>${contact.version}</b></div>
-      <div><span>Lần đầu</span><b>${clock(contact.first_seen)}</b></div><div><span>Gần nhất</span><b>${clock(contact.last_seen)}</b></div></div>
-    <h3 class="subhead">Người phụ trách</h3>
-    <div class="profile-actions">
-      <div class="profile-tags">${chuKhach(contact)}</div>
-      <div class="inline-action">
-        <button type="button" class="btn btn--sm" id="contact-giao"
-                data-contact-giao="${esc(contact.id)}"
-                data-chu="${esc(contact.owner_ten_dang_nhap || "")}">Giao / thu hồi</button>
-        <button type="button" class="btn btn--sm btn--ghost"
-                data-contact-lichsu="${esc(contact.id)}">Lịch sử giao</button>
-        ${state.toiQuyen.has("khach.xoa")
-          /* Đếm trước khi xoá — luồng bốn mắt. Chỉ hiện cho người có
-             khach.xoa: người khác bấm là ăn 403, và một nút chắc chắn
-             thất bại thì không phải là nút. */
-          ? `<button type="button" class="btn btn--sm btn--ghost"
-                data-contact-rt="${esc(contact.id)}">Đếm dữ liệu sẽ xoá</button>`
+  if (contact.can_view_orders === false) {
+    return '<p class="empty">Bạn không có quyền xem đơn hàng (cần quyền <code>don.doc</code>).</p>';
+  }
+  const ds = contact.orders || [];
+  if (!ds.length) return '<p class="empty">Chưa có đơn hàng nào liên kết từ hội thoại của khách hàng này.</p>';
+  return `<div class="bang-cuon"><table class="bang kh-don-bang">
+    <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Giá trị</th><th>Trạng thái đơn</th><th>Vận chuyển</th><th></th></tr></thead>
+    <tbody>${ds.map((o) => {
+      const ttDon = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[o.trang_thai]) || o.trang_thai || "—";
+      const ttVc = (o.trang_thai_giao_hang && typeof NHAN_GIAO !== "undefined" && NHAN_GIAO[o.trang_thai_giao_hang])
+        || (o.van_don_trang_thai_yeucau && typeof VAN_DON_YEU_CAU_LABEL !== "undefined" && VAN_DON_YEU_CAU_LABEL[o.van_don_trang_thai_yeucau])
+        || "Chưa tạo vận đơn";
+      const tien = typeof vnd === "function" ? vnd(o.tong_tien) : `${Number(o.tong_tien || 0).toLocaleString("vi-VN")}đ`;
+      return `<tr>
+        <td><b>${esc(o.ma_don)}</b></td>
+        <td>${clock(o.created_at)}</td>
+        <td>${esc(tien)}</td>
+        <td><span class="pill">${esc(ttDon)}</span></td>
+        <td>${esc(ttVc)}</td>
+        <td><button type="button" class="btn btn--sm btn--ghost" data-open-order="${esc(o.id)}">Chi tiết</button></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+
+function _veTabLichSu(id) {
+  const st = (state.khachLichSu || {})[id];
+  if (!st || st.dangTai) return '<p class="kh-empty">Đang tải lịch sử khách hàng…</p>';
+  if (st.loi) return `<p class="kh-err" role="alert">Không tải được lịch sử: ${esc(st.loi)}</p>`;
+  const ds = st.su_kien || [];
+  if (!ds.length) return '<p class="kh-empty">Chưa có sự kiện phân công, hợp nhất hoặc cập nhật nào.</p>';
+  const loaiNhan = { phan_cong: "Phân công", hop_nhat: "Hợp nhất", cap_nhat: "Cập nhật" };
+  return `<div class="kh-timeline">${ds.map((ev) => `
+    <article class="contact-note kh-tl-item">
+      <div class="kh-tl-item__head">
+        <span class="pill">${esc(loaiNhan[ev.loai] || ev.loai)}</span>
+        <b>${esc(ev.tieu_de)}</b>
+        <time>${clock(ev.luc)}</time>
+      </div>
+      ${ev.mo_ta ? `<p>${esc(ev.mo_ta)}</p>` : ""}
+      <div class="kh-tl-item__foot">
+        <small>${esc(ev.nguoi_thuc_hien || "Hệ thống")}</small>
+        ${ev.can_undo && ev.merge_id
+          ? `<button type="button" class="btn btn--sm btn--ghost" data-merge-undo="${esc(ev.merge_id)}">Hoàn tác gộp</button>`
           : ""}
       </div>
+    </article>`).join("")}</div>`;
+}
+
+function _veTabRiengTu(contact) {
+  const coSua = state.toiQuyen.has("khach.sua");
+  const coXoa = state.toiQuyen.has("khach.xoa");
+  const consents = (contact.consents || []).map((consent) => `
+    <span class="consent consent--${esc(consent.status)}">${esc(consent.purpose)} · ${esc(KH_CONSENT_NHAN[consent.status] || consent.status)}${consent.source ? ` (${esc(consent.source)})` : ""}</span>`).join("");
+  const jobs = (contact.retention_jobs || []).map((j) => `
+    <article class="contact-note">
+      <p><b>${esc(j.kind)}</b> · ${esc(KH_RT_TRANG_THAI[j.status] || j.status)}${j.dry_run ? " (kiểm đếm)" : ""}</p>
+      <small>${esc(j.reason || "")} · ${clock(j.requested_at)}</small>
+    </article>`).join("");
+  return `
+    <div class="profile-grid kh-grid">
+      <div><span>Quyền xem dữ liệu cá nhân</span><b>${contact.pii_masked ? "Đang ẩn theo quyền" : "Được phép xem dữ liệu cá nhân"}</b></div>
+      <div><span>Phiên bản hồ sơ</span><b>v${esc(String(contact.version || 1))}</b></div>
+      <div><span>Trạng thái hồ sơ</span><b>${esc(KH_TRANG_THAI[contact.status] || contact.status)}</b></div>
+      <div><span>Lần cập nhật đầu</span><b>${clock(contact.first_seen)}</b></div>
     </div>
-    <div id="contact-lichsu-giao"></div>
-    ${oTruongKhach(contact)}
-    <h3 class="subhead">Nhãn khách hàng</h3>
-    ${nhanKhachHtml(contact)}
-    <h3 class="subhead">Danh tính theo kênh</h3><div class="identity-grid">${points || '<p class="empty">Chưa có danh tính.</p>'}</div>
-    <h3 class="subhead">Consent</h3><div class="consent-row">${consents || '<span class="empty">Chưa ghi nhận consent.</span>'}</div>
-    <form id="contact-consent-form" class="consent-form">
-      <input name="purpose" maxlength="80" required placeholder="Mục đích, ví dụ marketing">
-      <select name="status" aria-label="Trạng thái consent"><option value="granted">Đồng ý</option><option value="denied">Từ chối</option><option value="withdrawn">Rút lại</option></select>
-      <input name="source" maxlength="300" required placeholder="Nguồn bằng chứng">
-      <button class="btn btn--sm" type="submit">Ghi consent</button>
-    </form>
-    <h3 class="subhead">Ghi chú nội bộ</h3><div class="contact-notes">${notes || '<span class="empty">Chưa có ghi chú.</span>'}</div>
-    <form id="contact-note-form" class="note-form"><textarea name="body" maxlength="5000" required placeholder="Thông tin cần bàn giao cho đội chăm sóc…"></textarea>
-      <select name="visibility" aria-label="Ai đọc được ghi chú này"><option value="team">Cả đội</option><option value="manager">Quản lý</option></select><button class="btn btn--sm" type="submit">Lưu ghi chú</button></form>
-    <h3 class="subhead">Hội thoại</h3><div class="timeline">${conversations || '<p class="empty">Chưa có hội thoại.</p>'}</div>`;
+    <section class="kh-sec">
+      <h3 class="subhead">Sự đồng ý sử dụng dữ liệu</h3>
+      ${consents ? `<div class="consent-row">${consents}</div>` : '<p class="kh-empty">Chưa ghi nhận sự đồng ý nào.</p>'}
+      ${coSua ? `<form id="contact-consent-form" class="consent-form">
+        <input name="purpose" maxlength="80" required placeholder="Mục đích, ví dụ: chăm sóc đơn hàng">
+        <select name="status" aria-label="Trạng thái đồng ý"><option value="granted">Đồng ý</option><option value="denied">Từ chối</option><option value="withdrawn">Rút lại</option></select>
+        <input name="source" maxlength="300" required placeholder="Nguồn bằng chứng">
+        <button class="btn btn--sm" type="submit">Ghi nhận</button>
+      </form>` : ""}
+    </section>
+    <section class="kh-sec">
+      <h3 class="subhead">Kiểm đếm & yêu cầu xử lý dữ liệu cá nhân</h3>
+      ${coXoa
+        ? `<div class="inline-action"><button type="button" class="btn btn--sm" data-contact-rt="${esc(contact.id)}">Kiểm đếm dữ liệu sẽ xóa</button>
+           <span class="panel__note">Thực hiện theo quy trình phê duyệt hai người (Luật Bảo vệ dữ liệu cá nhân).</span></div>`
+        : '<p class="kh-empty">Bạn không có quyền gửi yêu cầu xử lý xóa dữ liệu cá nhân (cần quyền <code>khach.xoa</code>).</p>'}
+      ${jobs ? `<div class="contact-notes kh-rt-list">${jobs}</div>` : ""}
+    </section>`;
+}
 
-  /* Trả lại NGAY sau khi dựng, trước khi gắn sự kiện: gán `.value` không
-     phát `input`, nên không có nguy cơ kích hoạt nhầm handler nào. */
+function _htmlChiTietKhach(contact, tab) {
+  const id = String(contact.id);
+  const coGiao = state.toiQuyen.has("khach.giao");
+  const coGop = state.toiQuyen.has("khach.gop");
+  const coXoa = state.toiQuyen.has("khach.xoa");
+  const menuItems = [
+    coGiao ? `<button type="button" class="kh-menu__item" id="contact-giao" data-contact-giao="${esc(id)}" data-chu="${esc(contact.owner_ten_dang_nhap || "")}">Phân công / Thu hồi</button>` : "",
+    coGop ? `<button type="button" class="kh-menu__item" data-contact-gop="${esc(id)}">Gộp với khách khác</button>` : "",
+    coXoa ? `<button type="button" class="kh-menu__item" data-contact-rt="${esc(id)}">Kiểm đếm dữ liệu sẽ xóa</button>` : "",
+  ].filter(Boolean).join("");
+
+  const soHoiThoai = (contact.conversations || []).length;
+  const soDon = contact.can_view_orders ? (contact.orders || []).length : 0;
+  const tabBar = `<div class="tabbar kh-tabs" role="tablist" aria-label="Chi tiết khách hàng">${KH_TABS.map((t) => {
+    const dem = t.id === "hoi_thoai" && soHoiThoai ? ` (${soHoiThoai})`
+      : t.id === "don_hang" && soDon ? ` (${soDon})` : "";
+    const on = tab === t.id;
+    return `<button type="button" class="tabbar__nut${on ? " is-on" : ""}" role="tab" aria-selected="${on ? "true" : "false"}" data-khtab="${t.id}">${esc(t.nhan)}${dem}</button>`;
+  }).join("")}</div>`;
+
+  const noiDung = tab === "hoi_thoai" ? _veTabHoiThoai(contact)
+    : tab === "don_hang" ? _veTabDonHang(contact)
+    : tab === "lich_su" ? _veTabLichSu(id)
+    : tab === "rieng_tu" ? _veTabRiengTu(contact)
+    : _veTabTongQuan(contact);
+
+  return `
+    <div class="kh-sticky-top">
+      <div class="profile-head kh-head">
+        <span class="avatar avatar--lg">${esc(_chuVietTat(contact.display_name))}</span>
+        <div class="kh-head__info">
+          <h2>${esc(contact.display_name || "Khách")}</h2>
+          <p>${esc(contact.phone || "Chưa có số điện thoại")} · ${esc(contact.email || "Chưa có email")}</p>
+        </div>
+        ${menuItems ? `<div class="kh-head__right"><details class="kh-menu"><summary class="btn btn--sm">Thao tác ▾</summary><div class="kh-menu__box">${menuItems}</div></details></div>` : ""}
+      </div>
+      ${tabBar}
+    </div>
+    <div class="kh-tab-body" role="tabpanel">${noiDung}</div>`;
+}
+
+async function _taiLichSuKhach(id, batBuoc = false) {
+  state.khachLichSu = state.khachLichSu || {};
+  const cu = state.khachLichSu[id];
+  if (cu && !cu.loi && !batBuoc) return;
+  state.khachLichSu[id] = { dangTai: true, su_kien: cu ? cu.su_kien : [], loi: "" };
+  try {
+    const r = await api(`/contacts/${id}/lich-su`);
+    state.khachLichSu[id] = { dangTai: false, su_kien: r.su_kien || [], loi: "" };
+  } catch (e) {
+    state.khachLichSu[id] = { dangTai: false, su_kien: [], loi: e.message || "Lỗi tải lịch sử" };
+  }
+  if (state.openContact === id && state.contactTab === "lich_su" && state.contactData?.id === id) {
+    _veChiTietKhach(state.contactData, true);
+  }
+}
+
+function _veChiTietKhach(contact, epVe = false) {
+  const oGoc = $("#contactdetail");
+  if (!oGoc || !contact) return;
+  const id = String(contact.id);
+  const tab = KH_TABS.some((t) => t.id === state.contactTab) ? state.contactTab : "tong_quan";
+  state.contactTab = tab;
+  const lsData = tab === "lich_su" ? (state.khachLichSu || {})[id] : null;
+  const sig = JSON.stringify({
+    c: contact, tab, tr: truongKhach.ds,
+    q: [...(state.toiQuyen || [])].sort(), ls: lsData,
+  });
+  if (!epVe && oGoc.dataset.contactId === id && oGoc.dataset.contactSig === sig) return;
+  const bodyCu = oGoc.querySelector(".kh-tab-body");
+  const cuonCu = bodyCu ? bodyCu.scrollTop : oGoc.scrollTop;
+  const dangGo = _luuDangGo(oGoc);
+  oGoc.innerHTML = _htmlChiTietKhach(contact, tab);
+  oGoc.dataset.contactId = id;
+  oGoc.dataset.contactSig = sig;
   _traDangGo(oGoc, dangGo);
+  const bodyMoi = oGoc.querySelector(".kh-tab-body");
+  if (bodyMoi) bodyMoi.scrollTop = cuonCu;
+  else oGoc.scrollTop = cuonCu;
+  _ganFormChiTietKhach(id);
+}
 
+function _ganFormChiTietKhach(id) {
   $("#contact-truong-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const gia_tri = {};
     $$("[data-tk]", ev.currentTarget).forEach((o) => {
       gia_tri[o.dataset.tk] = o.type === "checkbox" ? o.checked : o.value;
     });
-    /* Gom các ô "chọn nhiều" theo mã: mỗi ô tick là một phần tử, và một
-       trường không tick ô nào phải gửi mảng RỖNG chứ không vắng mặt — vắng
-       mặt nghĩa là "không đụng tới", nên bỏ hết tick sẽ không xoá được. */
     const daGom = new Set();
     $$("[data-tk-nhieu]", ev.currentTarget).forEach((o) => {
       const ma = o.dataset.tkNhieu;
@@ -3265,36 +3718,13 @@ async function loadContactDetail(id) {
       if (o.checked) gia_tri[ma].push(o.value);
     });
     try {
-      await api(`/contacts/${id}/truong`, {
-        method: "PUT", body: JSON.stringify({ gia_tri }),
-      });
+      await api(`/contacts/${id}/truong`, { method: "PUT", body: JSON.stringify({ gia_tri }) });
       toast("Đã lưu thông tin thêm.");
+      state.khachLichSu = {};
       await loadContactDetail(id);
     } catch (e) { toast(e.message, true); }
   });
-
-  $("[data-contact-giao]")?.addEventListener("click", (ev) =>
-    giaoKhach(ev.currentTarget.dataset.contactGiao, ev.currentTarget.dataset.chu));
-
-  $("[data-contact-lichsu]")?.addEventListener("click", async (ev) => {
-    const hop = $("#contact-lichsu-giao");
-    if (hop.innerHTML) { hop.innerHTML = ""; return; }   // bấm lần hai là đóng
-    try {
-      const ds = (await api(`/contacts/${ev.currentTarget.dataset.contactLichsu}`
-                            + "/chu-so-huu/lich-su")).lich_su;
-      hop.innerHTML = ds.length
-        ? `<div class="contact-notes">${ds.map((d) => `
-            <article class="contact-note">
-              <p>${d.owner_ho_ten
-                    ? `Giao cho <b>${esc(d.owner_ho_ten)}</b>`
-                    : "<b>Thu hồi</b> — khách quay về của chung"} · ${esc(d.ly_do)}</p>
-              <small>${esc(d.actor_ten_dang_nhap || "?")} · ${clock(d.luc)}</small>
-            </article>`).join("")}</div>`
-        : '<p class="empty">Khách này chưa từng được giao cho ai.</p>';
-    } catch (e) { toast(e.message, true); }
-  });
-
-  $("#contact-note-form").addEventListener("submit", async (event) => {
+  $("#contact-note-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
@@ -3303,11 +3733,12 @@ async function loadContactDetail(id) {
     try {
       await api(`/contacts/${id}/notes`, { method: "POST", body: JSON.stringify(values) });
       toast("Đã lưu ghi chú nội bộ.");
-      form.reset();   // xem chú thích ở form nhãn: không reset là gửi trùng
+      form.reset();
+      state.khachLichSu = {};
       await loadContactDetail(id);
     } catch (error) { toast(error.message, true); }
   });
-  $("#contact-consent-form").addEventListener("submit", async (event) => {
+  $("#contact-consent-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
@@ -3316,20 +3747,116 @@ async function loadContactDetail(id) {
     try {
       await api(`/contacts/${id}/consents/${encodeURIComponent(purpose)}`, {
         method: "PUT",
-        body: JSON.stringify({ status: values.status, source: String(values.source || "").trim(), evidence: { captured_via: "dashboard" } }),
+        body: JSON.stringify({
+          status: values.status,
+          source: String(values.source || "").trim(),
+          evidence: { captured_via: "dashboard" },
+        }),
       });
       toast("Đã cập nhật consent và nhật ký kiểm toán.");
-      form.reset();   // xem chú thích ở form nhãn: không reset là gửi trùng
+      form.reset();
+      state.khachLichSu = {};
       await loadContactDetail(id);
     } catch (error) { toast(error.message, true); }
   });
-  $$('[data-open-conv]').forEach((button) => button.addEventListener("click", () => {
-    state.openConv = button.dataset.openConv;
-    doiMan("hoithoai");
-  }));
 }
 
+async function loadContactDetail(id) {
+  const detailSeq = (state.contactDetailSeq = (state.contactDetailSeq || 0) + 1);
+  let contact;
+  try { contact = await api(`/contacts/${id}`); }
+  catch (e) {
+    if (detailSeq !== state.contactDetailSeq || state.view !== "khachhang") return;
+    const oLoi = $("#contactdetail");
+    if (oLoi) {
+      oLoi.dataset.contactId = "";
+      oLoi.dataset.contactSig = "";
+      oLoi.innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    }
+    if (state.openContact === id && (e.ma === 404 || e.ma === 403 || e.ma === 422)) {
+      state.openContact = null;
+      toast(e.message, true);
+      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
+    }
+    return;
+  }
+  if (detailSeq !== state.contactDetailSeq || state.openContact !== id || state.view !== "khachhang") return;
+  state.contactData = contact;
+  const oGoc = $("#contactdetail");
+  if (!oGoc) return;
+  const tab = KH_TABS.some((t) => t.id === state.contactTab) ? state.contactTab : "tong_quan";
+  state.contactTab = tab;
+  const lsData = tab === "lich_su" ? (state.khachLichSu || {})[String(id)] : null;
+  const sig = JSON.stringify({
+    c: contact, tab, tr: truongKhach.ds,
+    q: [...(state.toiQuyen || [])].sort(), ls: lsData,
+  });
+  // Chống giật qua polling 6s: không đụng DOM khi dữ liệu và tab không thay đổi.
+  if (oGoc.dataset.contactId === String(id) && oGoc.dataset.contactSig === sig) {
+    if (tab === "lich_su" && !lsData) _taiLichSuKhach(String(id));
+    return;
+  }
+  const cuonCu = oGoc.scrollTop;
+  const dangGo = _luuDangGo(oGoc);
+  oGoc.innerHTML = _htmlChiTietKhach(contact, tab);
+  oGoc.dataset.contactId = String(id);
+  oGoc.dataset.contactSig = sig;
+  _traDangGo(oGoc, dangGo);
+  oGoc.scrollTop = cuonCu;
+  _ganFormChiTietKhach(id);
+  $("#contact-note-form")?.addEventListener("reset", () => {});
+  $("#contact-consent-form")?.addEventListener("reset", () => {});
+  if (tab === "lich_su") _taiLichSuKhach(String(id));
+}
 
+/* Ủy quyền sự kiện click 1 lần trên #contactdetail (chuyển tab, thao tác, mở hội thoại/đơn). */
+$("#contactdetail")?.addEventListener("click", (ev) => {
+  const tabNut = ev.target.closest("[data-khtab]");
+  if (tabNut && state.contactData) {
+    const moi = tabNut.dataset.khtab;
+    if (moi !== state.contactTab) {
+      state.khachNhapTam = state.khachNhapTam || {};
+      const oGoc = $("#contactdetail");
+      const key = `${state.contactData.id}:${state.contactTab}`;
+      state.khachNhapTam[key] = _luuDangGo(oGoc);
+      state.contactTab = moi;
+      _veChiTietKhach(state.contactData, true);
+      const nhapCu = state.khachNhapTam[`${state.contactData.id}:${moi}`];
+      if (nhapCu) _traDangGo(oGoc, nhapCu);
+      if (moi === "lich_su") _taiLichSuKhach(String(state.contactData.id), true);
+    }
+    return;
+  }
+  const nutGiao = ev.target.closest("[data-contact-giao]");
+  if (nutGiao) {
+    nutGiao.closest("details")?.removeAttribute("open");
+    giaoKhach(nutGiao.dataset.contactGiao, nutGiao.dataset.chu);
+    return;
+  }
+  const nutGop = ev.target.closest("[data-contact-gop]");
+  if (nutGop) {
+    nutGop.closest("details")?.removeAttribute("open");
+    _datCheDoKhach("gop", nutGop.dataset.contactGop);
+    return;
+  }
+  const nutUndo = ev.target.closest("[data-merge-undo]");
+  if (nutUndo) {
+    _hoanTacGopNut(nutUndo);
+    return;
+  }
+  const nutConv = ev.target.closest("[data-open-conv]");
+  if (nutConv) {
+    state.openConv = nutConv.dataset.openConv;
+    doiMan("hoithoai");
+    return;
+  }
+  const nutDon = ev.target.closest("[data-open-order]");
+  if (nutDon) {
+    const oid = nutDon.dataset.openOrder;
+    doiMan("donhang");
+    if (typeof dhTaiChiTiet === "function") dhTaiChiTiet(oid, true);
+  }
+});
 /* ---------------- đơn hàng ---------------- */
 
 /* Khớp `agent/core/tools.py::TRANG_THAI_DON`. Có test canh hai bên không
@@ -3630,7 +4157,7 @@ function dhVeBang(items) {
         <span class="dh-cust">${esc(o.khach_ten)}</span>
         <span class="dh-sub">${esc(o.khach_sdt || "—")}</span>
       </td>
-      <td>${srcBadge(o.channel, o.nen_tang)}</td>
+      <td>${srcBadge(o.channel, o.nen_tang, o.acc_channel, o.cv_channel)}</td>
       <td>
         <span class="dh-stack">
           <span class="tag tag--${ORDER_TONE[o.trang_thai] || "plain"}">${esc(ORDER_LABEL[o.trang_thai] || o.trang_thai)}</span>
@@ -3656,7 +4183,7 @@ function dhVeBang(items) {
       </div>
       <div class="dh-card__mid">
         <span><b>${esc(o.khach_ten)}</b> · ${esc(o.khach_sdt || "—")}</span>
-        ${srcBadge(o.channel, o.nen_tang)}
+        ${srcBadge(o.channel, o.nen_tang, o.acc_channel, o.cv_channel)}
       </div>
       <div class="dh-card__mid">
         <span>${dhThanhToanBadge(o)}</span>
@@ -4047,7 +4574,10 @@ async function loadOrders() {
     const channels = $("#orderChannel");
     for (const channel of data.kenh_co || []) {
       if (channels && ![...channels.options].some(option => option.value === channel)) {
-        channels.add(new Option(CHANNEL_LABEL[channel] || NEN_TANG_LABEL[channel] || channel, channel));
+        const nhan = typeof tenKenhTiepNhan === "function"
+          ? tenKenhTiepNhan(channel)
+          : (CHANNEL_LABEL[channel] || NEN_TANG_LABEL[channel] || channel);
+        channels.add(new Option(nhan, channel));
       }
     }
     dhCapNhatChip(data.dem_trang_thai);
@@ -4367,7 +4897,7 @@ function dhVeChiTiet() {
   panel.innerHTML = `<header class="cvx-ngan__dau">
       <div class="cvx-ngan__hang">
         <span class="tag tag--${ORDER_TONE[ct.trang_thai] || "plain"}">${esc(ORDER_LABEL[ct.trang_thai] || ct.trang_thai)}</span>
-        ${srcBadge(ct.channel, ct.nen_tang)}
+        ${srcBadge(ct.channel, ct.nen_tang, ct.acc_channel, ct.cv_channel)}
         <button type="button" class="btn btn--sm btn--ghost cvx-ngan__dong" data-odong aria-label="Đóng chi tiết">✕</button>
       </div>
       <h3 class="cvx-ngan__ten" id="orderDetailTitle" tabindex="-1">${esc(ct.ma_don)}</h3>
@@ -10887,7 +11417,7 @@ function _veSuCo(suCo) {
   }
   elChet.innerHTML = chet.length && typeof dongChet === "function" ? chet.map(dongChet).join("") : "";
   const themKenh = soKenh > kenh.length
-    ? `<div class="row"><span class="row__body"><span class="row__sub">Còn ${soKenh - kenh.length} kênh cần xác thực khác.</span></span><span class="row__side"><button type="button" class="btn btn--sm btn--ghost" data-mo-kenh="1">Xem tất cả (${soKenh}) →</button></span></div>`
+    ? `<div class="row"><span class="row__flag"></span><span class="row__body"><span class="row__sub">Còn ${soKenh - kenh.length} kênh cần xác thực khác.</span></span><span class="row__side"><button type="button" class="btn btn--sm btn--ghost" data-mo-kenh="1">Xem tất cả (${soKenh}) →</button></span></div>`
     : "";
   elKenh.innerHTML = kenh.map((k) => `<div class="row">
     <span class="row__flag row__flag--${k.muc === "chet" ? "halt" : "assist"}"></span>
@@ -12118,7 +12648,8 @@ const PT_LOC_TRUONG = [
 const ptState = { tab: "khach", moLoc: false, duLieu: null, reqSeq: 0 };
 
 function _ptTenKenh(k) {
-  if (!k) return "Không rõ";
+  if (!k || String(k).trim().toLowerCase() === "khong_ro") return "Chưa xác định";
+  if (typeof tenKenhTiepNhan === "function") return tenKenhTiepNhan(k);
   const s = String(k).toLowerCase();
   return (typeof CHANNEL_LABEL !== "undefined" && CHANNEL_LABEL[s])
     || NEN_TANG_LABEL[s] || KENH_TEN[k] || k;
@@ -14264,16 +14795,18 @@ function nhanHoiThoaiHtml(c) {
       data-nhan-dich="${esc(c.id)}">+ Nhãn</button>` : ""}`;
 }
 
-/* Khối nhãn khách trong Customer 360 (mục 6.4). */
+/* Khối nhãn khách trong Customer 360 (mục 6.4): nút + Nhãn cùng hàng tiêu đề, căn phải. */
 function nhanKhachHtml(contact) {
   const sua = state.toiQuyen && state.toiQuyen.has("khach.sua");
   const ds = contact.nhan || [];
-  return `<div class="profile-actions" id="contact-nhan">
-    <div class="profile-tags">${ds.length
-      ? ds.map((n) => chipNhan(n, sua ? { loai: "khach", dich: contact.id } : null)).join("")
-      : '<span class="empty">Chưa có nhãn.</span>'}</div>
-    ${sua ? `<button type="button" class="btn btn--sm" data-nhan-them="khach"
-      data-nhan-dich="${esc(contact.id)}">+ Nhãn</button>` : ""}</div>`;
+  return `<div class="kh-sec__head">
+    <h3 class="subhead">Nhãn khách hàng</h3>
+    ${sua ? `<button type="button" class="btn btn--sm btn--ghost" data-nhan-them="khach"
+      data-nhan-dich="${esc(contact.id)}">+ Nhãn</button>` : ""}
+  </div>
+  <div class="profile-tags" id="contact-nhan">${ds.length
+    ? ds.map((n) => chipNhan(n, sua ? { loai: "khach", dich: contact.id } : null)).join("")
+    : '<p class="kh-empty">Chưa có nhãn.</p>'}</div>`;
 }
 
 /* Hộp chọn một hoặc nhiều nhãn ĐANG DÙNG của một loại, bỏ những nhãn đã gắn. */
@@ -14365,29 +14898,6 @@ document.addEventListener("click", async (ev) => {
     }
     await _napLaiSauNhan(loai, dich);
   } catch (e) { toast(e.message, true); }
-});
-
-/* Ô lọc danh sách khách theo nhãn khách. Lọc ở MÁY CHỦ (`nhan_id`), không
- * lọc 100 dòng đã tải: khách thứ 101 mang nhãn thì lọc phía giao diện nói
- * "không có ai" — sai mà trông đúng. */
-async function napLocNhanKhach() {
-  const o = $("#contactLocNhan");
-  if (!o) return;
-  let ds = [];
-  try { ds = (await api(LOAI_NHAN.khach.duong)).nhan || []; } catch { o.hidden = true; return; }
-  const html = '<option value="">Mọi nhãn khách</option>'
-    + ds.map((n) => `<option value="${esc(n.id)}">${esc(n.ten)}</option>`).join("");
-  if (o.dataset.html !== html) {
-    o.innerHTML = html;
-    o.dataset.html = html;
-    o.value = state.khachNhan || "";
-  }
-  o.hidden = !ds.length && !state.khachNhan;
-}
-
-$("#contactLocNhan")?.addEventListener("change", (ev) => {
-  state.khachNhan = ev.target.value;
-  loadContacts();
 });
 
 /* ---------------- Quản lý nhãn (Cấu hình chung → tab "Quản lý nhãn") ---------------- */

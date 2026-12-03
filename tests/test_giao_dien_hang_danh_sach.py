@@ -33,36 +33,30 @@ JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
 
 def test_row_mac_dinh_van_giu_cot_3px_cho_thanh_trang_thai():
     """Thanh màu trạng thái là tín hiệu quét mắt nhanh nhất trên màn hình."""
-    khoi = CSS.split(".row {", 1)[1].split("}", 1)[0]
+    m = re.search(r"(?m)^\.row\s*\{([^}]*)\}", CSS)
+    assert m, "không tìm thấy luật .row toàn cục"
+    khoi = m.group(1)
     assert "3px" in khoi, "cột thanh trạng thái đã bị nới — nó sẽ biến mất"
 
 
-def test_co_bien_the_rieng_cho_dong_co_avatar():
-    assert ".row--avatar" in CSS, "chưa có biến thể cho dòng có avatar"
+def test_co_bien_the_rieng_cho_dong_khach_hai_hang():
+    """BA-KH-01: danh sách khách bỏ avatar, dùng dòng 2 hàng `.row.kh-row` không bị bó bởi cột 3px."""
+    assert ".row.kh-row {" in CSS, "chưa có biến thể .row.kh-row cho danh sách khách hàng"
+    khoi = CSS.split(".row.kh-row {", 1)[1].split("}", 1)[0]
+    assert "display: flex" in khoi and "flex-direction: column" in khoi
+    assert "grid-template-columns" not in khoi
 
 
-def test_bien_the_avatar_KHONG_dung_cot_3px():
-    khoi = CSS.split(".row--avatar", 1)[1].split("}", 1)[0]
-    assert "grid-template-columns" in khoi, "biến thể chưa đổi lưới cột"
-    assert "3px" not in khoi, "vẫn nhét avatar 32px vào ô 3px"
-
-
-def test_danh_sach_khach_hang_dung_bien_the_do():
-    """
-    Có CSS mà không gắn class là mã chết — đã xảy ra hai lần trong dự án này
-    hôm nay (lưới chặn mã lạ, và hàm nạp tồn kho).
-    """
-    khoi = JS.split("#contactlist", 1)[1][:900]
-    assert "row--avatar" in khoi, "danh sách khách hàng chưa dùng biến thể"
+def test_danh_sach_khach_hang_gon_hai_hang_khong_avatar():
+    khoi = JS.split("async function loadContacts", 1)[1].split("\n}\n", 1)[0]
+    assert "kh-row" in khoi, "danh sách khách hàng chưa dùng class kh-row"
+    assert '<span class="avatar">' not in khoi, "danh sách khách hàng phải bỏ avatar (BA-KH-01)"
+    assert "chuKhach(" not in khoi, "danh sách khách hàng phải bỏ nhãn trạng thái phân công (BA-KH-01)"
+    assert "danh tính" not in khoi, "danh sách khách hàng phải bỏ số lượng danh tính (BA-KH-01)"
 
 
 def test_moi_dong_dung_avatar_deu_phai_khai_bien_the():
-    """
-    Canh chung, không canh riêng một màn hình.
-
-    Thêm avatar vào một danh sách khác mà quên class là lỗi đè chữ quay lại
-    ở chỗ mới, và lần sau sẽ lại phải nhìn ảnh chụp màn hình mới biết.
-    """
+    """Không đặt .avatar vào `.row` 3px trần mà thiếu biến thể riêng."""
     for khoi in re.findall(r'class="row [^"]*"[^>]*>\s*<span class="avatar"', JS):
         assert "row--avatar" in khoi, (
             "một dòng đặt avatar vào cột 3px mà không khai biến thể"

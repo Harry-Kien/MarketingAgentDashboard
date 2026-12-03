@@ -884,6 +884,8 @@ def test_18_dia_chi_mau_thuan_khong_len_don(app_that):
     BƯỚC 2  Không đơn nào được ghi vào CSDL.
     BƯỚC 3  Địa chỉ cũ ba cấp ("Phường Bến Nghé, Quận 1, TP HCM") không bị chặn vì lý do địa chỉ.
     """
+    import uuid
+
     from agent import db
     from agent.core import tools
 
@@ -891,7 +893,7 @@ def test_18_dia_chi_mau_thuan_khong_len_don(app_that):
         return await tools._tao_don_hang({
             "items": [{"ten_san_pham": "không có", "so_luong": 1}], "khach_ten": "Chị Lan",
             "khach_sdt": "0912345678", "khach_dia_chi": dia_chi, "khach_da_xac_nhan": True},
-            products=[], conversation_id=None)
+            products=[], conversation_id=uuid.uuid4())
 
     async def dem():
         return (await db.fetchrow("SELECT count(*) n FROM orders"))["n"]

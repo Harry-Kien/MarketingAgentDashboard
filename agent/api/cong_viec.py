@@ -35,6 +35,12 @@ from pydantic import BaseModel, Field
 from agent import db
 from agent.core import cong_viec as cv
 from agent.core import giao_viec, thong_bao_noi_bo
+from agent.core.nen_tang import (
+    sql_khong_phai_cong_viec_phong_thu,
+    sql_khong_phai_don_phong_thu,
+    sql_khong_phai_hoi_thoai_phong_thu,
+    sql_khong_phai_khach_phong_thu,
+)
 
 from .routes import can_quyen
 
@@ -180,7 +186,7 @@ async def liet_ke(
 ) -> dict[str, Any]:
     loc, ts = cv.dieu_kien_pham_vi(nguoi=nguoi, so_tham_so=0)
     # Hai nhóm điều kiện (UX-14-02): `co_so` là phạm vi + bộ lọc phụ; `chip` là bộ lọc nhanh.
-    co_so = [loc]
+    co_so = [sql_khong_phai_cong_viec_phong_thu("cong_viec"), loc]
     chip: list[str] = []
 
     def them(menh_de: str, gia_tri: Any, vao: list[str] = co_so) -> None:
@@ -307,8 +313,10 @@ _SQL_NHAN_VIEN = cv.SQL_VIEC_VA_QUYEN + f"""
            q.sua,
            coalesce((SELECT {cv.SQL_CUNG_KENH} FROM viec), true) AS cung_kenh,
            (SELECT count(*) FROM cong_viec v WHERE v.nguoi_nhan = n.id
+              AND {sql_khong_phai_cong_viec_phong_thu("v")}
               AND v.trang_thai IN ('moi', 'dang_lam'))::int AS so_mo,
            (SELECT count(*) FROM cong_viec v WHERE v.nguoi_nhan = n.id
+              AND {sql_khong_phai_cong_viec_phong_thu("v")}
               AND v.trang_thai IN ('moi', 'dang_lam') AND v.han < now())::int AS so_qua_han
     FROM quyen q JOIN nguoi_dung n ON n.id = q.id
     WHERE q.doc
@@ -415,7 +423,7 @@ def _don_thay_duoc(bi_danh: str, n_moi: int, n_uid: int) -> str:
 async def _goi_y_don(nguoi: dict, *, q: str = "", contact_id: UUID | None = None,
                      limit: int = 8) -> list[dict[str, Any]]:
     ts: list[Any] = [_xem_moi_don(nguoi), str(nguoi["id"])]
-    dk = [_don_thay_duoc("o", 1, 2)]
+    dk = [sql_khong_phai_don_phong_thu("o"), _don_thay_duoc("o", 1, 2)]
     if contact_id is not None:
         ts.append(contact_id)
         dk.append(f"EXISTS (SELECT 1 FROM conversations kk WHERE kk.id = o.conversation_id "
@@ -463,7 +471,9 @@ async def goi_y_don(
     """
     if conversation_id is not None and contact_id is None:
         contact_id = await db.pool().fetchval(
-            "SELECT contact_id FROM conversations WHERE id = $1", conversation_id)
+            f"SELECT contact_id FROM conversations WHERE id = $1 AND {sql_khong_phai_hoi_thoai_phong_thu('conversations')}",
+            conversation_id,
+        )
         if contact_id is None:
             return {"don": []}
     return {"don": await _goi_y_don(nguoi, q=q, contact_id=contact_id, limit=limit)}
@@ -500,8 +510,12 @@ async def goi_y_cskh(
         or _co(nguoi, "cong_viec.xem_tat_ca")
     )
     ts: list[Any] = [moi_kenh, str(nguoi["id"])]
-    dk_ht = [_ht_thay_duoc("c", 1, 2), "coalesce(c.state, 'open') NOT IN ('resolved', 'closed')"]
-    dk_kh = [_khach_thay_duoc("ct", 1, 2)]
+    dk_ht = [
+        sql_khong_phai_hoi_thoai_phong_thu("c"),
+        _ht_thay_duoc("c", 1, 2),
+        "coalesce(c.state, 'open') NOT IN ('resolved', 'closed')",
+    ]
+    dk_kh = [sql_khong_phai_khach_phong_thu("ct"), _khach_thay_duoc("ct", 1, 2)]
     tu = q.strip()
     if tu:
         th = tu.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -579,7 +593,8 @@ async def ngu_canh_tao(
             "FROM orders o "
             "LEFT JOIN conversations oc ON oc.id = o.conversation_id "
             "LEFT JOIN channel_accounts ca ON ca.id = oc.account_id "
-            f"WHERE o.id = $1 AND {_don_thay_duoc('o', 2, 3)}",  # noqa: S608
+            f"WHERE o.id = $1 AND {sql_khong_phai_don_phong_thu('o')} "  # noqa: S608
+            f"  AND {_don_thay_duoc('o', 2, 3)}",
             order_id, _xem_moi_don(nguoi), str(nguoi["id"]),
         )
         if don is None:
@@ -588,7 +603,7 @@ async def ngu_canh_tao(
         viec_mo = await db.fetch(
             f"SELECT cong_viec.id, cong_viec.tieu_de, cong_viec.trang_thai FROM cong_viec "  # noqa: S608
             f"WHERE cong_viec.order_id = $1 AND cong_viec.trang_thai IN ('moi','dang_lam') "
-            f"AND {loc} ORDER BY cong_viec.tao_luc DESC LIMIT 5", order_id, *ts)
+            f"AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} AND {loc} ORDER BY cong_viec.tao_luc DESC LIMIT 5", order_id, *ts)
         dx_rows = await db.fetch(
             "SELECT id, hanh_dong, de_xuat FROM ai_de_xuat "
             "WHERE order_id = $1 AND trang_thai = 'cho_duyet' "
@@ -637,7 +652,8 @@ async def ngu_canh_tao(
         "FROM conversations c "
         "LEFT JOIN contacts ct ON ct.id = c.contact_id "
         "LEFT JOIN channel_accounts ca ON ca.id = c.account_id "
-        f"WHERE c.id = $1 AND {_ht_thay_duoc('c', 2, 3)}",  # noqa: S608
+        f"WHERE c.id = $1 AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "  # noqa: S608
+        f"  AND {_ht_thay_duoc('c', 2, 3)}",
         conversation_id, moi_kenh, str(nguoi["id"]))
     if hk is None:
         raise HTTPException(404, "Không tìm thấy hội thoại")
@@ -651,7 +667,7 @@ async def ngu_canh_tao(
     viec_mo = await db.fetch(
         f"SELECT cong_viec.id, cong_viec.tieu_de, cong_viec.trang_thai FROM cong_viec "  # noqa: S608
         f"WHERE cong_viec.conversation_id = $1 AND cong_viec.trang_thai IN ('moi','dang_lam') "
-        f"AND {loc} ORDER BY cong_viec.tao_luc DESC LIMIT 5", conversation_id, *ts)
+        f"AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} AND {loc} ORDER BY cong_viec.tao_luc DESC LIMIT 5", conversation_id, *ts)
     dx_rows = await db.fetch(
         "SELECT id, hanh_dong, de_xuat FROM ai_de_xuat "
         "WHERE conversation_id = $1 AND trang_thai = 'cho_duyet' "
@@ -704,7 +720,9 @@ async def tao(
     order_id = body.order_id
     if order_id is None and body.ma_don and body.ma_don.strip():
         order_id = await db.pool().fetchval(
-            "SELECT id FROM orders WHERE ma_don = $1", body.ma_don.strip())
+            f"SELECT id FROM orders WHERE ma_don = $1 AND {sql_khong_phai_don_phong_thu('orders')}",
+            body.ma_don.strip(),
+        )
         if order_id is None:
             raise HTTPException(422, f"Không tìm thấy đơn {body.ma_don.strip()}.")
 
@@ -744,7 +762,8 @@ async def tao(
             "       oc.account_id AS order_account_id "
             "FROM orders o "
             "LEFT JOIN conversations oc ON oc.id = o.conversation_id "
-            f"WHERE o.id = $1 AND {_don_thay_duoc('o', 2, 3)}",  # noqa: S608
+            f"WHERE o.id = $1 AND {sql_khong_phai_don_phong_thu('o')} "  # noqa: S608
+            f"  AND {_don_thay_duoc('o', 2, 3)}",
             order_id, _xem_moi_don(nguoi), str(nguoi["id"]))
         if order is None:
             if body.ma_don and body.order_id is None:
@@ -764,7 +783,8 @@ async def tao(
         moi_kenh = _co(nguoi, "hoi_thoai.xem_tat_ca") or _co(nguoi, "cong_viec.xem_tat_ca")
         hk = await db.fetchrow(
             "SELECT c.id, c.contact_id, c.account_id, c.state, c.mode, c.assigned_to "
-            f"FROM conversations c WHERE c.id = $1 AND {_ht_thay_duoc('c', 2, 3)}",  # noqa: S608
+            f"FROM conversations c WHERE c.id = $1 AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "  # noqa: S608
+            f"AND {_ht_thay_duoc('c', 2, 3)}",
             body.conversation_id, moi_kenh, str(nguoi["id"]))
         if hk is None:
             raise HTTPException(404, "Không tìm thấy hội thoại")
@@ -784,7 +804,8 @@ async def tao(
             or _co(nguoi, "cong_viec.xem_tat_ca")
         )
         kh_hop_le = await db.pool().fetchval(
-            f"SELECT ct.id FROM contacts ct WHERE ct.id = $1 AND {_khach_thay_duoc('ct', 2, 3)}",  # noqa: S608
+            f"SELECT ct.id FROM contacts ct WHERE ct.id = $1 AND {sql_khong_phai_khach_phong_thu('ct')} "  # noqa: S608
+            f"AND {_khach_thay_duoc('ct', 2, 3)}",
             body.contact_id, moi_khach, str(nguoi["id"]),
         )
         if kh_hop_le is None:
@@ -919,7 +940,8 @@ async def chi_tiet(
     """Một việc kèm LỊCH SỬ HOẠT ĐỘNG — cùng phạm vi với danh sách."""
     loc, ts = cv.dieu_kien_pham_vi(nguoi=nguoi, so_tham_so=1)
     d = await db.fetchrow(
-        f"SELECT {_CHON} {_JOIN} WHERE cong_viec.id = $1 AND {loc}",  # noqa: S608
+        f"SELECT {_CHON} {_JOIN} WHERE cong_viec.id = $1 "
+        f"AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} AND {loc}",  # noqa: S608
         cong_viec_id, *ts)
     if d is None:
         raise HTTPException(404, "Không tìm thấy công việc")
@@ -1021,7 +1043,7 @@ async def sua(
             cu = await conn.fetchrow(
                 "SELECT trang_thai, nguoi_nhan, nguoi_giao, order_id, loai_xu_ly_don, "
                 "       ket_qua_xu_ly_don, tieu_de FROM cong_viec "
-                f"WHERE id = $1 AND {loc} FOR UPDATE",  # noqa: S608
+                f"WHERE id = $1 AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} AND {loc} FOR UPDATE",  # noqa: S608
                 cong_viec_id, *ts)
             if cu is None:
                 raise HTTPException(404, "Không tìm thấy công việc")
@@ -1119,7 +1141,8 @@ async def tu_dong_giao(
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             tieu_de = await conn.fetchval(
-                f"SELECT tieu_de FROM cong_viec WHERE id = $1 AND {loc}",  # noqa: S608
+                f"SELECT tieu_de FROM cong_viec WHERE id = $1 "
+                f"AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} AND {loc}",  # noqa: S608
                 cong_viec_id, *ts)
             if tieu_de is None:
                 raise HTTPException(404, "Không tìm thấy công việc")
@@ -1154,7 +1177,8 @@ async def xoa(
     """
     loc, ts = cv.dieu_kien_pham_vi(nguoi=nguoi, so_tham_so=1, chi_loc_kenh=True)
     r = await db.execute(
-        f"DELETE FROM cong_viec WHERE id = $1 AND {loc}",  # noqa: S608
+        f"DELETE FROM cong_viec WHERE id = $1 "
+        f"AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} AND {loc}",  # noqa: S608
         cong_viec_id, *ts)
     if r.endswith(" 0"):
         raise HTTPException(404, "Không tìm thấy công việc")

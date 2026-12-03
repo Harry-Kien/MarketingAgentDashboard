@@ -559,3 +559,165 @@ def test_luu_vao_dashboard_va_che_bi_mat():
     assert "data-kntt-sua-bi-mat" not in out["emptySecret"] and " disabled" not in out["emptySecret"]
     assert "data-kntt-luu-env" not in out["csdlText"] and 'data-kntt-xoa="GHN_SHOP_ID"' in out["csdlText"]
     assert "data-kntt-luu-env" not in out["trongText"]
+
+
+def test_che_bi_mat_va_luu_env_ket_noi_va_ai():
+    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    assert "data-kntt-sua-bi-mat" in src22 and "data-kntt-huy-bi-mat" in src22
+    assert "o.disabled || o.closest" in src22
+    assert "data-kntt-luu-env" in src22 and "b.dataset.knttLuuEnv" in src22
+    assert "knttDvMo" in src22 and "hoiHop({" in src22
+    assert "knttDongNguon(" in src23 and 'class="panel ai-ncc"' in src23
+
+
+def test_kntt_thu_thap_va_sua_bi_mat_khong_gui_dau_che():
+    """Thay thế toàn bộ hành vi của credentials_ui.playwright.js: gọi thẳng knttGanSuKien +
+    knttGom/knttLuu/knttKiem: lưu/kiểm tra không đổi bỏ qua bí mật, bấm Chỉnh sửa mở ô nhập,
+    kiểm tra chỉ gửi giá trị mới, bấm Hủy chỉnh sửa xóa chữ chưa lưu và khóa lại, bấm Lưu chỉ
+    gửi trường thay thế và gọi napLai() khóa lại, không bao giờ gửi chuỗi che ••••."""
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    assert node, "Cần node"
+    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    code = src22[src22.index("function knttGom"):src22.index("async function ganKetNoiTichHop")]
+    ma = (
+        "const requests = [];\n"
+        "const toasts = [];\n"
+        "let knttDvMo = null;\n"
+        "function $$(s, r) { return r._inputs; }\n"
+        "function _oDaSua(o) { return o.value !== o.defaultValue; }\n"
+        "function toast(m, e) { toasts.push([m, !!e]); }\n"
+        "const document = { querySelector() { return null; }, getElementById() { return null; } };\n"
+        "async function api(url, opts) {\n"
+        "  const body = JSON.parse(opts.body);\n"
+        "  requests.push({ url, ...body });\n"
+        "  return url.endsWith('/kiem-tra')\n"
+        "    ? { ok: true, chi_tiet: 'Mock OK', dung_gia_tri_luu: false }\n"
+        "    : { hong: [], da_luu: Object.keys(body.gia_tri) };\n"
+        "}\n"
+        + code
+        + """
+        function taoBiMat(khoa) {
+          const daLuu = { hidden: false };
+          const nhap = { hidden: true };
+          let focused = '';
+          const btnSua = {
+            dataset: {},
+            hasAttribute(a) { return a === 'data-kntt-sua-bi-mat'; },
+            focus() { focused = 'sua'; },
+            closest(sel) { return sel === 'button' ? btnSua : sel === '[data-kntt-bi-mat]' ? wrap : sel === '[data-kntt-dv]' ? the : null; },
+          };
+          const btnHuy = {
+            dataset: {},
+            hasAttribute(a) { return a === 'data-kntt-huy-bi-mat'; },
+            closest(sel) { return sel === 'button' ? btnHuy : sel === '[data-kntt-bi-mat]' ? wrap : sel === '[data-kntt-dv]' ? the : null; },
+          };
+          const input = {
+            dataset: { knttKhoa: khoa }, value: '', defaultValue: '', disabled: true,
+            focus() { focused = 'input'; },
+            closest(sel) { return sel === '[hidden]' && nhap.hidden ? nhap : null; },
+          };
+          const wrap = {
+            querySelector(sel) {
+              if (sel === 'input') return input;
+              if (sel === '[data-kntt-da-luu]') return daLuu;
+              if (sel === '[data-kntt-nhap-bi-mat]') return nhap;
+              if (sel === '[data-kntt-sua-bi-mat]') return btnSua;
+              return null;
+            },
+          };
+          return { daLuu, nhap, input, btnSua, btnHuy, getFocused: () => focused };
+        }
+        const sKey = taoBiMat('ERPNEXT_API_KEY');
+        const sSec = taoBiMat('ERPNEXT_API_SECRET');
+        const newTok = { dataset: { knttKhoa: 'NEW_TOKEN' }, value: '', defaultValue: '', disabled: false, closest: () => null };
+        const urlFld = { dataset: { knttKhoa: 'ERPNEXT_URL' }, value: 'http://erp.test', defaultValue: 'http://erp.test', disabled: false, closest: () => null };
+        const the = {
+          dataset: { knttDv: 'erpnext' },
+          _inputs: [sKey.input, sSec.input, newTok, urlFld],
+          querySelector() { return { textContent: '' }; },
+        };
+        const btnLuu = {
+          dataset: { knttLuu: 'erpnext' }, hasAttribute: () => false,
+          closest(sel) { return sel === 'button' ? btnLuu : sel === '[data-kntt-dv]' ? the : null; },
+        };
+        const btnKiem = {
+          dataset: { knttKiem: 'erpnext' }, hasAttribute: () => false,
+          closest(sel) { return sel === 'button' ? btnKiem : sel === '[data-kntt-dv]' ? the : null; },
+        };
+        let onClick = null;
+        const goc = {
+          contains: () => true,
+          addEventListener(ev, fn) { if (ev === 'click') onClick = fn; },
+        };
+        let napLaiCount = 0;
+        knttGanSuKien(goc, async () => {
+          napLaiCount++;
+          // Mô phỏng dựng lại DOM khóa ô sau khi lưu
+          for (const s of [sKey, sSec]) {
+            s.daLuu.hidden = false; s.nhap.hidden = true; s.input.disabled = true; s.input.value = '';
+          }
+        });
+        async function run() {
+          // 1. Không sửa gì -> bấm Lưu không gửi request, bấm Kiểm tra gửi {}
+          await onClick({ target: btnLuu });
+          const reqSauLuuTrong = requests.length;
+          await onClick({ target: btnKiem });
+          const kiemTrong = requests.at(-1).gia_tri;
+
+          // 2. Bấm Chỉnh sửa ERPNEXT_API_SECRET -> mở ô nhập, ẩn Đã lưu, focus ô nhập; để trống vẫn gửi {}
+          await onClick({ target: sSec.btnSua });
+          const moSua = { daLuuHidden: sSec.daLuu.hidden, nhapHidden: sSec.nhap.hidden, disabled: sSec.input.disabled, focused: sSec.getFocused() };
+          await onClick({ target: btnKiem });
+          const kiemSuaRong = requests.at(-1).gia_tri;
+
+          // 3. Nhập bí mật mới -> Kiểm tra chỉ gửi đúng trường mới
+          sSec.input.value = 'fake-new-secret';
+          await onClick({ target: btnKiem });
+          const kiemSuaMoi = requests.at(-1).gia_tri;
+
+          // 4. Bấm Hủy chỉnh sửa -> xóa chữ chưa lưu, khóa lại ô nhập, hiện lại Đã lưu; Kiểm tra gửi {}
+          await onClick({ target: sSec.btnHuy });
+          const sauHuy = { val: sSec.input.value, disabled: sSec.input.disabled, daLuuHidden: sSec.daLuu.hidden, nhapHidden: sSec.nhap.hidden, focused: sSec.getFocused() };
+          await onClick({ target: btnKiem });
+          const kiemSauHuy = requests.at(-1).gia_tri;
+
+          // 5. Bấm Chỉnh sửa ERPNEXT_API_KEY -> nhập thay thế -> bấm Lưu chỉ gửi ERPNEXT_API_KEY và khóa lại sau napLai
+          await onClick({ target: sKey.btnSua });
+          sKey.input.value = 'fake-replacement';
+          await onClick({ target: btnLuu });
+          const luuThayThe = requests.at(-1).gia_tri;
+          const khoaLaiSauLuu = sKey.input.disabled && sKey.nhap.hidden && !sKey.daLuu.hidden;
+
+          // 6. Nhập lần đầu NEW_TOKEN -> Lưu chỉ gửi NEW_TOKEN, không bao giờ có ••••
+          newTok.value = 'fake-first-token';
+          await onClick({ target: btnLuu });
+          const luuLanDau = requests.at(-1).gia_tri;
+
+          console.log(JSON.stringify({
+            reqSauLuuTrong, kiemTrong, moSua, kiemSuaRong, kiemSuaMoi, sauHuy, kiemSauHuy,
+            luuThayThe, khoaLaiSauLuu, napLaiCount, luuLanDau,
+            coDauChe: JSON.stringify(requests).includes('••••'),
+          }));
+        }
+        run();
+        """
+    )
+    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["reqSauLuuTrong"] == 0
+    assert out["kiemTrong"] == {}
+    assert out["moSua"] == {"daLuuHidden": True, "nhapHidden": False, "disabled": False, "focused": "input"}
+    assert out["kiemSuaRong"] == {}
+    assert out["kiemSuaMoi"] == {"ERPNEXT_API_SECRET": "fake-new-secret"}
+    assert out["sauHuy"] == {"val": "", "disabled": True, "daLuuHidden": False, "nhapHidden": True, "focused": "sua"}
+    assert out["kiemSauHuy"] == {}
+    assert out["luuThayThe"] == {"ERPNEXT_API_KEY": "fake-replacement"}
+    assert out["khoaLaiSauLuu"] is True and out["napLaiCount"] == 2
+    assert out["luuLanDau"] == {"NEW_TOKEN": "fake-first-token"}
+    assert out["coDauChe"] is False

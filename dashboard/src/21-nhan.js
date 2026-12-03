@@ -82,16 +82,18 @@ function nhanHoiThoaiHtml(c) {
       data-nhan-dich="${esc(c.id)}">+ Nhãn</button>` : ""}`;
 }
 
-/* Khối nhãn khách trong Customer 360 (mục 6.4). */
+/* Khối nhãn khách trong Customer 360 (mục 6.4): nút + Nhãn cùng hàng tiêu đề, căn phải. */
 function nhanKhachHtml(contact) {
   const sua = state.toiQuyen && state.toiQuyen.has("khach.sua");
   const ds = contact.nhan || [];
-  return `<div class="profile-actions" id="contact-nhan">
-    <div class="profile-tags">${ds.length
-      ? ds.map((n) => chipNhan(n, sua ? { loai: "khach", dich: contact.id } : null)).join("")
-      : '<span class="empty">Chưa có nhãn.</span>'}</div>
-    ${sua ? `<button type="button" class="btn btn--sm" data-nhan-them="khach"
-      data-nhan-dich="${esc(contact.id)}">+ Nhãn</button>` : ""}</div>`;
+  return `<div class="kh-sec__head">
+    <h3 class="subhead">Nhãn khách hàng</h3>
+    ${sua ? `<button type="button" class="btn btn--sm btn--ghost" data-nhan-them="khach"
+      data-nhan-dich="${esc(contact.id)}">+ Nhãn</button>` : ""}
+  </div>
+  <div class="profile-tags" id="contact-nhan">${ds.length
+    ? ds.map((n) => chipNhan(n, sua ? { loai: "khach", dich: contact.id } : null)).join("")
+    : '<p class="kh-empty">Chưa có nhãn.</p>'}</div>`;
 }
 
 /* Hộp chọn một hoặc nhiều nhãn ĐANG DÙNG của một loại, bỏ những nhãn đã gắn. */
@@ -183,29 +185,6 @@ document.addEventListener("click", async (ev) => {
     }
     await _napLaiSauNhan(loai, dich);
   } catch (e) { toast(e.message, true); }
-});
-
-/* Ô lọc danh sách khách theo nhãn khách. Lọc ở MÁY CHỦ (`nhan_id`), không
- * lọc 100 dòng đã tải: khách thứ 101 mang nhãn thì lọc phía giao diện nói
- * "không có ai" — sai mà trông đúng. */
-async function napLocNhanKhach() {
-  const o = $("#contactLocNhan");
-  if (!o) return;
-  let ds = [];
-  try { ds = (await api(LOAI_NHAN.khach.duong)).nhan || []; } catch { o.hidden = true; return; }
-  const html = '<option value="">Mọi nhãn khách</option>'
-    + ds.map((n) => `<option value="${esc(n.id)}">${esc(n.ten)}</option>`).join("");
-  if (o.dataset.html !== html) {
-    o.innerHTML = html;
-    o.dataset.html = html;
-    o.value = state.khachNhan || "";
-  }
-  o.hidden = !ds.length && !state.khachNhan;
-}
-
-$("#contactLocNhan")?.addEventListener("change", (ev) => {
-  state.khachNhan = ev.target.value;
-  loadContacts();
 });
 
 /* ---------------- Quản lý nhãn (Cấu hình chung → tab "Quản lý nhãn") ---------------- */

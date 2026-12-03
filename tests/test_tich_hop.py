@@ -331,3 +331,18 @@ def test_dich_vu_khai_nhung_duoc():
         assert theo_ma[ten].get("nhung_duoc") is True, ten
     # Chính dashboard KHÔNG được tự nhúng vào chính nó.
     assert not theo_ma["dashboard"].get("nhung_duoc")
+
+
+def test_proxy_khong_sinh_operation_id_trung():
+    """Client sinh từ OpenAPI cần operationId duy nhất cho từng thao tác."""
+    import warnings
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.include_router(tich_hop.router)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        schema = app.openapi()
+    ids = [op["operationId"] for p in schema["paths"].values() for op in p.values()
+           if isinstance(op, dict) and "operationId" in op]
+    assert len(ids) == len(set(ids))

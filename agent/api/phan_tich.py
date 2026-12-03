@@ -130,6 +130,15 @@ from fastapi import APIRouter, Depends, Query
 
 from agent import db
 from agent.core.lien_he_nhom import sql_khong_phai_nhom, sql_la_nhom
+from agent.core.nen_tang import (
+    THU_TU_NEN_TANG,
+    TEN_NEN_TANG,
+    chuan_hoa_nen_tang,
+    sql_khong_phai_don_phong_thu,
+    sql_khong_phai_hoi_thoai_phong_thu,
+    sql_khong_phai_tai_khoan_phong_thu,
+    sql_nen_tang_tin_cay,
+)
 from agent.omnichannel import sla_muc_tieu
 from agent.omnichannel.sla import thoi_gian_sla_da_tieu_thu
 
@@ -417,6 +426,10 @@ WHERE $8::text IS NULL OR t.ho_so = $8
 ORDER BY t.tin DESC
 """
 
+_SQL_NT_CONV = sql_nen_tang_tin_cay("c.nen_tang", "tk.channel", "c.channel")
+_SQL_NT_DON_NGOAI = sql_nen_tang_tin_cay("o.channel")
+_SQL_NT_DON_NGOAI_2 = sql_nen_tang_tin_cay("o2.channel")
+
 _SQL_THEO_KENH = _DAU + f""",
 tin_k AS (
     SELECT m.conversation_id,
@@ -430,7 +443,7 @@ tin_k AS (
     WHERE m.created_at >= k.tu AND m.created_at < k.den
     GROUP BY 1
 )
-SELECT coalesce(c.nen_tang, c.channel) AS kenh,
+SELECT {_SQL_NT_CONV} AS kenh,
        c.account_id,
        tk.display_name AS tai_khoan,
        count(*) FILTER (WHERE c.created_at >= k.tu AND c.created_at < k.den) AS hoi_thoai_moi,
@@ -466,8 +479,8 @@ GROUP BY 1
 ORDER BY chi_phi DESC, so_tin DESC, 1
 """
 
-_SQL_CHI_PHI_TOP = _DAU + """
-SELECT c.id, c.customer_name, coalesce(c.nen_tang, c.channel) AS kenh,
+_SQL_CHI_PHI_TOP = _DAU + f"""
+SELECT c.id, c.customer_name, {_SQL_NT_CONV} AS kenh,
        tk.display_name AS tai_khoan,
        count(m.id) AS so_tin,
        coalesce(sum(m.cost_usd), 0) AS chi_phi,
@@ -478,7 +491,7 @@ JOIN hp ON hp.id = m.conversation_id
 JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN channel_accounts tk ON tk.id = c.account_id, khoang k
 WHERE m.role = 'agent' AND m.created_at >= k.tu AND m.created_at < k.den
-GROUP BY c.id, c.customer_name, coalesce(c.nen_tang, c.channel), tk.display_name
+GROUP BY c.id, c.customer_name, {_SQL_NT_CONV}, tk.display_name
 ORDER BY chi_phi DESC, so_tin DESC
 LIMIT 5
 """
@@ -499,24 +512,25 @@ don_pv AS (
     SELECT o.id, o.conversation_id, o.channel, o.items, o.tong_tien, o.trang_thai,
            o.so_tien_da_thu, o.da_thu_luc, o.created_at,
            {_TT_DON_HIEN_TAI} AS tt_hien_tai,
-           coalesce(c.nen_tang, c.channel, o.channel) AS kenh_goc,
+           {sql_nen_tang_tin_cay("c.nen_tang", "tk.channel", "c.channel", "o.channel")} AS kenh_goc,
            c.account_id AS tk_id,
            tk.display_name AS tk_ten
     FROM orders o
     LEFT JOIN conversations c ON c.id = o.conversation_id
     LEFT JOIN channel_accounts tk ON tk.id = c.account_id
     WHERE o.channel <> 'phong_thu'
-      AND (c.id IS NULL OR c.channel <> 'phong_thu')
+      AND {sql_khong_phai_don_phong_thu("o")}
+      AND (c.id IS NULL OR (c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu("c")}))
       AND (
         (o.conversation_id IS NOT NULL AND o.conversation_id IN (SELECT id FROM hp))
         OR (o.conversation_id IS NULL
             AND $3::bool
             AND $5::uuid IS NULL AND $7::uuid IS NULL AND $8::text IS NULL
-            AND ($6::text IS NULL OR o.channel = $6))
+            AND ($6::text IS NULL OR {_SQL_NT_DON_NGOAI} = $6))
       )
 )"""
 
-_SQL_BAN_HANG_TONG = _DON_PV + """,
+_SQL_BAN_HANG_TONG = _DON_PV + f""",
 don_ky AS (
     SELECT * FROM don_pv d, khoang k
     WHERE d.created_at >= k.tu AND d.created_at < k.den
@@ -548,9 +562,10 @@ SELECT
   (SELECT so_don_thu FROM thu_ky) AS so_don_ghi_nhan_thu,
   (SELECT count(*) FROM orders o2, khoang k
     WHERE o2.conversation_id IS NULL AND o2.channel <> 'phong_thu'
+      AND {sql_khong_phai_don_phong_thu("o2")}
       AND o2.created_at >= k.tu AND o2.created_at < k.den
       AND $3::bool
-      AND ($6::text IS NULL OR o2.channel = $6)
+      AND ($6::text IS NULL OR {_SQL_NT_DON_NGOAI_2} = $6)
       AND ($5::uuid IS NOT NULL OR $7::uuid IS NOT NULL OR $8::text IS NOT NULL)) AS don_ngoai_hoi_thoai_bi_loc
 """
 
@@ -625,8 +640,8 @@ GROUP BY 1, 2, 3, 4
 ORDER BY gia_tri_khong_huy DESC, tong_don DESC, 1
 """
 
-_SQL_TIN = _DAU + """
-SELECT coalesce(c.nen_tang, c.channel) AS kenh, m.role AS vai,
+_SQL_TIN = _DAU + f"""
+SELECT {_SQL_NT_CONV} AS kenh, m.role AS vai,
        count(*) FILTER (WHERE m.direction = 'inbound') AS nhan,
        count(*) FILTER (WHERE m.direction <> 'inbound' AND m.delivery_status = 'sent') AS gui,
        count(*) FILTER (WHERE m.direction <> 'inbound'
@@ -634,7 +649,8 @@ SELECT coalesce(c.nen_tang, c.channel) AS kenh, m.role AS vai,
        count(*) FILTER (WHERE m.direction <> 'inbound'
                         AND m.delivery_status NOT IN ('sent', 'failed', 'dead')) AS chua_gui
 FROM messages m JOIN hp ON hp.id = m.conversation_id
-JOIN conversations c ON c.id = m.conversation_id, khoang k
+JOIN conversations c ON c.id = m.conversation_id
+LEFT JOIN channel_accounts tk ON tk.id = c.account_id, khoang k
 WHERE m.created_at >= k.tu AND m.created_at < k.den
 GROUP BY 1, 2 ORDER BY 1, 2
 """
@@ -901,7 +917,11 @@ async def tinh(tu: date, den: date, *, xem_het: bool, nguoi_id: uuid.UUID,
                account_id: uuid.UUID | None = None, kenh: str | None = None,
                nhan_vien: uuid.UUID | None = None, ho_so: str | None = None) -> dict[str, Any]:
     """Toàn bộ số liệu màn Phân tích. Tách khỏi route để test gọi thẳng."""
-    ts = (tu, den, xem_het, nguoi_id, account_id, kenh or None, nhan_vien, ho_so)
+    kenh_loc = None
+    if kenh:
+        k_sach = kenh.strip().lower()
+        kenh_loc = "khong_ro" if k_sach == "khong_ro" else (chuan_hoa_nen_tang(k_sach) or k_sach)
+    ts = (tu, den, xem_het, nguoi_id, account_id, kenh_loc, nhan_vien, ho_so)
 
     ht = await db.fetchrow(_SQL_HOI_THOAI, *ts) or {}
     theo_ngay = await db.fetch(_SQL_THEO_NGAY, *ts)
@@ -1174,19 +1194,28 @@ async def bo_loc(nguoi: dict = Depends(can_quyen("bao_cao.doc"))) -> dict[str, A
     xem_het = _xem_tat_ca_kenh(nguoi)
     nid = uuid.UUID(str(nguoi["id"]))
     tai_khoan = await db.fetch(
-        "SELECT tk.id, tk.display_name, tk.channel FROM channel_accounts tk "
-        "WHERE $1 OR EXISTS (SELECT 1 FROM account_memberships am "
-        "                    WHERE am.account_id = tk.id AND am.user_id = $2) "
+        f"SELECT tk.id, tk.display_name, tk.channel FROM channel_accounts tk "
+        f"WHERE {sql_khong_phai_tai_khoan_phong_thu('tk')} "
+        "AND ($1 OR EXISTS (SELECT 1 FROM account_memberships am "
+        "                    WHERE am.account_id = tk.id AND am.user_id = $2)) "
         "ORDER BY tk.display_name", xem_het, nid)
     nen_tang = await db.fetch(
-        "SELECT DISTINCT kenh FROM ("
-        "  SELECT coalesce(c.nen_tang, c.channel) AS kenh FROM conversations c "
-        "  WHERE c.channel <> 'phong_thu' AND ($1 OR EXISTS (SELECT 1 FROM account_memberships am "
+        f"SELECT DISTINCT kenh FROM ("
+        f"  SELECT {_SQL_NT_CONV} AS kenh FROM conversations c "
+        "  LEFT JOIN channel_accounts tk ON tk.id = c.account_id "
+        f"  WHERE c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
+        "    AND ($1 OR EXISTS (SELECT 1 FROM account_memberships am "
         "        WHERE am.account_id = c.account_id AND am.user_id = $2)) "
         "  UNION "
-        "  SELECT o.channel AS kenh FROM orders o "
-        "  WHERE o.channel <> 'phong_thu' AND o.conversation_id IS NULL AND $1"
-        ") x ORDER BY 1", xem_het, nid)
+        f"  SELECT {_SQL_NT_DON_NGOAI} AS kenh FROM orders o "
+        f"  WHERE o.channel <> 'phong_thu' AND {sql_khong_phai_don_phong_thu('o')} "
+        "    AND o.conversation_id IS NULL AND $1"
+        ") x", xem_het, nid)
+    thu_tu_nt = {m: i for i, m in enumerate(THU_TU_NEN_TANG)}
+    ds_kenh = sorted(
+        {r["kenh"] for r in nen_tang if r["kenh"] and r["kenh"] != "phong_thu"},
+        key=lambda x: (thu_tu_nt.get(x, 99), TEN_NEN_TANG.get(x, x)),
+    )
     nhan_vien = await db.fetch(
         "SELECT id, coalesce(nullif(ho_ten, ''), ten_dang_nhap) AS ten, khoa FROM nguoi_dung "
         "ORDER BY khoa, 2")
@@ -1194,7 +1223,7 @@ async def bo_loc(nguoi: dict = Depends(can_quyen("bao_cao.doc"))) -> dict[str, A
     return {
         "tai_khoan": [{"id": str(r["id"]), "ten": r["display_name"], "kenh": r["channel"]}
                       for r in tai_khoan],
-        "kenh": [r["kenh"] for r in nen_tang if r["kenh"]],
+        "kenh": ds_kenh,
         "nhan_vien": [{"id": str(r["id"]), "ten": r["ten"], "khoa": r["khoa"]} for r in nhan_vien],
         "ho_so": [{"id": "mac_dinh", "ten": "Mặc định"}]
                  + [{"id": str(r["id"]), "ten": r["ten"], "bat": r["bat"]} for r in ho_so],

@@ -22,6 +22,8 @@ from uuid import uuid4
 import asyncpg
 import pytest
 
+from conftest import co_bat_trinh_duyet
+
 ROOT = Path(__file__).resolve().parent.parent
 JS_NAV = (ROOT / "dashboard" / "src" / "01b-dieu-huong.js").read_text(encoding="utf-8")
 
@@ -122,6 +124,10 @@ def test_node_hash_routing_parser_va_chong_trung():
     assert out["hash"] == "#/donhang"
 
 
+@pytest.mark.skipif(
+    not co_bat_trinh_duyet("RUN_UX02_BROWSER"),
+    reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1 hoặc RUN_UX02_BROWSER=1)",
+)
 def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
     """Kiểm thử E2E Playwright Desktop & Mobile đầy đủ TC-NAV-01..18 trên CSDL kiemthu."""
     dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"

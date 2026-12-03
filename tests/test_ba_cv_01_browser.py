@@ -19,13 +19,15 @@ import uuid
 import asyncpg
 import pytest
 
+from conftest import co_bat_trinh_duyet
+
 pytestmark = pytest.mark.skipif(
-    os.getenv("RUN_CV_BROWSER") != "1",
-    reason="Opt-in real browser / kiemthu",
+    not co_bat_trinh_duyet("RUN_CV_BROWSER"),
+    reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1 hoặc RUN_CV_BROWSER=1)",
 )
 
 
-def test_ba_cv_01_desktop_mobile(monkeypatch):
+def test_ba_cv_01_desktop_mobile(monkeypatch, tmp_path):
     import json
     import uvicorn
     from playwright.sync_api import sync_playwright, expect
@@ -35,7 +37,7 @@ def test_ba_cv_01_desktop_mobile(monkeypatch):
     from agent.api.routes import TEN_COOKIE
     from agent.main import app
 
-    dsn = os.environ["DATABASE_URL"]
+    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
     assert urlsplit(dsn).path == "/kiemthu", "Never run UI fixtures on production"
 
     marker = "CV01-" + uuid.uuid4().hex[:8]
@@ -50,7 +52,7 @@ def test_ba_cv_01_desktop_mobile(monkeypatch):
     outbox_id = uuid.uuid4()
     token = uuid.uuid4().hex + uuid.uuid4().hex
 
-    shots = Path("docs/uat_evidence_ba_cv_01_tinh_chinh")
+    shots = tmp_path / "uat_evidence_ba_cv_01_tinh_chinh"
     shots.mkdir(parents=True, exist_ok=True)
 
     async def setup():

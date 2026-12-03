@@ -831,7 +831,7 @@ MUC: tuple[Muc, ...] = (
                "chạy bằng node)", DAT,
                (T + "test_thanh_thong_tin_hoi_thoai.py::test_bang_nut_theo_trang_thai_va_quyen",
                 T + "test_thanh_thong_tin_hoi_thoai.py::test_khong_bao_gio_qua_nhieu_nut_mot_luc",
-                T + "test_thanh_thong_tin_hoi_thoai.py::test_tu_gui_moi_duyet_truoc_va_nguoc_lai")),
+                T + "test_ba_ht_01_trang_thai_va_hanh_dong.py::test_ba_ht_01_dong_bo_trang_thai_va_ma_tran_hanh_dong")),
         YeuCau("Ô soạn hai kiểu \"Trả lời khách\" / \"Ghi chú nội bộ\"; kiểu ghi chú không bao "
                "giờ gọi đường gửi; bản nháp tách theo kiểu", DAT,
                (T + "test_thanh_thong_tin_hoi_thoai.py::test_o_soan_kieu_ghi_chu_khong_bao_gio_goi_duong_gui",

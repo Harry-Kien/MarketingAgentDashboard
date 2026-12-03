@@ -222,7 +222,7 @@ function _veSuCo(suCo) {
   }
   elChet.innerHTML = chet.length && typeof dongChet === "function" ? chet.map(dongChet).join("") : "";
   const themKenh = soKenh > kenh.length
-    ? `<div class="row"><span class="row__body"><span class="row__sub">Còn ${soKenh - kenh.length} kênh cần xác thực khác.</span></span><span class="row__side"><button type="button" class="btn btn--sm btn--ghost" data-mo-kenh="1">Xem tất cả (${soKenh}) →</button></span></div>`
+    ? `<div class="row"><span class="row__flag"></span><span class="row__body"><span class="row__sub">Còn ${soKenh - kenh.length} kênh cần xác thực khác.</span></span><span class="row__side"><button type="button" class="btn btn--sm btn--ghost" data-mo-kenh="1">Xem tất cả (${soKenh}) →</button></span></div>`
     : "";
   elKenh.innerHTML = kenh.map((k) => `<div class="row">
     <span class="row__flag row__flag--${k.muc === "chet" ? "halt" : "assist"}"></span>

@@ -17,6 +17,7 @@ from agent import db, runtime
 from agent.channels import registry as channels
 from agent.channels import zalocrm_accounts as zalo_acc
 from agent.core.cham_mot_luot import tu_cam_hai_dang
+from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
 from agent.omnichannel.outbound_service import (
     ConversationNotFound,
     OutboundMessageNotFound,
@@ -54,13 +55,14 @@ router = APIRouter(prefix="/api")
 async def list_conversations(status: str | None = None, limit: int = 60, _quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> list[dict]:
     # $1 = xem mọi kênh, $2 = người hỏi. Cùng mệnh đề với `inbox.py` — xem
     # `chan_neu_ngoai_kenh` về vì sao route cũ cũng phải lọc.
-    sql = """
+    sql = f"""
         SELECT c.*,
                (SELECT content FROM messages m WHERE m.conversation_id = c.id
                 ORDER BY created_at DESC LIMIT 1) AS last_message
         FROM conversations c
         -- hội thoại phòng thử không phải khách
         WHERE c.channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
           AND ($1 OR EXISTS (SELECT 1 FROM account_memberships am
                              WHERE am.account_id = c.account_id AND am.user_id = $2))
     """
@@ -127,7 +129,10 @@ async def list_conversations(status: str | None = None, limit: int = 60, _quyen:
 async def conversation_detail(conv_id: str, _quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
     cid = uuid.UUID(conv_id)
     await chan_neu_ngoai_kenh(cid, _quyen)
-    conv = await db.fetchrow("SELECT * FROM conversations WHERE id = $1", cid)
+    conv = await db.fetchrow(
+        f"SELECT * FROM conversations WHERE id = $1 AND {sql_khong_phai_hoi_thoai_phong_thu('conversations')}",
+        cid,
+    )
     if not conv:
         raise HTTPException(404, "Không thấy hội thoại")
 

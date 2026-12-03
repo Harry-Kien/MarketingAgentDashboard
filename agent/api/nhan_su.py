@@ -26,6 +26,10 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import xac_thuc
+from agent.core.nen_tang import (
+    sql_khong_phai_cong_viec_phong_thu,
+    sql_khong_phai_hoi_thoai_phong_thu,
+)
 
 from .quyen import chan_cap_vuot, ghi_lich_su, quyen_cua_nguoi
 from .routes import can_quyen
@@ -40,6 +44,7 @@ _SQL_HOI_THOAI_DANG_GIU = (
     "SELECT id, version, assigned_team_id, customer_name, channel, updated_at "
     "FROM conversations "
     "WHERE assigned_to = $1 AND mode = 'human' "
+    f"  AND {sql_khong_phai_hoi_thoai_phong_thu('conversations')} "
     "  AND state NOT IN ('resolved', 'closed') "
     "ORDER BY updated_at DESC"
 )
@@ -47,6 +52,7 @@ _SQL_HOI_THOAI_DANG_GIU = (
 _SQL_VIEC_CHUA_XONG = (
     "SELECT id, tieu_de, trang_thai, han FROM cong_viec "
     "WHERE nguoi_nhan = $1 AND trang_thai IN ('moi', 'dang_lam') "
+    f"  AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} "
     "ORDER BY han NULLS LAST, tao_luc"
 )
 

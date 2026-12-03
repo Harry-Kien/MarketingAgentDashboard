@@ -324,3 +324,30 @@ def test_api_danh_sach_tra_vai_va_ten_nguoi_gui_tin_cuoi():
     src = (ROOT / "agent" / "api" / "inbox.py").read_text(encoding="utf-8")
     assert "latest.role AS last_role" in src and "latest.sender_name AS last_sender_name" in src
     assert "SELECT content, delivery_status, role, sender_name" in src
+
+
+def test_ux06_02_nut_tiep_quan_va_trang_thai_ro_rang():
+    """Giữ từ test_dot6b2_ux_regression.py: nút Tiếp quản rõ ràng, không dùng màu halt."""
+    tt_fn = HOI_THOAI[HOI_THOAI.index("function trangThaiChamHT"):HOI_THOAI.index("function nguoiTinCuoi")]
+    ma = (
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        "const state = { toiId: 'u1', moHanhDong: null, moChiTietHT: null, toiQuyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']) };\n"
+        "function laNhom(c){return Number(c.thread_type||0)===1;}\n"
+        "function nhanHoiThoaiHtml(){return '';}\n"
+        + tt_fn + "\n"
+        + THANH.split("document.addEventListener")[0]
+        + """
+        const ng = { toiId: 'u1', quyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']), giaoDuoc: true };
+        const truoc = veThanhThongTin({id:'c1', customer_name:'A', mode:'auto', status:'auto'}, hanhDongXuLy({id:'c1', mode:'auto', status:'auto'}, ng));
+        const cho = veThanhThongTin({id:'c2', customer_name:'B', mode:'human', status:'escalated'}, hanhDongXuLy({id:'c2', mode:'human', status:'escalated'}, ng));
+        const sau = veThanhThongTin({id:'c3', customer_name:'C', mode:'human', status:'escalated', assigned_to:'u1'}, hanhDongXuLy({id:'c3', mode:'human', status:'escalated', assigned_to:'u1'}, ng));
+        console.log(JSON.stringify({ truoc, cho, sau, lopTiepQuan: HANH_DONG_HT.tiepQuan.lop }));
+        """
+    )
+    res = _node(ma)
+    assert res["lopTiepQuan"] == "btn--primary"
+    assert "btn--halt" not in res["truoc"]
+    assert "AI xử lý" in res["truoc"] and "conv-dot--ai" in res["truoc"]
+    assert "hd-them__goiy" in res["truoc"]
+    assert "Chờ tiếp quản" in res["cho"] and "conv-dot--wait" in res["cho"]
+    assert "Bạn tiếp quản" in res["sau"] and "conv-dot--human" in res["sau"]

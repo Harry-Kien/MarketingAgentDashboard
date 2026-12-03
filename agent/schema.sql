@@ -191,7 +191,7 @@ CREATE TABLE IF NOT EXISTS orders (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     ma_don          TEXT UNIQUE NOT NULL,
     conversation_id UUID REFERENCES conversations(id) ON DELETE SET NULL,
-    channel         TEXT NOT NULL DEFAULT 'zalocrm',
+    channel         TEXT NOT NULL DEFAULT 'khong_ro',
     khach_ten       TEXT NOT NULL,
     khach_sdt       TEXT NOT NULL,
     khach_dia_chi   TEXT NOT NULL,

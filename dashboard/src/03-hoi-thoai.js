@@ -7,60 +7,66 @@ function nutDuyetDuoc() {
   return !!(state.toiQuyen && state.toiQuyen.has("ai.duyet"));
 }
 
+/* Nhãn nền tảng giao tiếp thống nhất (BA-KENH-01.1):
+ * phân biệt nền tảng khách hàng (`Zalo`, `Zalo OA`, `Facebook`, `Instagram`,
+ * `WhatsApp`, `Web chat`) với adapter kỹ thuật cũ (`zalocrm`, `chatwoot`)
+ * và nguồn chưa xác định (`khong_ro` -> `Chưa xác định`). */
 const CHANNEL_LABEL = {
-  zalo_personal: "Zalo cá nhân", zalo_oa: "Zalo OA",
+  zalo_personal: "Zalo", zalo_oa: "Zalo OA",
   facebook: "Facebook", messenger: "Facebook", instagram: "Instagram",
   whatsapp: "WhatsApp", webchat: "Web chat", web: "Web chat",
+  khong_ro: "Chưa xác định",
 };
 
-/* Nhãn nền tảng chuẩn hoá cho Compact Inbox và ô Kênh tiếp nhận (BA-UX-01):
- * Zalo cá nhân hiển thị ngắn là "Zalo", tách riêng với "Zalo OA". */
+const ADAPTER_KENH_CU = new Set(["zalocrm", "chatwoot"]);
+
 const KENH_TIEP_NHAN_LABEL = {
-  zalo_personal: "Zalo", zalo_oa: "Zalo OA",
-  facebook: "Facebook", messenger: "Facebook", facebookpage: "Facebook", facebook_comment: "Facebook",
-  instagram: "Instagram", whatsapp: "WhatsApp",
-  webchat: "Web chat", web: "Web chat", webwidget: "Web chat",
+  ...CHANNEL_LABEL,
+  facebookpage: "Facebook", facebook_comment: "Facebook",
+  webwidget: "Web chat",
 };
 
-function tenKenhTiepNhan(ch, nenTang) {
-  const goc = String(nenTang || "").trim().toLowerCase();
-  if (goc && KENH_TIEP_NHAN_LABEL[goc]) return KENH_TIEP_NHAN_LABEL[goc];
-  if (goc && NEN_TANG_LABEL[goc]) return NEN_TANG_LABEL[goc];
-  const k = String(ch || "").trim().toLowerCase();
-  if (k && KENH_TIEP_NHAN_LABEL[k]) return KENH_TIEP_NHAN_LABEL[k];
-  return CHANNEL_LABEL[k] || ch || "Web chat";
+const NEN_TANG_LABEL = {
+  facebookpage: "Facebook", facebook: "Facebook", facebook_comment: "Facebook",
+  instagram: "Instagram", whatsapp: "WhatsApp",
+  webwidget: "Web chat", webchat: "Web chat", web: "Web chat",
+  email: "Email", telegram: "Telegram",
+  twiliosms: "SMS", line: "LINE", api: "API",
+  khong_ro: "Chưa xác định",
+};
+
+function _maNenTangThucTe(ch, nenTang, ...phu) {
+  const ds = [nenTang, ...phu, ch];
+  for (const raw of ds) {
+    const k = String(raw || "").trim().toLowerCase();
+    if (!k || k === "khong_ro" || ADAPTER_KENH_CU.has(k)) continue;
+    return k;
+  }
+  return "khong_ro";
 }
 
-/* Một connector tương thích có thể là HỘP THƯ GỘP: Facebook Messenger, Instagram DM, WhatsApp,
-   chat website, email, Telegram đều đổ về cùng một kênh. Hiện huy hiệu
-   tên connector là mất đúng thông tin người trực cần — khách này đến từ đâu.
-   Tên lớp connector có dạng "Channel::FacebookPage"; bộ đọc đã cắt phần
-   "Channel::" nên ở đây chỉ còn phần đuôi. */
-const NEN_TANG_LABEL = {
-  facebookpage: "Facebook", facebook: "Facebook", facebook_comment: "Bình luận FB",
-  instagram: "Instagram", whatsapp: "WhatsApp",
-  webwidget: "Web chat", email: "Email", telegram: "Telegram",
-  twiliosms: "SMS", line: "LINE", api: "API",
-};
+function tenKenhTiepNhan(ch, nenTang, ...phu) {
+  const k = _maNenTangThucTe(ch, nenTang, ...phu);
+  return KENH_TIEP_NHAN_LABEL[k] || NEN_TANG_LABEL[k] || CHANNEL_LABEL[k] || (k === "khong_ro" ? "Chưa xác định" : k);
+}
 
-/* Nền tảng nào chưa có màu riêng thì dùng màu connector tương thích. */
+/* Nền tảng nào chưa có màu riêng thì dùng màu trung tính. */
 const NEN_TANG_MAU = {
-  facebook: "facebook", "bình luận fb": "facebook", instagram: "instagram", whatsapp: "whatsapp",
-  "web chat": "web", email: "chatwoot", telegram: "chatwoot",
-  sms: "chatwoot", line: "chatwoot", api: "chatwoot",
+  zalo: "zalo_personal", "zalo oa": "zalo_oa",
+  facebook: "facebook", instagram: "instagram", whatsapp: "whatsapp",
+  "web chat": "web", "chưa xác định": "plain",
+  email: "chatwoot", telegram: "chatwoot", sms: "chatwoot", line: "chatwoot", api: "chatwoot",
 };
 
-function srcBadge(ch, nenTang) {
-  const goc = String(nenTang || "").toLowerCase();
-  const ten = NEN_TANG_LABEL[goc];
-  if (ten) {
-    const mau = NEN_TANG_MAU[ten.toLowerCase()] || "chatwoot";
-    // Ghi rõ đường đi khi rê chuột: người trực biết trả lời qua đâu.
-    const qua = CHANNEL_LABEL[ch] || ch;
-    return `<span class="src src--${esc(mau)}" title="${esc(ten)} qua ${esc(qua)}">${esc(ten)}</span>`;
-  }
-  const key = ch || "web";
-  return `<span class="src src--${esc(key)}">${esc(CHANNEL_LABEL[key] || key)}</span>`;
+function srcBadge(ch, nenTang, ...phu) {
+  const k = _maNenTangThucTe(ch, nenTang, ...phu);
+  const ten = tenKenhTiepNhan(ch, nenTang, ...phu);
+  const mau = NEN_TANG_MAU[ten.toLowerCase()] || (k === "khong_ro" ? "plain" : k);
+  const goc = String(ch || "").trim().toLowerCase();
+  const title = ADAPTER_KENH_CU.has(goc) && k !== "khong_ro"
+    ? `${ten} (dữ liệu lịch sử)`
+    : ten;
+  return `<span class="src src--${esc(mau)}" title="${esc(title)}">${esc(ten)}</span>`;
 }
 
 /* Ngưỡng để một ô chờ chuyển sang màu cảnh báo. Khớp với
@@ -147,7 +153,7 @@ function nguoiTinCuoi(c) {
 function convRow(c, hangDoi) {
   const tt = trangThaiChamHT(c, state && state.toiId);
   const ai = nguoiTinCuoi(c);
-  const kenhTen = tenKenhTiepNhan(c.channel || c.account_channel, c.nen_tang);
+  const kenhTen = tenKenhTiepNhan(c.channel, c.nen_tang, c.account_channel, c.conv_channel);
   const customer = c.customer_name || c.customer || "Khách";
   const unread = Number(c.unread_count || 0);
   const tinHtml = c.typing
@@ -563,8 +569,8 @@ async function loadThread(id) {
       ${anh}
       ${than}
       ${m.noi_dung_goc && state.xemGoc === m.id
-        ? `<div class="msg__goc"><span class="msg__goc-nhan">Bản AI đã viết</span>${esc(m.noi_dung_goc)}</div>`
-        : ""}
+          ? `<div class="msg__goc"><span class="msg__goc-nhan">Bản AI đã viết</span>${esc(m.noi_dung_goc)}</div>`
+          : ""}
       <div class="msg__meta">
         <span>${esc(meta)}</span>
         ${ghiChuNguoiXuLy(m)}

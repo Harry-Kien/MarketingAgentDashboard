@@ -51,10 +51,11 @@ def test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o():
 def test_o_nhan_ghi_ro_nhan_hoi_thoai_hay_nhan_khach():
     """Mục 7.8: chữ trên ô phải nói LOẠI nhãn, và ô chỉ nạp đúng loại."""
     f = _bieu_mau()
-    for ten, loai, chu in (("nhan_hoi_thoai_co", "hoi_thoai", "nhãn hội thoại"),
-                           ("nhan_khach_co", "khach", "nhãn khách hàng"),
-                           ("hd_gan_nhan_hoi_thoai", "hoi_thoai", "nhãn hội thoại"),
-                           ("hd_gan_nhan_khach", "khach", "nhãn khách hàng")):
+    # Tên hai loại thống nhất toàn giao diện: "Thẻ hội thoại" / "Thẻ khách hàng".
+    for ten, loai, chu in (("nhan_hoi_thoai_co", "hoi_thoai", "thẻ hội thoại"),
+                           ("nhan_khach_co", "khach", "thẻ khách hàng"),
+                           ("hd_gan_nhan_hoi_thoai", "hoi_thoai", "thẻ hội thoại"),
+                           ("hd_gan_nhan_khach", "khach", "thẻ khách hàng")):
         i = f.index(f'name="{ten}"')
         o = f[f.rindex("<label", 0, i):f.index("</label>", i)]
         assert f'data-qt-nhan="{loai}"' in o and chu in o.lower(), ten

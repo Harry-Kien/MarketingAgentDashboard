@@ -256,6 +256,8 @@ def test_man_ket_noi_tai_suc_khoe_kenh_moi_vong():
     nhanh = src[i:src.index("\n    }", i)]
     assert "loadSucKhoeKenh()" in nhanh
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    for o in ('id="kn-dieukien"', 'id="kn-suckhoe"', 'data-noi="meta"', 'data-noi="zalo_oa"',
-              'data-noi="zalo_personal"', 'data-noi="webchat"', 'data-noi="whatsapp"'):
+    for o in ('id="kn-dieukien"', 'id="kn-suckhoe"', 'id="connection-add-toggle"', 'id="knThemHop"'):
         assert o in html, o
+    kn_js = _js("18-ket-noi-kenh.js")
+    for ma_kenh in ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"):
+        assert f'ma: "{ma_kenh}"' in kn_js, ma_kenh

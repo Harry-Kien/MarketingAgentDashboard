@@ -432,11 +432,28 @@ async def vong_dong_bo_loop() -> None:
             khach_dia_chi=don["khach_dia_chi"],
             items=don["items"] or [],
             ghi_chu=str(don.get("ghi_chu") or ""),
+            _da_dong_bo=True,
         )
 
     lan = 0
     while True:
         lan += 1
+        can_erp = bool(settings.erp_ghi_don) or (
+            settings.erp_loai != "tep" and lan % DOI_SOAT_MOI_LAN == 1
+        )
+        if can_erp:
+            try:
+                from agent.erp import nha_may as _nm_db
+
+                await _nm_db.dong_bo_neu_can()
+            except Exception as exc:  # noqa: BLE001 — hỏng-đóng, không fallback .env
+                await db.log_event(
+                    "erp.dong_bo_cau_hinh_loi",
+                    error=f"{type(exc).__name__}: {exc}"[:200],
+                )
+                await asyncio.sleep(MOI_GIAY)
+                continue
+
         if settings.erp_ghi_don:
             try:
                 await quet_mot_luot(kho_don, _day, db.log_event)
@@ -472,7 +489,7 @@ async def vong_dong_bo_loop() -> None:
                 try:
                     from agent.erp.dong_bo_van_don import quet_dong_bo_van_don
 
-                    await quet_dong_bo_van_don()
+                    await quet_dong_bo_van_don(_da_dong_bo=True)
                 except Exception as exc:  # noqa: BLE001
                     await db.log_event(
                         "shipping.erp_sync_loop_failed",

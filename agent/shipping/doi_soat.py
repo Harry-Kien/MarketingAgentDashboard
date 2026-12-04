@@ -309,6 +309,7 @@ async def doi_soat_mot_yeu_cau(
     *,
     actor: str = "reconcile_worker",
     provider: Any | None = None,
+    _da_dong_bo: bool = False,
 ) -> dict[str, Any]:
     """
     Thực thi một lượt đối soát cho `viec` đã được claim (`reconciling`).
@@ -383,7 +384,27 @@ async def doi_soat_mot_yeu_cau(
 
     # 2. Hỏi GHN qua `client_order_code` ổn định đã lưu.
     prov = provider or service.get_provider(provider_code)
-    lookup = await prov.tra_cuu_theo_ma_tham_chieu(client_order_code)
+    lookup = None
+    if provider is None:
+        from agent import cau_hinh_dong
+        from .models import ClientCodeLookupResult
+
+        try:
+            if not _da_dong_bo:
+                await service._dong_bo_cau_hinh_hang(provider_code)
+            else:
+                khoa_hang = service._KHOA_THEO_HANG.get(provider_code)
+                if khoa_hang:
+                    cau_hinh_dong.kiem_loi(khoa=khoa_hang)
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            lookup = ClientCodeLookupResult(
+                trang_thai="indeterminate",
+                client_order_code=client_order_code,
+                don_vi=provider_code,
+                loi=str(exc),
+            )
+    if lookup is None:
+        lookup = await prov.tra_cuu_theo_ma_tham_chieu(client_order_code)
 
     if lookup.trang_thai == "found" and lookup.ma_van_don:
         order_saved = await chot_luu_van_don_thanh_cong(
@@ -562,13 +583,25 @@ async def doi_soat_mot_yeu_cau(
 
 async def quet_doi_soat_van_don(limit: int = 10) -> dict[str, int]:
     """Quét và đối soát tối đa `limit` yêu cầu tạo vận đơn đang chờ."""
+    from . import service
+
     dem = {"da_xu_ly": 0, "da_khoi_phuc": 0, "thu_lai": 0, "can_thu_cong": 0}
+    da_dong_bo_luot = False
     for _ in range(max(1, limit)):
         viec = await _nhan_viec_doi_soat()
         if viec is None:
             break
         dem["da_xu_ly"] += 1
-        kq = await doi_soat_mot_yeu_cau(viec, actor="reconcile_worker")
+        hang = str(viec.get("provider") or "ghn")
+        if not da_dong_bo_luot and hang in service._KHOA_THEO_HANG:
+            try:
+                await service._dong_bo_cau_hinh_hang(hang)
+            except Exception:  # noqa: BLE001 — doi_soat_mot_yeu_cau sẽ đọc lỗi qua kiem_loi
+                pass
+            da_dong_bo_luot = True
+        kq = await doi_soat_mot_yeu_cau(
+            viec, actor="reconcile_worker", _da_dong_bo=da_dong_bo_luot
+        )
         if kq.get("trang_thai") == "reconciled":
             dem["da_khoi_phuc"] += 1
         elif kq.get("trang_thai") == "manual_required":

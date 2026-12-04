@@ -23,6 +23,7 @@ from agent.security.credential_vault import CredentialVault
 from conftest import nguoi_thu
 
 ROOT = Path(__file__).resolve().parent.parent
+_SAU_KHI_DOI_THAT = cd._sau_khi_doi
 
 
 class _KhoGia:
@@ -543,24 +544,32 @@ def test_luu_vao_dashboard_va_che_bi_mat():
         const envText = knttO({ khoa: 'ERPNEXT_URL', nhan: 'URL', hien: 'http://erp.local', nguon: 'env', bi_mat: false });
         const envSelect = knttO({ khoa: 'LLM_PROVIDER', nhan: 'NCC', hien: 'gemini', chon: ['gemini', 'openai'], nguon: 'env', bi_mat: false });
         const envSecret = knttO({ khoa: 'ERPNEXT_API_KEY', nhan: 'Key', hien: '···abcd', nguon: 'env', bi_mat: true, da_dat: true });
+        const csdlSecret = knttO({ khoa: 'ERPNEXT_API_SECRET', nhan: 'Sec', hien: '···wxyz', nguon: 'csdl', bi_mat: true, da_dat: true });
         const emptySecret = knttO({ khoa: 'GHN_TOKEN', nhan: 'Token', hien: '', nguon: 'trong', bi_mat: true, da_dat: false });
         const csdlText = knttO({ khoa: 'GHN_SHOP_ID', nhan: 'Shop', hien: '123', nguon: 'csdl', bi_mat: false });
         const trongText = knttO({ khoa: 'OPENAI_BASE_URL', nhan: 'Base', hien: '', nguon: 'trong', bi_mat: false });
-        console.log(JSON.stringify({ envText, envSelect, envSecret, emptySecret, csdlText, trongText }));
+        const loiCsdl = knttO({ khoa: 'GEMINI_API_KEY', nhan: 'Gem', hien: '', nguon: 'trong', loi_csdl: 'Hỏng giải mã', bi_mat: true, da_dat: false });
+        const noVaultEnv = knttO({ khoa: 'ERP_MA_KHO', nhan: 'Kho', hien: 'Kho A', nguon: 'env', bi_mat: false }, false);
+        console.log(JSON.stringify({ envText, envSelect, envSecret, csdlSecret, emptySecret, csdlText, trongText, loiCsdl, noVaultEnv }));
         """
     )
     r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert 'data-kntt-luu-env="ERPNEXT_URL"' in out["envText"] and "Lưu vào Dashboard" in out["envText"]
-    assert 'data-kntt-luu-env="LLM_PROVIDER"' in out["envSelect"] and "Lưu vào Dashboard" in out["envSelect"]
-    assert "data-kntt-luu-env" not in out["envSecret"] and "Lưu vào Dashboard" not in out["envSecret"]
-    assert "••••••••" in out["envSecret"] and "Đã lưu" in out["envSecret"]
+    assert 'data-kntt-luu-env="ERPNEXT_URL"' in out["envText"] and "Lưu cấu hình" in out["envText"]
+    assert "Dùng cấu hình dự phòng" in out["envText"] and "Đã lưu cấu hình" not in out["envText"]
+    assert 'data-kntt-luu-env="LLM_PROVIDER"' in out["envSelect"] and "Lưu cấu hình" in out["envSelect"]
+    assert "data-kntt-luu-env" not in out["envSecret"] and "Đã lưu cấu hình" not in out["envSecret"]
+    assert "••••••••" in out["envSecret"] and "Cấu hình dự phòng" in out["envSecret"]
     assert "data-kntt-sua-bi-mat" in out["envSecret"] and "data-kntt-huy-bi-mat" in out["envSecret"]
     assert " disabled" in out["envSecret"] and "···abcd" not in out["envSecret"]
+    assert "Đã lưu cấu hình" in out["csdlSecret"] and "Khôi phục cấu hình dự phòng" in out["csdlSecret"]
     assert "data-kntt-sua-bi-mat" not in out["emptySecret"] and " disabled" not in out["emptySecret"]
     assert "data-kntt-luu-env" not in out["csdlText"] and 'data-kntt-xoa="GHN_SHOP_ID"' in out["csdlText"]
-    assert "data-kntt-luu-env" not in out["trongText"]
+    assert "Khôi phục cấu hình dự phòng" in out["csdlText"]
+    assert "data-kntt-luu-env" not in out["trongText"] and "Chưa cấu hình" in out["trongText"]
+    assert "Lỗi đọc/giải mã CSDL" in out["loiCsdl"] and "Chưa cấu hình</span>" not in out["loiCsdl"]
+    assert "data-kntt-luu-env" not in out["noVaultEnv"], "Vault chưa sẵn sàng thì không hiện nút Lưu cấu hình"
 
 
 def test_che_bi_mat_va_luu_env_ket_noi_va_ai():
@@ -723,3 +732,535 @@ def test_kntt_thu_thap_va_sua_bi_mat_khong_gui_dau_che():
     assert out["khoaLaiSauLuu"] is True and out["napLaiCount"] == 2
     assert out["luuLanDau"] == {"NEW_TOKEN": "fake-first-token"}
     assert out["coDauChe"] is False
+
+
+def test_kn06_giao_dien_nha_cung_cap_ai_va_bao_toan_model_hard(kho, monkeypatch):
+    """KN-06: bỏ MODEL_HARD khỏi UI, đổi nhãn MODEL_CHAT/MODEL_CHEAP, tách Cấu hình
+    nâng cao thu gọn, tooltip (?), giữ nguyên danh sách NCC/model và bảo toàn
+    MODEL_HARD + API Key khi lưu."""
+    import json
+    import re
+    import shutil
+    import subprocess
+    from agent.api import ket_noi_tich_hop as api_kn
+
+    # 1. Backend: lưu MODEL_CHAT + MODEL_CHEAP không ghi đè MODEL_HARD hay GEMINI_API_KEY
+    asyncio.run(cd.dat("LLM_PROVIDER", "gemini_api", sua_boi="qt"))
+    asyncio.run(cd.dat("GEMINI_API_KEY", "AIza-giu-nguyen-9876", sua_boi="qt"))
+    asyncio.run(cd.dat("MODEL_CHAT", "gemini-2.5-flash", sua_boi="qt"))
+    asyncio.run(cd.dat("MODEL_HARD", "gemini-2.5-pro", sua_boi="qt"))
+    asyncio.run(cd.dat("MODEL_CHEAP", "gemini-2.5-flash-lite", sua_boi="qt"))
+
+    c = _app("cau_hinh.sua")
+    r_luu = c.put("/api/ket-noi/dich-vu/ai", json={
+        "gia_tri": {"MODEL_CHAT": "gemini-2.5-pro", "MODEL_CHEAP": "gemini-2.5-flash"},
+    })
+    assert r_luu.status_code == 200
+    assert set(r_luu.json()["da_luu"]) == {"MODEL_CHAT", "MODEL_CHEAP"}
+    assert r_luu.json()["hong"] == []
+    assert cd.lay("MODEL_HARD") == "gemini-2.5-pro"
+    assert cd.lay("GEMINI_API_KEY") == "AIza-giu-nguyen-9876"
+
+    # Kiểm tra kết nối vẫn dùng MODEL_CHAT (mock, không gọi mạng thật)
+    goi: dict = {}
+
+    async def gia_kiem(**kw):
+        goi.update(kw)
+        return True, "ok mock", 12
+
+    monkeypatch.setattr(api_kn.llm, "kiem_khoa", gia_kiem)
+    r_kiem = c.post("/api/ket-noi/dich-vu/ai/kiem-tra", json={"gia_tri": {}})
+    assert r_kiem.status_code == 200 and r_kiem.json()["ok"] is True
+    assert goi["model"] == "gemini-2.5-pro" and goi["api_key"] == "AIza-giu-nguyen-9876"
+
+    # 2. Frontend: render 23-ai-co-ban.js với payload thật từ /api/ket-noi/ai
+    r_ai = c.get("/api/ket-noi/ai")
+    assert r_ai.status_code == 200
+    payload = r_ai.json()
+    payload["canh_bao"] = ["Cảnh báo mẫu cần hiện rõ ngoài tooltip"]
+
+    node = shutil.which("node")
+    assert node, "Cần node"
+    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    ma = (
+        "const window = { GAN_TAB: {} };\n"
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        "function $$(s, r){ return (r && r._all && r._all[s]) || []; }\n"
+        "function _oDaSua(o){ return o.value !== o.defaultValue; }\n"
+        + src22.split("function knttTheDichVu")[0]
+        + src22[src22.index("function knttGom"):src22.index("async function knttLuu")]
+        + src23.split("async function ganAiCoBan")[0]
+        + f"\nconst d = {json.dumps(payload, ensure_ascii=False)};\n"
+        + """
+        const html = aiTheNhaCungCap(d);
+        // Kiểm tra đổi nhà cung cấp cho đủ 5 provider
+        const kqNcc = {};
+        for (const ncc of d.nha_cung_cap) {
+          const dongKhoa = ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL'].map((k) => ({
+            dataset: { aiKhoaCua: k }, hidden: false,
+            _pw: k.endsWith('_KEY') ? [{ value: 'nhap-do' }] : [],
+          }));
+          const gcloud = { hidden: false };
+          const note = { textContent: '', hidden: false };
+          const gtip = { textContent: '' };
+          const sel = { value: ncc.ma };
+          const fakeThe = {
+            _all: { '[data-ai-khoa-cua]': dongKhoa },
+            querySelector(q) {
+              if (q === '[data-kntt-khoa="LLM_PROVIDER"]') return sel;
+              if (q === '[data-ai-xac-thuc-gcloud]') return gcloud;
+              if (q === '[data-ai-ghichu]') return note;
+              if (q === '[data-ai-gcloud-tip]') return gtip;
+              return null;
+            },
+          };
+          dongKhoa.forEach((dk) => { dk._all = { 'input[type=password]': dk._pw }; });
+          aiHienTheoNhaCungCap(fakeThe, d);
+          kqNcc[ncc.ma] = {
+            hien: dongKhoa.filter((x) => !x.hidden).map((x) => x.dataset.aiKhoaCua),
+            gcloudHien: !gcloud.hidden,
+            xoaPwAn: dongKhoa.filter((x) => x.hidden && x._pw.length).every((x) => x._pw[0].value === ''),
+            ghiChu: note.textContent,
+          };
+        }
+        // Kiểm tra knttGom giữ dữ liệu trong <details> đang thu gọn (không có [hidden]), bỏ qua bí mật bị khóa
+        const fakeInputs = [
+          { dataset: { knttKhoa: 'GEMINI_API_KEY' }, value: '••••••••', defaultValue: '', disabled: true, closest: () => null },
+          { dataset: { knttKhoa: 'MODEL_CHAT' }, value: 'gemini-2.5-pro', defaultValue: 'gemini-2.5-pro', disabled: false, closest: () => null },
+          { dataset: { knttKhoa: 'MODEL_CHEAP' }, value: 'gpt-4o-mini', defaultValue: 'gemini-2.5-flash', disabled: false, closest: () => null },
+          { dataset: { knttKhoa: 'OPENAI_BASE_URL' }, value: 'https://proxy.test/v1', defaultValue: '', disabled: false, closest: () => null },
+        ];
+        const gom = knttGom({ _all: { '[data-kntt-khoa]': fakeInputs } }, true);
+        console.log(JSON.stringify({ html, kqNcc, gom }));
+        """
+    )
+    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    html = out["html"]
+
+    assert "MODEL_HARD" not in html and "Model việc khó" not in html
+    assert "Model AI Agent" in html and "Model trả lời khách" not in html
+    assert "Model kiểm tra sức khỏe" in html and "Model việc rẻ" not in html
+    assert '<details class="knh-nangcao ai-ncc__nangcao" data-ai-nang-cao>' in html
+    assert "Kiểm tra kết nối" in html and "Lưu thay đổi" in html
+    assert 'data-sla-tip aria-expanded="false"' in html and 'role="tooltip"' in html
+    assert "Cảnh báo mẫu cần hiện rõ ngoài tooltip" in html
+    # Cảnh báo nằm ngoài mọi tooltip
+    khong_tip = re.sub(r'<span class="sla-tip"[^>]*>.*?</span>\s*</span>', "", html, flags=re.S)
+    assert "Cảnh báo mẫu cần hiện rõ ngoài tooltip" in khong_tip
+    # Giữ nguyên toàn bộ model và nhà cung cấp
+    for ho_ds in payload["model_theo_ho"].values():
+        for m in ho_ds:
+            assert f'value="{m}"' in html
+    for ncc in payload["nha_cung_cap"]:
+        assert f'value="{ncc["ma"]}"' in html
+
+    assert out["kqNcc"]["gemini_api"]["hien"] == ["GEMINI_API_KEY"]
+    assert out["kqNcc"]["gemini_api"]["gcloudHien"] is False
+    assert out["kqNcc"]["gemini"]["hien"] == [] and out["kqNcc"]["gemini"]["gcloudHien"] is True
+    assert out["kqNcc"]["vertex"]["hien"] == [] and out["kqNcc"]["vertex"]["gcloudHien"] is True
+    assert out["kqNcc"]["anthropic"]["hien"] == ["ANTHROPIC_API_KEY"]
+    assert out["kqNcc"]["openai"]["hien"] == ["OPENAI_API_KEY", "OPENAI_BASE_URL"]
+    assert all(v["xoaPwAn"] for v in out["kqNcc"].values())
+
+    assert out["gom"] == {
+        "MODEL_CHEAP": "gpt-4o-mini",
+        "OPENAI_BASE_URL": "https://proxy.test/v1",
+    }
+    assert "MODEL_HARD" not in out["gom"] and "GEMINI_API_KEY" not in out["gom"]
+
+
+def test_kn04_tooltip_va_bo_cuc_ket_noi_va_cau_hinh_co_ban():
+    """KN-04: gom giải thích vào dấu hỏi (?), giữ cảnh báo quan trọng hiển thị trực tiếp,
+    bỏ hai khung nút lớn ở ERPNext/GHN/GHTK và không nhân đôi kết quả kiểm tra."""
+    src13 = (ROOT / "dashboard" / "src" / "13-cau-hinh.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+
+    # ERPNext/GHN/GHTK: một hàng nút (.kntt-cuoi), lưới 2 cột, không còn hai khung knNhomNut
+    the_dv = src22[src22.index("function knttTheDichVu"):src22.index("function knttKenhCu")]
+    assert "knNhomNut(" not in the_dv
+    assert "kntt-truong--luoi" in the_dv and "kntt-cuoi" in the_dv and "knttKetQuaKiemKhoi(" in the_dv
+    # knttKiem: khi kết quả đã ghi vào trạng thái (napLai), không ghi lặp lại vào [data-kntt-kq]
+    ham_kiem = src22[src22.index("async function knttKiem"):src22.index("function knttGanSuKien")]
+    assert "r.da_ghi !== false" in ham_kiem
+    # Thông báo minh bạch AI: đưa hướng dẫn vào knttTip, giữ cảnh báo khi tắt ngoài tooltip
+    the_tb = src23[src23.index("function aiTheThongBao"):src23.index("async function ganAiCoBan")]
+    assert "knttTip(" in the_tb and "kntt-canhbao" in the_tb and '<em class="hint">' not in the_tb
+    # Ngưỡng tin cậy & trần chi phí: đưa m.y_nghia và m.tat_thi vào dấu hỏi (?), giữ cảnh báo khi tắt trần ngày
+    ham_ch = src13[src13.index("async function loadCauHinh"):src13.index("const NHAN_CAU_HINH")]
+    assert "chTip(" in ham_ch and "m.y_nghia" in ham_ch and "m.tat_thi" in ham_ch
+    assert "row__sub--loi" in ham_ch
+
+
+# ------------------------------------------------------------------ KN-03: kết nối vs sử dụng
+
+def _mock_tong_quan_deps(monkeypatch):
+    async def khong_co_kenh():
+        return []
+
+    async def thong_ke(_ds):
+        return {}
+
+    monkeypatch.setattr(api_kn, "plugin_kenh", khong_co_kenh)
+    monkeypatch.setattr(kn, "thong_ke_webhook", thong_ke)
+
+
+def test_kn03_phan_biet_ket_noi_va_su_dung_erpnext(kho, so_kiem, monkeypatch):
+    """KN-03: ERPNext tách bạch trạng thái kết nối và trạng thái được chọn sử dụng."""
+    _mock_tong_quan_deps(monkeypatch)
+    monkeypatch.setattr(kn.settings, "erp_ma_kho", "Kho Chinh")
+    monkeypatch.setattr(kn.settings, "erp_pricelist", "Ban Le")
+    for k, v in (
+        ("ERPNEXT_URL", "https://erp.blanica.vn"),
+        ("ERPNEXT_API_KEY", "k" * 16),
+        ("ERPNEXT_API_SECRET", "s" * 16),
+    ):
+        asyncio.run(cd.dat(k, v, sua_boi="qt"))
+
+    c = _app("cau_hinh.sua")
+
+    # 1) Kết nối thành công nhưng nguồn ERP là dữ liệu nội bộ (tep)
+    so_kiem["erpnext"] = {
+        "ok": True, "chi_tiet": "ERPNext OK", "ms": 20,
+        "dau_van_tay": kn.dau_van_tay("erpnext"), "kiem_boi": "qt", "kiem_luc": None,
+    }
+    monkeypatch.setattr(kn.settings, "erp_loai", "tep")
+    d1 = c.get("/api/ket-noi").json()
+    erp1 = next(x for x in d1["dich_vu"] if x["ma"] == "erpnext")
+    assert d1["van_hanh"]["erp"]["ma"] == "tep"
+    assert d1["van_hanh"]["erp"]["nhan"] == "Dữ liệu nội bộ"
+    assert erp1["ket_noi"]["ma"] == "thanh_cong"
+    assert erp1["su_dung"]["ma"] == "khong_su_dung" and erp1["su_dung"]["dang_dung"] is False
+    assert erp1["moi_truong"] is None, "không tự suy diễn môi trường ERPNext từ URL tự host"
+
+    # 2) Kết nối thành công VÀ được chọn sử dụng (ERP_LOAI=erpnext)
+    monkeypatch.setattr(kn.settings, "erp_loai", "erpnext")
+    d2 = c.get("/api/ket-noi").json()
+    erp2 = next(x for x in d2["dich_vu"] if x["ma"] == "erpnext")
+    assert d2["van_hanh"]["erp"]["ma"] == "erpnext"
+    assert erp2["ket_noi"]["ma"] == "thanh_cong"
+    assert erp2["su_dung"]["ma"] == "dang_su_dung" and erp2["su_dung"]["dang_dung"] is True
+
+    # 3) Được chọn sử dụng NHƯNG kết nối thất bại -> giữ nguyên ERP_LOAI, báo cảnh báo trực tiếp
+    so_kiem["erpnext"] = {
+        "ok": False, "chi_tiet": "HTTP 401", "ms": 18,
+        "dau_van_tay": kn.dau_van_tay("erpnext"), "kiem_boi": "qt", "kiem_luc": None,
+    }
+    d3 = c.get("/api/ket-noi").json()
+    erp3 = next(x for x in d3["dich_vu"] if x["ma"] == "erpnext")
+    assert erp3["ket_noi"]["ma"] == "loi" and erp3["ket_noi"]["nhan"] == "Kết nối thất bại"
+    assert erp3["su_dung"]["ma"] == "dang_su_dung" and erp3["su_dung"]["dang_dung"] is True
+    assert any("chưa sẵn sàng" in g for g in erp3["ghi_chu"])
+
+
+def test_kn03_van_chuyen_mac_dinh_mock_va_moi_truong(kho, so_kiem, monkeypatch):
+    """KN-03: phân biệt Mock / Sandbox / Production, hãng mặc định vs không mặc định (có thể chọn theo đơn)."""
+    _mock_tong_quan_deps(monkeypatch)
+    asyncio.run(cd.dat("GHN_TOKEN", "g" * 20, sua_boi="qt"))
+    asyncio.run(cd.dat("GHN_SHOP_ID", "9988", sua_boi="qt"))
+    monkeypatch.setattr(kn.settings, "ghtk_token", "")
+    monkeypatch.setattr(kn.settings, "ghtk_kho_id", "")
+
+    # 1) GHN kết nối thành công nhưng SHIPPING_PROVIDER=mock, GHN trỏ sandbox
+    monkeypatch.setattr(kn.settings, "shipping_provider", "mock")
+    monkeypatch.setattr(kn.settings, "ghn_api_url", "https://dev-online-gateway.ghn.vn/shiip/public-api/v2")
+    monkeypatch.setattr(kn.settings, "ghtk_api_url", "https://services.giaohangtietkiem.vn")
+    so_kiem["ghn"] = {
+        "ok": True, "chi_tiet": "1 shop", "ms": 15,
+        "dau_van_tay": kn.dau_van_tay("ghn"), "kiem_boi": "qt", "kiem_luc": None,
+    }
+    c = _app("cau_hinh.sua")
+    d1 = c.get("/api/ket-noi").json()
+    assert d1["van_hanh"]["van_chuyen"]["ma"] == "mock"
+    assert d1["van_hanh"]["van_chuyen"]["la_mo_phong"] is True
+    assert "Mô phỏng" in d1["van_hanh"]["van_chuyen"]["nhan"]
+    assert d1["van_hanh"]["van_chuyen"]["cho_chon_hang_theo_don"] is True
+    ghn1 = next(x for x in d1["dich_vu"] if x["ma"] == "ghn")
+    ghtk1 = next(x for x in d1["dich_vu"] if x["ma"] == "ghtk")
+    assert ghn1["ket_noi"]["ma"] == "thanh_cong"
+    assert ghn1["su_dung"]["ma"] == "khong_mac_dinh" and ghn1["su_dung"]["nhan"] == "Không mặc định"
+    assert ghn1["su_dung"]["cho_chon_theo_don"] is True
+    assert ghn1["moi_truong"] == {"ma": "sandbox", "nhan": "Thử nghiệm (Sandbox)"}
+    assert ghtk1["ket_noi"]["ma"] == "chua_cau_hinh"
+    assert ghtk1["moi_truong"] == {"ma": "production", "nhan": "Thực tế (Production)"}
+
+    # 2) GHN đổi sang production URL -> dấu vân tay đổi => 'Cần kiểm tra lại', và đặt GHN mặc định
+    monkeypatch.setattr(kn.settings, "shipping_provider", "ghn")
+    monkeypatch.setattr(kn.settings, "ghn_api_url", "https://online-gateway.ghn.vn/shiip/public-api/v2")
+    d2 = c.get("/api/ket-noi").json()
+    ghn2 = next(x for x in d2["dich_vu"] if x["ma"] == "ghn")
+    assert d2["van_hanh"]["van_chuyen"]["ma"] == "ghn"
+    assert d2["van_hanh"]["van_chuyen"]["moi_truong"] == {"ma": "production", "nhan": "Thực tế (Production)"}
+    assert ghn2["trang_thai"] == kn.CHUA_KIEM_TRA
+    assert ghn2["ket_noi"]["ma"] == "can_kiem_tra_lai" and ghn2["ket_noi"]["nhan"] == "Cần kiểm tra lại"
+    assert ghn2["su_dung"]["ma"] == "mac_dinh" and ghn2["su_dung"]["dang_dung"] is True
+    assert ghn2["moi_truong"] == {"ma": "production", "nhan": "Thực tế (Production)"}
+
+    # 3) URL proxy lạ -> không tự suy diễn môi trường (None)
+    monkeypatch.setattr(kn.settings, "ghn_api_url", "https://proxy.noibo.local/ghn")
+    d3 = c.get("/api/ket-noi").json()
+    ghn3 = next(x for x in d3["dich_vu"] if x["ma"] == "ghn")
+    assert ghn3["moi_truong"] is None
+
+
+def test_kn03_kiem_tra_va_luu_khong_tu_doi_che_do_van_hanh(kho, so_kiem, monkeypatch):
+    """Kiểm tra kết nối (OK hoặc lỗi) và Lưu cấu hình không bao giờ đổi ERP_LOAI / SHIPPING_PROVIDER."""
+    monkeypatch.setattr(kn.settings, "erp_loai", "tep")
+    monkeypatch.setattr(kn.settings, "shipping_provider", "mock")
+    c = _app("cau_hinh.sua")
+
+    r_luu = c.put("/api/ket-noi/dich-vu/ghn", json={"gia_tri": {"GHN_TOKEN": "t" * 20, "GHN_SHOP_ID": "123"}})
+    assert r_luu.status_code == 200 and kn.settings.shipping_provider == "mock"
+
+    async def kiem_ok(ma, ghi_de):
+        return True, "OK mock", 10
+
+    monkeypatch.setattr(api_kn, "kiem_dich_vu", kiem_ok)
+    assert c.post("/api/ket-noi/dich-vu/ghn/kiem-tra", json={"gia_tri": {}}).json()["ok"] is True
+    assert kn.settings.shipping_provider == "mock" and kn.settings.erp_loai == "tep"
+
+    monkeypatch.setattr(kn.settings, "erp_loai", "erpnext")
+
+    async def kiem_loi(ma, ghi_de):
+        return False, "Lỗi mock", 12
+
+    monkeypatch.setattr(api_kn, "kiem_dich_vu", kiem_loi)
+    assert c.post("/api/ket-noi/dich-vu/erpnext/kiem-tra", json={"gia_tri": {}}).json()["ok"] is False
+    assert kn.settings.erp_loai == "erpnext", "kiểm tra thất bại không được tự chuyển nguồn ERP"
+
+
+def test_kn03_giao_dien_hien_thi_doc_lap_ket_noi_va_su_dung(kho, so_kiem, monkeypatch):
+    """Kiểm chứng render 22-ket-noi-tich-hop.js bằng Node với payload thật từ /api/ket-noi."""
+    import json
+    import shutil
+    import subprocess
+
+    _mock_tong_quan_deps(monkeypatch)
+    monkeypatch.setattr(kn.settings, "erp_loai", "tep")
+    monkeypatch.setattr(kn.settings, "shipping_provider", "ghn")
+    monkeypatch.setattr(kn.settings, "ghn_api_url", "https://dev-online-gateway.ghn.vn/shiip/public-api/v2")
+    monkeypatch.setattr(kn.settings, "ghtk_api_url", "https://services.giaohangtietkiem.vn")
+    monkeypatch.setattr(kn.settings, "erp_ma_kho", "Kho Chinh")
+    monkeypatch.setattr(kn.settings, "erp_pricelist", "Ban Le")
+    for k, v in (
+        ("ERPNEXT_URL", "https://erp.blanica.vn"),
+        ("ERPNEXT_API_KEY", "k" * 16),
+        ("ERPNEXT_API_SECRET", "s" * 16),
+        ("GHN_TOKEN", "g" * 20),
+        ("GHN_SHOP_ID", "1122"),
+    ):
+        asyncio.run(cd.dat(k, v, sua_boi="qt"))
+    so_kiem["erpnext"] = {
+        "ok": True, "chi_tiet": "OK", "ms": 11,
+        "dau_van_tay": kn.dau_van_tay("erpnext"), "kiem_boi": "qt", "kiem_luc": None,
+    }
+    so_kiem["ghn"] = {
+        "ok": False, "chi_tiet": "401", "ms": 12,
+        "dau_van_tay": kn.dau_van_tay("ghn"), "kiem_boi": "qt", "kiem_luc": None,
+    }
+    payload = _app("cau_hinh.sua").get("/api/ket-noi").json()
+
+    node = shutil.which("node")
+    assert node, "Cần node"
+    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    ma = (
+        "const window = { GAN_TAB: {} };\n"
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        + src22[:src22.index("function knttKenhCu")]
+        + f"\nconst d = {json.dumps(payload, ensure_ascii=False)};\n"
+        + """
+        const tq = knttTongQuanVanHanh(d.van_hanh);
+        const cards = Object.fromEntries(d.dich_vu.map((dv) => [dv.ma, knttTheDichVu(dv)]));
+        console.log(JSON.stringify({ tq, cards }));
+        """
+    )
+    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+
+    assert "Nguồn dữ liệu ERP" in out["tq"] and "Dữ liệu nội bộ" in out["tq"]
+    assert "Vận chuyển mặc định" in out["tq"] and "Giao Hàng Nhanh (GHN)" in out["tq"]
+    assert "Thử nghiệm (Sandbox)" in out["tq"] and 'data-sla-tip' in out["tq"]
+    # ERPNext: Kết nối thành công + Không được chọn, không tự vẽ Môi trường
+    assert "Kết nối thành công" in out["cards"]["erpnext"]
+    assert "Không được chọn" in out["cards"]["erpnext"]
+    assert "knh-dv__cot--moi-truong" not in out["cards"]["erpnext"]
+    # GHN: Kết nối thất bại + Hãng mặc định + Thử nghiệm (Sandbox)
+    assert "Kết nối thất bại" in out["cards"]["ghn"]
+    assert "Hãng mặc định" in out["cards"]["ghn"]
+    assert "Thử nghiệm (Sandbox)" in out["cards"]["ghn"]
+    # GHTK: Không mặc định (không gọi là Không sử dụng) + Thực tế (Production)
+    assert "Không mặc định" in out["cards"]["ghtk"]
+    assert "Không sử dụng" not in out["cards"]["ghtk"]
+    assert "Thực tế (Production)" in out["cards"]["ghtk"]
+
+
+# ------------------------------------------------------------------ KN-02.1: hoàn thiện cấu hình động
+
+def test_kn02_1_truong_moi_uu_tien_csdl_va_client_dung_gia_tri_moi(kho, so_kiem, monkeypatch):
+    """KN-02.1: ERP_MA_KHO, ERP_PRICELIST, GHN_API_URL, GHTK_API_URL lưu CSDL, sống qua khởi động lại,
+    client trong cùng tiến trình dùng ngay và khôi phục dự phòng quay về .env đúng ngữ nghĩa."""
+    from agent.erp import nha_may
+    from agent.erp.erpnext import NguonErpNext
+    from agent.shipping import ghn as mod_ghn
+    from agent.shipping.ghn import GHNShippingProvider
+    from agent.shipping.ghtk import GHTKShippingProvider
+
+    _mock_tong_quan_deps(monkeypatch)
+    monkeypatch.setattr(kn.settings, "erp_ma_kho", "Kho Env")
+    monkeypatch.setattr(kn.settings, "erp_pricelist", "Gia Env")
+    monkeypatch.setattr(kn.settings, "ghn_api_url", cd.GHN_API_URLS[0])
+    monkeypatch.setattr(kn.settings, "ghtk_api_url", cd.GHTK_API_URLS[0])
+
+    # Tạo provider trước khi đổi (như cache service._PROVIDERS thật)
+    p_ghn = GHNShippingProvider()
+    p_ghtk = GHTKShippingProvider()
+    assert p_ghn._api_url == cd.GHN_API_URLS[0]
+    assert p_ghtk._api_url == cd.GHTK_API_URLS[0]
+
+    c = _app("cau_hinh.sua")
+    # Lưu ERPNext đầy đủ qua API (gồm ERP_MA_KHO và ERP_PRICELIST mới)
+    r_erp = c.put("/api/ket-noi/dich-vu/erpnext", json={"gia_tri": {
+        "ERPNEXT_URL": "https://erp.shop.vn",
+        "ERPNEXT_API_KEY": "erp-key-csdl-0001",
+        "ERPNEXT_API_SECRET": "erp-sec-csdl-0002",
+        "ERP_MA_KHO": "Kho CSDL",
+        "ERP_PRICELIST": "Ban Le CSDL",
+    }})
+    assert r_erp.status_code == 200 and r_erp.json()["hong"] == []
+    # Lưu URL Production cho GHN và GHTK qua API
+    assert c.put("/api/ket-noi/dich-vu/ghn", json={"gia_tri": {"GHN_API_URL": cd.GHN_API_URLS[1]}}).json()["hong"] == []
+    assert c.put("/api/ket-noi/dich-vu/ghtk", json={"gia_tri": {"GHTK_API_URL": cd.GHTK_API_URLS[1]}}).json()["hong"] == []
+
+    # Client đang cache và NguonErpNext mới dựng dùng giá trị CSDL ngay trong cùng tiến trình
+    assert p_ghn._api_url == cd.GHN_API_URLS[1]
+    assert p_ghtk._api_url == cd.GHTK_API_URLS[1]
+    erp_client = NguonErpNext()
+    assert erp_client._ma_kho == "Kho CSDL" and erp_client._pricelist == "Ban Le CSDL"
+    # KN-03 _moi_truong_dich_vu đọc động từ CSDL, không còn kẹt ở settings.*
+    assert api_kn._moi_truong_dich_vu("ghn") == {"ma": "production", "nhan": "Thực tế (Production)"}
+    assert api_kn._moi_truong_dich_vu("ghtk") == {"ma": "production", "nhan": "Thực tế (Production)"}
+
+    # Sống qua khởi động lại: xóa RAM rồi nap() lại từ kho mã hóa
+    cd._gia_tri.clear()
+    cd._meta.clear()
+    asyncio.run(cd.nap())
+    assert cd.lay("ERP_MA_KHO") == "Kho CSDL" and cd.lay("GHN_API_URL") == cd.GHN_API_URLS[1]
+
+    # Lưu riêng ERP_MA_KHO bảo toàn 4 trường còn lại của ERPNext
+    r_sua_1 = c.put("/api/ket-noi/dich-vu/erpnext", json={"gia_tri": {"ERP_MA_KHO": "Kho Moi"}})
+    assert r_sua_1.json()["da_luu"] == ["ERP_MA_KHO"]
+    assert cd.lay("ERPNEXT_API_KEY") == "erp-key-csdl-0001"
+    assert cd.lay("ERP_PRICELIST") == "Ban Le CSDL"
+
+    # Khôi phục cấu hình dự phòng (DELETE) quay về .env
+    r_del = c.delete("/api/ket-noi/dich-vu/ghn/GHN_API_URL")
+    assert r_del.status_code == 200 and r_del.json()["nguon_moi"] == "env"
+    assert p_ghn._api_url == cd.GHN_API_URLS[0]
+
+    # Xác nhận _sau_khi_doi thật bỏ cổng ERP khi đổi ERP_MA_KHO và xóa đệm địa chỉ khi đổi GHN_API_URL
+    monkeypatch.setattr(nha_may, "_cong", object())
+    monkeypatch.setattr(mod_ghn, "_DISTRICTS_CACHE", [{"DistrictID": 1}])
+    monkeypatch.setattr(mod_ghn, "_WARDS_CACHE", {1: []})
+    _SAU_KHI_DOI_THAT("ERP_MA_KHO")
+    assert nha_may._cong is None
+    _SAU_KHI_DOI_THAT("GHN_API_URL")
+    assert mod_ghn._DISTRICTS_CACHE is None and mod_ghn._WARDS_CACHE == {}
+
+
+def test_kn02_1_khong_fallback_env_khi_csdl_sai_va_loi_giai_ma_la_loi(kho, so_kiem, monkeypatch):
+    """KN-02.1 quy tắc 4 & 5:
+    - Credential lưu trong CSDL sai/hết hạn phải báo lỗi, KHÔNG tự fallback sang .env.
+    - Lỗi giải mã CSDL phải báo trạng thái lỗi (không coi là Chưa cấu hình)."""
+    import httpx
+
+    _mock_tong_quan_deps(monkeypatch)
+    # .env có khóa đúng, CSDL có khóa sai -> phải gọi bằng khóa CSDL và trả thất bại
+    monkeypatch.setattr(kn.settings, "erpnext_url", "https://erp.env.vn")
+    monkeypatch.setattr(kn.settings, "erpnext_api_key", "key-dung-env")
+    monkeypatch.setattr(kn.settings, "erpnext_api_secret", "sec-dung-env")
+    asyncio.run(cd.dat("ERPNEXT_URL", "https://erp.csdl.vn", sua_boi="qt"))
+    asyncio.run(cd.dat("ERPNEXT_API_KEY", "key-sai-csdl", sua_boi="qt"))
+    asyncio.run(cd.dat("ERPNEXT_API_SECRET", "sec-sai-csdl", sua_boi="qt"))
+
+    gui_len = []
+
+    def xu_ly(req):
+        gui_len.append((str(req.url), req.headers.get("authorization", "")))
+        return httpx.Response(401)
+
+    goc = httpx.AsyncClient
+
+    class _Client(goc):
+        def __init__(self, **kw):
+            super().__init__(transport=httpx.MockTransport(xu_ly), **kw)
+
+    monkeypatch.setattr(api_kn.httpx, "AsyncClient", _Client)
+    ok, ct, _ = asyncio.run(api_kn.kiem_dich_vu("erpnext", {}))
+    assert ok is False and "401" in ct
+    assert gui_len == [("https://erp.csdl.vn/api/method/frappe.auth.get_logged_user", "token key-sai-csdl:sec-sai-csdl")]
+
+    # Lỗi giải mã CSDL (khóa chủ đổi): dịch vụ báo LOI + "Lỗi đọc/giải mã CSDL", KHÔNG báo "Chưa cấu hình"
+    asyncio.run(cd.dat("GEMINI_API_KEY", "AIza-csdl-bi-hong-1234", sua_boi="qt"))
+    monkeypatch.setattr(
+        cd, "_vault",
+        lambda: CredentialVault({1: bytes.fromhex("09" * 32)}, active_version=1),
+    )
+    asyncio.run(cd.nap())
+    assert cd.loi_doc("GEMINI_API_KEY") is not None
+    assert kn.trang_thai("ai", None) == kn.LOI
+    the_ai = api_kn.the_dich_vu("ai", {}, {})
+    assert the_ai["ket_noi"]["nhan"] == "Lỗi đọc/giải mã CSDL"
+    assert the_ai["thieu"] == []
+    gem_field = next(t for t in the_ai["truong"] if t["khoa"] == "GEMINI_API_KEY")
+    assert gem_field["loi_csdl"] is not None
+
+
+def test_kn02_1_bao_mat_url_ssrf_va_chan_chuoi_che_bi_mat(kho, so_kiem, monkeypatch):
+    """KN-02.1 bảo mật: chặn lưu chuỗi dấu chấm che bí mật, chặn URL metadata/SSRF/ngoài danh sách
+    ở cả Lưu (PUT) lẫn Kiểm tra kết nối (POST /kiem-tra) trước khi gửi credential ra mạng."""
+    c = _app("cau_hinh.sua")
+
+    # 1) Chặn chuỗi dấu chấm che bí mật khi Lưu và khi Kiểm tra
+    for chuoi_che in ("••••••••", "···abcd", "******"):
+        r = c.put("/api/ket-noi/dich-vu/ghn", json={"gia_tri": {"GHN_TOKEN": chuoi_che}})
+        assert r.status_code == 200 and r.json()["da_luu"] == [] and r.json()["hong"]
+        r_k = c.post("/api/ket-noi/dich-vu/ghn/kiem-tra", json={"gia_tri": {"GHN_TOKEN": chuoi_che}})
+        assert r_k.status_code == 422
+
+    # 2) Chặn URL không hợp lệ / SSRF / ngoài danh sách khi Lưu
+    for dv, khoa, bad_url in (
+        ("ai", "OPENAI_BASE_URL", "http://api.openai.com/v1"),
+        ("ai", "OPENAI_BASE_URL", "https://127.0.0.1/v1"),
+        ("ai", "OPENAI_BASE_URL", "https://169.254.169.254/latest"),
+        ("erpnext", "ERPNEXT_URL", "http://169.254.169.254/latest"),
+        ("erpnext", "ERPNEXT_URL", "https://user:pass@erp.blanica.vn"),
+        ("ghn", "GHN_API_URL", "https://evil.example/ghn"),
+        ("ghtk", "GHTK_API_URL", "https://evil.example/ghtk"),
+    ):
+        r = c.put(f"/api/ket-noi/dich-vu/{dv}", json={"gia_tri": {khoa: bad_url}})
+        assert r.status_code == 200 and r.json()["da_luu"] == [] and r.json()["hong"], (dv, khoa, bad_url)
+
+    # 3) Chặn gửi credential sang đích không được phép khi bấm Kiểm tra kết nối chưa lưu
+    da_goi_mang = []
+
+    async def cam_goi(*a, **kw):
+        da_goi_mang.append((a, kw))
+        return True, "không được phép tới đây", 1
+
+    monkeypatch.setattr(api_kn.ghn, "kiem_ket_noi", cam_goi)
+    monkeypatch.setattr(api_kn.ghtk, "kiem_ket_noi", cam_goi)
+    monkeypatch.setattr(api_kn.llm, "kiem_khoa", cam_goi)
+    asyncio.run(cd.dat("GHN_TOKEN", "ghn-secret-token-1234", sua_boi="qt"))
+    asyncio.run(cd.dat("GHTK_TOKEN", "ghtk-secret-token-1234", sua_boi="qt"))
+    asyncio.run(cd.dat("OPENAI_API_KEY", "sk-openai-secret-1234", sua_boi="qt"))
+
+    r1 = c.post("/api/ket-noi/dich-vu/ghn/kiem-tra", json={"gia_tri": {"GHN_API_URL": "https://attacker.example"}})
+    r2 = c.post("/api/ket-noi/dich-vu/ghtk/kiem-tra", json={"gia_tri": {"GHTK_API_URL": "https://attacker.example"}})
+    r3 = c.post("/api/ket-noi/dich-vu/ai/kiem-tra", json={"gia_tri": {
+        "LLM_PROVIDER": "openai", "OPENAI_BASE_URL": "http://169.254.169.254/v1"}})
+    assert r1.json()["ok"] is False and r2.json()["ok"] is False and r3.json()["ok"] is False
+    assert da_goi_mang == [], "tuyệt đối không được gửi credential sang URL bị chặn"

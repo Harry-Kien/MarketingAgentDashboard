@@ -28,8 +28,6 @@ from typing import Any
 
 import httpx
 
-from agent.config import settings
-
 from .base import BaseShippingProvider
 from .models import (
     CreateWaybillRequest,
@@ -132,8 +130,14 @@ class GHTKShippingProvider(BaseShippingProvider):
         from agent import cau_hinh_dong
 
         self._lay = cau_hinh_dong.lay
-        self._api_url = (api_url or settings.ghtk_api_url).rstrip("/")
+        self._api_url_co_dinh = api_url.rstrip("/") if api_url is not None else None
         self._token_co_dinh = token
+
+    @property
+    def _api_url(self) -> str:
+        if self._api_url_co_dinh is not None:
+            return self._api_url_co_dinh
+        return str(self._lay("GHTK_API_URL") or "").rstrip("/")
 
     @property
     def code(self) -> str:
@@ -357,7 +361,9 @@ async def kiem_ket_noi(*, token: str, ma_doi_tac: str = "", api_url: str | None 
     nhất cần token mà không tạo gì. Tách khỏi provider để dashboard kiểm bằng
     giá trị CHƯA LƯU.
     """
-    goc = (api_url or settings.ghtk_api_url).rstrip("/")
+    from agent import cau_hinh_dong
+
+    goc = (api_url or cau_hinh_dong.lay("GHTK_API_URL")).rstrip("/")
     h = {"Token": token}
     if ma_doi_tac:
         h["X-Client-Source"] = ma_doi_tac

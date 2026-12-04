@@ -60,10 +60,14 @@ async def _kiem_model() -> dict:
     from agent import cau_hinh_dong
     from agent.core import llm
 
+    loi_csdl = cau_hinh_dong.loi_nhom("model")
+    if loi_csdl:
+        return _muc("Model ngôn ngữ", HONG, loi_csdl[:150])
+
     p = llm.provider()
     ok, chi_tiet, ms = await llm.kiem_khoa(
         provider_name=p,
-        model=cau_hinh_dong.lay("MODEL_CHEAP") or settings.model_cheap,
+        model=cau_hinh_dong.lay("MODEL_CHEAP"),
     )
     if ok:
         return _muc("Model ngôn ngữ", TOT, f"{chi_tiet} · {p}", latency_ms=ms)
@@ -393,7 +397,12 @@ async def _kiem_cong_cong_khai() -> dict:
     """
     import httpx
 
-    goc = (settings.public_base_url or "").strip().rstrip("/")
+    from agent import cau_hinh_dong
+
+    loi_csdl = cau_hinh_dong.loi_doc("PUBLIC_BASE_URL")
+    if loi_csdl:
+        return _muc("Cổng công khai", HONG, loi_csdl[:150])
+    goc = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
     if not goc:
         return _muc("Cổng công khai", CANH_BAO,
                     "chưa đặt PUBLIC_BASE_URL — webhook không tới được")
@@ -511,6 +520,12 @@ async def _kiem_erp() -> dict:
                     "`python -m scripts.thu_erp`.")
 
     t0 = time.perf_counter()
+    if (settings.erp_loai or "tep").strip().lower() == "erpnext":
+        from agent import cau_hinh_dong
+
+        loi_csdl = cau_hinh_dong.loi_nhom("erp")
+        if loi_csdl:
+            return _muc("Kho / ERP", HONG, loi_csdl[:150])
     try:
         cong = nha_may.cong()
         song = await cong.suc_khoe()
@@ -575,7 +590,12 @@ async def tong_kiem() -> dict:
     Song song vì tổng thời gian phải đủ ngắn để người vận hành bấm F5 xem
     được — nối tiếp thì riêng phép gọi model đã có thể mất 45 giây.
     """
+    from agent import cau_hinh_dong
+
     t0 = time.perf_counter()
+    # Đồng bộ một lần trước khi chạy song song để _kiem_model và _kiem_erp cùng
+    # dùng bản cấu hình mới nhất mà không tăng gấp đôi truy vấn CSDL (KN-08).
+    await cau_hinh_dong.dong_bo(nem_loi=False)
     muc = await asyncio.gather(
         _kiem_db(), _kiem_model(), _kiem_embedding_khop(), _kiem_kenh(),
         _kiem_cong_cong_khai(),

@@ -11,7 +11,6 @@ from pydantic import BaseModel
 
 from agent import db, runtime
 from agent.channels import registry as channels
-from agent.config import settings
 from agent.core import nhat_ky_kiem_toan
 from agent.core.lien_he_nhom import sql_khong_phai_nhom
 from agent.core.nen_tang import (
@@ -257,7 +256,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
         # người vận hành mở dashboard tại chỗ. Copy địa chỉ đó dán vào
         # Meta là Meta không bao giờ gọi vào được, mà không có gì nói
         # ra nguyên nhân. Chỉ máy chủ biết địa chỉ thật.
-        "public_base_url": settings.public_base_url.rstrip("/"),
+        "public_base_url": await _public_base_url_hien_hanh(),
         "tape": [
             {
                 "id": str(t["id"]),
@@ -318,18 +317,28 @@ async def recent_events(
     ]
 
 
+async def _public_base_url_hien_hanh() -> str:
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nem_loi=False)
+    if cau_hinh_dong.loi_doc("PUBLIC_BASE_URL"):
+        return ""
+    return (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+
+
 @router.get("/channels")
 async def list_channels(_quyen: dict = Depends(can_quyen("kenh.doc"))) -> dict:
     """
     Kênh nào đang nối vào hệ thống, và đi bằng cơ chế gì.
     """
+    goc = await _public_base_url_hien_hanh()
     bat = set(channels.dang_bat())
     return {"channels": [
         {
             "ten": ten,
             "dang_bat": ten in bat,
             "co_che": "webhook",
-            "webhook_url": f"{settings.public_base_url}/webhook/{ten}",
+            "webhook_url": f"{goc}/webhook/{ten}",
         }
         for ten in channels.tat_ca()
     ]}

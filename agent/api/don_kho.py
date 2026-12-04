@@ -1170,19 +1170,26 @@ async def kho_tong_quan(_quyen: dict = Depends(can_quyen("kho.doc"))) -> dict:
     if thieu_gia:
         import asyncio as _asyncio
 
+        from agent import cau_hinh_dong as _cd
         from agent.erp import nha_may as _nha_may
 
-        _cong = _nha_may.cong()
+        _co_erp = True
+        try:
+            await _nha_may.dong_bo_neu_can()
+        except _cd.LoiDocCauHinhCSDL:
+            _co_erp = False
+        if _co_erp:
+            _cong = _nha_may.cong()
 
-        async def _hoi_gia(ma: str):
-            try:
-                g = await _cong.gia(ma)
-            except Exception:  # noqa: BLE001 — ERP sập không được làm mất bảng
-                return ma, None
-            return ma, (int(g.gia_ban) if g and g.gia_ban else None)
+            async def _hoi_gia(ma: str):
+                try:
+                    g = await _cong.gia(ma)
+                except Exception:  # noqa: BLE001 — ERP sập không được làm mất bảng
+                    return ma, None
+                return ma, (int(g.gia_ban) if g and g.gia_ban else None)
 
-        for ma, g in await _asyncio.gather(*(_hoi_gia(m) for m in thieu_gia)):
-            gia_erp[ma] = g
+            for ma, g in await _asyncio.gather(*(_hoi_gia(m) for m in thieu_gia)):
+                gia_erp[ma] = g
 
     ra = []
     for t in ton:

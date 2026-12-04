@@ -29,15 +29,27 @@ from typing import Any
 
 import httpx
 
+from agent import cau_hinh_dong
 from agent.config import settings
 
 TRUONG_CAN = ("messages", "messaging_postbacks", "messaging_handovers", "feed")
 
 
+def _app_id_va_secret() -> tuple[str, str]:
+    try:
+        cau_hinh_dong.kiem_loi(khoa=("META_APP_ID", "META_APP_SECRET"))
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise ValueError(str(exc)) from exc
+    app_id = cau_hinh_dong.lay("META_APP_ID")
+    app_secret = cau_hinh_dong.lay("META_APP_SECRET")
+    if not (app_id and app_secret):
+        raise ValueError("thiếu META_APP_ID / META_APP_SECRET (trong Thiết lập nền tảng hoặc .env)")
+    return app_id, app_secret
+
+
 def khoa_app() -> str:
-    if not (settings.meta_app_id and settings.meta_app_secret):
-        raise ValueError("thiếu META_APP_ID / META_APP_SECRET trong .env")
-    return f"{settings.meta_app_id}|{settings.meta_app_secret}"
+    app_id, app_secret = _app_id_va_secret()
+    return f"{app_id}|{app_secret}"
 
 
 def doc_dang_ky(du_lieu: dict[str, Any]) -> dict[str, Any] | None:
@@ -55,8 +67,9 @@ def truong_se_dang_ky(hien_co: list[str]) -> list[str]:
 
 
 async def doc_hien_tai(client: httpx.AsyncClient) -> dict[str, Any] | None:
-    r = await client.get(f"{settings.graph_base}/{settings.meta_app_id}/subscriptions",
-                         params={"access_token": khoa_app()})
+    app_id, app_secret = _app_id_va_secret()
+    r = await client.get(f"{settings.graph_base}/{app_id}/subscriptions",
+                         params={"access_token": f"{app_id}|{app_secret}"})
     r.raise_for_status()
     return doc_dang_ky(r.json())
 
@@ -72,13 +85,14 @@ async def khai_callback(client: httpx.AsyncClient, callback_url: str,
         return False, "Meta chỉ nhận callback HTTPS"
     if not verify_token:
         return False, "chưa có verify token Meta nào trong kho bí mật (nối Trang trước)"
+    app_id, app_secret = _app_id_va_secret()
     cu = await doc_hien_tai(client)
     truong = truong_se_dang_ky(cu["fields"] if cu else [])
     r = await client.post(
-        f"{settings.graph_base}/{settings.meta_app_id}/subscriptions",
+        f"{settings.graph_base}/{app_id}/subscriptions",
         data={"object": "page", "callback_url": callback_url, "verify_token": verify_token,
               "fields": ",".join(truong), "include_values": "true",
-              "access_token": khoa_app()})
+              "access_token": f"{app_id}|{app_secret}"})
     if r.status_code != 200 or not (r.json() or {}).get("success"):
         try:
             loi = r.json().get("error", {}).get("message", "")
@@ -93,14 +107,16 @@ async def khai_callback(client: httpx.AsyncClient, callback_url: str,
     return True, f"Meta gọi {callback_url.split('/webhook', 1)[0]} · trường: {', '.join(moi['fields'])}"
 
 
-async def dang_ky_cho_he_thong(public_base_url: str) -> tuple[bool, str]:
+async def dang_ky_cho_he_thong(public_base_url: str | None = None) -> tuple[bool, str]:
     """Dùng trong tiến trình có CSDL + kho bí mật: lấy verify token rồi khai."""
     from agent.api.native_webhooks import _dispatcher
 
+    await cau_hinh_dong.dong_bo(khoa=("PUBLIC_BASE_URL", "META_APP_ID", "META_APP_SECRET"))
+    goc = (public_base_url if public_base_url is not None else cau_hinh_dong.lay("PUBLIC_BASE_URL")) or ""
     tokens = sorted(await _dispatcher().verify_tokens_dang_dung())
     if len(tokens) > 1:
         # Meta chỉ có MỘT ô verify token cho cả app — các Trang phải dùng chung.
         return False, f"{len(tokens)} verify token khác nhau giữa các Trang — Meta chỉ nhận một"
-    url = public_base_url.rstrip("/") + "/webhook/native/meta"
+    url = goc.strip().rstrip("/") + "/webhook/native/meta"
     async with httpx.AsyncClient(timeout=30.0) as client:
         return await khai_callback(client, url, tokens[0] if tokens else "")

@@ -98,6 +98,11 @@ def dang_bat() -> list[str]:
     return bat
 
 
+def xoa_cache_legacy() -> None:
+    """Xoá cache adapter legacy khi cấu hình ứng dụng nền tảng đổi (KN-02.2)."""
+    _ADAPTERS.clear()
+
+
 async def dong_tat_ca() -> None:
     for ad in [*_dung().values(), *_ACCOUNT_ADAPTERS.values()]:
         await ad.aclose()

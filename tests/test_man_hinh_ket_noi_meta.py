@@ -68,7 +68,7 @@ def test_bao_ket_qua_tung_trang_khi_lam_hang_loat():
     """
     # Lấy khối XỬ LÝ (nơi gắn sự kiện), không phải khối DỰNG HTML — chuỗi
     # "data-subwebhook-all" xuất hiện ở cả hai chỗ.
-    khoi = JS.split('$$("[data-subwebhook-all]")', 1)[1][:3000]
+    khoi = JS.split('closest("[data-subwebhook-all]")', 1)[1][:3000]
     assert "hong" in khoi, "không tách được Trang thành công và Trang hỏng"
     assert "HỎNG" in khoi, "không báo ra số Trang hỏng cho người dùng"
 
@@ -105,5 +105,5 @@ def test_co_duong_mo_lai_phan_da_thu_gon():
 def test_css_khai_bao_kieu_thu_gon():
     """Có class trong JS mà không có CSS thì thu gọn chẳng xảy ra gì."""
     css = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
-    assert ".channel-card__body.is-thu-gon" in css
-    assert ".channel-card__them" in css
+    assert ".kn-bang-boc.is-thu-gon" in css
+    assert ".kn-bang__them" in css

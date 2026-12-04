@@ -103,7 +103,7 @@ def test_nut_thu_gon_doi_duoc_hai_chieu():
 
 
 def test_nut_khong_tu_xoa_sau_khi_mo():
-    khoi = JS.split('$$("[data-mo]")', 1)[1][:900]
+    khoi = JS.split('closest("[data-mo]")', 1)[1][:900]
     assert "button.remove()" not in khoi, "nút tự xoá thì không thu gọn lại được"
 
 
@@ -114,4 +114,4 @@ def test_dem_dung_so_tai_khoan_con_an():
 
 
 def test_css_van_khai_bao_kieu_thu_gon():
-    assert ".channel-card__body.is-thu-gon" in CSS
+    assert ".kn-bang-boc.is-thu-gon" in CSS

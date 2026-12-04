@@ -1373,10 +1373,7 @@
             <div>
               <p class="eyebrow">KẾT NỐI &amp; TÍCH HỢP</p>
               <h2>Kênh khách hàng và hệ thống ngoài</h2>
-              <p>Mỗi tài khoản hiện <b>một</b> trạng thái, lấy từ sức khoẻ thật của kết nối. Thông tin bí mật chỉ nhập
-                vào, không bao giờ hiện lại.</p>
             </div>
-            <button type="button" class="btn btn--primary" id="connection-add-toggle">Thêm tài khoản</button>
           </div>
           <!-- BA KHU VỰC thay cho một trang dọc 2.500px (UX-08-01, MD-UX-20-01):
              kênh nói chuyện với KHÁCH, hệ thống ngoài của CỬA HÀNG, và lịch sử.
@@ -1395,62 +1392,44 @@
           </div>
           <div class="kn-phan" id="kn-phan-kenh" data-kn-thuoc="kenh" role="tabpanel"
             aria-label="Kênh giao tiếp khách hàng">
-            <!-- Thứ tự là thứ tự người vận hành cần: việc phải làm ngay → điều
-               kiện chung (thiếu địa chỉ công khai thì nối gì cũng vô ích) → nối
-               thêm → toàn bộ tài khoản. Xem agent/omnichannel/suc_khoe_kenh.py. -->
-            <section class="panel kn-suckhoe">
+            <!-- Chỉ hiện khi thật sự có tài khoản cần xử lý hoặc lỗi tải sức khoẻ (KN-01). -->
+            <section class="panel kn-suckhoe" id="kn-suckhoe-panel" hidden>
               <h2 class="panel__head">Cần xử lý <span class="panel__note" id="kn-dem"></span></h2>
-              <div id="kn-suckhoe" class="rows" aria-live="polite">
-                <p class="empty">Đang tải…</p>
+              <div id="kn-suckhoe" class="rows" aria-live="polite"></div>
+            </section>
+            <div id="kn-ketqua"></div>
+            <section class="panel kn-tk-panel">
+              <div class="kn-tk-dau">
+                <div class="kn-tk-dau__trai">
+                  <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Tài khoản kết nối
+                    <span class="sla-tip-boc">
+                      <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Tài khoản kết nối">?</button>
+                      <span class="sla-tip" role="tooltip">
+                        <span class="sla-tip__y">Quản lý tập trung các tài khoản kênh giao tiếp khách hàng. Trạng thái được suy từ kiểm tra sức khỏe thực tế; khóa bí mật được mã hóa và không hiển thị lại.</span>
+                      </span>
+                    </span>
+                  </span></h2>
+                  <div class="kn-tk-tomtat" id="kn-tk-tomtat" aria-live="polite"></div>
+                </div>
+                <button type="button" class="btn btn--sm btn--primary" id="connection-add-toggle">+ Thêm tài khoản</button>
+              </div>
+              <div id="connectiongrid" class="kn-tk-luoi">
+                <p class="empty">Đang tải tài khoản kênh…</p>
               </div>
             </section>
-            <section class="panel kn-dieukien" id="kn-dieukien" aria-live="polite">
-              <p class="empty">Đang kiểm điều kiện chung…</p>
-            </section>
-            <details class="panel kn-moi" id="kn-moi">
-              <summary class="panel__head">Nối kênh mới <span class="panel__note">mỗi nền tảng một nút — không phải dán
-                  token</span></summary>
-              <div class="kn-o">
-                <button type="button" class="kn-the" data-noi="meta">
-                  <b>Facebook + Instagram</b>
-                  <span>Đăng nhập Facebook, chọn Trang. Instagram Business đã liên kết Trang được nối cùng
-                    lúc.</span></button>
-                <button type="button" class="kn-the" data-noi="zalo_oa">
-                  <b>Zalo OA</b>
-                  <span>Đăng nhập Zalo, chọn OA. Kênh chính thức, bền lâu dài.</span></button>
-                <button type="button" class="kn-the" data-noi="zalo_personal">
-                  <b>Zalo cá nhân</b>
-                  <span>Đặt tên rồi quét mã QR bằng app Zalo. Không chính thức — Zalo có thể khoá nick.</span></button>
-                <button type="button" class="kn-the" data-noi="webchat">
-                  <b>Chat trên website</b>
-                  <span>Nhập địa chỉ website, nhận một đoạn mã dán vào website là xong.</span></button>
-                <button type="button" class="kn-the kn-the--phu" data-noi="whatsapp">
-                  <b>WhatsApp</b>
-                  <span>Hiện còn nhập tay từ Meta (Phone number ID, token). Nối bằng đăng nhập: sắp có.</span></button>
-              </div>
-              <div id="kn-ketqua"></div>
-              <div class="knh-moi-chan">
-                <span class="knh-buoc"><b>1</b> Tạo tài khoản</span><span class="knh-buoc"><b>2</b> Đăng nhập / cấp
-                  quyền</span>
-                <span class="knh-buoc"><b>3</b> Gắn webhook</span><span class="knh-buoc"><b>4</b> Nhắn thử một
-                  tin</span>
-                <button type="button" class="btn btn--sm btn--ghost" id="kn-nhap-tay-mo">Nhập thông tin thủ công (nâng
-                  cao)</button>
-              </div>
-            </details>
             <section class="panel connection-create is-hidden" id="connection-create">
-              <h2 class="panel__head">Kết nối tài khoản native <span class="panel__note">sẽ ở trạng thái chờ cho tới khi
-                  xác minh provider</span></h2>
-              <div class="oauth-row">
-                <button type="button" class="btn btn--primary" id="btn-oauth-meta">Kết nối Facebook / Instagram bằng
-                  đăng nhập</button>
-                <span class="oauth-row__note">Chọn Trang trên Meta, hệ thống tự nhận token. Không phải dán tay.</span>
-              </div>
-              <div class="oauth-row">
-                <button type="button" class="btn btn--primary" id="btn-oauth-zalo-oa">Kết nối Zalo OA bằng cấp
-                  quyền</button>
-                <span class="oauth-row__note">Zalo hỏi bạn chọn OA, hệ thống tự nhận khoá. Xong còn một bước dán địa chỉ
-                  webhook — cửa sổ sẽ chỉ chỗ.</span>
+              <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Kết nối tài khoản (nhập thông tin)
+                <span class="sla-tip-boc">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích form nhập thông tin kết nối">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Dùng cho WhatsApp Cloud hoặc khi quản trị viên cần nhập thủ công thông tin xác thực. Tài khoản mới sẽ được xác minh ngay sau khi lưu.</span>
+                  </span>
+                </span></span>
+                <button type="button" class="btn btn--sm btn--ghost" id="kn-form-dong">Đóng</button>
+              </h2>
+              <div class="is-hidden" aria-hidden="true">
+                <button type="button" id="btn-oauth-meta">Kết nối Facebook / Instagram bằng đăng nhập</button>
+                <button type="button" id="btn-oauth-zalo-oa">Kết nối Zalo OA bằng cấp quyền</button>
               </div>
               <form id="connectionform" class="form connection-form">
                 <label class="field"><span>Kênh</span><select name="channel" required>
@@ -1485,10 +1464,36 @@
                 <button type="submit" class="btn btn--primary">Lưu kết nối mã hóa</button>
               </form>
             </section>
-            <div id="connectiongrid" class="connection-grid">
-              <p class="empty">Đang tải tài khoản kênh…</p>
-            </div>
+            <section class="panel kn-dieukien" id="kn-dieukien" aria-live="polite">
+              <p class="empty">Đang kiểm thiết lập nền tảng…</p>
+            </section>
             <div id="kn-kenh-cu"></div>
+          </div>
+          <!-- Cửa sổ chọn nền tảng khi bấm "+ Thêm tài khoản" (KN-01): tái sử dụng .cong--hop. -->
+          <div class="cong cong--hop kn-hop is-off" id="knThemHop" role="dialog" aria-modal="true"
+            aria-labelledby="knThemTieuDe">
+            <div class="cong__form kn-hop__panel">
+              <button type="button" class="btn btn--sm btn--ghost cong__dong" id="knThemDong" aria-label="Đóng cửa sổ">✕</button>
+              <h3 class="kn-hop__ten" id="knThemTieuDe">Thêm tài khoản kết nối</h3>
+              <p class="row__sub kn-hop__phu">Chọn nền tảng muốn kết nối. Bạn có thể thêm nhiều tài khoản trên cùng một nền tảng.</p>
+              <div class="kn-chon-ds" id="knThemDs" role="radiogroup" aria-label="Chọn nền tảng kết nối"></div>
+              <div class="kn-them-dk" id="knThemDieuKien" hidden></div>
+              <div class="kn-hop__cuoi">
+                <button type="button" class="btn btn--sm btn--ghost" id="kn-nhap-tay-mo">Nhập thủ công (nâng cao)</button>
+                <div class="rowbtns">
+                  <button type="button" class="btn btn--sm" id="knThemHuy">Huỷ</button>
+                  <button type="button" class="btn btn--sm btn--primary" id="knThemTiepTuc" disabled>Tiếp tục</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- Cửa sổ Chi tiết & Quản lý tài khoản (KN-01): gom nhóm thao tác, webhook và khả năng nền tảng. -->
+          <div class="cong cong--hop kn-hop is-off" id="knChiTietHop" role="dialog" aria-modal="true"
+            aria-labelledby="knChiTietTieuDe">
+            <div class="cong__form kn-hop__panel kn-hop__panel--rong">
+              <button type="button" class="btn btn--sm btn--ghost cong__dong" id="knChiTietDong" aria-label="Đóng chi tiết tài khoản">✕</button>
+              <div id="knChiTietNoiDung"></div>
+            </div>
           </div>
           <div class="kn-phan" id="kn-phan-tich-hop" data-kn-thuoc="tich-hop" role="tabpanel"
             aria-label="Tích hợp hệ thống ngoài" hidden>
@@ -1503,9 +1508,14 @@
                 hợp</button>
             </div>
             <section class="panel" id="kn-dtg-panel" data-ls-nhom="kenh">
-              <h2 class="panel__head">Lịch sử tài khoản kênh
-                <span class="panel__note">trạng thái kết nối, sự kiện hệ thống và thay đổi cấu hình trên một trục</span>
-              </h2>
+              <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Lịch sử tài khoản kênh
+                <span class="sla-tip-boc">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Lịch sử tài khoản kênh">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Hiển thị trạng thái kết nối, sự kiện hệ thống và thay đổi cấu hình của từng tài khoản kênh trên cùng một trục thời gian.</span>
+                  </span>
+                </span>
+              </span></h2>
               <form class="knh-loc" id="kn-dtg-loc">
                 <label class="field"><span>Tài khoản</span><select name="account_id" id="kn-dtg-tk">
                     <option value="">Đang tải…</option>
@@ -1528,9 +1538,14 @@
               </div>
             </section>
             <section class="panel" id="kn-ls-panel" data-ls-nhom="dich_vu">
-              <h2 class="panel__head">Lịch sử dịch vụ tích hợp
-                <span class="panel__note">ai, lúc nào, trường nào — không bao giờ ghi giá trị</span>
-              </h2>
+              <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Lịch sử dịch vụ tích hợp
+                <span class="sla-tip-boc">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Lịch sử dịch vụ tích hợp">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y">Ghi nhận người sửa, thời điểm và tên trường cấu hình thay đổi — không bao giờ lưu hay hiển thị giá trị bí mật.</span>
+                  </span>
+                </span>
+              </span></h2>
               <form class="knh-loc" id="kn-ls-loc">
                 <label class="field"><span>Dịch vụ</span><select name="dich_vu" id="kn-ls-dv">
                     <option value="">Tất cả</option>
@@ -1559,7 +1574,7 @@
                 <b>Kiểm tra</b> trước khi <b>Lưu</b>: kiểm chạy bằng đúng thứ bạn
                 vừa gõ.
               </p>
-              <div id="api-nhom" class="rows" data-api-cac-nhom="erp,van_chuyen,binh_luan">
+              <div id="api-nhom" class="rows" data-api-cac-nhom="erp,van_chuyen,binh_luan,nen_tang">
                 <p class="empty">Đang tải…</p>
               </div>
             </section>
@@ -1792,13 +1807,14 @@
           </div>
 
           <section class="panel">
-            <h2 class="panel__head">Cấu hình agent
-              <span class="panel__note" id="cauhinh-luu">sống qua khởi động lại</span>
-            </h2>
-            <p class="panel__note">
-              Đổi ở đây có hiệu lực từ tin nhắn kế tiếp, và được ghi xuống cơ sở
-              dữ liệu — khởi động lại máy chủ không làm mất.
-            </p>
+            <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Cấu hình agent
+              <span class="sla-tip-boc">
+                <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Cấu hình agent">?</button>
+                <span class="sla-tip" role="tooltip">
+                  <span class="sla-tip__y" id="cauhinh-luu">Đổi tại đây tự động lưu vào CSDL, có hiệu lực từ tin nhắn kế tiếp và giữ nguyên sau khi khởi động lại máy chủ.</span>
+                </span>
+              </span>
+            </span></h2>
             <div id="cauhinh-ds" class="rows">
               <p class="empty">Đang tải…</p>
             </div>

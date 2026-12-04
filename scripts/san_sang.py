@@ -1290,8 +1290,11 @@ async def kiem_webhook_zalo_oa() -> dict:
         return _muc("Webhook Zalo OA", CHAN,
                     f"không đọc được CSDL ({type(exc).__name__})",
                     "Kiểm kết nối PostgreSQL rồi chạy lại readiness")
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nem_loi=False)
     return doc_webhook_zalo_oa([dict(d) for d in dong],
-                               settings.public_base_url or "")
+                               cau_hinh_dong.lay("PUBLIC_BASE_URL") or "")
 
 
 def doc_callback_cong_khai(url: str, ma_http: int | None, loi: str | None, la_app_nay: bool) -> dict:

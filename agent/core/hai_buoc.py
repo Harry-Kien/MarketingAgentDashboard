@@ -67,7 +67,10 @@ async def bat_dau(uid: UUID, ten: str) -> str:
         "UPDATE nguoi_dung SET totp_cho_phien_ban = $2, totp_cho_nonce = $3, "
         "totp_cho_ma_hoa = $4 WHERE id = $1",
         uid, niem.key_version, niem.nonce, niem.ciphertext)
-    nha = settings.public_base_url.split("//")[-1].split("/")[0] or "CSKH"
+    from agent import cau_hinh_dong
+
+    url_goc = cau_hinh_dong.lay("PUBLIC_BASE_URL") or settings.public_base_url
+    nha = url_goc.split("//")[-1].split("/")[0] or "CSKH"
     return pyotp.TOTP(bi_mat).provisioning_uri(name=ten, issuer_name=nha)
 
 

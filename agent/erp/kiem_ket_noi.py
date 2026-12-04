@@ -73,6 +73,7 @@ async def kiem_tat_ca() -> dict:
     from agent.erp import nha_may
 
     try:
+        await nha_may.dong_bo_neu_can()
         # LẤY NGUỒN TỪ CHÍNH CỔNG AGENT ĐANG DÙNG, không dựng nguồn mới.
         #
         # Bản trước gọi `nha_may.tao_nguon()`, tức dựng một đối tượng KHÁC
@@ -212,7 +213,7 @@ async def kiem_tat_ca() -> dict:
     if t is None:
         muc.append(_muc(
             "Tồn kho", CANH_BAO,
-            f"{mau.ma} không có tồn ở kho '{settings.erp_ma_kho}'",
+            f"{mau.ma} không có tồn ở kho '{cau_hinh_dong.lay('ERP_MA_KHO')}'",
             "Đúng nếu món này chưa từng nhập kho đó; sai nếu ERP_MA_KHO lệch",
         ))
     else:
@@ -265,13 +266,15 @@ async def kiem_tat_ca() -> dict:
 
 
 def _bao_cao(loai: str, muc: list[dict]) -> dict:
+    from agent import cau_hinh_dong
+
     co_chan = any(m["trang_thai"] == CHAN for m in muc)
     co_canh = any(m["trang_thai"] == CANH_BAO for m in muc)
     return {
         "erp_loai": loai,
         "ghi_don": bool(settings.erp_ghi_don),
-        "ma_kho": settings.erp_ma_kho or "",
-        "pricelist": settings.erp_pricelist or "",
+        "ma_kho": cau_hinh_dong.lay("ERP_MA_KHO") or "",
+        "pricelist": cau_hinh_dong.lay("ERP_PRICELIST") or "",
         "trang_thai": CHAN if co_chan else (CANH_BAO if co_canh else TOT),
         "san_sang": not co_chan,
         "muc": muc,

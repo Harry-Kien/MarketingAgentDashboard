@@ -10398,10 +10398,8 @@ function oNhapCauHinh(m) {
       <span>${m.gia_tri ? "đang bật" : "đang tắt"}</span></label>`;
   }
   if (m.kieu === "chon") {
-    return `<select id="${id}" aria-label="${esc(m.nhan)}" data-ch="${m.khoa}" data-kieu="chon">${
-      m.chon.map((c) => `<option value="${esc(c)}"${
-        c === m.gia_tri ? " selected" : ""}>${esc(c)}</option>`).join("")
-    }</select>`;
+    return `<select id="${id}" aria-label="${esc(m.nhan)}" data-ch="${m.khoa}" data-kieu="chon">${m.chon.map((c) => `<option value="${esc(c)}"${c === m.gia_tri ? " selected" : ""}>${esc(c)}</option>`).join("")
+      }</select>`;
   }
   return `<input type="number" id="${id}" aria-label="${esc(m.nhan)}" data-ch="${m.khoa}" data-kieu="so"
     min="${m.min}" max="${m.max}" step="${m.buoc}" value="${m.gia_tri}">
@@ -10417,6 +10415,14 @@ function oNhapCauHinh(m) {
  * thứ máy chủ đang chạy, không phải thứ người ta vừa gõ mà bị từ chối. */
 const KHOA_CO_KHOI_RIENG = new Set(["enabled", "mode"]);
 
+function chTip(nhan, thanHtml) {
+  if (!thanHtml) return "";
+  return `<span class="sla-tip-boc">
+    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="${esc(nhan)}">?</button>
+    <span class="sla-tip" role="tooltip">${thanHtml}</span>
+  </span>`;
+}
+
 async function loadCauHinh(giuDangGo = true) {
   const d = await api("/cau-hinh");
   const lech = d.muc.filter((m) => m.lech_mac_dinh).length;
@@ -10426,18 +10432,26 @@ async function loadCauHinh(giuDangGo = true) {
   const dangGo = giuDangGo ? _luuDangGo(oGoc) : null;
   /* Công tắc AI và chế độ tự hành nằm ở tab Ủy quyền (#aiTrangThai).
      Vẽ chúng ở đây nữa là hai công tắc cho cùng một cờ trên một màn. */
-  oGoc.innerHTML = d.muc.filter((m) => !KHOA_CO_KHOI_RIENG.has(m.khoa)).map((m) => `<div class="row">
+  oGoc.innerHTML = d.muc.filter((m) => !KHOA_CO_KHOI_RIENG.has(m.khoa)).map((m) => {
+    const tipHtml = (m.y_nghia ? `<span class="sla-tip__y">${esc(m.y_nghia)}</span>` : "")
+      + (m.tat_thi ? `<span class="sla-tip__y"><b>Lưu ý:</b> ${esc(m.tat_thi)}</span>` : "");
+    const tatTranNgay = (m.khoa === "tran_chi_phi_ngay_usd" || m.khoa === "phong_thu_tran_ngay_usd")
+      && Number(m.gia_tri) === 0;
+    const dongPhu = tatTranNgay
+      ? '<span class="row__sub row__sub--loi">⚠ Đang tắt giới hạn chi phí ngày (giá trị 0) — không có trần chặn hóa đơn khi phát sinh sự cố.</span>'
+      : `<span class="row__sub">Mặc định: ${esc(String(m.mac_dinh))} · phạm vi ${esc(String(m.min))}–${esc(String(m.max))}</span>`;
+    return `<div class="row">
       <span class="row__flag ${m.lech_mac_dinh ? "row__flag--halt" : "row__flag--auto"}"></span>
       <span class="row__body">
-        <span class="row__title">${esc(m.nhan)}
+        <span class="row__title ch-dong__tieu">${esc(m.nhan)}${chTip(`Giải thích ${m.nhan}`, tipHtml)}
           ${m.lech_mac_dinh
-            ? `<b class="pill">khác mặc định (${esc(String(m.mac_dinh))})</b>`
-            : ""}</span>
-        <span class="row__sub">${esc(m.y_nghia)}</span>
-        <span class="row__sub"><em>Lưu ý:</em> ${esc(m.tat_thi)}</span>
+        ? `<b class="pill">khác mặc định (${esc(String(m.mac_dinh))})</b>`
+        : ""}</span>
+        ${dongPhu}
       </span>
       <span class="row__side">${oNhapCauHinh(m)}</span>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   if (dangGo) _traDangGo(oGoc, dangGo);
 
   await loadLichSuCauHinh();
@@ -10490,8 +10504,8 @@ document.addEventListener("change", async (e) => {
   if (!el) return;
   const kieu = el.dataset.kieu;
   const gt = kieu === "bool" ? el.checked
-           : kieu === "so" ? Number(el.value)
-           : el.value;
+    : kieu === "so" ? Number(el.value)
+      : el.value;
   try {
     await api("/runtime", {
       method: "POST",
@@ -10616,8 +10630,8 @@ function veBenTrongPhongThu(d) {
     ? `<div class="row"><span class="row__flag row__flag--${cham.so_voi_bo_vang.dat ? "auto" : "halt"}"></span>
         <span class="row__body"><span class="row__title">So với bộ vàng: ${cham.so_voi_bo_vang.dat ? "ĐẠT" : "KHÔNG ĐẠT"}</span>
         <span class="row__sub">${esc([...(cham.so_voi_bo_vang.thieu || []).map((t) => "thiếu " + t),
-          ...(cham.so_voi_bo_vang.cam || []).map((t) => "cấm " + t),
-          ...(cham.so_voi_bo_vang.sai_chuyen ? ["sai chuyển người"] : [])].join(" · ") || "đủ từ khoá, đúng chuyển người")}</span></span></div>`
+    ...(cham.so_voi_bo_vang.cam || []).map((t) => "cấm " + t),
+    ...(cham.so_voi_bo_vang.sai_chuyen ? ["sai chuyển người"] : [])].join(" · ") || "đủ từ khoá, đúng chuyển người")}</span></span></div>`
     : "";
   const nguon = d.sources || [];
   // Chi tiết từng vòng gọi model — số liệu thuần từ Reply.vong, không có
@@ -10685,11 +10699,13 @@ async function hoiPhongThu(cauHoi) {
       await loadPhongThu();
       if (!state.phongThu.phien) throw e;     // mở phiên mới cũng hỏng: báo lỗi gốc
       toast("Phiên thử cũ đã hết (máy chủ khởi động lại hoặc để quá 2 giờ) — "
-            + "đã mở phiên mới. Agent KHÔNG nhớ các lượt trước.");
+        + "đã mở phiên mới. Agent KHÔNG nhớ các lượt trước.");
       d = await gui();
     }
-    state.phongThu.luot.push({ khach: q, agent: d.tra_loi, cost_usd: d.cost_usd, latency_ms: d.latency_ms,
-      escalate: d.escalate, tone: d.luoi_bat ? (NHAN_LUOI_MAU[d.luoi_bat] || "assist") : "auto" });
+    state.phongThu.luot.push({
+      khach: q, agent: d.tra_loi, cost_usd: d.cost_usd, latency_ms: d.latency_ms,
+      escalate: d.escalate, tone: d.luoi_bat ? (NHAN_LUOI_MAU[d.luoi_bat] || "assist") : "auto"
+    });
     veChatPhongThu();
     veBenTrongPhongThu(d);
     await veNganSachPhongThu();
@@ -10767,9 +10783,8 @@ const API_NHOM = { model: "Model ngôn ngữ", erp: "ERP (ERPNext)", van_chuyen:
  * không có ở client để mà dựng — máy chủ chỉ gửi bốn ký tự cuối. */
 function oNhapApi(m) {
   if (m.chon && m.chon.length) {
-    return `<select data-api-khoa="${m.khoa}" aria-label="${esc(m.nhan || m.khoa)}">${
-      m.chon.map((c) => `<option value="${esc(c)}"${c === m.hien ? " selected" : ""}>${esc(c)}</option>`).join("")
-    }</select>`;
+    return `<select data-api-khoa="${m.khoa}" aria-label="${esc(m.nhan || m.khoa)}">${m.chon.map((c) => `<option value="${esc(c)}"${c === m.hien ? " selected" : ""}>${esc(c)}</option>`).join("")
+      }</select>`;
   }
   if (m.bi_mat) {
     return `<input type="password" autocomplete="off" data-api-khoa="${m.khoa}"
@@ -10819,15 +10834,15 @@ async function loadCaiDatApi() {
       <span class="row__body">
         <span class="row__title">${esc(ten)}</span>
         ${(nhom[ma] || []).map((m) => {
-          // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
-          // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
-          // ngay trong dấu ${...} kèm giá trị thô.
-          const yNghia = m.y_nghia ? ` — ${esc(m.y_nghia)}` : "";
-          return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
+      // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
+      // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
+      // ngay trong dấu ${...} kèm giá trị thô.
+      const yNghia = m.y_nghia ? ` — ${esc(m.y_nghia)}` : "";
+      return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
           <label class="row__sub">${esc(m.nhan)}${yNghia}</label>
           ${oNhapApi(m)} ${trangThaiApi(m)}
         </div>`;
-        }).join("")}
+    }).join("")}
         <div class="rowbtns">
           <button type="button" class="btn btn--sm" data-api-kiem="${ma}">Kiểm tra</button>
           <button type="button" class="btn btn--sm btn--go" data-api-luu="${ma}">Lưu</button>
@@ -10970,10 +10985,10 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   const ghi = b.dataset.bgXacnhan === "ghi";
   if (ghi && !confirm(
-      "Xác nhận bảng giá đang dùng ĐÚNG là giá bán lẻ?\n\n" +
-      "Sai thì agent báo giá sỉ cho khách lẻ, rất tự tin.\n" +
-      "Xác nhận này gắn với tên bảng giá hiện tại — đổi sang bảng khác thì " +
-      "cảnh báo quay lại.")) return;
+    "Xác nhận bảng giá đang dùng ĐÚNG là giá bán lẻ?\n\n" +
+    "Sai thì agent báo giá sỉ cho khách lẻ, rất tự tin.\n" +
+    "Xác nhận này gắn với tên bảng giá hiện tại — đổi sang bảng khác thì " +
+    "cảnh báo quay lại.")) return;
   try {
     await api("/erp/xac-nhan-bang-gia", { method: ghi ? "POST" : "DELETE" });
     toast(ghi ? "Đã ghi nhận xác nhận" : "Đã gỡ — cảnh báo quay lại");
@@ -12634,74 +12649,127 @@ function knVe(o, html) {
 }
 
 /* Những tài khoản CẦN NGƯỜI làm gì đó. Tạm ngắt là người ta chủ động — không
- * cần xử lý; hoạt động mà có cảnh báo (token sắp hết, chưa thấy tin nào về)
- * thì có. */
+ * cần xử lý; tài khoản adapter cũ đã gỡ cũng không báo sự cố; hoạt động mà có
+ * cảnh báo (token sắp hết, chưa thấy tin nào về) thì có. */
 function knCanXuLy(k) {
+  if (typeof ADAPTER_KENH_CU !== "undefined" && ADAPTER_KENH_CU.has(String(k.channel || "").toLowerCase())) {
+    return false;
+  }
   return ["loi", "can_xac_thuc", "chua_ket_noi"].includes(k.trang_thai) || Boolean(k.canh_bao);
+}
+
+const KN_DK_NHAN = { xanh: "Sẵn sàng", vang: "Chưa cấu hình", do: "Cần kiểm tra" };
+
+function knVeThietLapNenTang(dieuKien) {
+  const ds = dieuKien || [];
+  const dat = ds.filter((k) => k.muc === "xanh").length;
+  const dongHtml = ds.map((k) => `<div class="kn-dk">
+      <span class="kn-cham kn-cham--${esc(k.muc)}" aria-hidden="true"></span>
+      <span class="kn-dk__ten"><b>${esc(k.ten)}</b>
+        <span class="tag tag--${k.muc === "xanh" ? "auto" : (k.muc === "do" ? "halt" : "assist")}">${esc(KN_DK_NHAN[k.muc] || k.muc)}</span></span>
+      <span class="kn-dk__viec">${esc(k.viec)}</span>
+    </div>`).join("");
+  const tip = `<span class="sla-tip-boc">
+    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Thiết lập nền tảng">?</button>
+    <span class="sla-tip" role="tooltip">
+      <span class="sla-tip__y">Cấu hình địa chỉ công khai và ứng dụng Meta / Zalo OA dùng cho đăng nhập OAuth và nhận webhook.</span>
+      <span class="sla-tip__y">Dữ liệu ưu tiên lưu mã hóa trong CSDL và tự đồng bộ cho mọi tiến trình; tệp <code>.env</code> chỉ là nguồn dự phòng.</span>
+    </span>
+  </span>`;
+  return `<details class="kn-tlnt" data-kn-mo="dieukien"${knMo("dieukien", false)}>
+    <summary class="panel__head kntt-dau-panel">
+      <span class="kntt-dau-panel__trai">Thiết lập nền tảng ${tip}</span>
+      <span class="tag ${dat === ds.length && ds.length ? "tag--auto" : "tag--assist"}" id="kn-tlnt-dem">${dat}/${ds.length} sẵn sàng</span>
+    </summary>
+    <div class="kn-tlnt__forms" id="kn-tlnt-forms" hidden></div>
+    <div class="kn-tlnt__ds" id="kn-tlnt-doc">${dongHtml}</div>
+  </details>`;
+}
+
+/* Cập nhật phần tóm tắt/chỉ-đọc theo vòng làm mới 6 giây mà KHÔNG dựng lại
+ * `#kn-tlnt-forms` (ô quản trị viên đang nhập không bị xoá mất khi làm mới). */
+function knCapNhatThietLapNenTang(dieuKien) {
+  const hop = $("#kn-dieukien");
+  if (!hop) return;
+  const ds = dieuKien || [];
+  if (!hop.querySelector(".kn-tlnt")) {
+    hop.innerHTML = knVeThietLapNenTang(ds);
+    return;
+  }
+  const dat = ds.filter((k) => k.muc === "xanh").length;
+  const dem = $("#kn-tlnt-dem");
+  if (dem) {
+    dem.textContent = `${dat}/${ds.length} sẵn sàng`;
+    dem.className = `tag ${dat === ds.length && ds.length ? "tag--auto" : "tag--assist"}`;
+  }
+  const dongHtml = ds.map((k) => `<div class="kn-dk">
+      <span class="kn-cham kn-cham--${esc(k.muc)}" aria-hidden="true"></span>
+      <span class="kn-dk__ten"><b>${esc(k.ten)}</b>
+        <span class="tag tag--${k.muc === "xanh" ? "auto" : (k.muc === "do" ? "halt" : "assist")}">${esc(KN_DK_NHAN[k.muc] || k.muc)}</span></span>
+      <span class="kn-dk__viec">${esc(k.viec)}</span>
+    </div>`).join("");
+  knVe($("#kn-tlnt-doc"), dongHtml);
 }
 
 async function loadSucKhoeKenh() {
   let d;
+  const panelCan = $("#kn-suckhoe-panel");
   try {
     d = await api("/channel-accounts/suc-khoe-tong");
   } catch (e) {
+    if (panelCan) panelCan.hidden = false;
     knVe($("#kn-suckhoe"), `<p class="empty">Không tải được tình trạng kết nối: ${esc(e.message)}</p>`);
     return;
   }
+  if (typeof d.dia_chi_cong_khai === "string") PUBLIC_BASE = d.dia_chi_cong_khai;
   state.knDangNhap = d.dang_nhap || {};
   state.knNhanTT = d.nhan_trang_thai || {};
   state.knSucKhoe = Object.fromEntries(d.kenh.map((k) => [k.id, k]));
+  state.knDieuKien = d.dieu_kien || [];
 
-  /* Điều kiện chung thu gọn khi đã đủ: ba dòng xanh mỗi lần mở màn là ba
-     dòng người ta học cách bỏ qua — và rồi bỏ qua luôn lúc nó đỏ. */
-  const dat = d.dieu_kien.filter((k) => k.muc === "xanh").length;
-  knVe($("#kn-dieukien"), `<details data-kn-mo="dieukien"${knMo("dieukien", dat < d.dieu_kien.length)}>
-    <summary class="panel__head">Điều kiện chung <span class="panel__note">${dat}/${d.dieu_kien.length} đạt</span></summary>
-    ${d.dieu_kien.map((k) => `<div class="kn-dk"><span class="kn-cham kn-cham--${esc(k.muc)}" aria-hidden="true"></span>
-      <b>${esc(k.ten)}</b><span>${esc(k.viec)}</span></div>`).join("")}</details>`);
+  /* Thiết lập nền tảng (KN-01 / KN-02.2): cập nhật trạng thái sẵn sàng mà giữ nguyên form đang nhập. */
+  knCapNhatThietLapNenTang(state.knDieuKien);
 
-  /* Nút đăng nhập mà ứng dụng chưa khai thì bấm vào chỉ ra một lỗi 503 —
-     khoá sẵn và nói lý do ngay trên thẻ. */
-  const meta = $('[data-noi="meta"]'), zoa = $('[data-noi="zalo_oa"]');
-  if (meta) { meta.disabled = !state.knDangNhap.meta; meta.title = meta.disabled ? "Chưa khai ứng dụng Meta trong .env" : ""; }
-  if (zoa) { zoa.disabled = !state.knDangNhap.zalo_oa; zoa.title = zoa.disabled ? "Chưa khai ứng dụng Zalo OA trong .env" : ""; }
-
-  const dem = d.dem_trang_thai || {};
   const canXuLy = d.kenh.filter(knCanXuLy);
-  $("#kn-dem").textContent = Object.entries(dem).filter(([, n]) => n)
-    .map(([tt, n]) => `${n} ${String(state.knNhanTT[tt] || tt).toLowerCase()}`).join(" · ");
+  const demEl = $("#kn-dem");
+  if (demEl) demEl.textContent = canXuLy.length ? `${canXuLy.length} tài khoản` : "";
   const nav = $("#kn-nav-dem");
   if (nav) { nav.textContent = canXuLy.length ? String(canXuLy.length) : ""; nav.hidden = !canXuLy.length; }
 
-  /* "Cần xử lý" chỉ là HÀNG ĐỢI việc — tên, việc cần làm, một nút — không
-     phải bản sao thứ hai của danh sách tài khoản (UX-08-02). Chi tiết ở
-     đúng dòng tài khoản bên dưới; nút "Xem" đưa tới đó. */
-  knVe($("#kn-suckhoe"), !d.kenh.length
-    ? '<p class="empty">Chưa nối kênh nào — bắt đầu ở mục Nối kênh mới bên dưới.</p>'
-    : !canXuLy.length
-      ? '<p class="knh-tot">✓ Mọi tài khoản đang hoạt động bình thường.</p>'
-      : canXuLy.map((k) => `<div class="kn-dong knh-can">
-      <span class="knh-tt knh-tt--${esc(k.canh_bao ? "canh-bao" : k.trang_thai)}">${esc(k.canh_bao ? "Cần để ý" : k.nhan_trang_thai)}</span>
-      <span><b>${esc(k.display_name)}</b><small>${esc(CHANNEL_LABEL[k.channel] || k.channel)}</small></span>
-      <span>${esc(knViecDeDoc(k) || (k.giai_thich && k.giai_thich.tieu_de) || k.viec)}<small>${k.tin_vao_gan_nhat
-        ? "Tin khách gần nhất: " + esc(clock(k.tin_vao_gan_nhat)) : "Chưa có tin khách nào"}${
-        k.token_con_ngay != null ? ` · quyền Meta còn ${Math.max(0, Math.floor(k.token_con_ngay))} ngày` : ""}</small></span>
-      <span class="knh-can__nut">${k.hanh_dong && KN_NUT[k.hanh_dong]
-        ? `<button type="button" class="btn btn--sm${k.muc === "do" ? " btn--primary" : ""}"
-             data-kn-lam="${esc(k.hanh_dong)}" data-kn-id="${esc(k.id)}">${esc(KN_NUT[k.hanh_dong])}</button>` : ""}
-        <button type="button" class="btn btn--sm btn--ghost" data-kn-den="${esc(k.id)}">Xem</button></span>
-    </div>`).join(""));
+  /* Chỉ hiển thị khối "Cần xử lý" khi thật sự có tài khoản cần quản trị viên xử lý (KN-01). */
+  if (panelCan) panelCan.hidden = !canXuLy.length;
+  knVe($("#kn-suckhoe"), canXuLy.map((k) => `<div class="kn-dong knh-can">
+    <span class="knh-tt knh-tt--${esc(k.canh_bao ? "canh-bao" : k.trang_thai)}">${esc(k.canh_bao ? "Cần để ý" : k.nhan_trang_thai)}</span>
+    <span><b>${esc(k.display_name)}</b><small>${esc(CHANNEL_LABEL[k.channel] || k.channel)}</small></span>
+    <span>${esc(knViecDeDoc(k) || (k.giai_thich && k.giai_thich.tieu_de) || k.viec)}<small>${k.tin_vao_gan_nhat
+      ? "Tin khách gần nhất: " + esc(clock(k.tin_vao_gan_nhat)) : "Chưa có tin khách nào"}${
+      k.token_con_ngay != null ? ` · quyền Meta còn ${Math.max(0, Math.floor(k.token_con_ngay))} ngày` : ""}</small></span>
+    <span class="knh-can__nut">${k.hanh_dong && KN_NUT[k.hanh_dong]
+      ? `<button type="button" class="btn btn--sm${k.muc === "do" ? " btn--primary" : ""}"
+           data-kn-lam="${esc(k.hanh_dong)}" data-kn-id="${esc(k.id)}">${esc(KN_NUT[k.hanh_dong])}</button>` : ""}
+      <button type="button" class="btn btn--sm btn--ghost" data-kn-den="${esc(k.id)}">Xem</button></span>
+  </div>`).join(""));
+
+  if (typeof knCapNhatTomTatBang === "function" && Array.isArray(state.knTaiKhoan)) {
+    knCapNhatTomTatBang(state.knTaiKhoan);
+  }
+  if (typeof knChiTietDangMo === "function" && knChiTietDangMo()) {
+    knVeLaiChiTiet();
+  }
+  if ($("#knThemHop") && !$("#knThemHop").classList.contains("is-off")) {
+    knVeHopThem();
+  }
 }
 
-/* Đưa mắt tới đúng dòng tài khoản và mở phần Quản lý của nó. */
+/* Đưa tới đúng tài khoản và mở cửa sổ Chi tiết & Quản lý tài khoản. */
 function knDenTaiKhoan(id) {
   knChonPhan("kenh");
+  if (typeof knMoChiTietTaiKhoan === "function") {
+    knMoChiTietTaiKhoan(id);
+    return;
+  }
   const dong = document.getElementById("kn-tk-" + id);
-  if (!dong) return;
-  dong.closest(".channel-card__body")?.classList.remove("is-thu-gon");
-  const ql = dong.querySelector(".knh-quanly");
-  if (ql) ql.open = true;
-  dong.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (dong) dong.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 $("#kn-suckhoe")?.addEventListener("click", async (e) => {
@@ -12793,17 +12861,131 @@ $(".kn-phan-nav")?.addEventListener("keydown", (e) => {
   knChonPhan(KN_PHAN.includes(nho) ? nho : "kenh");
 }
 
-/* "Thêm tài khoản" mở mục Nối kênh mới — đường một-nút — chứ không mở thẳng
- * form dán token: form ấy là đường phụ, chỉ khi không đăng nhập được. */
-$("#connection-add-toggle")?.addEventListener("click", () => {
+/* ---------------- Cửa sổ "+ Thêm tài khoản" — 6 kênh native (KN-01) ----------------
+ * Gộp ba điểm bắt đầu cũ ("Thêm tài khoản", "Nối kênh mới", "Kênh chưa kết nối")
+ * thành một cửa sổ chọn nền tảng duy nhất; chọn xong chuyển sang đúng luồng QR,
+ * OAuth, Token hoặc Web chat sẵn có, không cho bỏ qua điều kiện kết nối. */
+const KN_NEN_TANG_THEM = [
+  { ma: "zalo_personal", ten: "Zalo cá nhân", phuong_thuc: "Quét mã QR bằng ứng dụng Zalo",
+    luu_y: "Kênh không chính thức — Zalo có thể hạn chế tài khoản." },
+  { ma: "zalo_oa", ten: "Zalo OA", phuong_thuc: "Đăng nhập & cấp quyền qua Zalo (OAuth)", can: "zalo_oa", can_cong_khai: true },
+  { ma: "facebook", ten: "Facebook", phuong_thuc: "Đăng nhập Facebook, chọn Trang (OAuth)", can: "meta", can_cong_khai: true },
+  { ma: "instagram", ten: "Instagram", phuong_thuc: "Đăng nhập Facebook, chọn Trang liên kết Instagram Business", can: "meta", can_cong_khai: true },
+  { ma: "whatsapp", ten: "WhatsApp", phuong_thuc: "Nhập Phone number ID và Access token từ Meta", can_cong_khai: true },
+  { ma: "webchat", ten: "Web chat", phuong_thuc: "Nhập địa chỉ website, nhận mã nhúng khung chat" },
+];
+
+let knNenTangChon = "";
+
+function knKiemDieuKienNenTang(ma) {
+  const p = KN_NEN_TANG_THEM.find((x) => x.ma === ma);
+  if (!p) return { chan: [], luuY: [] };
+  const dn = state.knDangNhap || {};
+  const dk = state.knDieuKien || [];
+  const chan = [];
+  const luuY = [];
+  if (p.can === "meta" && dn.meta === false) {
+    const m = dk.find((x) => /meta/i.test(x.ten || ""));
+    chan.push((m && m.viec) || "Chưa khai META_APP_ID / META_APP_SECRET trong Thiết lập nền tảng (hoặc .env) — chưa thể kết nối bằng đăng nhập Facebook.");
+  }
+  if (p.can === "zalo_oa" && dn.zalo_oa === false) {
+    const z = dk.find((x) => /zalo oa/i.test(x.ten || ""));
+    chan.push((z && z.viec) || "Chưa khai ZALO_OA_APP_ID / ZALO_OA_SECRET_KEY trong Thiết lập nền tảng (hoặc .env) — chưa thể cấp quyền Zalo OA.");
+  }
+  if (p.can_cong_khai) {
+    const dc = dk.find((x) => /địa chỉ công khai/i.test(x.ten || ""));
+    if (dc && dc.muc !== "xanh") {
+      luuY.push(`Địa chỉ công khai chưa sẵn sàng: ${dc.viec}`);
+    }
+  }
+  if (p.luu_y) luuY.push(p.luu_y);
+  return { chan, luuY };
+}
+
+function knVeChonNenTang(dangChon = "") {
+  return KN_NEN_TANG_THEM.map((p) => {
+    const { chan } = knKiemDieuKienNenTang(p.ma);
+    const chon = dangChon === p.ma;
+    return `<button type="button" role="radio" class="kn-chon-the${chon ? " is-chon" : ""}${chan.length ? " is-thieu" : ""}"
+      data-kn-chon-nt="${esc(p.ma)}" aria-checked="${chon ? "true" : "false"}">
+      <span class="kn-chon-the__dau">${srcBadge(p.ma)}<b>${esc(p.ten)}</b>${
+        chan.length ? '<span class="tag tag--assist">Thiếu điều kiện</span>' : ""}</span>
+      <span class="kn-chon-the__pt">${esc(p.phuong_thuc)}</span>
+    </button>`;
+  }).join("");
+}
+
+function knVeHopThem() {
+  const ds = $("#knThemDs");
+  if (ds) ds.innerHTML = knVeChonNenTang(knNenTangChon);
+  const dkBox = $("#knThemDieuKien");
+  const nut = $("#knThemTiepTuc");
+  if (!knNenTangChon) {
+    if (dkBox) { dkBox.innerHTML = ""; dkBox.hidden = true; }
+    if (nut) nut.disabled = true;
+    return;
+  }
+  const { chan, luuY } = knKiemDieuKienNenTang(knNenTangChon);
+  const dong = [
+    ...chan.map((c) => `<p class="kn-them-dk__chan"><b>Chưa đủ điều kiện kết nối:</b> ${esc(c)}</p>`),
+    ...luuY.map((c) => `<p class="kn-them-dk__luuy"><b>Lưu ý:</b> ${esc(c)}</p>`),
+  ];
+  if (dkBox) {
+    dkBox.innerHTML = dong.join("");
+    dkBox.hidden = !dong.length;
+  }
+  if (nut) nut.disabled = chan.length > 0;
+}
+
+function knMoHopThem() {
+  const hop = $("#knThemHop");
+  if (!hop) return;
   knChonPhan("kenh");
-  const moi = $("#kn-moi");
-  if (moi) { moi.open = true; moi.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  knNenTangChon = "";
+  knVeHopThem();
+  hop.classList.remove("is-off");
+  setTimeout(() => hop.querySelector("[data-kn-chon-nt]")?.focus(), 0);
+}
+
+function knDongHopThem() {
+  const hop = $("#knThemHop");
+  if (!hop || hop.classList.contains("is-off")) return;
+  hop.classList.add("is-off");
+  $("#connection-add-toggle")?.focus();
+}
+
+$("#connection-add-toggle")?.addEventListener("click", () => knMoHopThem());
+$("#knThemDong")?.addEventListener("click", () => knDongHopThem());
+$("#knThemHuy")?.addEventListener("click", () => knDongHopThem());
+$("#knThemHop")?.addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) { knDongHopThem(); return; }
+  const b = e.target.closest("[data-kn-chon-nt]");
+  if (b) {
+    knNenTangChon = b.dataset.knChonNt;
+    knVeHopThem();
+    $(`#knThemDs [data-kn-chon-nt="${knNenTangChon}"]`)?.focus();
+  }
 });
+$("#knThemDs")?.addEventListener("keydown", (e) => {
+  if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
+  e.preventDefault();
+  const ds = KN_NEN_TANG_THEM.map((p) => p.ma);
+  const idx = Math.max(0, ds.indexOf(knNenTangChon));
+  const buoc = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : ds.length - 1;
+  knNenTangChon = ds[(idx + buoc) % ds.length];
+  knVeHopThem();
+  $(`#knThemDs [data-kn-chon-nt="${knNenTangChon}"]`)?.focus();
+});
+
 $("#kn-nhap-tay-mo")?.addEventListener("click", () => {
+  $("#knThemHop")?.classList.add("is-off");
   const f = $("#connection-create");
-  f.classList.toggle("is-hidden");
-  if (!f.classList.contains("is-hidden")) f.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!f) return;
+  f.classList.remove("is-hidden");
+  f.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("#kn-form-dong")?.addEventListener("click", () => {
+  $("#connection-create")?.classList.add("is-hidden");
 });
 
 /* Bí mật ký phiên của widget: máy sinh, người không phải nghĩ ra chuỗi 32
@@ -12844,15 +13026,20 @@ async function knNoiWebsite() {
   }) });
   await api(`/channel-accounts/${tk.id}/enable`, { method: "POST" });
   const ma = `<script src="${goc_cong_khai()}/widget.js" data-account-id="${tk.id}"></script>`;
-  $("#kn-ketqua").innerHTML = `<div class="kn-ma">
-      <code id="kn-ma-nhung">${esc(ma)}</code>
-      <button type="button" class="btn btn--sm btn--primary" id="kn-chep">Sao chép</button></div>
-    <p class="row__sub">Dán đoạn này vào cuối trang của <b>${esc(goc)}</b> (trước thẻ &lt;/body&gt;).
-      Khách mở website sẽ thấy khung chat; tin vào hộp thư chung.</p>`;
+  $("#kn-ketqua").innerHTML = `<section class="panel kn-ma-panel">
+      <div class="kn-ma">
+        <code id="kn-ma-nhung">${esc(ma)}</code>
+        <button type="button" class="btn btn--sm btn--primary" id="kn-chep">Sao chép</button>
+        <button type="button" class="btn btn--sm btn--ghost" id="kn-ma-dong" aria-label="Đóng mã nhúng">Đóng</button>
+      </div>
+      <p class="row__sub">Dán đoạn này vào cuối trang của <b>${esc(goc)}</b> (trước thẻ &lt;/body&gt;).
+        Khách mở website sẽ thấy khung chat; tin vào hộp thư chung.</p>
+    </section>`;
   $("#kn-chep").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(ma); toast("Đã sao chép mã nhúng."); }
     catch { toast("Trình duyệt chặn sao chép — bôi đen đoạn mã rồi Ctrl+C.", true); }
   });
+  $("#kn-ma-dong")?.addEventListener("click", () => { $("#kn-ketqua").innerHTML = ""; });
   toast("Đã tạo kênh website.");
 }
 
@@ -12871,76 +13058,103 @@ async function knNoiZaloCaNhan() {
   await quetQR(tk.id);
 }
 
-$$("[data-noi]").forEach((b) => b.addEventListener("click", async () => {
-  const kenh = b.dataset.noi;
-  try {
-    if (kenh === "meta") { $("#btn-oauth-meta")?.click(); return; }
-    if (kenh === "zalo_oa") { $("#btn-oauth-zalo-oa")?.click(); return; }
-    if (kenh === "webchat") { await knNoiWebsite(); }
-    else if (kenh === "zalo_personal") { await knNoiZaloCaNhan(); }
-    else if (kenh === "whatsapp") {
-      $("#connection-create").classList.remove("is-hidden");
-      const chon = $('#connectionform [name="channel"]');
+async function knBatDauKetNoi(kenh) {
+  const { chan } = knKiemDieuKienNenTang(kenh);
+  if (chan.length) {
+    toast(chan[0], true);
+    return;
+  }
+  if (kenh === "facebook" || kenh === "instagram" || kenh === "meta") {
+    $("#btn-oauth-meta")?.click();
+    return;
+  }
+  if (kenh === "zalo_oa") {
+    $("#btn-oauth-zalo-oa")?.click();
+    return;
+  }
+  if (kenh === "webchat") {
+    await knNoiWebsite();
+  } else if (kenh === "zalo_personal") {
+    await knNoiZaloCaNhan();
+  } else if (kenh === "whatsapp") {
+    $("#connection-create")?.classList.remove("is-hidden");
+    const chon = $('#connectionform [name="channel"]');
+    if (chon) {
       chon.value = "whatsapp";
       veFormKenh("whatsapp");
       $("#nhap-tay")?.setAttribute("open", "");
       chon.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
     }
-    await loadSucKhoeKenh();
-    await loadKetNoi();
+    return;
+  }
+  await loadSucKhoeKenh();
+  await loadKetNoi();
+}
+
+$("#knThemTiepTuc")?.addEventListener("click", async () => {
+  if (!knNenTangChon) return;
+  const { chan } = knKiemDieuKienNenTang(knNenTangChon);
+  if (chan.length) { toast(chan[0], true); return; }
+  const kenh = knNenTangChon;
+  $("#knThemHop")?.classList.add("is-off");
+  try {
+    await knBatDauKetNoi(kenh);
   } catch (e) {
     toast(e.message, true);
   }
-}));
-/* ---------------- danh sách tài khoản kênh (hợp nhất) ----------------
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if ($("#congHoi") && !$("#congHoi").classList.contains("is-off")) return;
+  if ($("#knThemHop") && !$("#knThemHop").classList.contains("is-off")) {
+    knDongHopThem();
+  }
+});
+/* ---------------- danh sách tài khoản kênh (bảng hợp nhất — KN-01) ----------------
  *
  * Tách khỏi 10-vong-lam-moi.js (quá 1000 dòng).
  *
- * MỘT CHỖ CHO MỖI TÀI KHOẢN (UX-08-02, UX-20-02)
- * ----------------------------------------------
- * Trước đây cùng một tài khoản hiện ở BA nơi: "Sức khoẻ kênh", lưới tài
- * khoản, và "Kênh nhắn tin (plugin)" ở cuối trang — ba nhãn trạng thái khác
- * nhau ("Sẵn sàng", chấm đỏ, "Kết nối thành công") cho cùng một thứ. Người
- * vận hành tin nhãn to nhất, và nhãn to nhất là nhãn sai (UX-20-01).
- *
- * Nay mỗi tài khoản là MỘT dòng: một trạng thái (máy chủ suy từ sức khoẻ
- * thật — agent/omnichannel/suc_khoe_kenh.py `trang_thai_ket_noi`), một câu
- * việc cần làm, một nút chính. Mọi thứ khác — thao tác chia theo mục đích,
- * mã kỹ thuật, webhook — nằm trong "Quản lý" / "Chi tiết nâng cao", đóng sẵn.
+ * BẢNG QUẢN LÝ TẬP TRUNG (KN-01, UX-08-02, UX-20-02)
+ * --------------------------------------------------
+ * Thay bố cục card dài lặp theo từng nền tảng bằng MỘT bảng tài khoản thống
+ * nhất: Tên tài khoản · Kênh · Trạng thái · Thao tác (⋮). Trạng thái luôn đọc
+ * từ sức khoẻ thật của máy chủ (`suc-khoe-tong`); các nhóm quản lý, webhook và
+ * khả năng nền tảng nằm gọn trong cửa sổ Chi tiết & Quản lý tài khoản.
  */
 
-/* Số tài khoản hiện sẵn trước khi thu gọn.
- *
- * Một tài khoản Facebook có thể quản lý hàng chục Trang. Đổ hết ra màn hình
- * thì mọi kênh khác — Zalo, Webchat — bị đẩy xuống dưới tầm nhìn, và người
- * trực phải cuộn rất lâu mới thấy thứ mình cần.
- *
- * Năm là đủ để thấy kênh có gì mà không nuốt mất cả trang. */
-const SO_HIEN_SAN = 5;
+/* Số tài khoản hiện sẵn trong bảng trước khi thu gọn. Một tài khoản Meta có
+ * thể nối hàng chục Trang; thu gọn giúp bảng không dài vô tận mà vẫn mở/đóng
+ * lại được hai chiều. */
+const SO_HIEN_SAN = 10;
 
 const KENH_META = ["facebook", "instagram", "whatsapp"];
 const KENH_KET_NOI = ["zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"];
+/* Adapter cũ đã gỡ khỏi mã nguồn ở TECH-04 — không cho phép kích hoạt lại. */
+const KN_ADAPTER_DA_GO = new Set(["zalocrm", "chatwoot"]);
+
+function knLaLegacyDaGo(account) {
+  return Boolean(account && KN_ADAPTER_DA_GO.has(String(account.channel || "").toLowerCase()));
+}
+
+function knLaPhongThu(account) {
+  return Boolean(account && (
+    String(account.channel || "").toLowerCase() === "phong_thu"
+    || String(account.external_account_id || "").toLowerCase() === "phong-thu"
+  ));
+}
 
 /*
  * URL callback theo KÊNH, không theo từng tài khoản.
- *
- * Meta chỉ cho khai MỘT callback URL cho mỗi app, và hệ thống đã có đường
- * dùng chung `/webhook/native/meta` tự phân phát tin về đúng Trang. Hiện một
- * URL riêng cho mỗi Trang là dựng ra 26 địa chỉ mà không ai cần tới — tệ hơn
- * là rối: người dùng tưởng phải khai 26 lần bên Meta rồi bỏ dở.
+ * Meta chỉ cho khai MỘT callback URL cho mỗi app (`/webhook/native/meta`).
  */
 function callbackTheoKenh(channel) {
   if (KENH_META.includes(channel)) return `${goc_cong_khai()}/webhook/native/meta`;
   if (channel === "zalo_personal") return `${goc_cong_khai()}/webhook/native/zalo-personal`;
-  /* Zalo OA KHÔNG dùng đường chung: mỗi OA có secret key riêng, nên phải
-     biết OA nào TRƯỚC khi kiểm được chữ ký. URL vì thế mang account_id, và
-     phải dựng ở `connectionCallback` nơi có đối tượng account. */
   return "";
 }
 
 function connectionCallback(account) {
-  // Kênh Meta dùng đường chung -> không hiện gì ở dòng tài khoản.
   if (KENH_META.includes(account.channel)) return "";
   if (account.channel === "zalo_oa") {
     return `${goc_cong_khai()}/webhook/native/zalo-oa/${account.id}`;
@@ -12948,47 +13162,33 @@ function connectionCallback(account) {
   return callbackTheoKenh(account.channel);
 }
 
-/* Thứ tự hiện tài khoản trong một kênh. Số nhỏ lên trên.
- *
- * Người trực mở màn hình này để hỏi "kênh của mình có sống không" — câu trả
- * lời phải nằm ở dòng đầu, không phải dòng thứ mười chín.
- *
- * `degraded` và `reauth_required` xếp ngay sau `active` chứ KHÔNG xuống dưới
- * `pending`: chúng là Trang đã từng chạy rồi hỏng, tức đang mất tin của
- * khách NGAY LÚC NÀY. Chôn chúng dưới hai mươi Trang chưa dùng bao giờ là
- * giấu đúng thứ cần xử lý gấp nhất.
- *
- * `pending` chưa bao giờ nhận tin nên chưa mất gì. `disabled` là người ta chủ
- * động tắt — không cần chiếm chỗ trên cùng.
- */
+/* Thứ tự hiện tài khoản trong bảng. Số nhỏ lên trên: đang chạy -> đang lỗi/mất
+ * kết nối -> chờ xác minh -> tạm ngắt -> adapter cũ đã gỡ. */
 const UU_TIEN_TRANG_THAI = {
   active: 0, degraded: 1, reauth_required: 2, pending: 3, disabled: 4,
 };
 
-/* Nhãn của `status` THÔ — chỉ còn dùng ở "Lần kiểm gần nhất" (02-van-hanh.js)
- * và trong Chi tiết nâng cao. Nhãn người vận hành thấy trên dòng là trạng
- * thái hợp nhất từ máy chủ. */
 const ACCOUNT_STATUS_LABEL = {
   pending: "Chờ xác minh", active: "Sẵn sàng", degraded: "Gián đoạn",
   reauth_required: "Cần đăng nhập lại", disabled: "Đã tạm ngắt",
 };
 
-/* Chỉ dùng khi vòng sức khoẻ CHƯA về (lần vẽ đầu tiên): luật thật nằm ở máy
- * chủ, bảng này chỉ để dòng không trống trong một nhịp. Trạng thái lạ rơi về
- * "loi" như máy chủ — xanh giả nguy hiểm hơn đỏ giả. */
-const KN_TT_TAM = { active: "hoat_dong", pending: "chua_ket_noi", degraded: "loi",
-  reauth_required: "can_xac_thuc", disabled: "tam_ngat" };
+const KN_TT_TAM = {
+  active: "hoat_dong", pending: "chua_ket_noi", degraded: "loi",
+  reauth_required: "can_xac_thuc", disabled: "tam_ngat",
+};
+
+const KN_THU_TU_TOM_TAT = ["hoat_dong", "loi", "can_xac_thuc", "chua_ket_noi", "tam_ngat"];
+const KN_NHAN_TT_MAC_DINH = {
+  hoat_dong: "Hoạt động", chua_ket_noi: "Chưa kết nối", tam_ngat: "Tạm ngắt",
+  can_xac_thuc: "Cần xác thực lại", loi: "Lỗi",
+};
 
 function htmlToken(token) {
   return `<code class="token-hien">${esc(token)}</code>`
     + '<button type="button" class="btn btn--sm" data-copytoken>Chép</button>';
 }
 
-/* Verify token đã bấm xem của một kênh, nếu còn trong hạn một phút.
- *
- * Thẻ kênh dựng lại innerHTML mỗi 6 giây; trước đây chuỗi vừa hiện bị xoá
- * trước khi người ta kịp chép sang Meta — bấm "Xem" mà không thấy gì lâu
- * quá vài giây, tưởng nút hỏng. */
 function oTokenDaHien(kenh) {
   const t = (state.tokenHien || {})[kenh];
   if (!t) return "";
@@ -12996,8 +13196,6 @@ function oTokenDaHien(kenh) {
   return htmlToken(t.token);
 }
 
-/* Uỷ quyền: nút Chép nằm trong ô bị dựng lại mỗi vòng, gắn trực tiếp là
-   mất listener sau 6 giây. */
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copytoken]");
   if (!b) return;
@@ -13006,24 +13204,10 @@ document.addEventListener("click", async (e) => {
     await navigator.clipboard.writeText(chuoi);
     toast("Đã chép. Dán vào ô \"Xác minh mã\" bên Meta.");
   } catch {
-    // Trình duyệt chặn clipboard khi trang không chạy HTTPS —
-    // chuỗi vẫn hiện trên màn hình nên người dùng bôi đen chép tay.
     toast("Không chép tự động được. Bôi đen chuỗi rồi chép tay.", true);
   }
 });
 
-/* Mã lỗi một mình KHÔNG hành động được.
- *
- * `provider.unreachable` đúng cho cả "sidecar chưa bật" lẫn "mạng chết"
- * lẫn "token hết hạn" — ba việc phải làm hoàn toàn khác nhau. Máy chủ trả
- * kèm `detail.ly_do`; giao diện ghép lý do + gợi ý, mã để CUỐI trong ngoặc
- * (UX-20-05): người đọc thấy lời trước, mã vẫn còn để tra cứu và nhắn cho
- * người khác.
- *
- * Ở CẤP TỆP, không lồng trong loadKetNoi như trước: form thêm kênh
- * (10-vong-lam-moi.js) và nút Sức khoẻ kênh (18-ket-noi-kenh.js) gọi nó từ
- * ngoài, và hàm lồng thì ở ngoài là ReferenceError — người dùng thấy
- * "lyDoKetNoi is not defined" thay cho lý do. */
 const GOI_Y_LOI = {
   "provider.unreachable": "Không liên lạc được với nền tảng — kiểm tra dịch vụ trung gian (sidecar) đã chạy chưa.",
   "provider.unauthorized": "Nền tảng từ chối thông tin đăng nhập — token sai hoặc đã hết hạn, hãy kết nối lại.",
@@ -13040,11 +13224,7 @@ function lyDoKetNoi(kq) {
   return ma ? `${cau} (mã: ${ma})` : cau;
 }
 
-/* ---------------- trạng thái mở/đóng sống qua vòng làm mới ----------------
- *
- * Lưới dựng lại innerHTML khi dữ liệu đổi; `<details>` người dùng vừa mở mà
- * đóng sập sau vài giây là lý do người ta thôi bấm. Nhớ theo khoá
- * `data-kn-mo`, ghi bằng sự kiện `toggle` (không nổi bọt -> bắt ở pha capture). */
+/* ---------------- trạng thái mở/đóng `<details>` sống qua vòng làm mới ---------------- */
 function knMo(khoa, macDinh = false) {
   const m = (state.knMo || {})[khoa];
   return (m === undefined ? macDinh : m) ? " open" : "";
@@ -13056,13 +13236,18 @@ document.addEventListener("toggle", (e) => {
   state.knMo[d.dataset.knMo] = d.open;
 }, true);
 
-/* Trạng thái hợp nhất của một tài khoản: của máy chủ nếu vòng sức khoẻ đã về. */
 function knTrangThai(account) {
   const h = (state.knSucKhoe || {})[account.id];
   if (h && h.trang_thai) return h;
   const tt = KN_TT_TAM[account.status] || "loi";
-  return { trang_thai: tt, nhan_trang_thai: (state.knNhanTT || {})[tt] || ACCOUNT_STATUS_LABEL[account.status] || tt,
-    viec: account.ly_do_hong || "", hanh_dong: "", canh_bao: false, giai_thich: null };
+  return {
+    trang_thai: tt,
+    nhan_trang_thai: (state.knNhanTT || {})[tt] || KN_NHAN_TT_MAC_DINH[tt] || tt,
+    viec: account.ly_do_hong || "",
+    hanh_dong: "",
+    canh_bao: false,
+    giai_thich: null,
+  };
 }
 
 function knPillTT(h) {
@@ -13070,16 +13255,19 @@ function knPillTT(h) {
     h.canh_bao ? ' <span class="knh-tt knh-tt--canh-bao">Cần để ý</span>' : ""}`;
 }
 
-/* Câu "việc cần làm" của sức khoẻ — trừ khi nó chính là lý do THÔ của nền
- * tảng (kiểu "ECONNREFUSED <địa chỉ sidecar>"): khi ấy lời giải thích đã nói thay,
- * còn bản thô nằm ở Chi tiết nâng cao (UX-20-05). */
+function knBadgeKenh(account) {
+  if (knLaLegacyDaGo(account)) {
+    return '<span class="src src--plain" title="Adapter cũ đã ngừng hỗ trợ">Kênh cũ</span>';
+  }
+  return srcBadge(account.channel);
+}
+
 function knViecDeDoc(h) {
   const g = h.giai_thich;
   if (g && g.ly_do_goc && String(h.viec || "").trim() === g.ly_do_goc) return "";
   return h.viec || "";
 }
 
-/* Lỗi = chuyện gì + vì sao + làm gì; mã thô xuống Chi tiết nâng cao. */
 function knLoiDeDoc(g) {
   if (!g) return "";
   return `<div class="knh-loi" role="note"><b>${esc(g.tieu_de)}</b>
@@ -13087,8 +13275,6 @@ function knLoiDeDoc(g) {
     <span><em>Cách xử lý:</em> ${esc(g.cach_sua)}</span></div>`;
 }
 
-/* Nhóm nút theo MỤC ĐÍCH (UX-08-05, UX-20-06): người bấm biết trước nút ấy
- * làm gì và ảnh hưởng tới đâu, không phải đoán từ một hàng sáu nút giống nhau. */
 function knNhomNut(ten, ghi, nut, nguyHiem = false) {
   if (!nut.trim()) return "";
   return `<div class="knh-nhom${nguyHiem ? " knh-nhom--nguy" : ""}">
@@ -13097,106 +13283,8 @@ function knNhomNut(ten, ghi, nut, nguyHiem = false) {
     <p class="knh-nhom__ghi">${esc(ghi)}</p></div>`;
 }
 
-function knNangCaoTaiKhoan(account, h, t) {
-  const g = h.giai_thich;
-  const callback = connectionCallback(account);
-  const dong = [
-    ["Mã trạng thái", `<code>${esc(account.status)}</code> (${esc(ACCOUNT_STATUS_LABEL[account.status] || account.status)})`],
-    g ? ["Mã lỗi", `<code>${esc(g.ma)}</code>`] : null,
-    g && g.ly_do_goc ? ["Lý do gốc từ nền tảng", esc(g.ly_do_goc)] : null,
-    ["ID trên nền tảng", esc(account.external_account_id || "chưa có")],
-    callback ? ["Callback URL", `<code class="callback">${esc(callback)}</code>`] : null,
-    t && t.url_webhook ? ["Webhook", `<code class="callback">${esc(t.url_webhook)}</code>`] : null,
-    t ? ["Xác minh gần nhất", t.kiem ? `${esc(knttLuc(t.kiem.luc))} · <code>${esc(t.kiem.code || "")}</code>${
-      t.kiem.ly_do ? " — " + esc(t.kiem.ly_do) : ""}` : "Chưa xác minh lần nào."] : null,
-    t ? ["Webhook nhận vào", knttThongKe(t.webhook)] : null,
-  ].filter(Boolean);
-  const lsWh = (state.knLsWh || {})[account.id] || "";
-  return `<details class="knh-nangcao" data-kn-mo="nc:${esc(account.id)}"${knMo("nc:" + account.id)}>
-    <summary>Chi tiết nâng cao</summary>
-    <dl class="knh-dl">${dong.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${t ? `<div class="rowbtns"><button type="button" class="btn btn--sm btn--ghost" data-kntt-lstk="${esc(account.id)}">Lịch sử webhook</button></div>
-      <div class="kntt-lstk">${lsWh}</div>` : ""}
-  </details>`;
-}
-
-function knDongTaiKhoan(account) {
-  const _q = (q) => (typeof coQuyen === "function" ? coQuyen(q) : true);
-  const h = knTrangThai(account);
-  const tt = h.trang_thai;
-  const t = (state.knttTk || {})[account.id];
-  const tat = account.status === "disabled";
-  const suaKenh = _q("kenh.sua");
-  const noiKenh = _q("kenh.noi");
-  const dieuKhienAi = _q("agent.dieu_khien");
-  const suaCauHinh = _q("cau_hinh.sua");
-  const quyenNutChinh = h.hanh_dong === "quet_qr" ? noiKenh
-    : h.hanh_dong === "xem_webhook" ? true : suaKenh;
-  const nutChinh = h.hanh_dong && KN_NUT[h.hanh_dong] && quyenNutChinh
-    ? `<button type="button" class="btn btn--sm${["loi", "can_xac_thuc"].includes(tt) ? " btn--primary" : ""}"
-         data-kn-lam="${esc(h.hanh_dong)}" data-kn-id="${esc(account.id)}">${esc(KN_NUT[h.hanh_dong])}</button>` : "";
-  const fb = suaCauHinh && t && t.an_binh_luan_co_sdt
-    ? `<label class="field kntt-fb"><span>Tự ẩn bình luận có số điện thoại</span>
-        <select data-kntt-fb="${esc(account.id)}">
-          <option value="chung"${t.an_binh_luan_co_sdt.rieng ? "" : " selected"}>Theo cấu hình chung (đang ${
-            t.an_binh_luan_co_sdt.chung === "bat" ? "bật" : "tắt"})</option>
-          <option value="bat"${t.an_binh_luan_co_sdt.rieng === "bat" ? " selected" : ""}>Bật cho Trang này</option>
-          <option value="tat"${t.an_binh_luan_co_sdt.rieng === "tat" ? " selected" : ""}>Tắt cho Trang này</option>
-        </select></label>` : "";
-  const nhom = [
-    knNhomNut("Kết nối", "Đăng nhập hoặc làm mới phiên với nền tảng.", [
-      noiKenh && account.channel === "zalo_personal" ? `<button type="button" class="btn btn--sm" data-qr="${account.id}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR</button>` : "",
-      suaKenh && ["facebook", "instagram"].includes(account.channel) && account.status === "pending"
-        ? `<button type="button" class="btn btn--sm" data-subwebhook="${account.id}">Nhận tin</button>` : "",
-    ].join("")),
-    knNhomNut("Kiểm tra", "Chỉ hỏi nền tảng và ghi kết quả — không đổi cấu hình.", [
-      suaKenh && !tat ? `<button type="button" class="btn btn--sm" data-verify="${account.id}">Kiểm tra kết nối</button>` : "",
-      `<button type="button" class="btn btn--sm btn--ghost" data-health="${account.id}">Lần kiểm gần nhất</button>`,
-      `<button type="button" class="btn btn--sm btn--ghost" data-kn-dtg="${esc(account.id)}">Dòng thời gian</button>`,
-    ].join("")),
-    dieuKhienAi ? knNhomNut("Điều khiển AI", "Bật/tắt AI trả lời riêng tài khoản này. Tin khách vẫn vào, tắt thì chuyển cho người.", [
-      `<button type="button" class="btn btn--sm" data-agentbat="${account.id}"
-        data-bat="${account.agent_bat === false ? "1" : "0"}">${account.agent_bat === false ? "Bật AI" : "Tắt AI"}</button>`,
-      hoSoAgent.ds.length ? `<select class="hsa-chon" data-hsagan="${account.id}"
-        title="Hồ sơ agent trả lời kênh này" aria-label="Hồ sơ agent cho ${esc(account.display_name)}">
-        <option value="">Hồ sơ mặc định</option>
-        ${hoSoAgent.ds.map((x) => `<option value="${esc(x.id)}"${x.id === account.agent_ho_so_id ? " selected" : ""}>${esc(x.ten)}</option>`).join("")}
-      </select>` : "",
-    ].join("")) : "",
-    fb ? knNhomNut("Tuỳ chọn Trang", "Áp dụng riêng cho Trang này.", fb) : "",
-    suaKenh ? knNhomNut("Quản lý tài khoản", "Tạm ngắt: ngừng nhận và gửi tin, giữ dữ liệu. Xoá: vĩnh viễn, chỉ khi chưa có hội thoại.", [
-      tat ? `<button type="button" class="btn btn--sm" data-kn-lam="bat_lai" data-kn-id="${esc(account.id)}">Bật lại</button>`
-        : `<button type="button" class="btn btn--sm" data-disable="${account.id}" data-ten-tk="${esc(account.display_name)}">Tạm ngắt</button>`,
-      `<button type="button" class="btn btn--sm btn--halt" data-xoa-tk="${account.id}"
-        data-ten-tk="${esc(account.display_name)}">Xoá</button>`,
-    ].join(""), true) : "",
-  ].join("");
-  return `<article class="account-line knh-tk knh-tk--${esc(tt)}" id="kn-tk-${esc(account.id)}">
-    <span class="health-dot knh-cham knh-cham--${esc(tt)}" aria-hidden="true"></span>
-    <div class="knh-tk__than">
-      <div class="knh-tk__dau"><b>${esc(account.display_name)}</b> ${knPillTT(h)}${account.agent_bat === false
-        /* Kênh đang TẮT AI phải nhìn thấy được ngay trên dòng: không hiện thì
-           "vì sao kênh này không ai trả lời tự động" là câu hỏi không có chỗ
-           nào trả lời — người ta đi kiểm token, kiểm sidecar, kiểm mạng. */
-        ? ` <span class="knh-tt knh-tt--ai-tat" title="${esc(account.agent_tat_ly_do || "không ghi lý do")}">AI đang tắt</span>` : ""}</div>
-      ${knViecDeDoc(h) ? `<small class="knh-tk__viec">${esc(knViecDeDoc(h))}</small>` : ""}
-      ${tt === "hoat_dong" && !h.canh_bao ? "" : knLoiDeDoc(h.giai_thich)}
-    </div>
-    <div class="knh-tk__chinh">${nutChinh}</div>
-    <details class="knh-quanly" data-kn-mo="tk:${esc(account.id)}"${knMo("tk:" + account.id)}>
-      <summary>Quản lý tài khoản</summary>
-      <div class="knh-nhom-ds">${nhom}</div>
-      <div class="token-slot" data-tokenslot="${account.id}">${
-      /* Kết quả "Lần kiểm gần nhất" phải SỐNG QUA vòng làm mới 6 giây. */
-      (state.sucKhoeKenh || {})[account.id] || ""}</div>
-      ${knNangCaoTaiKhoan(account, h, t)}
-    </details>
-  </article>`;
-}
-
-/* "Khả năng được nền tảng hỗ trợ" — tách hẳn khỏi trạng thái (MD-UX-20-02):
- * dải huy hiệu ✓ xanh từng bị đọc thành "tài khoản của tôi gửi ảnh được",
- * trong khi đó là khả năng của ADAPTER, đúng cả khi tài khoản đang lỗi. */
+/* "Khả năng được nền tảng hỗ trợ" — đặt trong chi tiết tài khoản thay vì lặp
+ * lại trên từng card; luôn ghi rõ đây là khả năng nền tảng, không phải trạng thái. */
 function knKhaNang(p) {
   if (!p || !p.kha_nang || !p.kha_nang.length) return "";
   const co = p.kha_nang.filter((k) => k.co).length;
@@ -13209,154 +13297,441 @@ function knKhaNang(p) {
   </details>`;
 }
 
-function knNangCaoKenh(channel, items, p) {
-  const url = callbackTheoKenh(channel);
+function knNangCaoTaiKhoan(account, h, t, p) {
+  const g = h.giai_thich;
+  const callback = connectionCallback(account) || callbackTheoKenh(account.channel);
   const wh = p && p.webhook;
-  const meta = KENH_META.includes(channel) && items.length;
-  if (!url && !wh && !meta) return "";
-  return `<details class="knh-nangcao" data-kn-mo="nck:${esc(channel)}"${knMo("nck:" + channel)}>
-    <summary>Chi tiết nâng cao của kênh (webhook)</summary>
-    ${url ? `<p class="row__sub">Callback URL — khai đúng MỘT lần bên nền tảng:</p>
-      <code class="callback" title="Khai đúng MỘT lần bên nhà cung cấp">${esc(url)}</code>` : ""}
-    ${meta && (typeof coQuyen !== "function" || coQuyen("kenh.sua")) ? `<div class="rowbtns"><button type="button" class="btn btn--sm" data-verifytoken-kenh="${items[0].id}">Xem verify token</button></div>
-      <div class="token-slot" data-tokenslot-kenh="${esc(channel)}">${oTokenDaHien(channel)}</div>` : ""}
-    ${wh ? `<p class="row__sub">${esc(wh.xac_minh)}</p>
-      <p class="row__sub">Sự kiện: ${(wh.su_kien || []).map(esc).join(", ")}</p>
-      ${knttThongKe(wh.thong_ke)}` : ""}
+  const meta = KENH_META.includes(account.channel);
+  const suaKenh = typeof coQuyen !== "function" || coQuyen("kenh.sua");
+  const dong = [
+    ["Mã trạng thái", `<code>${esc(account.status)}</code> (${esc(ACCOUNT_STATUS_LABEL[account.status] || account.status)})`],
+    g ? ["Mã lỗi", `<code>${esc(g.ma)}</code>`] : null,
+    g && g.ly_do_goc ? ["Lý do gốc từ nền tảng", esc(g.ly_do_goc)] : null,
+    ["ID trên nền tảng", esc(account.external_account_id || "chưa có")],
+    callback ? ["Callback URL", `<code class="callback">${esc(callback)}</code>`] : null,
+    t && t.url_webhook && t.url_webhook !== callback ? ["Webhook", `<code class="callback">${esc(t.url_webhook)}</code>`] : null,
+    wh && wh.xac_minh ? ["Xác minh webhook", esc(wh.xac_minh)] : null,
+    wh && (wh.su_kien || []).length ? ["Sự kiện", esc((wh.su_kien || []).join(", "))] : null,
+    t ? ["Xác minh gần nhất", t.kiem ? `${esc(knttLuc(t.kiem.luc))} · <code>${esc(t.kiem.code || "")}</code>${
+      t.kiem.ly_do ? " — " + esc(t.kiem.ly_do) : ""}` : "Chưa xác minh lần nào."] : null,
+    t ? ["Webhook nhận vào", knttThongKe(t.webhook)] : (wh ? ["Webhook của kênh", knttThongKe(wh.thong_ke)] : null),
+  ].filter(Boolean);
+  const lsWh = (state.knLsWh || {})[account.id] || "";
+  return `<details class="knh-nangcao" data-kn-mo="nc:${esc(account.id)}"${knMo("nc:" + account.id)}>
+    <summary>Chi tiết nâng cao &amp; webhook</summary>
+    <dl class="knh-dl">${dong.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
+    ${meta && suaKenh ? `<div class="rowbtns"><button type="button" class="btn btn--sm" data-verifytoken-kenh="${esc(account.id)}">Xem verify token</button></div>
+      <div class="token-slot" data-tokenslot-kenh="${esc(account.channel)}">${oTokenDaHien(account.channel)}</div>` : ""}
+    ${t ? `<div class="rowbtns"><button type="button" class="btn btn--sm btn--ghost" data-kntt-lstk="${esc(account.id)}">Lịch sử webhook</button></div>
+      <div class="kntt-lstk">${lsWh}</div>` : ""}
   </details>`;
 }
 
-/* Kênh CHƯA có tài khoản: một dòng gọn kèm hướng dẫn và nút nối (UX-20-04),
- * không phải một thẻ to chỉ để nói "Chưa kết nối tài khoản nào". */
-const KN_NOI_THEO_KENH = { facebook: "meta", instagram: "meta", zalo_oa: "zalo_oa",
-  zalo_personal: "zalo_personal", webchat: "webchat", whatsapp: "whatsapp" };
-const KN_GOI_Y_NOI = {
-  facebook: "Đăng nhập Facebook, chọn Trang.",
-  instagram: "Nối cùng Trang Facebook đã liên kết Instagram Business.",
-  zalo_oa: "Đăng nhập Zalo, chọn OA — kênh chính thức.",
-  zalo_personal: "Đặt tên rồi quét QR bằng app Zalo.",
-  webchat: "Nhập địa chỉ website, dán một đoạn mã.",
-  whatsapp: "Nhập Phone number ID và token từ Meta.",
-};
-
-function knKenhChuaNoi(ds) {
-  if (!ds.length) return "";
+/* Mục trong menu ba chấm (⋮) — lọc theo nền tảng, trạng thái, legacy và quyền. */
+function knMenuMuc(account, h) {
+  const _q = (q) => (typeof coQuyen === "function" ? coQuyen(q) : true);
+  const tt = h.trang_thai;
+  const tat = account.status === "disabled";
+  const laLegacyDaGo = knLaLegacyDaGo(account);
+  const suaKenh = _q("kenh.sua");
+  const noiKenh = _q("kenh.noi");
+  const dieuKhienAi = _q("agent.dieu_khien");
   const dn = state.knDangNhap || {};
-  return `<section class="knh-chua-noi" aria-label="Kênh chưa kết nối">
-    <h3 class="knh-chua-noi__dau">Kênh chưa kết nối <span class="hint">nối khi cần — chưa có tài khoản nào</span></h3>
-    <ul class="knh-chua-noi__ds">${ds.map((ch) => {
-      const noi = KN_NOI_THEO_KENH[ch];
-      const khoa = (noi === "meta" && dn.meta === false) || (noi === "zalo_oa" && dn.zalo_oa === false);
-      const vi = noi === "meta" ? "Chưa khai ứng dụng Meta trong .env" : "Chưa khai ứng dụng Zalo OA trong .env";
-      return `<li>${srcBadge(ch)}<span class="knh-chua-noi__goi-y">${esc(KN_GOI_Y_NOI[ch] || "")}${
-        khoa ? ` <em class="hint">${esc(vi)}.</em>` : ""}</span>
-        ${(typeof coQuyen !== "function" || coQuyen("kenh.sua")) ? `<button type="button" class="btn btn--sm" data-kn-noi-nhanh="${esc(noi)}"${khoa ? ` disabled title="${esc(vi)}"` : ""}>Kết nối</button>` : ""}</li>`;
-    }).join("")}</ul>
-  </section>`;
+  const muc = [];
+
+  muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-chitiet="${esc(account.id)}">Xem chi tiết &amp; quản lý</button>`);
+  if (suaKenh && !tat && !laLegacyDaGo) {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-verify="${esc(account.id)}">Kiểm tra kết nối</button>`);
+  }
+  if (noiKenh && account.channel === "zalo_personal") {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR / Kết nối lại</button>`);
+  }
+  if (suaKenh && !laLegacyDaGo && ["loi", "can_xac_thuc"].includes(tt)) {
+    if (KENH_META.includes(account.channel) && dn.meta) {
+      muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>`);
+    } else if (account.channel === "zalo_oa" && dn.zalo_oa) {
+      muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="zalo_oa">Kết nối lại Zalo OA</button>`);
+    }
+  }
+  if (suaKenh && ["facebook", "instagram"].includes(account.channel) && account.status === "pending") {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-subwebhook="${esc(account.id)}">Bật nhận tin</button>`);
+  }
+  if (dieuKhienAi && !laLegacyDaGo) {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-agentbat="${esc(account.id)}" data-bat="${account.agent_bat === false ? "1" : "0"}">${account.agent_bat === false ? "Bật AI cho kênh" : "Tắt AI cho kênh"}</button>`);
+  }
+  muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-dtg="${esc(account.id)}">Xem dòng thời gian</button>`);
+  if (suaKenh) {
+    if (tat) {
+      if (!laLegacyDaGo && account.has_credentials !== false) {
+        muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-lam="bat_lai" data-kn-id="${esc(account.id)}">Bật lại</button>`);
+      }
+    } else {
+      muc.push(`<button type="button" role="menuitem" class="kn-menu__muc kn-menu__muc--nguy" data-disable="${esc(account.id)}" data-ten-tk="${esc(account.display_name)}">Tạm ngắt</button>`);
+    }
+  }
+  return muc.join("");
 }
 
+/* Một dòng trong bảng tài khoản kết nối thống nhất (KN-01). */
+function knDongTaiKhoan(account) {
+  const h = knTrangThai(account);
+  const tt = h.trang_thai;
+  const laLegacy = Boolean(account.is_legacy) || knLaLegacyDaGo(account);
+  const suCo = (tt !== "hoat_dong" && tt !== "tam_ngat") || h.canh_bao;
+  const moTaSuCo = suCo
+    ? (knViecDeDoc(h) || (h.giai_thich && h.giai_thich.tieu_de) || "")
+    : "";
+  return `<tr class="kn-bang__dong kn-bang__dong--${esc(tt)}" id="kn-tk-${esc(account.id)}">
+    <td class="kn-bang__cot-ten">
+      <div class="kn-bang__ten-hang">
+        <button type="button" class="kn-bang__ten" data-kn-chitiet="${esc(account.id)}">${esc(account.display_name)}</button>
+        ${account.agent_bat === false && !knLaLegacyDaGo(account)
+          ? `<span class="knh-tt knh-tt--ai-tat" title="${esc(account.agent_tat_ly_do || "không ghi lý do")}">AI đang tắt</span>` : ""}
+        ${laLegacy ? '<span class="tag tag--plain">Dữ liệu lịch sử</span>' : ""}
+      </div>
+      ${moTaSuCo ? `<p class="kn-bang__suco">${esc(moTaSuCo)}</p>` : ""}
+    </td>
+    <td class="kn-bang__cot-kenh">${knBadgeKenh(account)}</td>
+    <td class="kn-bang__cot-tt">${knPillTT(h)}</td>
+    <td class="kn-bang__cot-tac">
+      <div class="kn-menu" data-kn-menu>
+        <button type="button" class="btn btn--sm btn--ghost kn-menu__nut" data-kn-menu-nut="${esc(account.id)}"
+          aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác cho ${esc(account.display_name)}">⋮</button>
+        <div class="kn-menu__ds" role="menu" hidden>${knMenuMuc(account, h)}</div>
+      </div>
+    </td>
+  </tr>`;
+}
+
+/* Nội dung cửa sổ Chi tiết & Quản lý tài khoản — giữ đủ các nhóm chức năng hiện có. */
+function knChiTietTaiKhoan(account) {
+  const _q = (q) => (typeof coQuyen === "function" ? coQuyen(q) : true);
+  const h = knTrangThai(account);
+  const tt = h.trang_thai;
+  const t = (state.knttTk || {})[account.id];
+  const p = ((state.knttKenh || {}).theoKenh || {})[account.channel];
+  const tat = account.status === "disabled";
+  const laLegacyDaGo = knLaLegacyDaGo(account);
+  const suaKenh = _q("kenh.sua");
+  const noiKenh = _q("kenh.noi");
+  const dieuKhienAi = _q("agent.dieu_khien");
+  const suaCauHinh = _q("cau_hinh.sua");
+  const dn = state.knDangNhap || {};
+
+  const fb = suaCauHinh && !laLegacyDaGo && t && t.an_binh_luan_co_sdt
+    ? `<label class="field kntt-fb"><span>Tự ẩn bình luận có số điện thoại</span>
+        <select data-kntt-fb="${esc(account.id)}">
+          <option value="chung"${t.an_binh_luan_co_sdt.rieng ? "" : " selected"}>Theo cấu hình chung (đang ${
+            t.an_binh_luan_co_sdt.chung === "bat" ? "bật" : "tắt"})</option>
+          <option value="bat"${t.an_binh_luan_co_sdt.rieng === "bat" ? " selected" : ""}>Bật cho Trang này</option>
+          <option value="tat"${t.an_binh_luan_co_sdt.rieng === "tat" ? " selected" : ""}>Tắt cho Trang này</option>
+        </select></label>` : "";
+
+  const nutKetNoi = laLegacyDaGo ? "" : [
+    noiKenh && account.channel === "zalo_personal"
+      ? `<button type="button" class="btn btn--sm" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR</button>` : "",
+    suaKenh && ["facebook", "instagram"].includes(account.channel) && account.status === "pending"
+      ? `<button type="button" class="btn btn--sm" data-subwebhook="${esc(account.id)}">Nhận tin</button>` : "",
+    suaKenh && ["loi", "can_xac_thuc"].includes(tt) && KENH_META.includes(account.channel) && dn.meta
+      ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>' : "",
+    suaKenh && ["loi", "can_xac_thuc"].includes(tt) && account.channel === "zalo_oa" && dn.zalo_oa
+      ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="zalo_oa">Kết nối lại Zalo OA</button>' : "",
+  ].join("");
+
+  const nutBatTat = tat
+    ? (!laLegacyDaGo && account.has_credentials !== false
+      ? `<button type="button" class="btn btn--sm" data-kn-lam="bat_lai" data-kn-id="${esc(account.id)}">Bật lại</button>` : "")
+    : `<button type="button" class="btn btn--sm" data-disable="${esc(account.id)}" data-ten-tk="${esc(account.display_name)}">Tạm ngắt</button>`;
+
+  const nhom = [
+    knNhomNut("Kết nối", "Đăng nhập hoặc làm mới phiên với nền tảng.", nutKetNoi),
+    knNhomNut("Kiểm tra", "Chỉ hỏi nền tảng và ghi kết quả — không đổi cấu hình.", [
+      suaKenh && !tat && !laLegacyDaGo
+        ? `<button type="button" class="btn btn--sm" data-verify="${esc(account.id)}">Kiểm tra kết nối</button>` : "",
+      `<button type="button" class="btn btn--sm btn--ghost" data-health="${esc(account.id)}">Lần kiểm gần nhất</button>`,
+      `<button type="button" class="btn btn--sm btn--ghost" data-kn-dtg="${esc(account.id)}">Dòng thời gian</button>`,
+    ].join("")),
+    dieuKhienAi && !laLegacyDaGo ? knNhomNut("Điều khiển AI", "Bật/tắt AI trả lời riêng tài khoản này. Tin khách vẫn vào, tắt thì chuyển cho người.", [
+      `<button type="button" class="btn btn--sm" data-agentbat="${esc(account.id)}"
+        data-bat="${account.agent_bat === false ? "1" : "0"}">${account.agent_bat === false ? "Bật AI" : "Tắt AI"}</button>`,
+      hoSoAgent.ds.length ? `<select class="hsa-chon" data-hsagan="${esc(account.id)}"
+        title="Hồ sơ agent trả lời kênh này" aria-label="Hồ sơ agent cho ${esc(account.display_name)}">
+        <option value="">Hồ sơ mặc định</option>
+        ${hoSoAgent.ds.map((x) => `<option value="${esc(x.id)}"${x.id === account.agent_ho_so_id ? " selected" : ""}>${esc(x.ten)}</option>`).join("")}
+      </select>` : "",
+    ].join("")) : "",
+    fb ? knNhomNut("Tuỳ chọn Trang", "Áp dụng riêng cho Trang này.", fb) : "",
+    suaKenh ? knNhomNut("Quản lý tài khoản", laLegacyDaGo
+      ? "Tài khoản thuộc adapter cũ đã ngừng hỗ trợ — chỉ lưu giữ dữ liệu lịch sử, không thể kích hoạt lại."
+      : "Tạm ngắt: ngừng nhận và gửi tin, giữ dữ liệu. Xoá: vĩnh viễn, chỉ khi chưa có hội thoại.", [
+      nutBatTat,
+      `<button type="button" class="btn btn--sm btn--halt" data-xoa-tk="${esc(account.id)}"
+        data-ten-tk="${esc(account.display_name)}">Xoá</button>`,
+    ].join(""), true) : "",
+  ].join("");
+
+  return `<div class="kn-ct kn-ct--${esc(tt)}">
+    <div class="kn-ct__dau">
+      <h3 class="kn-hop__ten" id="knChiTietTieuDe">${esc(account.display_name)}</h3>
+      <div class="kn-ct__meta">${knBadgeKenh(account)} ${knPillTT(h)}${account.agent_bat === false && !laLegacyDaGo
+        ? ` <span class="knh-tt knh-tt--ai-tat" title="${esc(account.agent_tat_ly_do || "không ghi lý do")}">AI đang tắt</span>` : ""}</div>
+    </div>
+    ${laLegacyDaGo ? '<div class="knh-ghi-chu">Tài khoản thuộc adapter cũ đã bị loại bỏ — chỉ giữ để tra cứu lịch sử hội thoại, không thể kích hoạt lại.</div>' : ""}
+    ${knViecDeDoc(h) && !laLegacyDaGo ? `<p class="row__sub kn-ct__viec">${esc(knViecDeDoc(h))}</p>` : ""}
+    ${tt === "hoat_dong" && !h.canh_bao ? "" : knLoiDeDoc(h.giai_thich)}
+    <div class="knh-nhom-ds">${nhom}</div>
+    <div class="token-slot" data-tokenslot="${esc(account.id)}">${(state.sucKhoeKenh || {})[account.id] || ""}</div>
+    <div class="kn-ct__nangcao">
+      ${knNangCaoTaiKhoan(account, h, t, p)}
+      ${knKhaNang(p)}
+    </div>
+  </div>`;
+}
+
+function knCapNhatTomTatBang(accounts) {
+  const o = $("#kn-tk-tomtat");
+  if (!o) return;
+  const ds = accounts || [];
+  if (!ds.length) {
+    o.innerHTML = '<span class="kn-tomtat__tong">0 tài khoản</span>';
+    return;
+  }
+  const dem = {};
+  ds.forEach((a) => {
+    const tt = knTrangThai(a).trang_thai;
+    dem[tt] = (dem[tt] || 0) + 1;
+  });
+  const phan = KN_THU_TU_TOM_TAT.filter((tt) => dem[tt]).map((tt) => {
+    const nhan = String((state.knNhanTT || {})[tt] || KN_NHAN_TT_MAC_DINH[tt] || tt).toLowerCase();
+    return `<span class="kn-tomtat__muc kn-tomtat__muc--${esc(tt)}">${dem[tt]} ${esc(nhan)}</span>`;
+  });
+  o.innerHTML = `<span class="kn-tomtat__tong">${ds.length} tài khoản</span>${phan.join("")}`;
+}
+
+/* ---------------- mở/đóng menu ba chấm (⋮) & cửa sổ chi tiết ---------------- */
+function knDongTatCaMenu(traFocus = false) {
+  let nutCu = null;
+  $$("[data-kn-menu-nut][aria-expanded='true']").forEach((nut) => {
+    nutCu = nut;
+    nut.setAttribute("aria-expanded", "false");
+    const ds = nut.closest("[data-kn-menu]")?.querySelector(".kn-menu__ds");
+    if (ds) ds.hidden = true;
+  });
+  if (traFocus && nutCu) nutCu.focus();
+}
+
+function knMoMenu(nut) {
+  const ds = nut.closest("[data-kn-menu]")?.querySelector(".kn-menu__ds");
+  if (!ds) return;
+  const dangMo = nut.getAttribute("aria-expanded") === "true";
+  knDongTatCaMenu(false);
+  if (dangMo) return;
+  nut.setAttribute("aria-expanded", "true");
+  ds.hidden = false;
+  /* Định vị fixed theo toạ độ nút ⋮ để không bao giờ bị cắt bởi `.bang-cuon`. */
+  const r = nut.getBoundingClientRect();
+  const w = ds.offsetWidth || 200;
+  const h = ds.offsetHeight || 220;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+  const xuongDuoc = r.bottom + 4 + h <= window.innerHeight - 8;
+  const top = xuongDuoc ? (r.bottom + 4) : Math.max(8, r.top - h - 4);
+  ds.style.left = `${Math.round(left)}px`;
+  ds.style.top = `${Math.round(top)}px`;
+  ds.querySelector("[role='menuitem']")?.focus();
+}
+
+function knChiTietDangMo() {
+  const hop = $("#knChiTietHop");
+  return Boolean(hop && !hop.classList.contains("is-off") && state.knChiTietId);
+}
+
+function knVeLaiChiTiet() {
+  if (!knChiTietDangMo()) return;
+  const tk = (state.knTaiKhoan || []).find((a) => a.id === state.knChiTietId);
+  const o = $("#knChiTietNoiDung");
+  if (!tk || !o) { knDongChiTiet(); return; }
+  const html = knChiTietTaiKhoan(tk);
+  if (o._knHtml === html) return;
+  o._knHtml = html;
+  o.innerHTML = html;
+}
+
+function knMoChiTietTaiKhoan(id) {
+  knDongTatCaMenu(false);
+  const tk = (state.knTaiKhoan || []).find((a) => a.id === id);
+  const hop = $("#knChiTietHop");
+  const o = $("#knChiTietNoiDung");
+  if (!tk || !hop || !o) return;
+  state.knChiTietId = id;
+  const html = knChiTietTaiKhoan(tk);
+  o._knHtml = html;
+  o.innerHTML = html;
+  hop.classList.remove("is-off");
+  setTimeout(() => $("#knChiTietDong")?.focus(), 0);
+}
+
+function knDongChiTiet() {
+  const hop = $("#knChiTietHop");
+  if (!hop || hop.classList.contains("is-off")) return;
+  const idCu = state.knChiTietId;
+  state.knChiTietId = null;
+  hop.classList.add("is-off");
+  if (idCu) $(`#kn-tk-${idCu} .kn-bang__ten`)?.focus();
+}
+
+$("#knChiTietDong")?.addEventListener("click", () => knDongChiTiet());
+$("#knChiTietHop")?.addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) knDongChiTiet();
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-kn-menu]")) knDongTatCaMenu(false);
+});
+window.addEventListener("resize", () => knDongTatCaMenu(false));
+document.addEventListener("scroll", () => knDongTatCaMenu(false), true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if ($("[data-kn-menu-nut][aria-expanded='true']")) {
+      knDongTatCaMenu(true);
+      return;
+    }
+    if ($("#congHoi") && !$("#congHoi").classList.contains("is-off")) return;
+    if (knChiTietDangMo()) knDongChiTiet();
+  }
+});
+
+/* ---------------- tải & dựng bảng tài khoản ---------------- */
 async function loadKetNoi() {
   const suaKenh = typeof coQuyen !== "function" || coQuyen("kenh.sua");
   const nutThem = $("#connection-add-toggle");
   if (nutThem) nutThem.hidden = !suaKenh;
-  const accounts = await api("/channel-accounts");
-  const grouped = Object.fromEntries(Object.keys(CHANNEL_LABEL).map((key) => [key, []]));
-  accounts.forEach((account) => (grouped[account.channel] ||= []).push(account));
 
-  /* Sắp xếp mỗi kênh: đang chạy lên đầu, hỏng ngay sau, chưa nối xuống dưới.
-   *
-   * Tiêu chí phụ là TÊN, và nó bắt buộc: không có nó thì hai Trang cùng
-   * trạng thái đổi chỗ nhau mỗi lần làm mới (6 giây một lần), và mắt người
-   * trực phải tìm lại từ đầu mỗi lượt. */
-  Object.values(grouped).forEach((ds) => ds.sort((a, b) => {
+  const raw = await api("/channel-accounts");
+  const items = raw.filter((a) => !knLaPhongThu(a));
+
+  /* Sắp xếp ổn định: đang chạy -> lỗi/gián đoạn -> chờ xác minh -> tạm ngắt ->
+   * adapter cũ đã gỡ; cùng nhóm thì theo tên tiếng Việt để không nhảy dòng mỗi 6s. */
+  items.sort((a, b) => {
+    const la = knLaLegacyDaGo(a) ? 1 : 0;
+    const lb = knLaLegacyDaGo(b) ? 1 : 0;
+    if (la !== lb) return la - lb;
     const ua = UU_TIEN_TRANG_THAI[a.status] ?? 9;
     const ub = UU_TIEN_TRANG_THAI[b.status] ?? 9;
     if (ua !== ub) return ua - ub;
     return String(a.display_name || "").localeCompare(String(b.display_name || ""), "vi");
-  }));
-  const coTk = KENH_KET_NOI.filter((ch) => (grouped[ch] || []).length);
-  const chuaNoi = KENH_KET_NOI.filter((ch) => !(grouped[ch] || []).length);
-  const html = coTk.map((channel) => {
-    const items = grouped[channel];
-    const p = ((state.knttKenh || {}).theoKenh || {})[channel];
-    const cho_xac_minh = items.filter((a) => a.status === "pending").length;
-    const dem = {};
-    items.forEach((a) => { const tt = knTrangThai(a).trang_thai; dem[tt] = (dem[tt] || 0) + 1; });
-    const tomTat = Object.entries(dem).map(([tt, n]) =>
-      `${n} ${((state.knNhanTT || {})[tt] || tt).toLowerCase()}`).join(" · ");
-    /* Việc CHUNG của cả kênh gom lên đây, không nhân lên theo số tài khoản:
-     * một nút đăng ký webhook hàng loạt là thứ cần thấy ngay; URL callback và
-     * verify token là chi tiết kỹ thuật, nằm trong phần nâng cao. */
-    const viecChung = suaKenh && KENH_META.includes(channel) && cho_xac_minh
-      ? `<div class="channel-card__chung"><span class="row__sub">${cho_xac_minh} Trang chưa bật nhận tin.</span>
-          <span class="channel-card__actions"><button type="button" class="btn btn--sm btn--go" data-subwebhook-all="${channel}">Nhận tin cho tất cả (${cho_xac_minh})</button></span></div>` : "";
+  });
 
-    return `<section class="channel-card knh-kenh">
-      <div class="channel-card__head">${srcBadge(channel)}<div><h3>${esc((p && p.ten) || CHANNEL_LABEL[channel])}</h3><p>${esc(tomTat)}</p></div>
-        <span class="channel-card__count" title="Số tài khoản">${items.length}</span></div>
-      ${viecChung}
-      <div class="channel-card__body${items.length > SO_HIEN_SAN ? " is-thu-gon" : ""}"
-           data-body="${channel}">${items.map(knDongTaiKhoan).join("")}</div>
-      ${items.length > SO_HIEN_SAN ? `<button type="button" class="channel-card__them" data-mo="${channel}"
+  state.knTaiKhoan = items;
+  knCapNhatTomTatBang(items);
+
+  const choMeta = items.filter((a) => ["facebook", "instagram"].includes(a.channel) && a.status === "pending");
+  const viecChung = suaKenh && choMeta.length
+    ? `<div class="kn-bang-chung"><span class="row__sub">${choMeta.length} Trang Meta chưa bật nhận tin.</span>
+        <button type="button" class="btn btn--sm btn--go" data-subwebhook-all="meta">Nhận tin cho tất cả (${choMeta.length})</button></div>` : "";
+
+  const moRong = Boolean(state.knBangMoRong);
+  const html = items.length
+    ? `${viecChung}
+      <div class="bang-cuon kn-bang-boc${items.length > SO_HIEN_SAN && !moRong ? " is-thu-gon" : ""}" data-body="kn-bang">
+        <table class="bang kn-bang" aria-label="Danh sách tài khoản kết nối">
+          <thead><tr>
+            <th>Tên tài khoản</th>
+            <th>Kênh</th>
+            <th>Trạng thái</th>
+            <th class="kn-bang__cot-tac">Thao tác</th>
+          </tr></thead>
+          <tbody>${items.map(knDongTaiKhoan).join("")}</tbody>
+        </table>
+      </div>
+      ${items.length > SO_HIEN_SAN ? `<button type="button" class="kn-bang__them" data-mo="kn-bang"
         data-them="Xem thêm ${items.length - SO_HIEN_SAN} tài khoản" data-bot="Thu gọn">
-        Xem thêm ${items.length - SO_HIEN_SAN} tài khoản</button>` : ""}
-      <div class="knh-kenh__chan">${knKhaNang(p)}${knNangCaoKenh(channel, items, p)}</div>
-    </section>`;
-  }).join("") + knKenhChuaNoi(chuaNoi);
+        ${moRong ? "Thu gọn" : `Xem thêm ${items.length - SO_HIEN_SAN} tài khoản`}</button>` : ""}`
+    : `<p class="empty">Chưa có tài khoản kênh nào${suaKenh ? ' — nhấn “+ Thêm tài khoản” để bắt đầu kết nối.' : "."}</p>`;
 
-  /* KHÔNG dựng lại khi không có gì đổi. Vòng làm mới gọi hàm này 6 giây một
-   * lần; dựng lại vô cớ là đóng ô chọn hồ sơ đang thả xuống và cướp tiêu
-   * điểm bàn phím của người đang thao tác. Listener gắn bên dưới vẫn còn
-   * trên đúng các phần tử cũ, nên dừng ở đây là an toàn. */
   const luoi = $("#connectiongrid");
+  if (!luoi) return;
+  if (knChiTietDangMo()) knVeLaiChiTiet();
   if (luoi._knHtml === html) return;
+  knDongTatCaMenu(false);
   luoi._knHtml = html;
-  luoi.innerHTML = html || '<p class="empty">Chưa nối kênh nào — bắt đầu ở mục Nối kênh mới.</p>';
+  luoi.innerHTML = html;
+}
 
-  $$('[data-verify]').forEach((button) => button.addEventListener("click", async () => {
-    button.disabled = true;
+/* ---------------- uỷ quyền thao tác chung cho cả bảng (⋮) & cửa sổ chi tiết ---------------- */
+async function knXuLyClick(e) {
+  const menuNut = e.target.closest("[data-kn-menu-nut]");
+  if (menuNut) { knMoMenu(menuNut); return; }
+
+  const chiTiet = e.target.closest("[data-kn-chitiet]");
+  if (chiTiet) { knMoChiTietTaiKhoan(chiTiet.dataset.knChitiet); return; }
+
+  const mo = e.target.closest("[data-mo]");
+  if (mo) {
+    const than = document.querySelector(`[data-body="${mo.dataset.mo}"]`);
+    if (!than) return;
+    const dangThuGon = than.classList.toggle("is-thu-gon");
+    state.knBangMoRong = !dangThuGon;
+    mo.textContent = dangThuGon ? mo.dataset.them : mo.dataset.bot;
+    if (dangThuGon) than.scrollIntoView({ block: "nearest" });
+    return;
+  }
+
+  /* Đóng menu ba chấm trước khi thực thi hành động chọn từ menu. */
+  if (e.target.closest(".kn-menu__ds")) knDongTatCaMenu(false);
+
+  const lam = e.target.closest("[data-kn-lam]");
+  if (lam) { await knLam(lam); return; }
+
+  const noiLai = e.target.closest("[data-kn-ket-noi-lai]");
+  if (noiLai) {
+    knDongChiTiet();
+    const k = noiLai.dataset.knKetNoiLai;
+    if (k === "meta") $("#btn-oauth-meta")?.click();
+    else if (k === "zalo_oa") $("#btn-oauth-zalo-oa")?.click();
+    return;
+  }
+
+  const dtg = e.target.closest("[data-kn-dtg]");
+  if (dtg) { knDongChiTiet(); knMoDongThoiGian(dtg.dataset.knDtg); return; }
+
+  const verify = e.target.closest("[data-verify]");
+  if (verify) {
+    verify.disabled = true;
     try {
-      const result = await api(`/channel-accounts/${button.dataset.verify}/verify`, { method: "POST" });
+      const result = await api(`/channel-accounts/${verify.dataset.verify}/verify`, { method: "POST" });
       toast(result.ok ? "Kết nối tốt — nền tảng đã xác nhận tài khoản."
         : `Chưa xác minh được: ${lyDoKetNoi(result)}`, !result.ok);
       await loadSucKhoeKenh();
-      loadKetNoi();
-    } catch (e) { toast(e.message, true); }
-    finally { button.disabled = false; }
-  }));
-  $$('[data-health]').forEach((b) => b.addEventListener("click", () => kenhSucKhoe(b)));
+      await loadKetNoi();
+    } catch (err) { toast(err.message, true); }
+    finally { verify.disabled = false; }
+    return;
+  }
 
-  /* Tạm ngắt HỎI TRƯỚC và nói hậu quả: bản cũ bấm là ngắt ngay, đứng sát
-     nút "Kiểm tra" — một cú bấm trượt là khách nhắn vào hư không. */
-  $$('[data-disable]').forEach((button) => button.addEventListener("click", async () => {
-    const ten = button.dataset.tenTk || "tài khoản này";
+  const health = e.target.closest("[data-health]");
+  if (health) { await kenhSucKhoe(health); return; }
+
+  const disable = e.target.closest("[data-disable]");
+  if (disable) {
+    const ten = disable.dataset.tenTk || "tài khoản này";
     const ok = await hoiHop({
       tieu_de: `Tạm ngắt “${ten}”?`,
       phu: "Tài khoản ngừng nhận và gửi tin cho tới khi bật lại — tin khách gửi trong lúc ngắt KHÔNG vào hệ thống. Lịch sử hội thoại và thông tin đăng nhập vẫn giữ nguyên.",
       nut: "Tạm ngắt", nguy_hiem: true,
     });
     if (!ok) return;
-    try { await api(`/channel-accounts/${button.dataset.disable}/disable`, { method: "POST" }); toast("Đã tạm ngắt tài khoản."); loadKetNoi(); }
-    catch (e) { toast(e.message, true); }
-  }));
-
-  $$('[data-hsagan]').forEach((o) => o.addEventListener("change", async () => {
     try {
-      const d = await api(`/channel-accounts/${o.dataset.hsagan}/ho-so-agent`, {
-        method: "PUT",
-        body: JSON.stringify({ ho_so_id: o.value || null }),
-      });
-      toast(d.ho_so_id
-        ? `“${d.display_name}” dùng hồ sơ ${o.options[o.selectedIndex].text}.`
-        : `“${d.display_name}” quay về cấu hình mặc định.`);
-    } catch (e) { toast(e.message, true); loadKetNoi(); }
-  }));
+      await api(`/channel-accounts/${disable.dataset.disable}/disable`, { method: "POST" });
+      toast("Đã tạm ngắt tài khoản.");
+      await loadSucKhoeKenh();
+      await loadKetNoi();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
 
-  $$('[data-agentbat]').forEach((button) => button.addEventListener("click", async () => {
-    const bat = button.dataset.bat === "1";       // đang tắt -> bấm là bật
-    /* Hỏi LÝ DO khi tắt, không hỏi khi bật: lý do đi vào cột, nhật ký và
-     * hiện ngay trên dòng tài khoản — người hỏi "vì sao kênh này AI không
-     * trả lời" vài tuần sau có câu trả lời. */
+  const agentBat = e.target.closest("[data-agentbat]");
+  if (agentBat) {
+    const bat = agentBat.dataset.bat === "1";
     let ly_do = "";
     if (!bat) {
       const d = await hoiHop({
@@ -13364,7 +13739,7 @@ async function loadKetNoi() {
         phu: "Tin khách vẫn vào và vẫn chuyển cho người — hệ thống tự tạo một công việc cho mỗi hội thoại.",
         truong: [{
           name: "ly_do", label: "Lý do", hint: "hiện trên dòng tài khoản và trong nhật ký",
-          placeholder: "Ví dụ: Trang không phải shop mỹ phẩm", maxlength: 300
+          placeholder: "Ví dụ: Trang không phải shop mỹ phẩm", maxlength: 300,
         }],
         nut: "Tắt AI", nguy_hiem: true,
       });
@@ -13372,32 +13747,25 @@ async function loadKetNoi() {
       ly_do = d.ly_do || "";
     }
     try {
-      const d = await api(`/channel-accounts/${button.dataset.agentbat}/agent`, {
+      const d = await api(`/channel-accounts/${agentBat.dataset.agentbat}/agent`, {
         method: "POST", body: JSON.stringify({ bat, ly_do }),
       });
       toast(d.agent_bat
         ? `AI đã bật lại cho “${d.display_name}”.`
         : `AI đã tắt cho “${d.display_name}”. Tin khách vẫn vào và chuyển cho người.`);
-      loadKetNoi();
-    } catch (e) { toast(e.message, true); }
-  }));
+      await loadKetNoi();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
 
-  /* XOÁ TÀI KHOẢN KÊNH.
-   *
-   * Hỏi máy chủ TRƯỚC xem có xoá được không, rồi mới hiện hộp thoại. Bấm
-   * Xoá rồi mới nhận lỗi "còn 12 hội thoại" là bắt người dùng thử để biết
-   * — trong khi máy chủ biết câu trả lời từ trước.
-   *
-   * Lịch sử khách KHÔNG bao giờ bị xoá theo: lược đồ khai `ON DELETE
-   * RESTRICT` cho hội thoại, danh tính khách, tin chờ gửi và webhook. */
-  $$("[data-xoa-tk]").forEach((button) => button.addEventListener("click", async () => {
-    const id = button.dataset.xoaTk;
-    const ten = button.dataset.tenTk || "tài khoản này";
+  const xoaTk = e.target.closest("[data-xoa-tk]");
+  if (xoaTk) {
+    const id = xoaTk.dataset.xoaTk;
+    const ten = xoaTk.dataset.tenTk || "tài khoản này";
     let truoc;
     try {
       truoc = await api("/channel-accounts/" + id + "/co-xoa-duoc");
-    } catch (e) { toast(e.message, true); return; }
-
+    } catch (err) { toast(err.message, true); return; }
     if (!truoc.xoa_duoc) {
       await hoiHop({
         tieu_de: `Không xoá được “${ten}”`,
@@ -13412,153 +13780,97 @@ async function loadKetNoi() {
       nut: "Xoá vĩnh viễn", nguy_hiem: true,
     });
     if (!ok) return;
-
     try {
       await api("/channel-accounts/" + id, { method: "DELETE" });
       toast("Đã xoá \"" + ten + "\"");
-      loadKetNoi();
-    } catch (e) { toast(e.message, true); }
-  }));
-  /* Mở rộng và THU GỌN LẠI — cùng một nút.
-   *
-   * Bản trước nút tự xoá sau khi mở, nên muốn thu lại phải tải cả trang. Mở
-   * ra mà không đóng lại được thì lần sau người ta ngại bấm.
-   *
-   * Bật/tắt class thay vì đặt chiều cao: để CSS quyết định cách hiện, JS chỉ
-   * nói trạng thái. */
-  $$("[data-mo]").forEach((button) => button.addEventListener("click", () => {
-    const than = document.querySelector(`[data-body="${button.dataset.mo}"]`);
-    if (!than) return;
-    const dang_thu_gon = than.classList.toggle("is-thu-gon");
-    button.textContent = dang_thu_gon ? button.dataset.them : button.dataset.bot;
-    // Thu lại thì kéo mắt về đầu kênh, nếu không người dùng đang đứng giữa
-    // danh sách sẽ thấy màn hình nhảy mà không hiểu vì sao.
-    if (dang_thu_gon) than.scrollIntoView({ block: "nearest" });
-  }));
+      knDongChiTiet();
+      await loadSucKhoeKenh();
+      await loadKetNoi();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
 
-  /* Quét lại QR khi phiên ĐANG chạy là đăng nhập lại từ đầu: hỏi trước, nói
-     rõ trong lúc chờ quét tin có thể gián đoạn. Phiên đã hỏng thì quét ngay. */
-  $$('[data-qr]').forEach((button) => button.addEventListener("click", async () => {
-    if (button.dataset.dangChay === "1" && !(await hoiHop({
+  const qr = e.target.closest("[data-qr]");
+  if (qr) {
+    if (qr.dataset.dangChay === "1" && !(await hoiHop({
       tieu_de: "Quét lại mã QR?",
       phu: "Tài khoản đang hoạt động. Quét lại sẽ đăng nhập lại phiên Zalo; trong lúc chờ quét, tin có thể gián đoạn vài phút.",
       nut: "Quét lại",
     }))) return;
-    quetQR(button.dataset.qr);
-  }));
+    quetQR(qr.dataset.qr);
+    return;
+  }
 
-  /*
-   * Đăng ký webhook cho TẤT CẢ Trang còn chờ, một lần bấm.
-   *
-   * 26 Trang bấm tay từng cái là việc không ai làm hết được — và bỏ dở giữa
-   * chừng thì những Trang chưa bấm im lặng không nhận tin nào.
-   *
-   * Chạy TUẦN TỰ chứ không bắn song song: Graph giới hạn tần suất, và 26 lời
-   * gọi cùng lúc là cách chắc chắn nhất để bị chặn rồi phải làm lại từ đầu.
-   */
-  $$("[data-subwebhook-all]").forEach((button) => button.addEventListener("click", async () => {
-    const kenh = button.dataset.subwebhookAll;
-    const cho = (await api("/channel-accounts"))
-      .filter((a) => a.channel === kenh && a.status === "pending");
+  const subAll = e.target.closest("[data-subwebhook-all]");
+  if (subAll) {
+    const kenh = subAll.dataset.subwebhookAll;
+    const cho = (await api("/channel-accounts")).filter((a) =>
+      (kenh === "meta" ? ["facebook", "instagram"].includes(a.channel) : a.channel === kenh)
+      && a.status === "pending");
     if (!cho.length) { toast("Không còn Trang nào chờ."); return; }
-
-    button.disabled = true;
-    const chu_cu = button.textContent;
+    subAll.disabled = true;
+    const chuCu = subAll.textContent;
     const hong = [];
     let xong = 0;
-
     for (const [i, tk] of cho.entries()) {
-      button.textContent = `Đang đăng ký ${i + 1}/${cho.length}...`;
+      subAll.textContent = `Đang đăng ký ${i + 1}/${cho.length}...`;
       try {
         await api(`/channel-accounts/${tk.id}/dang-ky-webhook`, { method: "POST" });
         xong += 1;
-      } catch (e) {
-        hong.push(`${tk.display_name}: ${e.message}`);
+      } catch (err) {
+        hong.push(`${tk.display_name}: ${err.message}`);
       }
     }
-
-    button.disabled = false;
-    button.textContent = chu_cu;
-
-    /* NÓI RA phần hỏng, không gộp vào một chữ "xong": báo "đã đăng ký 26
-     * Trang" trong khi 4 Trang lỗi là xanh giả. */
+    subAll.disabled = false;
+    subAll.textContent = chuCu;
     if (hong.length) {
       toast(`${xong} Trang đã đăng ký. ${hong.length} Trang HỎNG — xem mục Nhật ký.`, true);
-      // Danh sách đầy đủ ra console: toast không đủ chỗ cho 4 dòng lý do.
       console.warn("Trang đăng ký webhook thất bại:", hong);
     } else {
       toast(`${xong} Trang đã đăng ký webhook — tin khách sẽ về từ giờ.`);
     }
-    loadKetNoi();
-  }));
+    await loadSucKhoeKenh();
+    await loadKetNoi();
+    return;
+  }
 
-  /* Đăng ký MỘT Trang vào webhook — bước quyết định có NHẬN được tin hay
-   * không. Có token là gửi được ngay nên Trang trông như đã xong; nhận tin
-   * thì cần đăng ký riêng, và không gì trên màn hình nói ra điều đó. */
-  $$("[data-subwebhook]").forEach((button) => button.addEventListener("click", async () => {
-    button.disabled = true;
-    const chu = button.textContent;
-    button.textContent = "Đang đăng ký...";
+  const subOne = e.target.closest("[data-subwebhook]");
+  if (subOne) {
+    subOne.disabled = true;
+    const chu = subOne.textContent;
+    subOne.textContent = "Đang đăng ký...";
     try {
-      const r = await api(`/channel-accounts/${button.dataset.subwebhook}/dang-ky-webhook`,
-        { method: "POST" });
+      const r = await api(`/channel-accounts/${subOne.dataset.subwebhook}/dang-ky-webhook`, { method: "POST" });
       toast(`${r.trang} đã đăng ký webhook — tin khách sẽ về từ giờ.`);
-    } catch (e) {
-      toast(e.message, true);
-    } finally {
-      button.disabled = false;
-      button.textContent = chu;
-    }
-  }));
+      await loadSucKhoeKenh();
+      await loadKetNoi();
+    } catch (err) { toast(err.message, true); }
+    finally { subOne.disabled = false; subOne.textContent = chu; }
+    return;
+  }
 
-  /*
-   * Xem verify token để dán sang Meta.
-   *
-   * KHÔNG hiện sẵn: màn hình Kết nối là chỗ người ta hay chụp lại để hỏi
-   * nhau, và một chuỗi bí mật nằm sẵn ở đó sẽ đi theo mọi ảnh chụp. Bấm mới
-   * hiện, ngay tại chỗ. Chỉ verify token được ra khỏi vault — access token
-   * và app secret thì không (agent/api/channel_accounts.py).
-   */
-  $$("[data-verifytoken], [data-verifytoken-kenh]").forEach((button) => button.addEventListener("click", async () => {
-    // Verify token dùng CHUNG cho mọi Trang của cùng một app — nên nút ở mức
-    // kênh chỉ cần hỏi một tài khoản bất kỳ trong kênh đó.
-    const id = button.dataset.verifytoken || button.dataset.verifytokenKenh;
-    /* Ô của nút mức KÊNH tìm theo thẻ chứa nút: từng mang `data-tokenslot`
-       TRÙNG id với ô Sức khoẻ của Trang đầu tiên, hai thứ ghi đè nhau. */
-    const cho = button.dataset.verifytokenKenh
-      ? button.closest(".channel-card")?.querySelector("[data-tokenslot-kenh]")
+  const vt = e.target.closest("[data-verifytoken], [data-verifytoken-kenh]");
+  if (vt) {
+    const id = vt.dataset.verifytoken || vt.dataset.verifytokenKenh;
+    const cho = vt.dataset.verifytokenKenh
+      ? vt.closest(".kn-ct")?.querySelector("[data-tokenslot-kenh]")
       : document.querySelector(`[data-tokenslot="${id}"]`);
-    button.disabled = true;
+    vt.disabled = true;
     try {
       const r = await api(`/channel-accounts/${id}/verify-token`);
       const kenh = cho && cho.dataset.tokenslotKenh;
       if (kenh) {
-        // Nhớ qua vòng làm mới — nhưng chỉ một phút: chuỗi bí mật không được
-        // nằm sẵn trên màn hình mãi.
         state.tokenHien = state.tokenHien || {};
         state.tokenHien[kenh] = { token: r.verify_token, het: Date.now() + 60000 };
         cho.innerHTML = oTokenDaHien(kenh);
       } else if (cho) {
         cho.innerHTML = htmlToken(r.verify_token);
       }
-    } catch (e) {
-      toast(e.message, true);
-    } finally {
-      button.disabled = false;
-    }
-  }));
-}
+    } catch (err) { toast(err.message, true); }
+    finally { vt.disabled = false; }
+    return;
+  }
 
-/* Hành động UỶ QUYỀN lên lưới: nút chính theo sức khoẻ, mở dòng thời gian,
- * lịch sử webhook, tuỳ chọn Trang, nối nhanh kênh chưa có tài khoản. Gắn MỘT
- * lần ở cấp tệp — lưới dựng lại innerHTML, gắn lên từng nút là gắn lại mãi. */
-$("#connectiongrid")?.addEventListener("click", async (e) => {
-  const lam = e.target.closest("[data-kn-lam]");
-  if (lam) { await knLam(lam); return; }
-  const dtg = e.target.closest("[data-kn-dtg]");
-  if (dtg) { knMoDongThoiGian(dtg.dataset.knDtg); return; }
-  const nhanh = e.target.closest("[data-kn-noi-nhanh]");
-  if (nhanh) { $(`[data-noi="${nhanh.dataset.knNoiNhanh}"]`)?.click(); return; }
   const ls = e.target.closest("[data-kntt-lstk]");
   if (ls) {
     ls.disabled = true;
@@ -13571,20 +13883,51 @@ $("#connectiongrid")?.addEventListener("click", async (e) => {
     } catch (err) { toast(err.message, true); }
     finally { ls.disabled = false; }
   }
+}
+
+async function knXuLyChange(e) {
+  const hs = e.target.closest("[data-hsagan]");
+  if (hs) {
+    try {
+      const d = await api(`/channel-accounts/${hs.dataset.hsagan}/ho-so-agent`, {
+        method: "PUT",
+        body: JSON.stringify({ ho_so_id: hs.value || null }),
+      });
+      toast(d.ho_so_id
+        ? `“${d.display_name}” dùng hồ sơ ${hs.options[hs.selectedIndex].text}.`
+        : `“${d.display_name}” quay về cấu hình mặc định.`);
+      await loadKetNoi();
+    } catch (err) { toast(err.message, true); loadKetNoi(); }
+    return;
+  }
+  const fb = e.target.closest("[data-kntt-fb]");
+  if (fb) {
+    try {
+      await api(`/ket-noi/kenh/${fb.dataset.knttFb}/tuy-chon`, {
+        method: "PUT", body: JSON.stringify({ an_binh_luan_co_sdt: fb.value }),
+      });
+      toast("Đã lưu tuỳ chọn ẩn bình luận cho Trang này");
+      const tk = (state.knttTk || {})[fb.dataset.knttFb];
+      if (tk && tk.an_binh_luan_co_sdt) tk.an_binh_luan_co_sdt.rieng = fb.value === "chung" ? null : fb.value;
+    } catch (err) { toast(err.message, true); }
+  }
+}
+
+/* Hỗ trợ bàn phím trong menu ba chấm (mũi tên lên/xuống). */
+$("#connectiongrid")?.addEventListener("keydown", (e) => {
+  const ds = e.target.closest(".kn-menu__ds");
+  if (!ds || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+  e.preventDefault();
+  const nutDs = $$("[role='menuitem']", ds);
+  const idx = nutDs.indexOf(document.activeElement);
+  const buoc = e.key === "ArrowDown" ? 1 : nutDs.length - 1;
+  nutDs[(idx + buoc) % nutDs.length]?.focus();
 });
 
-$("#connectiongrid")?.addEventListener("change", async (e) => {
-  const s = e.target.closest("[data-kntt-fb]");
-  if (!s) return;
-  try {
-    await api(`/ket-noi/kenh/${s.dataset.knttFb}/tuy-chon`, {
-      method: "PUT", body: JSON.stringify({ an_binh_luan_co_sdt: s.value }),
-    });
-    toast("Đã lưu tuỳ chọn ẩn bình luận cho Trang này");
-    const tk = (state.knttTk || {})[s.dataset.knttFb];
-    if (tk && tk.an_binh_luan_co_sdt) tk.an_binh_luan_co_sdt.rieng = s.value === "chung" ? null : s.value;
-  } catch (err) { toast(err.message, true); }
-});
+$("#connectiongrid")?.addEventListener("click", knXuLyClick);
+$("#connectiongrid")?.addEventListener("change", knXuLyChange);
+$("#knChiTietHop")?.addEventListener("click", knXuLyClick);
+$("#knChiTietHop")?.addEventListener("change", knXuLyChange);
 /* ==================== Phân tích 4 tab (BA-PT-01) ====================
  *
  * Định nghĩa từng chỉ số ở agent/api/phan_tich.py.
@@ -16164,10 +16507,16 @@ function tenNhanTheoId(id) {
  */
 window.GAN_TAB = window.GAN_TAB || {};
 
-const KNTT_MAU = { thanh_cong: "xanh", loi: "do", chua_kiem_tra: "vang", chua_cau_hinh: "tat", tat: "tat" };
-/* Bốn trạng thái dịch vụ vẽ bằng CÙNG bộ nhãn màu với trạng thái tài khoản
+const KNTT_MAU = { thanh_cong: "xanh", loi: "do", chua_kiem_tra: "vang", can_kiem_tra_lai: "vang", chua_cau_hinh: "tat", tat: "tat" };
+/* Trạng thái kết nối dịch vụ vẽ bằng CÙNG bộ nhãn màu với trạng thái tài khoản
  * kênh (UX-08-06): người đọc học một bảng màu, không phải hai. */
-const KNTT_TT = { thanh_cong: "hoat_dong", loi: "loi", chua_kiem_tra: "canh-bao", chua_cau_hinh: "chua_ket_noi" };
+const KNTT_TT = {
+  thanh_cong: "hoat_dong",
+  loi: "loi",
+  chua_kiem_tra: "canh-bao",
+  can_kiem_tra_lai: "canh-bao",
+  chua_cau_hinh: "chua_ket_noi",
+};
 
 function knttCham(tt, nhan) {
   return `<span class="kn-cham kn-cham--${KNTT_MAU[tt] || "tat"}" title="${esc(nhan || "")}" aria-hidden="true"></span>`;
@@ -16177,44 +16526,119 @@ function knttLuc(iso) {
   return iso ? new Date(iso).toLocaleString("vi-VN") : "—";
 }
 
-function knttDongNguon(m) {
-  const nguon = { csdl: "lưu trên dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
-  const luuEnv = m.nguon === "env" && !m.bi_mat && String(m.hien || "").trim()
+function knttTip(nhan, thanHtml) {
+  if (!thanHtml) return "";
+  return `<span class="sla-tip-boc">
+    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="${esc(nhan)}">?</button>
+    <span class="sla-tip" role="tooltip">${thanHtml}</span>
+  </span>`;
+}
+
+function knttTipSua(m) {
+  if (!m || !m.sua_boi) return "";
+  return `<span class="sla-tip__y">Cập nhật gần nhất: ${esc(m.sua_boi)} lúc ${esc(knttLuc(m.sua_luc))}.</span>`;
+}
+
+const KNTT_TRUONG_RONG = new Set(["ERPNEXT_URL", "GHN_API_URL", "GHTK_API_URL", "GHTK_LAY_DIA_CHI", "PUBLIC_BASE_URL"]);
+const KNTT_MO_TA_NGAN = {
+  ERPNEXT_URL: "Địa chỉ gốc máy chủ ERPNext dùng để đồng bộ giá, tồn kho và đơn hàng.",
+  ERPNEXT_API_KEY: "API Key tạo trong ERPNext (User → API Access). Khóa được mã hóa trong CSDL.",
+  ERPNEXT_API_SECRET: "API Secret đi kèm API Key ERPNext. Khóa được mã hóa trong CSDL.",
+  ERP_MA_KHO: "Tên kho (Warehouse) trong ERPNext dùng để đọc tồn kho khả dụng (actual_qty - reserved_qty).",
+  ERP_PRICELIST: "Tên bảng giá bán lẻ (Price List) trong ERPNext dùng để tra giá sản phẩm.",
+  GHN_API_URL: "Máy chủ API chính thức của GHN: chọn Sandbox để thử nghiệm hoặc Production khi vận hành thật.",
+  GHN_TOKEN: "Token tích hợp từ cổng đối tác Giao Hàng Nhanh. Khóa được mã hóa trong CSDL.",
+  GHN_SHOP_ID: "Mã cửa hàng (Shop ID) trên tài khoản Giao Hàng Nhanh.",
+  GHTK_API_URL: "Máy chủ API chính thức của GHTK: chọn Staging để thử nghiệm hoặc Production khi vận hành thật.",
+  GHTK_MA_DOI_TAC: "Mã định danh nguồn gửi (X-Client-Source) của đối tác GHTK nếu có.",
+  PUBLIC_BASE_URL: "Tên miền HTTPS công khai trỏ về máy chủ này để sinh OAuth Callback URL và Webhook URL. Không chấp nhận HTTP hay địa chỉ nội bộ.",
+  META_APP_ID: "App ID trên Meta Developers, dùng chung cho đăng nhập OAuth Facebook/Instagram và đăng ký webhook ứng dụng.",
+  META_APP_SECRET: "App Secret đi kèm Meta App ID, dùng đổi token OAuth và xác minh chữ ký webhook. Khóa được mã hóa trong CSDL.",
+  ZALO_OA_APP_ID: "App ID trên Zalo Developers, dùng cho luồng cấp quyền OAuth Zalo OA.",
+  ZALO_OA_SECRET_KEY: "Secret Key ứng dụng trên Zalo Developers, dùng đổi mã OAuth và làm mới token. Khóa được mã hóa trong CSDL.",
+};
+const KNTT_MA_NEN_TANG = new Set(["dia_chi_cong_khai", "ung_dung_meta", "ung_dung_zalo_oa"]);
+const KNTT_NHAN_KIEM = {
+  dia_chi_cong_khai: "Kiểm tra định dạng",
+  ung_dung_meta: "Kiểm tra ứng dụng",
+  ung_dung_zalo_oa: "Kiểm tra cấu hình",
+};
+const KNTT_TIP_KIEM = {
+  dia_chi_cong_khai:
+    '<span class="sla-tip__y"><b>Kiểm tra định dạng</b> xác minh cú pháp HTTPS và chặn địa chỉ nội bộ — KHÔNG kiểm tra tên miền có truy cập được từ Internet hay không.</span>'
+    + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu vào CSDL và cập nhật ngay OAuth Callback / Webhook URL trên mọi tiến trình.</span>',
+  ung_dung_meta:
+    '<span class="sla-tip__y"><b>Kiểm tra ứng dụng</b> gọi yêu cầu chỉ đọc tới Meta Graph API để xác nhận cặp App ID / App Secret hợp lệ — không tự kết nối Trang hay đăng ký webhook.</span>'
+    + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu mã hóa vào CSDL, đồng bộ cho mọi tiến trình và không xóa hay ghi đè tài khoản đang có.</span>',
+  ung_dung_zalo_oa:
+    '<span class="sla-tip__y"><b>Kiểm tra cấu hình</b> xác minh đủ App ID và Secret Key hợp lệ. Zalo OA chưa hỗ trợ xác minh Secret Key trước khi OAuth — trạng thái thực tế được xác nhận khi kết nối OA.</span>'
+    + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu mã hóa vào CSDL, đồng bộ cho mọi tiến trình và không xóa hay ghi đè tài khoản OA đang có.</span>',
+};
+const KNTT_NHAN_CHON = {
+  "https://dev-online-gateway.ghn.vn/shiip/public-api/v2": "Thử nghiệm (Sandbox) — dev-online-gateway.ghn.vn",
+  "https://online-gateway.ghn.vn/shiip/public-api/v2": "Thực tế (Production) — online-gateway.ghn.vn",
+  "https://services-staging.ghtklab.com": "Thử nghiệm (Staging) — services-staging.ghtklab.com",
+  "https://services.giaohangtietkiem.vn": "Thực tế (Production) — services.giaohangtietkiem.vn",
+};
+
+function knttDongNguon(m, vaultSanSang = true) {
+  if (m && m.loi_csdl) {
+    return `<span class="row__sub row__sub--loi" title="${esc(m.loi_csdl)}">Lỗi đọc/giải mã CSDL</span>`;
+  }
+  const nguon = {
+    csdl: "Đã lưu cấu hình",
+    env: "Dùng cấu hình dự phòng",
+    trong: "Chưa cấu hình",
+  }[m.nguon] || "";
+  const luuEnv = vaultSanSang && m.nguon === "env" && !m.bi_mat && String(m.hien || "").trim()
     ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-luu-env="${esc(m.khoa)}"
-         aria-label="Lưu ${esc(m.nhan || m.khoa)} vào Dashboard"
-         title="Lưu giá trị hiện tại từ .env vào CSDL (Dashboard)">Lưu vào Dashboard</button>` : "";
+         aria-label="Lưu cấu hình ${esc(m.nhan || m.khoa)}"
+         title="Lưu giá trị dự phòng hiện tại vào CSDL">Lưu cấu hình</button>` : "";
   const xoa = m.nguon === "csdl"
     ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}"
-         title="Bỏ giá trị lưu trên dashboard, quay về .env">Bỏ, dùng .env</button>` : "";
-  const sua = m.sua_boi ? ` · sửa bởi ${esc(m.sua_boi)} lúc ${esc(knttLuc(m.sua_luc))}` : "";
-  return `<span class="row__sub">${esc(nguon)}${sua}${luuEnv}${xoa}</span>`;
+         title="Xóa bản lưu trong CSDL để quay về cấu hình dự phòng (.env)">Khôi phục cấu hình dự phòng</button>` : "";
+  return `<span class="row__sub"><span>${esc(nguon)}</span>${luuEnv}${xoa}</span>`;
 }
 
 /* Ô nhập của một trường. Ô BÍ MẬT là password và KHÔNG có value: khi đã có
- * giá trị, khoá ô và chỉ hiện dấu chấm + "Đã lưu" + nút "Chỉnh sửa". */
-function knttO(m) {
-  const nhan = `${esc(m.nhan)}${m.y_nghia ? ` <em class="hint">${esc(m.y_nghia)}</em>` : ""}`;
+ * giá trị, khoá ô và chỉ hiện dấu chấm + nhãn nguồn đúng thực tế + nút "Chỉnh sửa". */
+function knttO(m, vaultSanSang = true) {
+  const id = `kntt-${m.khoa}`;
+  const moTa = m.y_nghia || KNTT_MO_TA_NGAN[m.khoa] || "";
+  const tipHtml = (moTa ? `<span class="sla-tip__y">${esc(moTa)}</span>` : "")
+    + (m.loi_csdl ? `<span class="sla-tip__y">${esc(m.loi_csdl)}</span>` : "")
+    + knttTipSua(m);
+  const nhan = `<div class="kntt-o__nhan">${m.bi_mat && m.da_dat
+    ? `<span>${esc(m.nhan)}</span>` : `<label for="${esc(id)}">${esc(m.nhan)}</label>`}${
+    knttTip(`Giải thích ${m.nhan}`, tipHtml)}</div>`;
   let o;
   if (m.chon && m.chon.length) {
-    o = `<select data-kntt-khoa="${esc(m.khoa)}">${m.chon.map((c) =>
-      `<option value="${esc(c)}"${c === m.hien ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+    const coSan = !m.hien || m.chon.includes(m.hien);
+    const tuyChon = [
+      ...(coSan ? [] : [`<option value="${esc(m.hien)}" selected>${esc(m.hien)} (hiện hành)</option>`]),
+      ...m.chon.map((c) => `<option value="${esc(c)}"${c === m.hien ? " selected" : ""}>${esc(KNTT_NHAN_CHON[c] || c)}</option>`),
+    ].join("");
+    o = `<select id="${esc(id)}" data-kntt-khoa="${esc(m.khoa)}">${tuyChon}</select>`;
   } else if (m.bi_mat) {
-    o = `<span data-kntt-bi-mat>
-      ${m.da_dat ? `<span data-kntt-da-luu><span aria-hidden="true">••••••••</span>
-        <span class="tag tag--auto">Đã lưu</span>
+    const tagBiMat = m.nguon === "csdl"
+      ? '<span class="tag tag--auto">Đã lưu cấu hình</span>'
+      : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
+    o = `<span class="kntt-bimat" data-kntt-bi-mat>
+      ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
+        ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
           aria-label="Chỉnh sửa ${esc(m.nhan)}">Chỉnh sửa</button></span>` : ""}
-      <span data-kntt-nhap-bi-mat${m.da_dat ? " hidden" : ""}>
-        <input type="password" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}"
+      <span class="kntt-bimat-nhap" data-kntt-nhap-bi-mat${m.da_dat ? " hidden" : ""}>
+        <input id="${esc(id)}" type="password" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}"
           aria-label="${esc(m.nhan)} mới"${m.da_dat ? " disabled" : ""}
           placeholder="${m.da_dat ? "Nhập giá trị mới; để trống để giữ nguyên" : "Chưa cấu hình — nhập giá trị"}">
         ${m.da_dat ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-huy-bi-mat>Hủy chỉnh sửa</button>' : ""}
       </span></span>`;
   } else {
-    o = `<input type="text" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}" value="${esc(m.hien || "")}">`;
+    o = `<input id="${esc(id)}" type="text" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}" value="${esc(m.hien || "")}">`;
   }
-  return `<label class="field"><span>${nhan}</span>${o}</label>
-    ${knttDongNguon(m)}`;
+  return `<div class="field kntt-o${KNTT_TRUONG_RONG.has(m.khoa) ? " field--wide" : ""}">${nhan}${o}
+    <div class="kntt-nguon">${knttDongNguon(m, vaultSanSang)}</div></div>`;
 }
 
 function knttThongKe(tk) {
@@ -16234,6 +16658,11 @@ function knttKetQuaKiem(k) {
     k.ok ? "✓" : "✗"} ${esc(k.chi_tiet)}${cu}</span>`;
 }
 
+function knttKetQuaKiemKhoi(k) {
+  const lop = k ? (!k.ok ? " kntt-kiem-cuoi--loi" : (!k.con_hieu_luc ? " kntt-kiem-cuoi--cu" : "")) : "";
+  return `<div class="kntt-kiem-cuoi${lop}">${knttKetQuaKiem(k)}</div>`;
+}
+
 function knttThongKeNgan(tk) {
   if (!tk || !tk.lan_cuoi) return '<span class="row__sub">— chưa nhận</span>';
   return `<span class="row__sub">— gần nhất ${esc(knttLuc(tk.lan_cuoi))}${
@@ -16244,13 +16673,94 @@ function knttThongKeNgan(tk) {
  * có hai bộ ô cùng nhãn "Token" trên màn hình. Sống qua lần dựng lại sau
  * Lưu/Kiểm tra — đóng sập ngay sau khi bấm Lưu là mất chỗ đang làm. */
 let knttDvMo = null;
+let knttNtMo = null;
 
-/* Một dịch vụ = một bảng gập. Đầu bảng chỉ có điều người vận hành cần biết
- * lúc lướt qua: tên, việc của nó, MỘT trạng thái. Webhook, bí mật URL, sự
- * kiện là chi tiết kỹ thuật — nằm trong "Chi tiết nâng cao" (UX-08-03). */
-function knttTheDichVu(dv) {
-  const mo = knttDvMo === dv.ma;
+function knttCotTaiKhoanNenTang(tk) {
+  if (!tk) return "";
+  const hd = Number(tk.hoat_dong || 0);
+  const bat = Number(tk.dang_bat || 0);
+  const tong = Number(tk.tong || 0);
+  let lop = "knh-tt--chua_ket_noi";
+  let nhan = "Chưa có tài khoản";
+  if (hd > 0) {
+    lop = "knh-tt--hoat_dong";
+    nhan = bat > hd ? `${hd}/${bat} hoạt động` : `${hd} hoạt động`;
+  } else if (bat > 0) {
+    lop = "knh-tt--canh-bao";
+    nhan = `${bat} đang bật`;
+  } else if (tong > 0) {
+    lop = "knh-tt--tam_ngat";
+    nhan = `${tong} tạm ngắt`;
+  }
+  return `<span class="knh-dv__cot knh-dv__cot--tai-khoan">
+    <span class="knh-dv__nhan">Tài khoản</span>
+    <span class="knh-tt ${lop}">${esc(nhan)}</span>
+  </span>`;
+}
+
+function knttKhoiUrlNenTang(urls) {
+  if (!Array.isArray(urls) || !urls.length) return "";
+  return `<div class="kn-tlnt__urls">${urls.map((u) => `<div class="kn-tlnt__url-dong">
+    <span class="kn-tlnt__url-nhan"><b>${esc(u.nhan)}</b>${
+      u.ghi_chu ? knttTip(`Giải thích ${u.nhan}`, `<span class="sla-tip__y">${esc(u.ghi_chu)}</span>`) : ""}</span>
+    <span class="kn-tlnt__url-gt"><code>${esc(u.url)}</code>${
+      u.chep_duoc ? `<button type="button" class="btn btn--sm btn--ghost" data-kntt-chep-url="${esc(u.url)}">Sao chép</button>` : ""}</span>
+  </div>`).join("")}</div>`;
+}
+
+/* Tổng quan chế độ đang dùng trong nghiệp vụ (KN-03) — đọc từ cấu hình thực tế của Backend. */
+function knttTongQuanVanHanh(vh) {
+  if (!vh || !vh.erp || !vh.van_chuyen) return "";
+  const erp = vh.erp;
+  const vc = vh.van_chuyen;
+  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong tệp <code>.env</code> (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
+    + '<span class="sla-tip__y">Kiểm tra kết nối thành công hoặc thất bại không tự đổi nguồn dữ liệu ERP.</span>';
+  const vcTip = `<span class="sla-tip__y">Xác định bởi <code>SHIPPING_PROVIDER</code> trong tệp <code>.env</code> (${esc(vc.ma)}).</span>`
+    + '<span class="sla-tip__y"><b>Mô phỏng (Mock)</b> chạy cục bộ, không gọi hãng; khác với <b>Thử nghiệm (Sandbox)</b> và <b>Thực tế (Production)</b> của máy chủ hãng.</span>'
+    + (vc.cho_chon_hang_theo_don
+      ? '<span class="sla-tip__y">API tạo vận đơn cho phép chỉ định hãng riêng (GHN/GHTK) theo từng đơn; nút tạo vận đơn trên Dashboard hiện dùng hãng mặc định này.</span>'
+      : "");
+  const vcMt = vc.moi_truong
+    ? ` <span class="knh-tt knh-tt--${vc.moi_truong.ma === "sandbox" ? "canh-bao" : "mt-that"}">${esc(vc.moi_truong.nhan)}</span>`
+    : "";
+  return `<div class="kntt-tongquan">
+    <div class="kntt-tongquan__muc">
+      <span class="kntt-tongquan__nhan">Nguồn dữ liệu ERP ${knttTip("Giải thích Nguồn dữ liệu ERP", erpTip)}</span>
+      <span class="kntt-tongquan__gt"><b>${esc(erp.nhan)}</b></span>
+    </div>
+    <div class="kntt-tongquan__muc">
+      <span class="kntt-tongquan__nhan">Vận chuyển mặc định ${knttTip("Giải thích Vận chuyển mặc định", vcTip)}</span>
+      <span class="kntt-tongquan__gt"><b>${esc(vc.nhan)}</b>${vcMt}</span>
+    </div>
+  </div>`;
+}
+
+/* Một dịch vụ = một bảng gập. Đầu bảng tách rõ hai chiều độc lập (KN-03):
+ * Kết nối (đã cấu hình / kiểm tra / lỗi / cần kiểm tra lại) và Sử dụng
+ * (được chọn dùng trong nghiệp vụ hay không), kèm Môi trường khi Backend xác
+ * định được từ URL hãng. Webhook là chi tiết kỹ thuật trong "Chi tiết nâng cao". */
+function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
+  const laNenTang = nhom === "nen_tang" || KNTT_MA_NEN_TANG.has(dv.ma);
+  const mo = (laNenTang ? knttNtMo : knttDvMo) === dv.ma;
   const wh = dv.webhook;
+  const kn = dv.ket_noi || (dv.kiem_duoc ? { ma: dv.trang_thai, nhan: dv.nhan_trang_thai } : null);
+  const sd = dv.su_dung || null;
+  const mt = dv.moi_truong || null;
+  const cotTrangThai = [
+    kn ? `<span class="knh-dv__cot knh-dv__cot--ket-noi">
+      <span class="knh-dv__nhan">${laNenTang ? "Cấu hình" : "Kết nối"}</span>
+      <span class="knh-tt knh-tt--${KNTT_TT[kn.ma] || "chua_ket_noi"}">${esc(kn.nhan)}</span>
+    </span>` : "",
+    laNenTang && dv.tai_khoan_lien_quan ? knttCotTaiKhoanNenTang(dv.tai_khoan_lien_quan) : "",
+    sd ? `<span class="knh-dv__cot knh-dv__cot--su-dung">
+      <span class="knh-dv__nhan">Sử dụng</span>
+      <span class="knh-tt ${sd.dang_dung ? "knh-tt--su-dung" : "knh-tt--tam_ngat"}">${esc(sd.nhan)}</span>
+    </span>` : "",
+    mt ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
+      <span class="knh-dv__nhan">Môi trường</span>
+      <span class="knh-tt ${mt.ma === "sandbox" ? "knh-tt--canh-bao" : "knh-tt--mt-that"}">${esc(mt.nhan)}</span>
+    </span>` : "",
+  ].filter(Boolean).join("");
   const webhook = wh ? `
     <details class="knh-nangcao kntt-webhook">
       <summary>Chi tiết nâng cao: webhook nhận vào ${knttThongKeNgan(wh.thong_ke)}</summary>
@@ -16263,25 +16773,34 @@ function knttTheDichVu(dv) {
       <div class="rowbtns"><button type="button" class="btn btn--sm" data-kntt-lswh="${esc(dv.ma)}">Lịch sử nhận</button></div>
       <div data-kntt-lswh-o="${esc(dv.ma)}"></div>
     </details>` : "";
+  /* Giữ hiển thị trực tiếp các cảnh báo vận hành / nguy cơ tạo vận đơn thật;
+   * bỏ câu ghi chú lặp lại "có hiệu lực ngay" vì đã đưa vào dấu hỏi (?). */
+  const canhBao = (dv.ghi_chu || []).filter((g) => !/hiệu lực ngay/i.test(g));
+  const nhanKiem = KNTT_NHAN_KIEM[dv.ma] || "Kiểm tra kết nối";
+  const tipCuoi = KNTT_TIP_KIEM[dv.ma]
+    || ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> chạy bằng giá trị đang nhập (ô trống dùng giá trị hiện hành) và không tự lưu.</span>'
+      + '<span class="sla-tip__y"><b>Lưu thay đổi</b> chỉ lưu các ô bạn vừa sửa vào CSDL và tự đồng bộ cho các tiến trình ở lượt nghiệp vụ tiếp theo.</span>');
   return `<section class="kntt-the knh-dv${mo ? " is-mo" : ""}" data-kntt-dv="${esc(dv.ma)}">
     <button type="button" class="knh-dv__dau" data-knh-dv-mo="${esc(dv.ma)}" aria-expanded="${mo ? "true" : "false"}"
       aria-controls="knh-dv-${esc(dv.ma)}">
       <span class="knh-dv__ten"><b>${esc(dv.ten)}</b><small>${esc(dv.mo_ta)}</small></span>
-      ${dv.kiem_duoc ? `<span class="knh-tt knh-tt--${KNTT_TT[dv.trang_thai] || "chua_ket_noi"}">${esc(dv.nhan_trang_thai)}</span>` : ""}
+      ${cotTrangThai ? `<span class="knh-dv__tt">${cotTrangThai}</span>` : ""}
       <span class="knh-dv__mo">${mo ? "Đóng" : "Mở cấu hình"}</span>
     </button>
     <div class="knh-dv__than" id="knh-dv-${esc(dv.ma)}"${mo ? "" : " hidden"}>
-      ${dv.ghi_chu.length ? `<ul class="knh-ghi-chu">${dv.ghi_chu.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}
+      ${dv.kiem_duoc ? knttKetQuaKiemKhoi(dv.kiem) : ""}
+      ${canhBao.length ? `<ul class="knh-ghi-chu">${canhBao.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}
       ${dv.thieu.length ? `<p class="knh-thieu"><b>Còn thiếu:</b> ${dv.thieu.map(esc).join(", ")}</p>` : ""}
-      <div class="kntt-truong">${dv.truong.map(knttO).join("")}</div>
-      <div class="knh-nhom-ds knh-nhom-ds--ngang">
-        ${dv.kiem_duoc ? knNhomNut("Kiểm tra", "Chạy bằng giá trị đang gõ (ô trống = giá trị đang lưu). Không lưu gì.",
-          `<button type="button" class="btn btn--sm" data-kntt-kiem="${esc(dv.ma)}">Kiểm tra kết nối</button>`) : ""}
-        ${knNhomNut("Lưu", "Chỉ lưu ô bạn đã sửa. Có hiệu lực ngay, không cần khởi động lại.",
-          `<button type="button" class="btn btn--sm btn--primary" data-kntt-luu="${esc(dv.ma)}">Lưu thay đổi</button>`)}
+      <div class="kntt-truong kntt-truong--luoi">${dv.truong.map((m) => knttO(m, vaultSanSang)).join("")}</div>
+      ${knttKhoiUrlNenTang(dv.url_lien_quan)}
+      <div class="kntt-cuoi">
+        <div class="rowbtns">
+          ${dv.kiem_duoc ? `<button type="button" class="btn btn--sm" data-kntt-kiem="${esc(dv.ma)}">${esc(nhanKiem)}</button>` : ""}
+          <button type="button" class="btn btn--sm btn--primary" data-kntt-luu="${esc(dv.ma)}">Lưu thay đổi</button>
+          ${knttTip(`Giải thích ${nhanKiem} và Lưu thay đổi`, tipCuoi)}
+        </div>
+        <span class="row__sub kntt-kq" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
       </div>
-      <p class="row__sub" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></p>
-      ${dv.kiem_duoc ? knttKetQuaKiem(dv.kiem) : ""}
       ${webhook}
     </div>
   </section>`;
@@ -16329,7 +16848,39 @@ function knttGom(the, chiDaSua) {
   return ra;
 }
 
-async function knttLuu(the, ma, napLai) {
+async function knttXuLyLoiTacDong(err, thuLaiFn) {
+  if (!err || err.ma !== 409 || !err.chi_tiet) return false;
+  const maLoi = err.chi_tiet.ma_loi;
+  const soTk = Number(err.chi_tiet.so_tai_khoan_anh_huong || 0);
+  if (maLoi === "chan_doi_app_id") {
+    await hoiHop({
+      tieu_de: "Không thể đổi App ID lúc này",
+      canh_bao: {
+        tieu_de: `Còn ${soTk} tài khoản đang bật thuộc ứng dụng hiện tại`,
+        muc: [err.message],
+      },
+      nut: "Đã hiểu",
+      an_huy: true,
+    });
+    return true;
+  }
+  if (maLoi === "can_xac_nhan_anh_huong") {
+    const ok = await hoiHop({
+      tieu_de: "Xác nhận thay đổi cấu hình nền tảng",
+      canh_bao: {
+        tieu_de: `Ảnh hưởng tới ${soTk} tài khoản hiện có`,
+        muc: [err.message],
+      },
+      nut: "Xác nhận tiếp tục",
+      nguy_hiem: true,
+    });
+    if (ok) await thuLaiFn();
+    return true;
+  }
+  return false;
+}
+
+async function knttLuu(the, ma, napLai, xacNhan = false) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   const gia_tri = knttGom(the, true);
   if (!Object.keys(gia_tri).length) {
@@ -16337,7 +16888,10 @@ async function knttLuu(the, ma, napLai) {
     return;
   }
   try {
-    const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(ma)}`, { method: "PUT", body: JSON.stringify({ gia_tri }) });
+    const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(ma)}`, {
+      method: "PUT",
+      body: JSON.stringify({ gia_tri, xac_nhan_anh_huong: xacNhan }),
+    });
     if (r.hong.length) {
       const tb = `Lưu được ${r.da_luu.length}, hỏng ${r.hong.length}: ` + r.hong.map((h) => h.loi).join("; ");
       toast(tb, true);
@@ -16347,9 +16901,15 @@ async function knttLuu(the, ma, napLai) {
       if (r.da_luu.length) await napLai();
       return;
     }
-    toast(`Đã lưu ${r.da_luu.length} trường — có hiệu lực ngay. Bấm Kiểm tra kết nối để xác nhận.`);
+    const tb = (typeof KNTT_MA_NEN_TANG !== "undefined" && KNTT_MA_NEN_TANG.has(ma))
+      ? `Đã lưu ${r.da_luu.length} trường vào CSDL (tự đồng bộ cho mọi tiến trình).`
+      : `Đã lưu ${r.da_luu.length} trường vào CSDL (áp dụng ở lượt nghiệp vụ tiếp theo). Bấm Kiểm tra kết nối để xác nhận.`;
+    toast(tb);
     await napLai();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    if (await knttXuLyLoiTacDong(e, () => knttLuu(the, ma, napLai, true))) return;
+    toast(e.message, true);
+  }
 }
 
 async function knttKiem(the, ma, napLai) {
@@ -16363,8 +16923,14 @@ async function knttKiem(the, ma, napLai) {
     const tb = (r.ok ? "✓ " : "✗ ") + r.chi_tiet + ghi;
     if (r.dung_gia_tri_luu) {
       await napLai();
-      const kqMoi = document.querySelector(`[data-kntt-kq="${ma}"]`);
-      if (kqMoi) kqMoi.textContent = tb;
+      /* Khi kết quả đã ghi vào trạng thái (napLai đã vẽ lại knttKetQuaKiem),
+       * không nhân đôi cùng một dòng kết quả xuống dưới nút Kiểm tra nữa. */
+      if (r.da_ghi !== false) {
+        toast(tb, !r.ok);
+      } else {
+        const kqMoi = document.querySelector(`[data-kntt-kq="${ma}"]`);
+        if (kqMoi) kqMoi.textContent = tb;
+      }
     } else if (kq) kq.textContent = tb;
   } catch (e) {
     if (kq) kq.textContent = "";
@@ -16374,7 +16940,7 @@ async function knttKiem(the, ma, napLai) {
 
 /* Gắn MỘT lần các bộ nghe sự kiện cho một gốc; `napLai` dựng lại nội dung.
  * Dùng chung với thẻ AI (23-ai-co-ban.js). */
-function knttGanSuKien(goc, napLai) {
+function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
   if (goc._knttDaGan) return;
   goc._knttDaGan = true;
   goc.addEventListener("click", async (e) => {
@@ -16383,12 +16949,19 @@ function knttGanSuKien(goc, napLai) {
     const the = b.closest("[data-kntt-dv]");
     try {
       if (b.dataset.knhDvMo) {
-        // Mở bảng này, đóng bảng khác — không dựng lại để ô đang gõ dở ở
-        // bảng khác (nếu có) không mất trước khi người dùng quyết định.
+        // Mở bảng này, đóng bảng khác trong cùng nhóm — không dựng lại để ô đang gõ dở
+        // ở bảng khác (nếu có) không mất trước khi người dùng quyết định.
         const ma = b.dataset.knhDvMo;
-        knttDvMo = knttDvMo === ma ? null : ma;
+        let dangMo;
+        if (nhom === "nen_tang") {
+          knttNtMo = knttNtMo === ma ? null : ma;
+          dangMo = knttNtMo;
+        } else {
+          knttDvMo = knttDvMo === ma ? null : ma;
+          dangMo = knttDvMo;
+        }
         $$("[data-knh-dv-mo]", goc).forEach((n) => {
-          const on = n.dataset.knhDvMo === knttDvMo;
+          const on = n.dataset.knhDvMo === dangMo;
           n.setAttribute("aria-expanded", on ? "true" : "false");
           const mo = n.querySelector(".knh-dv__mo");
           if (mo) mo.textContent = on ? "Đóng" : "Mở cấu hình";
@@ -16396,6 +16969,15 @@ function knttGanSuKien(goc, napLai) {
           const than = document.getElementById(n.getAttribute("aria-controls"));
           if (than) than.hidden = !on;
         });
+        return;
+      }
+      if (b.dataset.knttChepUrl) {
+        try {
+          await navigator.clipboard.writeText(b.dataset.knttChepUrl);
+          toast("Đã sao chép địa chỉ.");
+        } catch {
+          toast("Trình duyệt chặn sao chép — bôi đen địa chỉ rồi Ctrl+C.", true);
+        }
         return;
       }
       if (b.hasAttribute("data-kntt-sua-bi-mat") || b.hasAttribute("data-kntt-huy-bi-mat")) {
@@ -16419,11 +17001,10 @@ function knttGanSuKien(goc, napLai) {
           toast("Trường này đang trống — nhập giá trị rồi bấm Lưu.", true);
           return;
         }
-        b.disabled = true;
-        try {
+        const luuEnv = async (xacNhan) => {
           const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(the.dataset.knttDv)}`, {
             method: "PUT",
-            body: JSON.stringify({ gia_tri: { [khoa]: v } }),
+            body: JSON.stringify({ gia_tri: { [khoa]: v }, xac_nhan_anh_huong: xacNhan }),
           });
           if (r.hong && r.hong.length) {
             const tb = r.hong.map((h) => h.loi).join("; ");
@@ -16432,23 +17013,41 @@ function knttGanSuKien(goc, napLai) {
             if (kq) kq.textContent = tb;
             return;
           }
-          toast("Đã lưu vào Dashboard — có hiệu lực ngay.");
-          return await napLai();
+          toast("Đã lưu cấu hình vào CSDL.");
+          await napLai();
+        };
+        b.disabled = true;
+        try {
+          await luuEnv(false);
+        } catch (err) {
+          if (!(await knttXuLyLoiTacDong(err, () => luuEnv(true)))) throw err;
         } finally {
           b.disabled = false;
         }
+        return;
       }
       if (b.dataset.knttKiem) return await knttKiem(the, b.dataset.knttKiem, napLai);
       if (b.dataset.knttXoa) {
+        const khoaXoa = b.dataset.knttXoa;
+        const dvMa = the.dataset.knttDv;
         const ok = await hoiHop({
-          tieu_de: `Bỏ giá trị ${b.dataset.knttXoa} lưu trên dashboard?`,
-          phu: "Hệ thống quay về giá trị trong .env ngay lập tức — nếu .env không có giá trị này, dịch vụ sẽ ở trạng thái Chưa cấu hình cho tới khi nhập lại.",
-          nut: "Bỏ, dùng .env", nguy_hiem: true,
+          tieu_de: `Khôi phục cấu hình dự phòng cho ${khoaXoa}?`,
+          phu: "Xóa giá trị đang lưu trong CSDL để quay về cấu hình dự phòng (.env). Nếu không có giá trị dự phòng, trường sẽ về trạng thái Chưa cấu hình cho tới khi bạn nhập lại. Thao tác này không tắt dịch vụ hay xóa tài khoản kênh hiện có.",
+          nut: "Khôi phục cấu hình dự phòng",
         });
         if (!ok) return;
-        await api(`/ket-noi/dich-vu/${encodeURIComponent(the.dataset.knttDv)}/${encodeURIComponent(b.dataset.knttXoa)}`, { method: "DELETE" });
-        toast("Đã bỏ — đang dùng .env");
-        return await napLai();
+        const xoaTruong = async (xacNhan) => {
+          const qs = xacNhan ? "?xac_nhan_anh_huong=true" : "";
+          await api(`/ket-noi/dich-vu/${encodeURIComponent(dvMa)}/${encodeURIComponent(khoaXoa)}${qs}`, { method: "DELETE" });
+          toast("Đã khôi phục cấu hình dự phòng.");
+          await napLai();
+        };
+        try {
+          await xoaTruong(false);
+        } catch (err) {
+          if (!(await knttXuLyLoiTacDong(err, () => xoaTruong(true)))) throw err;
+        }
+        return;
       }
       if (b.dataset.knttLswh) {
         const o = goc.querySelector(`[data-kntt-lswh-o="${b.dataset.knttLswh}"]`);
@@ -16472,7 +17071,7 @@ async function ganKetNoiTichHop(goc) {
   if (khuVuc) { $("#kn-tich-hop-cho")?.remove(); khuVuc.append(goc); }
   // Lịch sử đọc bằng quyền riêng — không phụ thuộc /ket-noi nạp được hay không.
   knLsKhoiTao();
-  const napLai = async () => {
+  const napLai = async (lamMoiSucKhoe = false) => {
     let d;
     try {
       d = await api("/ket-noi");
@@ -16480,23 +17079,47 @@ async function ganKetNoiTichHop(goc) {
       goc.innerHTML = `<p class="empty">Không tải được Tích hợp hệ thống ngoài: ${esc(e.message)}</p>`;
       return;
     }
+    if (typeof d.dia_chi_cong_khai === "string") PUBLIC_BASE = d.dia_chi_cong_khai;
     state.knttKenh = { theoKenh: Object.fromEntries(d.kenh.map((p) => [p.ma, p])) };
     state.knttTk = Object.fromEntries(d.kenh.flatMap((p) => p.tai_khoan.map((t) => [t.id, t])));
     goc.innerHTML = `<section class="panel knh-th">
-      <h2 class="panel__head">Tích hợp hệ thống ngoài
-        <span class="panel__note">${d.vault_san_sang ? "bí mật mã hoá trong CSDL, chỉ hiện 4 ký tự cuối"
-          : "vault chưa cấu hình — chỉ xem được"}</span></h2>
-      <p class="panel__note">Mỗi dịch vụ một bảng riêng — bấm vào dịch vụ cần sửa để mở.
-        <b>Kiểm tra kết nối</b> chạy bằng đúng thứ bạn vừa gõ và không lưu gì; <b>Lưu thay đổi</b> có hiệu lực ngay.
-        <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button></p>
-      <div class="knh-dv-ds">${d.dich_vu.map((dv) => knttTheDichVu(dv)).join("")}</div>
+      <h2 class="panel__head kntt-dau-panel">
+        <span class="kntt-dau-panel__trai">Tích hợp hệ thống ngoài
+          ${knttTip("Giải thích Tích hợp hệ thống ngoài",
+            '<span class="sla-tip__y"><b>Kết nối</b> phản ánh tình trạng cấu hình và kết quả kiểm tra gần nhất; <b>Sử dụng</b> phản ánh dịch vụ đang được chọn trong <code>.env</code> — hai trạng thái này độc lập nhau.</span>'
+            + '<span class="sla-tip__y">Bấm vào từng dịch vụ để mở cấu hình. Bí mật được mã hóa trong CSDL và không hiển thị lại đầy đủ.</span>')}
+          ${d.vault_san_sang ? "" : '<span class="tag tag--halt">Vault chưa cấu hình — chỉ xem được</span>'}
+        </span>
+        <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button>
+      </h2>
+      ${knttTongQuanVanHanh(d.van_hanh)}
+      <div class="knh-dv-ds">${d.dich_vu.map((dv) => knttTheDichVu(dv, d.vault_san_sang, "tich_hop")).join("")}</div>
     </section>`;
+    /* Thiết lập nền tảng (KN-02.2): vẽ 3 nhóm cấu hình có thể sửa ngay trong khu
+     * vực Kênh giao tiếp khách hàng cho tài khoản có quyền cau_hinh.sua. */
+    if (Array.isArray(d.nen_tang) && d.nen_tang.length) {
+      if (!$("#kn-tlnt-forms") && typeof knCapNhatThietLapNenTang === "function") {
+        knCapNhatThietLapNenTang(state.knDieuKien || []);
+      }
+      const ntEl = $("#kn-tlnt-forms");
+      if (ntEl) {
+        ntEl.innerHTML = `${d.vault_san_sang ? "" : '<p class="knh-thieu"><b>Vault chưa cấu hình</b> — chỉ xem được trạng thái, chưa thể lưu vào CSDL.</p>'}
+          <div class="knh-dv-ds">${d.nen_tang.map((dv) => knttTheDichVu(dv, d.vault_san_sang, "nen_tang")).join("")}</div>`;
+        ntEl.hidden = false;
+        const docEl = $("#kn-tlnt-doc");
+        if (docEl) docEl.hidden = true;
+        knttGanSuKien(ntEl, () => napLai(true), "nen_tang");
+      }
+    }
     knVe($("#kn-kenh-cu"), knttKenhCu(d.kenh.filter((p) => p.ke_thua && p.tai_khoan.length)));
+    if (lamMoiSucKhoe && coQuyen("kenh.doc") && typeof loadSucKhoeKenh === "function") {
+      await loadSucKhoeKenh();
+    }
     // Dòng tài khoản ở khu vực Kênh nhận thêm khả năng nền tảng và webhook.
     if (coQuyen("kenh.doc")) loadKetNoi().catch((e) => console.warn("Không vẽ lại được danh sách kênh:", e));
   };
-  knttGanSuKien(goc, napLai);
-  await napLai();
+  knttGanSuKien(goc, () => napLai(true), "tich_hop");
+  await napLai(false);
 }
 
 window.GAN_TAB["cc-ket-noi"] = (el) => ganKetNoiTichHop(el);
@@ -16739,18 +17362,88 @@ function knLsKhoiTao() {
  * khung "Cấu hình cơ bản" của màn AI Agent.
  */
 
+const AI_NHAN_TRUONG = {
+  LLM_PROVIDER: "Nhà cung cấp AI",
+  MODEL_CHAT: "Model AI Agent",
+  MODEL_CHEAP: "Model kiểm tra sức khỏe",
+  OPENAI_BASE_URL: "Base URL",
+};
+
 function aiTruong(d, khoa) {
   return d.the.truong.find((m) => m.khoa === khoa) || { khoa, nhan: khoa, hien: "", nguon: "trong" };
 }
 
-function aiChonModel(d, m) {
+function aiNhanTruong(id, nhan, tipHtml) {
+  const tieu = id ? `<label for="${esc(id)}">${esc(nhan)}</label>` : `<span>${esc(nhan)}</span>`;
+  return `<div class="kntt-o__nhan">${tieu}${knttTip(`Giải thích ${nhan}`, tipHtml)}</div>`;
+}
+
+function aiChonModel(d, m, lop = "") {
+  const id = `ai-truong-${m.khoa}`;
+  const nhan = AI_NHAN_TRUONG[m.khoa] || m.nhan;
   const co = Object.values(d.model_theo_ho).some((ds) => ds.includes(m.hien));
   const nhom = Object.entries(d.model_theo_ho).map(([ho, ds]) =>
     `<optgroup label="${esc({ gemini: "Gemini", claude: "Claude", gpt: "OpenAI GPT" }[ho] || ho)}">${
       ds.map((x) => `<option value="${esc(x)}"${x === m.hien ? " selected" : ""}>${esc(x)}</option>`).join("")}</optgroup>`).join("");
-  return `<label class="field"><span>${esc(m.nhan)} <em class="hint">${esc(d.model_dung_cho[m.khoa] || "")}</em></span>
-    <select data-kntt-khoa="${esc(m.khoa)}">${co ? "" : `<option value="${esc(m.hien)}" selected>${esc(m.hien || "—")}</option>`}${nhom}</select></label>
-    ${knttDongNguon(m)}`;
+  const moTa = d.model_dung_cho[m.khoa] || "";
+  const tip = (moTa ? `<span class="sla-tip__y">${esc(moTa)}</span>` : "") + knttTipSua(m);
+  return `<div class="field kntt-o${lop ? ` ${lop}` : ""}">
+    ${aiNhanTruong(id, nhan, tip)}
+    <select id="${esc(id)}" data-kntt-khoa="${esc(m.khoa)}">${co ? "" : `<option value="${esc(m.hien)}" selected>${esc(m.hien || "—")}</option>`}${nhom}</select>
+    <div class="kntt-nguon">${knttDongNguon(m, d.vault_san_sang)}</div>
+  </div>`;
+}
+
+function aiOBiMat(d, m) {
+  const id = `ai-truong-${m.khoa}`;
+  const tipParts = [];
+  if (m.y_nghia) tipParts.push(`<span class="sla-tip__y">${esc(m.y_nghia)}</span>`);
+  if (m.loi_csdl) tipParts.push(`<span class="sla-tip__y">${esc(m.loi_csdl)}</span>`);
+  tipParts.push(`<span class="sla-tip__y">${d.vault_san_sang
+    ? "Khóa được mã hóa trong CSDL và không hiển thị lại đầy đủ sau khi lưu."
+    : "Vault chưa cấu hình — chỉ xem được trạng thái khóa hiện có."}</span>`);
+  const sua = knttTipSua(m);
+  if (sua) tipParts.push(sua);
+  const tagBiMat = m.nguon === "csdl"
+    ? '<span class="tag tag--auto">Đã lưu cấu hình</span>'
+    : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
+  return `<div class="field kntt-o field--wide" data-ai-khoa-cua="${esc(m.khoa)}">
+    ${aiNhanTruong(m.da_dat ? "" : id, m.nhan, tipParts.join(""))}
+    <span class="kntt-bimat" data-kntt-bi-mat>
+      ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
+        ${tagBiMat}
+        <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
+          aria-label="Chỉnh sửa ${esc(m.nhan)}">Chỉnh sửa</button></span>` : ""}
+      <span class="kntt-bimat-nhap" data-kntt-nhap-bi-mat${m.da_dat ? " hidden" : ""}>
+        <input id="${esc(id)}" type="password" autocomplete="off" data-kntt-khoa="${esc(m.khoa)}"
+          aria-label="${esc(m.nhan)} mới"${m.da_dat ? " disabled" : ""}
+          placeholder="${m.da_dat ? "Nhập giá trị mới; để trống để giữ nguyên" : "Chưa cấu hình — nhập giá trị"}">
+        ${m.da_dat ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-huy-bi-mat>Hủy chỉnh sửa</button>' : ""}
+      </span>
+    </span>
+    <div class="kntt-nguon">${knttDongNguon(m, d.vault_san_sang)}</div>
+  </div>`;
+}
+
+function aiOXacThucGcloud(d) {
+  return `<div class="field kntt-o field--wide" data-ai-xac-thuc-gcloud hidden>
+    ${aiNhanTruong("", "Xác thực máy chủ (gcloud)", '<span class="sla-tip__y" data-ai-gcloud-tip></span>')}
+    <div class="ai-ncc__gcloud">
+      <span>Dùng <code>gcloud</code> trên máy chủ và biến môi trường <code>.env</code> — không nhập API Key tại đây.</span>
+      <span class="tag ${d.gcp_san_sang ? "tag--auto" : "tag--halt"}">${d.gcp_san_sang ? "Đã cấu hình GCP" : "Chưa cấu hình GCP_PROJECT_ID"}</span>
+    </div>
+  </div>`;
+}
+
+function aiOBaseUrl(m, vaultSanSang = true) {
+  const id = "ai-truong-OPENAI_BASE_URL";
+  const tip = `<span class="sla-tip__y">${esc(m.y_nghia || "Mặc định https://api.openai.com/v1.")} Dùng khi kết nối proxy hoặc dịch vụ tương thích OpenAI (chỉ chấp nhận HTTPS công khai).</span>${knttTipSua(m)}`;
+  return `<div class="field kntt-o ai-ncc__o--phai" data-ai-khoa-cua="OPENAI_BASE_URL">
+    ${aiNhanTruong(id, AI_NHAN_TRUONG.OPENAI_BASE_URL, tip)}
+    <input id="${id}" type="text" autocomplete="off" data-kntt-khoa="OPENAI_BASE_URL"
+      value="${esc(m.hien || "")}" placeholder="https://api.openai.com/v1">
+    <div class="kntt-nguon">${knttDongNguon(m, vaultSanSang)}</div>
+  </div>`;
 }
 
 /* Chỉ hiện ô khoá/endpoint của nhà cung cấp ĐANG CHỌN. Hiện cả ba là mời
@@ -16766,37 +17459,61 @@ function aiHienTheoNhaCungCap(the, d) {
     dong.hidden = an;
     if (an) $$("input[type=password]", dong).forEach((o) => { o.value = ""; });
   });
+  const gcloud = the.querySelector("[data-ai-xac-thuc-gcloud]");
+  if (gcloud) gcloud.hidden = Boolean(ncc.khoa);
   const note = the.querySelector("[data-ai-ghichu]");
-  if (note) note.textContent = ncc.ghi_chu || "";
+  if (note) {
+    note.textContent = ncc.ghi_chu || "";
+    note.hidden = !ncc.ghi_chu;
+  }
+  const gtip = the.querySelector("[data-ai-gcloud-tip]");
+  if (gtip) gtip.textContent = ncc.ghi_chu || "Xác thực bằng gcloud trên máy chủ và GCP_PROJECT_ID trong .env.";
 }
 
-function aiTheNhaCungCap(d) {
+function aiTheNhaCungCap(d, nangCaoMo = false) {
   const p = aiTruong(d, "LLM_PROVIDER");
   const the = d.the;
-  const chon = `<label class="field"><span>Nhà cung cấp</span><select data-kntt-khoa="LLM_PROVIDER">${
-    d.nha_cung_cap.map((n) => `<option value="${esc(n.ma)}"${n.ma === p.hien ? " selected" : ""}${
-      n.ho_tro ? "" : " disabled"}>${esc(n.ten)}${n.ho_tro ? "" : " (chưa hỗ trợ)"}</option>`).join("")}</select></label>
-    ${knttDongNguon(p)}
-    <p class="row__sub" data-ai-ghichu></p>`;
-  const khoa = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL"].map((k) =>
-    `<div data-ai-khoa-cua="${k}">${knttO(aiTruong(d, k))}</div>`).join("");
+  const chon = `<div class="field kntt-o">
+    ${aiNhanTruong(
+      "ai-truong-LLM_PROVIDER",
+      AI_NHAN_TRUONG.LLM_PROVIDER,
+      `<span class="sla-tip__y">Hãng AI xử lý hội thoại. Đổi nhà cung cấp, khóa API hay model tự đồng bộ và áp dụng từ lượt xử lý tiếp theo, không cần khởi động lại.</span>
+       <span class="sla-tip__y" data-ai-ghichu></span>${knttTipSua(p)}`,
+    )}
+    <select id="ai-truong-LLM_PROVIDER" data-kntt-khoa="LLM_PROVIDER">${
+      d.nha_cung_cap.map((n) => `<option value="${esc(n.ma)}"${n.ma === p.hien ? " selected" : ""}${
+        n.ho_tro ? "" : " disabled"}>${esc(n.ten)}${n.ho_tro ? "" : " (chưa hỗ trợ)"}</option>`).join("")}</select>
+    <div class="kntt-nguon">${knttDongNguon(p, d.vault_san_sang)}</div>
+  </div>`;
+  const xacThuc = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]
+    .map((k) => aiOBiMat(d, aiTruong(d, k))).join("") + aiOXacThucGcloud(d);
+  const knAi = the.ket_noi || { ma: the.trang_thai, nhan: the.nhan_trang_thai };
   const canh = d.canh_bao.length
     ? `<div class="kntt-canhbao">${d.canh_bao.map((c) => `<p class="row__sub"><b>⚠ ${esc(c)}</b></p>`).join("")}</div>` : "";
+  /* MODEL_HARD hiện chưa có tác vụ nghiệp vụ nào gọi nên bỏ khỏi giao diện;
+   * không render ô đó giúp knttGom() không bao giờ gửi hay ghi đè MODEL_HARD. */
   return `<section class="kntt-the" data-kntt-dv="ai">
-    <h3 class="kntt-the__dau">${knttCham(the.trang_thai, the.nhan_trang_thai)} <b>Nhà cung cấp AI</b>
-      <span class="tag tag--${{ thanh_cong: "auto", loi: "halt", chua_kiem_tra: "assist" }[the.trang_thai] || "plain"}">${
-        esc(the.nhan_trang_thai)}</span></h3>
-    ${the.thieu.length ? `<p class="row__sub"><b>Còn thiếu:</b> ${the.thieu.map(esc).join(", ")}</p>` : ""}
+    <h3 class="kntt-the__dau">${knttCham(knAi.ma, knAi.nhan)} <b>Nhà cung cấp AI</b>
+      <span class="tag tag--${{ thanh_cong: "auto", loi: "halt", chua_kiem_tra: "assist", can_kiem_tra_lai: "assist" }[knAi.ma] || "plain"}">${
+        esc(knAi.nhan)}</span></h3>
+    ${knttKetQuaKiemKhoi(the.kiem)}
+    ${the.thieu.length ? `<div class="kntt-canhbao"><p class="row__sub"><b>Còn thiếu:</b> ${the.thieu.map(esc).join(", ")}</p></div>` : ""}
     ${canh}
-    <div class="kntt-truong">${chon}${khoa}
-      ${["MODEL_CHAT", "MODEL_HARD", "MODEL_CHEAP"].map((k) => aiChonModel(d, aiTruong(d, k))).join("")}</div>
-    <div class="rowbtns">
-      <button type="button" class="btn btn--sm" data-kntt-kiem="ai">Kiểm tra kết nối</button>
-      <button type="button" class="btn btn--sm btn--go" data-kntt-luu="ai">Lưu</button>
-      <span class="row__sub" data-kntt-kq="ai" aria-live="polite"></span>
+    <div class="kntt-truong kntt-truong--luoi">${chon}${aiChonModel(d, aiTruong(d, "MODEL_CHAT"), "ai-ncc__o--phai")}${xacThuc}</div>
+    <details class="knh-nangcao ai-ncc__nangcao" data-ai-nang-cao${nangCaoMo ? " open" : ""}>
+      <summary>Cấu hình nâng cao</summary>
+      <div class="kntt-truong kntt-truong--luoi ai-ncc__nangcao-than">
+        ${aiChonModel(d, aiTruong(d, "MODEL_CHEAP"))}
+        ${aiOBaseUrl(aiTruong(d, "OPENAI_BASE_URL"), d.vault_san_sang)}
+      </div>
+    </details>
+    <div class="kntt-cuoi">
+      <div class="rowbtns">
+        <button type="button" class="btn btn--sm" data-kntt-kiem="ai">Kiểm tra kết nối</button>
+        <button type="button" class="btn btn--sm btn--go" data-kntt-luu="ai">Lưu thay đổi</button>
+      </div>
+      <span class="row__sub kntt-kq" data-kntt-kq="ai" aria-live="polite"></span>
     </div>
-    ${knttKetQuaKiem(the.kiem)}
-    <p class="row__sub">Đổi nhà cung cấp, khoá hay model có hiệu lực từ tin nhắn kế tiếp, không cần khởi động lại.</p>
   </section>`;
 }
 
@@ -16804,21 +17521,35 @@ function aiTheThongBao(d) {
   const tb = d.thong_bao_ai;
   const bat = tb.the.truong.find((m) => m.khoa === "THONG_BAO_AI") || { hien: "bat" };
   const nd = tb.the.truong.find((m) => m.khoa === "TIN_THONG_BAO_AI") || { hien: tb.mac_dinh, nguon: "env" };
+  const dangTat = bat.hien === "tat";
   return `<section class="kntt-the" data-kntt-dv="thong_bao_ai">
     <h3 class="kntt-the__dau"><b>Thông báo minh bạch AI</b>
-      <span class="tag ${bat.hien === "tat" ? "tag--halt" : "tag--auto"}">${bat.hien === "tat" ? "Đang tắt" : "Đang bật"}</span></h3>
-    <p class="row__sub">Báo khách đang nói với trợ lý AI và cách gặp nhân viên (NĐ 356/2025). ${esc(tb.chong_lap)}</p>
-    <label class="field"><span>Gửi thông báo</span><select data-kntt-khoa="THONG_BAO_AI">
-      <option value="bat"${bat.hien !== "tat" ? " selected" : ""}>Bật</option>
-      <option value="tat"${bat.hien === "tat" ? " selected" : ""}>Tắt (bảng kiểm sẵn sàng sẽ cảnh báo)</option></select></label>
-    <label class="field"><span>Nội dung <em class="hint">{ten} = tên thương hiệu. Phải có chữ "AI", một cụm gọi người
-      trong ngoặc kép mà hệ thống nhận ra (vd "gặp nhân viên"), và nhắc dữ liệu da là nhạy cảm.</em></span>
-      <textarea rows="4" maxlength="600" data-kntt-khoa="TIN_THONG_BAO_AI">${esc(nd.hien)}</textarea></label>
-    <p class="row__sub">Khách sẽ đọc: “${esc(tb.xem_truoc)}”</p>
-    <div class="rowbtns">
-      <button type="button" class="btn btn--sm btn--go" data-kntt-luu="thong_bao_ai">Lưu</button>
-      ${nd.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="TIN_THONG_BAO_AI">Về câu mặc định</button>' : ""}
-      <span class="row__sub" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
+      ${knttTip("Giải thích Thông báo minh bạch AI",
+        `<span class="sla-tip__y">Báo khách đang nói với trợ lý AI và cách gặp nhân viên theo Nghị định 356/2025.</span>`
+        + (tb.chong_lap ? `<span class="sla-tip__y">${esc(tb.chong_lap)}</span>` : ""))}
+      <span class="tag ${dangTat ? "tag--halt" : "tag--auto"}">${dangTat ? "Đang tắt" : "Đang bật"}</span></h3>
+    ${dangTat ? '<div class="kntt-canhbao"><p class="row__sub"><b>⚠ Đang tắt thông báo minh bạch AI — bảng kiểm sẵn sàng sẽ cảnh báo (NĐ 356/2025).</b></p></div>' : ""}
+    <div class="kntt-truong">
+      <div class="field kntt-o">
+        ${aiNhanTruong("ai-truong-THONG_BAO_AI", "Gửi thông báo",
+          `<span class="sla-tip__y">Bật để gửi câu thông báo minh bạch AI ở tin đầu mỗi hội thoại.</span>${knttTipSua(bat)}`)}
+        <select id="ai-truong-THONG_BAO_AI" data-kntt-khoa="THONG_BAO_AI">
+          <option value="bat"${!dangTat ? " selected" : ""}>Bật</option>
+          <option value="tat"${dangTat ? " selected" : ""}>Tắt (bảng kiểm sẵn sàng sẽ cảnh báo)</option></select>
+      </div>
+      <div class="field kntt-o">
+        ${aiNhanTruong("ai-truong-TIN_THONG_BAO_AI", "Nội dung",
+          `<span class="sla-tip__y"><code>{ten}</code> tự thay bằng tên thương hiệu. Phải có chữ "AI", một cụm gọi người trong ngoặc kép mà hệ thống nhận ra (vd "gặp nhân viên"), và nhắc dữ liệu da là nhạy cảm.</span>${knttTipSua(nd)}`)}
+        <textarea id="ai-truong-TIN_THONG_BAO_AI" rows="4" maxlength="600" data-kntt-khoa="TIN_THONG_BAO_AI">${esc(nd.hien)}</textarea>
+      </div>
+    </div>
+    <p class="row__sub kntt-xemtruoc"><b>Khách sẽ đọc:</b> “${esc(tb.xem_truoc)}”</p>
+    <div class="kntt-cuoi">
+      <div class="rowbtns">
+        <button type="button" class="btn btn--sm btn--go" data-kntt-luu="thong_bao_ai">Lưu thay đổi</button>
+        ${nd.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="TIN_THONG_BAO_AI">Về câu mặc định</button>' : ""}
+      </div>
+      <span class="row__sub kntt-kq" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
     </div>
   </section>`;
 }
@@ -16827,6 +17558,7 @@ async function ganAiCoBan(goc) {
   if (!goc) return;
   let duLieu = null;
   const napLai = async () => {
+    const nangCaoMo = Boolean(goc.querySelector("[data-ai-nang-cao]")?.open);
     try {
       duLieu = await api("/ket-noi/ai");
     } catch (e) {
@@ -16836,10 +17568,11 @@ async function ganAiCoBan(goc) {
     /* Bọc trong `.panel` như mọi khối khác của màn (UX-17-04): trước đây
        tiêu đề và hai thẻ nằm trơ trên nền trang, trông như một màn khác. */
     goc.innerHTML = `<section class="panel ai-ncc">
-      <h2 class="panel__head">Nhà cung cấp và model
-        <span class="panel__note">${duLieu.vault_san_sang ? "khoá mã hoá trong CSDL, chỉ hiện 4 ký tự cuối"
-          : "vault chưa cấu hình — chỉ xem được"}</span></h2>
-      ${aiTheNhaCungCap(duLieu)}
+      <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Nhà cung cấp và model
+        ${knttTip("Giải thích Nhà cung cấp và model",
+          '<span class="sla-tip__y">Khóa API được mã hóa trong CSDL và không hiển thị lại đầy đủ sau khi lưu. Đổi cấu hình tự đồng bộ và áp dụng từ lượt xử lý tiếp theo.</span>')}
+        ${duLieu.vault_san_sang ? "" : '<span class="tag tag--halt">Vault chưa cấu hình — chỉ xem được</span>'}</span></h2>
+      ${aiTheNhaCungCap(duLieu, nangCaoMo)}
       ${aiTheThongBao(duLieu)}
     </section>`;
     aiHienTheoNhaCungCap(goc.querySelector('[data-kntt-dv="ai"]'), duLieu);

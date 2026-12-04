@@ -75,3 +75,21 @@ def bo_cong_sau_doi_cau_hinh() -> None:
     """
     global _cong
     _cong = None
+
+
+async def dong_bo_neu_can() -> None:
+    """Đồng bộ cấu hình ERPNext từ CSDL ở đầu nghiệp vụ ERP (KN-08)."""
+    if (settings.erp_loai or "tep").strip().lower() != "erpnext":
+        return
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nhom="erp")
+
+
+def kiem_loi_neu_can() -> None:
+    """Kiểm lỗi đọc/giải mã ERPNext trong RAM (0 truy vấn) sau khi lượt cha đã đồng bộ."""
+    if (settings.erp_loai or "tep").strip().lower() != "erpnext":
+        return
+    from agent import cau_hinh_dong
+
+    cau_hinh_dong.kiem_loi(nhom="erp")

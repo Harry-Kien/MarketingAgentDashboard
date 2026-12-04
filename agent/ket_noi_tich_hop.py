@@ -90,25 +90,33 @@ DICH_VU: dict[str, DichVu] = {d.ma: d for d in (
             "OPENAI_BASE_URL", "MODEL_CHAT", "MODEL_HARD", "MODEL_CHEAP"),
            env_lien_quan=("gcp_project_id", "gcp_region")),
     DichVu("erpnext", "ERPNext",
-           "Giá, tồn kho, đơn hàng. Đổi URL/khoá có hiệu lực ngay, không cần khởi động lại.",
-           ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET"),
-           env_lien_quan=("erp_ma_kho", "erp_pricelist")),
+           "Giá, tồn kho, đơn hàng. Đổi thông tin tự đồng bộ ở lượt nghiệp vụ tiếp theo, không cần khởi động lại.",
+           ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET", "ERP_MA_KHO", "ERP_PRICELIST")),
     DichVu("ghn", "Giao Hàng Nhanh (GHN)",
            "Tạo vận đơn, tra phí, nhận trạng thái giao.",
-           ("GHN_TOKEN", "GHN_SHOP_ID"),
+           ("GHN_API_URL", "GHN_TOKEN", "GHN_SHOP_ID"),
            webhook=WebhookVao("/webhook/shipping/ghn", _XAC_MINH_VAN_CHUYEN,
-                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True),
-           env_lien_quan=("ghn_api_url",)),
+                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True)),
     DichVu("ghtk", "Giao Hàng Tiết Kiệm (GHTK)",
            "Tạo vận đơn, nhận trạng thái giao. Cần mã kho HOẶC đủ địa chỉ lấy hàng.",
-           ("GHTK_TOKEN", "GHTK_MA_DOI_TAC", "GHTK_KHO_ID", "GHTK_LAY_TEN", "GHTK_LAY_SDT",
-            "GHTK_LAY_DIA_CHI", "GHTK_LAY_TINH", "GHTK_LAY_HUYEN", "GHTK_LAY_PHUONG"),
+           ("GHTK_API_URL", "GHTK_TOKEN", "GHTK_MA_DOI_TAC", "GHTK_KHO_ID", "GHTK_LAY_TEN",
+            "GHTK_LAY_SDT", "GHTK_LAY_DIA_CHI", "GHTK_LAY_TINH", "GHTK_LAY_HUYEN",
+            "GHTK_LAY_PHUONG"),
            webhook=WebhookVao("/webhook/shipping/ghtk", _XAC_MINH_VAN_CHUYEN,
-                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True),
-           env_lien_quan=("ghtk_api_url",)),
+                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True)),
     DichVu("thong_bao_ai", "Thông báo minh bạch AI",
            "Câu báo khách đang nói với trợ lý AI và cách gặp nhân viên.",
            ("THONG_BAO_AI", "TIN_THONG_BAO_AI"), kiem_duoc=False),
+    DichVu("dia_chi_cong_khai", "Địa chỉ công khai",
+           "Địa chỉ HTTPS công khai dùng cho OAuth Callback, Webhook và mã nhúng Webchat.",
+           ("PUBLIC_BASE_URL",)),
+    DichVu("ung_dung_meta", "Ứng dụng Meta",
+           "Thông tin ứng dụng dùng chung để kết nối Facebook và Instagram qua OAuth.",
+           ("META_APP_ID", "META_APP_SECRET"),
+           env_lien_quan=("messenger_app_id", "messenger_app_secret")),
+    DichVu("ung_dung_zalo_oa", "Ứng dụng Zalo OA",
+           "Thông tin ứng dụng dùng chung để cấp quyền và kết nối Zalo OA qua OAuth.",
+           ("ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY")),
 )}
 
 
@@ -160,14 +168,7 @@ def thieu(ma: str) -> list[str]:
             ra.append("MODEL_CHAT")
         return ra
     if ma == "erpnext":
-        ra = [k for k in d.khoa if not lay(k)]
-        # Hai trường này chỉ ở .env (adapter đòi chúng lúc dựng). Không nói ra
-        # ở đây thì "Kiểm tra" đỏ với lý do mà màn hình không có ô nào để sửa.
-        if not settings.erp_ma_kho:
-            ra.append("ERP_MA_KHO (.env)")
-        if not settings.erp_pricelist:
-            ra.append("ERP_PRICELIST (.env)")
-        return ra
+        return [k for k in d.khoa if not lay(k)]
     if ma == "ghn":
         return [k for k in d.khoa if not lay(k)]
     if ma == "ghtk":
@@ -179,6 +180,20 @@ def thieu(ma: str) -> list[str]:
         return [ly_do] if ly_do else []
     if ma == "thong_bao_ai":
         return []
+    if ma == "dia_chi_cong_khai":
+        u = lay("PUBLIC_BASE_URL").strip()
+        if not u or not u.lower().startswith("https://"):
+            return ["PUBLIC_BASE_URL (cần địa chỉ HTTPS công khai)"]
+        return []
+    if ma == "ung_dung_meta":
+        ra = []
+        if not (lay("META_APP_ID") or settings.messenger_app_id):
+            ra.append("META_APP_ID")
+        if not (lay("META_APP_SECRET") or settings.messenger_app_secret):
+            ra.append("META_APP_SECRET")
+        return ra
+    if ma == "ung_dung_zalo_oa":
+        return [k for k in d.khoa if not lay(k)]
     return [k for k in d.khoa if not lay(k)]
 
 
@@ -197,7 +212,21 @@ def dau_van_tay(ma: str) -> str:
     return h.hexdigest()[:16]
 
 
+def loi_csdl_dich_vu(ma: str) -> list[str]:
+    """Danh sách lỗi đọc/giải mã CSDL thuộc các khoá của dịch vụ `ma`."""
+    d = lay_dich_vu(ma)
+    ra: list[str] = []
+    for k in d.khoa:
+        loi = cau_hinh_dong.loi_doc(k)
+        if loi and loi not in ra:
+            ra.append(loi)
+    return ra
+
+
 def trang_thai(ma: str, kiem: dict | None) -> str:
+    # Lỗi đọc hoặc giải mã CSDL không bao giờ được coi là "Chưa cấu hình" (KN-02.1).
+    if loi_csdl_dich_vu(ma):
+        return LOI
     if thieu(ma):
         return CHUA_CAU_HINH
     if not kiem or kiem.get("dau_van_tay") != dau_van_tay(ma):
@@ -369,14 +398,18 @@ _NHAN_TRUONG = {
     "trang_thai": "tài khoản kênh",
     "credentials": "thông tin đăng nhập",
     "an_binh_luan_co_sdt": "tuỳ chọn ẩn bình luận có SĐT",
+    "GHN_API_URL": "máy chủ API GHN",
     "GHN_TOKEN": "token Giao Hàng Nhanh (GHN)",
     "GHN_SHOP_ID": "mã cửa hàng GHN",
+    "GHTK_API_URL": "máy chủ API GHTK",
     "GHTK_TOKEN": "token Giao Hàng Tiết Kiệm (GHTK)",
     "GHTK_MA_DOI_TAC": "mã đối tác GHTK",
     "GHTK_KHO_ID": "mã kho lấy hàng GHTK",
     "ERPNEXT_URL": "địa chỉ ERPNext",
     "ERPNEXT_API_KEY": "khoá API ERPNext",
     "ERPNEXT_API_SECRET": "khoá bí mật ERPNext",
+    "ERP_MA_KHO": "mã kho ERP",
+    "ERP_PRICELIST": "bảng giá ERP",
     "LLM_PROVIDER": "nhà cung cấp AI",
     "GEMINI_API_KEY": "khoá API Gemini",
     "ANTHROPIC_API_KEY": "khoá API Anthropic",
@@ -902,7 +935,7 @@ async def lich_su_webhook(*, dich_vu: str | None = None, account_id: UUID | None
 
 
 def url_cong_khai(duong: str) -> str:
-    return (settings.public_base_url or "").rstrip("/") + duong
+    return (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/") + duong
 
 
 def bi_mat_webhook_van_chuyen() -> dict[str, Any]:

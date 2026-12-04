@@ -150,15 +150,34 @@ async def canh_han_token_meta_loop() -> None:
                 active_version=settings.credential_active_key_version,
             )
             loader = VaultCredentialLoader(repo, vault)
-            app_id = settings.meta_app_id or settings.messenger_app_id
+            await cau_hinh_dong.dong_bo(
+                khoa=("META_APP_ID", "META_APP_SECRET"), nem_loi=False
+            )
+            loi_meta = (
+                cau_hinh_dong.loi_doc("META_APP_ID")
+                or cau_hinh_dong.loi_doc("META_APP_SECRET")
+            )
+            app_id_chung = (
+                "" if loi_meta
+                else (cau_hinh_dong.lay("META_APP_ID") or settings.messenger_app_id)
+            )
+            app_secret_chung = (
+                "" if loi_meta
+                else (cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret)
+            )
 
             for kenh in (Channel.FACEBOOK, Channel.INSTAGRAM):
                 for acc in await repo.list_active_by_channel(kenh):
                     creds = await loader.load(acc.id) or {}
+                    meta_acc = acc.metadata if isinstance(acc.metadata, dict) else {}
                     kq = await hoi_meta(
                         token=str(creds.get("access_token") or ""),
-                        app_id=app_id,
-                        app_secret=str(creds.get("app_secret") or ""),
+                        app_id=str(
+                            creds.get("app_id")
+                            or meta_acc.get("meta_app_id")
+                            or app_id_chung
+                        ),
+                        app_secret=str(creds.get("app_secret") or app_secret_chung),
                     )
                     # None = không hỏi được. Im lặng có chủ ý: mạng hỏng biến
                     # thành báo động giả thì lần sau người ta bỏ qua cảnh báo

@@ -170,9 +170,9 @@ class NguonErpNext:
         bi_mat = (
             api_secret if api_secret is not None else cau_hinh_dong.lay("ERPNEXT_API_SECRET")
         )
-        self._ma_kho = ma_kho if ma_kho is not None else settings.erp_ma_kho
+        self._ma_kho = ma_kho if ma_kho is not None else cau_hinh_dong.lay("ERP_MA_KHO")
         self._pricelist = (
-            pricelist if pricelist is not None else settings.erp_pricelist
+            pricelist if pricelist is not None else cau_hinh_dong.lay("ERP_PRICELIST")
         )
         # Để trống là TỰ DÒ từ ERP. Điền vào .env khi muốn đơn rơi đúng nhóm
         # của cửa hàng thay vì nhóm đầu tiên ERP trả về.

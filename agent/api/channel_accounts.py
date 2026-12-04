@@ -417,26 +417,48 @@ async def suc_khoe_tong(
     kenh.sort(key=lambda k: (thu_tu.get(str(k["muc"]), 9), str(k["channel"]),
                              str(k["display_name"])))
 
-    dc = skk.danh_gia_dia_chi_cong_khai(settings.public_base_url)
-    co_meta = bool((settings.meta_app_id or settings.messenger_app_id) and settings.meta_app_secret)
-    co_zalo = bool(settings.zalo_oa_app_id and settings.zalo_oa_secret_key)
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nem_loi=False)
+
+    loi_url = cau_hinh_dong.loi_doc("PUBLIC_BASE_URL")
+    if loi_url:
+        dc = skk.DongKenh(skk.DO, f"Lỗi đọc/giải mã CSDL cho PUBLIC_BASE_URL: {loi_url}", "")
+    else:
+        dc = skk.danh_gia_dia_chi_cong_khai(cau_hinh_dong.lay("PUBLIC_BASE_URL"))
+
+    loi_meta = cau_hinh_dong.loi_doc("META_APP_ID") or cau_hinh_dong.loi_doc("META_APP_SECRET")
+    meta_id = "" if loi_meta else (cau_hinh_dong.lay("META_APP_ID") or settings.messenger_app_id)
+    meta_secret = "" if loi_meta else (cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret)
+    co_meta = bool(not loi_meta and meta_id and meta_secret)
+
+    loi_zalo = cau_hinh_dong.loi_doc("ZALO_OA_APP_ID") or cau_hinh_dong.loi_doc("ZALO_OA_SECRET_KEY")
+    co_zalo = bool(
+        not loi_zalo
+        and cau_hinh_dong.lay("ZALO_OA_APP_ID")
+        and cau_hinh_dong.lay("ZALO_OA_SECRET_KEY")
+    )
+
     dieu_kien = [
         {"ten": "Địa chỉ công khai", "muc": dc.muc, "viec": dc.viec},
         {"ten": "Ứng dụng Meta (Facebook, Instagram)",
-         "muc": skk.XANH if co_meta else skk.VANG,
-         "viec": ("Đã khai — nối Trang bằng nút đăng nhập." if co_meta else
-                  "Chưa khai META_APP_ID / META_APP_SECRET trong .env — nút đăng nhập "
-                  "Facebook chưa dùng được.")},
+         "muc": skk.DO if loi_meta else (skk.XANH if co_meta else skk.VANG),
+         "viec": (f"Lỗi đọc/giải mã CSDL: {loi_meta}" if loi_meta else
+                  ("Đã khai — có thể nối Trang bằng đăng nhập Facebook." if co_meta else
+                   "Chưa cấu hình ứng dụng Meta (App ID / App Secret) trong Thiết lập nền tảng "
+                   "hoặc .env — nút đăng nhập Facebook chưa dùng được."))},
         {"ten": "Ứng dụng Zalo OA",
-         "muc": skk.XANH if co_zalo else skk.VANG,
-         "viec": ("Đã khai — nối OA bằng nút đăng nhập Zalo." if co_zalo else
-                  "Chưa khai ZALO_OA_APP_ID / ZALO_OA_SECRET_KEY trong .env — nút đăng "
-                  "nhập Zalo chưa dùng được.")},
+         "muc": skk.DO if loi_zalo else (skk.XANH if co_zalo else skk.VANG),
+         "viec": (f"Lỗi đọc/giải mã CSDL: {loi_zalo}" if loi_zalo else
+                  ("Đã khai — có thể nối OA bằng cấp quyền Zalo." if co_zalo else
+                   "Chưa cấu hình ứng dụng Zalo OA (App ID / Secret Key) trong Thiết lập nền tảng "
+                   "hoặc .env — nút cấp quyền Zalo OA chưa dùng được."))},
     ]
     return {
         "dieu_kien": dieu_kien,
         "kenh": kenh,
         "dang_nhap": {"meta": co_meta, "zalo_oa": co_zalo},
+        "dia_chi_cong_khai": "" if loi_url else (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/"),
         "dem": {m: sum(1 for k in kenh if k["muc"] == m)
                 for m in (skk.DO, skk.VANG, skk.XANH, skk.TAT)},
         "dem_trang_thai": {t: sum(1 for k in kenh if k["trang_thai"] == t)

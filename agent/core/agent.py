@@ -51,7 +51,7 @@ def _model_chat() -> str:
     """
     from agent import cau_hinh_dong
 
-    return cau_hinh_dong.lay("MODEL_CHAT") or settings.model_chat
+    return cau_hinh_dong.lay("MODEL_CHAT")
 
 
 # ĐỌC: BẢN ĐỒ TỆP NÀY — năm chặng của respond(), theo đúng thứ tự mã chạy.
@@ -776,6 +776,13 @@ async def respond(
                             + ", ".join(dau_hieu),
             luoi_bat="injection",
         )
+
+    # Đồng bộ cấu hình kết nối từ PostgreSQL một lần ở đầu lượt xử lý (sau
+    # các cửa chặn miễn phí) để mọi tiến trình dùng đúng provider/khoá/model
+    # mới nhất; hỏng-đóng nếu cấu hình nhóm model trong CSDL lỗi đọc/giải mã.
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nhom="model")
 
     # ĐỌC: ══ CHẶNG 2 · DỰNG NGỮ CẢNH ═══════════════════════════════════
     # ĐỌC: Ba nguồn ghép lại thành thứ mô hình sẽ đọc:

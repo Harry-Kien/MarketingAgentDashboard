@@ -36,6 +36,7 @@ CLAUDE.md xếp đầu bảng.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 import base64
 import hashlib
 import secrets
@@ -48,7 +49,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
 
-from agent import db
+from agent import cau_hinh_dong, db
 from agent.config import settings
 
 from .routes import can_quyen
@@ -73,30 +74,35 @@ class KhoPKCE:
     """
 
     def __init__(self) -> None:
-        # state -> (hạn, user_id, code_verifier)
-        self._cho: dict[str, tuple[float, Any, str]] = {}
+        # state -> (hạn, user_id, code_verifier, vân tay cấu hình lúc bắt đầu)
+        self._cho: dict[str, tuple[float, Any, str, str]] = {}
 
     def _don(self) -> None:
         bay_gio = time.time()
-        for s in [s for s, (han, _, _) in self._cho.items() if han < bay_gio]:
+        for s in [s for s, (han, _, _, _) in self._cho.items() if han < bay_gio]:
             self._cho.pop(s, None)
 
-    def tao(self, user_id: Any) -> tuple[str, str]:
-        """Trả `(state, code_challenge)` và nhớ verifier + ai đã bấm nút."""
+    def tao(self, user_id: Any, *, van_tay: str = "") -> tuple[str, str]:
+        """Trả `(state, code_challenge)` và nhớ verifier, actor, dấu vân tay cấu hình."""
         self._don()
         state = secrets.token_urlsafe(32)
         verifier = secrets.token_urlsafe(48)
-        self._cho[state] = (time.time() + STATE_SONG_GIAY, user_id, verifier)
+        self._cho[state] = (time.time() + STATE_SONG_GIAY, user_id, verifier, van_tay)
         return state, thach_thuc_tu(verifier)
 
-    def nhan(self, state: str) -> tuple[Any, str]:
-        """Lấy ra và XOÁ. Callback phát lại lần hai không nối thêm gì nữa."""
+    def nhan_kem_van_tay(self, state: str) -> tuple[Any, str, str]:
+        """Lấy `(user_id, verifier, van_tay)` và XOÁ."""
         muc = self._cho.pop(state or "", None)
         if muc is None or muc[0] < time.time():
             raise HTTPException(400, (
                 "Lượt cấp quyền đã hết hạn hoặc không hợp lệ. "
                 "Quay lại dashboard và bấm “Nối Zalo OA” lần nữa."))
-        return muc[1], muc[2]
+        return muc[1], muc[2], muc[3]
+
+    def nhan(self, state: str) -> tuple[Any, str]:
+        """Lấy ra và XOÁ. Callback phát lại lần hai không nối thêm gì nữa."""
+        user_id, verifier, _vt = self.nhan_kem_van_tay(state)
+        return user_id, verifier
 
 
 def thach_thuc_tu(verifier: str) -> str:
@@ -114,22 +120,44 @@ def thach_thuc_tu(verifier: str) -> str:
 _KHO = KhoPKCE()
 
 
+_KHOA_OAUTH_ZALO = ("PUBLIC_BASE_URL", "ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY")
+_ZALO_PHIEN_CHUP: ContextVar[tuple[str, str] | None] = ContextVar(
+    "zalo_oa_phien_chup", default=None
+)
+
+
+def _van_tay_cau_hinh(app_id: str, secret: str, redirect_uri: str) -> str:
+    return hashlib.sha256(f"{app_id}\n{secret}\n{redirect_uri}".encode()).hexdigest()[:16]
+
+
 def _app_id_va_secret() -> tuple[str, str]:
-    if not settings.zalo_oa_app_id or not settings.zalo_oa_secret_key:
+    chup = _ZALO_PHIEN_CHUP.get()
+    if chup is not None:
+        return chup
+    try:
+        cau_hinh_dong.kiem_loi(khoa=("ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY"))
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+    app_id = cau_hinh_dong.lay("ZALO_OA_APP_ID")
+    secret = cau_hinh_dong.lay("ZALO_OA_SECRET_KEY")
+    if not app_id or not secret:
         raise HTTPException(503, (
-            "Chưa cấu hình ZALO_OA_APP_ID và ZALO_OA_SECRET_KEY trong .env. "
-            "Đây là thông tin của ỨNG DỤNG Zalo, khác token của từng OA — "
+            "Chưa cấu hình ZALO_OA_APP_ID và ZALO_OA_SECRET_KEY (trong Thiết lập nền tảng "
+            "hoặc .env). Đây là thông tin của ỨNG DỤNG Zalo, khác token của từng OA — "
             "khai một lần, rồi nối được nhiều OA bằng nút này."))
-    return settings.zalo_oa_app_id, settings.zalo_oa_secret_key
+    return app_id, secret
 
 
 def _goc_cong_khai() -> str:
-    goc = (settings.public_base_url or "").rstrip("/")
+    try:
+        cau_hinh_dong.kiem_loi(khoa=("PUBLIC_BASE_URL",))
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+    goc = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
     if not goc.startswith("https://"):
         raise HTTPException(503, (
-            "Zalo chỉ chấp nhận địa chỉ quay về dùng HTTPS. Dựng tunnel hoặc "
-            "tên miền trước, rồi đặt PUBLIC_BASE_URL trỏ vào đó. "
-            "Chạy: python -m scripts.chay_tunnel"))
+            "Zalo chỉ chấp nhận địa chỉ quay về dùng HTTPS. Cấu hình Địa chỉ công khai "
+            "(PUBLIC_BASE_URL) trong Thiết lập nền tảng hoặc .env trước."))
     return goc
 
 
@@ -186,10 +214,16 @@ async def zalo_oa_start(
     Không tự chuyển hướng: dashboard mở nó trong cửa sổ mới và giữ nguyên
     trang hiện tại, để lúc quay về người dùng không mất ngữ cảnh.
     """
-    app_id, _ = _app_id_va_secret()
-    state, thach_thuc = _KHO.tao(user["id"])
+    try:
+        await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_ZALO)
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+    app_id, secret = _app_id_va_secret()
+    redirect_uri = _dia_chi_quay_ve()
+    vt = _van_tay_cau_hinh(app_id, secret, redirect_uri)
+    state, thach_thuc = _KHO.tao(user["id"], van_tay=vt)
     return {"url": dung_url_cap_quyen(
-        app_id=app_id, redirect_uri=_dia_chi_quay_ve(),
+        app_id=app_id, redirect_uri=redirect_uri,
         state=state, code_challenge=thach_thuc)}
 
 
@@ -329,7 +363,7 @@ async def _luu_tai_khoan(*, oa_id: str, ten: str, refresh_token: str,
             display_name=ten,
             external_account_id=oa_id,
             capabilities={"send_text": True, "receive_message": True},
-            metadata={"nguon": "oauth"},
+            metadata={"nguon": "oauth", "zalo_oa_app_id": app_id},
             credentials=khoa,
         ),
         actor=actor,
@@ -362,22 +396,52 @@ async def zalo_oa_callback(
         return _trang("Chưa nối được",
                       "<p>Zalo không trả về mã cấp quyền.</p>")
 
-    nguoi_bam, verifier = _KHO.nhan(state)
-    token = await _doi_token(code, verifier)
-    ho_so = await _ho_so_oa(str(token.get("access_token") or ""))
+    nguoi_bam, verifier, vt_bat_dau = _KHO.nhan_kem_van_tay(state)
+    try:
+        await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_ZALO)
+        app_id, secret = _app_id_va_secret()
+        goc = _goc_cong_khai()
+    except (cau_hinh_dong.LoiDocCauHinhCSDL, HTTPException) as exc:
+        await db.log_event(
+            "zalo_oa.oauth_loi_cau_hinh", actor="system",
+            error=f"{type(exc).__name__}: {getattr(exc, 'detail', exc)}"[:200],
+        )
+        return _trang(
+            "Cấu hình ứng dụng Zalo OA chưa sẵn sàng",
+            "<p>Không đọc được cấu hình ứng dụng Zalo OA hiện hành. Kiểm tra mục "
+            "<b>Thiết lập nền tảng</b> trên dashboard rồi thử lại.</p>",
+        )
+    redirect_uri = goc + "/api/connect/zalo-oa/callback"
+    if vt_bat_dau and vt_bat_dau != _van_tay_cau_hinh(app_id, secret, redirect_uri):
+        await db.log_event("zalo_oa.oauth_cau_hinh_doi_giua_phien", actor=str(nguoi_bam))
+        return _trang(
+            "Cấu hình ứng dụng Zalo OA đã thay đổi",
+            "<p>Cấu hình ứng dụng Zalo OA hoặc địa chỉ công khai vừa thay đổi trong lúc "
+            "cấp quyền. Để không trộn thông tin cũ và mới, hãy đóng cửa sổ này và bắt "
+            "đầu lại từ Dashboard.</p>",
+        )
 
-    oa_id = str(ho_so["oa_id"])
-    ten = str(ho_so.get("name") or "").strip() or f"Zalo OA {oa_id}"
+    # Giữ nguyên bộ (app_id, secret) đã kiểm khớp xuyên suốt _doi_token và
+    # _luu_tai_khoan để không trộn cấu hình nếu tiến trình đồng bộ giữa chừng.
+    tok_ctx = _ZALO_PHIEN_CHUP.set((app_id, secret))
+    try:
+        token = await _doi_token(code, verifier)
+        ho_so = await _ho_so_oa(str(token.get("access_token") or ""))
 
-    account_id, moi = await _luu_tai_khoan(
-        oa_id=oa_id, ten=ten,
-        refresh_token=str(token["refresh_token"]),
-        nguoi_bam=nguoi_bam,
-    )
+        oa_id = str(ho_so["oa_id"])
+        ten = str(ho_so.get("name") or "").strip() or f"Zalo OA {oa_id}"
+
+        account_id, moi = await _luu_tai_khoan(
+            oa_id=oa_id, ten=ten,
+            refresh_token=str(token["refresh_token"]),
+            nguoi_bam=nguoi_bam,
+        )
+    finally:
+        _ZALO_PHIEN_CHUP.reset(tok_ctx)
     await db.log_event("zalo_oa.oauth", actor=str(nguoi_bam),
                        oa_id=oa_id, account_id=str(account_id), moi=moi)
 
-    webhook = f"{_goc_cong_khai()}/webhook/native/zalo-oa/{account_id}"
+    webhook = f"{goc}/webhook/native/zalo-oa/{account_id}"
     return _trang(
         ("Đã nối “%s”" % ten) if moi else ("Đã cấp lại khoá cho “%s”" % ten),
         # Zalo KHÔNG có API đăng ký webhook — chỗ này buộc phải làm tay, và

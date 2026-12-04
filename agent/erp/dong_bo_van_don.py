@@ -210,7 +210,9 @@ async def _dong_nguon(nguon) -> None:
             pass
 
 
-async def dong_bo_ngay(ma_don: str, nguon=None) -> dict[str, Any]:
+async def dong_bo_ngay(
+    ma_don: str, nguon=None, *, _da_dong_bo: bool = False
+) -> dict[str, Any]:
     """Thử một lần sau khi lưu GHN; thất bại được giữ lại cho worker."""
     viec = await _nhan_viec(ma_don)
     if viec is None:
@@ -225,6 +227,12 @@ async def dong_bo_ngay(ma_don: str, nguon=None) -> dict[str, Any]:
     tu_tao = None
     try:
         if nguon is None:
+            from agent.erp import nha_may
+
+            if not _da_dong_bo:
+                await nha_may.dong_bo_neu_can()
+            else:
+                nha_may.kiem_loi_neu_can()
             tu_tao = _nguon_mac_dinh()
             nguon = tu_tao
     except Exception as exc:  # cấu hình sai cũng phải trả việc về hàng đợi
@@ -237,10 +245,13 @@ async def dong_bo_ngay(ma_don: str, nguon=None) -> dict[str, Any]:
             await _dong_nguon(tu_tao)
 
 
-async def quet_dong_bo_van_don(nguon=None, gioi_han: int = 20) -> dict[str, int]:
+async def quet_dong_bo_van_don(
+    nguon=None, gioi_han: int = 20, *, _da_dong_bo: bool = False
+) -> dict[str, int]:
     """Quét hàng đợi nền. Có thể tiêm adapter giả trong test."""
     dem = {"da_xet": 0, "dong_bo": 0, "cho_lai": 0, "dead": 0}
     tu_tao = None
+    da_dong_bo_luot = _da_dong_bo
     try:
         for _ in range(max(0, gioi_han)):
             viec = await _nhan_viec()
@@ -249,6 +260,13 @@ async def quet_dong_bo_van_don(nguon=None, gioi_han: int = 20) -> dict[str, int]
             dem["da_xet"] += 1
             try:
                 if nguon is None and tu_tao is None:
+                    from agent.erp import nha_may
+
+                    if not da_dong_bo_luot:
+                        await nha_may.dong_bo_neu_can()
+                        da_dong_bo_luot = True
+                    else:
+                        nha_may.kiem_loi_neu_can()
                     tu_tao = _nguon_mac_dinh()
                 n = nguon or tu_tao
             except Exception as exc:

@@ -81,6 +81,8 @@ async def day_don(
     items: list[dict],
     ghi_chu: str = "",
     nguon: NguonGhiERP | None = None,
+    *,
+    _da_dong_bo: bool = False,
 ) -> KetQuaDay:
     """Đẩy một đơn sang ERP. Không bao giờ ném — luôn trả một kết cục.
 
@@ -91,7 +93,16 @@ async def day_don(
         return KetQuaDay(ket_cuc="tat")
 
     if nguon is None:
+        from agent import cau_hinh_dong
         from agent.erp import nha_may
+
+        try:
+            if not _da_dong_bo:
+                await nha_may.dong_bo_neu_can()
+            else:
+                nha_may.kiem_loi_neu_can()
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            return KetQuaDay(ket_cuc="cho_lai", ly_do=str(exc))
 
         nguon = nha_may.tao_nguon()  # type: ignore[assignment]
 

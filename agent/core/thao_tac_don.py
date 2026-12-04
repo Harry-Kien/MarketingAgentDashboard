@@ -270,6 +270,7 @@ async def bang_chung_sua_don(ma_don: str, conversation_id: Any) -> dict:
         from agent.erp import nha_may
 
         try:
+            await nha_may.dong_bo_neu_can()
             erp = await nha_may.cong().doc_don(don["erp_ma_don"])
         except Exception as exc:
             raise LoiThaoTacDon(503, "Chưa xác minh được ERP; chưa sửa đơn, cần đối soát.") from exc
@@ -401,6 +402,7 @@ async def kiem_tra_bang_chung_thu_cong(dx: dict, *, ma_tham_chieu: str = "") -> 
         from agent.erp import nha_may
 
         try:
+            await nha_may.dong_bo_neu_can()
             erp_hien = await nha_may.cong().doc_don(don["erp_ma_don"])
         except Exception as exc:
             raise LoiThaoTacDon(
@@ -941,6 +943,7 @@ async def _tinh_gia_va_kiem_ton_thu_cong(
     from agent.core import tools
     from agent.erp import nha_may
 
+    await nha_may.dong_bo_neu_can()
     catalog = await tools._catalog_song()
     theo_ma = {
         str(sp.get("ma") or "").strip(): sp

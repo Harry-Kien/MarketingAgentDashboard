@@ -7,12 +7,12 @@ from __future__ import annotations
 import re
 import time
 import unicodedata
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any
 
 import httpx
 
-from agent.config import settings
 from .base import BaseShippingProvider
 from .models import (
     ClientCodeLookupResult,
@@ -26,6 +26,20 @@ from .models import (
 
 _DISTRICTS_CACHE: list[dict[str, Any]] | None = None
 _WARDS_CACHE: dict[int, list[dict[str, Any]]] = {}
+# Mốc thế hệ đệm: tăng mỗi khi đổi GHN_API_URL để phản hồi in-flight cũ
+# không ghi đè ngược vào cache sau khi đã chuyển môi trường (KN-08).
+_CACHE_EPOCH: int = 0
+_GHN_PHIEN_CHUP: ContextVar[tuple[str, str] | None] = ContextVar(
+    "ghn_phien_chup", default=None
+)
+
+
+def xoa_cache_dia_chi() -> None:
+    """Xoá đệm quận/phường khi đổi GHN_API_URL giữa Sandbox và Production."""
+    global _DISTRICTS_CACHE, _CACHE_EPOCH
+    _CACHE_EPOCH += 1
+    _DISTRICTS_CACHE = None
+    _WARDS_CACHE.clear()
 
 
 # Tiền tố hành chính cần bỏ khi so khớp. Phải khớp NGUYÊN TỪ.
@@ -59,15 +73,19 @@ class GHNShippingProvider(BaseShippingProvider):
     ) -> None:
         from agent import cau_hinh_dong
 
-        self._api_url = (api_url if api_url is not None else settings.ghn_api_url).rstrip("/")
         self._lay = cau_hinh_dong.lay
+        self._api_url_co_dinh = api_url.rstrip("/") if api_url is not None else None
         self._token_co_dinh = token
         self._shop_id_co_dinh = shop_id
 
-    # Đọc khoá MỖI LẦN gọi, không chụp lúc dựng — cùng lý do với GHTK:
-    # provider được cache suốt đời tiến trình (service._PROVIDERS). Bản trước
-    # chụp token lúc dựng, nên đổi token GHN trên dashboard báo "có hiệu lực
-    # ngay" mà vận đơn vẫn tạo bằng token cũ tới lần khởi động lại.
+    # Đọc khoá và API URL MỖI LẦN gọi, không chụp lúc dựng — provider được cache
+    # suốt đời tiến trình (service._PROVIDERS), nên đổi trên dashboard phải có
+    # hiệu lực ngay trên tiến trình hiện tại.
+    @property
+    def _api_url(self) -> str:
+        if self._api_url_co_dinh is not None:
+            return self._api_url_co_dinh
+        return str(self._lay("GHN_API_URL") or "").rstrip("/")
     @property
     def _token(self) -> str:
         if self._token_co_dinh is not None:
@@ -106,27 +124,31 @@ class GHNShippingProvider(BaseShippingProvider):
     async def _resolve_address(self, dia_chi: str) -> tuple[int | None, str | None]:
         """Tự động phân tích địa chỉ để lấy to_district_id và to_ward_code từ GHN."""
         global _DISTRICTS_CACHE, _WARDS_CACHE
-        if not self._token:
+        chup = _GHN_PHIEN_CHUP.get()
+        goc = (chup[0] if chup is not None else self._api_url).rstrip("/")
+        tok = chup[1] if chup is not None else self._token
+        if not tok:
             return None, None
 
         addr_clean = _norm(dia_chi)
+        epoch = _CACHE_EPOCH
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
-                if _DISTRICTS_CACHE is None:
+                districts = _DISTRICTS_CACHE
+                if districts is None:
                     res = await client.get(
-                        f"{self._api_url.replace('/v2', '')}/master-data/district",
-                        headers={"Token": self._token},
+                        f"{goc.replace('/v2', '')}/master-data/district",
+                        headers={"Token": tok},
                     )
-                    if res.status_code == 200:
-                        _DISTRICTS_CACHE = res.json().get("data", [])
-                    else:
-                        _DISTRICTS_CACHE = []
+                    districts = res.json().get("data", []) if res.status_code == 200 else []
+                    if _CACHE_EPOCH == epoch:
+                        _DISTRICTS_CACHE = districts
 
                 # 1. Tìm District
                 matched_dist_id = None
-                if _DISTRICTS_CACHE:
-                    for d in _DISTRICTS_CACHE:
+                if districts:
+                    for d in districts:
                         d_name = _norm(d.get("DistrictName", ""))
                         if d_name and (f" {d_name} " in f" {addr_clean} " or addr_clean.endswith(f" {d_name}")):
                             matched_dist_id = d.get("DistrictID")
@@ -154,18 +176,17 @@ class GHNShippingProvider(BaseShippingProvider):
 
                 # 2. Tìm Ward
                 matched_ward_code = None
-                if matched_dist_id not in _WARDS_CACHE:
+                wards = _WARDS_CACHE.get(matched_dist_id)
+                if wards is None:
                     res_w = await client.post(
-                        f"{self._api_url.replace('/v2', '')}/master-data/ward",
-                        headers={"Token": self._token},
+                        f"{goc.replace('/v2', '')}/master-data/ward",
+                        headers={"Token": tok},
                         json={"district_id": matched_dist_id},
                     )
-                    if res_w.status_code == 200:
-                        _WARDS_CACHE[matched_dist_id] = res_w.json().get("data", [])
-                    else:
-                        _WARDS_CACHE[matched_dist_id] = []
+                    wards = res_w.json().get("data", []) if res_w.status_code == 200 else []
+                    if _CACHE_EPOCH == epoch:
+                        _WARDS_CACHE[matched_dist_id] = wards
 
-                wards = _WARDS_CACHE.get(matched_dist_id, [])
                 for w in wards:
                     w_name = _norm(w.get("WardName", ""))
                     if w_name and (f" {w_name} " in f" {addr_clean} " or addr_clean.endswith(f" {w_name}")):
@@ -192,8 +213,13 @@ class GHNShippingProvider(BaseShippingProvider):
 
     async def tao_van_don(self, req: CreateWaybillRequest) -> CreateWaybillResult:
         client_code = str(req.client_order_code or req.ma_don).strip()
+        # Chụp trọn bộ endpoint + credential MỘT LẦN ở đầu lời gọi để không
+        # trộn URL cũ với Token/ShopId mới nếu cấu hình đồng bộ giữa chừng (KN-08).
+        api_url = self._api_url
+        token = self._token
+        shop_id = self._shop_id
         thieu = [ten for ten, gia_tri in (
-            ("GHN_TOKEN", self._token), ("GHN_SHOP_ID", self._shop_id),
+            ("GHN_TOKEN", token), ("GHN_SHOP_ID", shop_id),
         ) if not str(gia_tri or "").strip()]
         if thieu:
             return CreateWaybillResult(
@@ -209,7 +235,12 @@ class GHNShippingProvider(BaseShippingProvider):
                 ),
             )
 
-        url = f"{self._api_url}/shipping-order/create"
+        url = f"{api_url}/shipping-order/create"
+        headers = {
+            "Content-Type": "application/json",
+            "Token": token,
+            "ShopId": str(shop_id),
+        }
 
         items_payload = [
             {
@@ -222,7 +253,11 @@ class GHNShippingProvider(BaseShippingProvider):
             for it in req.items
         ]
 
-        dist_id, ward_code = await self._resolve_address(req.khach_dia_chi)
+        tok_ctx = _GHN_PHIEN_CHUP.set((api_url, token))
+        try:
+            dist_id, ward_code = await self._resolve_address(req.khach_dia_chi)
+        finally:
+            _GHN_PHIEN_CHUP.reset(tok_ctx)
         if not dist_id or not ward_code:
             return CreateWaybillResult(
                 ok=False,
@@ -256,7 +291,7 @@ class GHNShippingProvider(BaseShippingProvider):
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(url, headers=self._headers(), json=payload)
+                resp = await client.post(url, headers=headers, json=payload)
         except Exception as exc:
             return CreateWaybillResult(
                 ok=False,
@@ -682,7 +717,9 @@ async def kiem_ket_noi(
     `shop/all` là lời gọi rẻ nhất cần token mà không tạo gì. Tách riêng khỏi
     `GHNShippingProvider` để dashboard kiểm bằng giá trị CHƯA LƯU.
     """
-    goc = (api_url or settings.ghn_api_url).rstrip("/")
+    from agent import cau_hinh_dong
+
+    goc = (api_url or cau_hinh_dong.lay("GHN_API_URL")).rstrip("/")
     t0 = time.perf_counter()
     dong = client is None
     client = client or httpx.AsyncClient(timeout=15.0)

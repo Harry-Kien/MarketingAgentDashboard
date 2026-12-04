@@ -122,8 +122,31 @@ def tien_thu_ho(order: dict) -> int:
     return max(0, tong - da_thu)
 
 
+_KHOA_THEO_HANG: dict[str, tuple[str, ...]] = {
+    "ghn": ("GHN_API_URL", "GHN_TOKEN", "GHN_SHOP_ID"),
+    "ghtk": (
+        "GHTK_API_URL", "GHTK_TOKEN", "GHTK_MA_DOI_TAC", "GHTK_KHO_ID",
+        "GHTK_LAY_TEN", "GHTK_LAY_SDT", "GHTK_LAY_DIA_CHI",
+        "GHTK_LAY_TINH", "GHTK_LAY_HUYEN", "GHTK_LAY_PHUONG",
+    ),
+}
+
+
+async def _dong_bo_cau_hinh_hang(ma_hang: str) -> None:
+    """Đồng bộ cấu hình của đúng hãng vận chuyển từ CSDL ở đầu thao tác (KN-08)."""
+    khoa = _KHOA_THEO_HANG.get((ma_hang or "").strip().lower())
+    if not khoa:
+        return
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(khoa=khoa)
+
+
 async def _dong_bo_erp_sau_luu(
-    order: dict[str, Any], result: CreateWaybillResult
+    order: dict[str, Any],
+    result: CreateWaybillResult,
+    *,
+    _da_dong_bo: bool = False,
 ) -> None:
     """Thử riêng bước ERP; lỗi ERP không được làm mất kết quả GHN."""
     if not order.get("erp_ma_don"):
@@ -136,7 +159,7 @@ async def _dong_bo_erp_sau_luu(
 
     try:
         result.thong_tin_them["erp_sync"] = await dong_bo_ngay(
-            str(order["ma_don"])
+            str(order["ma_don"]), _da_dong_bo=_da_dong_bo
         )
     except Exception as exc:  # noqa: BLE001 - mã GHN vẫn phải được trả về
         result.thong_tin_them["erp_sync"] = {
@@ -174,6 +197,12 @@ async def tao_van_don_cho_don(
         provider = get_provider(provider_name)
     except ValueError as exc:
         return CreateWaybillResult(ok=False, loi=str(exc))
+    from agent import cau_hinh_dong
+
+    try:
+        await _dong_bo_cau_hinh_hang(provider.code)
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        return CreateWaybillResult(ok=False, don_vi=provider.code, loi=str(exc))
     order = await db.fetchrow(
         "SELECT * FROM orders WHERE ma_don = $1", ma_don
     )
@@ -629,7 +658,9 @@ async def tao_van_don_cho_don(
             client_order_code=claimed_client_code,
         )
 
-        await _dong_bo_erp_sau_luu(order_saved, result)
+        await _dong_bo_erp_sau_luu(
+            order_saved, result, _da_dong_bo=provider.code in _KHOA_THEO_HANG
+        )
 
         # BÁO MÃ CHO KHÁCH.
         #
@@ -753,6 +784,14 @@ async def tra_cuu_van_don(ma_tra_cuu: str) -> TrackingResult:
             return TrackingResult(ok=False, ma_van_don=ma_sach, don_vi="",
                                   trang_thai_noi_bo=InternalShippingStatus.DELIVERING,
                                   trang_thai_goc="khong_tra_duoc", loi=str(exc))
+        from agent import cau_hinh_dong
+
+        try:
+            await _dong_bo_cau_hinh_hang(provider.code)
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            return TrackingResult(ok=False, ma_van_don=ma_sach, don_vi=provider.code,
+                                  trang_thai_noi_bo=InternalShippingStatus.DELIVERING,
+                                  trang_thai_goc="loi_cau_hinh_csdl", loi=str(exc))
         return await provider.tra_cuu(ma_sach)
 
     ma_van_don = str(order.get("ma_van_don") or "").strip()
@@ -774,6 +813,14 @@ async def tra_cuu_van_don(ma_tra_cuu: str) -> TrackingResult:
         return TrackingResult(ok=False, ma_van_don=ma_van_don, don_vi=provider_name,
                               trang_thai_noi_bo=InternalShippingStatus.DELIVERING,
                               trang_thai_goc="khong_tra_duoc", loi=str(exc))
+    from agent import cau_hinh_dong
+
+    try:
+        await _dong_bo_cau_hinh_hang(provider.code)
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        return TrackingResult(ok=False, ma_van_don=ma_van_don, don_vi=provider.code,
+                              trang_thai_noi_bo=InternalShippingStatus.DELIVERING,
+                              trang_thai_goc="loi_cau_hinh_csdl", loi=str(exc))
     result = await provider.tra_cuu(ma_van_don)
 
     # Cập nhật lại vị trí / trạng thái vào CSDL nếu có thay đổi

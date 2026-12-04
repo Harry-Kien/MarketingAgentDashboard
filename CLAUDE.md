@@ -8,7 +8,7 @@ không phải nhớ gõ prompt mở đầu — chỉ cần nói việc cần là
 ## Dự án này là gì
 
 Hệ thống **chăm sóc khách hàng (CSKH)** cho cửa hàng mỹ phẩm BLANICA: nhận
-tin Zalo (và Facebook / Instagram / WhatsApp / web qua Chatwoot), tra tài
+tin đa kênh (Zalo, Facebook, Instagram, WhatsApp, webchat), tra tài
 liệu công ty để trả lời **có căn cứ**, gọi công cụ khi cần số liệu thật, tự
 lên đơn, **chuyển cho người khi vượt thẩm quyền**.
 
@@ -308,9 +308,10 @@ docker compose exec postgres psql -U agent -d marketing_agent -c \
 Ghi ở đây vì không có mục này thì sự cố ấy là sự cố không lối thoát, và nó
 xảy ra đúng vào lúc không ai còn vào được dashboard để đọc hướng dẫn.
 
-**Không chép mã ZaloCRM vào repo.** Nó là AGPL-3.0; chép vào là toàn bộ hệ
-thống phải công bố mã nguồn. Submodule trỏ vào fork của chủ dự án, giao
-tiếp chỉ qua HTTP API. Xem `docs/co-so-ly-thuyet.md` mục 10.
+**Không chép mã nguồn AGPL (như ZaloCRM) vào repo.** Giấy phép AGPL-3.0 buộc
+công bố toàn bộ mã nguồn nếu gộp chung; tích hợp ZaloCRM cũ (cùng submodule)
+đã gỡ bỏ hoàn toàn, hệ thống chạy độc lập bằng các kênh native. Xem
+`docs/co-so-ly-thuyet.md` mục 10.
 
 ---
 

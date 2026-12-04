@@ -322,21 +322,14 @@ async def recent_events(
 async def list_channels(_quyen: dict = Depends(can_quyen("kenh.doc"))) -> dict:
     """
     Kênh nào đang nối vào hệ thống, và đi bằng cơ chế gì.
-
-    Hai kênh chạy ngược nhau (ZaloCRM kéo, Chatwoot đẩy) mà agent không
-    phân biệt — đây là chỗ nhìn thấy điều đó.
     """
     bat = set(channels.dang_bat())
-    co_che = {"zalocrm": "polling", "chatwoot": "webhook"}
     return {"channels": [
         {
             "ten": ten,
             "dang_bat": ten in bat,
-            "co_che": co_che.get(ten, "webhook"),
-            "webhook_url": (
-                f"{settings.public_base_url}/webhook/{ten}"
-                if co_che.get(ten) == "webhook" else ""
-            ),
+            "co_che": "webhook",
+            "webhook_url": f"{settings.public_base_url}/webhook/{ten}",
         }
         for ten in channels.tat_ca()
     ]}

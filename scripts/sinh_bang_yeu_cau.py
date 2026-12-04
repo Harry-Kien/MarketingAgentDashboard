@@ -793,9 +793,9 @@ MUC: tuple[Muc, ...] = (
                (T + "test_cong_tac_ai_toan_cuc.py::test_nhan_vien_da_tiep_quan_thi_AI_khong_tra_loi_du_dang_BAT",
                 T + "test_cong_tac_ai_toan_cuc.py::test_bat_lai_AI_khong_gianh_hoi_thoai_nhan_vien_dang_cam",
                 T + "test_cong_tac_ai_toan_cuc.py::test_agent_bat_xet_nguoi_tiep_quan_TRUOC_cong_tac")),
-        YeuCau("Chế độ Gợi ý / Tự động rời thanh trên vào Cấu hình cơ bản (ngắt khẩn cấp ở lại "
-               "thanh trên)", DAT,
-               (T + "test_cay_menu.py::test_bo_chon_che_do_roi_thanh_tren_vao_cau_hinh_co_ban",)),
+        YeuCau("Chế độ Gợi ý / Tự động và công tắc AI rời thanh trên / Cấu hình cơ bản sang "
+               "Chính sách & Ủy quyền (ngắt khẩn cấp ở lại thanh trên)", DAT,
+               (T + "test_cay_menu.py::test_bo_chon_che_do_roi_cau_hinh_co_ban_sang_uy_quyen",)),
         YeuCau("Một cấu hình AI chung cho mọi kênh", MOT_PHAN,
                (T + "test_cay_menu.py::test_khe_nha_cung_cap_nam_trong_ai_co_ban",
                 T + "test_agent_bat_theo_kenh.py::test_tat_theo_kenh_thi_chan_va_NOI_RO_LY_DO",

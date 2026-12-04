@@ -144,7 +144,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 19 — Đổ
 | 4.9 | Khổ hẹp: thanh bên thu gọn, mở bằng ☰ | Đạt | `test_cay_menu::test_thanh_ben_thu_gon_o_kho_hep` |
 | 4.10 (bảng 4.8) | Ẩn CSAT và cấu hình VietQR khỏi giao diện, giữ mã nguồn và API *Bảng ghi tạm hoãn — đã ẩn đúng như bảng, có test canh.* | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con`<br>`test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **99** hàm test.
+Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **100** hàm test.
 
 **Cây menu đọc từ `dashboard/index.html`:**
 
@@ -156,7 +156,7 @@ Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **99** h�
 6. Phân tích (`sohieu`)
 7. Cài đặt & Quản trị (thu gọn được)
     - Cấu hình chung (`cauhinhchung`) — tab: Quản lý nhãn (`cc-nhan`), Tin nhắn & Quy tắc tự động (`cc-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
-    - Cấu hình AI Agent (`cauhinhai`) — tab: Cấu hình cơ bản (`ai-co-ban`), Tri thức (RAG) (`ai-tri-thuc`), Kỹ năng & Công cụ (`ai-ky-nang`), Chính sách & Ủy quyền (`ai-chinh-sach`), Phòng thử (`ai-phong-thu`)
+    - Cấu hình AI Agent (`cauhinhai`) — tab: Cấu hình cơ bản (`ai-co-ban`), Tri thức (RAG) (`ai-tri-thuc`), Kỹ năng & Công cụ (`ai-ky-nang`), Ủy quyền (`ai-chinh-sach`), Phòng thử (`ai-phong-thu`)
     - Nhân sự & Phân quyền (`nhansu`) — tab: Nhân viên (`ns-nhan-vien`), Vai trò & Quyền (`ns-vai-tro`), Lịch sử (`ns-lich-su`), Lịch ca (`ns-lich-ca`)
     - Hệ thống & Nhật ký (`hethong`) — tab: Sức khoẻ hệ thống (`ht-suc-khoe`), Sao lưu & Bảo trì (`ht-sao-luu`), Nhật ký hoạt động (`ht-nhat-ky`)
 
@@ -184,7 +184,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 5.1 | Năm tab: Cấu hình cơ bản, Tri thức (RAG), Kỹ năng & Công cụ, Chính sách & Ủy quyền, Phòng thử; ba màn cũ chuyển vào nguyên vẹn | Đạt | `test_cay_menu::test_tab_dung_id_hop_dong_va_nam_dung_man`<br>`test_cay_menu::test_noi_dung_cu_nam_dung_tab` |
 | 5.2 | Công tắc bật/tắt AI Agent toàn cục: bền qua khởi động lại, ghi nhật ký, máy chủ từ chối thì công tắc trả về | Đạt | `test_cay_menu::test_cong_tac_ai_ghi_dung_duong_runtime`<br>`test_cong_tac_ai_toan_cuc::test_ai_TAT_khong_tra_loi_khong_nhap_va_vao_hang_cho_nguoi` |
 | 5.3 | Hội thoại nhân viên đã tiếp quản thì AI không chen vào, dù công tắc đang bật; bật lại không giành hội thoại | Đạt | `test_cong_tac_ai_toan_cuc::test_nhan_vien_da_tiep_quan_thi_AI_khong_tra_loi_du_dang_BAT`<br>`test_cong_tac_ai_toan_cuc::test_bat_lai_AI_khong_gianh_hoi_thoai_nhan_vien_dang_cam`<br>`test_cong_tac_ai_toan_cuc::test_agent_bat_xet_nguoi_tiep_quan_TRUOC_cong_tac` |
-| 5.4 | Chế độ Gợi ý / Tự động rời thanh trên vào Cấu hình cơ bản (ngắt khẩn cấp ở lại thanh trên) | Đạt | `test_cay_menu::test_bo_chon_che_do_roi_thanh_tren_vao_cau_hinh_co_ban` |
+| 5.4 | Chế độ Gợi ý / Tự động và công tắc AI rời thanh trên / Cấu hình cơ bản sang Chính sách & Ủy quyền (ngắt khẩn cấp ở lại thanh trên) | Đạt | `test_cay_menu::test_bo_chon_che_do_roi_cau_hinh_co_ban_sang_uy_quyen` |
 | 5.5 (bảng 5.4) | Một cấu hình AI chung cho mọi kênh *Luồng chính là một cấu hình; hồ sơ agent theo kênh và công tắc agent theo kênh vẫn còn, gói trong mục "Nâng cao".* | Đạt một phần | `test_cay_menu::test_khe_nha_cung_cap_nam_trong_ai_co_ban`<br>`test_agent_bat_theo_kenh::test_tat_theo_kenh_thi_chan_va_NOI_RO_LY_DO`<br>`test_ho_so_agent::test_main_truyen_ho_so_theo_kenh` |
 | 5.6 | Nhà cung cấp AI, khoá, model chỉnh ở Cấu hình cơ bản và có hiệu lực ngay | Đạt | `test_ket_noi_tich_hop::test_model_chat_tren_dashboard_co_hieu_luc`<br>`test_ket_noi_tich_hop::test_kiem_ai_dung_model_chat_va_endpoint_vua_go` |
 | 5.7 | Phòng thử mô phỏng công cụ ghi (không gọi thật); công cụ ghi đã cho phép chỉ gọi thật ở chế độ Tự động | Đạt | `test_thu_nghiem_mcp::test_ghi_trong_sandbox_khong_goi_that`<br>`test_thu_nghiem_mcp::test_ghi_da_cho_phep_thi_goi_that` |
@@ -344,7 +344,7 @@ Test canh nêu tên: **17**; các tệp test ấy (4 tệp) có tổng **60** h�
 | 10.7 | Xoá dữ liệu khách (PDPD) xoá ngay media của khách, trừ nội dung người khác còn giữ; sao lưu gồm media | Đạt | `test_media_khach_gui::test_pdpd_xoa_media_cua_khach_tru_noi_dung_nguoi_khac_con_giu`<br>`test_media_khach_gui::test_pdpd_ghi_tham_chieu_TRUOC_khi_xoa_hoi_thoai`<br>`test_media_khach_gui::test_sao_luu_gom_media_bo_tep_tam_va_khong_de_ban_ro` |
 | 10.8 | Khung "Media khách gửi" ở Hệ thống > Sao lưu & Bảo trì; mọi route media khai quyền | Đạt | `test_media_khach_gui::test_dashboard_gan_khung_media`<br>`test_media_khach_gui::test_route_media_deu_khai_quyen` |
 
-Test canh nêu tên: **26**; các tệp test ấy (1 tệp) có tổng **39** hàm test.
+Test canh nêu tên: **26**; các tệp test ấy (1 tệp) có tổng **38** hàm test.
 
 Mặc định đọc từ `agent/config.py`: giữ **180 ngày** kể từ lần gửi gần nhất, trần **25 MB** mỗi tệp.
 
@@ -385,13 +385,13 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 2 — Phân 
 
 Test canh nêu tên: **22**; các tệp test ấy (4 tệp) có tổng **54** hàm test.
 
-**Danh mục quyền đọc từ `agent/core/quyen.py`:** 46 quyền trong 11 nhóm chức năng; 2 tên đã gỡ, không bao giờ dùng lại.
+**Danh mục quyền đọc từ `agent/core/quyen.py`:** 47 quyền trong 11 nhóm chức năng; 2 tên đã gỡ, không bao giờ dùng lại.
 
 | Nhóm | Số quyền | Quyền |
 |---|---|---|
 | Hội thoại | 5 | `hoi_thoai.doc`, `hoi_thoai.xem_tat_ca`, `hoi_thoai.tra_loi`, `hoi_thoai.nhan`, `hoi_thoai.ghi_chu` |
 | Khách hàng | 7 | `khach.doc`, `khach.xem_tat_ca`, `khach.sua`, `khach.giao`, `khach.gop`, `khach.pii`, `khach.xoa` |
-| Đơn hàng | 2 | `don.doc`, `don.sua` |
+| Đơn hàng | 3 | `don.doc`, `don.tao`, `don.sua` |
 | Kho | 3 | `kho.doc`, `kho.sua`, `catalog.duyet` |
 | Công việc | 4 | `cong_viec.doc`, `cong_viec.xem_tat_ca`, `cong_viec.sua`, `cong_viec.giao` |
 | Phân tích | 1 | `bao_cao.doc` |
@@ -471,7 +471,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 14.8 | Lịch ca trực và lịch nghỉ; bộ định tuyến chỉ giao cho người đang trong ca | Đạt | `test_lich_ca::test_bo_dinh_tuyen_bo_qua_nguoi_het_ca`<br>`test_lich_ca::test_lich_nghi_thang_ca_truc`<br>`test_lich_ca::test_bo_dinh_tuyen_khong_giao_cho_nguoi_bi_khoa` |
 | 14.9 | Quy tắc tự động tạo việc có tuỳ chọn tự phân công | Đạt | `test_he_thong_giao_viec::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la` |
 
-Test canh nêu tên: **23**; các tệp test ấy (3 tệp) có tổng **69** hàm test.
+Test canh nêu tên: **23**; các tệp test ấy (3 tệp) có tổng **70** hàm test.
 
 **Nơi hiện thực**
 
@@ -508,7 +508,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 19 — Đổ
 | 15.8 | Chỉ số SLA ở Phân tích: đúng hạn, vi phạm, xu hướng; mục tiêu sau chuyển giao; giải quyết AI / nhân viên | Đạt | `test_sla_muc_tieu_lich::test_phan_tich_muc_tieu_chuyen_giao_va_giai_quyet_ai_nhan_vien` |
 | 15.9 | Tab SLA & Giờ làm việc; lịch và mục tiêu lưu trên dashboard có hiệu lực ở mọi nơi | Đạt | `test_sla_muc_tieu_lich::test_giao_dien_sla_gan_tab_va_khong_trung_o_cau_hinh`<br>`test_sla_muc_tieu_lich::test_api_lich_va_muc_tieu_co_hieu_luc_o_moi_noi` |
 
-Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **69** hàm test.
+Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **70** hàm test.
 
 Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** thời hạn.
 
@@ -656,7 +656,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 19.5 | API chỉ trả thông báo của chính người đăng nhập; đánh dấu đã đọc không làm xong việc gì | Đạt | `test_thong_bao_noi_bo::test_api_chi_thay_cua_minh_doc_khong_lam_xong_viec_gi`<br>`test_thong_bao_noi_bo::test_api_doi_dang_nhap`<br>`test_thong_bao_noi_bo::test_moi_duong_thong_bao_duoc_khai_mien_tru_tung_cai` |
 | 19.6 | Sinh thông báo hỏng không bao giờ làm hỏng lượt trả lời khách, nhưng ghi lỗi | Đạt | `test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
 
-Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **58** hàm test.
+Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **59** hàm test.
 
 **Loại thông báo đọc từ `agent/core/thong_bao_noi_bo.py`** (12): Được giao hội thoại, AI chuyển giao, Cần duyệt, Được giao việc, SLA sắp trễ, SLA đã trễ, Việc chưa phân công, Việc bị hủy, Việc quá hạn, Kênh cần xác thực lại, Tin nhắn gửi thất bại, Được giao khách hàng.
 
@@ -693,7 +693,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 
 Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** hàm test.
 
-**Khả năng từng plugin kênh, đọc từ `KHA_NANG_KENH` của adapter** (9 plugin, 10 khả năng):
+**Khả năng từng plugin kênh, đọc từ `KHA_NANG_KENH` của adapter** (7 plugin, 10 khả năng):
 
 | Plugin | Nhận và gửi văn bản | Nhận ảnh khách gửi | Nhận tệp khác (video, tài liệu…) | Gửi ảnh cho khách | Gửi tệp không phải ảnh | Trạng thái Đã gửi (nền tảng đã nhận tin) | Biên nhận đã tới máy khách | Biên nhận khách đã xem | Hiện “đang gõ…” | Ẩn bình luận công khai |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -703,8 +703,6 @@ Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** h�
 | WhatsApp | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | Zalo cá nhân | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | Chat trên website | ✓ | — | — | — | — | ✓ | — | — | — | — |
-| ZaloCRM (kênh cũ) | ✓ | — | — | — | — | ✓ | — | — | — | — |
-| Chatwoot (kênh cũ) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | — |
 | Messenger (kênh cũ, token trong .env) | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | — | ✓ | ✓ |
 
 **Nơi hiện thực**
@@ -745,9 +743,9 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **305** — **289** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **303** — **287** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
-- Migration SQL đã chốt checksum: **69** tệp.
+- Migration SQL đã chốt checksum: **70** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
 
 ## Bảo mật
@@ -821,24 +819,24 @@ Toàn repo: **410+** tệp test, **4200+** hàm test (đếm `def test_` bằng 
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 1 | 22 |
-| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 99 |
+| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 100 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 89 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 28 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 4 | 52 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 94 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 60 |
-| 10. Media khách gửi | 1 | 39 |
+| 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
-| 14. Phân công công việc | 3 | 69 |
-| 15. SLA | 3 | 69 |
+| 14. Phân công công việc | 3 | 70 |
+| 15. SLA | 3 | 70 |
 | 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 53 |
 | 17. Ba cấp ủy quyền hành động của AI | 2 | 39 |
 | 18. Trách nhiệm giải trình của AI | 3 | 36 |
-| 19. Thông báo nội bộ (chuông) | 2 | 58 |
+| 19. Thông báo nội bộ (chuông) | 2 | 59 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 667 |
+| Phi chức năng (Phần B) | 40 | 666 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

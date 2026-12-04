@@ -13,8 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-_BO_QUA = {"node_modules", ".venv", ".git", "__pycache__", "worktrees", "video-studio",
-           "chatwoot-personal", "ZaloCRM"}
+_BO_QUA = {"node_modules", ".venv", ".git", "__pycache__", "worktrees", "video-studio"}
 _DUOI = ("*.py", "*.js", "*.mjs", "*.html", "*.sql", "*.css", "*.md")
 _XAU = {chr(c) for c in range(32)} - {"\n", "\r", "\t"}
 
@@ -39,8 +38,7 @@ def test_co_quet_du_tep():
 def test_khong_duyet_sau_vao_submodule_va_node_modules(tmp_path, monkeypatch):
     import sys
 
-    for ten in ("agent/main.py", "chatwoot-personal/app.js", "ZaloCRM/app.js",
-                "connectors/x/node_modules/x/app.js"):
+    for ten in ("agent/main.py", "connectors/x/node_modules/x/app.js"):
         p = tmp_path / ten
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("", encoding="utf-8")

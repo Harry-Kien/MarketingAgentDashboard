@@ -29,7 +29,6 @@ import socket
 from urllib.parse import urlparse
 
 from agent import db
-from agent.config import settings
 
 
 class LoiUngDung(ValueError):
@@ -44,20 +43,13 @@ _TEN_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
 # ULA, Python xếp vào `is_private`) — liệt kê riêng.
 _METADATA = frozenset({ipaddress.ip_address("fd00:ec2::254")})
 
-# Bốn app viết sẵn. Không xoá được, không ghi đè được — chúng có xử lý
-# riêng trong `_dich()` (đọc `zalocrm_base_url` / `chatwoot_base_url`).
+# App viết sẵn. Không xoá được, không ghi đè được.
 MAC_DINH: dict[str, str] = {
-    "zalocrm": "http://127.0.0.1:3080",
-    "chatwoot": "http://127.0.0.1:3200",
     "n8n": "http://127.0.0.1:5678",
-    "minio": "http://127.0.0.1:9001",
 }
 
 NHAN_MAC_DINH = {
-    "zalocrm": "ZaloCRM",
-    "chatwoot": "Chatwoot",
     "n8n": "n8n",
-    "minio": "MinIO",
 }
 
 # Trần số app tự đăng ký. Mỗi app là một tab trên dashboard; quá số này thì
@@ -207,10 +199,6 @@ async def liet_ke() -> dict:
 
 
 def _dia_chi_mac_dinh(ten: str) -> str:
-    if ten == "zalocrm" and settings.zalocrm_base_url:
-        return settings.zalocrm_base_url.rstrip("/")
-    if ten == "chatwoot" and settings.chatwoot_base_url:
-        return settings.chatwoot_base_url.rstrip("/")
     return MAC_DINH[ten]
 
 

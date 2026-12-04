@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from agent import suc_khoe  # noqa: E402
-from agent.config import settings  # noqa: E402
 
 
 def chay(coro):
@@ -33,11 +32,9 @@ def chay(coro):
 
 
 @pytest.fixture
-def khong_kenh_di_san(monkeypatch):
-    """Tắt hai kênh cũ để chỉ còn native quyết định kết quả."""
-    monkeypatch.setattr(settings, "zalocrm_api_key", "")
-    monkeypatch.setattr(settings, "chatwoot_base_url", "")
-    monkeypatch.setattr(settings, "chatwoot_api_token", "")
+def khong_kenh_di_san():
+    """Hai kênh di sản (Chatwoot, ZaloCRM) đã bị gỡ; chỉ còn native quyết định."""
+    return None
 
 
 def _dat_tai_khoan(monkeypatch, rows: list[dict] | Exception):

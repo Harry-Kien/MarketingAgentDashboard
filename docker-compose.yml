@@ -19,7 +19,6 @@
 #
 # ============================================================
 #  Hạ tầng phụ trợ cho Marketing Agent
-#  ZaloCRM chạy compose RIÊNG của nó (không sửa, giữ AGPL tách bạch).
 #  File này dựng: Postgres+pgvector, n8n, Langfuse (tuỳ chọn).
 # ============================================================
 name: marketing-agent

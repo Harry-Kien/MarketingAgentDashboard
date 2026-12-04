@@ -14,19 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_chatwoot_thieu_secret_la_tu_choi(monkeypatch):
-    """
-    Hàm kiểm chữ ký phải hỏng-ĐÓNG tự thân, không dựa vào chỗ gọi.
-
-    Bản trước trả True khi thiếu secret. Chỗ gọi duy nhất hiện tại có kiểm
-    secret trước, nên chưa ai khai thác được — nhưng hàm mang tên "hợp lệ"
-    mà trả True cho một webhook chưa xác minh là bẫy cho người gọi kế tiếp.
-    """
-    from agent import main
-    monkeypatch.setattr(main.settings, "chatwoot_webhook_secret", "")
-    assert main._chatwoot_signature_hop_le(b"{}", {}) is False
-
-
 def test_token_mcp_so_hang_thoi_gian():
     """`==` trên chuỗi dừng ở ký tự sai đầu tiên → đo thời gian đoán dần được token."""
     src = (ROOT / "agent" / "main.py").read_text(encoding="utf-8")

@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field
 
 from agent import db, runtime
 from agent.channels import registry as channels
-from agent.channels import zalocrm_accounts as zalo_acc
 from agent.core.cham_mot_luot import tu_cam_hai_dang
 from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
 from agent.omnichannel.outbound_service import (
@@ -621,61 +620,6 @@ async def attachment_file(
         "Content-Disposition": "inline" if mo_trong_tab
         else f'attachment; filename="tep{duong.suffix}"',
     })
-
-
-# ---------------------------------------------------------------
-#  Nick Zalo
-#
-#  Public API của ZaloCRM không liệt kê được nick, nên phần này đọc
-#  CHỈ ĐỌC từ CSDL của nó. Xem agent/channels/zalocrm_accounts.py.
-# ---------------------------------------------------------------
-
-class ChonNickIn(BaseModel):
-    zalo_account_id: str
-
-
-@router.get("/zalo/accounts")
-async def zalo_accounts(_quyen: dict = Depends(can_quyen("kenh.doc"))) -> dict:
-    ds = await zalo_acc.danh_sach()
-    return {
-        "accounts": ds,
-        "dang_chon": runtime.STATE.get("zalo_account_id") or "",
-        "ghi_chu": "" if ds else (
-            "Không đọc được danh sách nick. Kiểm tra container zalo-crm-db "
-            "đang chạy và ZALOCRM_DB_URL trong .env."
-        ),
-    }
-
-
-@router.post("/zalo/account")
-async def set_default_account(body: ChonNickIn, _quyen: dict = Depends(can_quyen("kenh.sua"))) -> dict:
-    """Đặt nick mặc định cho mọi hội thoại chưa ghim riêng."""
-    if body.zalo_account_id and not await zalo_acc.hop_le(body.zalo_account_id):
-        raise HTTPException(422, "Nick không tồn tại hoặc đang không kết nối")
-    runtime.update(zalo_account_id=body.zalo_account_id)
-    ten = str(_quyen.get("ten_dang_nhap") or _quyen.get("id") or "")
-    await db.log_event("zalo.account.default", actor=ten or "system",
-                       account_id=body.zalo_account_id)
-    return {"dang_chon": body.zalo_account_id}
-
-
-@router.post("/conversations/{conv_id}/account")
-async def pin_conversation_account(conv_id: uuid.UUID, body: ChonNickIn, _quyen: dict = Depends(can_quyen("hoi_thoai.nhan"))) -> dict:
-    """Ghim một nick cho riêng hội thoại này. Chuỗi rỗng = bỏ ghim."""
-    await chan_neu_ngoai_kenh(conv_id, _quyen)
-    acc = body.zalo_account_id or None
-    if acc and not await zalo_acc.hop_le(acc):
-        raise HTTPException(422, "Nick không tồn tại hoặc đang không kết nối")
-    row = await db.fetchrow(
-        "UPDATE conversations SET zalo_account_id = $2, updated_at = now() "
-        "WHERE id = $1 RETURNING id, zalo_account_id", conv_id, acc,
-    )
-    if not row:
-        raise HTTPException(404, "Không tìm thấy hội thoại")
-    ten = str(_quyen.get("ten_dang_nhap") or _quyen.get("id") or "")
-    await db.log_event("zalo.account.pinned", actor=ten or "system",
-                       ref_id=conv_id, account_id=acc)
-    return row
 
 
 # ===============================================================

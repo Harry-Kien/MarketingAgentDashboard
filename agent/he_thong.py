@@ -56,38 +56,11 @@ DICH_VU = [
         "can_dang_nhap": True,
     },
     {
-        "ma": "zalocrm",
-        "ten": "ZaloCRM",
-        "mo_ta": "Quét QR thêm nick Zalo, xem danh bạ và lịch hẹn",
-        "url": "http://localhost:3080",
-        "kiem": "http://localhost:3080/",
-        "can_dang_nhap": True,
-        "nhung_duoc": True,
-    },
-    {
-        "ma": "chatwoot",
-        "ten": "Chatwoot",
-        "mo_ta": "Nối Facebook, Instagram, WhatsApp, chat web, email",
-        "url": "http://localhost:3200",
-        "kiem": "http://localhost:3200/",
-        "can_dang_nhap": True,
-        "nhung_duoc": True,
-    },
-    {
         "ma": "n8n",
         "ten": "n8n",
         "mo_ta": "Định tuyến cảnh báo ra ngoài (Zalo, Telegram, Slack...)",
         "url": "http://localhost:5678",
         "kiem": "http://localhost:5678/",
-        "can_dang_nhap": True,
-        "nhung_duoc": True,
-    },
-    {
-        "ma": "minio",
-        "ten": "MinIO",
-        "mo_ta": "Kho file đính kèm của ZaloCRM",
-        "url": "http://localhost:9001",
-        "kiem": "http://localhost:9000/minio/health/live",
         "can_dang_nhap": True,
         "nhung_duoc": True,
     },
@@ -180,9 +153,9 @@ async def kiem_tat_ca() -> dict:
         # Nhắc lại ngay trong dữ liệu, để người đọc API cũng thấy: mỗi thứ
         # chạy riêng là CHỦ Ý, không phải chưa làm xong.
         "vi_sao_tach": (
-            "Mỗi dịch vụ chạy tiến trình riêng có chủ ý: ZaloCRM mang giấy "
-            "phép AGPL nên phải cô lập, còn Chatwoot là ứng dụng Rails cần "
-            "nhận bản vá từ thượng nguồn. Trang này là một cổng vào duy nhất "
-            "để nhớ, không phải một tiến trình duy nhất để chạy."
+            "Mỗi dịch vụ chạy tiến trình riêng có chủ ý: các công cụ phụ trợ "
+            "(n8n, ERP) có vòng đời độc lập với ứng dụng CSKH chính. Trang này "
+            "là một cổng vào duy nhất để nhớ, không phải một tiến trình duy "
+            "nhất để chạy."
         ),
     }

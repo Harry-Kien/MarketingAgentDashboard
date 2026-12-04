@@ -73,9 +73,9 @@ Kiểm còn giá trị mặc định nào không:
 python -m scripts.san_sang
 ```
 
-Bắt buộc đổi: `WEBHOOK_SECRET`, mật khẩu Postgres, mật khẩu Chatwoot,
-`SECRET_KEY_BASE`. Bí mật mặc định trong tài liệu công khai không phải bí
-mật.
+Bắt buộc đổi: `WEBHOOK_SECRET`, mật khẩu Postgres, `CREDENTIAL_MASTER_KEYS`,
+và mật khẩu tài khoản quản trị. Bí mật mặc định trong tài liệu công khai không
+phải bí mật.
 
 ### 2. Bật HTTPS và cookie an toàn
 
@@ -91,10 +91,11 @@ thì trình duyệt không gửi cookie và không ai đăng nhập được.
 
 ### 3. Đóng cổng không cần mở ra ngoài
 
-Hiện ZaloCRM nghe ở `0.0.0.0:3080` — cả mạng LAN vào được. Kiểm:
+Mọi dịch vụ nội bộ (Postgres `5433`, n8n `5678`, sidecar Zalo cá nhân `3210`)
+chỉ được nghe trên `127.0.0.1`, không mở ra mạng LAN. Kiểm:
 
 ```bash
-netstat -ano | findstr LISTENING | findstr "3080 3200 5433 5434 8000"
+netstat -ano | findstr LISTENING | findstr "3210 5433 5678 8000"
 ```
 
 Chỉ cổng của lớp proxy được ra ngoài. Mọi thứ khác chỉ `127.0.0.1`.
@@ -136,7 +137,7 @@ Sửa xong chạy `python -m scripts.ingest`.
 
 ### Zalo cá nhân là vùng xám điều khoản
 
-ZaloCRM điều khiển một nick Zalo cá nhân. Điều khoản của Zalo không cho
+Sidecar Zalo cá nhân điều khiển một nick Zalo cá nhân. Điều khoản của Zalo không cho
 phép điều này. Rủi ro thật là **khoá nick**, và nick khoá thì mất luôn lịch
 sử hội thoại với khách.
 
@@ -170,7 +171,7 @@ python -m scripts.eval_nhieu_luot         # chạy thật, tốn tiền
 
 ### Một máy, không có phương án khi máy hỏng
 
-Toàn bộ chạy trên một máy: Postgres, agent, Chatwoot, ZaloCRM. Ổ cứng hỏng
+Toàn bộ chạy trên một máy: Postgres, agent, n8n, sidecar Zalo cá nhân. Ổ cứng hỏng
 là dừng toàn bộ. Với tiệm nhỏ thì chấp nhận được nếu có sao lưu; với doanh
 nghiệp lớn hơn thì cần tách CSDL ra dịch vụ có sao lưu sẵn.
 

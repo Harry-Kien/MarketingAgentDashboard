@@ -27,7 +27,7 @@ def test_chan_ca_ho_env():
     assert ".env*" in DONG, "phải chặn cả họ .env*, không liệt kê từng biến thể"
 
 
-@pytest.mark.parametrize("mau", [".env.example", ".env.chatwoot.example"])
+@pytest.mark.parametrize("mau", [".env.example"])
 def test_van_giu_ban_mau_di_theo_repo(mau):
     """Chặn cả họ mà quên ngoại lệ là máy vừa clone không có gì để chép."""
     assert f"!{mau}" in DONG, f"{mau} PHẢI lên repo"

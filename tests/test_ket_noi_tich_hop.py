@@ -317,8 +317,10 @@ def test_ghi_lich_su_khong_co_tham_so_gia_tri():
     ("/webhook/native/zalo-oa/00000000-0000-0000-0000-00000000000a",
      ("zalo_oa", "00000000-0000-0000-0000-00000000000a")),
     ("/webhook/native/zalo-personal/rac", ("zalo_personal", None)),
-    ("/webhook/chatwoot", ("chatwoot", None)),
-    ("/webhook", ("zalocrm", None)),
+    ("/webhook/messenger", ("messenger", None)),
+    ("/webhook/chatwoot", ("khac", None)),
+    ("/webhook/zalocrm", ("khac", None)),
+    ("/webhook", ("khac", None)),
 ])
 def test_phan_loai_webhook(duong, ky_vong):
     dv, tk = kn.phan_loai_webhook(duong)

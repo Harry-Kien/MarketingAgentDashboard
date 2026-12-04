@@ -696,7 +696,7 @@ _DON_MOI_GIAY = 3600.0
 _lan_don_cuoi = 0.0
 
 _NATIVE = {"meta": "meta", "zalo-oa": "zalo_oa", "zalo-personal": "zalo_personal"}
-_KENH_CU = {"messenger", "chatwoot", "zalocrm", "zalo_oa"}
+_KENH_CU = {"messenger", "zalo_oa"}
 
 
 def _uuid(s: str) -> UUID | None:
@@ -712,7 +712,7 @@ def phan_loai_webhook(duong: str) -> tuple[str, UUID | None]:
     if not phan or phan[0] != "webhook":
         return "khac", None
     if len(phan) == 1:
-        return "zalocrm", None           # `/webhook` trần: cấu hình ZaloCRM cũ
+        return "khac", None
     if phan[1] == "shipping":
         hang = phan[2] if len(phan) > 2 else ""
         return (hang if hang in ("ghn", "ghtk", "mock") else "khac"), None

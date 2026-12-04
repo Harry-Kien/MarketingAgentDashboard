@@ -40,12 +40,12 @@ Dự án tuân theo các quy tắc nhất quán phản ánh kiến trúc và mi�
 
 | Tên biến A | Tên biến B | Sự khác biệt cốt lõi |
 |---|---|---|
-| `channel` | `nen_tang` | `channel` là adapter kỹ thuật tiếp nhận (`zalocrm`, `chatwoot`, `messenger`).<br>`nen_tang` là mạng xã hội gốc của khách (`facebook`, `instagram`, `whatsapp`, `zalo`). Chatwoot gộp nhiều nền tảng về một kênh duy nhất. |
+| `channel` | `nen_tang` | `channel` là kênh kỹ thuật tiếp nhận (native: `zalo_personal`, `zalo_oa`, `facebook`, `instagram`, `whatsapp`, `webchat`; dữ liệu lịch sử cũ có thể còn `zalocrm`, `chatwoot`).<br>`nen_tang` là mạng xã hội gốc của khách (`facebook`, `instagram`, `whatsapp`, `zalo`, `webchat`). |
 | `customer_ref` | `khach_ten` / `customer_name` | `customer_ref` là ID duy nhất của khách trên kênh nhắn tin (ví dụ Zalo ID, PSID của FB).<br>`khach_ten` / `customer_name` là tên hiển thị hoặc họ tên thật khách cung cấp khi chốt đơn. |
 | `ton_kho` | `ban_duoc` | `ton_kho` là tổng số lượng vật lý còn trong kho.<br>`ban_duoc` (`free_qty`) = `ton_kho` - số lượng đã bị đơn hàng khác giữ chỗ. Agent **chỉ được phép bán theo `ban_duoc`**. |
 | `da_chot` | `cho_duyet` | `da_chot`: Agent tự chốt đơn thành công vì tổng tiền < `nguong_tu_chot_vnd`.<br>`cho_duyet`: Đơn hàng vượt hạn mức tiền hoặc cần người thật vào bấm xác nhận. |
 | `cho_dong_bo` | `da_giao` | `cho_dong_bo`: Đơn đã chốt nội bộ nhưng chưa đẩy được sang phần mềm ERP/kho bên ngoài (đang thử lại).<br>`da_giao`: Đơn hàng đã được đơn vị vận chuyển giao tận tay khách. |
-| `external_id` | `conversation_id` | `external_id` là mã hội thoại phía Zalo/Chatwoot.<br>`conversation_id` là mã UUID nội bộ trong CSDL PostgreSQL của Marketing Agent. |
+| `external_id` | `conversation_id` | `external_id` là mã hội thoại phía nền tảng kênh (Zalo, Meta, Webchat...).<br>`conversation_id` là mã UUID nội bộ trong CSDL PostgreSQL của Marketing Agent. |
 | `ma_don` | `ma_van_don` | `ma_don` là mã đơn hàng nội bộ (ví dụ `AS260904120000`).<br>`ma_van_don` là mã theo dõi của hãng vận chuyển (ví dụ `GHN12345678`). |
 | `Gia.gia_ban` | `sp["gia"]` | `Gia.gia_ban` là đối tượng chứa giá kèm xuất xứ pricelist từ ERP thật.<br>`sp["gia"]` là giá niêm yết trong file tĩnh `catalog.json`. |
 
@@ -107,9 +107,6 @@ Mọi thiết lập tập trung trong class `Settings(BaseSettings)`. Không har
 ### 3.5. Kênh Giao Tiếp Khách Hàng (Channels & Connectors)
 
 * **`database_url`** (`str`): Chuỗi kết nối CSDL PostgreSQL (`postgresql://user:pass@host:port/db`).
-* **`zalocrm_base_url`**, **`zalocrm_api_key`**, **`zalocrm_account_id`** (`str`): Cấu hình ZaloCRM di sản.
-* **`legacy_polling_bat`** (`bool`, mặc định `False`): Bật/tắt cơ chế polling tin cũ của ZaloCRM.
-* **`chatwoot_base_url`**, **`chatwoot_api_token`**, **`chatwoot_account_id`**, **`chatwoot_webhook_secret`** (`str`): Cấu hình kết nối hộp thư Chatwoot.
 * **`zalo_oa_app_id`**, **`zalo_oa_secret_key`**, **`zalo_oa_refresh_token`** (`str`): Khóa định danh Zalo Official Account.
 * **`zalo_oa_cua_so_gio`** (`float`, mặc định `168.0` giờ = 7 ngày): Cửa sổ thời gian được phép nhắn tin tự do cho khách qua Zalo OA kể từ tin nhắn cuối của khách.
 * **`messenger_page_id`**, **`messenger_app_id`**, **`messenger_page_token`**, **`messenger_app_secret`**, **`messenger_verify_token`** (`str`): Cấu hình kết nối trực tiếp Facebook Messenger Graph API.

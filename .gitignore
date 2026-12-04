@@ -10,20 +10,13 @@
 # rồi mở ngoại lệ cho đúng những bản mẫu PHẢI đi theo repo.
 .env*
 !.env.example
-!.env.chatwoot.example
 .venv/
 __pycache__/
 *.pyc
 .DS_Store
 
-# --- Bên thứ ba ---
-# ZaloCRM giờ là SUBMODULE, ghim đúng commit đang dùng — xem .gitmodules.
-# Submodule là một CON TRỎ tới repo của họ, không phải bản chép. Nhờ vậy:
-#   - clone kèm --recurse-submodules là có đủ để chạy
-#   - mã AGPL vẫn nằm trong repo của họ, dưới giấy phép của họ, nên nghĩa
-#     vụ copyleft không lan sang mã nguồn này
-# Chép thẳng mã vào đây thì gộp hai thứ làm một, và AGPL Điều 13 buộc công
-# bố toàn bộ mã nguồn hệ thống cho bất kỳ ai dùng nó qua mạng.
+# --- Thư mục ngoài phạm vi mã nguồn chính ---
+# Không gộp mã nguồn bên thứ ba mang giấy phép copyleft (AGPL) vào repo.
 video-studio/
 
 # --- Dữ liệu doanh nghiệp: KHÔNG đẩy lên repo công khai ---

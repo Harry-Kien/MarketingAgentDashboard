@@ -71,10 +71,10 @@ def test_referer_tro_vao_proxy_thi_nhan_dung_app():
     def hoi(ref):
         return asyncio.run(tich_hop.ung_dung_tu_referer(ref))
 
-    assert hoi("http://localhost:8000/tich-hop/chatwoot/app/accounts/1") == "chatwoot"
-    assert hoi("http://localhost:8000/tich-hop/zalocrm/") == "zalocrm"
     assert hoi("http://localhost:8000/tich-hop/n8n/workflow/1") == "n8n"
-    assert hoi("http://localhost:8000/tich-hop/minio/browser") == "minio"
+    assert hoi("http://localhost:8000/tich-hop/chatwoot/app/accounts/1") is None
+    assert hoi("http://localhost:8000/tich-hop/zalocrm/") is None
+    assert hoi("http://localhost:8000/tich-hop/minio/browser") is None
 
 
 def test_referer_khong_phai_proxy_thi_khong_chuyen_di_dau():
@@ -99,14 +99,14 @@ def test_ten_app_la_tren_danh_sach_trang_khong_phai_doan():
         assert asyncio.run(tich_hop.ung_dung_tu_referer(r)) is None, r
 
 
-def test_dich_chi_biet_hai_ten():
+def test_dich_chi_biet_ung_dung_hop_le():
     import pytest
     from fastapi import HTTPException
 
-    assert asyncio.run(tich_hop._dich("zalocrm")).startswith("http")
-    assert asyncio.run(tich_hop._dich("chatwoot")).startswith("http")
-    with pytest.raises(HTTPException):
-        asyncio.run(tich_hop._dich("evil.com"))
+    assert asyncio.run(tich_hop._dich("n8n")).startswith("http")
+    for da_go in ("chatwoot", "zalocrm", "minio", "evil.com"):
+        with pytest.raises(HTTPException):
+            asyncio.run(tich_hop._dich(da_go))
 
 
 def test_duong_cua_he_thong_luon_duoc_uu_tien():
@@ -149,52 +149,46 @@ def test_khong_chep_header_tang_van_chuyen():
 
 def test_chuyen_huong_tuyet_doi_duoc_keo_ve_trong_proxy():
     """
-    Chatwoot trả `Location: /app/login`. Không sửa thì trình duyệt nhảy ra
+    App đích trả `Location: /app/login`. Không sửa thì trình duyệt nhảy ra
     gốc cổng 8000 và người dùng rơi khỏi iframe vào giữa dashboard.
     """
-    assert tich_hop._sua_location("/app/login", "chatwoot",
-                                  "http://127.0.0.1:3200") \
-        == "/tich-hop/chatwoot/app/login"
+    assert tich_hop._sua_location("/app/login", "n8n",
+                                  "http://127.0.0.1:5678") \
+        == "/tich-hop/n8n/app/login"
 
 
 def test_chuyen_huong_day_du_cung_duoc_keo_ve():
-    assert tich_hop._sua_location("http://127.0.0.1:3200/app/login", "chatwoot",
-                                  "http://127.0.0.1:3200") \
-        == "/tich-hop/chatwoot/app/login"
+    assert tich_hop._sua_location("http://127.0.0.1:5678/app/login", "n8n",
+                                  "http://127.0.0.1:5678") \
+        == "/tich-hop/n8n/app/login"
 
 
 def test_khong_keo_ve_hai_lan():
     """Location đã nằm trong proxy rồi thì để yên, nếu không thành
-    `/tich-hop/chatwoot/tich-hop/chatwoot/...`."""
-    assert tich_hop._sua_location("/tich-hop/chatwoot/app", "chatwoot",
-                                  "http://127.0.0.1:3200") \
-        == "/tich-hop/chatwoot/app"
+    `/tich-hop/n8n/tich-hop/n8n/...`."""
+    assert tich_hop._sua_location("/tich-hop/n8n/app", "n8n",
+                                  "http://127.0.0.1:5678") \
+        == "/tich-hop/n8n/app"
 
 
 def test_khong_dung_toi_lien_ket_ra_ngoai():
     """Chuyển hướng sang OAuth của Facebook phải đi thẳng, không kéo về."""
     ngoai = "https://www.facebook.com/v18.0/dialog/oauth?client_id=1"
-    assert tich_hop._sua_location(ngoai, "chatwoot", "http://127.0.0.1:3200") == ngoai
+    assert tich_hop._sua_location(ngoai, "n8n", "http://127.0.0.1:5678") == ngoai
 
 
 # =====================================================================
-#  WebSocket — hộp thư Chatwoot sống nhờ nó
+#  WebSocket — proxy nhúng giữ nguyên, đường `/cable` của Chatwoot đã gỡ
 # =====================================================================
 
-def test_co_duong_cable_o_goc():
-    """
-    ActionCable mở WebSocket bằng đường TUYỆT ĐỐI `/cable`, y như asset.
-    Thiếu đường này thì giao diện vẫn mở, vẫn đăng nhập được, nhưng tin mới
-    KHÔNG bao giờ tự hiện — người trực phải bấm F5. Đó là kiểu hỏng tệ
-    nhất: trông như đang chạy.
-    """
+def test_khong_con_duong_cable_o_goc():
+    """`/cable` là endpoint ActionCable dành riêng cho Chatwoot — đã gỡ."""
     duong = {r.path for r in app_main.app.routes if hasattr(r, "path")}
-    assert "/cable" in duong
+    assert "/cable" not in duong
 
 
 def test_websocket_mang_theo_cookie():
-    """ActionCable xác thực bằng chính phiên Chatwoot. Không gửi cookie thì
-    bắt tay xong là bị đá ra ngay."""
+    """Proxy WebSocket phải giữ cookie phiên của app đích (đã lọc cookie dashboard)."""
     src = inspect.getsource(tich_hop.cau_websocket)
     assert "cookie" in src.lower()
 
@@ -237,7 +231,7 @@ def test_middleware_http_KHONG_cham_toi_websocket():
 def test_websocket_khong_co_phien_bi_tu_choi():
     """Không phiên dashboard thì không có kênh nào được mở."""
     ws = _WSGia()
-    asyncio.run(tich_hop.cau_websocket(ws, "chatwoot", "cable"))
+    asyncio.run(tich_hop.cau_websocket(ws, "n8n", "ws"))
     assert ws.da_accept is False, "đã accept trước khi kiểm phiên"
     assert ws.ma_dong == 1008
 
@@ -249,14 +243,14 @@ def test_websocket_phien_hong_cung_bi_tu_choi(monkeypatch):
     monkeypatch.setattr(xac_thuc, "doc_phien", het_han)
 
     ws = _WSGia(cookies={TEN_COOKIE: "token-da-het-han"})
-    asyncio.run(tich_hop.cau_websocket(ws, "chatwoot", "cable"))
+    asyncio.run(tich_hop.cau_websocket(ws, "n8n", "ws"))
     assert ws.da_accept is False
     assert ws.ma_dong == 1008
 
 
 def test_websocket_co_phien_thi_di_tiep(monkeypatch):
     """
-    Vế còn lại: siết chặt quá tay thì người trực mất hộp thư mà không ai
+    Vế còn lại: siết chặt quá tay thì người trực mất kết nối mà không ai
     biết vì sao. Có phiên hợp lệ là phải đi qua được.
     """
     async def hop_le(_token):
@@ -265,10 +259,10 @@ def test_websocket_co_phien_thi_di_tiep(monkeypatch):
     monkeypatch.setattr(xac_thuc, "doc_phien", hop_le)
 
     ws = _WSGia(cookies={TEN_COOKIE: "token-tot"})
-    # Nối lên thượng nguồn sẽ hỏng (không có Chatwoot nào đang chạy) và
-    # `cau_websocket` nuốt lỗi đó — nhưng nó chỉ tới được chỗ ấy sau khi
-    # đã accept, nên `da_accept` là bằng chứng chốt phiên đã cho qua.
-    asyncio.run(tich_hop.cau_websocket(ws, "chatwoot", "cable"))
+    # Nối lên thượng nguồn sẽ hỏng khi dịch vụ không chạy và `cau_websocket`
+    # nuốt lỗi đó — nhưng nó chỉ tới được chỗ ấy sau khi đã accept, nên
+    # `da_accept` là bằng chứng chốt phiên đã cho qua.
+    asyncio.run(tich_hop.cau_websocket(ws, "n8n", "ws"))
     assert ws.da_accept is True
     assert ws.ma_dong != 1008
 
@@ -293,11 +287,11 @@ def test_websocket_ten_app_la_thi_tu_choi_chu_khong_no():
 
 
 # =====================================================================
-#  Bốn ứng dụng, và chỉ bốn
+#  Ứng dụng viết sẵn còn lại (đã gỡ Chatwoot, ZaloCRM và MinIO của ZaloCRM)
 # =====================================================================
 
-def test_dung_bon_ung_dung():
-    assert set(tich_hop.UNG_DUNG) == {"zalocrm", "chatwoot", "n8n", "minio"}
+def test_ung_dung_viet_san():
+    assert set(tich_hop.UNG_DUNG) == {"n8n"}
 
 
 def test_moi_ung_dung_deu_co_dia_chi():

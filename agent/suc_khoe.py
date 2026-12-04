@@ -192,8 +192,6 @@ async def _kiem_kenh() -> dict:
     bỏ qua đúng cái ô mà họ mở ra để tin. Và nếu một ngày kênh native chết
     thật, ô này vẫn nói y hệt — nó chưa từng nhìn vào đó.
     """
-    from agent.channels import registry as channels
-
     native = ""
     try:
         r = await db.fetch(
@@ -220,28 +218,10 @@ async def _kiem_kenh() -> dict:
             f"khách vào sẽ bị từ chối: {', '.join(thieu)}",
         )
 
-    bat = []
-    if settings.zalocrm_api_key:
-        bat.append("zalocrm")
-    if settings.chatwoot_base_url and settings.chatwoot_api_token:
-        bat.append("chatwoot")
-
-    if not bat:
-        if native:
-            # Có kênh native là ĐỦ. Hai kênh di sản tắt là chuyện bình
-            # thường, không phải thiếu sót.
-            return _muc("Kênh nhận tin", TOT, native)
-        return _muc("Kênh nhận tin", CANH_BAO,
-                    "chưa nối kênh nào — hệ thống chạy nhưng không có khách vào")
-
-    them = f" · {native}" if native else ""
-    try:
-        tin = await asyncio.wait_for(channels.keo_tin_moi(), timeout=20)
-        return _muc("Kênh nhận tin", TOT,
-                    f"{', '.join(bat)} · {len(tin)} tin chờ{them}")
-    except Exception as exc:  # noqa: BLE001
-        return _muc("Kênh nhận tin", HONG,
-                    f"{', '.join(bat)}: {type(exc).__name__}: {exc}"[:140])
+    if native:
+        return _muc("Kênh nhận tin", TOT, native)
+    return _muc("Kênh nhận tin", CANH_BAO,
+                "chưa nối kênh nào — hệ thống chạy nhưng không có khách vào")
 
 
 # Dấu mốc mặt phẳng điều khiển (`scripts/cua_hang.py`) ghi vào volume dữ

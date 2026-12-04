@@ -32,11 +32,6 @@ from agent.config import settings
 logger = logging.getLogger(__name__)
 
 # Khoá nào được phép ghi xuống CSDL và nạp lên lại.
-#
-# `zalo_account_id` CỐ Ý không nằm đây: nó là con trỏ tới một tài khoản kênh
-# cụ thể, và tài khoản ấy có thể bị xoá giữa hai lần khởi động. Nạp lên một
-# id đã chết thì agent gửi tin vào hư không — im lặng. Để nó đọc từ cấu hình
-# mỗi lần khởi động thì ít nhất nó luôn khớp với `.env` hiện tại.
 KHOA_BEN_VUNG = (
     "enabled",
     "mode",
@@ -49,7 +44,6 @@ KHOA_BEN_VUNG = (
 STATE: dict[str, object] = {
     "enabled": settings.agent_enabled,
     "mode": settings.agent_mode,               # assist | auto
-    "zalo_account_id": settings.zalocrm_account_id,
     "confidence_floor": settings.confidence_floor,
     "max_cost_per_conversation": settings.max_cost_per_conversation,
     "tran_chi_phi_ngay_usd": settings.tran_chi_phi_ngay_usd,

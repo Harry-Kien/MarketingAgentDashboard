@@ -38,11 +38,11 @@ from agent.core import xac_thuc  # noqa: E402
 
 def test_cookie_phien_dashboard_khong_sang_app_dich():
     h = tich_hop.header_chuyen_tiep([
-        ("cookie", f"_chatwoot_session=abc; {TEN_COOKIE}=BI-MAT-PHIEN; khac=1"),
+        ("cookie", f"_app_session=abc; {TEN_COOKIE}=BI-MAT-PHIEN; khac=1"),
         ("accept", "text/html"),
     ])
     assert "BI-MAT-PHIEN" not in h["cookie"]
-    assert "_chatwoot_session=abc" in h["cookie"] and "khac=1" in h["cookie"]
+    assert "_app_session=abc" in h["cookie"] and "khac=1" in h["cookie"]
     assert h["accept"] == "text/html"
 
 
@@ -86,7 +86,7 @@ class _HttpGia:
         return httpx.Response(200, headers=[
             ("content-type", "text/html"),
             ("set-cookie", f"{TEN_COOKIE}=PHIEN-CAY; Path=/"),
-            ("set-cookie", "_chatwoot_session=moi; Path=/; Expires=Wed, 21 Oct 2026 07:28:00 GMT"),
+            ("set-cookie", "_app_session=moi; Path=/; Expires=Wed, 21 Oct 2026 07:28:00 GMT"),
         ], content=b"ok")
 
 
@@ -95,21 +95,21 @@ def test_proxy_that_khong_gui_phien_va_khong_cho_cay_phien(monkeypatch):
     from starlette.requests import Request
 
     monkeypatch.setattr(tich_hop.httpx, "AsyncClient", _HttpGia)
-    scope = {"type": "http", "method": "GET", "path": "/tich-hop/chatwoot/app",
+    scope = {"type": "http", "method": "GET", "path": "/tich-hop/n8n/app",
              "query_string": b"", "headers": [
-                 (b"cookie", f"{TEN_COOKIE}=BI-MAT; _chatwoot_session=cu".encode()),
+                 (b"cookie", f"{TEN_COOKIE}=BI-MAT; _app_session=cu".encode()),
                  (b"x-forwarded-for", b"9.9.9.9")]}
 
     async def nhan():
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    tra = asyncio.run(tich_hop.chuyen_tiep(Request(scope, nhan), "chatwoot", "app"))
+    tra = asyncio.run(tich_hop.chuyen_tiep(Request(scope, nhan), "n8n", "app"))
     gui = {k.lower(): v for k, v in _HttpGia.gui.items()}
-    assert "BI-MAT" not in gui.get("cookie", "") and "_chatwoot_session=cu" in gui["cookie"]
+    assert "BI-MAT" not in gui.get("cookie", "") and "_app_session=cu" in gui["cookie"]
     assert "x-forwarded-for" not in gui
     cookies = [v.decode() for k, v in tra.raw_headers if k == b"set-cookie"]
     assert not any(c.startswith(TEN_COOKIE) for c in cookies), "app đích cấy được phiên"
-    assert any(c.startswith("_chatwoot_session=moi") and "Expires" in c for c in cookies)
+    assert any(c.startswith("_app_session=moi") and "Expires" in c for c in cookies)
 
 
 @pytest.mark.parametrize("ip", ["169.254.169.254", "169.254.0.1", "fe80::1", "fd00:ec2::254"])
@@ -162,7 +162,7 @@ class _WSGia:
 def test_websocket_co_phien_thieu_tich_hop_doc_bi_chan(monkeypatch):
     _phien(monkeypatch, "hoi_thoai.doc")
     ws = _WSGia()
-    asyncio.run(tich_hop.cau_websocket(ws, "chatwoot", "cable"))
+    asyncio.run(tich_hop.cau_websocket(ws, "n8n", "ws"))
     assert ws.da_accept is False and ws.ma_dong == 1008
 
 
@@ -176,17 +176,17 @@ def _client():
 def test_duong_tuyet_doi_theo_referer_doi_quyen(monkeypatch):
     _phien(monkeypatch, "hoi_thoai.doc")
 
-    async def la_chatwoot(_ref):
-        return "chatwoot"
+    async def la_n8n(_ref):
+        return "n8n"
 
     async def khong_duoc_goi(*a, **k):
         raise AssertionError("đã chuyển tiếp cho người thiếu quyền")
 
-    monkeypatch.setattr(tich_hop, "ung_dung_tu_referer", la_chatwoot)
+    monkeypatch.setattr(tich_hop, "ung_dung_tu_referer", la_n8n)
     monkeypatch.setattr(tich_hop, "chuyen_tiep", khong_duoc_goi)
     k = _client()
     k.cookies.set(TEN_COOKIE, "token")
-    r = k.get("/packs/js/app.js", headers={"Referer": "http://x/tich-hop/chatwoot/"})
+    r = k.get("/packs/js/app.js", headers={"Referer": "http://x/tich-hop/n8n/"})
     assert r.status_code == 403 and "tich_hop.doc" in r.text
 
 
@@ -195,17 +195,17 @@ def test_duong_tuyet_doi_co_quyen_thi_di_tiep(monkeypatch):
 
     _phien(monkeypatch, "tich_hop.doc")
 
-    async def la_chatwoot(_ref):
-        return "chatwoot"
+    async def la_n8n(_ref):
+        return "n8n"
 
     async def tra(*a, **k):
         return Response("asset", status_code=200)
 
-    monkeypatch.setattr(tich_hop, "ung_dung_tu_referer", la_chatwoot)
+    monkeypatch.setattr(tich_hop, "ung_dung_tu_referer", la_n8n)
     monkeypatch.setattr(tich_hop, "chuyen_tiep", tra)
     k = _client()
     k.cookies.set(TEN_COOKIE, "token")
-    r = k.get("/packs/js/app.js", headers={"Referer": "http://x/tich-hop/chatwoot/"})
+    r = k.get("/packs/js/app.js", headers={"Referer": "http://x/tich-hop/n8n/"})
     assert r.status_code == 200 and r.text == "asset"
 
 

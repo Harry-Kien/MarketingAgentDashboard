@@ -261,17 +261,14 @@ người ta ngừng đọc CI.**
 
 ## 10. Giấy phép AGPL và ranh giới tích hợp
 
-**Vấn đề.** Hệ thống dùng ZaloCRM, cấp phép **GNU AGPL-3.0**. Điều 13 của
+**Vấn đề.** Trước khi chuyển hẳn sang connector native, hệ thống từng kết nối ZaloCRM, cấp phép **GNU AGPL-3.0**. Điều 13 của
 giấy phép buộc: bản sửa đổi phục vụ người dùng **qua mạng** phải cung cấp
 toàn bộ mã nguồn cho họ.
 
 **Hệ quả thiết kế.** Chép mã ZaloCRM vào dự án là biến toàn bộ hệ thống
 thành tác phẩm phái sinh, và mọi phần tự viết cũng chịu AGPL.
 
-**Cách giải.** Giữ ZaloCRM làm **submodule** — một con trỏ tới repo riêng,
-dưới giấy phép riêng — và giao tiếp **chỉ qua HTTP API công khai** của nó.
-Ranh giới `ChannelAdapter` trong
-[`agent/channels/base.py`](../agent/channels/base.py) giữ vai trò ấy.
+**Cách giải.** Trong giai đoạn tích hợp cũ, ZaloCRM được giữ tách làm **submodule** — một con trỏ tới repo riêng, dưới giấy phép riêng — và giao tiếp **chỉ qua HTTP API công khai** qua ranh giới `ChannelAdapter` trong [`agent/channels/base.py`](../agent/channels/base.py). Hiện tại tích hợp và submodule ZaloCRM đã được loại bỏ hoàn toàn khi hệ thống chạy độc lập bằng các kênh native, nhưng nguyên tắc không gộp mã AGPL vào repo vẫn giữ nguyên hiệu lực.
 
 Đây là ví dụ cho thấy **giấy phép mã nguồn mở là một ràng buộc kiến trúc**,
 không phải một dòng chú thích ở cuối tệp.

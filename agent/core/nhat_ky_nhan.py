@@ -70,6 +70,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "ai.uy_quyen.sua": ("Đổi mức uỷ quyền của AI", _N),
     "ai.uy_quyen.sua_han": ("Đổi hạn mức uỷ quyền của AI", _N),
     "agent.error": ("AI lỗi, chuyển người", _N),
+    "agent.dung_do_tat": ("Dừng lượt AI do công tắc đã tắt", _N),
     "agent.dung_bat_thuong": ("AI dừng lượt trả lời bất thường", _V),
     "agent.superseded": ("Bỏ câu trả lời lỗi thời", _K),
     "knowledge.retrieved": ("AI tra tài liệu", _K),

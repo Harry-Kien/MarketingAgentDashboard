@@ -678,7 +678,7 @@ async def run_tool(name: str, args: dict, conversation_id=None) -> dict:
     AST canh) và không ở `respond()` (công cụ MCP ngoài sau này cũng đi qua
     đây). Ghi hỏng thì nuốt: số đo không được làm hỏng câu trả lời cho khách.
     """
-    from agent.core import thu_nghiem
+    from agent.core import agent_bat, thu_nghiem
 
     # `ref_id` = hội thoại: không có nó thì "công cụ nào đã chạy cho khách
     # này" không truy được từ nhật ký — sự kiện chỉ còn là một con số đếm.
@@ -688,6 +688,9 @@ async def run_tool(name: str, args: dict, conversation_id=None) -> dict:
     bat_dau = time.perf_counter()
     try:
         out = await _run_tool_that(name, args, conversation_id)
+    except agent_bat.DungLuotAI:
+        # Lượt bị dừng có chủ ý theo công tắc AI — KHÔNG ghi nhầm thành lỗi công cụ.
+        raise
     except Exception as exc:  # noqa: BLE001 — ghi số đo rồi ném lại, không nuốt
         # VÌ SAO PHẢI CÓ NHÁNH NÀY: `_run_tool_that` trả `{"loi": ...}` ở
         # những đường hỏng nó lường trước, nhưng nó cũng NÉM — plugin http
@@ -784,7 +787,13 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     # Trả về "chuyển người" chứ không phải một câu lỗi: người vận hành tắt
     # `tao_don_hang` là đang nói "việc này người làm", nên đúng việc cần làm
     # là đưa hội thoại cho người, không phải để agent tự xoay.
+    from agent.core import agent_bat, thu_nghiem
     from agent.ky_nang import kho_ky_nang
+
+    # Chốt giữa lượt AI (AI-Đ2.2): kiểm tra lại công tắc toàn cục từ PostgreSQL
+    # trước khi khởi tạo bất kỳ công cụ nào (ghi đơn, hủy đơn, sửa đơn, đổi trả,
+    # plugin/MCP, tra cứu). Phòng thử (`dang_thu=True`) luôn đi qua.
+    await agent_bat.bao_dam_ai_con_bat(diem=f"cong_cu:{name}")
 
     # ĐỌC: VÌ SAO CẦN CHỐT THỨ HAI khi đã lọc ở agent.py dòng ~440?
     # ĐỌC: Dòng thời gian thật trong một hội thoại đang mở:
@@ -809,8 +818,6 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     # Phòng thử trên dashboard gọi thẳng `respond()`. Không có chốt này thì
     # mỗi câu thử "em đặt 2 chai" là một đơn thật trong Postgres và ERP.
     # Đặt TRƯỚC nhánh plugin và mọi nhánh có sẵn để không nhánh nào qua mặt.
-    from agent.core import thu_nghiem
-
     if thu_nghiem.dang_thu.get() and name in thu_nghiem.CO_TAC_DUNG_PHU:
         # Không bọc `try/except`: `_catalog_song()` đã có đường lui sang tệp
         # bên trong nó. Bọc thêm một lớp là nuốt luôn những lỗi KHÁC — và
@@ -831,7 +838,13 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     loai_cc = await uy_quyen.phan_loai_cong_cu(name)
     quyet: uy_quyen.QuyetDinh | None = None
     if loai_cc == "hanh_dong":
-        quyet = await uy_quyen.quyet_dinh(uy_quyen.CONG_CU_HANH_DONG[name], conversation_id)
+        # Tái sử dụng kết quả `runtime.dong_bo()` vừa chạy ngay ở cửa `_run_tool_that`
+        # (chỉ khi không ở Phòng thử — Phòng thử bỏ qua `bao_dam_ai_con_bat`).
+        if not thu_nghiem.dang_thu.get():
+            with uy_quyen.da_dong_bo_runtime():
+                quyet = await uy_quyen.quyet_dinh(uy_quyen.CONG_CU_HANH_DONG[name], conversation_id)
+        else:
+            quyet = await uy_quyen.quyet_dinh(uy_quyen.CONG_CU_HANH_DONG[name], conversation_id)
         # `xin_huy_don` tự xử lý mức Không sử dụng: nó vẫn GHI NHẬN yêu cầu
         # của khách lên đơn (để người đóng gói dừng tay) rồi chuyển người.
         if quyet.bi_cam and name != "xin_huy_don":
@@ -840,7 +853,8 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
                 conversation_id, hanh_dong=quyet.hanh_dong, muc_uy_quyen=quyet.muc)
     elif loai_cc == "mcp_ghi" and not thu_nghiem.dang_thu.get():
         # Phòng thử: nhánh plugin dưới đây tự mô phỏng, không gọi máy chủ.
-        che_do, ly_do = await uy_quyen.che_do_hieu_luc(conversation_id)
+        with uy_quyen.da_dong_bo_runtime():
+            che_do, ly_do = await uy_quyen.che_do_hieu_luc(conversation_id)
         if che_do == "goi_y":
             # Không có đường thi hành kiểm lại được cho công cụ ngoài, nên
             # không đề xuất — chuyển người (xem docstring uy_quyen.py).
@@ -1481,7 +1495,21 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
     # KHÔNG ghi đơn, KHÔNG giữ hàng — chỉ đề xuất. Ở Tự động: ngưỡng (nay
     # sửa được trên dashboard, mặc định `.env`) và mức "Có phê duyệt" đều
     # đưa đơn vào `cho_duyet` như trước, kèm thẻ đề xuất trong hội thoại.
-    from agent.core import uy_quyen
+    from agent import runtime
+    from agent.core import agent_bat, luot_ai, uy_quyen
+
+    # Chốt sát ranh giới giao dịch (AI-Đ2.2): bước `ton_kho()` phía trên có thể
+    # chờ ERP qua mạng. Chỉ áp dụng cho AI vận hành (`quyet is not None` và
+    # không phải đường nhân viên duyệt đề xuất `ep_da_chot=True`).
+    if quyet is not None and not ep_da_chot and nguoi_phe_duyet is None:
+        await agent_bat.bao_dam_ai_con_bat(diem="truoc_luu_don")
+        if quyet.che_do == "tu_dong" and luot_ai.che_do_khong_nang_quyen(runtime.mode()) != "auto":
+            quyet = uy_quyen.QuyetDinh(
+                quyet.hanh_dong,
+                "goi_y",
+                quyet.muc,
+                "Chế độ AI vừa chuyển sang Gợi ý — AI không tự thực hiện hành động thay đổi dữ liệu",
+            )
 
     if quyet is not None and quyet.che_do == "goi_y":
         return await _de_xuat_tao_don(args, lines, tong, sdt, conversation_id, quyet)
@@ -1637,7 +1665,7 @@ async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int, sdt: str,
     Chế độ Gợi ý: mọi điều kiện đã kiểm, nhưng đơn CHƯA ghi và hàng CHƯA giữ.
     Thi hành lúc duyệt chạy lại toàn bộ `_tao_don_hang` từ đầu.
     """
-    from agent.core import uy_quyen
+    from agent.core import agent_bat, uy_quyen
 
     if conversation_id is None:
         return {
@@ -1666,6 +1694,8 @@ async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int, sdt: str,
             can_cu={"nguon": _nguon_tao_don(lines), "rui_ro": _ruiro_tao_don(), "thieu": []},
             khoa_trung=f"tao_don:{conversation_id}:{_khoa_van_tay(lines, sdt, dia_chi)}",
         )
+    except agent_bat.DungLuotAI:
+        raise
     except Exception as exc:  # noqa: BLE001 — không tạo được đề xuất: chuyển người, không im
         await db.log_event("ai.de_xuat.loi_tao", ref_id=_uuid_hoac_none(conversation_id),
                            hanh_dong="tao_don", ly_do=f"{type(exc).__name__}: {exc}"[:200])
@@ -1715,7 +1745,7 @@ async def _de_xuat_duyet_don_cho(row: dict, lines: list[dict], tong: int, nguong
                     "rui_ro": _ruiro_tao_don()[:1]
                     + ["Hàng đã được giữ cho đơn này. Từ chối = huỷ đơn chờ duyệt và trả hàng về kho."],
                     "thieu": []},
-            khoa_trung=f"tao_don:don:{oid}", order_id=oid,
+            khoa_trung=f"tao_don:don:{oid}", order_id=oid, cho_phep_hoan_tat=True,
         )
         return de_xuat_id
     except Exception as exc:  # noqa: BLE001
@@ -1968,12 +1998,23 @@ async def bang_chung_huy_don(order_id: UUID, ly_do: str = "") -> dict:
 async def _huy_don_theo_uy_quyen(order_id: UUID, ma: str, ly_do: str,
                                  conversation_id, quyet) -> dict | None:
     """Đề xuất huỷ (cần duyệt) hoặc huỷ thật (Tự động). None = rơi về chuyển người."""
-    from agent.core import thao_tac_don, uy_quyen
+    from agent import runtime
+    from agent.core import agent_bat, luot_ai, thao_tac_don, uy_quyen
 
     try:
         bc = await bang_chung_huy_don(order_id, ly_do)
         if not bc.get("huy_duoc"):
             return None
+        if not quyet.can_duyet:
+            # Sát giao dịch huỷ đơn: kiểm tra lại công tắc & chế độ hiệu lực (AI-Đ2.2).
+            await agent_bat.bao_dam_ai_con_bat(diem="truoc_huy_don")
+            if luot_ai.che_do_khong_nang_quyen(runtime.mode()) != "auto":
+                quyet = uy_quyen.QuyetDinh(
+                    quyet.hanh_dong,
+                    "goi_y",
+                    quyet.muc,
+                    "Chế độ AI vừa chuyển sang Gợi ý — AI không tự thực hiện hành động thay đổi dữ liệu",
+                )
         if quyet.can_duyet:
             de_xuat_id, _moi = await uy_quyen.tao_de_xuat(
                 conversation_id=conversation_id, quyet=quyet,
@@ -1997,6 +2038,8 @@ async def _huy_don_theo_uy_quyen(order_id: UUID, ma: str, ly_do: str,
             }
         # Tự động: thi hành ngay, cùng luật với nút Huỷ của người.
         kq = await thao_tac_don.huy_don(order_id, actor="agent", conversation_id=conversation_id)
+    except agent_bat.DungLuotAI:
+        raise
     except thao_tac_don.LoiThaoTacDon as exc:
         await db.log_event("ai.hanh_dong.loi", actor="agent",
                            ref_id=_uuid_hoac_none(conversation_id),

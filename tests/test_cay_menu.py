@@ -235,7 +235,8 @@ def test_ten_man_cu_van_dan_toi_dung_tab():
     ("cc-ket-noi", ["connectiongrid", "kn-dieukien", "kn-suckhoe", "api-panel", "erpthu", "tichhop-ds"]),
     ("cc-sla", ["dtSla", "dtFormSla", "api-nhom-sla"]),
     ("cc-dieu-phoi", ["dtDoi", "dtLuat", "dtFormNguoi"]),
-    ("ai-co-ban", ["aiBat", "cauhinh-ds", "cauhinh-lichsu", "hsa-ds", "api-nhom-model"]),
+    ("ai-co-ban", ["cauhinh-ds", "cauhinh-lichsu", "hsa-ds", "api-nhom-model"]),
+    ("ai-chinh-sach", ["aiBat", "aiCheDoKhung"]),
     ("ai-tri-thuc", ["docform", "docs", "probeform"]),
     ("ai-ky-nang", ["kynang-tatca", "pluginform", "mcpform"]),
     ("ai-phong-thu", ["phongthu-form", "phongthu-chat"]),
@@ -284,7 +285,7 @@ def test_khoi_luon_o_lai_nam_ngoai_phan_bi_thay():
                 self.depth_tg -= 1
 
     for tid, oid in [("cc-ket-noi", "connectiongrid"), ("ns-lich-ca", "lcPanel"),
-                     ("ns-vai-tro", "tamnhin"), ("cc-nhan", "truong-ds"), ("ai-co-ban", "aiBat"),
+                     ("ns-vai-tro", "tamnhin"), ("cc-nhan", "truong-ds"), ("ai-chinh-sach", "aiBat"),
                      # Ngưỡng SLA chung / khi trễ: mô-đun 26-sla.js thay .tab__goc.
                      ("cc-sla", "api-nhom-sla")]:
         t = _tab(tid)
@@ -314,14 +315,16 @@ def test_nut_quay_lai_hai_buoc():
     assert '<a href="#" id="hoiHuy">← Quay lại</a>' in hoi
 
 
-def test_bo_chon_che_do_roi_thanh_tren_vao_cau_hinh_co_ban():
+def test_bo_chon_che_do_roi_cau_hinh_co_ban_sang_uy_quyen():
     dau = HTML[HTML.index('<header class="masthead">'):HTML.index("</header>")]
     assert "data-mode" not in dau and 'class="modeswitch"' not in dau
     assert 'id="killswitch"' in dau, "ngắt khẩn cấp ở lại thanh trên"
-    t = _tab("ai-co-ban")
-    assert 'data-mode="assist"' in t and 'data-mode="auto"' in t
+    co_ban = _tab("ai-co-ban")
+    assert "data-mode=" not in co_ban and 'id="aiBat"' not in co_ban
+    uy_quyen_tab = _tab("ai-chinh-sach")
+    assert 'data-mode="assist"' in uy_quyen_tab and 'data-mode="auto"' in uy_quyen_tab
     assert HTML.count("data-mode=") == 2
-    assert re.search(r'<input type="checkbox" id="aiBat"', t)
+    assert re.search(r'<input type="checkbox" id="aiBat"', uy_quyen_tab)
 
 
 def test_cong_tac_ai_ghi_dung_duong_runtime():

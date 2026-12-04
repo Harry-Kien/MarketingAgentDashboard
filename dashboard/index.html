@@ -1770,55 +1770,12 @@
           <button type="button" role="tab" class="tabbar__nut" data-tab="ai-ky-nang" aria-controls="ai-ky-nang"
             aria-selected="false">Kỹ năng &amp; Công cụ<b id="c-kynang" class="rail__count"></b></button>
           <button type="button" role="tab" class="tabbar__nut" data-tab="ai-chinh-sach" aria-controls="ai-chinh-sach"
-            aria-selected="false">Chính sách &amp; Ủy quyền</button>
+            aria-selected="false">Ủy quyền</button>
           <button type="button" role="tab" class="tabbar__nut" data-tab="ai-phong-thu" aria-controls="ai-phong-thu"
             aria-selected="false">Phòng thử</button>
         </div>
         <section class="tabpanel" id="ai-co-ban" data-gan="ai-co-ban" role="tabpanel" hidden>
-          <p class="ai-tab__dan">Bật/tắt AI, chọn chế độ trả lời, nhà cung cấp và model — áp dụng cho mọi kênh.</p>
-          <!-- MỘT cấu hình AI cho MỌI kênh (phiếu việc 20.11.2026). Công tắc và chế
-             độ ghi vào runtime.STATE qua POST /api/runtime — bền qua khởi động lại
-             (bảng cau_hinh_agent), ghi nhật ký runtime.update, quyền agent.dieu_khien.
-             Ràng buộc thật nằm ở agent/core/agent_bat.py, không ở công tắc này:
-             hội thoại người đã tiếp quản thì AI không bao giờ chen vào, bật hay tắt. -->
-          <section class="panel" id="aiTrangThai">
-            <h2 class="panel__head">AI Agent
-              <span class="panel__note">một cấu hình cho mọi kênh</span>
-            </h2>
-            <div class="ai-bat">
-              <div class="ai-bat__hang">
-                <label class="switch ai-bat__cong">
-                  <input type="checkbox" id="aiBat" role="switch" aria-checked="false" aria-describedby="aiBatGhi">
-                  <span id="aiBatNhan">đang tải…</span>
-                </label>
-                <span class="tag tag--plain" id="aiBatTag">Đang tải…</span>
-                <span class="row__sub" id="aiBatTrangThai" aria-live="polite"></span>
-              </div>
-              <p class="panel__note" id="aiBatGhi">
-                <b>Tắt:</b> AI không trả lời và không soạn nháp mới ở mọi kênh — tin khách
-                vào thẳng hàng chờ người, nhân viên làm việc bình thường. <b>Bật lại:</b>
-                hội thoại nhân viên đang giữ vẫn là của nhân viên; AI chỉ nhận lại hội
-                thoại được bấm <i>Trả lại AI</i>.
-              </p>
-            </div>
-            <div class="ai-che-do" id="aiCheDoKhung">
-              <span class="ai-che-do__nhan">Chế độ trả lời</span>
-              <div class="modeswitch" role="group" aria-label="Chế độ trả lời của AI">
-                <button type="button" data-mode="assist" class="modeswitch__opt">Gợi ý</button>
-                <button type="button" data-mode="auto" class="modeswitch__opt">Tự động</button>
-              </div>
-              <p class="panel__note" id="aiCheDoTamTat" hidden>
-                <b>AI Agent đang tắt:</b> lựa chọn chế độ tạm thời vô hiệu hóa. Chế độ đã lưu vẫn được giữ nguyên khi
-                bạn bật lại AI.
-              </p>
-              <p class="panel__note">
-                <b>Gợi ý</b>: AI soạn nháp, nhân viên duyệt rồi mới gửi. <b>Tự động</b>:
-                AI gửi thẳng cho khách. Áp dụng cho mọi kênh; nhân viên vẫn đặt được
-                "duyệt trước khi gửi" cho riêng một hội thoại.
-              </p>
-            </div>
-          </section>
-
+          <p class="ai-tab__dan">Cấu hình nhà cung cấp, model, ngưỡng tin cậy, chi phí và hồ sơ theo kênh — áp dụng cho hệ thống.</p>
           <!-- Điểm gắn: nhà cung cấp, khoá API, model, câu thông báo minh bạch AI.
              Chưa có mô-đun gắn vào thì hiện nhóm "Model ngôn ngữ" của Cài đặt API. -->
           <div data-gan="ai-co-ban-nha-cung-cap">
@@ -2251,10 +2208,62 @@
           </div>
         </section>
         <section class="tabpanel" id="ai-chinh-sach" data-gan="ai-chinh-sach" role="tabpanel" hidden>
-          <p class="ai-tab__dan">Việc AI được tự làm, việc nào phải có người duyệt, và hạn của mỗi đề xuất.</p>
+          <p class="ai-tab__dan">Thiết lập quyền hoạt động, chế độ tự hành và phạm vi ủy quyền thực thi nghiệp vụ.</p>
+          <!-- Hai nhóm đầu (#aiTrangThai) đặt cố định ngoài .tab__goc để luôn
+             đồng bộ hai chiều với #killswitch qua applyRuntime() (POST /api/runtime),
+             kể cả khi phần ủy quyền chi tiết phía dưới đang tải hoặc lỗi mạng. -->
+          <section class="panel dx-khung" id="aiTrangThai">
+            <h2 class="panel__head">
+              <span>Quyền hoạt động &amp; Chế độ tự hành</span>
+              <span class="sla-tip-boc">
+                <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích phạm vi Quyền hoạt động và Chế độ tự hành">?</button>
+                <span class="sla-tip" role="tooltip">
+                  <span class="sla-tip__y">Áp dụng chung toàn hệ thống; có thể bị giới hạn thêm theo cấu hình tài khoản kênh và trạng thái từng hội thoại.</span>
+                </span>
+              </span>
+            </h2>
+            <div class="ai-bat">
+              <div class="dx-nhan-cot">
+                <div class="dx-nhan-hang">
+                  <span id="aiBatNhan" class="dx-ten">AI xử lý hội thoại</span>
+                  <span class="sla-tip-boc">
+                    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích AI xử lý hội thoại">?</button>
+                    <span class="sla-tip" role="tooltip">
+                      <span class="sla-tip__y">Cho phép AI tiếp nhận lượt hội thoại mới (phụ thuộc kênh và trạng thái hội thoại). Khi tắt, nhân viên và Phòng thử vẫn hoạt động bình thường.</span>
+                    </span>
+                  </span>
+                </div>
+                <span class="dx-loi" id="aiBatTrangThai" aria-live="polite" hidden></span>
+              </div>
+              <div class="dx-dieu-khien">
+                <label class="switch ai-bat__cong">
+                  <input type="checkbox" id="aiBat" role="switch" aria-checked="false" aria-label="AI xử lý hội thoại">
+                </label>
+              </div>
+            </div>
+            <div class="ai-che-do" id="aiCheDoKhung">
+              <div class="dx-nhan-hang">
+                <span class="dx-ten">Chế độ tự hành</span>
+                <span class="sla-tip-boc">
+                  <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Chế độ tự hành">?</button>
+                  <span class="sla-tip" role="tooltip">
+                    <span class="sla-tip__y"><b>Gợi ý:</b> AI soạn nháp và đề xuất hành động để nhân viên duyệt trước khi thực thi.</span>
+                    <span class="sla-tip__y"><b>Tự động:</b> AI tự phản hồi và thực thi trong phạm vi được ủy quyền (hội thoại bật duyệt trước khi gửi vẫn xử lý như Gợi ý).</span>
+                    <span class="sla-tip__y" id="aiCheDoTamTat" hidden>AI xử lý hội thoại đang tắt — lựa chọn tạm khóa nhưng chế độ đã lưu vẫn được giữ nguyên.</span>
+                  </span>
+                </span>
+              </div>
+              <div class="dx-dieu-khien">
+                <div class="modeswitch" role="group" aria-label="Chế độ tự hành của AI">
+                  <button type="button" data-mode="assist" class="modeswitch__opt">Gợi ý</button>
+                  <button type="button" data-mode="auto" class="modeswitch__opt">Tự động</button>
+                </div>
+              </div>
+            </div>
+          </section>
           <div class="tab__goc">
             <section class="panel">
-              <h2 class="panel__head">Chính sách &amp; Ủy quyền</h2>
+              <h2 class="panel__head">Ủy quyền</h2>
               <p class="empty tab__cho">Nội dung chi tiết sẽ được hoàn thiện sau.</p>
             </section>
           </div>

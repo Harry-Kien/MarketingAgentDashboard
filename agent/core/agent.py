@@ -936,8 +936,14 @@ async def respond(
     # Số đã tiêu được gắn lên ngoại lệ để tầng kênh cộng vào chi phí HỘI
     # THOẠI (agent/omnichannel/agent_loi.py) — trần 0,25 USD mỗi hội thoại
     # cũng không được mù.
+    from agent.core import agent_bat
+
     try:
-        for _ in range(MAX_TOOL_ROUNDS):
+        for vong_idx in range(MAX_TOOL_ROUNDS):
+            if vong_idx > 0:
+                # Trước khi mở vòng gọi LLM tiếp theo (sau công cụ hoặc nhắc gọi công cụ):
+                # nếu AI đã bị tắt trong lúc thực thi vòng trước thì dừng ngay, không gọi thêm LLM.
+                await agent_bat.bao_dam_ai_con_bat(diem=f"truoc_vong_llm:{vong_idx + 1}")
             result = await llm.complete(
                 # Phần ổn định mang cache_control; ngữ cảnh RAG biến động nằm SAU.
                 system=llm.cached_system(SYSTEM, context),
@@ -990,6 +996,7 @@ async def respond(
                 # thay vì gửi lời hứa suông cho khách. Chỉ ép ĐÚNG MỘT LẦN, nếu
                 # không thì một model cứng đầu sẽ quay vòng tới hết trần chi phí.
                 if _stalls(final_text) and not used_tool and not da_thuc:
+                    await agent_bat.bao_dam_ai_con_bat(diem="truoc_vong_nhac_cong_cu")
                     da_thuc = True
                     messages.append({"role": "assistant", "content": final_text})
                     messages.append({"role": "user", "content":
@@ -1054,6 +1061,7 @@ async def respond(
                     json.dumps(tham_so or {}, sort_keys=True, ensure_ascii=False, default=str),
                 )
                 if la_tac_dung_phu and khoa_tdp in da_thuc_thi_tac_dung_phu:
+                    await agent_bat.bao_dam_ai_con_bat(diem=f"cong_cu_lap:{ten_tool}")
                     out = {
                         **da_thuc_thi_tac_dung_phu[khoa_tdp],
                         "da_chan_lap": True,

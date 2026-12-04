@@ -42,6 +42,8 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -51,6 +53,17 @@ from agent import db, runtime
 from agent.config import settings
 
 log = logging.getLogger("agent.uy_quyen")
+_DA_DONG_BO_RUNTIME: ContextVar[bool] = ContextVar("uy_quyen_da_dong_bo_rt", default=False)
+
+
+@contextmanager
+def da_dong_bo_runtime():
+    """Đánh dấu `runtime.dong_bo()` vừa chạy ngay trước đó để `che_do_hieu_luc` không hỏi CSDL lặp."""
+    tok = _DA_DONG_BO_RUNTIME.set(True)
+    try:
+        yield
+    finally:
+        _DA_DONG_BO_RUNTIME.reset(tok)
 
 MUC = ("khong_su_dung", "co_phe_duyet", "tu_dong")
 NHAN_MUC = {
@@ -257,12 +270,17 @@ async def han_gio() -> int:
 
 
 async def mo_ta_chinh_sach() -> dict[str, Any]:
-    """Cho màn Cấu hình AI Agent → Chính sách & Ủy quyền."""
+    """Cho màn Cấu hình AI Agent → Ủy quyền."""
+    from agent.ky_nang import kho_ky_nang
+
     bang = await doc_chinh_sach()
+    cong_cu_cua_hd = {ma: ten for ten, ma in CONG_CU_HANH_DONG.items()}
     ds = []
     for hd in DANH_MUC.values():
         dong = bang.get(hd.ma) or {}
         muc = muc_hop_le(hd, dong.get("muc"))
+        ten_cc = cong_cu_cua_hd.get(hd.ma) if hd.ho_tro and hd.cau_hinh_duoc else None
+        cong_cu_bat = None if ten_cc is None else (not await kho_ky_nang.dang_tat(ten_cc))
         ds.append({
             "ma": hd.ma, "ten": hd.ten, "mo_ta": hd.mo_ta, "ghi_chu": hd.ghi_chu,
             "ho_tro": hd.ho_tro, "cau_hinh_duoc": hd.ho_tro and hd.cau_hinh_duoc,
@@ -274,13 +292,17 @@ async def mo_ta_chinh_sach() -> dict[str, Any]:
             "co_nguong": hd.co_nguong,
             "nguong_vnd": (await nguong_tao_don()) if hd.co_nguong else None,
             "nguong_mac_dinh": int(settings.nguong_tu_chot_vnd) if hd.co_nguong else None,
+            "cong_cu": ten_cc,
+            "cong_cu_bat": cong_cu_bat,
             "sua_boi": dong.get("sua_boi"),
             "sua_luc": dong["sua_luc"].isoformat() if dong.get("sua_luc") else None,
         })
+    rt = await runtime.nap()
     return {
         "hanh_dong": ds,
         "muc": [{"ma": m, "nhan": NHAN_MUC[m]} for m in MUC],
-        "che_do_chung": runtime.mode(),
+        "ai_bat": bool(rt["enabled"]),
+        "che_do_chung": str(rt["mode"]),
         "han_gio": await han_gio(),
         "han_toi_da_gio": HAN_TOI_DA_GIO,
         "hanh_dong_la": NHAN_MUC[MUC_HANH_DONG_LA],
@@ -342,7 +364,27 @@ async def che_do_hieu_luc(conversation_id: Any) -> tuple[str, str]:
     (`goi_y` | `tu_dong`, lý do). Đọc tại chỗ, không nhận làm tham số: nơi
     gọi quên truyền thì không được thành "tự động".
     """
-    if runtime.mode() != "auto":
+    from agent.core import luot_ai
+
+    if not _DA_DONG_BO_RUNTIME.get() and runtime.co_nguon_csdl():
+        try:
+            await runtime.dong_bo()
+        except Exception:  # noqa: BLE001
+            # Không đọc được chế độ chung từ CSDL thì xử lý như Gợi ý:
+            # sai về phía hỏi người, không sai về phía tự thực hiện.
+            log.warning(
+                "uy_quyen: không đọc được chế độ AI từ CSDL — xử lý như Gợi ý",
+                exc_info=True,
+            )
+            return "goi_y", "Không đọc được chế độ AI từ cơ sở dữ liệu — xử lý như Gợi ý"
+    che_do_hien_hanh = runtime.mode()
+    che_do_ap_dung = luot_ai.che_do_khong_nang_quyen(che_do_hien_hanh)
+    if che_do_ap_dung != "auto":
+        if che_do_hien_hanh == "auto":
+            return (
+                "goi_y",
+                "Lượt AI bắt đầu ở chế độ Gợi ý — không tự nâng quyền lên Tự động giữa lượt",
+            )
         return "goi_y", "Chế độ AI đang là Gợi ý — AI không tự thực hiện hành động thay đổi dữ liệu"
     if conversation_id is None:
         return "tu_dong", ""
@@ -457,13 +499,26 @@ async def _su_kien(kind: str, dong: Any, *, actor: str = "system", **them: Any) 
 async def tao_de_xuat(
     *, conversation_id: Any, quyet: QuyetDinh, ly_do_can_duyet: str,
     tham_so: dict, de_xuat: dict, can_cu: dict, khoa_trung: str,
-    order_id: Any = None,
+    order_id: Any = None, cho_phep_hoan_tat: bool = False,
 ) -> tuple[UUID, bool]:
     """
     Ghi một yêu cầu phê duyệt. Trả (id, mới?) — trùng một đề xuất đang mở
     cho cùng việc thì trả id cũ, không đẻ thẻ thứ hai: khách nhắn "huỷ đơn"
     ba lần là MỘT việc cần duyệt.
+
+    `cho_phep_hoan_tat=True` chỉ dùng khi giao dịch nghiệp vụ gốc (vd. đơn
+    `cho_duyet` đã lưu và đã giữ hàng) đã hoàn tất từ trước điểm dừng, cần
+    gắn thẻ đề xuất để nhân viên xử lý tiếp.
     """
+    if not cho_phep_hoan_tat:
+        from agent.core import agent_bat, luot_ai
+
+        # Chỉ kiểm tra chốt giữa lượt khi đang trong lượt AI vận hành (`luot_ai`);
+        # mọi lệnh gọi qua `tools.run_tool` ngoài `handle_inbound` đã qua chốt ở
+        # cửa `_run_tool_that`, còn đường test/hành động ngoài lượt không phụ thuộc
+        # bảng `cau_hinh_agent`.
+        if luot_ai.hien_tai() is not None:
+            await agent_bat.bao_dam_ai_con_bat(diem=f"tao_de_xuat:{quyet.hanh_dong}")
     cid = _uuid(conversation_id)
     if cid is None:
         raise ValueError("Đề xuất phải thuộc một hội thoại (phiếu việc 17.14).")
@@ -496,7 +551,8 @@ async def tao_de_xuat(
             return await tao_de_xuat(
                 conversation_id=cid, quyet=quyet, ly_do_can_duyet=ly_do_can_duyet,
                 tham_so=tham_so, de_xuat=de_xuat, can_cu=can_cu,
-                khoa_trung=khoa_trung, order_id=order_id)
+                khoa_trung=khoa_trung, order_id=order_id,
+                cho_phep_hoan_tat=cho_phep_hoan_tat)
         await _su_kien("ai.de_xuat.trung", cu, actor="agent")
         return cu["id"], False
     await _su_kien(

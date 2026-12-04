@@ -33,14 +33,111 @@ không ai trả lời, và dashboard vẫn xanh vì không có gì hỏng cả.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, NamedTuple
 
 from agent import db, runtime
+
+logger = logging.getLogger(__name__)
 
 
 class KetQua(NamedTuple):
     duoc: bool
     ly_do: str = ""
+
+
+class DungLuotAI(Exception):
+    """
+    Lượt AI vận hành bị dừng có chủ ý vì công tắc AI toàn cục đã tắt hoặc
+    không đọc được trạng thái runtime từ PostgreSQL giữa lượt.
+
+    Tách riêng khỏi lỗi kỹ thuật (`agent.error`) để nơi gọi kết thúc lượt sạch,
+    giải phóng `BUSY`, không gửi tin fallback cho khách, không phát cảnh báo
+    lỗi giả và không kích hoạt retry ở hộp thư bền.
+    """
+
+    def __init__(self, ly_do: str, *, diem: str = "", chi_phi_da_tieu: float = 0.0) -> None:
+        super().__init__(ly_do)
+        self.ly_do = ly_do
+        self.diem = diem
+        self.chi_phi_da_tieu = chi_phi_da_tieu
+
+
+async def kiem_tra_tiep_tuc_luot(*, diem: str = "") -> KetQua:
+    """
+    Kiểm tra lại quyền hoạt động AI (nguồn PostgreSQL) tại các chốt giữa và cuối lượt.
+
+    - Phòng thử (`thu_nghiem.dang_thu.get() == True`) luôn được đi qua để tách
+      biệt khỏi công tắc AI vận hành.
+    - Lỗi đọc cấu hình từ CSDL -> hỏng-đóng, không dùng `enabled=True` cũ trong RAM.
+    """
+    from agent.core import thu_nghiem
+
+    if thu_nghiem.dang_thu.get():
+        return KetQua(True)
+
+    if runtime.co_nguon_csdl():
+        try:
+            await runtime.dong_bo()
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "agent_bat: không đọc được trạng thái hoạt động AI tại chốt %s "
+                "(%s: %s) — dừng lượt AI hiện tại",
+                diem or "giua_luot", type(exc).__name__, exc,
+            )
+            return KetQua(
+                False,
+                "Không đọc được trạng thái hoạt động AI từ cơ sở dữ liệu — dừng lượt AI hiện tại",
+            )
+
+    if not runtime.enabled():
+        return KetQua(False, "Công tắc ngắt toàn hệ thống đang bật")
+
+    return KetQua(True)
+
+
+async def bao_dam_ai_con_bat(*, diem: str = "") -> None:
+    """Ném `DungLuotAI` nếu AI vận hành đã tắt hoặc không xác định được trạng thái."""
+    kq = await kiem_tra_tiep_tuc_luot(diem=diem)
+    if not kq.duoc:
+        raise DungLuotAI(kq.ly_do, diem=diem)
+
+
+async def ghi_nhan_dung_luot(
+    cid: Any, *, ly_do: str, chi_phi: float = 0.0, diem: str = ""
+) -> None:
+    """
+    Kết thúc sạch một lượt AI bị dừng giữa chừng do công tắc tắt hoặc lỗi đọc runtime.
+
+    - Cộng chi phí model đã tiêu (nếu có) và ghi sự kiện `agent.dung_do_tat`.
+    - Báo chuông nội bộ (`thong_bao_noi_bo.bao_ai_chuyen_giao`) để nhân viên nắm
+      hội thoại và kết quả đã hoàn tất trước điểm dừng, nhưng KHÔNG tự đổi
+      `conversations.mode`/`status` sang `human`/`escalated`.
+    - Không ném ngoại lệ ra ngoài để hộp thư bền không retry lượt đã dừng.
+    """
+    from contextlib import suppress
+
+    from agent.core import thong_bao_noi_bo
+
+    if chi_phi > 0:
+        with suppress(Exception):
+            await db.execute(
+                "UPDATE conversations SET cost_usd = cost_usd + $2, updated_at = now() "
+                "WHERE id = $1",
+                cid, chi_phi,
+            )
+    with suppress(Exception):
+        await db.log_event(
+            "agent.dung_do_tat",
+            actor="agent",
+            ref_id=cid,
+            ly_do=ly_do[:300],
+            diem=diem,
+            cost_usd=chi_phi,
+        )
+    await thong_bao_noi_bo.bao_ai_chuyen_giao(
+        cid, ly_do=f"Lượt AI dừng giữa chừng: {ly_do}"
+    )
 
 
 async def agent_duoc_tra_loi(
@@ -52,16 +149,33 @@ async def agent_duoc_tra_loi(
     `conv` là dòng hội thoại đã đọc sẵn (để không phải truy vấn lại). Truyền
     None thì chỉ kiểm hai nấc đầu.
     """
-    # Người đã tiếp quản xét TRƯỚC công tắc toàn cục. Cả hai đều không hỏi
-    # CSDL (`conv` đã đọc sẵn), nên ngắt khẩn cấp vẫn không phụ thuộc CSDL.
-    # Thứ tự này quyết định LÝ DO, và lý do quyết định có báo nhân viên hay
-    # không (xu_ly_tin_vao chỉ im khi lý do là "người tiếp quản"): xét công
-    # tắc trước thì lúc AI TẮT, mỗi tin khách vào một hội thoại nhân viên
-    # đang cầm lại bắn một thông báo "AI chuyển giao" — trong khi AI chẳng
-    # chuyển gì, nhân viên đang làm việc bình thường.
+    # Người đã tiếp quản xét TRƯỚC công tắc toàn cục (`conv` đã đọc sẵn, không
+    # hỏi CSDL). Thứ tự này quyết định LÝ DO, và lý do quyết định có báo nhân
+    # viên hay không (xu_ly_tin_vao chỉ im khi lý do là "người tiếp quản"):
+    # xét công tắc trước thì lúc AI TẮT, mỗi tin khách vào một hội thoại nhân
+    # viên đang cầm lại bắn một thông báo "AI chuyển giao" — trong khi AI
+    # chẳng chuyển gì, nhân viên đang làm việc bình thường.
     if conv is not None:
         if conv.get("status") == "escalated" or conv.get("mode") == "human":
             return KetQua(False, "Hội thoại này đã do người tiếp quản")
+
+    # PostgreSQL là nguồn chính thức cho trạng thái AI giữa nhiều tiến trình.
+    # Đồng bộ cả `enabled` và `mode` ngay ở cửa vào lượt AI; nếu đọc CSDL lỗi
+    # thì hỏng-đóng (tạm chuyển nhân viên), tuyệt đối không dùng giá trị
+    # `enabled=True` cũ trong RAM để mở lượt AI mới.
+    if runtime.co_nguon_csdl():
+        try:
+            await runtime.dong_bo()
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "agent_bat: không đọc được trạng thái hoạt động AI từ CSDL "
+                "(%s: %s) — chặn mở lượt AI mới",
+                type(exc).__name__, exc,
+            )
+            return KetQua(
+                False,
+                "Không đọc được trạng thái hoạt động AI từ cơ sở dữ liệu — tạm chuyển nhân viên",
+            )
 
     if not runtime.enabled():
         return KetQua(False, "Công tắc ngắt toàn hệ thống đang bật")

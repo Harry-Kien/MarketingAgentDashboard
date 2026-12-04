@@ -479,7 +479,7 @@ async def _kiem_khach_cho_lau() -> dict:
     if not gio_lam_viec.dang_trong_gio():
         return _muc("Khách chờ người", TOT, "ngoài giờ trực")
 
-    nguong = max(1, int(settings.cho_nguoi_toi_da_phut))
+    nguong = max(1, settings.cho_nguoi_toi_da_phut)
     try:
         row = await db.fetchrow(
             """
@@ -617,6 +617,6 @@ async def tong_kiem() -> dict:
     return {
         "trang_thai": HONG if co_hong else (CANH_BAO if co_canh else TOT),
         "kiem_trong_ms": int((time.perf_counter() - t0) * 1000),
-        "agent": dict(runtime.STATE),
+        "agent": await runtime.nap(),
         "muc": sach,
     }

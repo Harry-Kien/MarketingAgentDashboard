@@ -183,9 +183,12 @@ async def poll_loop() -> None:
     """
     while True:
         try:
-            if nen_chay_poller_legacy() and runtime.enabled():
-                for msg in await channels.keo_tin_moi():
-                    await xu_ly_tin_vao.handle_inbound(msg)
+            if nen_chay_poller_legacy():
+                if runtime.co_nguon_csdl():
+                    await runtime.dong_bo()
+                if runtime.enabled():
+                    for msg in await channels.keo_tin_moi():
+                        await xu_ly_tin_vao.handle_inbound(msg)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 — vòng lặp nền không được chết
@@ -1040,7 +1043,7 @@ quyen.kiem_moi_route_co_quyen(app)
 
 @app.get("/healthz")
 async def healthz() -> dict:
-    return {"ok": True, "runtime": dict(runtime.STATE)}
+    return {"ok": True, "runtime": await runtime.nap()}
 
 
 # ---------------------------------------------------------------

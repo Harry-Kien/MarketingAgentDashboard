@@ -283,6 +283,7 @@ function apDungQuyenMenu() {
     }
   }
   veTab(state.view);
+  if (state.runtime && typeof applyRuntime === "function") applyRuntime(state.runtime);
 }
 
 /* ---------------- Hash Routing & Browser History (BA-UX-02) ---------------- */

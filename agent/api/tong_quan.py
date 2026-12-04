@@ -251,7 +251,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
                 if viec.get("han_cu_nhat") else None
             ),
         },
-        "runtime": dict(runtime.STATE),
+        "runtime": await runtime.nap(),
         # Địa chỉ CÔNG KHAI để dashboard dựng URL callback cho Meta.
         # Trình duyệt chỉ biết `location.origin` — tức 127.0.0.1 khi
         # người vận hành mở dashboard tại chỗ. Copy địa chỉ đó dán vào

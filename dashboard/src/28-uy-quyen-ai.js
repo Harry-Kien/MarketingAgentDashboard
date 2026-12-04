@@ -24,146 +24,268 @@ function dxCoQuyen(q) {
   return !!(state.toiQuyen && state.toiQuyen.has(q));
 }
 
-/* ---------- 1. Tab chính sách ---------- */
+/* ---------- 1. Tab Ủy quyền ---------- */
 
-function dxDongChinhSach(h, sua) {
-  let o;
-  if (!h.ho_tro) {
-    o = h.ho_tro_de_xuat
-      ? `<span class="tag tag--assist">Chỉ đề xuất — xử lý thủ công</span>`
-      : `<span class="tag tag--plain">Chưa hỗ trợ tự động — chuyển nhân viên</span>`;
-  } else if (!h.cau_hinh_duoc) {
-    o = `<span class="tag tag--auto">${esc(h.nhan_muc)} · luôn bật</span>`;
-  } else {
-    o = `<select data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Mức cho ${esc(h.ten)}">${
-      ["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === h.muc ? " selected" : ""}>${
-        esc({ khong_su_dung: "Không sử dụng", co_phe_duyet: "Có phê duyệt", tu_dong: "Tự động" }[m])}</option>`).join("")}
-      </select>`;
+const DX_NHAN_MUC = {
+  khong_su_dung: "Không sử dụng",
+  co_phe_duyet: "Có phê duyệt",
+  tu_dong: "Tự động",
+};
+
+function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
+  if (h.cong_cu_bat === false) {
+    return {
+      nhan: "Công cụ đang tắt — Không tự thực hiện",
+      tone: "halt",
+      flag: "halt",
+      giaiThich: `Công cụ ${h.cong_cu || h.ma} đang bị vô hiệu hóa ở Kỹ năng & Công cụ.`,
+    };
   }
-  const nguong = h.co_nguong
-    ? `<label class="field dx-nguong"><span>Ngưỡng phải duyệt (ở mức Tự động) <em class="hint">mặc định ${
-        esc(dxTien(h.nguong_mac_dinh))}</em></span>
-        <input type="number" min="0" step="1000" data-dx-nguong="${esc(h.ma)}" value="${esc(h.nguong_vnd ?? "")}"${
-          sua ? "" : " disabled"}></label>`
-    : "";
-  const co = !h.ho_tro ? "plain" : h.muc === "tu_dong" ? "auto" : h.muc === "co_phe_duyet" ? "assist" : "halt";
-  const chiTietPhan = [
-    h.mo_ta ? `<p class="row__sub">${esc(h.mo_ta)}</p>` : "",
-    h.ghi_chu ? `<p class="row__sub hint">${esc(h.ghi_chu)}</p>` : "",
-    h.ho_tro && h.cau_hinh_duoc ? `<p class="row__sub hint">Mặc định: ${esc(
-      { khong_su_dung: "Không sử dụng", co_phe_duyet: "Có phê duyệt", tu_dong: "Tự động" }[h.mac_dinh] || h.mac_dinh)}${
-      h.quyen_thi_hanh ? ` · người duyệt cần thêm quyền ${esc(h.quyen_thi_hanh)}` : ""}${
-      h.sua_boi ? ` · sửa bởi ${esc(h.sua_boi)}` : ""}</p>` : "",
-    nguong,
-  ].filter(Boolean).join("");
-  const coChiTiet = Boolean(chiTietPhan);
-  return `<div class="row dx-cs" data-dx-dong="${esc(h.ma)}">
-    <span class="row__flag row__flag--${co}"></span>
-    <div class="row__body">
-      <b>${esc(h.ten)}</b>${h.da_doi ? ' <span class="tag tag--plain">đã đổi</span>' : ""}
-      ${h.mo_ta ? `<p class="row__sub dx-cs__mo-ta-ngan">${esc(h.mo_ta)}</p>` : ""}
-      ${coChiTiet ? `<div class="dx-cs__chi-tiet" data-dx-chi-tiet="${esc(h.ma)}" hidden>${chiTietPhan}</div>` : ""}
-    </div>
-    <div class="row__aside">${o}${coChiTiet ? `<button type="button" class="btn btn--sm btn--ghost" data-dx-mo-rong="${esc(h.ma)}" aria-expanded="false">Chi tiết ▾</button>` : ""}</div>
-  </div>`;
+  if (!aiBat) {
+    return {
+      nhan: "Tạm ngừng xử lý hội thoại mới",
+      tone: "halt",
+      flag: "halt",
+      giaiThich: "AI xử lý hội thoại toàn hệ thống đang tắt (quyền đã lưu vẫn được giữ nguyên).",
+    };
+  }
+  if (mucCauHinh === "khong_su_dung") {
+    return {
+      nhan: "Không tự thực hiện",
+      tone: "plain",
+      flag: "halt",
+      giaiThich: h.ma === "huy_don"
+        ? "Chỉ ghi nhận yêu cầu huỷ lên đơn rồi chuyển nhân viên."
+        : "Chuyển nhân viên xử lý.",
+    };
+  }
+  if (cheDo !== "auto") {
+    return {
+      nhan: "Chờ phê duyệt",
+      tone: "assist",
+      flag: "assist",
+      giaiThich: mucCauHinh === "tu_dong"
+        ? "Đang ở chế độ Tự hành Gợi ý nên hành động tạo đề xuất chờ nhân viên duyệt."
+        : "Tạo đề xuất chờ nhân viên có thẩm quyền duyệt.",
+    };
+  }
+  if (mucCauHinh === "co_phe_duyet") {
+    return {
+      nhan: "Chờ phê duyệt",
+      tone: "assist",
+      flag: "assist",
+      giaiThich: "Tạo đề xuất chờ nhân viên có thẩm quyền duyệt.",
+    };
+  }
+  return {
+    nhan: "Tự động có điều kiện",
+    tone: "auto",
+    flag: "auto",
+    giaiThich: h.ma === "tao_don"
+      ? "Tự chốt đơn dưới hạn mức khi đủ điều kiện; từ hạn mức trở lên vẫn chờ duyệt."
+      : "Tự huỷ đơn khi đủ điều kiện trạng thái đơn/vận đơn; còn ERP hoặc hoàn tiền sẽ chuyển nhân viên.",
+  };
 }
 
-function dxNhomChinhSach(tieuDe, moTa, ds, sua) {
-  if (!ds.length) return "";
-  return `<details class="dx-nhom" open>
-    <summary class="dx-nhom__dau">
-      <h3 class="dx-nhom__tieu-de"><span>${esc(tieuDe)} (${ds.length})</span><span class="hint">Thu gọn / Mở</span></h3>
-      <p class="dx-nhom__mo-ta">${esc(moTa)}</p>
-    </summary>
-    <div class="rows">${ds.map((h) => dxDongChinhSach(h, sua)).join("")}</div>
-  </details>`;
+const DX_DIEU_KIEN_NGAN = {
+  tao_don: "Lên đơn từ giá danh mục và tồn kho sống khi khách đã xác nhận. Ở mức Tự động, đơn từ hạn mức trở lên vẫn chờ duyệt.",
+  huy_don: "Huỷ đơn và trả kho với đơn chưa giao; không tự huỷ bên hệ thống kho/hãng vận chuyển. Ở mức Không sử dụng chỉ ghi nhận yêu cầu rồi chuyển nhân viên.",
+};
+
+function dxTip(nhan, thanHtml) {
+  return `<span class="sla-tip-boc">
+    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="${esc(nhan)}">?</button>
+    <span class="sla-tip" role="tooltip">${thanHtml}</span>
+  </span>`;
+}
+
+function dxHieuLucHtml(hl) {
+  return `<b>Quyền hiệu lực:</b> ${esc(hl.nhan)} — ${esc(hl.giaiThich)}`;
+}
+
+function dxDongHanhDong(h, sua, aiBat, cheDo) {
+  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === h.muc ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
+  </select>`;
+  const hl = dxTinhQuyenHieuLuc(h, h.muc, aiBat, cheDo);
+  const moTa = DX_DIEU_KIEN_NGAN[h.ma] || [h.mo_ta, h.ghi_chu].filter(Boolean).join(" ");
+  const macDinh = DX_NHAN_MUC[h.mac_dinh] || h.mac_dinh;
+  const boSung = [
+    `Mặc định: ${macDinh}.`,
+    h.quyen_thi_hanh ? "Người duyệt cần có quyền xử lý đơn hàng." : "",
+    h.sua_boi ? `Cập nhật gần nhất bởi ${h.sua_boi}.` : "",
+  ].filter(Boolean).join(" ");
+  const tipNghiepVu = dxTip(
+    `Giải thích ${h.ten}`,
+    `<span class="sla-tip__y" data-dx-hieu-luc="${esc(h.ma)}">${dxHieuLucHtml(hl)}</span>`
+    + (moTa ? `<span class="sla-tip__y">${esc(moTa)}</span>` : "")
+    + `<span class="sla-tip__y">${esc(boSung)}</span>`
+  );
+  const hanMuc = h.co_nguong
+    ? `<div class="dx-hang dx-hang--phu">
+        <div class="dx-nhan-hang">
+          <span class="dx-ten-phu">Hạn mức tự động tạo đơn</span>
+          ${dxTip(
+            "Giải thích Hạn mức tự động tạo đơn",
+            `<span class="sla-tip__y">Áp dụng khi Tạo đơn hàng ở mức Tự động và Chế độ tự hành là Tự động. Đơn từ hạn mức này trở lên chuyển sang Chờ duyệt.</span>`
+            + `<span class="sla-tip__y">Mặc định hệ thống: ${esc(dxTien(h.nguong_mac_dinh))}.</span>`
+          )}
+        </div>
+        <div class="dx-o-nhap">
+          <input type="number" min="0" step="1000" aria-label="Hạn mức tự động tạo đơn (đ)" data-dx-nguong="${esc(h.ma)}" value="${esc(h.nguong_vnd ?? "")}"${sua ? "" : " disabled"}>
+          <span class="dx-don-vi">đ</span>
+        </div>
+      </div>`
+    : "";
+  return `<div class="dx-muc" data-dx-dong="${esc(h.ma)}">
+    <div class="dx-hang">
+      <div class="dx-nhan-hang">
+        <b class="dx-ten">${esc(h.ten)}</b>
+        ${tipNghiepVu}
+      </div>
+      <div class="dx-dieu-khien">${o}</div>
+    </div>
+    ${hanMuc}
+  </div>`;
 }
 
 async function ganChinhSachUyQuyen(goc) {
   if (!goc) return;
   const sua = dxCoQuyen("agent.dieu_khien");
+  let duLieuHien = null;
+
+  const datLoiForm = (msg) => {
+    const kq = $("[data-dx-kq]", goc);
+    if (!kq) return;
+    kq.textContent = msg || "";
+    kq.hidden = !msg;
+  };
+
+  const capNhatHieuLuc = () => {
+    if (!duLieuHien) return;
+    const aiBat = state.runtime ? state.runtime.enabled !== false : duLieuHien.ai_bat !== false;
+    const cheDo = (state.runtime && state.runtime.mode) || duLieuHien.che_do_chung || "assist";
+    const ds = (duLieuHien.hanh_dong || []).filter((h) => h.ho_tro && h.cau_hinh_duoc);
+    ds.forEach((h) => {
+      const dong = goc.querySelector(`[data-dx-dong="${CSS.escape(h.ma)}"]`);
+      if (!dong) return;
+      const sel = dong.querySelector(`[data-dx-muc="${CSS.escape(h.ma)}"]`);
+      const muc = sel ? sel.value : h.muc;
+      const hl = dxTinhQuyenHieuLuc(h, muc, aiBat, cheDo);
+      const khoiHl = dong.querySelector(`[data-dx-hieu-luc="${CSS.escape(h.ma)}"]`);
+      if (khoiHl) khoiHl.innerHTML = dxHieuLucHtml(hl);
+    });
+  };
+  window.capNhatQuyenHieuLuc = capNhatHieuLuc;
+
   const ve = (d) => {
-    const ds = d.hanh_dong || [];
-    const coTheCauHinh = ds.filter((h) => h.ho_tro && h.cau_hinh_duoc);
-    const luonBat = ds.filter((h) => h.ho_tro && !h.cau_hinh_duoc);
-    const chuaHoTroTuDong = ds.filter((h) => !h.ho_tro);
-    goc.innerHTML = `<section class="panel dx-chinh-sach">
-      <h2 class="panel__head">Chính sách &amp; Ủy quyền
-        <span class="panel__note">AI được tự làm gì, việc gì phải có người duyệt</span></h2>
-      <p class="row__sub">Chế độ AI hiện tại: <b>${d.che_do_chung === "auto" ? "Tự động" : "Gợi ý"}</b>.
-        ${d.che_do_chung === "auto"
-          ? "Mức của từng hành động dưới đây đang có hiệu lực."
-          : "Ở chế độ Gợi ý, MỌI hành động thay đổi dữ liệu đều thành đề xuất chờ duyệt, bất kể mức bên dưới."}
-        Hội thoại bật «Duyệt trước khi gửi» cũng được xử lý như Gợi ý.</p>
-      <p class="row__sub hint">Tra cứu (sản phẩm, giá, tồn kho, đơn, vận chuyển, tài liệu) luôn được phép và không cần dòng nào ở đây.
-        Hành động mới chưa có trong danh sách: mặc định <b>${esc(d.hanh_dong_la)}</b> (chuyển nhân viên).</p>
-      <div class="dx-canh-bao" role="note">
-        <b>Lưu ý tích hợp ERPNext:</b> Tự động sửa Sales Order trên ERPNext hiện <b>chưa được hỗ trợ</b> (Integration Pending). Các đề xuất sửa đơn chỉ dừng ở mức chờ duyệt và nhân viên xác nhận xử lý thủ công.
+    duLieuHien = d;
+    if (typeof applyRuntime === "function" && (d.ai_bat !== undefined || d.che_do_chung)) {
+      applyRuntime({
+        ...(state.runtime || {}),
+        enabled: d.ai_bat !== undefined ? !!d.ai_bat : (state.runtime ? state.runtime.enabled : true),
+        mode: d.che_do_chung || (state.runtime && state.runtime.mode) || "assist",
+      });
+    }
+    const aiBat = state.runtime ? state.runtime.enabled !== false : d.ai_bat !== false;
+    const cheDo = (state.runtime && state.runtime.mode) || d.che_do_chung || "assist";
+    const coTheCauHinh = (d.hanh_dong || []).filter((h) => h.ho_tro && h.cau_hinh_duoc);
+    const tipNhom = dxTip(
+      "Giải thích phạm vi Quyền thực thi nghiệp vụ",
+      `<span class="sla-tip__y">Cấu hình tại đây áp dụng chung toàn hệ thống và có thể bị giới hạn thêm theo tài khoản kênh, trạng thái hội thoại hoặc công tắc công cụ.</span>`
+      + `<span class="sla-tip__y">Các hành động ngoài phạm vi ủy quyền và chuyển nhân viên khi chạm ranh giới an toàn luôn tuân theo quy tắc bắt buộc.</span>`
+    );
+    const tipHan = dxTip(
+      "Giải thích Thời hạn đề xuất nghiệp vụ",
+      `<span class="sla-tip__y">Thời gian đề xuất của AI còn hiệu lực để nhân viên phê duyệt.</span>`
+      + `<span class="sla-tip__y">Mặc định: 24 giờ. Phạm vi cho phép: 1–${esc(d.han_toi_da_gio)} giờ.</span>`
+    );
+    goc.innerHTML = `<section class="panel dx-chinh-sach dx-khung">
+      <h2 class="panel__head"><span>Quyền thực thi nghiệp vụ</span>${tipNhom}</h2>
+      <div class="dx-ds">
+        ${coTheCauHinh.map((h) => dxDongHanhDong(h, sua, aiBat, cheDo)).join("")}
+        <div class="dx-muc">
+          <div class="dx-hang">
+            <div class="dx-nhan-hang">
+              <span class="dx-ten">Thời hạn đề xuất nghiệp vụ</span>
+              ${tipHan}
+            </div>
+            <div class="dx-o-nhap">
+              <input type="number" min="1" max="${esc(d.han_toi_da_gio)}" step="1" required aria-label="Thời hạn đề xuất nghiệp vụ (giờ)" data-dx-han value="${esc(d.han_gio)}"${sua ? "" : " disabled"}>
+              <span class="dx-don-vi">giờ</span>
+            </div>
+          </div>
+        </div>
       </div>
-      ${dxNhomChinhSach(
-        "Có thể cấu hình tự động hoặc phê duyệt",
-        "Backend đã hỗ trợ thực thi. Bạn có thể chọn Không sử dụng, Có phê duyệt hoặc Tự động (theo ngưỡng nếu có).",
-        coTheCauHinh,
-        sua
-      )}
-      ${dxNhomChinhSach(
-        "Hành động cố định theo hệ thống",
-        "Luôn bật theo quy tắc an toàn của hệ thống, không thể tắt.",
-        luonBat,
-        sua
-      )}
-      ${dxNhomChinhSach(
-        "Chỉ đề xuất / Chưa hỗ trợ tự động",
-        "Backend chưa hỗ trợ thực thi tự động — không thể bật chế độ Tự động. AI chỉ tạo đề xuất chờ xử lý thủ công hoặc chuyển nhân viên.",
-        chuaHoTroTuDong,
-        sua
-      )}
-      <label class="field dx-han"><span>Đề xuất hết hạn sau (giờ) <em class="hint">quá hạn thì không thi hành được nữa</em></span>
-        <input type="number" min="1" max="${esc(d.han_toi_da_gio)}" data-dx-han value="${esc(d.han_gio)}"${sua ? "" : " disabled"}></label>
-      <div class="rowbtns">
-        ${sua ? '<button type="button" class="btn btn--sm btn--go" data-dx-luu>Lưu chính sách</button>'
-              : '<span class="row__sub">Cần quyền agent.dieu_khien để sửa.</span>'}
-        <span class="row__sub" data-dx-kq aria-live="polite"></span>
+      <div class="dx-cuoi">
+        <span class="dx-loi" data-dx-kq aria-live="polite" hidden></span>
+        ${sua ? '<button type="button" class="btn btn--sm btn--go" data-dx-luu>Lưu cấu hình ủy quyền</button>'
+        : '<span class="row__sub">Bạn chỉ có quyền xem cấu hình này.</span>'}
       </div>
     </section>`;
   };
   /* Lần đầu tab hiện, khe vừa gắn mô-đun vừa phát `tab:hien` — gộp hai lời
    * gọi đang bay làm một, không tải hai lần. */
   let dangNap = null;
+  let luotLuu = 0;
   const nap = () => dangNap || (dangNap = (async () => {
-    try { ve(await api("/ai-uy-quyen")); }
-    catch (e) { goc.innerHTML = `<p class="empty">Không tải được chính sách: ${esc(e.message)}</p>`; }
-  })().finally(() => { dangNap = null; }));
-  goc.addEventListener("click", async (e) => {
-    const nutMo = e.target.closest("[data-dx-mo-rong]");
-    if (nutMo) {
-      const ma = nutMo.dataset.dxMoRong;
-      const dong = nutMo.closest("[data-dx-dong]");
-      const ct = dong && dong.querySelector(`[data-dx-chi-tiet="${CSS.escape(ma)}"]`);
-      if (ct) {
-        const dangAn = ct.hidden;
-        ct.hidden = !dangAn;
-        nutMo.setAttribute("aria-expanded", dangAn ? "true" : "false");
-        nutMo.textContent = dangAn ? "Thu gọn ▴" : "Chi tiết ▾";
+    const mocLuu = luotLuu;
+    try {
+      const d = await api("/ai-uy-quyen");
+      if (mocLuu === luotLuu) ve(d);
+    } catch (e) {
+      if (mocLuu === luotLuu) {
+        duLieuHien = null;
+        goc.innerHTML = `<p class="empty">Không tải được cấu hình ủy quyền: ${esc(e.message)}</p>`;
       }
+    }
+  })().finally(() => { dangNap = null; }));
+  goc.addEventListener("change", (e) => {
+    if (e.target.closest("[data-dx-muc]")) capNhatHieuLuc();
+  });
+  goc.addEventListener("click", async (e) => {
+    const nutLuu = e.target.closest("[data-dx-luu]");
+    if (!nutLuu || nutLuu.disabled) return;
+    datLoiForm("");
+    const han = $("[data-dx-han]", goc);
+    const maxHan = Number(han?.getAttribute("max") || 168);
+    const hanVal = han ? han.value.trim() : "";
+    const hanGio = Number(hanVal);
+    if (!hanVal || !Number.isInteger(hanGio) || hanGio < 1 || hanGio > maxHan) {
+      const msg = `Thời hạn đề xuất phải là số nguyên từ 1 tới ${maxHan} giờ.`;
+      datLoiForm(msg);
+      toast(msg, true);
       return;
     }
-    if (!e.target.closest("[data-dx-luu]")) return;
     const hanh_dong = {};
     $$("[data-dx-muc]", goc).forEach((s) => { hanh_dong[s.dataset.dxMuc] = { muc: s.value }; });
-    $$("[data-dx-nguong]", goc).forEach((o) => {
+    for (const o of $$("[data-dx-nguong]", goc)) {
       const ma = o.dataset.dxNguong;
-      if (hanh_dong[ma] && o.value !== "") hanh_dong[ma].nguong_vnd = Number(o.value);
-    });
-    const han = $("[data-dx-han]", goc);
-    const kq = $("[data-dx-kq]", goc);
+      const v = o.value.trim();
+      if (v !== "") {
+        const so = Number(v);
+        if (!Number.isFinite(so) || so < 0) {
+          const msg = "Hạn mức tự động tạo đơn không được âm.";
+          datLoiForm(msg);
+          toast(msg, true);
+          return;
+        }
+        if (hanh_dong[ma]) hanh_dong[ma].nguong_vnd = Math.trunc(so);
+      }
+    }
+    luotLuu += 1;
+    nutLuu.disabled = true;
     try {
-      ve(await api("/ai-uy-quyen", { method: "PUT",
-        body: JSON.stringify({ hanh_dong, han_gio: han && han.value ? Number(han.value) : null }) }));
-      toast("Đã lưu chính sách ủy quyền");
+      ve(await api("/ai-uy-quyen", {
+        method: "PUT",
+        body: JSON.stringify({ hanh_dong, han_gio: hanGio }),
+      }));
+      toast("Đã lưu cấu hình ủy quyền");
     } catch (err) {
-      if (kq) kq.textContent = err.message;
+      datLoiForm("Lưu thất bại: " + err.message);
       toast(err.message, true);
+    } finally {
+      const nutSau = $("[data-dx-luu]", goc);
+      if (nutSau) nutSau.disabled = !dxCoQuyen("agent.dieu_khien");
     }
   });
   goc.addEventListener("tab:hien", nap);
@@ -175,8 +297,7 @@ window.GAN_TAB["ai-chinh-sach"] = (el) => ganChinhSachUyQuyen(el);
 /* ---------- 2. Thẻ đề xuất trong hội thoại ---------- */
 
 function dxDongHang(items) {
-  return (items || []).map((it) => `<li>${esc(it.so_luong)} × ${esc(it.ten)}${
-    it.don_gia != null ? ` — ${esc(dxTien(it.don_gia))}` : ""}</li>`).join("");
+  return (items || []).map((it) => `<li>${esc(it.so_luong)} × ${esc(it.ten)}${it.don_gia != null ? ` — ${esc(dxTien(it.don_gia))}` : ""}</li>`).join("");
 }
 
 function dxTrangThaiDon(x) {
@@ -258,7 +379,7 @@ function veTheDeXuat(d) {
       ${dxKetQua(d)}
       <div class="msg__meta">
         <span>${esc([gioTin(d.tao_luc), "AI Agent", d.trang_thai === "cho_duyet" && d.het_han_luc
-          ? "hết hạn " + gioTin(d.het_han_luc) : "", ai].filter(Boolean).join(" · "))}</span>
+    ? "hết hạn " + gioTin(d.het_han_luc) : "", ai].filter(Boolean).join(" · "))}</span>
         ${d.message_id ? `<button type="button" class="msg__goc-nut" data-dx-can-cu="${esc(d.message_id)}">Xem căn cứ lượt trả lời</button>` : ""}
         ${nut}
       </div>
@@ -279,7 +400,8 @@ document.addEventListener("click", async (e) => {
   if (v === null) return;
   try {
     await api(`/messages/${nut.dataset.tuChoiNhap}/tu-choi`, {
-      method: "POST", body: JSON.stringify({ ly_do: v.ly_do || "" }) });
+      method: "POST", body: JSON.stringify({ ly_do: v.ly_do || "" })
+    });
     toast("Đã từ chối bản nháp");
   } catch (err) {
     toast(err.message, true);
@@ -335,7 +457,8 @@ document.addEventListener("click", async (e) => {
       if (v === null) return;
       if (canLyDo && !(v.ly_do || "").trim()) { toast("Cần lý do từ chối đề xuất sửa đơn.", true); return; }
       const r = await api(`/ai-de-xuat/${tuChoi.dataset.dxTuChoi}/tu-choi`, {
-        method: "POST", body: JSON.stringify({ ly_do: v.ly_do || "" }) });
+        method: "POST", body: JSON.stringify({ ly_do: v.ly_do || "" })
+      });
       toast(r.canh_bao || "Đã từ chối đề xuất", !!r.canh_bao);
     }
   } catch (err) {

@@ -1,6 +1,6 @@
 /* Trạm điều độ — logic giao diện. Không framework, không build step. */
 
-const $  = (s, r = document) => r.querySelector(s);
+const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 const state = { view: "hoithoai", tab: {}, convFilter: "all", orderFilter: "all", khoFilter: "all", openConv: null, openContact: null, contactQuery: "", timer: null };
@@ -161,31 +161,77 @@ $("#themetoggle").addEventListener("click", () => {
 
 /* ---------------- công tắc vận hành ---------------- */
 
+if (!window._slaTipDocBound) {
+  window._slaTipDocBound = true;
+  const dongHetTip = (tru = null) => {
+    document.querySelectorAll(".sla-tip-boc.is-open").forEach((b) => {
+      if (b !== tru) {
+        b.classList.remove("is-open");
+        b.querySelector("[data-sla-tip]")?.setAttribute("aria-expanded", "false");
+      }
+    });
+  };
+  document.addEventListener("click", (ev) => {
+    const nut = ev.target.closest("[data-sla-tip]");
+    if (nut) {
+      ev.preventDefault();
+      const boc = nut.closest(".sla-tip-boc");
+      const dangMo = boc.classList.contains("is-open");
+      dongHetTip(boc);
+      boc.classList.toggle("is-open", !dangMo);
+      nut.setAttribute("aria-expanded", dangMo ? "false" : "true");
+      return;
+    }
+    if (!ev.target.closest(".sla-tip-boc")) dongHetTip();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      dongHetTip();
+      if (document.activeElement && document.activeElement.matches("[data-sla-tip]")) {
+        document.activeElement.blur();
+      }
+    }
+  });
+}
+
+function coQuyenDieuKhienAi() {
+  return !state.toiQuyen || state.toiQuyen.has("agent.dieu_khien");
+}
+
+function datLoiRuntimeUi(msg) {
+  const tt = $("#aiBatTrangThai");
+  if (!tt) return;
+  tt.textContent = msg || "";
+  tt.hidden = !msg;
+}
+
 $("#killswitch").addEventListener("click", async () => {
-  const off = $("#killswitch").classList.contains("is-off");
+  const sw = $("#killswitch");
+  if (sw.disabled) return;
+  const off = sw.classList.contains("is-off");
   try {
     applyRuntime(await api("/runtime", {
       method: "POST", body: JSON.stringify({ enabled: off }),
     }));
-    toast(off ? "Agent đã bật lại." : "Agent đã ngắt. Mọi tin nhắn chuyển cho người.");
+    datLoiRuntimeUi("");
+    toast(off ? "AI xử lý hội thoại đã bật lại." : "AI xử lý hội thoại đã tắt. Lượt hội thoại mới chuyển cho người.");
   } catch (e) { toast(e.message, true); }
 });
 
 $$(".modeswitch__opt").forEach((btn) =>
   btn.addEventListener("click", async () => {
     if (btn.disabled) return;
-    const tt = $("#aiBatTrangThai");
-    if (tt) tt.textContent = "Đang lưu…";
+    datLoiRuntimeUi("");
     try {
       applyRuntime(await api("/runtime", {
         method: "POST", body: JSON.stringify({ mode: btn.dataset.mode }),
       }));
-      if (tt) tt.textContent = "Đã lưu chế độ";
       toast(btn.dataset.mode === "auto"
-        ? "Chuyển sang tự động. Agent gửi thẳng cho khách."
-        : "Chuyển sang gợi ý. Agent soạn, bạn duyệt trước khi gửi.");
+        ? "Chuyển sang Tự động. AI phản hồi và thực hiện hành động trong phạm vi được ủy quyền."
+        : "Chuyển sang Gợi ý. AI soạn nháp và đề xuất hành động để nhân viên duyệt.");
     } catch (e) {
-      if (tt) tt.textContent = "Lưu thất bại: " + e.message;
+      if (state.runtime) applyRuntime(state.runtime);
+      datLoiRuntimeUi("Lưu thất bại: " + e.message);
       toast(e.message, true);
     }
   })
@@ -193,54 +239,54 @@ $$(".modeswitch__opt").forEach((btn) =>
 
 function applyRuntime(rt) {
   state.runtime = rt;
+  const duocSua = coQuyenDieuKhienAi();
   const sw = $("#killswitch");
   sw.classList.toggle("is-off", !rt.enabled);
+  sw.disabled = !duocSua;
   $("#killswitch-label").textContent = rt.enabled ? "Đang chạy" : "Đã ngắt";
   $$(".modeswitch__opt").forEach((b) => {
     b.classList.toggle("is-on", b.dataset.mode === rt.mode);
-    b.disabled = !rt.enabled;
+    b.disabled = !rt.enabled || !duocSua;
   });
   const khungCheDo = $("#aiCheDoKhung");
   if (khungCheDo) khungCheDo.classList.toggle("is-disabled", !rt.enabled);
   const tamTat = $("#aiCheDoTamTat");
   if (tamTat) tamTat.hidden = !!rt.enabled;
-  /* Công tắc AI ở Cấu hình cơ bản và đèn ngắt khẩn cấp ở thanh trên là
+  /* Công tắc AI ở tab Ủy quyền và đèn ngắt khẩn cấp ở thanh trên là
      HAI mặt của cùng `runtime.enabled` — vẽ cả hai từ một chỗ, nên không
      bao giờ một bên nói "đang chạy" khi bên kia nói "đã ngắt". */
   const bat = $("#aiBat");
   if (bat) {
     bat.checked = !!rt.enabled;
+    bat.disabled = !duocSua;
     bat.setAttribute("aria-checked", rt.enabled ? "true" : "false");
-    $("#aiBatNhan").textContent = rt.enabled ? "AI Agent đang BẬT" : "AI Agent đang TẮT";
-    const tag = $("#aiBatTag");
-    if (tag) {
-      tag.textContent = rt.enabled ? "Đang bật" : "Đang tắt";
-      tag.className = "tag " + (rt.enabled ? "tag--auto" : "tag--halt");
-    }
+    const nhan = $("#aiBatNhan");
+    if (nhan) nhan.textContent = "AI xử lý hội thoại";
+  }
+  if (typeof window.capNhatQuyenHieuLuc === "function") {
+    window.capNhatQuyenHieuLuc();
   }
 }
 
 $("#aiBat")?.addEventListener("change", async (e) => {
   const bat = e.target.checked;
-  const tt = $("#aiBatTrangThai");
   e.target.disabled = true;
-  if (tt) tt.textContent = "Đang lưu…";
+  datLoiRuntimeUi("");
   try {
     applyRuntime(await api("/runtime", {
       method: "POST", body: JSON.stringify({ enabled: bat }),
     }));
-    if (tt) tt.textContent = "Đã lưu";
-    toast(bat ? "AI Agent đã bật cho mọi kênh. Hội thoại nhân viên đang giữ vẫn của nhân viên."
-      : "AI Agent đã tắt. Tin khách vào thẳng hàng chờ người.");
+    toast(bat ? "AI xử lý hội thoại đã bật cho các kênh được cấu hình."
+      : "AI xử lý hội thoại đã tắt. Lượt hội thoại mới chuyển cho nhân viên.");
   } catch (err) {
     // Máy chủ từ chối (thiếu quyền agent.dieu_khien…): trả công tắc về
     // đúng trạng thái đang chạy, không để nó nói dối.
     e.target.checked = !bat;
     e.target.setAttribute("aria-checked", !bat ? "true" : "false");
-    if (tt) tt.textContent = "Lưu thất bại: " + err.message;
+    datLoiRuntimeUi("Lưu thất bại: " + err.message);
     toast(err.message, true);
   } finally {
-    e.target.disabled = false;
+    e.target.disabled = !coQuyenDieuKhienAi();
   }
 });
 
@@ -257,9 +303,9 @@ function drawTape(tape) {
       const sig = SIGNAL[t.status] || "empty";
       const h = Math.min(30, 8 + (t.messages || 1) * 3);
       const title = `${t.customer || "Khách"} · ${SIGNAL_LABEL[t.status] || t.status} · ` +
-                    `${t.messages} tin · ${usd(t.cost)} · ${hhmm(t.at)}`;
+        `${t.messages} tin · ${usd(t.cost)} · ${hhmm(t.at)}`;
       return `<button type="button" class="tick tick--${sig}" style="height:${h}px" ` +
-             `title="${esc(title)}" data-conv="${t.id}" aria-label="${esc(title)}"></button>`;
+        `title="${esc(title)}" data-conv="${t.id}" aria-label="${esc(title)}"></button>`;
     }).join("");
 
   strip.onclick = (ev) => {

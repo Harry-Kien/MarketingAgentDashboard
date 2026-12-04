@@ -990,7 +990,7 @@ async def luot(luot_id: str, *, nguoi: dict | None = None,
     tra_loi = [t for t in tin if t["role"] == "agent"]
     ket = next((b for b in reversed(buoc) if b["kind"] in
                 ("ai.tu_gui", "ai.soan_nhap", "agent.error", "agent.superseded",
-                 "conversation.escalated")), None)
+                 "agent.dung_do_tat", "conversation.escalated")), None)
     return {
         "luot_id": luot_id,
         "hoi_thoai_id": str(cid) if cid else None,

@@ -90,7 +90,7 @@ _MO_TA_CAU_HINH: dict[str, dict[str, Any]] = {
 @router.get("/cau-hinh")
 async def doc_cau_hinh(_: dict = Depends(can_quyen("cau_hinh.doc"))) -> dict:
     """Cấu hình đang chạy, kèm mặc định và mô tả cho người vận hành."""
-    dang_dung = dict(runtime.STATE)
+    dang_dung = await runtime.nap()
     return {
         "muc": [
             {
@@ -119,7 +119,7 @@ async def lich_su_cau_hinh(
     rows = await db.fetch(
         "SELECT actor, detail, created_at FROM events "
         "WHERE kind IN ('runtime.update', 'runtime.dat_lai_mac_dinh') "
-        f"ORDER BY created_at DESC LIMIT {max(1, min(int(limit), 100))}"
+        f"ORDER BY created_at DESC LIMIT {max(1, min(limit, 100))}"
     )
     return [
         {"boi": r["actor"], "chi_tiet": r["detail"],

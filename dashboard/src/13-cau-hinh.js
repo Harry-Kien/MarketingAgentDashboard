@@ -39,7 +39,7 @@ async function loadCauHinh(giuDangGo = true) {
 
   const oGoc = $("#cauhinh-ds");
   const dangGo = giuDangGo ? _luuDangGo(oGoc) : null;
-  /* Công tắc AI và chế độ Gợi ý/Tự động có khối riêng ngay trên (#aiTrangThai).
+  /* Công tắc AI và chế độ tự hành nằm ở tab Ủy quyền (#aiTrangThai).
      Vẽ chúng ở đây nữa là hai công tắc cho cùng một cờ trên một màn. */
   oGoc.innerHTML = d.muc.filter((m) => !KHOA_CO_KHOI_RIENG.has(m.khoa)).map((m) => `<div class="row">
       <span class="row__flag ${m.lech_mac_dinh ? "row__flag--halt" : "row__flag--auto"}"></span>
@@ -64,8 +64,8 @@ async function loadCauHinh(giuDangGo = true) {
  *
  * Chỉ hiện những khoá NGƯỜI chỉnh được, bỏ phần còn lại. */
 const NHAN_CAU_HINH = {
-  enabled: "Công tắc agent",
-  mode: "Chế độ trả lời",
+  enabled: "AI xử lý hội thoại",
+  mode: "Chế độ tự hành",
   confidence_floor: "Ngưỡng tin cậy",
   max_cost_per_conversation: "Trần mỗi hội thoại",
   tran_chi_phi_ngay_usd: "Trần mỗi ngày",

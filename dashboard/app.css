@@ -5814,15 +5814,6 @@ svg {
   background: hsl(var(--warning) / .08);
 }
 
-.dx-cs .row__aside select {
-  min-width: 150px;
-}
-
-.dx-nguong,
-.dx-han {
-  max-width: 320px;
-}
-
 /* ---------------- Trách nhiệm trong hội thoại ---------------- */
 .msg__meta .tag {
   margin-left: 4px;
@@ -6740,34 +6731,62 @@ svg {
   padding: 14px 16px;
 }
 
-/* Khối "AI Agent" ở Cấu hình cơ bản: công tắc + chế độ, chữ hệ quả ngay
-   cạnh — người bấm tắt phải đọc được "tin vào thẳng hàng chờ người". */
+/* Tab Ủy quyền theo bố cục Settings: mỗi hàng một thiết lập (nhãn + ? trái, điều khiển phải). */
 .ai-bat,
-.ai-che-do {
+.ai-che-do,
+.dx-hang {
   padding: 12px 16px;
-  display: grid;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
 }
 
-.ai-che-do {
+.ai-che-do,
+.dx-muc {
   border-top: 1px solid hsl(var(--border));
-  transition: opacity .15s ease;
 }
 
-.ai-che-do.is-disabled {
-  opacity: .62;
+.dx-nhan-cot {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dx-nhan-hang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dx-ten {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.dx-ten-phu {
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+}
+
+.dx-dieu-khien {
+  flex-shrink: 0;
+}
+
+.ai-che-do.is-disabled .modeswitch {
+  background: hsl(var(--muted) / .75);
 }
 
 .ai-che-do.is-disabled .modeswitch__opt {
   cursor: not-allowed;
-  opacity: .7;
+  opacity: .58;
 }
 
-.ai-bat__hang {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+.ai-che-do.is-disabled .modeswitch__opt.is-on {
+  opacity: 1;
+  border: 1px solid hsl(var(--border));
 }
 
 .ai-bat__cong {
@@ -6830,6 +6849,10 @@ svg {
 
 .ai-che-do .modeswitch {
   justify-self: start;
+}
+
+.ai-che-do .modeswitch__opt {
+  white-space: nowrap;
 }
 
 .ai-bat .panel__note,
@@ -9658,16 +9681,126 @@ svg {
   margin: 14px 16px 0;
 }
 
-/* Dòng chính sách: mô tả ngắn luôn hiện, phần "Chi tiết ▾" mở ra bên dưới
-   có vạch ngăn — để thấy đâu là tóm tắt, đâu là phần vừa mở. */
-.dx-cs__mo-ta-ngan {
+/* Tab Ủy quyền: tiêu đề có (?), hàng phụ thuộc thụt vào nhẹ, điều khiển thẳng hàng. */
+.dx-khung h2.panel__head {
+  align-items: center;
+  gap: 6px;
+}
+
+.view[data-view="cauhinhai"] .panel:has(.sla-tip-boc:hover, .sla-tip-boc:focus-within, .sla-tip-boc.is-open),
+.view[data-view="cauhinhai"] .dx-muc:has(.sla-tip-boc:hover, .sla-tip-boc:focus-within, .sla-tip-boc.is-open),
+.view[data-view="cauhinhai"] .ai-bat:has(.sla-tip-boc:hover, .sla-tip-boc:focus-within, .sla-tip-boc.is-open),
+.view[data-view="cauhinhai"] .ai-che-do:has(.sla-tip-boc:hover, .sla-tip-boc:focus-within, .sla-tip-boc.is-open) {
+  position: relative;
+  z-index: 30;
+}
+
+@media (min-width: 641px) {
+  .view[data-view="cauhinhai"] .sla-tip {
+    top: -6px;
+    left: calc(100% + 10px);
+    width: min(340px, 42vw);
+    transform: translateX(-4px);
+  }
+
+  .view[data-view="cauhinhai"] .sla-tip::before {
+    top: 0;
+    bottom: 0;
+    left: -12px;
+    right: auto;
+    width: 12px;
+    height: auto;
+  }
+
+  .view[data-view="cauhinhai"] .sla-tip-boc:hover .sla-tip,
+  .view[data-view="cauhinhai"] .sla-tip-boc:focus-within .sla-tip,
+  .view[data-view="cauhinhai"] .sla-tip-boc.is-open .sla-tip {
+    transform: translateX(0);
+  }
+}
+
+.dx-muc:first-child {
+  border-top: 0;
+}
+
+.dx-hang--phu {
+  padding-top: 0;
+  padding-left: 34px;
+}
+
+.dx-chon,
+.dx-o-nhap input {
+  padding: .38rem .55rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-size: .82rem;
+}
+
+.dx-chon {
+  width: 172px;
+}
+
+.dx-o-nhap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dx-o-nhap input {
+  width: 140px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dx-don-vi {
+  min-width: 24px;
+  font-size: 12.5px;
   color: hsl(var(--muted-foreground));
 }
 
-.dx-cs__chi-tiet {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed hsl(var(--border));
+.dx-loi {
+  font-size: 12.5px;
+  color: hsl(var(--destructive));
+}
+
+.dx-cuoi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.dx-cuoi>.btn,
+.dx-cuoi>.row__sub {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .view[data-view="cauhinhai"] .sla-tip {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: 16px;
+    width: auto;
+    z-index: 85;
+  }
+
+  .ai-bat,
+  .ai-che-do,
+  .dx-hang {
+    flex-wrap: wrap;
+  }
+
+  .dx-hang--phu {
+    padding-left: 24px;
+  }
 }
 
 /* Khối nhà cung cấp: hai thẻ con nằm TRONG khung, cách đều mép. */

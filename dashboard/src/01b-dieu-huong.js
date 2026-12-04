@@ -188,6 +188,9 @@ function doiMan(ten, tab, lamMoi = true, tuyChon = {}) {
     }
   }
   state.view = ten;
+  if (ten !== "hoithoai" && typeof donTaoKiemTraChuyenHoiThoai === "function") {
+    donTaoKiemTraChuyenHoiThoai(null);
+  }
   if (tab) state.tab[ten] = tab;
   $$(".rail__item").forEach((b) => b.classList.toggle("is-active", b.dataset.view === ten));
   $$(".view").forEach((v) => v.classList.toggle("is-active", v.dataset.view === ten));

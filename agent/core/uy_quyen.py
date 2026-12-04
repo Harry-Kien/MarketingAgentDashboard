@@ -518,7 +518,10 @@ async def tao_de_xuat(
         # cửa `_run_tool_that`, còn đường test/hành động ngoài lượt không phụ thuộc
         # bảng `cau_hinh_agent`.
         if luot_ai.hien_tai() is not None:
-            await agent_bat.bao_dam_ai_con_bat(diem=f"tao_de_xuat:{quyet.hanh_dong}")
+            await agent_bat.bao_dam_ai_con_bat(
+                diem=f"tao_de_xuat:{quyet.hanh_dong}",
+                conversation_id=conversation_id,
+            )
     cid = _uuid(conversation_id)
     if cid is None:
         raise ValueError("Đề xuất phải thuộc một hội thoại (phiếu việc 17.14).")
@@ -618,6 +621,55 @@ async def nhan_duyet(de_xuat_id: UUID, nguoi: dict) -> dict:
                     and await muc_cua(dong["hanh_dong"]) == "khong_su_dung"):
                 raise LoiDeXuat(409, "Chính sách hiện tại không cho AI làm việc này "
                                      "(Không sử dụng) — đề xuất không còn hiệu lực.")
+            # Chống tạo đơn trùng sau khi nhân viên đã tạo đơn thủ công (BA-DH-01.1):
+            # nếu đề xuất `tao_don` chưa có `order_id` (chế độ Gợi ý) nhưng nhân viên
+            # đã trực tiếp tạo đơn thay thế cho đề xuất này hoặc tạo đơn thủ công
+            # cùng sản phẩm/số lượng sau thời điểm đề xuất ra đời, chặn duyệt tại đây
+            # để không sinh thêm đơn thứ hai và không trừ kho lần hai.
+            if dong["hanh_dong"] == "tao_don" and dong.get("order_id") is None:
+                from agent.core import thao_tac_don
+
+                don_thay = await conn.fetchrow(
+                    "SELECT o.ma_don, o.trang_thai "
+                    "FROM events e "
+                    "JOIN orders o ON o.id = e.ref_id "
+                    "WHERE e.kind = 'order.created' "
+                    "  AND e.detail ->> 'de_xuat_ai_id' = $1 "
+                    "  AND o.trang_thai <> 'da_huy' "
+                    "ORDER BY e.id DESC LIMIT 1",
+                    str(de_xuat_id),
+                )
+                if don_thay is not None:
+                    raise LoiDeXuat(
+                        409,
+                        f"Nhân viên đã tạo đơn thủ công {don_thay['ma_don']} thay cho "
+                        "đề xuất này — không tạo thêm đơn trùng.",
+                    )
+                dx_obj = thao_tac_don._dict_tu_json(dong.get("de_xuat"))
+                sau_dx = thao_tac_don._dict_tu_json(dx_obj.get("sau"))
+                items_dx = thao_tac_don._items_tu_json(sau_dx.get("items"))
+                if items_dx:
+                    vt_dx = thao_tac_don.van_tay_san_pham(items_dx)
+                    don_sau = await conn.fetch(
+                        "SELECT ma_don, items "
+                        "FROM orders "
+                        "WHERE conversation_id = $1 "
+                        "  AND tao_boi <> 'agent' "
+                        "  AND trang_thai <> 'da_huy' "
+                        "  AND created_at >= $2 "
+                        "ORDER BY created_at DESC LIMIT 20",
+                        dong["conversation_id"],
+                        dong["tao_luc"],
+                    )
+                    for d_tc in don_sau:
+                        if thao_tac_don.van_tay_san_pham(
+                            thao_tac_don._items_tu_json(d_tc.get("items"))
+                        ) == vt_dx:
+                            raise LoiDeXuat(
+                                409,
+                                f"Nhân viên đã tạo đơn thủ công {d_tc['ma_don']} với cùng "
+                                "sản phẩm sau khi đề xuất này ra đời — không tạo thêm đơn trùng.",
+                            )
             dong = await conn.fetchrow(
                 "UPDATE ai_de_xuat SET trang_thai=CASE WHEN hanh_dong='sua_don' "
                 "THEN 'dang_thuc_thi' ELSE 'da_duyet' END, duyet_boi=$2, duyet_luc=now(), "

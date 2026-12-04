@@ -790,10 +790,12 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     from agent.core import agent_bat, thu_nghiem
     from agent.ky_nang import kho_ky_nang
 
-    # Chốt giữa lượt AI (AI-Đ2.2): kiểm tra lại công tắc toàn cục từ PostgreSQL
-    # trước khi khởi tạo bất kỳ công cụ nào (ghi đơn, hủy đơn, sửa đơn, đổi trả,
-    # plugin/MCP, tra cứu). Phòng thử (`dang_thu=True`) luôn đi qua.
-    await agent_bat.bao_dam_ai_con_bat(diem=f"cong_cu:{name}")
+    # Chốt giữa lượt AI (AI-Đ2.2 & BA-DH-01.1): kiểm tra lại công tắc toàn cục,
+    # công tắc kênh và trạng thái tiếp quản hội thoại từ PostgreSQL trước khi
+    # khởi tạo bất kỳ công cụ nào. Phòng thử (`dang_thu=True`) luôn đi qua.
+    await agent_bat.bao_dam_ai_con_bat(
+        diem=f"cong_cu:{name}", conversation_id=conversation_id
+    )
 
     # ĐỌC: VÌ SAO CẦN CHỐT THỨ HAI khi đã lọc ở agent.py dòng ~440?
     # ĐỌC: Dòng thời gian thật trong một hội thoại đang mở:
@@ -1263,9 +1265,7 @@ async def _luu_don_moi(*, conversation_id, khach_ten: str, khach_sdt: str,
     ngoài bị bỏ qua để không bao giờ ghi đè nguồn hội thoại hoặc âm thầm
     rơi về `'khong_ro'` khi thiếu hội thoại.
     """
-    import hashlib
-
-    import asyncpg
+    from agent.core import thao_tac_don
 
     _ = channel  # Không cho phép nguồn truyền ngoài ghi đè `conversations.channel`.
     cid = _uuid_hoac_none(conversation_id)
@@ -1279,22 +1279,15 @@ async def _luu_don_moi(*, conversation_id, khach_ten: str, khach_sdt: str,
             "can_chuyen_nhan_vien": True,
         }
 
-    van_tay = hashlib.md5(
-        json.dumps(lines, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    ).hexdigest()
+    van_tay = thao_tac_don.van_tay_san_pham(lines)
     khoa = f"tao_don:{cid}:{van_tay}"
 
     try:
         async with db.pool().acquire() as conn:
             async with conn.transaction():
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", khoa)
-                cu = await conn.fetchrow(
-                    "SELECT ma_don, trang_thai FROM orders "
-                    "WHERE conversation_id = $1 AND items = $2::jsonb "
-                    "  AND trang_thai <> 'da_huy' "
-                    "  AND created_at > now() - make_interval(secs => $3) "
-                    "ORDER BY created_at DESC LIMIT 1",
-                    cid, lines, float(CUA_SO_CHONG_TRUNG_GIAY),
+                cu = await thao_tac_don.tim_don_trung_gan_day(
+                    conn, cid, lines, cua_so_giay=CUA_SO_CHONG_TRUNG_GIAY
                 )
                 if cu is not None:
                     await db.log_event("order.trung_bo_qua", actor="agent", ma_don=cu["ma_don"])
@@ -1310,19 +1303,26 @@ async def _luu_don_moi(*, conversation_id, khach_ten: str, khach_sdt: str,
                             "một đơn nữa thật, hỏi rõ rồi chuyển nhân viên."
                         ),
                     }
-                # Kiểm tra tồn tại của hội thoại và lấy đúng nguồn kỹ thuật trong
-                # cùng giao dịch — không fallback `'khong_ro'` khi hội thoại mất.
-                kenh_ht = await conn.fetchval(
-                    "SELECT channel FROM conversations WHERE id = $1",
-                    cid,
-                )
-                kenh = str(kenh_ht).strip() if kenh_ht is not None else ""
-                if not kenh:
+                try:
+                    row, _kenh = await thao_tac_don.insert_don_trong_tx(
+                        conn,
+                        conversation_id=cid,
+                        khach_ten=khach_ten,
+                        khach_sdt=khach_sdt,
+                        khach_dia_chi=khach_dia_chi,
+                        lines=lines,
+                        tong=tong,
+                        trang_thai=trang_thai,
+                        ghi_chu=ghi_chu,
+                        tao_boi="agent",
+                        sinh_ma_don=_sinh_ma_don,
+                    )
+                except LookupError as exc:
                     await db.log_event(
                         "order.tu_choi_thieu_hoi_thoai",
                         actor="agent",
                         ref_id=cid,
-                        ly_do="Hội thoại không tồn tại" if kenh_ht is None else "Hội thoại thiếu channel",
+                        ly_do=str(exc),
                     )
                     return {
                         "tao_duoc": False,
@@ -1332,28 +1332,7 @@ async def _luu_don_moi(*, conversation_id, khach_ten: str, khach_sdt: str,
                         ),
                         "can_chuyen_nhan_vien": True,
                     }
-                for _ in range(5):
-                    ma_don = _sinh_ma_don()
-                    try:
-                        # Savepoint: một lần trùng mã không được làm hỏng cả
-                        # giao dịch đang giữ khoá chống trùng.
-                        async with conn.transaction():
-                            row = await conn.fetchrow(
-                                """
-                                INSERT INTO orders (ma_don, conversation_id, channel, khach_ten,
-                                                    khach_sdt, khach_dia_chi, items,
-                                                    tong_tien, trang_thai, ghi_chu)
-                                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, ma_don
-                                """,
-                                ma_don, cid, kenh, khach_ten, khach_sdt,
-                                khach_dia_chi, lines, tong, trang_thai, ghi_chu,
-                            )
-                        return {"row": dict(row)}
-                    except asyncpg.UniqueViolationError as exc:
-                        if exc.constraint_name == "orders_ma_don_key":
-                            continue
-                        raise
-                raise RuntimeError("sinh 5 mã đơn liền đều trùng")
+                return {"row": row}
     except Exception as exc:  # noqa: BLE001
         await db.log_event(
             "order.luu_that_bai",
@@ -1398,30 +1377,18 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
                      "khách xác nhận trước, chưa được lên đơn.",
         }
 
-    # --- Chốt 2: đủ trường bắt buộc, không tự điền ---
-    thieu = [
-        nhan for khoa, nhan in (
-            ("khach_ten", "họ tên"), ("khach_sdt", "số điện thoại"),
-            ("khach_dia_chi", "địa chỉ"),
-        ) if not str(args.get(khoa) or "").strip()
-    ]
-    sdt = "".join(ch for ch in str(args.get("khach_sdt") or "") if ch.isdigit())
-    if len(sdt) < 9:
-        thieu.append("số điện thoại hợp lệ")
-    if len(str(args.get("khach_dia_chi") or "").strip()) < 12:
-        thieu.append("địa chỉ đầy đủ")
+    # --- Chốt 2: đủ trường bắt buộc, không tự điền (dùng chung với tạo đơn thủ công) ---
+    from agent.core import thao_tac_don
+
+    ten, sdt, dia_chi, thieu, sai_dia_chi = thao_tac_don.kiem_tra_thong_tin_giao_hang(
+        args.get("khach_ten"), args.get("khach_sdt"), args.get("khach_dia_chi")
+    )
     if thieu:
         return {
             "tao_duoc": False,
             "thieu_thong_tin": thieu,
             "ly_do": "Thiếu thông tin giao hàng. Hỏi khách cho đủ, không tự điền.",
         }
-    # Phường MỚI ghi kèm tỉnh MỚI mà không thuộc tỉnh ấy = chắc chắn sai
-    # (agent/core/dia_gioi.py chỉ lên tiếng khi chắc). Lên đơn rồi hãng vận
-    # chuyển mới phát hiện là phí ship đi, hàng về, khách chờ thêm vài ngày.
-    from agent.core import dia_gioi
-
-    sai_dia_chi = dia_gioi.mau_thuan(str(args.get("khach_dia_chi") or ""))
     if sai_dia_chi:
         return {"tao_duoc": False, "thieu_thong_tin": ["địa chỉ đúng"], "ly_do": sai_dia_chi}
 
@@ -1450,8 +1417,10 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
         # vì giữa lúc tư vấn và lúc khách gật, món cuối có thể đã bán mất.
         from agent.erp import nha_may
 
-        ton_song = await nha_may.cong().ton_kho(sp["ma"], bo_qua_cache=True)
-        if ton_song is None:
+        loi_ton, ton = await thao_tac_don.kiem_tra_ton_song_erp(
+            nha_may.cong(), sp["ma"], sl
+        )
+        if loi_ton == "khong_tra_duoc":
             # Không biết còn bao nhiêu thì KHÔNG chốt. Chốt liều là bán món
             # có thể đã hết, và khách chỉ biết khi không nhận được hàng.
             return {
@@ -1462,13 +1431,12 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
                 # agent.py chuyển người THẬT (xem nhánh `can_chuyen_nhan_vien`).
                 "can_chuyen_nhan_vien": True,
             }
-        ton = ton_song.ban_duoc
-        if ton <= 0:
+        if loi_ton == "het_hang":
             return {
                 "tao_duoc": False,
                 "ly_do": f"{sp['ten']} đang hết hàng, không lên đơn được.",
             }
-        if sl > ton:
+        if loi_ton == "khong_du":
             return {
                 "tao_duoc": False,
                 "ly_do": f"{sp['ten']} chỉ còn {ton} sản phẩm, không đủ {sl}.",
@@ -1502,7 +1470,9 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
     # chờ ERP qua mạng. Chỉ áp dụng cho AI vận hành (`quyet is not None` và
     # không phải đường nhân viên duyệt đề xuất `ep_da_chot=True`).
     if quyet is not None and not ep_da_chot and nguoi_phe_duyet is None:
-        await agent_bat.bao_dam_ai_con_bat(diem="truoc_luu_don")
+        await agent_bat.bao_dam_ai_con_bat(
+            diem="truoc_luu_don", conversation_id=conversation_id
+        )
         if quyet.che_do == "tu_dong" and luot_ai.che_do_khong_nang_quyen(runtime.mode()) != "auto":
             quyet = uy_quyen.QuyetDinh(
                 quyet.hanh_dong,
@@ -1512,7 +1482,7 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
             )
 
     if quyet is not None and quyet.che_do == "goi_y":
-        return await _de_xuat_tao_don(args, lines, tong, sdt, conversation_id, quyet)
+        return await _de_xuat_tao_don(args, lines, tong, (ten, sdt, dia_chi), conversation_id, quyet)
     nguong = await uy_quyen.nguong_tao_don()
     phai_duyet = quyet is not None and quyet.muc == "co_phe_duyet"
     tu_chot = ep_da_chot or (tong < nguong and not phai_duyet)
@@ -1521,8 +1491,8 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
     # --- Chốt 6: chống tạo trùng + lưu đơn, trong MỘT giao dịch có khoá ---
     kq_luu = await _luu_don_moi(
         conversation_id=conversation_id,
-        khach_ten=str(args["khach_ten"]).strip(), khach_sdt=sdt,
-        khach_dia_chi=str(args["khach_dia_chi"]).strip(),
+        khach_ten=ten, khach_sdt=sdt,
+        khach_dia_chi=dia_chi,
         lines=lines, tong=tong, trang_thai=trang_thai,
         ghi_chu=args.get("ghi_chu"),
     )
@@ -1568,7 +1538,7 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
         # nằm chờ mà không ai được báo là khách tưởng đã đặt xong.
         de_xuat_id = await _de_xuat_duyet_don_cho(
             row, lines, tong, nguong, conversation_id, quyet,
-            khach=(str(args["khach_ten"]).strip(), sdt, str(args["khach_dia_chi"]).strip()))
+            khach=(ten, sdt, dia_chi))
         if de_xuat_id is None:
             from agent.core import thong_bao_noi_bo
 
@@ -1587,9 +1557,9 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
         kq_erp = await _day_don.day_don_da_luu(
             row["id"],
             ma_don=row["ma_don"],
-            khach_ten=str(args["khach_ten"]).strip(),
+            khach_ten=ten,
             khach_sdt=sdt,
-            khach_dia_chi=str(args["khach_dia_chi"]).strip(),
+            khach_dia_chi=dia_chi,
             items=lines,
             ghi_chu=str(args.get("ghi_chu") or ""),
         )
@@ -1659,7 +1629,8 @@ def _nguon_tao_don(lines: list[dict]) -> list[dict]:
     ]
 
 
-async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int, sdt: str,
+async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int,
+                           khach: tuple[str, str, str],
                            conversation_id, quyet) -> dict:
     """
     Chế độ Gợi ý: mọi điều kiện đã kiểm, nhưng đơn CHƯA ghi và hàng CHƯA giữ.
@@ -1672,7 +1643,7 @@ async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int, sdt: str,
             "tao_duoc": False, "can_chuyen_nhan_vien": True,
             "ly_do": f"{quyet.ly_do_che_do}. Không có hội thoại để gửi đề xuất — chuyển nhân viên.",
         }
-    ten, dia_chi = str(args["khach_ten"]).strip(), str(args["khach_dia_chi"]).strip()
+    ten, sdt, dia_chi = khach
     tham_so = {
         "items": [{"ten_san_pham": ln["ten"], "so_luong": ln["so_luong"]} for ln in lines],
         "khach_ten": ten, "khach_sdt": sdt, "khach_dia_chi": dia_chi,
@@ -2006,8 +1977,10 @@ async def _huy_don_theo_uy_quyen(order_id: UUID, ma: str, ly_do: str,
         if not bc.get("huy_duoc"):
             return None
         if not quyet.can_duyet:
-            # Sát giao dịch huỷ đơn: kiểm tra lại công tắc & chế độ hiệu lực (AI-Đ2.2).
-            await agent_bat.bao_dam_ai_con_bat(diem="truoc_huy_don")
+            # Sát giao dịch huỷ đơn: kiểm tra lại công tắc, tiếp quản & chế độ hiệu lực.
+            await agent_bat.bao_dam_ai_con_bat(
+                diem="truoc_huy_don", conversation_id=conversation_id
+            )
             if luot_ai.che_do_khong_nang_quyen(runtime.mode()) != "auto":
                 quyet = uy_quyen.QuyetDinh(
                     quyet.hanh_dong,

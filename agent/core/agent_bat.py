@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, NamedTuple
+from uuid import UUID
 
 from agent import db, runtime
 
@@ -63,15 +64,33 @@ class DungLuotAI(Exception):
         self.chi_phi_da_tieu = chi_phi_da_tieu
 
 
-async def kiem_tra_tiep_tuc_luot(*, diem: str = "") -> KetQua:
+def _uuid_hoac_none(gia_tri: Any) -> UUID | None:
+    if isinstance(gia_tri, UUID):
+        return gia_tri
+    try:
+        return UUID(str(gia_tri)) if gia_tri else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def kiem_tra_tiep_tuc_luot(
+    *, diem: str = "", conversation_id: Any = None
+) -> KetQua:
     """
     Kiểm tra lại quyền hoạt động AI (nguồn PostgreSQL) tại các chốt giữa và cuối lượt.
 
+    Kiểm đủ cả 3 cấp kiểm soát từ PostgreSQL:
+    1. Công tắc AI toàn cục (`cau_hinh_agent.enabled`).
+    2. Trạng thái hội thoại (`conversations.mode = 'human'`, `status = 'escalated'`,
+       `state IN ('resolved', 'closed')` — nhân viên đã tiếp quản hoặc giải quyết).
+    3. Công tắc AI theo tài khoản kênh (`channel_accounts.agent_bat`).
+
     - Phòng thử (`thu_nghiem.dang_thu.get() == True`) luôn được đi qua để tách
       biệt khỏi công tắc AI vận hành.
-    - Lỗi đọc cấu hình từ CSDL -> hỏng-đóng, không dùng `enabled=True` cũ trong RAM.
+    - Lỗi đọc cấu hình hoặc trạng thái hội thoại từ CSDL -> hỏng-đóng, không
+      dùng trạng thái cũ trong RAM để khởi tạo thêm hành động AI.
     """
-    from agent.core import thu_nghiem
+    from agent.core import luot_ai, thu_nghiem
 
     if thu_nghiem.dang_thu.get():
         return KetQua(True)
@@ -93,12 +112,49 @@ async def kiem_tra_tiep_tuc_luot(*, diem: str = "") -> KetQua:
     if not runtime.enabled():
         return KetQua(False, "Công tắc ngắt toàn hệ thống đang bật")
 
+    cid = _uuid_hoac_none(conversation_id)
+    if cid is None:
+        luot = luot_ai.hien_tai()
+        if luot:
+            cid = _uuid_hoac_none(luot.get("hoi_thoai_id"))
+
+    if cid is not None and getattr(db, "_pool", None) is not None:
+        try:
+            dong = await db.fetchrow(
+                "SELECT c.mode, c.status, c.state, ca.agent_bat, ca.display_name "
+                "FROM conversations c "
+                "LEFT JOIN channel_accounts ca ON ca.id = c.account_id "
+                "WHERE c.id = $1",
+                cid,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "agent_bat: không đọc được trạng thái hội thoại %s tại chốt %s "
+                "(%s: %s) — dừng lượt AI hiện tại",
+                cid, diem or "giua_luot", type(exc).__name__, exc,
+            )
+            return KetQua(
+                False,
+                "Không đọc được trạng thái hội thoại từ cơ sở dữ liệu — dừng lượt AI hiện tại",
+            )
+        if dong is not None:
+            if dong.get("mode") == "human" or dong.get("status") == "escalated":
+                return KetQua(False, "Nhân viên đã tiếp quản hội thoại — dừng lượt AI hiện tại")
+            if dong.get("state") in ("resolved", "closed"):
+                return KetQua(False, "Hội thoại đã được giải quyết — dừng lượt AI hiện tại")
+            if dong.get("agent_bat") is False:
+                ten_kenh = dong.get("display_name") or ""
+                return KetQua(
+                    False,
+                    f"Agent đang TẮT cho kênh “{ten_kenh}” — dừng lượt AI hiện tại",
+                )
+
     return KetQua(True)
 
 
-async def bao_dam_ai_con_bat(*, diem: str = "") -> None:
-    """Ném `DungLuotAI` nếu AI vận hành đã tắt hoặc không xác định được trạng thái."""
-    kq = await kiem_tra_tiep_tuc_luot(diem=diem)
+async def bao_dam_ai_con_bat(*, diem: str = "", conversation_id: Any = None) -> None:
+    """Ném `DungLuotAI` nếu quyền hoạt động AI (toàn cục/kênh/hội thoại) đã bị thu hồi."""
+    kq = await kiem_tra_tiep_tuc_luot(diem=diem, conversation_id=conversation_id)
     if not kq.duoc:
         raise DungLuotAI(kq.ly_do, diem=diem)
 
@@ -107,12 +163,12 @@ async def ghi_nhan_dung_luot(
     cid: Any, *, ly_do: str, chi_phi: float = 0.0, diem: str = ""
 ) -> None:
     """
-    Kết thúc sạch một lượt AI bị dừng giữa chừng do công tắc tắt hoặc lỗi đọc runtime.
+    Kết thúc sạch một lượt AI bị dừng giữa chừng do tắt AI, tiếp quản hoặc lỗi đọc runtime.
 
     - Cộng chi phí model đã tiêu (nếu có) và ghi sự kiện `agent.dung_do_tat`.
-    - Báo chuông nội bộ (`thong_bao_noi_bo.bao_ai_chuyen_giao`) để nhân viên nắm
-      hội thoại và kết quả đã hoàn tất trước điểm dừng, nhưng KHÔNG tự đổi
-      `conversations.mode`/`status` sang `human`/`escalated`.
+    - Chỉ báo chuông nội bộ (`thong_bao_noi_bo.bao_ai_chuyen_giao`) khi AI dừng do
+      tắt công tắc hoặc lỗi đọc CSDL; khi nhân viên đã tiếp quản hoặc hội thoại đã
+      giải quyết thì không bắn chuông thừa và không ghi đè trạng thái hội thoại.
     - Không ném ngoại lệ ra ngoài để hộp thư bền không retry lượt đã dừng.
     """
     from contextlib import suppress
@@ -135,9 +191,10 @@ async def ghi_nhan_dung_luot(
             diem=diem,
             cost_usd=chi_phi,
         )
-    await thong_bao_noi_bo.bao_ai_chuyen_giao(
-        cid, ly_do=f"Lượt AI dừng giữa chừng: {ly_do}"
-    )
+    if "đã tiếp quản" not in ly_do and "đã được giải quyết" not in ly_do:
+        await thong_bao_noi_bo.bao_ai_chuyen_giao(
+            cid, ly_do=f"Lượt AI dừng giữa chừng: {ly_do}"
+        )
 
 
 async def agent_duoc_tra_loi(

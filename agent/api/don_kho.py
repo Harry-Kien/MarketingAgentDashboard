@@ -8,9 +8,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import (APIRouter, Depends, HTTPException, Query, Response)
+from fastapi import (APIRouter, Depends, Header, HTTPException, Query, Response)
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from agent import db
 from agent.core import cong_viec as cong_viec_core, kho
@@ -28,6 +28,7 @@ from .phu_thuoc import (
     _nguoi_id,
     bat_buoc_dang_nhap,
     can_quyen,
+    chan_neu_khong_duoc_tra_loi,
 )
 
 router = APIRouter(prefix="/api")
@@ -59,8 +60,34 @@ async def anh_san_pham_file(ma: str, _nguoi: dict = Depends(bat_buoc_dang_nhap),
 #  Đơn hàng
 # ---------------------------------------------------------------
 
+_SQL_FROM_DON = (
+    "FROM orders o "
+    "LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id "
+    "LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id "
+    "LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id "
+)
+
+_SQL_SELECT_DON_CO_BAN = (
+    "SELECT o.*, "
+    "cv_ord.nen_tang AS nen_tang, "
+    "cv_ord.channel AS cv_channel, "
+    "cv_acc.channel AS acc_channel, "
+    "r.trang_thai AS van_don_trang_thai_yeucau, "
+    "r.client_order_code AS van_don_client_order_code, "
+    "r.ly_do_chan AS van_don_ly_do_chan, "
+    "r.so_lan_doi_soat AS van_don_so_lan_doi_soat, "
+    "r.loi_cuoi AS van_don_loi_cuoi "
+    + _SQL_FROM_DON
+)
+
+
 @router.get("/orders")
-async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict = Depends(can_quyen("don.doc"))) -> list[dict]:
+async def list_orders(
+    status: str | None = None,
+    conversation_id: uuid.UUID | None = None,
+    limit: int = 60,
+    _quyen: dict = Depends(can_quyen("don.doc")),
+) -> list[dict]:
     # LỌC THEO KÊNH, như hội thoại và khách. Đơn mang SĐT và địa chỉ giao
     # hàng; trước 16.11.2026 route này trả đơn của MỌI kênh cho ai có
     # `don.doc` — nhân viên chỉ được giao kênh A đọc được danh bạ khách kênh
@@ -74,20 +101,8 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
     # shipping_waybill_requests) để màn Đơn hiện đơn cần đối soát tay.
     xem_tat_ca = any(q in (_quyen.get("quyen") or ())
                      for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
-    sql = ("SELECT o.*, "
-           "cv_ord.nen_tang AS nen_tang, "
-           "cv_ord.channel AS cv_channel, "
-           "cv_acc.channel AS acc_channel, "
-           "r.trang_thai AS van_don_trang_thai_yeucau, "
-           "r.client_order_code AS van_don_client_order_code, "
-           "r.ly_do_chan AS van_don_ly_do_chan, "
-           "r.so_lan_doi_soat AS van_don_so_lan_doi_soat, "
-           "r.loi_cuoi AS van_don_loi_cuoi "
-           "FROM orders o "
-           "LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id "
-           "LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id "
-           "LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id "
-           f"WHERE {sql_khong_phai_don_phong_thu('o')} "
+    sql = (_SQL_SELECT_DON_CO_BAN
+           + f"WHERE {sql_khong_phai_don_phong_thu('o')} "
            "AND ($1 OR EXISTS (SELECT 1 FROM conversations cv "
            "  JOIN account_memberships am ON am.account_id = cv.account_id "
            "  WHERE cv.id = o.conversation_id AND am.user_id = $2))")
@@ -95,6 +110,9 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
     if status and status != "all":
         args.append(status)
         sql += f" AND o.trang_thai = ${len(args)}"
+    if conversation_id is not None:
+        args.append(conversation_id)
+        sql += f" AND o.conversation_id = ${len(args)}"
     sql += f" ORDER BY o.created_at DESC LIMIT {int(limit)}"
     rows = await db.fetch(sql, *args)
     return [
@@ -107,6 +125,7 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
             "items": r["items"],
             "tong_tien": int(r["tong_tien"]),
             "trang_thai": r["trang_thai"],
+            "tao_boi": r.get("tao_boi") or "agent",
             "channel": r["channel"],
             "nen_tang": r.get("nen_tang"),
             "cv_channel": r.get("cv_channel"),
@@ -211,6 +230,7 @@ def _dong_don_api(r: dict) -> dict:
         "items": _items(r.get("items")),
         "tong_tien": int(r["tong_tien"]),
         "trang_thai": r["trang_thai"],
+        "tao_boi": r.get("tao_boi") or "agent",
         "channel": r["channel"],
         "nen_tang": r.get("nen_tang"),
         "cv_channel": r.get("cv_channel"),
@@ -240,6 +260,115 @@ def _ngay_dau(chu: str | None) -> datetime | None:
         raise HTTPException(422, "Ngày lọc phải có định dạng YYYY-MM-DD và là ngày hợp lệ") from None
 
 
+class DongSanPhamTaoDonIn(BaseModel):
+    ma: str = Field(min_length=1, max_length=80)
+    so_luong: StrictInt = Field(ge=1, le=999)
+    # Chỉ dùng để đối chiếu phát hiện thay đổi giá giữa lúc xác nhận và lúc lưu;
+    # Backend luôn tính giá bán chính thức từ danh mục/ERP.
+    don_gia_xac_nhan: StrictInt | None = Field(default=None, ge=0, le=10_000_000_000)
+
+
+class TaoDonThuCongIn(BaseModel):
+    """Dữ liệu nhân viên gửi khi tạo đơn thủ công từ một hội thoại khách hàng."""
+
+    conversation_id: uuid.UUID
+    items: list[DongSanPhamTaoDonIn] = Field(min_length=1, max_length=50)
+    khach_ten: str = Field(min_length=1, max_length=200)
+    khach_sdt: str = Field(min_length=1, max_length=40)
+    khach_dia_chi: str = Field(min_length=1, max_length=500)
+    khach_da_xac_nhan: bool
+    ghi_chu: str | None = Field(default=None, max_length=500)
+    # Tổng tiền nhân viên đã xác nhận với khách (tuỳ chọn) để phát hiện lệch giá.
+    tong_tien_xac_nhan: StrictInt | None = Field(default=None, ge=0, le=100_000_000_000)
+    khoa_chong_trung: str | None = Field(default=None, max_length=120)
+    xac_nhan_dat_them: bool = False
+    de_xuat_ai_id: uuid.UUID | None = None
+
+
+async def _doc_don_theo_id_cho_api(order_id: uuid.UUID) -> dict | None:
+    r = await db.fetchrow(f"{_SQL_SELECT_DON_CO_BAN} WHERE o.id = $1", order_id)
+    return _dong_don_api(dict(r)) if r is not None else None
+
+
+@router.post("/orders", status_code=201)
+async def create_manual_order(
+    body: TaoDonThuCongIn,
+    response: Response,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=120),
+    nguoi: dict = Depends(can_quyen("don.tao", "hoi_thoai.doc")),
+) -> dict:
+    """
+    Nhân viên trực tiếp tạo đơn hàng thủ công từ hội thoại khách hàng (BA-DH-01.1).
+
+    - Kiểm quyền `don.tao` + `hoi_thoai.doc`, đồng thời `chan_neu_khong_duoc_tra_loi`
+      kiểm tra phạm vi kênh (`chan_neu_ngoai_kenh`) trước rồi mới tới mức tầm nhìn khách.
+    - Nguồn đơn (`channel`), khách hàng và người thực hiện (`tao_boi`) luôn lấy
+      từ Backend; không tin `channel`, đơn giá hay tổng tiền do client tự khai.
+    - Hỗ trợ `Idempotency-Key` header hoặc `khoa_chong_trung` trong body: tạo mới
+      trả `201`, phát lại idempotent trả `200` kèm `idempotent_replay: true`.
+    """
+    from agent.core import thao_tac_don
+
+    khoa_body = (body.khoa_chong_trung or "").strip()
+    khoa_hdr = (idempotency_key or "").strip()
+    if khoa_body and khoa_hdr and khoa_body != khoa_hdr:
+        raise HTTPException(
+            422,
+            {
+                "ma_loi": "KHOA_CHONG_TRUNG_MAU_THUAN",
+                "thong_diep": "Idempotency-Key trên header và khoa_chong_trung trong body không khớp.",
+            },
+        )
+    khoa_chong_trung = khoa_body or khoa_hdr or None
+
+    # Đã bao gồm `chan_neu_ngoai_kenh` ở dòng đầu tiên trước khi kiểm tầm nhìn khách.
+    await chan_neu_khong_duoc_tra_loi(body.conversation_id, nguoi)
+
+    ten_nv = str(nguoi.get("ten_dang_nhap") or nguoi.get("id") or "staff")
+    try:
+        kq = await thao_tac_don.tao_don_thu_cong(
+            conversation_id=body.conversation_id,
+            items=[it.model_dump() for it in body.items],
+            khach_ten=body.khach_ten,
+            khach_sdt=body.khach_sdt,
+            khach_dia_chi=body.khach_dia_chi,
+            khach_da_xac_nhan=body.khach_da_xac_nhan,
+            actor=ten_nv,
+            nguoi_id=_nguoi_id(nguoi),
+            ghi_chu=body.ghi_chu,
+            tong_tien_xac_nhan=body.tong_tien_xac_nhan,
+            khoa_chong_trung=khoa_chong_trung,
+            xac_nhan_dat_them=body.xac_nhan_dat_them,
+            de_xuat_ai_id=body.de_xuat_ai_id,
+        )
+    except thao_tac_don.LoiThaoTacDon as exc:
+        if exc.ma_loi or exc.chi_tiet:
+            detail: dict = {
+                "ma_loi": exc.ma_loi or "LOI_TAO_DON",
+                "thong_diep": exc.thong_diep,
+            }
+            if exc.chi_tiet:
+                detail.update(exc.chi_tiet)
+            raise HTTPException(exc.ma, detail) from exc
+        raise HTTPException(exc.ma, exc.thong_diep) from exc
+
+    don = await _doc_don_theo_id_cho_api(kq["order_id"])
+    if don is None:
+        raise HTTPException(500, "Đơn hàng vừa tạo không đọc lại được từ cơ sở dữ liệu.")
+    if kq.get("idempotent_replay"):
+        response.status_code = 200
+    don["idempotent_replay"] = bool(kq.get("idempotent_replay"))
+    don["erp"] = kq.get("erp")
+    if don["trang_thai"] == "cho_dong_bo":
+        don["canh_bao"] = (
+            "Đơn đã được lưu và giữ tồn kho, nhưng chưa đồng bộ được sang ERPNext — "
+            "hệ thống sẽ tự động thử lại."
+        )
+    else:
+        don["canh_bao"] = None
+    return don
+
+
 @router.get("/orders/bang")
 async def list_orders_bang(
     status: str = Query("all", max_length=32),
@@ -255,12 +384,7 @@ async def list_orders_bang(
 ) -> dict:
     """Danh sách đơn hàng dạng bảng: tìm kiếm, lọc đa chiều, KPI, đếm chip và phân trang."""
     xem_tat_ca, uid = _pham_vi_don(nguoi)
-    from_sql = (
-        "FROM orders o "
-        "LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id "
-        "LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id "
-        "LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id "
-    )
+    from_sql = _SQL_FROM_DON
     base_where = (
         f"{sql_khong_phai_don_phong_thu('o')} AND "
         "($1 OR EXISTS (SELECT 1 FROM conversations cv "
@@ -390,16 +514,7 @@ async def list_orders_bang(
 
     rows = await db.fetch(
         f"""
-        SELECT o.*,
-               cv_ord.nen_tang AS nen_tang,
-               cv_ord.channel AS cv_channel,
-               cv_acc.channel AS acc_channel,
-               r.trang_thai AS van_don_trang_thai_yeucau,
-               r.client_order_code AS van_don_client_order_code,
-               r.ly_do_chan AS van_don_ly_do_chan,
-               r.so_lan_doi_soat AS van_don_so_lan_doi_soat,
-               r.loi_cuoi AS van_don_loi_cuoi
-        {from_sql}
+        {_SQL_SELECT_DON_CO_BAN}
         WHERE {where_sql}
         ORDER BY o.created_at DESC, o.id DESC
         LIMIT {int(page_size)} OFFSET {int(offset)}

@@ -445,7 +445,9 @@ async def handle_inbound(msg: InboundMessage) -> None:
     except Exception as exc:  # noqa: BLE001 — suy giảm êm, không bao giờ im lặng
         # Nếu AI đã bị tắt trong lúc gọi LLM/công cụ rồi rơi vào nhánh lỗi,
         # không gửi câu fallback cho khách và không phát cảnh báo sự cố giả.
-        kq_con_bat = await agent_bat.kiem_tra_tiep_tuc_luot(diem="nhanh_loi")
+        kq_con_bat = await agent_bat.kiem_tra_tiep_tuc_luot(
+            diem="nhanh_loi", conversation_id=cid
+        )
         if not kq_con_bat.duoc:
             await agent_bat.ghi_nhan_dung_luot(
                 cid,
@@ -469,7 +471,9 @@ async def handle_inbound(msg: InboundMessage) -> None:
 
     # CHỐT CUỐI LƯỢT (AI-Đ2.2): kiểm tra lại công tắc AI toàn cục từ PostgreSQL
     # ngay trước khi lưu bản nháp hoặc xếp hàng phản hồi gửi khách.
-    kq_truoc_gui = await agent_bat.kiem_tra_tiep_tuc_luot(diem="truoc_phan_hoi")
+    kq_truoc_gui = await agent_bat.kiem_tra_tiep_tuc_luot(
+        diem="truoc_phan_hoi", conversation_id=cid
+    )
     if not kq_truoc_gui.duoc:
         await agent_bat.ghi_nhan_dung_luot(
             cid,

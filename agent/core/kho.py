@@ -69,7 +69,7 @@ async def lay(ma: str) -> int | None:
     return int(r["so_luong"]) if r else None
 
 
-async def giu_hang(items: list[dict], ma_don: str) -> tuple[bool, str]:
+async def giu_hang(items: list[dict], ma_don: str, *, conn=None) -> tuple[bool, str]:
     """
     Trừ kho cho một đơn. Trả (thành công, lý do nếu hỏng).
 
@@ -79,6 +79,9 @@ async def giu_hang(items: list[dict], ma_don: str) -> tuple[bool, str]:
 
     Trừ được HẾT hoặc KHÔNG TRỪ GÌ. Trừ một nửa rồi hết hàng ở món thứ ba
     là để lại một đơn dở dang và một kho sai số.
+
+    Khi caller truyền `conn` (đang mở transaction), việc khoá và trừ tồn kho
+    chạy ngay trong chính transaction ấy để giữ đơn + trừ kho nguyên tử.
     """
     if not items:
         return True, ""
@@ -98,38 +101,44 @@ async def giu_hang(items: list[dict], ma_don: str) -> tuple[bool, str]:
         gop[ma] = gop.get(ma, 0) + sl
         ten_cua.setdefault(ma, str(it.get("ten") or ma))
 
+    async def _thuc_hien(c) -> tuple[bool, str]:
+        # Khoá theo thứ tự mã cố định: hai đơn cùng chứa A và B mà khoá
+        # ngược thứ tự nhau là deadlock.
+        for ma in sorted(gop):
+            sl = gop[ma]
+            # FOR UPDATE khoá đúng dòng này tới hết giao dịch.
+            row = await c.fetchrow(
+                "SELECT so_luong FROM ton_kho WHERE ma = $1 FOR UPDATE", ma
+            )
+            if row is None:
+                return False, f"Mã {ma} không có trong kho."
+            con = int(row["so_luong"])
+            if con < sl:
+                ten = ten_cua[ma]
+                return False, (
+                    f"{ten} chỉ còn {con} sản phẩm, không đủ {sl}."
+                    if con else f"{ten} đã hết hàng."
+                )
+
+        # Tới đây là chắc chắn đủ cả lô -> mới trừ.
+        for ma in sorted(gop):
+            sl = gop[ma]
+            await c.execute(
+                "UPDATE ton_kho SET so_luong = so_luong - $2, cap_nhat_luc = now() "
+                "WHERE ma = $1", ma, sl,
+            )
+            await c.execute(
+                "INSERT INTO kho_bien_dong (ma, thay_doi, ly_do, ma_don) "
+                "VALUES ($1, $2, 'ban', $3)", ma, -sl, ma_don,
+            )
+        return True, ""
+
+    if conn is not None:
+        return await _thuc_hien(conn)
+
     async with db.pool().acquire() as conn:
         async with conn.transaction():
-            # Khoá theo thứ tự mã cố định: hai đơn cùng chứa A và B mà khoá
-            # ngược thứ tự nhau là deadlock.
-            for ma in sorted(gop):
-                sl = gop[ma]
-                # FOR UPDATE khoá đúng dòng này tới hết giao dịch.
-                row = await conn.fetchrow(
-                    "SELECT so_luong FROM ton_kho WHERE ma = $1 FOR UPDATE", ma
-                )
-                if row is None:
-                    return False, f"Mã {ma} không có trong kho."
-                con = int(row["so_luong"])
-                if con < sl:
-                    ten = ten_cua[ma]
-                    return False, (
-                        f"{ten} chỉ còn {con} sản phẩm, không đủ {sl}."
-                        if con else f"{ten} đã hết hàng."
-                    )
-
-            # Tới đây là chắc chắn đủ cả lô -> mới trừ.
-            for ma in sorted(gop):
-                sl = gop[ma]
-                await conn.execute(
-                    "UPDATE ton_kho SET so_luong = so_luong - $2, cap_nhat_luc = now() "
-                    "WHERE ma = $1", ma, sl,
-                )
-                await conn.execute(
-                    "INSERT INTO kho_bien_dong (ma, thay_doi, ly_do, ma_don) "
-                    "VALUES ($1, $2, 'ban', $3)", ma, -sl, ma_don,
-                )
-    return True, ""
+            return await _thuc_hien(conn)
 
 
 # Mọi lý do CỘNG HÀNG LẠI vào kho. Thêm lý do mới mà quên khai ở đây vẫn an

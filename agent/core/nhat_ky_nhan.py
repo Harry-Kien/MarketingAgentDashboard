@@ -139,6 +139,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "order.xin_doi_tra": ("Ghi yêu cầu đổi trả", _N),
     "order.giu_hang_loi": ("Không giữ được hàng cho đơn", _N),
     "order.luu_that_bai": ("Không lưu được đơn", _N),
+    "order.tu_choi_thieu_hoi_thoai": ("Từ chối tạo đơn do thiếu hội thoại hợp lệ", _N),
     "order.trung_bo_qua": ("Bỏ qua đơn trùng", _V),
     "order.action_result.confirmed": ("Xác nhận kết quả xử lý đơn trên ERP", _N),
     "order.action_result.mismatch": ("Kết quả xử lý đơn lệch với ERP", _N),

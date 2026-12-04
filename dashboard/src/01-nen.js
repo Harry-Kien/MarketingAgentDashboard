@@ -44,7 +44,9 @@ async function api(path, options = {}) {
     // vào /api/overview từ một tab đã hết phiên. Không nguy hiểm, nhưng là
     // một tab chết cứ gõ cửa máy chủ vài giây một lần, mãi mãi.
     if (state.stream) { state.stream.close(); state.stream = null; }
-    throw new Error("Phiên đăng nhập đã hết hạn — đăng nhập lại để tiếp tục");
+    const err401 = new Error("Phiên đăng nhập đã hết hạn — đăng nhập lại để tiếp tục");
+    err401.ma = 401;
+    throw err401;
   }
 
   if (!res.ok) {
@@ -56,7 +58,7 @@ async function api(path, options = {}) {
     // Object có `detail` lồng (409 bản nháp, 422 mẫu trả lời nhanh: {cum,
     // detail}) — lấy câu chữ, không hiện chuỗi JSON cho người trực.
     const err = new Error(typeof detail === "string" ? detail
-      : (detail && (detail.ly_do || detail.detail)) || JSON.stringify(detail));
+      : (detail && (detail.thong_diep || detail.ly_do || detail.detail)) || JSON.stringify(detail));
     /* Giữ nguyên `detail` dạng object cho nơi gọi cần rẽ nhánh theo nội
      * dung lỗi, không phải theo chuỗi chữ. Đọc lỗi bằng cách so chuỗi tiếng
      * Việt là thứ hỏng ngay lần đầu ai đó sửa lại câu thông báo. */

@@ -185,8 +185,10 @@ function convRow(c, hangDoi) {
 
 function wireConvRows(scope) {
   $$(`${scope} [data-conv]`).forEach((el) =>
-    el.addEventListener("click", () => {
-      state.openConv = el.dataset.conv;
+    el.addEventListener("click", async () => {
+      const nextId = el.dataset.conv;
+      if (typeof donTaoXacNhanChuyenHT === "function" && !(await donTaoXacNhanChuyenHT(nextId))) return;
+      state.openConv = nextId;
       state.mobileViewingChat = true;
       $(".convo")?.classList.add("is-chat-active");
       // Đánh dấu do NGƯỜI bấm, không phải do vòng làm mới vẽ lại: chỉ cú
@@ -597,6 +599,7 @@ async function loadThread(id) {
    * (quản trị, hoặc quản lý của KÊNH này). Hỏi MỘT lần mỗi kênh rồi nhớ —
    * không hỏi mỗi 6 giây. */
   state.convDangMo = c;
+  if (typeof donTaoKiemTraChuyenHoiThoai === "function") donTaoKiemTraChuyenHoiThoai(String(c.id));
   // Đề xuất AI của hội thoại đang mở — "Lịch sử xử lý" trong panel Chi tiết
   // (19-trach-nhiem.js) gộp chúng vào cùng dòng thời gian, không tải lại.
   state.deXuatDangMo = { id: String(c.id), ds: deXuat || [] };
@@ -932,8 +935,9 @@ async function loadThread(id) {
   }
 }
 
-document.addEventListener("click", (ev) => {
+document.addEventListener("click", async (ev) => {
   if (ev.target.closest("#btn-convo-back")) {
+    if (typeof donTaoXacNhanChuyenHT === "function" && !(await donTaoXacNhanChuyenHT(null))) return;
     const daMo = Boolean(state.openConv || state.mobileViewingChat);
     state.openConv = null;
     state.mobileViewingChat = false;

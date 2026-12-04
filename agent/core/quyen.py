@@ -111,6 +111,7 @@ QUYEN: dict[str, str] = {
     # từ khi Kho có quyền riêng (0058): nhãn nói một việc quyền không còn làm
     # là ô tick nói dối.
     "don.doc": "Xem đơn hàng",
+    "don.tao": "Tạo đơn hàng",
     "don.sua": "Duyệt, huỷ, cập nhật đơn hàng",
 
     # KHO TÁCH KHỎI ĐƠN (22.11.2026, phiếu việc mục 12). Trước đây xem tồn
@@ -171,7 +172,7 @@ NHOM_QUYEN: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "khach.doc", "khach.xem_tat_ca", "khach.sua", "khach.giao",
         "khach.gop", "khach.pii", "khach.xoa",
     )),
-    ("don_hang", "Đơn hàng", ("don.doc", "don.sua")),
+    ("don_hang", "Đơn hàng", ("don.doc", "don.tao", "don.sua")),
     ("kho", "Kho", ("kho.doc", "kho.sua", "catalog.duyet")),
     ("cong_viec", "Công việc", (
         "cong_viec.doc", "cong_viec.xem_tat_ca", "cong_viec.sua",

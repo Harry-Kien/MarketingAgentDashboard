@@ -22,6 +22,7 @@ from agent.omnichannel.identity import (
 from agent.core import nhan as nhan_loi
 from agent.core import pham_vi, truong_khach
 from agent.core.lien_he_nhom import sql_khong_phai_nhom
+from agent.core.xac_thuc import duoc_phep
 
 from .routes import can_quyen
 
@@ -588,7 +589,7 @@ def _scope(user: Mapping[str, Any]) -> tuple[UUID, bool]:
     ngữ nghĩa lọc giữ nguyên hệt trước bản này. Gộp nó vào `khach.doc` là
     mở toàn bộ danh bạ cho mọi nhân viên — không có gì hỏng để ai nhận ra.
     """
-    return UUID(str(user["id"])), "khach.xem_tat_ca" in user.get("quyen", ())
+    return UUID(str(user["id"])), duoc_phep(user, "khach.xem_tat_ca")
 
 
 async def _chan_neu_khong_thay(repository: PostgresContactRepository,

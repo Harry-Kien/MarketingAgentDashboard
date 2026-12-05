@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from agent import db
 from agent.config import settings
 from agent.core import nhan as nhan_loi
+from agent.core.xac_thuc import duoc_phep
 from agent.omnichannel.routing import (
     AssignmentDenied,
     ConversationConflict,
@@ -76,7 +77,7 @@ def _sql_the_khach(bat: bool) -> str:
 
 
 def _the_khach_cho(user: dict) -> bool:
-    return nhan_loi.hien_the_khach() and "khach.doc" in user.get("quyen", ())
+    return nhan_loi.hien_the_khach() and duoc_phep(user, "khach.doc")
 
 
 _LOAI_TAC_GIA = {"customer": "khach", "agent": "ai", "staff": "nhan_vien",
@@ -750,7 +751,7 @@ def _user_scope(user: dict) -> tuple[UUID, bool]:
     nên ngữ nghĩa lọc giữ nguyên hệt trước bản này — xem chú thích cùng ý ở
     `agent/api/contacts.py::_scope`.
     """
-    return UUID(str(user["id"])), "hoi_thoai.xem_tat_ca" in user.get("quyen", ())
+    return UUID(str(user["id"])), duoc_phep(user, "hoi_thoai.xem_tat_ca")
 
 
 def resolve_event_cursor(after: int | None, last_event_id: str | None) -> int:
@@ -858,7 +859,7 @@ async def list_inbox_conversations(
         # Hai điều kiện loại trừ nhau: trả danh sách rỗng là để người trực
         # tưởng "không có hội thoại nào" — nói thẳng là bộ lọc mâu thuẫn.
         raise HTTPException(422, "chua_giao và assignee_id không dùng cùng nhau")
-    if nhan_khach_id is not None and "khach.doc" not in user.get("quyen", ()):
+    if nhan_khach_id is not None and not duoc_phep(user, "khach.doc"):
         # Lọc theo thẻ khách là hỏi "khách nào là VIP" — cùng hàng rào với
         # Customer 360, không mở qua cửa hộp thư.
         raise HTTPException(403, "Thiếu quyền: khach.doc")
@@ -900,7 +901,7 @@ async def inbox_conversation_detail(
         is_admin=is_admin,
         # Ô Phân loại hiện thẻ khách (chỉ đọc) theo quyền, KHÔNG theo công
         # tắc danh sách — công tắc chỉ dọn chỗ trên dòng danh sách.
-        the_khach="khach.doc" in user.get("quyen", ()),
+        the_khach=duoc_phep(user, "khach.doc"),
     )
     if conversation is None:
         raise HTTPException(404, "Không tìm thấy hội thoại")

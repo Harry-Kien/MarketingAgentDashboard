@@ -11,6 +11,7 @@ from fastapi import (APIRouter, Depends, HTTPException, Response)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from agent.core.xac_thuc import duoc_phep
 from agent import db
 from agent.core import cong_viec as cong_viec_core, kho
 from agent.erp.hop_dong import LoiERP
@@ -63,7 +64,7 @@ async def list_orders(status: str | None = None, limit: int = 60, _quyen: dict =
     #
     # Kèm trạng thái yêu cầu tạo vận đơn (DEV-08, bảng
     # shipping_waybill_requests) để màn Đơn hiện đơn cần đối soát tay.
-    xem_tat_ca = any(q in (_quyen.get("quyen") or ())
+    xem_tat_ca = any(duoc_phep(_quyen, q)
                      for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
     sql = ("SELECT o.*, "
            "r.trang_thai AS van_don_trang_thai_yeucau, "

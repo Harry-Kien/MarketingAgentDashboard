@@ -22,6 +22,7 @@ from agent.omnichannel.outbound_service import (
     PostgresOutboundRepository,
 )
 from agent.thanh_toan import vietqr
+from agent.core.xac_thuc import duoc_phep
 
 from .routes import (
     THU_MUC_TAI_LEN,
@@ -112,7 +113,7 @@ async def gui_vietqr(order_id: UUID,
     Khoá idempotency theo (đơn, số tiền): bấm hai lần không gửi hai mã; đơn
     đổi tiền thì gửi được mã mới.
     """
-    if "don.doc" not in (nguoi.get("quyen") or ()):
+    if not duoc_phep(nguoi, "don.doc"):
         raise HTTPException(403, "Cần quyền xem đơn hàng.")
     don = await _don(order_id, nguoi)
     if don["conversation_id"] is None:

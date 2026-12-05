@@ -32,6 +32,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from agent.core.xac_thuc import duoc_phep
 from agent import db
 from agent.core import cong_viec as cv
 from agent.core import giao_viec, thong_bao_noi_bo
@@ -146,7 +147,7 @@ _CHUA_PHAN_CONG = ("(cong_viec.nguoi_nhan IS NULL "
 
 
 def _co(nguoi: dict, quyen: str) -> bool:
-    return quyen in (nguoi.get("quyen") or ())
+    return duoc_phep(nguoi, quyen)
 
 
 def _uid(nguoi: dict) -> UUID | None:

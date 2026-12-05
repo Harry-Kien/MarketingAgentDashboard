@@ -3516,14 +3516,6 @@ svg {
   }
 }
 
-/* `hidden` phải thắng `.field { display: flex }`: form plugin ẩn/hiện ô
-   theo loại bằng thuộc tính này, và lớp `.field` có độ ưu tiên cao hơn quy
-   tắc `[hidden]` của trình duyệt — không có dòng này thì bốn bộ ô hiện cùng
-   lúc, đúng thứ form sinh ra để tránh. */
-.form [hidden] {
-  display: none !important;
-}
-
 /* Hai ô nhập trong bảng: cột "khách hỏi về" hẹp hơn để cột trả lời (câu
    dài) có chỗ; font theo bảng chứ không theo form. */
 .plugin-bang__khoa {
@@ -3573,13 +3565,6 @@ svg {
 #them-giaithich {
   padding: 0 0 14px;
   max-width: 62ch;
-}
-
-/* Khung form của cách thêm KHÔNG được chọn phải biến mất hẳn: `.field` đặt
-   display:flex nên nó thắng thuộc tính hidden, và ba form sẽ hiện cùng lúc
-   — đúng thứ màn này gộp lại để tránh. */
-[data-them-o][hidden] {
-  display: none !important;
 }
 
 /* Ô câu thử dùng chung khung với bảng tra: cùng một thao tác gõ, cùng một
@@ -4786,10 +4771,6 @@ svg {
   text-align: center;
 }
 
-.chuong__so[hidden] {
-  display: none;
-}
-
 .chuong__khung {
   position: absolute;
   right: 0;
@@ -4804,10 +4785,6 @@ svg {
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
   box-shadow: 0 12px 32px hsl(222 47% 11% / .18);
-}
-
-.chuong__khung[hidden] {
-  display: none;
 }
 
 .chuong__dau {
@@ -5075,18 +5052,9 @@ svg {
   gap: 2px;
 }
 
-.rail__con[hidden] {
-  display: none;
-}
-
 .rail__item--con {
   padding-left: 22px;
   font-size: 13.5px;
-}
-
-.rail__item[hidden],
-.rail__nhom[hidden] {
-  display: none;
 }
 
 /* Thanh tab trong màn. Cuộn ngang TRONG chính nó ở khổ hẹp — trang không
@@ -5134,15 +5102,6 @@ svg {
   color: hsl(var(--foreground));
   font-weight: 600;
   box-shadow: var(--shadow-sm);
-}
-
-.tabbar__nut[hidden] {
-  display: none;
-}
-
-.tabpanel[hidden],
-.tab__goc[hidden] {
-  display: none;
 }
 
 .tab__cho {
@@ -7225,10 +7184,6 @@ svg {
   padding: 12px 16px 0;
 }
 
-.nk-hien[hidden] {
-  display: none;
-}
-
 .nk-hien .modeswitch {
   flex-wrap: wrap;
 }
@@ -7622,10 +7577,6 @@ svg {
   background: hsl(var(--card));
   box-shadow: var(--shadow-md);
   overflow: hidden;
-}
-
-.cvx-ngan[hidden] {
-  display: none;
 }
 
 .cvx-ngan__dau {
@@ -8255,10 +8206,6 @@ body.cvx-khoa-cuon .toast {
   justify-content: flex-end;
 }
 
-.cvx-tao[hidden] {
-  display: none;
-}
-
 .cvx-tao__nen {
   position: absolute;
   inset: 0;
@@ -8402,10 +8349,6 @@ body.cvx-khoa-cuon .toast {
   background: hsl(var(--warning) / .1);
 }
 
-.cvx-tao__canh[hidden] {
-  display: none;
-}
-
 .cvx-tao__hai {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 200px);
@@ -8499,10 +8442,6 @@ body.cvx-khoa-cuon .toast {
   border-radius: var(--radius);
   background: hsl(var(--card));
   box-shadow: var(--shadow-md);
-}
-
-.cvx-goi-y-ds[hidden] {
-  display: none;
 }
 
 .cvx-goi-y {

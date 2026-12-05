@@ -11,6 +11,7 @@ from uuid import UUID
 from fastapi import (APIRouter, Depends, HTTPException)
 from pydantic import BaseModel, Field
 
+from agent.core.xac_thuc import duoc_phep
 from agent.config import settings
 from agent.core import du_lieu_ca_nhan, yeu_cau_chu_the
 
@@ -140,7 +141,7 @@ async def pdpd_tra_cuu(sdt: str, _quyen: dict = Depends(can_quyen("khach.pii")))
     trả kèm cờ `con_ngoai_pham_vi` (chỉ một cờ, không lộ nội dung) để họ
     chuyển cho quản trị.
     """
-    xem_tat_ca = any(q in (_quyen.get("quyen") or ())
+    xem_tat_ca = any(duoc_phep(_quyen, q)
                      for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
     try:
         if xem_tat_ca:

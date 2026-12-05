@@ -99,7 +99,7 @@ async def liet_ke_nhan(nguoi: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dic
     mang thẻ. Chỉ có khi có `khach.doc` — tên thẻ khách là thông tin về con
     người, cùng hàng rào với Customer 360.
     """
-    xem_het = "hoi_thoai.xem_tat_ca" in (nguoi.get("quyen") or ())
+    xem_het = duoc_phep(nguoi, "hoi_thoai.xem_tat_ca")
     uid = UUID(str(nguoi["id"]))
     rows = await db.fetch(
         f"""

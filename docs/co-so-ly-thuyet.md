@@ -76,13 +76,14 @@ tham số mô hình, và cũng không nên nằm trong kho tri thức tĩnh.
 dữ liệu, nó phát ra lời gọi hàm thay vì tự trả lời, hệ thống thực thi rồi
 trả kết quả vào vòng hội thoại (Schick và cộng sự, 2023).
 
-**Trong hệ thống này.** 11 công cụ trong
+**Trong hệ thống này.** 13 công cụ trong
 [`agent/core/tools.py`](../agent/core/tools.py). Nguyên tắc kiến trúc: *giá,
 tồn kho, tình trạng đơn CHỈ đến từ công cụ* — thiếu căn cứ thì chuyển
 người, không suy đoán.
 
-`tao_don_hang` là công cụ **duy nhất gây hậu quả không đảo ngược**, nên nó
-được canh riêng.
+`tao_don_hang` và `tao_van_don` là hai công cụ **gây hậu quả ra ngoài hệ
+thống** (ERP, hãng vận chuyển), nên mỗi cái được canh riêng: `tao_van_don`
+đi qua đúng bốn chốt và khoá advisory của nút "Tạo vận đơn" mà người bấm.
 
 `xin_huy_don` và `xin_doi_tra` cho thấy một ranh giới khác: agent **ghi
 nhận** yêu cầu lên chính đơn rồi chuyển người, chứ không tự huỷ và không tự

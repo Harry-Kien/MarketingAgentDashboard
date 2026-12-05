@@ -589,7 +589,7 @@ def _scope(user: Mapping[str, Any]) -> tuple[UUID, bool]:
     ngữ nghĩa lọc giữ nguyên hệt trước bản này. Gộp nó vào `khach.doc` là
     mở toàn bộ danh bạ cho mọi nhân viên — không có gì hỏng để ai nhận ra.
     """
-    return UUID(str(user["id"])), duoc_phep(dict(user), "khach.xem_tat_ca")
+    return UUID(str(user["id"])), duoc_phep(user, "khach.xem_tat_ca")
 
 
 async def _chan_neu_khong_thay(repository: PostgresContactRepository,

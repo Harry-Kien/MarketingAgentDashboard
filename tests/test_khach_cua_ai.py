@@ -22,6 +22,7 @@ Bộ lọc chip chỉ thu hẹp thứ máy chủ đã cho phép thấy.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -52,7 +53,8 @@ def test_chip_loc_hien_so_luong():
     for loc in ("tat_ca", "cua_toi", "vo_chu"):
         assert f'data-chuloc="{loc}"' in HTML
     assert HTML.count('<b class="chip__dem"></b>') == 3
-    assert ".chip__dem:empty { display: none; }" in CSS
+    # Ép khoảng trắng: Prettier viết luật này thành nhiều dòng.
+    assert ".chip__dem:empty{display:none;}" in re.sub(r"\s*([{}:;,])\s*", r"\1", CSS)
     doan = JS[JS.index("async function loadContacts"):]
     doan = doan[:doan.index("\n}\n")]
     assert "demToi" in doan and "demVoChu" in doan

@@ -120,11 +120,18 @@ def test_o_cau_hinh_co_nhan_cho_bo_doc_man_hinh():
 def test_kho_dien_thoai_nut_du_cao_va_nhan_khong_tran():
     mobile = CSS[CSS.index("@media (max-width: 560px)"):]
     mobile = mobile[:mobile.index("\n}\n")]
-    assert ".btn--sm, .chip { padding: 7px 12px; min-height: 34px; }" in mobile
-    assert ".row__side { max-width: 46%; flex-wrap: wrap; }" in mobile
-    assert ".tag, .src, .pill { white-space: normal;" in mobile
+    # So trên bản ép khoảng trắng: một luật viết một dòng hay viết kiểu
+    # Prettier (mỗi thuộc tính một dòng) phải cùng đạt.
+    gon = _gon(mobile)
+    assert _gon(".btn--sm, .chip { padding: 7px 12px; min-height: 34px; }") in gon
+    assert _gon(".row__side { max-width: 46%; flex-wrap: wrap; }") in gon
+    assert _gon(".tag, .src, .pill { white-space: normal;") in gon
     # Nhãn nằm trong tiêu đề một dòng: tiêu đề phải xuống dòng ở khổ hẹp.
-    assert ".row__title { white-space: normal;" in mobile
+    assert _gon(".row__title { white-space: normal;") in gon
+
+
+def _gon(css: str) -> str:
+    return re.sub(r"\s*([{}:;,])\s*", r"\1", css)
 
 
 def test_khong_con_chu_PII_trong_danh_sach_khach():

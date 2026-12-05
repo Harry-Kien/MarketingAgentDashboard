@@ -1218,6 +1218,15 @@ MUC: tuple[Muc, ...] = (
                 T + "test_lich_ca.py::test_bo_dinh_tuyen_khong_giao_cho_nguoi_bi_khoa")),
         YeuCau("Quy tắc tự động tạo việc có tuỳ chọn tự phân công", DAT,
                (T + "test_he_thong_giao_viec.py::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la",)),
+        YeuCau("AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm "
+               "hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không "
+               "tạo thêm; tối đa 3 việc mở; việc kiểu \"trả lời khách\" bị từ chối (14.2); "
+               "Resolve không đóng hộ, huỷ đơn không ghi đè", DAT,
+               (T + "test_ai_tao_viec_van_don_csdl.py::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho",
+                T + "test_ai_tao_viec_van_don.py::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra"),
+               bang="14.3"),
     ),
         ma=("agent/core/cong_viec.py", "agent/core/giao_viec.py", "agent/api/cong_viec.py",
             "agent/api/lich_ca.py", "agent/migrations/versions/0061_he_thong_giao_viec.sql",
@@ -1228,8 +1237,9 @@ MUC: tuple[Muc, ...] = (
         giao_dien=("view:congviec", "tab:cv-ca-truc", "tab:cv-danh-sach"),
         nghiem_thu=("test_07_chuyen_giao_bao_nguoi_va_giao_viec", "test_14_lich_ca_va_lich_nghi",
                     "test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su"),
-        lech=("Việc do AI đề xuất (yêu cầu huỷ đơn chuyển cho người) giữ nguồn agent, chưa phân "
-              "công và báo người điều phối — AI không tự tạo việc rời.",),
+        lech=("Việc AI tạo (công cụ tạo công việc, yêu cầu huỷ đơn chuyển cho người) giữ nguồn "
+              "agent, chưa phân công và báo người điều phối — không tự giao theo ca. Chuyển người "
+              "vẫn KHÔNG sinh việc (14.2).",),
     ),
     Muc(15, "SLA", (
         YeuCau("Ba mục tiêu: phản hồi đầu, phản hồi sau chuyển giao, giải quyết; mỗi mục tiêu chế "
@@ -1358,13 +1368,35 @@ MUC: tuple[Muc, ...] = (
                DAT, (T + "test_uy_quyen_ai.py::test_chuyen_nhan_vien_khong_tat_duoc",)),
         YeuCau("Từ chối bản nháp AI: bản nháp thành huỷ, không gửi được nữa", DAT,
                (T + "test_uy_quyen_ai_csdl.py::test_tu_choi_ban_nhap_ai_khong_gui_duoc_nua",)),
+        YeuCau("AI tạo vận đơn: chỉ đơn của chính hội thoại, qua đủ bốn chốt và CÙNG khoá với "
+               "nút người bấm; hãng chưa cấu hình thì báo lỗi rõ và chuyển nhân viên; Có phê duyệt "
+               "thì duyệt mới kiểm lại rồi tạo; tạo ở màn Đơn hàng đóng thẻ đề xuất", DAT,
+               (T + "test_ai_tao_viec_van_don_csdl.py::test_tu_dong_tao_van_don_qua_bon_chot_va_chong_trung",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_don_cua_khach_khac_khong_tao_van_don",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_hang_chua_cau_hinh_thi_loi_ro_va_chuyen_nguoi",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_bon_chot_chan_va_khong_goi_hang",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_co_phe_duyet_duyet_thi_kiem_lai_roi_tao_mot_lan",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_duyet_khi_dieu_kien_da_doi_thi_khong_tao",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_tu_choi_de_xuat_van_don_khong_goi_hang",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_nhan_vien_tao_van_don_o_man_don_hang_dong_the_de_xuat"),
+               bang="17.5"),
+        YeuCau("AI tạo công việc theo ba mức; Có phê duyệt / Gợi ý thì duyệt mới tạo, từ chối "
+               "thì không có việc; duyệt đi qua bảng thi hành CHUNG", DAT,
+               (T + "test_ai_tao_viec_van_don_csdl.py::test_muc_khong_su_dung_khong_tao_viec",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_co_phe_duyet_de_xuat_roi_duyet_moi_tao_viec",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_goi_y_de_xuat_tu_choi_thi_khong_co_viec",
+                T + "test_ai_tao_viec_van_don.py::test_moi_hanh_dong_duyet_duoc_deu_co_duong_thi_hanh",
+                T + "test_ai_tao_viec_van_don.py::test_khung_thi_hanh_la_bang_khong_phai_chuoi_if"),
+               bang="17.5"),
         YeuCau("Mọi hành động trong danh mục áp được ba mức", MOT_PHAN,
                (T + "test_uy_quyen_ai.py::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong",),
                ghi_chu="Hành động chưa có đường thi hành hiện \"Chưa hỗ trợ — chuyển nhân viên\", "
                        "không đặt mức được — xem bảng bên dưới."),
     ),
         ma=("agent/core/uy_quyen.py", "agent/core/tools.py", "agent/core/thao_tac_don.py",
+            "agent/core/ai_van_don.py", "agent/core/ai_cong_viec.py",
             "agent/api/uy_quyen_ai.py", "agent/migrations/versions/0065_uy_quyen_ai.sql",
+            "agent/migrations/versions/0071_ai_tao_viec.sql",
             "dashboard/src/28-uy-quyen-ai.js"),
         api=("GET /api/ai-uy-quyen", "PUT /api/ai-uy-quyen", "GET /api/ai-de-xuat",
              "POST /api/ai-de-xuat/{de_xuat_id}/duyet", "POST /api/ai-de-xuat/{de_xuat_id}/tu-choi",
@@ -1373,8 +1405,8 @@ MUC: tuple[Muc, ...] = (
         nghiem_thu=("test_22_uy_quyen_ai_de_xuat_va_phe_duyet",),
         lech=("Huỷ đơn qua AI chỉ huỷ trong hệ thống và trả hàng về kho — KHÔNG huỷ bên ERP hay hãng "
               "vận chuyển; kết quả thi hành nói rõ phần cần huỷ tay.",),
-        hoi=("Thứ tự làm tiếp cho các hành động \"Chưa hỗ trợ\" (sửa đơn, hoàn tiền, giảm giá, đổi "
-             "trả, tạo vận đơn, tạo công việc) — làm hành động nào trước?",),
+        hoi=("Hoàn tiền, giảm giá, đổi trả ngoài chính sách vẫn \"Chưa hỗ trợ — chuyển nhân "
+             "viên\" (17.6). Có làm đường thi hành cho hành động nào trong ba cái này không?",),
         them=_bang_hanh_dong_ai,
     ),
     Muc(18, "Trách nhiệm giải trình của AI", (

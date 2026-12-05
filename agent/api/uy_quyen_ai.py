@@ -12,19 +12,21 @@ QUYỀN — VÀ VÌ SAO
                                         không vì thế mà được nới quyền của AI.
   xem thẻ đề xuất   `hoi_thoai.doc` + thuộc kênh của hội thoại
   duyệt / từ chối   `ai.duyet` + QUYỀN NGHIỆP VỤ của hành động (`don.sua` cho
-                    tạo/huỷ đơn) + thuộc kênh. Duyệt không được là đường vòng
-                    để làm qua AI việc mình không được làm tay ở màn Đơn hàng.
+                    tạo/huỷ đơn và vận đơn, `cong_viec.sua` cho tạo việc) +
+                    thuộc kênh. Duyệt không được là đường vòng để làm qua AI
+                    việc mình không được làm tay.
 
 THI HÀNH KIỂM LẠI TỪ ĐẦU
 ------------------------
 Đề xuất là ảnh chụp lúc AI soạn. Lúc người bấm Duyệt, tồn kho, giá, trạng
-thái đơn có thể đã khác. Mỗi đường thi hành dưới đây chạy lại ĐÚNG hàm mà
-người làm tay sẽ chạy (lên đơn, duyệt đơn, huỷ đơn), với đủ chốt của hàm ấy —
-không tin `tham_so` là còn đúng.
+thái đơn có thể đã khác. Mỗi đường thi hành dưới đây (bảng `THI_HANH`) chạy
+lại ĐÚNG hàm mà người làm tay sẽ chạy (lên đơn, duyệt đơn, huỷ đơn, tạo vận
+đơn, tạo việc), với đủ chốt của hàm ấy — không tin `tham_so` là còn đúng.
 """
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -118,21 +120,24 @@ async def _kiem_quyen_de_xuat(de_xuat_id: uuid.UUID, nguoi: dict) -> dict:
     return dong
 
 
-async def _thi_hanh(dx: dict, nguoi: dict) -> tuple[bool, dict, str | None, Any]:
-    """(ok, kết quả, lỗi, order_id mới). Kiểm lại điều kiện nghiệp vụ TỪ ĐẦU."""
-    from agent.core import thao_tac_don, tools
+KetQuaThiHanh = tuple[bool, dict, str | None, Any]
 
-    hanh_dong = dx["hanh_dong"]
+
+async def _thi_hanh_sua_don(dx: dict, nguoi: dict) -> KetQuaThiHanh:
+    # Luật sửa đơn (khi nào tự động trên ERPNext, khi nào xử lý tay) nằm MỘT
+    # chỗ: agent/core/thuc_thi_sua_don.py.
+    from agent.core import thuc_thi_sua_don
+
+    ok, kq, loi = await thuc_thi_sua_don.thuc_hien(dx, actor=_ten(nguoi))
+    return ok, kq, loi, None
+
+
+async def _thi_hanh_tao_don(dx: dict, nguoi: dict) -> KetQuaThiHanh:
+    from agent.core import tools
+
     ts = dx.get("tham_so") or {}
     cid = dx["conversation_id"]
-    if hanh_dong == "sua_don":
-        # Luật sửa đơn (khi nào tự động trên ERPNext, khi nào xử lý tay) nằm
-        # MỘT chỗ: agent/core/thuc_thi_sua_don.py.
-        from agent.core import thuc_thi_sua_don
-
-        ok, kq, loi = await thuc_thi_sua_don.thuc_hien(dx, actor=_ten(nguoi))
-        return ok, kq, loi, None
-    if hanh_dong == "tao_don" and dx.get("order_id"):
+    if dx.get("order_id"):
         # Đơn đã ghi ở `cho_duyet` (Tự động vượt ngưỡng / Có phê duyệt):
         # duyệt = chính nút Duyệt của màn Đơn hàng, đủ chốt trạng thái + ERP.
         from agent.api import don_kho
@@ -144,35 +149,73 @@ async def _thi_hanh(dx: dict, nguoi: dict) -> tuple[bool, dict, str | None, Any]
         if not kq.get("ok"):
             return False, kq, f"ERP từ chối đơn: {kq.get('erp_loi') or ''}".strip(), None
         return True, kq, None, None
-    if hanh_dong == "tao_don" and ts.get("order_id"):
+    if ts.get("order_id"):
         # Đề xuất gắn một đơn đã ghi, nhưng đơn ấy không còn (cột về NULL do
         # xoá): KHÔNG rơi xuống nhánh lên đơn mới dưới đây.
         return False, {}, "Đơn của đề xuất không còn trong sổ.", None
-    if hanh_dong == "tao_don":
-        # Chế độ Gợi ý: đơn chưa từng được ghi. Chạy lại TOÀN BỘ đường lên
-        # đơn — xác nhận, thông tin, địa giới, giá danh mục, tồn sống, chống
-        # trùng, giữ hàng, ERP — chỉ khác là người đã duyệt nên chốt luôn.
-        catalog = await tools._catalog_song()
-        tham_so = {k: v for k, v in ts.items() if k != "tong_tien"}
-        kq = await tools._tao_don_hang(
-            tham_so, catalog.get("san_pham", []), cid,
-            ep_da_chot=True, tong_phai_bang=ts.get("tong_tien"))
-        if kq.get("tao_duoc") is not True:
-            return False, kq, str(kq.get("ly_do") or "Không lên được đơn"), None
-        moi = await db.fetchrow("SELECT id FROM orders WHERE ma_don = $1", kq.get("ma_don"))
-        return True, kq, None, (moi["id"] if moi else None)
-    if hanh_dong == "huy_don":
-        oid = uuid.UUID(str(ts.get("order_id") or dx.get("order_id")))
-        try:
-            kq = await thao_tac_don.huy_don(oid, actor=_ten(nguoi), conversation_id=cid)
-        except thao_tac_don.LoiThaoTacDon as exc:
-            return False, {}, exc.thong_diep, None
-        if kq.get("da_huy_tu_truoc"):
-            return False, kq, "Đơn đã huỷ từ trước — không thi hành lần nữa.", None
-        # Đề xuất khác còn chờ trên chính đơn này (vd. duyệt đơn) hết nghĩa.
-        await uy_quyen.dong_theo_don(oid, "huy", boi=_ten(nguoi))
-        return True, kq, None, None
-    return False, {}, f"Không có đường thi hành cho {hanh_dong!r}", None
+    # Chế độ Gợi ý: đơn chưa từng được ghi. Chạy lại TOÀN BỘ đường lên
+    # đơn — xác nhận, thông tin, địa giới, giá danh mục, tồn sống, chống
+    # trùng, giữ hàng, ERP — chỉ khác là người đã duyệt nên chốt luôn.
+    catalog = await tools._catalog_song()
+    tham_so = {k: v for k, v in ts.items() if k != "tong_tien"}
+    kq = await tools._tao_don_hang(
+        tham_so, catalog.get("san_pham", []), cid,
+        ep_da_chot=True, tong_phai_bang=ts.get("tong_tien"))
+    if kq.get("tao_duoc") is not True:
+        return False, kq, str(kq.get("ly_do") or "Không lên được đơn"), None
+    moi = await db.fetchrow("SELECT id FROM orders WHERE ma_don = $1", kq.get("ma_don"))
+    return True, kq, None, (moi["id"] if moi else None)
+
+
+async def _thi_hanh_huy_don(dx: dict, nguoi: dict) -> KetQuaThiHanh:
+    from agent.core import thao_tac_don
+
+    ts = dx.get("tham_so") or {}
+    oid = uuid.UUID(str(ts.get("order_id") or dx.get("order_id")))
+    try:
+        kq = await thao_tac_don.huy_don(oid, actor=_ten(nguoi), conversation_id=dx["conversation_id"])
+    except thao_tac_don.LoiThaoTacDon as exc:
+        return False, {}, exc.thong_diep, None
+    if kq.get("da_huy_tu_truoc"):
+        return False, kq, "Đơn đã huỷ từ trước — không thi hành lần nữa.", None
+    # Đề xuất khác còn chờ trên chính đơn này (vd. duyệt đơn) hết nghĩa.
+    await uy_quyen.dong_theo_don(oid, "huy", boi=_ten(nguoi))
+    return True, kq, None, None
+
+
+async def _thi_hanh_tao_van_don(dx: dict, nguoi: dict) -> KetQuaThiHanh:
+    from agent.core import ai_van_don
+
+    ok, kq, loi = await ai_van_don.thi_hanh_de_xuat(dx, _ten(nguoi))
+    return ok, kq, loi, None
+
+
+async def _thi_hanh_tao_cong_viec(dx: dict, nguoi: dict) -> KetQuaThiHanh:
+    from agent.core import ai_cong_viec
+
+    ok, kq, loi = await ai_cong_viec.thi_hanh_de_xuat(dx, _ten(nguoi))
+    return ok, kq, loi, None
+
+
+# BẢNG THI HÀNH theo hành động — đường DUY NHẤT từ nút Duyệt tới dữ liệu.
+# Bảng chứ không chuỗi `if`: test đối chiếu bảng với `uy_quyen.DANH_MUC` —
+# hành động nào đặt được "Có phê duyệt" mà không có dòng ở đây thì test đỏ,
+# thay vì người duyệt bấm Duyệt rồi mới thấy "Không có đường thi hành".
+THI_HANH: dict[str, Callable[[dict, dict], Awaitable[KetQuaThiHanh]]] = {
+    "sua_don": _thi_hanh_sua_don,
+    "tao_don": _thi_hanh_tao_don,
+    "huy_don": _thi_hanh_huy_don,
+    "tao_van_don": _thi_hanh_tao_van_don,
+    "tao_cong_viec": _thi_hanh_tao_cong_viec,
+}
+
+
+async def _thi_hanh(dx: dict, nguoi: dict) -> KetQuaThiHanh:
+    """(ok, kết quả, lỗi, order_id mới). Kiểm lại điều kiện nghiệp vụ TỪ ĐẦU."""
+    ham = THI_HANH.get(dx["hanh_dong"])
+    if ham is None:
+        return False, {}, f"Không có đường thi hành cho {dx['hanh_dong']!r}", None
+    return await ham(dx, nguoi)
 
 
 class TuChoiIn(BaseModel):

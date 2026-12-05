@@ -23,6 +23,16 @@ trả hội thoại cho agent — không ai phải dọn tay.
 `idx_cong_viec_agent_mot_viec` (một việc nguon='agent' đang mở mỗi hội
 thoại) vẫn giữ: nay nó canh việc xử lý ĐƠN — khách nhắn "huỷ đơn" ba lần
 không thành ba việc huỷ (`tao_tu_yeu_cau_xu_ly_don`).
+
+AI CHỦ ĐỘNG TẠO VIỆC (GAP-17-02, mục 14.3/17.5 — `ai_chu_dong`, 0071)
+--------------------------------------------------------------------
+Công cụ `tao_cong_viec` của AI cũng mang nguon='agent', nhưng cờ
+`ai_chu_dong` tách nó khỏi hai luật cũ ở trên: không chiếm chỗ của
+`idx_cong_viec_agent_mot_viec` (yêu cầu huỷ đơn không ghi đè lên nó), không
+bị Resolve đóng hộ (nó là việc THẬT, như việc người giao tay). Chống trùng
+riêng: một việc đang mở mỗi (hội thoại, tiêu đề) — `idx_cong_viec_ai_mot_tieu_de`.
+Đây KHÔNG phải đường "chuyển người sinh việc" mà mục 14.2 đã bỏ: chỉ model
+chủ động gọi khi có việc ngoài nhắn tin cần người làm (agent/core/ai_cong_viec.py).
 """
 from __future__ import annotations
 
@@ -639,8 +649,10 @@ async def tao_tu_yeu_cau_xu_ly_don(
                    c.contact_id, $4::uuid, $5
             FROM (SELECT 1) _
             LEFT JOIN conversations c ON c.id = $3::uuid
+            -- Vị từ phải TRÙNG chỉ mục một-phần (0071), không thì Postgres
+            -- không suy ra được chỉ mục và câu lệnh nổ.
             ON CONFLICT (conversation_id)
-                WHERE nguon = 'agent'
+                WHERE nguon = 'agent' AND NOT ai_chu_dong
                   AND trang_thai IN ('moi', 'dang_lam')
             DO UPDATE SET
                 order_id = EXCLUDED.order_id,
@@ -793,3 +805,56 @@ async def _tao_viec_he_thong(
             nguon, ma_don, type(exc).__name__, exc,
         )
         return None
+
+
+def chuan_tieu_de(tieu_de: Any) -> str:
+    """Gộp khoảng trắng: "Gọi  lại khách" và "Gọi lại khách" là MỘT việc."""
+    return " ".join(str(tieu_de or "").split())[:200]
+
+
+async def tao_viec_ai(
+    *, conversation_id: Any, tieu_de: str, mo_ta: str, uu_tien: str = "thuong",
+    order_id: Any = None,
+) -> tuple[str | None, bool]:
+    """
+    Việc AI CHỦ ĐỘNG tạo (`ai_chu_dong`, nguon='agent'). Trả (id, mới?).
+
+    Trùng một việc đang mở cùng tiêu đề trên hội thoại thì trả id cũ với
+    `False` — chỉ mục ở CSDL quyết, không phải câu SELECT trước đó (hai lượt
+    song song cùng thấy "chưa có"). Hội thoại đã kết thúc (đề xuất được duyệt
+    muộn) thì việc KHÔNG gắn vào nó mà vẫn gắn khách — cùng lý do với
+    `_tao_viec_he_thong`: trigger 0045 cấm việc mở trên hội thoại đã đóng,
+    và việc ngoài nhắn tin vẫn phải làm dù cuộc chat đã xong.
+
+    Ra đời CHƯA phân công, người điều phối được báo (`bao_neu_chua_giao`):
+    AI không chọn người làm (xem NHAN_NGUON). NÉM khi không chèn được — nơi
+    gọi phải biết để không nói với khách là đã ghi nhận.
+    """
+    td = chuan_tieu_de(tieu_de)
+    if len(td) < 3:
+        raise CongViecHong("Tiêu đề việc quá ngắn (tối thiểu 3 ký tự).")
+    dong = await db.fetchrow(
+        "INSERT INTO cong_viec (tieu_de, mo_ta, nguon, uu_tien, conversation_id, "
+        "                       contact_id, order_id, ai_chu_dong) "
+        "SELECT $1, $2, 'agent', $3, "
+        "       CASE WHEN c.state IN ('resolved', 'closed') THEN NULL ELSE c.id END, "
+        "       c.contact_id, $5::uuid, true "
+        "FROM conversations c WHERE c.id = $4::uuid "
+        "ON CONFLICT DO NOTHING RETURNING id",
+        td, (mo_ta or "")[:5000], kiem_uu_tien(uu_tien), str(conversation_id),
+        str(order_id) if order_id else None,
+    )
+    if dong is not None:
+        from agent.core import giao_viec
+
+        await giao_viec.bao_neu_chua_giao(dong["id"], ly_do="AI tạo việc")
+        return str(dong["id"]), True
+    cu = await db.fetchrow(
+        "SELECT id FROM cong_viec WHERE conversation_id = $1::uuid AND ai_chu_dong "
+        "AND trang_thai IN ('moi', 'dang_lam') AND lower(tieu_de) = lower($2)",
+        str(conversation_id), td)
+    if cu is None:
+        # Không chèn, cũng không thấy việc trùng: hội thoại không còn. Nói
+        # ra, đừng để nơi gọi tưởng đã có việc.
+        raise CongViecHong("Không tạo được việc: hội thoại không còn trong hệ thống.")
+    return str(cu["id"]), False

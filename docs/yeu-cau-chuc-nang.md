@@ -26,10 +26,10 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** 
 | 10 | Media khách gửi | Đạt | 8/8 | 26 | — |
 | 12 | Phân quyền RBAC theo chức năng | Đạt | 7/7 (+1 ngoài phạm vi) | 22 | 2 |
 | 13 | Vai trò động và quản lý nhân viên | Đạt | 7/7 | 15 | 3 |
-| 14 | Phân công công việc | Đạt | 9/9 | 23 | 7, 14, 21 |
+| 14 | Phân công công việc | Đạt | 10/10 | 27 | 7, 14, 21 |
 | 15 | SLA | Đạt | 9/9 | 22 | 19 |
 | 16 | Gợi ý có căn cứ và "Xem căn cứ" | Đạt | 5/5 | 15 | — |
-| 17 | Ba cấp ủy quyền hành động của AI | Đạt một phần | 8/9 | 26 | 22 |
+| 17 | Ba cấp ủy quyền hành động của AI | Đạt một phần | 10/11 | 39 | 22 |
 | 18 | Trách nhiệm giải trình của AI | Đạt | 8/8 | 22 | — |
 | 19 | Thông báo nội bộ (chuông) | Đạt | 6/6 | 17 | 7, 21 |
 | 20 | Kênh theo kiến trúc plugin | Đạt | 4/4 (+1 ngoài phạm vi) | 11 | 4 |
@@ -475,8 +475,9 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 14.7 | Tổng quan ca trực theo phạm vi: ai trong ca, hội thoại chưa ai nhận, cảnh báo SLA; nhân viên thường không thấy tải của đồng nghiệp | Đạt | `test_he_thong_giao_viec::test_tong_quan_dem_theo_pham_vi_va_nguoi_trong_ca`<br>`test_he_thong_giao_viec::test_tong_quan_nhan_vien_thuong_khong_thay_tai_dong_nghiep` |
 | 14.8 | Lịch ca trực và lịch nghỉ; bộ định tuyến chỉ giao cho người đang trong ca | Đạt | `test_lich_ca::test_bo_dinh_tuyen_bo_qua_nguoi_het_ca`<br>`test_lich_ca::test_lich_nghi_thang_ca_truc`<br>`test_lich_ca::test_bo_dinh_tuyen_khong_giao_cho_nguoi_bi_khoa` |
 | 14.9 | Quy tắc tự động tạo việc có tuỳ chọn tự phân công | Đạt | `test_he_thong_giao_viec::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la` |
+| 14.10 (bảng 14.3) | AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không tạo thêm; tối đa 3 việc mở; việc kiểu "trả lời khách" bị từ chối (14.2); Resolve không đóng hộ, huỷ đơn không ghi đè | Đạt | `test_ai_tao_viec_van_don_csdl::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung`<br>`test_ai_tao_viec_van_don_csdl::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi`<br>`test_ai_tao_viec_van_don_csdl::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho`<br>`test_ai_tao_viec_van_don::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra` |
 
-Test canh nêu tên: **23**; các tệp test ấy (3 tệp) có tổng **60** hàm test.
+Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **94** hàm test.
 
 **Nơi hiện thực**
 
@@ -493,7 +494,7 @@ Test canh nêu tên: **23**; các tệp test ấy (3 tệp) có tổng **60** h�
 
 **Lệch so với bảng / ghi chú**
 
-- Việc do AI đề xuất (yêu cầu huỷ đơn chuyển cho người) giữ nguồn agent, chưa phân công và báo người điều phối — AI không tự tạo việc rời.
+- Việc AI tạo (công cụ tạo công việc, yêu cầu huỷ đơn chuyển cho người) giữ nguồn agent, chưa phân công và báo người điều phối — không tự giao theo ca. Chuyển người vẫn KHÔNG sinh việc (14.2).
 
 ## Mục 15. SLA
 
@@ -574,11 +575,13 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba m�
 | 17.6 | AI không có đường ghi chính sách; sửa chính sách cần `agent.dieu_khien`, kiểm hết trước khi ghi; đổi sang Không sử dụng thì đề xuất cũ không chạy | Đạt | `test_uy_quyen_ai::test_ai_khong_co_duong_ghi_chinh_sach`<br>`test_uy_quyen_ai::test_api_sua_chinh_sach_doi_agent_dieu_khien`<br>`test_uy_quyen_ai_csdl::test_api_chinh_sach_quyen_va_kiem_het_truoc_khi_ghi`<br>`test_uy_quyen_ai_csdl::test_chinh_sach_doi_sang_khong_su_dung_thi_de_xuat_cu_khong_chay` |
 | 17.7 | "Chuyển nhân viên" luôn bật (bốn trong sáu lớp lưới kết thúc bằng chuyển người) | Đạt | `test_uy_quyen_ai::test_chuyen_nhan_vien_khong_tat_duoc` |
 | 17.8 | Từ chối bản nháp AI: bản nháp thành huỷ, không gửi được nữa | Đạt | `test_uy_quyen_ai_csdl::test_tu_choi_ban_nhap_ai_khong_gui_duoc_nua` |
-| 17.9 | Mọi hành động trong danh mục áp được ba mức *Hành động chưa có đường thi hành hiện "Chưa hỗ trợ — chuyển nhân viên", không đặt mức được — xem bảng bên dưới.* | Đạt một phần | `test_uy_quyen_ai::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong` |
+| 17.9 (bảng 17.5) | AI tạo vận đơn: chỉ đơn của chính hội thoại, qua đủ bốn chốt và CÙNG khoá với nút người bấm; hãng chưa cấu hình thì báo lỗi rõ và chuyển nhân viên; Có phê duyệt thì duyệt mới kiểm lại rồi tạo; tạo ở màn Đơn hàng đóng thẻ đề xuất | Đạt | `test_ai_tao_viec_van_don_csdl::test_tu_dong_tao_van_don_qua_bon_chot_va_chong_trung`<br>`test_ai_tao_viec_van_don_csdl::test_don_cua_khach_khac_khong_tao_van_don`<br>`test_ai_tao_viec_van_don_csdl::test_hang_chua_cau_hinh_thi_loi_ro_va_chuyen_nguoi`<br>`test_ai_tao_viec_van_don_csdl::test_bon_chot_chan_va_khong_goi_hang`<br>`test_ai_tao_viec_van_don_csdl::test_co_phe_duyet_duyet_thi_kiem_lai_roi_tao_mot_lan`<br>`test_ai_tao_viec_van_don_csdl::test_duyet_khi_dieu_kien_da_doi_thi_khong_tao`<br>`test_ai_tao_viec_van_don_csdl::test_tu_choi_de_xuat_van_don_khong_goi_hang`<br>`test_ai_tao_viec_van_don_csdl::test_nhan_vien_tao_van_don_o_man_don_hang_dong_the_de_xuat` |
+| 17.10 (bảng 17.5) | AI tạo công việc theo ba mức; Có phê duyệt / Gợi ý thì duyệt mới tạo, từ chối thì không có việc; duyệt đi qua bảng thi hành CHUNG | Đạt | `test_ai_tao_viec_van_don_csdl::test_muc_khong_su_dung_khong_tao_viec`<br>`test_ai_tao_viec_van_don_csdl::test_co_phe_duyet_de_xuat_roi_duyet_moi_tao_viec`<br>`test_ai_tao_viec_van_don_csdl::test_goi_y_de_xuat_tu_choi_thi_khong_co_viec`<br>`test_ai_tao_viec_van_don::test_moi_hanh_dong_duyet_duoc_deu_co_duong_thi_hanh`<br>`test_ai_tao_viec_van_don::test_khung_thi_hanh_la_bang_khong_phai_chuoi_if` |
+| 17.11 | Mọi hành động trong danh mục áp được ba mức *Hành động chưa có đường thi hành hiện "Chưa hỗ trợ — chuyển nhân viên", không đặt mức được — xem bảng bên dưới.* | Đạt một phần | `test_uy_quyen_ai::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong` |
 
-Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **41** hàm test.
+Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **75** hàm test.
 
-**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 9 hành động, 4 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
+**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 9 hành động, 6 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
 
 | Hành động | Có đường thi hành | Mức mặc định | Đặt mức được |
 |---|---|---|---|
@@ -589,12 +592,12 @@ Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **41** h�
 | Hoàn tiền | không | Có phê duyệt | không |
 | Giảm giá ngoài chính sách | không | Có phê duyệt | không |
 | Đổi / trả hàng ngoài chính sách | không | Có phê duyệt | không |
-| Tạo vận đơn | không | Tự động | không |
-| Tạo công việc | không | Tự động | không |
+| Tạo vận đơn | có | Tự động | có |
+| Tạo công việc | có | Tự động | có |
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/uy_quyen.py`, `agent/core/tools.py`, `agent/core/thao_tac_don.py`, `agent/api/uy_quyen_ai.py`, `agent/migrations/versions/0065_uy_quyen_ai.sql`, `dashboard/src/28-uy-quyen-ai.js`
+- Mã: `agent/core/uy_quyen.py`, `agent/core/tools.py`, `agent/core/thao_tac_don.py`, `agent/core/ai_van_don.py`, `agent/core/ai_cong_viec.py`, `agent/api/uy_quyen_ai.py`, `agent/migrations/versions/0065_uy_quyen_ai.sql`, `agent/migrations/versions/0071_ai_tao_viec.sql`, `dashboard/src/28-uy-quyen-ai.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ai-uy-quyen` — `cau_hinh.doc`
     - `PUT /api/ai-uy-quyen` — `agent.dieu_khien`
@@ -610,7 +613,7 @@ Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **41** h�
 
 **Câu hỏi mở — cần chủ dự án xác nhận**
 
-- Thứ tự làm tiếp cho các hành động "Chưa hỗ trợ" (sửa đơn, hoàn tiền, giảm giá, đổi trả, tạo vận đơn, tạo công việc) — làm hành động nào trước?
+- Hoàn tiền, giảm giá, đổi trả ngoài chính sách vẫn "Chưa hỗ trợ — chuyển nhân viên" (17.6). Có làm đường thi hành cho hành động nào trong ba cái này không?
 
 ## Mục 18. Trách nhiệm giải trình của AI
 
@@ -752,7 +755,7 @@ Số liệu đếm từ mã lúc sinh:
 
 - Route `/api` và `/tich-hop` trên app thật: **301** — **285** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
-- Migration SQL đã chốt checksum: **66** tệp.
+- Migration SQL đã chốt checksum: **67** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
 
 ## Bảo mật
@@ -835,10 +838,10 @@ Toàn repo: **410+** tệp test, **4200+** hàm test (đếm `def test_` bằng 
 | 10. Media khách gửi | 1 | 39 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
-| 14. Phân công công việc | 3 | 60 |
+| 14. Phân công công việc | 5 | 94 |
 | 15. SLA | 3 | 59 |
 | 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 58 |
-| 17. Ba cấp ủy quyền hành động của AI | 2 | 41 |
+| 17. Ba cấp ủy quyền hành động của AI | 4 | 75 |
 | 18. Trách nhiệm giải trình của AI | 3 | 32 |
 | 19. Thông báo nội bộ (chuông) | 2 | 49 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |

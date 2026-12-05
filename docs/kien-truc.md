@@ -625,7 +625,7 @@ erDiagram
         TEXT trang_thai
         TEXT uu_tien
         TIMESTAMPTZ han
-        _ con_9_cot_nua
+        _ con_10_cot_nua
     }
     agent_ho_so {
         UUID id

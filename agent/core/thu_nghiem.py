@@ -36,7 +36,8 @@ dang_thu: ContextVar[bool] = ContextVar("dang_thu", default=False)
 
 # Ba công cụ ghi CSDL/ERP. Thêm công cụ ghi mới là phải thêm vào
 # đây — tests/test_thu_nghiem.py đọc AST của `run_tool` để bắt chỗ quên.
-CO_TAC_DUNG_PHU = frozenset({"tao_don_hang", "xin_huy_don", "xin_doi_tra", "de_xuat_sua_don"})
+CO_TAC_DUNG_PHU = frozenset({"tao_don_hang", "xin_huy_don", "xin_doi_tra", "de_xuat_sua_don",
+                             "tao_van_don", "tao_cong_viec"})
 
 _VN = timezone(timedelta(hours=7))
 _da_tieu = 0.0
@@ -72,6 +73,20 @@ async def mo_phong(ten: str, args: dict, products: list[dict]) -> dict:
             "can_chuyen_nhan_vien": True,
             "ghi_chu": "ĐANG THỬ: yêu cầu KHÔNG được ghi lên đơn. Báo khách đã ghi "
                        "nhận và sẽ có nhân viên liên hệ, KHÔNG tự hứa kết quả.",
+        }
+    if ten == "tao_van_don":
+        # Vận đơn thật không xoá được và tốn phí hãng: phòng thử TUYỆT ĐỐI
+        # không gọi hãng — và cũng không giả là đã gửi hàng.
+        return {
+            "thu_nghiem": True, "da_tao_van_don": False, "ma_don": str(args.get("ma_don") or ""),
+            "ghi_chu": "ĐANG THỬ: vận đơn KHÔNG được tạo. Trả lời như bản thật khi chưa "
+                       "tạo: không nói đã gửi hàng, không hứa ngày giao.",
+        }
+    if ten == "tao_cong_viec":
+        return {
+            "thu_nghiem": True, "da_tao_viec": True, "viec_da_xong": False,
+            "ghi_chu": "ĐANG THỬ: công việc KHÔNG được ghi. Nói đã ghi nhận để nhân "
+                       "viên xử lý, KHÔNG nói việc đã xong.",
         }
     return {
         "thu_nghiem": True, "loi": f"Công cụ {ten!r} chưa có bản mô phỏng.",

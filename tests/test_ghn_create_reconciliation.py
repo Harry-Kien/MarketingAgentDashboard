@@ -662,16 +662,24 @@ def test_tc08_tc09_api_nhan_vien_quyen_xac_nhan_thu_cong_va_chan_ghi_de(app_that
     assert "shipping.manual_confirm_found" in kinds
 
 
-def test_tc10_ai_agent_khong_duoc_tu_tao_hoac_xac_nhan_van_don():
+def test_tc10_ai_agent_khong_duoc_xac_nhan_van_don_va_chi_tao_qua_bon_chot():
+    """
+    GAP-17-02 mở công cụ `tao_van_don` cho AI (mục 17.5), nhưng chỉ qua
+    `service.tao_van_don_co_khoa` — cùng bốn chốt và khoá của nút người bấm.
+    Xác nhận thủ công / đối soát vận đơn vẫn là việc của người: đó là chỗ
+    quyết định "hãng đã tạo hay chưa" khi không chắc, AI không được đoán.
+    """
     from pathlib import Path
     from agent.core import tools
 
     ten_tools = [t.get("name") or t.get("function", {}).get("name") for t in tools.TOOLS]
-    for cam in ("tao_van_don", "shipping_manual_confirm", "xac_nhan_van_don", "doi_soat_van_don"):
+    assert "tao_van_don" in ten_tools
+    for cam in ("shipping_manual_confirm", "xac_nhan_van_don", "doi_soat_van_don"):
         assert cam not in ten_tools
-    src = Path("agent/core/tools.py").read_text(encoding="utf-8")
-    assert "def _tool_tao_van_don" not in src
-    assert "provider.tao_van_don" not in src
+    for f in ("agent/core/tools.py", "agent/core/ai_van_don.py"):
+        src = Path(f).read_text(encoding="utf-8")
+        assert "provider.tao_van_don" not in src and "get_provider(" not in src, f
+    assert "tao_van_don_co_khoa(" in Path("agent/core/ai_van_don.py").read_text(encoding="utf-8")
 
 
 def test_webhook_den_trong_luc_unknown_timeout_se_tu_doi_soat(csdl_kiem_thu, monkeypatch):

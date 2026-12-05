@@ -311,6 +311,50 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "tao_van_don",
+        "description": (
+            "Tạo vận đơn (gửi sang hãng giao hàng) cho một đơn ĐÃ CHỐT của chính "
+            "khách đang nhắn, khi đơn cần được giao đi. KHÔNG gọi cho đơn đang chờ "
+            "duyệt, đơn đã huỷ, hay mã đơn không thuộc khách này. Hệ thống tự kiểm "
+            "người nhận, kho, chống trùng và tự nhắn mã vận đơn cho khách. Kết quả "
+            "chưa tạo thì TUYỆT ĐỐI KHÔNG nói đã gửi hàng; không bao giờ hứa ngày giao."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "ma_don": {"type": "string", "description": "Mã đơn của khách đang nhắn"},
+            },
+            "required": ["ma_don"],
+        },
+    },
+    {
+        "name": "tao_cong_viec",
+        "description": (
+            "Tạo một CÔNG VIỆC NỘI BỘ cho nhân viên khi có việc NGOÀI tin nhắn cần "
+            "người làm: gọi lại khách, kiểm hàng thật, đối chiếu chuyển khoản, liên "
+            "hệ hãng vận chuyển. KHÔNG dùng để chuyển hội thoại cho người (dùng "
+            "chuyen_nhan_vien) và KHÔNG tạo việc kiểu 'trả lời khách'. TUYỆT ĐỐI "
+            "KHÔNG nói với khách là việc đã xong hay hứa giờ xong — chỉ nói đã ghi "
+            "nhận để nhân viên xử lý."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "tieu_de": {"type": "string", "description": "Việc cần làm, ngắn gọn"},
+                "mo_ta": {
+                    "type": "string",
+                    "description": "Chi tiết đủ để người nhận làm được mà không hỏi lại",
+                },
+                "uu_tien": {"type": "string", "enum": ["thap", "thuong", "cao", "gap"]},
+                "ma_don": {
+                    "type": "string",
+                    "description": "Mã đơn của khách này nếu việc liên quan một đơn",
+                },
+            },
+            "required": ["tieu_de", "mo_ta"],
+        },
+    },
+    {
         "name": "chuyen_nhan_vien",
         "description": (
             "Chuyển hội thoại cho nhân viên thật. BẮT BUỘC gọi khi: khách hỏi "
@@ -752,6 +796,8 @@ _KHONG_CAN_DANH_MUC = frozenset({
     "xin_huy_don",
     "xin_doi_tra",
     "chuyen_nhan_vien",
+    "tao_van_don",
+    "tao_cong_viec",
 })
 
 
@@ -942,6 +988,17 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     # ---------- lên đơn: tool DUY NHẤT có hậu quả không đảo ngược ----------
     if name == "tao_don_hang":
         return await _tao_don_hang(args, products, conversation_id, quyet=quyet)
+
+    # ---------- GAP-17-02: hai hành động mục 17.5, đi qua chốt ủy quyền ở trên ----------
+    if name == "tao_van_don":
+        from agent.core import ai_van_don
+
+        return await ai_van_don.tao_van_don(args, conversation_id, quyet=quyet)
+
+    if name == "tao_cong_viec":
+        from agent.core import ai_cong_viec
+
+        return await ai_cong_viec.tao_cong_viec(args, conversation_id, quyet=quyet)
 
     if name == "chuyen_nhan_vien":
         return {

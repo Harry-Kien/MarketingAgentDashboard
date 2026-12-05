@@ -185,6 +185,14 @@ def test_moi_tool_khac_deu_la_tool_du_lieu():
         # ai_de_xuat (thẻ chờ duyệt), lỗi thì `can_chuyen_nhan_vien` — cùng
         # loại với xin_huy_don, không phải một lời hứa.
         "de_xuat_sua_don",
+        # tao_van_don: `ma_van_don` là mã HÃNG vận chuyển trả về sau khi đơn
+        # qua đủ bốn chốt — dữ liệu thật như `tao_don_hang`; lỗi thì
+        # `can_chuyen_nhan_vien`.
+        "tao_van_don",
+        # tao_cong_viec: `cong_viec_id` là dòng INSERT có thật; nó luôn trả
+        # `viec_da_xong: False` nên được cộng thưởng cũng không thành lời
+        # hứa "đã xong" với khách.
+        "tao_cong_viec",
     }, "danh sách tool đổi — hãy xác nhận tool mới có trả về DỮ LIỆU THẬT không"
 
 

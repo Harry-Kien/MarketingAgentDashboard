@@ -202,8 +202,12 @@ def test_tao_van_don_khoa_theo_ma_don():
     import inspect
 
     from agent.api import don_kho
+    from agent.shipping import service
 
-    src = inspect.getsource(don_kho.tao_van_don)
+    # Khoá dời vào service để công cụ AI (GAP-17-02) dùng CHUNG một khoá với
+    # nút người bấm — hai khoá riêng là AI và người cùng gọi hãng một lúc.
+    assert "tao_van_don_co_khoa(" in inspect.getsource(don_kho.tao_van_don)
+    src = inspect.getsource(service.tao_van_don_co_khoa)
     assert "pg_try_advisory_lock" in src and "pg_advisory_unlock" in src
     assert src.index("pg_advisory_unlock") > src.index("tao_van_don_cho_don(")
 

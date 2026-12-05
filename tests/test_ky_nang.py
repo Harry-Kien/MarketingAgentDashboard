@@ -96,8 +96,9 @@ def test_chi_mot_ky_nang_o_muc_hanh_dong():
     Mức `hanh_dong` là mức làm dashboard cảnh báo đỏ. Nếu có ngày nó gắn cho
     nửa số công cụ thì màu đỏ hết nghĩa và người vận hành thôi đọc.
     """
-    cao = [k.ten for k in SO_DANG_KY if k.muc_rui_ro == "hanh_dong"]
-    assert cao == ["tao_don_hang"], (
+    cao = sorted(k.ten for k in SO_DANG_KY if k.muc_rui_ro == "hanh_dong")
+    # tao_van_don (GAP-17-02): vận đơn đã gửi sang hãng thì không xoá được.
+    assert cao == ["tao_don_hang", "tao_van_don"], (
         f"Đang có {cao} ở mức hanh_dong. Thêm cái thứ hai thì cân nhắc kỹ: "
         "mức này để dành cho việc không đảo ngược được."
     )

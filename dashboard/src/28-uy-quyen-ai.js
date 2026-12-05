@@ -226,6 +226,10 @@ function dxKetQua(d) {
     }
     const dong = [
       k.ma_don ? `Mã đơn ${esc(k.ma_don)}` : "",
+      /* Tạo vận đơn / tạo công việc (GAP-17-02): người duyệt phải thấy CÁI
+         đã ra đời, không chỉ chữ "Đã thực hiện". */
+      k.ma_van_don ? `Mã vận đơn ${esc(k.ma_van_don)}${k.hang ? ` (${esc(String(k.hang).toUpperCase())})` : ""}` : "",
+      k.cong_viec_id ? `Đã tạo công việc «${esc(k.tieu_de || "")}» — xem ở màn Công việc` : "",
       k.qua === "man_don_hang" ? `Đã ${esc(k.viec || "xử lý")} ở màn Đơn hàng bởi ${esc(k.boi || "?")}` : "",
       k.can_huy_tay ? `⚠ ${esc(k.can_huy_tay)}` : "",
       k.can_hoan_tien ? `⚠ ${esc(k.can_hoan_tien)}` : "",

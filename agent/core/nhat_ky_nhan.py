@@ -67,6 +67,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "ai.hanh_dong.tu_dong": ("AI tự thực hiện hành động", _N),
     "ai.hanh_dong.chan": ("Chặn hành động AI vượt uỷ quyền", _N),
     "ai.hanh_dong.loi": ("Hành động tự động của AI bị lỗi", _N),
+    "ai.hanh_dong.trung": ("AI bỏ qua hành động đã có (không làm lần hai)", _K),
     "ai.uy_quyen.sua": ("Đổi mức uỷ quyền của AI", _N),
     "ai.uy_quyen.sua_han": ("Đổi hạn mức uỷ quyền của AI", _N),
     "agent.error": ("AI lỗi, chuyển người", _N),

@@ -7,7 +7,7 @@
 
 ## Kỹ năng viết sẵn
 
-11 công cụ, viết bằng Python trong `agent/core/tools.py`.
+13 công cụ, viết bằng Python trong `agent/core/tools.py`.
 Bật/tắt được từ dashboard; nội dung thì phải sửa mã.
 
 
@@ -23,6 +23,8 @@ Bật/tắt được từ dashboard; nội dung thì phải sửa mã.
 | `xin_huy_don` | Sau bán | ghi nhận | Ghi nhận yêu cầu huỷ — KHÔNG huỷ đơn. | — |
 | `xin_doi_tra` | Sau bán | ghi nhận | Ghi nhận yêu cầu đổi hoặc trả sau khi đã giao. | — |
 | `tao_don_hang` | Đơn hàng | **hành động** | Lên đơn. Công cụ duy nhất có hậu quả không đảo ngược. | ERP |
+| `tao_van_don` | Đơn hàng | **hành động** | Gửi đơn đã chốt của chính khách sang hãng GHN/GHTK, qua bốn chốt của nút «Tạo vận đơn». | — |
+| `tao_cong_viec` | Con người | ghi nhận | Tạo việc nội bộ cho nhân viên khi có việc ngoài nhắn tin cần người làm. | — |
 | `chuyen_nhan_vien` 🔒 | Con người | ghi nhận | Giao hội thoại cho người thật. | — |
 
 🔒 = không tắt được.
@@ -59,6 +61,12 @@ Bật/tắt được từ dashboard; nội dung thì phải sửa mã.
 
 
 **`tao_don_hang`** — Agent không tự chốt đơn nữa — mọi đơn do người lên. Đây là cách chạy an toàn nhất trong tuần đầu vận hành thật.
+
+
+**`tao_van_don`** — Agent không tự tạo vận đơn nữa — mọi vận đơn do nhân viên bấm ở màn Đơn hàng. Đơn đã chốt nằm chờ tới khi có người rảnh tay.
+
+
+**`tao_cong_viec`** — Việc ngoài nhắn tin (gọi lại khách, kiểm hàng) chỉ còn nằm trong đoạn chat — không vào màn Công việc, không ai được báo.
 
 
 **`chuyen_nhan_vien`** — KHÔNG TẮT ĐƯỢC. Bốn trong sáu lớp lưới an toàn kết thúc bằng 'chuyển cho người'. Không có công cụ này thì các lớp ấy vẫn phán đúng nhưng không còn chỗ giao việc.

@@ -148,6 +148,36 @@ async def _dong_bo_erp_sau_luu(
         )
 
 
+# Hãng THẬT. `mock` cố ý không có ở đây: vận đơn giả vẫn nhắn khách "đã
+# bàn giao cho hãng, mã vận đơn …" — một mã không tra được ở đâu, cho một
+# kiện chưa rời kệ. Nút của nhân viên và công cụ của AI cùng đọc tập này.
+HANG_THAT = ("ghn", "ghtk")
+
+
+def hang_cau_hinh() -> str:
+    """Hãng đang đặt trong `.env` (SHIPPING_PROVIDER), viết thường."""
+    return (settings.shipping_provider or "mock").strip().lower()
+
+
+async def tao_van_don_co_khoa(ma_don: str, hang: str) -> CreateWaybillResult | None:
+    """
+    `tao_van_don_cho_don` dưới khoá advisory theo mã đơn. None = đang có
+    tiến trình khác tạo vận đơn cho đơn này.
+
+    Chốt "chưa có mã vận đơn" chỉ ĐỌC: hai lời gọi cùng lúc (hai tab, nút
+    của người cùng lúc AI chạy) đều thấy chưa có. Một bản khoá cho cả hai
+    lối gọi — hai bản thì bản ít người đọc hơn sẽ mục.
+    """
+    async with db.pool().acquire() as conn:
+        if not await conn.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don):
+            return None
+        try:
+            return await tao_van_don_cho_don(ma_don, hang)
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don)
+
+
 async def tao_van_don_cho_don(
     ma_don: str, provider_name: str | None = None
 ) -> CreateWaybillResult:

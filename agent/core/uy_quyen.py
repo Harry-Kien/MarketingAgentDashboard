@@ -151,14 +151,21 @@ DANH_MUC: dict[str, HanhDong] = {
         ho_tro=False, mac_dinh="co_phe_duyet",
         ghi_chu="AI chỉ ghi nhận yêu cầu lên đơn (xin_doi_tra) rồi chuyển nhân viên."),
     "tao_van_don": HanhDong(
-        "tao_van_don", "Tạo vận đơn", "Gửi đơn sang hãng vận chuyển.",
-        ho_tro=False, mac_dinh="tu_dong",
-        ghi_chu="AI chưa có công cụ này — nhân viên tạo ở màn Đơn hàng."),
+        "tao_van_don", "Tạo vận đơn",
+        "Gửi một đơn đã chốt của chính khách đang nhắn sang hãng vận chuyển.",
+        ho_tro=True, mac_dinh="tu_dong", quyen_thi_hanh="don.sua",
+        ghi_chu="Chỉ đơn ĐÃ CHỐT thuộc đúng hội thoại đang chat, qua đủ bốn chốt của "
+                "nút «Tạo vận đơn» (trạng thái đơn, thông tin người nhận, kho, chống "
+                "trùng), và chỉ khi đã nối hãng thật GHN/GHTK. Thiếu điều kiện nào thì "
+                "AI chuyển nhân viên. Vận đơn thật không xoá được — muốn người xem "
+                "trước thì chọn Có phê duyệt."),
     "tao_cong_viec": HanhDong(
-        "tao_cong_viec", "Tạo công việc", "Giao một việc cho nhân viên.",
-        ho_tro=False, mac_dinh="tu_dong",
-        ghi_chu="AI không tự tạo việc rời; việc xử lý đơn chỉ sinh kèm khi AI "
-                "chuyển một yêu cầu huỷ cho nhân viên."),
+        "tao_cong_viec", "Tạo công việc",
+        "Tạo một việc nội bộ gắn hội thoại khi có việc ngoài nhắn tin cần người làm.",
+        ho_tro=True, mac_dinh="tu_dong", quyen_thi_hanh="cong_viec.sua",
+        ghi_chu="Việc ra đời chưa phân công, người điều phối được báo. KHÔNG tạo khi "
+                "chỉ chuyển hội thoại cho người (mục 14.2). Trùng tiêu đề với một việc "
+                "đang mở thì không tạo thêm; mỗi hội thoại tối đa 3 việc AI đang mở."),
 }
 
 # Công cụ AI -> hành động nó gây ra. Công cụ nào thay đổi dữ liệu nghiệp vụ
@@ -170,6 +177,9 @@ CONG_CU_HANH_DONG: dict[str, str] = {
     # xuất hay phải chuyển người (Không sử dụng). Xếp ở đây để chốt ở
     # `tools.run_tool` chặn nó như mọi hành động khác, không có lối riêng.
     "de_xuat_sua_don": "sua_don",
+    # GAP-17-02 (mục 14.3, 17.5): chủ dự án đã duyệt hai hành động này.
+    "tao_van_don": "tao_van_don",
+    "tao_cong_viec": "tao_cong_viec",
 }
 # Chỉ đọc. Không cần dòng chính sách nào (phiếu việc 17.5).
 CONG_CU_DOC = frozenset({
@@ -681,8 +691,10 @@ async def dong_theo_don(order_id: Any, su_kien: str, *, boi: str) -> int:
 
       duyet  -> đề xuất `tao_don` của đơn: đã thực hiện (qua màn Đơn hàng)
       huy    -> đề xuất `huy_don` của đơn: đã thực hiện; `tao_don`: từ chối
+      van_don -> đề xuất `tao_van_don` của đơn: đã thực hiện (nhân viên đã
+                 bấm «Tạo vận đơn»; thẻ còn nút Duyệt là mời tạo lần hai)
     """
-    if su_kien not in ("duyet", "huy"):
+    if su_kien not in ("duyet", "huy", "van_don"):
         raise ValueError(su_kien)
     try:
         return await _dong_theo_don(order_id, su_kien, boi=boi)
@@ -707,6 +719,13 @@ async def _dong_theo_don(order_id: Any, su_kien: str, *, boi: str) -> int:
                "AND trang_thai='cho_duyet' RETURNING id, conversation_id, hanh_dong, "
                "muc_uy_quyen, trang_thai")
         rows = await db.fetch(sql, oid, {"qua": "man_don_hang", "boi": boi, "viec": "duyệt đơn"})
+    elif su_kien == "van_don":
+        rows = await db.fetch(
+            "UPDATE ai_de_xuat SET trang_thai='da_thuc_hien', thuc_hien_luc=now(), "
+            "ket_qua=$2, cap_nhat_luc=now() WHERE order_id=$1 AND hanh_dong='tao_van_don' "
+            "AND trang_thai='cho_duyet' RETURNING id, conversation_id, hanh_dong, "
+            "muc_uy_quyen, trang_thai",
+            oid, {"qua": "man_don_hang", "boi": boi, "viec": "tạo vận đơn"})
     elif su_kien == "huy":
         rows = await db.fetch(
             "UPDATE ai_de_xuat SET trang_thai = CASE WHEN hanh_dong='huy_don' "

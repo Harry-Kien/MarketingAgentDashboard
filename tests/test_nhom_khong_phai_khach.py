@@ -134,14 +134,53 @@ def test_khach_vo_chu_va_khach_moi_khong_dem_nhom(csdl_kiem_thu):
 
 
 def test_khong_gop_duoc_nhom_vao_mot_nguoi(csdl_kiem_thu):
+    """
+    Hợp đồng kép bảo vệ nhóm Zalo không bị gộp vào hồ sơ khách hàng cá nhân:
+      1) Tầng API `/api/contacts/*` (WP-CM-01b, `contacts.py::merge_preview` có
+         `sql_khong_phai_nhom`): trả 404 thống nhất với `GET /api/contacts/{nhom}` == 404,
+         không làm lộ sự tồn tại hoặc loại đối tượng nhóm qua oracle 422/404.
+      2) Tầng nghiệp vụ `IdentityService.merge_contacts`: tự chặn `InvalidMerge`
+         nếu có luồng nội bộ nào gọi thẳng dịch vụ bỏ qua route.
+    """
+    from uuid import UUID
+
+    import pytest
+
+    from agent import db
+    from agent.omnichannel.identity import (
+        IdentityService,
+        InvalidMerge,
+        PostgresIdentityRepository,
+    )
+
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QUYEN))) as k:
         d = _dung(csdl_kiem_thu)
         for nguon, dich in ((d["nhom"], d["lan"]), (d["lan"], d["cu"])):
+            r_prev = k.get(
+                f"/api/contacts/{nguon}/merge-preview",
+                params={"target_id": dich},
+            )
+            assert r_prev.status_code == 404, r_prev.text
             r = k.post("/api/contacts/merge", json={
                 "source_id": nguon, "target_id": dich, "reason": "gộp thử",
                 "expected_source_version": 1, "expected_target_version": 1})
-            assert r.status_code == 422, r.text
-            assert "nhóm" in r.json()["detail"]
+            assert r.status_code == 404, r.text
+
+        # Kiểm chứng trực tiếp tầng IdentityService trên Postgres thật: vẫn chặn InvalidMerge
+        async def kiem_dich_vu():
+            svc = IdentityService(PostgresIdentityRepository(db.pool))
+            for nguon, dich in ((d["nhom"], d["lan"]), (d["lan"], d["cu"])):
+                with pytest.raises(InvalidMerge, match="nhóm"):
+                    await svc.merge_contacts(
+                        source_id=UUID(nguon),
+                        target_id=UUID(dich),
+                        actor_id=UUID("00000000-0000-0000-0000-000000000001"),
+                        reason="gộp thử trực tiếp dịch vụ",
+                        expected_source_version=1,
+                        expected_target_version=1,
+                    )
+
+        k.portal.call(kiem_dich_vu)
 
     async def dem():
         conn = await asyncpg.connect(csdl_kiem_thu)

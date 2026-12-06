@@ -555,9 +555,15 @@ def test_bug16_02_khong_chay_trung_lap_side_effect_tool_trong_cung_luot(san_agen
     """
     Kịch bản 7: Tool có tác dụng phụ (`tao_don_hang`) nếu bị gọi lặp với cùng tham số
     trong cùng lượt/retry không được thực thi trùng lặp sang hệ thống đích.
+    Theo hợp đồng `BR-CROSS-06` (WP-CM-02), kết quả chốt đơn xác thực phải có đủ
+    `tao_duoc=True`, `trang_thai="da_chot"` và `ma_don` hợp lệ.
     """
     san_agent["ket_qua_tool"] = {
-        "tao_don_hang": {"tao_duoc": True, "ma_don": "SO-2026-01"}
+        "tao_don_hang": {
+            "tao_duoc": True,
+            "trang_thai": "da_chot",
+            "ma_don": "SO-2026-01",
+        }
     }
     don_args = {
         "khach_da_xac_nhan": True,
@@ -583,7 +589,42 @@ def test_bug16_02_khong_chay_trung_lap_side_effect_tool_trong_cung_luot(san_agen
     assert len(san_agent["goi_tool"]) == 1
     assert len(r.cong_cu) == 2
     assert r.cong_cu[0]["ket_qua"]["ma_don"] == "SO-2026-01"
+    assert r.cong_cu[0]["ket_qua"]["trang_thai"] == "da_chot"
     assert r.cong_cu[1]["ket_qua"].get("da_chan_lap") is True
+
+
+def test_bug16_02b_tao_don_thieu_bang_chung_trang_thai_bi_br_cross_06_chan(san_agent):
+    """
+    Đối chứng `BR-CROSS-06` (WP-CM-02): nếu tool `tao_don_hang` bị gọi lặp nhưng chỉ trả
+    `{"tao_duoc": True, "ma_don": "SO-2026-01"}` (thiếu bằng chứng `trang_thai="da_chot"`),
+    cơ chế chống lặp vẫn chỉ gọi tool 1 lần VÀ rào chắn `bao_thanh_cong_gia` bắt buộc chặn
+    câu báo hoàn tất thiếu bằng chứng, chuyển nhân viên kiểm tra.
+    """
+    san_agent["ket_qua_tool"] = {
+        "tao_don_hang": {"tao_duoc": True, "ma_don": "SO-2026-01"}
+    }
+    don_args = {
+        "khach_da_xac_nhan": True,
+        "khach_ten": "Chị Lan",
+        "khach_sdt": "0912345678",
+        "khach_dia_chi": "12 Lê Lợi, Q1",
+        "items": [{"ten_san_pham": "Serum C", "so_luong": 1}],
+    }
+    san_agent["kich_ban"] = [
+        _llm_tools(
+            [
+                {"id": "ord_1", "name": "tao_don_hang", "input": don_args},
+                {"id": "ord_2", "name": "tao_don_hang", "input": dict(don_args)},
+            ],
+            stop_reason="tool_calls",
+        ),
+        _llm_text("Dạ em đã tạo đơn hàng SO-2026-01 thành công cho chị Lan ạ."),
+    ]
+    r = _chay(brain.respond(conversation_id=uuid.uuid4(), history=[], question="Đặt giúp chị 1 Serum C"))
+    assert len(san_agent["goi_tool"]) == 1
+    assert r.cong_cu[1]["ket_qua"].get("da_chan_lap") is True
+    assert r.escalate is True
+    assert r.luoi_bat == "bao_thanh_cong_gia"
 
 
 # ══════════════════════════════════════════════════════════════════════════════

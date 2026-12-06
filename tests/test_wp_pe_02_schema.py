@@ -31,7 +31,7 @@ from poc_safety import (  # noqa: E402
 SCRATCH_DIR = Path(
     os.environ.get(
         "CSKH_COMMERCE_TOKEN_DIR",
-        "/Users/huynhlehoaibao/.gemini/antigravity/brain/90b070c9-d0eb-477d-930c-e4919b000e01/scratch",
+        str(Path.home() / ".config" / "cskh_commerce"),
     )
 )
 CSKH_TOKEN_FILE = Path(

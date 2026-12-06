@@ -58,7 +58,7 @@ from poc_safety import EXPECTED_SITE, EXPECTED_URL, PocIsolationBlocked, assert_
 SCRATCH_DIR = Path(
     os.environ.get(
         "CSKH_COMMERCE_TOKEN_DIR",
-        "/Users/huynhlehoaibao/.gemini/antigravity/brain/90b070c9-d0eb-477d-930c-e4919b000e01/scratch",
+        str(Path.home() / ".config" / "cskh_commerce"),
     )
 )
 CSKH_TOKEN_FILE = Path(
@@ -66,7 +66,11 @@ CSKH_TOKEN_FILE = Path(
 )
 API_EMAIL = "cskh-api@poc.kiemthu.local"
 KIEMTHU_DB_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://agent:agent@127.0.0.1:5433/kiemthu")
-RUN_TAG = f"WPCM07-{int(time.time()) % 100000}"
+
+
+def _sinh_tag(nhom: str) -> str:
+    """Mỗi hàm kiểm thử dùng một tag định danh độc lập để không bao giờ trộn dữ liệu lọc hoặc voucher."""
+    return f"WPCM07-{nhom}-{uuid.uuid4().hex[:6].upper()}"
 
 
 def _chay(coro: Any) -> Any:
@@ -214,7 +218,7 @@ def test_ac22_23_24_13_xac_thuc_va_rbac_doc_lap_san_pham_gia_khuyen_mai(monkeypa
             assert (await cli.post("/api/khuyen-mai-quan-tri", json={})).status_code == 403
 
         # 3. AC #13 & #24: Nhân viên có `kho.doc` + `san_pham.sua` NHƯNG KHÔNG CÓ `gia_ban.sua`
-        sku_no_price_perm = f"{RUN_TAG}-NOPERM-PRICE"
+        sku_no_price_perm = f"{_sinh_tag('AC22')}-NOPERM-PRICE"
         nv_sp_only = _nguoi_gia_lap("kt_sp_khong_gia", {"kho.doc", "san_pham.sua"})
         async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv_sp_only) as (cli, nguon, _):
             bo_chon = (await cli.get("/api/san-pham-quan-tri/bo-chon")).json()
@@ -348,8 +352,9 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
     """[API_INTEGRATION + CONTROLLED_FAULT_INJECTION] Kiểm chứng toàn diện Nhóm A & B trên erpnext-kiemthu + kiemthu."""
 
     async def _run() -> None:
+        tag_sp = _sinh_tag("AC01")
         nv = _nguoi_gia_lap(
-            f"nv_sp_{RUN_TAG.lower()}",
+            f"nv_sp_{tag_sp.lower()}",
             {"kho.doc", "san_pham.sua", "gia_ban.sua"},
         )
         async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, nguon, pool):
@@ -358,8 +363,8 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             assert cay_ban_dau["ok"] is True
             goc_name = cay_ban_dau["tree"][0]["name"]
 
-            ten_nhom_cha = f"NhomCha-{RUN_TAG}"
-            ten_nhom_con = f"NhomCon-{RUN_TAG}"
+            ten_nhom_cha = f"NhomCha-{tag_sp}"
+            ten_nhom_con = f"NhomCon-{tag_sp}"
 
             r_dm_cha = await cli.post(
                 "/api/san-pham-quan-tri/danh-muc",
@@ -376,7 +381,7 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             # Chặn tạo con dưới danh mục lá (is_group=0)
             r_dm_sai_la = await cli.post(
                 "/api/san-pham-quan-tri/danh-muc",
-                json={"item_group_name": f"SaiLa-{RUN_TAG}", "parent_item_group": ten_nhom_con, "is_group": False},
+                json={"item_group_name": f"SaiLa-{tag_sp}", "parent_item_group": ten_nhom_con, "is_group": False},
             )
             assert r_dm_sai_la.status_code == 422
             assert r_dm_sai_la.json()["detail"]["ma_loi"] == "INVALID_PARENT_NOT_GROUP"
@@ -409,12 +414,12 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             uom_chuan = bo_chon["uoms"][0]["name"]
 
             # --- AC #9 & #3: Tạo sản phẩm kèm giá trong một form, xác minh Item & Item Price thật trên ERPNext ---
-            sku_co_gia = f"{RUN_TAG}-SP-PRICED"
+            sku_co_gia = f"{tag_sp}-SP-PRICED"
             r_tao_1 = await cli.post(
                 "/api/san-pham-quan-tri",
                 json={
                     "item_code": sku_co_gia,
-                    "item_name": f"Serum B5 Cấp Ẩm {RUN_TAG}",
+                    "item_name": f"Serum B5 Cấp Ẩm {tag_sp}",
                     "item_group": ten_nhom_con,
                     "stock_uom": uom_chuan,
                     "brand": "",
@@ -436,12 +441,12 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             assert erp_sp1["gia_ban_vnd"] == 345000
 
             # --- AC #10 & #11: Tạo sản phẩm chưa có giá -> sau đó thiết lập giá -> cập nhật giá không dính cache cũ ---
-            sku_chua_gia = f"{RUN_TAG}-SP-NOPRICE"
+            sku_chua_gia = f"{tag_sp}-SP-NOPRICE"
             r_tao_2 = await cli.post(
                 "/api/san-pham-quan-tri",
                 json={
                     "item_code": sku_chua_gia,
-                    "item_name": f"Sữa Rửa Mặt Dịu Nhẹ {RUN_TAG}",
+                    "item_name": f"Sữa Rửa Mặt Dịu Nhẹ {tag_sp}",
                     "item_group": ten_nhom_con,
                     "stock_uom": uom_chuan,
                 },
@@ -487,7 +492,7 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             r_sua = await cli.put(
                 f"/api/san-pham-quan-tri/{sku_co_gia}",
                 json={
-                    "item_name": f"Serum B5 Cấp Ẩm Pro {RUN_TAG}",
+                    "item_name": f"Serum B5 Cấp Ẩm Pro {tag_sp}",
                     "item_group": ten_nhom_con,
                     "stock_uom": uom_chuan,
                     "brand": "",
@@ -497,7 +502,7 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             )
             assert r_sua.status_code == 200, r_sua.text
             erp_sau_sua = await nguon.chi_tiet_san_pham_v2(sku_co_gia)
-            assert erp_sau_sua["item_name"] == f"Serum B5 Cấp Ẩm Pro {RUN_TAG}"
+            assert erp_sau_sua["item_name"] == f"Serum B5 Cấp Ẩm Pro {tag_sp}"
             assert erp_sau_sua["custom_skin_type"] == "Da nhạy cảm"
             assert erp_sau_sua["custom_ingredients"] == "Panthenol 5%, Hyaluronic Acid"
 
@@ -562,7 +567,7 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             r_ds = await cli.get(
                 "/api/san-pham-quan-tri",
                 params={
-                    "q": RUN_TAG,
+                    "q": tag_sp,
                     "danh_muc": [ten_nhom_con],
                     "thuong_hieu": [CHUA_GAN_THUONG_HIEU],
                     "tinh_trang_ton": ["chua_co_bin"],
@@ -577,7 +582,7 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
             assert len(dl_ds["items"]) == 1
 
             # --- AC #14: Lỗi một phần khi Item đã lưu nhưng Item Price lỗi -> trả 207, cho phép lưu lại riêng giá ---
-            sku_partial = f"{RUN_TAG}-SP-PARTIAL"
+            sku_partial = f"{tag_sp}-SP-PARTIAL"
             luu_gia_goc = nguon.luu_gia_ban_nguyen_tu
 
             async def _gia_loi_tam_thoi(*_a: Any, **_kw: Any) -> dict[str, Any]:
@@ -593,7 +598,7 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
                 "/api/san-pham-quan-tri",
                 json={
                     "item_code": sku_partial,
-                    "item_name": f"Kem Chống Nắng Partial {RUN_TAG}",
+                    "item_name": f"Kem Chống Nắng Partial {tag_sp}",
                     "item_group": ten_nhom_con,
                     "stock_uom": uom_chuan,
                     "gia_ban_vnd": 290000,
@@ -659,670 +664,6 @@ def test_ac01_to_12_14_15_28_vong_doi_san_pham_danh_muc_anh_va_gia_ban_tren_kiem
 
 
 # ==============================================================================
-#  NHÓM E — Hồi quy tinh chỉnh WP-CM-07 (Mục 4.3, 6.2, 6.3)
-# ==============================================================================
-
-
-def test_truy_van_san_pham_dashboard_khong_phu_thuoc_sp10_nhung_adapter_van_giu_sp10(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """[CONTROLLED_FAULT_INJECTION] Mục 6.2: API Dashboard không truy vấn `custom_skin_type`, còn Adapter v2 mặc định vẫn bảo toàn SP-10."""
-
-    async def _run() -> None:
-        nv = _nguoi_gia_lap("kt_sp10_decouple", {"kho.doc"})
-        cac_fields_item_da_goi: list[list[str]] = []
-
-        def _transport_handler(req: httpx.Request) -> httpx.Response:
-            path = req.url.path
-            if path == "/api/resource/Item":
-                raw_fields = req.url.params.get("fields") or "[]"
-                ds_f = json.loads(raw_fields)
-                cac_fields_item_da_goi.append(ds_f)
-                # Mô phỏng đúng hành vi ERPNext chưa cài Custom Fields SP-10 (cổng 8080):
-                # nếu truy vấn chứa custom_skin_type -> ném ngay 417 DataError!
-                if "custom_skin_type" in ds_f:
-                    return httpx.Response(
-                        417,
-                        json={
-                            "exc_type": "DataError",
-                            "_server_messages": json.dumps(
-                                [json.dumps({"message": "Trường không được phép trong truy vấn: custom_skin_type"})]
-                            ),
-                        },
-                    )
-                if ds_f == ["name"]:
-                    return httpx.Response(200, json={"data": [{"name": "SKU-CLEAN-01"}]})
-                return httpx.Response(
-                    200,
-                    json={
-                        "data": [
-                            {
-                                "name": "SKU-CLEAN-01",
-                                "item_code": "SKU-CLEAN-01",
-                                "item_name": "Sữa rửa mặt dịu nhẹ",
-                                "item_group": "Products",
-                                "brand": "BLANICA",
-                                "stock_uom": "Nos",
-                                "description": "Dịu nhẹ",
-                                "image": "",
-                                "disabled": 0,
-                                "is_sales_item": 1,
-                                "is_stock_item": 1,
-                                "modified": "2026-12-06 10:00:00",
-                            }
-                        ]
-                    },
-                )
-            if path == "/api/resource/Item Price":
-                return httpx.Response(
-                    200,
-                    json={
-                        "data": [
-                            {
-                                "name": "IP-01",
-                                "item_code": "SKU-CLEAN-01",
-                                "price_list": PL_RETAIL,
-                                "price_list_rate": 290000,
-                                "currency": "VND",
-                                "selling": 1,
-                            }
-                        ]
-                    },
-                )
-            if path == "/api/resource/Bin":
-                return httpx.Response(
-                    200,
-                    json={
-                        "data": [
-                            {
-                                "name": "BIN-01",
-                                "item_code": "SKU-CLEAN-01",
-                                "warehouse": "WH_MAIN - POC",
-                                "actual_qty": 12,
-                                "reserved_qty": 0,
-                                "reserved_stock": 2,
-                            }
-                        ]
-                    },
-                )
-            if path == "/api/method/cskh_commerce.inventory_rpc.get_sellable_stock":
-                return httpx.Response(
-                    200,
-                    json={
-                        "message": {
-                            "ok": True,
-                            "actual_qty": 12,
-                            "reserved_stock": 2,
-                            "available_for_sale": 10,
-                            "hold_active": False,
-                            "stock_state": "IN_STOCK",
-                        }
-                    },
-                )
-            return httpx.Response(404, json={"message": "Not found"})
-
-        async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, nguon, _):
-            await nguon._client.aclose()
-            nguon._client = httpx.AsyncClient(
-                base_url=EXPECTED_URL,
-                transport=httpx.MockTransport(_transport_handler),
-            )
-
-            # 1. API Dashboard truyền bao_gom_tu_van_sp10=False -> chạy 200 mượt mà, 0 chạm custom_skin_type
-            r_list = await cli.get("/api/san-pham-quan-tri")
-            assert r_list.status_code == 200, r_list.text
-            items = r_list.json()["items"]
-            assert len(items) == 1
-            assert items[0]["item_code"] == "SKU-CLEAN-01"
-            assert items[0]["gia_ban_vnd"] == 290000
-            assert items[0]["ton_kha_dung"] == 10
-            for ds_f in cac_fields_item_da_goi:
-                for fn in TRUONG_TU_VAN_SP10:
-                    assert fn not in ds_f
-
-            # 2. Adapter v2 gọi mặc định (bao_gom_tu_van_sp10=True) vẫn yêu cầu đủ 6 trường SP-10
-            #    và nhận phân loại chuẩn ERPNEXT_SCHEMA_NOT_READY khi môi trường thiếu trường
-            with pytest.raises(LoiKetNoiHoacHeThongERP) as exc_info:
-                await nguon.danh_sach_san_pham_phan_trang()
-            assert exc_info.value.ma_loi == "ERPNEXT_SCHEMA_NOT_READY"
-
-    _chay(_run())
-
-
-def test_phan_loai_chinh_xac_6_nhom_loi_tich_hop_erpnext(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """[CONTROLLED_FAULT_INJECTION] Mục 6.3: Phân biệt chính xác 6 nhóm lỗi tích hợp, không gán nhầm 'mất kết nối'."""
-
-    async def _run() -> None:
-        nv = _nguoi_gia_lap("kt_err_classify", {"kho.doc", "khuyen_mai.doc"})
-        kich_ban = {"che_do": "thieu_app_vi"}
-
-        def _transport_handler(req: httpx.Request) -> httpx.Response:
-            mode = kich_ban["che_do"]
-            if mode == "thieu_app_vi":
-                return httpx.Response(
-                    500,
-                    json={
-                        "exc_type": "AppNotInstalledError",
-                        "_server_messages": json.dumps(
-                            [json.dumps({"message": "Chưa cài đặt ứng dụng cskh_commerce"})]
-                        ),
-                    },
-                )
-            if mode == "thieu_schema_vi":
-                return httpx.Response(
-                    417,
-                    json={
-                        "exc_type": "DataError",
-                        "_server_messages": json.dumps(
-                            [json.dumps({"message": "Trường không được phép trong truy vấn: custom_skin_type"})]
-                        ),
-                    },
-                )
-            if mode == "thieu_quyen":
-                return httpx.Response(
-                    403,
-                    json={
-                        "exc_type": "PermissionError",
-                        "message": {"ok": False, "error_code": "RPC_ACCESS_DENIED", "message": "Không có quyền RPC"},
-                    },
-                )
-            if mode == "mat_ket_noi":
-                raise httpx.ConnectError("Connection refused", request=req)
-            if mode == "loi_he_thong_500":
-                return httpx.Response(
-                    500,
-                    json={"exc_type": "TypeError", "exception": "TypeError: unexpected internal failure"},
-                )
-            return httpx.Response(422, json={"message": {"ok": False, "error_code": "INVALID_PROMO_INPUT", "message": "Sai dữ liệu"}})
-
-        async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, nguon, _):
-            await nguon._client.aclose()
-            nguon._client = httpx.AsyncClient(
-                base_url=EXPECTED_URL,
-                transport=httpx.MockTransport(_transport_handler),
-            )
-
-            # 1. Thiếu Custom App cskh_commerce -> thieu_custom_app (cho_phep_ghi=False, KHÔNG nói mất kết nối)
-            kich_ban["che_do"] = "thieu_app_vi"
-            r1 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r1.status_code == 503
-            d1 = r1.json()["detail"]
-            assert d1["ma_loi"] == "ERPNEXT_MISSING_CSKH_COMMERCE_APP"
-            assert d1["nhom_loi_ui"] == "thieu_custom_app"
-            assert d1["cho_phep_ghi"] is False
-            assert "mất kết nối" not in d1["tieu_de_loi"].lower()
-            assert "mất kết nối" not in d1["thong_diep"].lower()
-
-            # 2. Thiếu Schema / Custom Field -> schema_chua_san_sang (cho_phep_ghi=False, KHÔNG nói mất kết nối)
-            kich_ban["che_do"] = "thieu_schema_vi"
-            r2 = await cli.get("/api/san-pham-quan-tri")
-            assert r2.status_code == 503
-            d2 = r2.json()["detail"]
-            assert d2["ma_loi"] == "ERPNEXT_SCHEMA_NOT_READY"
-            assert d2["nhom_loi_ui"] == "schema_chua_san_sang"
-            assert d2["cho_phep_ghi"] is False
-            assert "mất kết nối" not in d2["tieu_de_loi"].lower()
-
-            # 3. Thiếu quyền truy cập -> 403 thieu_quyen_truy_cap
-            kich_ban["che_do"] = "thieu_quyen"
-            r3 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r3.status_code == 403
-            d3 = r3.json()["detail"]
-            assert d3["nhom_loi_ui"] == "thieu_quyen_truy_cap"
-            assert d3["cho_phep_ghi"] is False
-
-            # 4. Đứt kết nối mạng thật -> 503 mat_ket_noi
-            kich_ban["che_do"] = "mat_ket_noi"
-            r4 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r4.status_code == 503
-            d4 = r4.json()["detail"]
-            assert d4["nhom_loi_ui"] == "mat_ket_noi"
-            assert d4["cho_phep_ghi"] is False
-
-            # 5. Lỗi 500 nội bộ máy chủ -> 502 loi_he_thong (phân biệt với mất kết nối)
-            kich_ban["che_do"] = "loi_he_thong_500"
-            r5 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r5.status_code == 502
-            d5 = r5.json()["detail"]
-            assert d5["nhom_loi_ui"] == "loi_he_thong"
-            assert "mất kết nối" not in d5["tieu_de_loi"].lower()
-
-            # 6. Dữ liệu không hợp lệ -> 422 du_lieu_khong_hop_le
-            kich_ban["che_do"] = "du_lieu_sai"
-            r6 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r6.status_code == 422
-            d6 = r6.json()["detail"]
-            assert d6["nhom_loi_ui"] == "du_lieu_khong_hop_le"
-            assert d6["cho_phep_ghi"] is True
-
-    _chay(_run())
-
-
-def test_sandbox_tu_sinh_policy_code_idempotent_va_bao_toan_priority_status_khi_sua(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """[API_INTEGRATION] Mục 4.2 & 4.3 trên `erpnext-kiemthu:8081`:
-    - Không gửi `policy_code` khi tạo mới -> Backend tự sinh mã duy nhất tất định và replay cùng `idempotency_key` trả đúng 1 mã.
-    - Chỉnh sửa chương trình đang `paused` hoặc `draft` với `priority` riêng mà không gửi `status`/`priority` -> bảo toàn nguyên vẹn.
-    """
-
-    async def _run() -> None:
-        nv = _nguoi_gia_lap("kt_km_auto_code", {"khuyen_mai.doc", "khuyen_mai.sua"})
-        async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, _, pool):
-            idem_tao = f"idem-autocode-{RUN_TAG}-{uuid.uuid4().hex[:6]}"
-            ma_voucher = f"AUTO{int(time.time()) % 1000000}"
-            body_tao = {
-                "idempotency_key": idem_tao,
-                "title": f"Ưu đãi tự sinh mã {RUN_TAG}",
-                "policy_type": "voucher",
-                "voucher_code": ma_voucher,
-                "discount_scope": "order",
-                "discount_type": "percent",
-                "discount_value": 12,
-                "max_discount_vnd": 45000,
-                "min_order_amount_vnd": 250000,
-                "priority": 37,
-                "status": "active",
-            }
-            r1 = await cli.post("/api/khuyen-mai-quan-tri", json=body_tao)
-            assert r1.status_code == 201, r1.text
-            pol1 = r1.json()["policy"]
-            ma_sinh = pol1["policy_code"]
-            assert ma_sinh.startswith("KMVC-")
-            assert pol1["priority"] == 37
-            assert pol1["dang_bat"] is True
-
-            # Phát lại cùng idempotency_key -> trả 200 idempotent_replay=True với ĐÚNG CÙNG policy_code
-            r_replay = await cli.post("/api/khuyen-mai-quan-tri", json=body_tao)
-            assert r_replay.status_code == 200, r_replay.text
-            assert r_replay.json()["idempotent_replay"] is True
-            assert r_replay.json()["policy"]["policy_code"] == ma_sinh
-
-            # Tạm dừng chương trình (status="paused", enabled=0)
-            r_pause = await cli.post(
-                f"/api/khuyen-mai-quan-tri/{ma_sinh}/trang-thai",
-                json={
-                    "idempotency_key": f"idem-pause-auto-{RUN_TAG}",
-                    "status": "paused",
-                    "expected_version": pol1["version"],
-                },
-            )
-            assert r_pause.status_code == 200, r_pause.text
-            pol_paused = r_pause.json()["policy"]
-            assert pol_paused["trang_thai_quan_tri"] == "paused"
-            assert pol_paused["dang_bat"] is False
-
-            # Cập nhật nội dung mà KHÔNG gửi `status` và KHÔNG gửi `priority`:
-            # phải giữ nguyên `paused` (không tự kích hoạt!) và giữ nguyên `priority == 37`!
-            r_edit = await cli.put(
-                f"/api/khuyen-mai-quan-tri/{ma_sinh}",
-                json={
-                    "idempotency_key": f"idem-edit-paused-{RUN_TAG}",
-                    "title": f"Ưu đãi đã sửa khi tạm dừng {RUN_TAG}",
-                    "policy_type": "voucher",
-                    "voucher_code": ma_voucher,
-                    "discount_scope": "order",
-                    "discount_type": "percent",
-                    "discount_value": 15,
-                    "max_discount_vnd": 0,
-                    "min_order_amount_vnd": 0,
-                    "expected_version": pol_paused["version"],
-                },
-            )
-            assert r_edit.status_code == 200, r_edit.text
-            pol_after = r_edit.json()["policy"]
-            assert pol_after["policy_code"] == ma_sinh
-            assert pol_after["trang_thai_quan_tri"] == "paused"
-            assert pol_after["dang_bat"] is False
-            assert pol_after["trang_thai_hieu_luc"] == "ngung_ap_dung"
-            assert pol_after["priority"] == 37
-            assert pol_after["discount_value"] == 15
-            assert pol_after["max_discount_vnd"] == 0
-            assert pol_after["min_order_amount_vnd"] == 0
-
-            async with pool.acquire() as conn:
-                async with conn.transaction():
-                    await conn.execute("SET LOCAL cskh.cho_xoa_nhat_ky = 'on'")
-                    await conn.execute("DELETE FROM events WHERE actor = $1", nv["ten_dang_nhap"])
-
-    _chay(_run())
-
-
-# ==============================================================================
-#  NHÓM E — Hồi quy tinh chỉnh WP-CM-07 (Mục 4.3, 6.2, 6.3)
-# ==============================================================================
-
-
-def test_truy_van_san_pham_dashboard_khong_phu_thuoc_sp10_nhung_adapter_van_giu_sp10(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """[CONTROLLED_FAULT_INJECTION] Mục 6.2: API Dashboard không truy vấn `custom_skin_type`, còn Adapter v2 mặc định vẫn bảo toàn SP-10."""
-
-    async def _run() -> None:
-        nv = _nguoi_gia_lap("kt_sp10_decouple", {"kho.doc"})
-        cac_fields_item_da_goi: list[list[str]] = []
-
-        def _transport_handler(req: httpx.Request) -> httpx.Response:
-            path = req.url.path
-            if path == "/api/resource/Item":
-                raw_fields = req.url.params.get("fields") or "[]"
-                ds_f = json.loads(raw_fields)
-                cac_fields_item_da_goi.append(ds_f)
-                # Mô phỏng đúng hành vi ERPNext chưa cài Custom Fields SP-10 (cổng 8080):
-                # nếu truy vấn chứa custom_skin_type -> ném ngay 417 DataError!
-                if "custom_skin_type" in ds_f:
-                    return httpx.Response(
-                        417,
-                        json={
-                            "exc_type": "DataError",
-                            "_server_messages": json.dumps(
-                                [json.dumps({"message": "Trường không được phép trong truy vấn: custom_skin_type"})]
-                            ),
-                        },
-                    )
-                if ds_f == ["name"]:
-                    return httpx.Response(200, json={"data": [{"name": "SKU-CLEAN-01"}]})
-                return httpx.Response(
-                    200,
-                    json={
-                        "data": [
-                            {
-                                "name": "SKU-CLEAN-01",
-                                "item_code": "SKU-CLEAN-01",
-                                "item_name": "Sữa rửa mặt dịu nhẹ",
-                                "item_group": "Products",
-                                "brand": "BLANICA",
-                                "stock_uom": "Nos",
-                                "description": "Dịu nhẹ",
-                                "image": "",
-                                "disabled": 0,
-                                "is_sales_item": 1,
-                                "is_stock_item": 1,
-                                "modified": "2026-12-06 10:00:00",
-                            }
-                        ]
-                    },
-                )
-            if path == "/api/resource/Item Price":
-                return httpx.Response(
-                    200,
-                    json={
-                        "data": [
-                            {
-                                "name": "IP-01",
-                                "item_code": "SKU-CLEAN-01",
-                                "price_list": PL_RETAIL,
-                                "price_list_rate": 290000,
-                                "currency": "VND",
-                                "selling": 1,
-                            }
-                        ]
-                    },
-                )
-            if path == "/api/resource/Bin":
-                return httpx.Response(
-                    200,
-                    json={
-                        "data": [
-                            {
-                                "name": "BIN-01",
-                                "item_code": "SKU-CLEAN-01",
-                                "warehouse": "WH_MAIN - POC",
-                                "actual_qty": 12,
-                                "reserved_qty": 0,
-                                "reserved_stock": 2,
-                            }
-                        ]
-                    },
-                )
-            if path == "/api/method/cskh_commerce.inventory_rpc.get_sellable_stock":
-                return httpx.Response(
-                    200,
-                    json={
-                        "message": {
-                            "ok": True,
-                            "actual_qty": 12,
-                            "reserved_stock": 2,
-                            "available_for_sale": 10,
-                            "hold_active": False,
-                            "stock_state": "IN_STOCK",
-                        }
-                    },
-                )
-            return httpx.Response(404, json={"message": "Not found"})
-
-        async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, nguon, _):
-            await nguon._client.aclose()
-            nguon._client = httpx.AsyncClient(
-                base_url=EXPECTED_URL,
-                transport=httpx.MockTransport(_transport_handler),
-            )
-
-            # 1. API Dashboard truyền bao_gom_tu_van_sp10=False -> chạy 200 mượt mà, 0 chạm custom_skin_type
-            r_list = await cli.get("/api/san-pham-quan-tri")
-            assert r_list.status_code == 200, r_list.text
-            items = r_list.json()["items"]
-            assert len(items) == 1
-            assert items[0]["item_code"] == "SKU-CLEAN-01"
-            assert items[0]["gia_ban_vnd"] == 290000
-            assert items[0]["ton_kha_dung"] == 10
-            for ds_f in cac_fields_item_da_goi:
-                for fn in TRUONG_TU_VAN_SP10:
-                    assert fn not in ds_f
-
-            # 2. Adapter v2 gọi mặc định (bao_gom_tu_van_sp10=True) vẫn yêu cầu đủ 6 trường SP-10
-            #    và nhận phân loại chuẩn ERPNEXT_SCHEMA_NOT_READY khi môi trường thiếu trường
-            with pytest.raises(LoiKetNoiHoacHeThongERP) as exc_info:
-                await nguon.danh_sach_san_pham_phan_trang()
-            assert exc_info.value.ma_loi == "ERPNEXT_SCHEMA_NOT_READY"
-
-    _chay(_run())
-
-
-def test_phan_loai_chinh_xac_6_nhom_loi_tich_hop_erpnext(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """[CONTROLLED_FAULT_INJECTION] Mục 6.3: Phân biệt chính xác 6 nhóm lỗi tích hợp, không gán nhầm 'mất kết nối'."""
-
-    async def _run() -> None:
-        nv = _nguoi_gia_lap("kt_err_classify", {"kho.doc", "khuyen_mai.doc"})
-        kich_ban = {"che_do": "thieu_app_vi"}
-
-        def _transport_handler(req: httpx.Request) -> httpx.Response:
-            mode = kich_ban["che_do"]
-            if mode == "thieu_app_vi":
-                return httpx.Response(
-                    500,
-                    json={
-                        "exc_type": "AppNotInstalledError",
-                        "_server_messages": json.dumps(
-                            [json.dumps({"message": "Chưa cài đặt ứng dụng cskh_commerce"})]
-                        ),
-                    },
-                )
-            if mode == "thieu_schema_vi":
-                return httpx.Response(
-                    417,
-                    json={
-                        "exc_type": "DataError",
-                        "_server_messages": json.dumps(
-                            [json.dumps({"message": "Trường không được phép trong truy vấn: custom_skin_type"})]
-                        ),
-                    },
-                )
-            if mode == "thieu_quyen":
-                return httpx.Response(
-                    403,
-                    json={
-                        "exc_type": "PermissionError",
-                        "message": {"ok": False, "error_code": "RPC_ACCESS_DENIED", "message": "Không có quyền RPC"},
-                    },
-                )
-            if mode == "mat_ket_noi":
-                raise httpx.ConnectError("Connection refused", request=req)
-            if mode == "loi_he_thong_500":
-                return httpx.Response(
-                    500,
-                    json={"exc_type": "TypeError", "exception": "TypeError: unexpected internal failure"},
-                )
-            return httpx.Response(422, json={"message": {"ok": False, "error_code": "INVALID_PROMO_INPUT", "message": "Sai dữ liệu"}})
-
-        async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, nguon, _):
-            await nguon._client.aclose()
-            nguon._client = httpx.AsyncClient(
-                base_url=EXPECTED_URL,
-                transport=httpx.MockTransport(_transport_handler),
-            )
-
-            # 1. Thiếu Custom App cskh_commerce -> thieu_custom_app (cho_phep_ghi=False, KHÔNG nói mất kết nối)
-            kich_ban["che_do"] = "thieu_app_vi"
-            r1 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r1.status_code == 503
-            d1 = r1.json()["detail"]
-            assert d1["ma_loi"] == "ERPNEXT_MISSING_CSKH_COMMERCE_APP"
-            assert d1["nhom_loi_ui"] == "thieu_custom_app"
-            assert d1["cho_phep_ghi"] is False
-            assert "mất kết nối" not in d1["tieu_de_loi"].lower()
-            assert "mất kết nối" not in d1["thong_diep"].lower()
-
-            # 2. Thiếu Schema / Custom Field -> schema_chua_san_sang (cho_phep_ghi=False, KHÔNG nói mất kết nối)
-            kich_ban["che_do"] = "thieu_schema_vi"
-            r2 = await cli.get("/api/san-pham-quan-tri")
-            assert r2.status_code == 503
-            d2 = r2.json()["detail"]
-            assert d2["ma_loi"] == "ERPNEXT_SCHEMA_NOT_READY"
-            assert d2["nhom_loi_ui"] == "schema_chua_san_sang"
-            assert d2["cho_phep_ghi"] is False
-            assert "mất kết nối" not in d2["tieu_de_loi"].lower()
-
-            # 3. Thiếu quyền truy cập -> 403 thieu_quyen_truy_cap
-            kich_ban["che_do"] = "thieu_quyen"
-            r3 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r3.status_code == 403
-            d3 = r3.json()["detail"]
-            assert d3["nhom_loi_ui"] == "thieu_quyen_truy_cap"
-            assert d3["cho_phep_ghi"] is False
-
-            # 4. Đứt kết nối mạng thật -> 503 mat_ket_noi
-            kich_ban["che_do"] = "mat_ket_noi"
-            r4 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r4.status_code == 503
-            d4 = r4.json()["detail"]
-            assert d4["nhom_loi_ui"] == "mat_ket_noi"
-            assert d4["cho_phep_ghi"] is False
-
-            # 5. Lỗi 500 nội bộ máy chủ -> 502 loi_he_thong (phân biệt với mất kết nối)
-            kich_ban["che_do"] = "loi_he_thong_500"
-            r5 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r5.status_code == 502
-            d5 = r5.json()["detail"]
-            assert d5["nhom_loi_ui"] == "loi_he_thong"
-            assert "mất kết nối" not in d5["tieu_de_loi"].lower()
-
-            # 6. Dữ liệu không hợp lệ -> 422 du_lieu_khong_hop_le
-            kich_ban["che_do"] = "du_lieu_sai"
-            r6 = await cli.get("/api/khuyen-mai-quan-tri")
-            assert r6.status_code == 422
-            d6 = r6.json()["detail"]
-            assert d6["nhom_loi_ui"] == "du_lieu_khong_hop_le"
-            assert d6["cho_phep_ghi"] is True
-
-    _chay(_run())
-
-
-def test_sandbox_tu_sinh_policy_code_idempotent_va_bao_toan_priority_status_khi_sua(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """[API_INTEGRATION] Mục 4.2 & 4.3 trên `erpnext-kiemthu:8081`:
-    - Không gửi `policy_code` khi tạo mới -> Backend tự sinh mã duy nhất tất định và replay cùng `idempotency_key` trả đúng 1 mã.
-    - Chỉnh sửa chương trình đang `paused` hoặc `draft` với `priority` riêng mà không gửi `status`/`priority` -> bảo toàn nguyên vẹn.
-    """
-
-    async def _run() -> None:
-        nv = _nguoi_gia_lap("kt_km_auto_code", {"khuyen_mai.doc", "khuyen_mai.sua"})
-        async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, _, pool):
-            idem_tao = f"idem-autocode-{RUN_TAG}-{uuid.uuid4().hex[:6]}"
-            ma_voucher = f"AUTO{int(time.time()) % 1000000}"
-            body_tao = {
-                "idempotency_key": idem_tao,
-                "title": f"Ưu đãi tự sinh mã {RUN_TAG}",
-                "policy_type": "voucher",
-                "voucher_code": ma_voucher,
-                "discount_scope": "order",
-                "discount_type": "percent",
-                "discount_value": 12,
-                "max_discount_vnd": 45000,
-                "min_order_amount_vnd": 250000,
-                "priority": 37,
-                "status": "active",
-            }
-            r1 = await cli.post("/api/khuyen-mai-quan-tri", json=body_tao)
-            assert r1.status_code == 201, r1.text
-            pol1 = r1.json()["policy"]
-            ma_sinh = pol1["policy_code"]
-            assert ma_sinh.startswith("KMVC-")
-            assert pol1["priority"] == 37
-            assert pol1["dang_bat"] is True
-
-            # Phát lại cùng idempotency_key -> trả 200 idempotent_replay=True với ĐÚNG CÙNG policy_code
-            r_replay = await cli.post("/api/khuyen-mai-quan-tri", json=body_tao)
-            assert r_replay.status_code == 200, r_replay.text
-            assert r_replay.json()["idempotent_replay"] is True
-            assert r_replay.json()["policy"]["policy_code"] == ma_sinh
-
-            # Tạm dừng chương trình (status="paused", enabled=0)
-            r_pause = await cli.post(
-                f"/api/khuyen-mai-quan-tri/{ma_sinh}/trang-thai",
-                json={
-                    "idempotency_key": f"idem-pause-auto-{RUN_TAG}",
-                    "status": "paused",
-                    "expected_version": pol1["version"],
-                },
-            )
-            assert r_pause.status_code == 200, r_pause.text
-            pol_paused = r_pause.json()["policy"]
-            assert pol_paused["trang_thai_quan_tri"] == "paused"
-            assert pol_paused["dang_bat"] is False
-
-            # Cập nhật nội dung mà KHÔNG gửi `status` và KHÔNG gửi `priority`:
-            # phải giữ nguyên `paused` (không tự kích hoạt!) và giữ nguyên `priority == 37`!
-            r_edit = await cli.put(
-                f"/api/khuyen-mai-quan-tri/{ma_sinh}",
-                json={
-                    "idempotency_key": f"idem-edit-paused-{RUN_TAG}",
-                    "title": f"Ưu đãi đã sửa khi tạm dừng {RUN_TAG}",
-                    "policy_type": "voucher",
-                    "voucher_code": ma_voucher,
-                    "discount_scope": "order",
-                    "discount_type": "percent",
-                    "discount_value": 15,
-                    "max_discount_vnd": 0,
-                    "min_order_amount_vnd": 0,
-                    "expected_version": pol_paused["version"],
-                },
-            )
-            assert r_edit.status_code == 200, r_edit.text
-            pol_after = r_edit.json()["policy"]
-            assert pol_after["policy_code"] == ma_sinh
-            assert pol_after["trang_thai_quan_tri"] == "paused"
-            assert pol_after["dang_bat"] is False
-            assert pol_after["trang_thai_hieu_luc"] == "ngung_ap_dung"
-            assert pol_after["priority"] == 37
-            assert pol_after["discount_value"] == 15
-            assert pol_after["max_discount_vnd"] == 0
-            assert pol_after["min_order_amount_vnd"] == 0
-
-            async with pool.acquire() as conn:
-                async with conn.transaction():
-                    await conn.execute("SET LOCAL cskh.cho_xoa_nhat_ky = 'on'")
-                    await conn.execute("DELETE FROM events WHERE actor = $1", nv["ten_dang_nhap"])
-
-    _chay(_run())
-
-
-# ==============================================================================
 #  NHÓM C — Khuyến mãi Tự động, Voucher, KM-01..04, Version Conflict & quote_order (AC #16..21)
 # ==============================================================================
 
@@ -1333,249 +674,265 @@ def test_ac16_to_21_khuyen_mai_auto_voucher_version_conflict_va_quote_order_that
     """[API_INTEGRATION] AC #16..21: Quản trị khuyến mãi auto & voucher, hiệu lực VN, xung đột version & quote_order."""
 
     async def _run() -> None:
+        tag_km = _sinh_tag("AC16")
         nv = _nguoi_gia_lap(
-            f"nv_km_{RUN_TAG.lower()}",
+            f"nv_km_{tag_km.lower()}",
             {"kho.doc", "san_pham.sua", "gia_ban.sua", "khuyen_mai.doc", "khuyen_mai.sua"},
         )
         async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, nguon, pool):
-            # Chuẩn bị 1 SKU đủ điều kiện bán (có giá + nhập tồn qua post_stock_entry_atomic) để kiểm chứng quote_order
-            bo_chon = (await cli.get("/api/san-pham-quan-tri/bo-chon")).json()
-            nhom_la = next(g["name"] for g in bo_chon["item_groups"] if int(g.get("is_group") or 0) == 0)
-            uom_chuan = bo_chon["uoms"][0]["name"]
-            sku_km = f"{RUN_TAG}-SKU-QUOTE"
+            chinh_sach_can_tam_dung: list[tuple[str, int]] = []
+            try:
+                # Chuẩn bị 1 SKU đủ điều kiện bán (có giá + nhập tồn qua post_stock_entry_atomic) để kiểm chứng quote_order
+                bo_chon = (await cli.get("/api/san-pham-quan-tri/bo-chon")).json()
+                nhom_la = next(g["name"] for g in bo_chon["item_groups"] if int(g.get("is_group") or 0) == 0)
+                uom_chuan = bo_chon["uoms"][0]["name"]
+                sku_km = f"{tag_km}-SKU-QUOTE"
 
-            r_sp = await cli.post(
-                "/api/san-pham-quan-tri",
-                json={
-                    "item_code": sku_km,
-                    "item_name": f"Tinh Chất Kiểm Thử KM {RUN_TAG}",
-                    "item_group": nhom_la,
-                    "stock_uom": uom_chuan,
-                    "gia_ban_vnd": 400000,
-                },
-            )
-            assert r_sp.status_code == 201, r_sp.text
-            await nguon.post_stock_entry_atomic(
-                {
-                    "idempotency_key": f"idem-se-{RUN_TAG}",
-                    "stock_entry_type": "Material Receipt",
-                    "items": [{"item_code": sku_km, "qty": 10, "t_warehouse": "WH_MAIN - POC", "basic_rate": 150000}],
-                }
-            )
+                r_sp = await cli.post(
+                    "/api/san-pham-quan-tri",
+                    json={
+                        "item_code": sku_km,
+                        "item_name": f"Tinh Chất Kiểm Thử KM {tag_km}",
+                        "item_group": nhom_la,
+                        "stock_uom": uom_chuan,
+                        "gia_ban_vnd": 400000,
+                    },
+                )
+                assert r_sp.status_code == 201, r_sp.text
+                await nguon.post_stock_entry_atomic(
+                    {
+                        "idempotency_key": f"idem-se-{tag_km}",
+                        "stock_entry_type": "Material Receipt",
+                        "items": [{"item_code": sku_km, "qty": 10, "t_warehouse": "WH_MAIN - POC", "basic_rate": 150000}],
+                    }
+                )
 
-            now_vn = datetime.now(MUI_GIO_VN)
-            tu_qua_khu = (now_vn - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
-            den_tuong_lai = (now_vn + timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
-            tu_ngay_mai = (now_vn + timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
-            den_tuan_sau = (now_vn + timedelta(days=9)).strftime("%Y-%m-%d %H:%M:%S")
+                now_vn = datetime.now(MUI_GIO_VN)
+                tu_qua_khu = (now_vn - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+                den_tuong_lai = (now_vn + timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+                tu_ngay_mai = (now_vn + timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+                den_tuan_sau = (now_vn + timedelta(days=9)).strftime("%Y-%m-%d %H:%M:%S")
 
-            # --- AC #16 & #18: Tạo, xem và cập nhật chương trình TỰ ĐỘNG theo SKU cụ thể ---
-            ma_auto = f"AUTO-{RUN_TAG}"
-            r_auto = await cli.post(
-                "/api/khuyen-mai-quan-tri",
-                json={
-                    "idempotency_key": f"idem-auto-create-{RUN_TAG}",
-                    "policy_code": ma_auto,
-                    "title": f"Giảm tự động 10% SKU {RUN_TAG}",
-                    "policy_type": "auto",
-                    "discount_scope": "item",
-                    "discount_type": "percent",
-                    "discount_value": 10,
-                    "max_discount_vnd": 50000,
-                    "min_order_amount_vnd": 200000,
-                    "min_item_qty": 1,
-                    "applicable_items": [sku_km],
-                    "valid_from": tu_qua_khu,
-                    "valid_upto": den_tuong_lai,
-                    "priority": 5,
-                    "status": "active",
-                },
-            )
-            assert r_auto.status_code == 201, r_auto.text
-            pol_auto = r_auto.json()["policy"]
-            assert pol_auto["trang_thai_hieu_luc"] == "dang_ap_dung"
-            assert pol_auto["version"] == 1
+                # --- AC #16 & #18: Tạo, xem và cập nhật chương trình TỰ ĐỘNG theo SKU cụ thể ---
+                ma_auto = f"AUTO-{tag_km}"
+                r_auto = await cli.post(
+                    "/api/khuyen-mai-quan-tri",
+                    json={
+                        "idempotency_key": f"idem-auto-create-{tag_km}",
+                        "policy_code": ma_auto,
+                        "title": f"Giảm tự động 10% SKU {tag_km}",
+                        "policy_type": "auto",
+                        "discount_scope": "item",
+                        "discount_type": "percent",
+                        "discount_value": 10,
+                        "max_discount_vnd": 50000,
+                        "min_order_amount_vnd": 200000,
+                        "min_item_qty": 1,
+                        "applicable_items": [sku_km],
+                        "valid_from": tu_qua_khu,
+                        "valid_upto": den_tuong_lai,
+                        "priority": 5,
+                        "status": "active",
+                    },
+                )
+                assert r_auto.status_code == 201, r_auto.text
+                pol_auto = r_auto.json()["policy"]
+                assert pol_auto["trang_thai_hieu_luc"] == "dang_ap_dung"
+                assert pol_auto["version"] == 1
+                chinh_sach_can_tam_dung.append((ma_auto, 1))
 
-            # Cập nhật mức giảm tối đa lên 60000 -> version tăng lên 2
-            r_auto_up = await cli.put(
-                f"/api/khuyen-mai-quan-tri/{ma_auto}",
-                json={
-                    "idempotency_key": f"idem-auto-up-{RUN_TAG}",
-                    "title": f"Giảm tự động 10% SKU {RUN_TAG} (Nâng trần)",
-                    "policy_type": "auto",
-                    "discount_scope": "item",
-                    "discount_type": "percent",
-                    "discount_value": 10,
-                    "max_discount_vnd": 60000,
-                    "min_order_amount_vnd": 200000,
-                    "min_item_qty": 1,
-                    "applicable_items": [sku_km],
-                    "valid_from": tu_qua_khu,
-                    "valid_upto": den_tuong_lai,
-                    "priority": 5,
-                    "status": "active",
-                    "expected_version": 1,
-                },
-            )
-            assert r_auto_up.status_code == 200, r_auto_up.text
-            assert r_auto_up.json()["policy"]["version"] == 2
-            assert r_auto_up.json()["policy"]["max_discount_vnd"] == 60000
+                # Cập nhật mức giảm tối đa lên 60000 -> version tăng lên 2
+                r_auto_up = await cli.put(
+                    f"/api/khuyen-mai-quan-tri/{ma_auto}",
+                    json={
+                        "idempotency_key": f"idem-auto-up-{tag_km}",
+                        "title": f"Giảm tự động 10% SKU {tag_km} (Nâng trần)",
+                        "policy_type": "auto",
+                        "discount_scope": "item",
+                        "discount_type": "percent",
+                        "discount_value": 10,
+                        "max_discount_vnd": 60000,
+                        "min_order_amount_vnd": 200000,
+                        "min_item_qty": 1,
+                        "applicable_items": [sku_km],
+                        "valid_from": tu_qua_khu,
+                        "valid_upto": den_tuong_lai,
+                        "priority": 5,
+                        "status": "active",
+                        "expected_version": 1,
+                    },
+                )
+                assert r_auto_up.status_code == 200, r_auto_up.text
+                assert r_auto_up.json()["policy"]["version"] == 2
+                assert r_auto_up.json()["policy"]["max_discount_vnd"] == 60000
+                chinh_sach_can_tam_dung[-1] = (ma_auto, 2)
 
-            # --- AC #20: Revision conflict khi gửi expected_version cũ (=1) ---
-            r_ver_conflict = await cli.put(
-                f"/api/khuyen-mai-quan-tri/{ma_auto}",
-                json={
-                    "idempotency_key": f"idem-auto-stale-{RUN_TAG}",
-                    "title": "Bản ghi đè lỗi thời",
-                    "policy_type": "auto",
-                    "discount_scope": "item",
-                    "discount_type": "percent",
-                    "discount_value": 15,
-                    "applicable_items": [sku_km],
-                    "expected_version": 1,
-                },
-            )
-            assert r_ver_conflict.status_code == 409, r_ver_conflict.text
-            assert r_ver_conflict.json()["detail"]["ma_loi"] == "POLICY_VERSION_CONFLICT"
+                # --- AC #20: Revision conflict khi gửi expected_version cũ (=1) ---
+                r_ver_conflict = await cli.put(
+                    f"/api/khuyen-mai-quan-tri/{ma_auto}",
+                    json={
+                        "idempotency_key": f"idem-auto-stale-{tag_km}",
+                        "title": "Bản ghi đè lỗi thời",
+                        "policy_type": "auto",
+                        "discount_scope": "item",
+                        "discount_type": "percent",
+                        "discount_value": 15,
+                        "applicable_items": [sku_km],
+                        "expected_version": 1,
+                    },
+                )
+                assert r_ver_conflict.status_code == 409, r_ver_conflict.text
+                assert r_ver_conflict.json()["detail"]["ma_loi"] == "POLICY_VERSION_CONFLICT"
 
-            # --- AC #17, #19, #20: Tạo VOUCHER, kiểm tra mã trùng, phạm vi ngoài Must, bật/tắt & chưa bắt đầu ---
-            ma_vc_policy = f"VC-{RUN_TAG}"
-            ma_voucher = f"BLANICA{int(time.time()) % 100000}"
-            r_vc = await cli.post(
-                "/api/khuyen-mai-quan-tri",
-                json={
-                    "idempotency_key": f"idem-vc-create-{RUN_TAG}",
-                    "policy_code": ma_vc_policy,
-                    "title": f"Voucher giảm 70K {RUN_TAG}",
-                    "policy_type": "voucher",
-                    "voucher_code": ma_voucher,
-                    "discount_scope": "order",
-                    "discount_type": "fixed",
-                    "discount_value": 70000,
-                    "min_order_amount_vnd": 300000,
-                    "max_total_uses": 5,
-                    "max_per_customer": 1,
-                    "valid_from": tu_qua_khu,
-                    "valid_upto": den_tuong_lai,
-                    "priority": 10,
-                    "status": "active",
-                },
-            )
-            assert r_vc.status_code == 201, r_vc.text
-            assert r_vc.json()["policy"]["voucher_code"] == ma_voucher
+                # --- AC #17, #19, #20: Tạo VOUCHER, kiểm tra mã trùng, phạm vi ngoài Must, bật/tắt & chưa bắt đầu ---
+                ma_vc_policy = f"VC-{tag_km}"
+                ma_voucher = f"BLANICA{uuid.uuid4().hex[:6].upper()}"
+                r_vc = await cli.post(
+                    "/api/khuyen-mai-quan-tri",
+                    json={
+                        "idempotency_key": f"idem-vc-create-{tag_km}",
+                        "policy_code": ma_vc_policy,
+                        "title": f"Voucher giảm 70K {tag_km}",
+                        "policy_type": "voucher",
+                        "voucher_code": ma_voucher,
+                        "discount_scope": "order",
+                        "discount_type": "fixed",
+                        "discount_value": 70000,
+                        "min_order_amount_vnd": 300000,
+                        "max_total_uses": 5,
+                        "max_per_customer": 1,
+                        "valid_from": tu_qua_khu,
+                        "valid_upto": den_tuong_lai,
+                        "priority": 10,
+                        "status": "active",
+                    },
+                )
+                assert r_vc.status_code == 201, r_vc.text
+                assert r_vc.json()["policy"]["voucher_code"] == ma_voucher
 
-            # Trùng mã voucher -> 409 DUPLICATE_VOUCHER_CODE
-            r_dup_vc = await cli.post(
-                "/api/khuyen-mai-quan-tri",
-                json={
-                    "idempotency_key": f"idem-vc-dup-{RUN_TAG}",
-                    "policy_code": f"VC-DUP-{RUN_TAG}",
-                    "title": "Voucher trùng mã",
-                    "policy_type": "voucher",
-                    "voucher_code": ma_voucher,
-                    "discount_scope": "order",
-                    "discount_type": "fixed",
-                    "discount_value": 50000,
-                },
-            )
-            assert r_dup_vc.status_code == 409
-            assert r_dup_vc.json()["detail"]["ma_loi"] == "DUPLICATE_VOUCHER_CODE"
+                # Trùng mã voucher -> 409 DUPLICATE_VOUCHER_CODE
+                r_dup_vc = await cli.post(
+                    "/api/khuyen-mai-quan-tri",
+                    json={
+                        "idempotency_key": f"idem-vc-dup-{tag_km}",
+                        "policy_code": f"VC-DUP-{tag_km}",
+                        "title": "Voucher trùng mã",
+                        "policy_type": "voucher",
+                        "voucher_code": ma_voucher,
+                        "discount_scope": "order",
+                        "discount_type": "fixed",
+                        "discount_value": 50000,
+                    },
+                )
+                assert r_dup_vc.status_code == 409
+                assert r_dup_vc.json()["detail"]["ma_loi"] == "DUPLICATE_VOUCHER_CODE"
 
-            # Phạm vi ngoài Must (`shipping`) hoặc sửa trực tiếp `used_count` -> 422
-            r_ngoai_must = await cli.post(
-                "/api/khuyen-mai-quan-tri",
-                json={
-                    "idempotency_key": f"idem-ship-{RUN_TAG}",
-                    "policy_code": f"SHIP-{RUN_TAG}",
-                    "title": "Freeship ngoài Must",
-                    "policy_type": "auto",
-                    "discount_scope": "shipping",
-                    "discount_type": "fixed",
-                    "discount_value": 30000,
-                },
-            )
-            assert r_ngoai_must.status_code == 422
-            assert "UNSUPPORTED_PROMO_SCOPE_MUST_ONLY" in json.dumps(r_ngoai_must.json())
+                # Phạm vi ngoài Must (`shipping`) hoặc sửa trực tiếp `used_count` -> 422
+                r_ngoai_must = await cli.post(
+                    "/api/khuyen-mai-quan-tri",
+                    json={
+                        "idempotency_key": f"idem-ship-{tag_km}",
+                        "policy_code": f"SHIP-{tag_km}",
+                        "title": "Freeship ngoài Must",
+                        "policy_type": "auto",
+                        "discount_scope": "shipping",
+                        "discount_type": "fixed",
+                        "discount_value": 30000,
+                    },
+                )
+                assert r_ngoai_must.status_code == 422
+                assert "UNSUPPORTED_PROMO_SCOPE_MUST_ONLY" in json.dumps(r_ngoai_must.json())
 
-            r_sua_used = await cli.post(
-                "/api/khuyen-mai-quan-tri",
-                json={
-                    "idempotency_key": f"idem-used-{RUN_TAG}",
-                    "policy_code": f"USED-{RUN_TAG}",
-                    "title": "Cố sửa used_count",
-                    "policy_type": "auto",
-                    "discount_scope": "order",
-                    "discount_type": "fixed",
-                    "discount_value": 10000,
-                    "used_count": 99,
-                },
-            )
-            assert r_sua_used.status_code == 422
+                r_sua_used = await cli.post(
+                    "/api/khuyen-mai-quan-tri",
+                    json={
+                        "idempotency_key": f"idem-used-{tag_km}",
+                        "policy_code": f"USED-{tag_km}",
+                        "title": "Cố sửa used_count",
+                        "policy_type": "auto",
+                        "discount_scope": "order",
+                        "discount_type": "fixed",
+                        "discount_value": 10000,
+                        "used_count": 99,
+                    },
+                )
+                assert r_sua_used.status_code == 422
 
-            # Chính sách bật nhưng ngày bắt đầu ở tương lai -> `chua_bat_dau` (không báo nhầm `dang_ap_dung`!)
-            ma_tuong_lai = f"FUT-{RUN_TAG}"
-            r_fut = await cli.post(
-                "/api/khuyen-mai-quan-tri",
-                json={
-                    "idempotency_key": f"idem-fut-{RUN_TAG}",
-                    "policy_code": ma_tuong_lai,
-                    "title": f"Khuyến mãi sắp mở {RUN_TAG}",
-                    "policy_type": "auto",
-                    "discount_scope": "category",
-                    "applicable_categories": [nhom_la],
-                    "discount_type": "percent",
-                    "discount_value": 5,
-                    "valid_from": tu_ngay_mai,
-                    "valid_upto": den_tuan_sau,
-                    "status": "active",
-                },
-            )
-            assert r_fut.status_code == 201, r_fut.text
-            assert r_fut.json()["policy"]["dang_bat"] is True
-            assert r_fut.json()["policy"]["trang_thai_hieu_luc"] == "chua_bat_dau"
+                # Chính sách bật nhưng ngày bắt đầu ở tương lai -> `chua_bat_dau` (không báo nhầm `dang_ap_dung`!)
+                ma_tuong_lai = f"FUT-{tag_km}"
+                r_fut = await cli.post(
+                    "/api/khuyen-mai-quan-tri",
+                    json={
+                        "idempotency_key": f"idem-fut-{tag_km}",
+                        "policy_code": ma_tuong_lai,
+                        "title": f"Khuyến mãi sắp mở {tag_km}",
+                        "policy_type": "auto",
+                        "discount_scope": "category",
+                        "applicable_categories": [nhom_la],
+                        "discount_type": "percent",
+                        "discount_value": 5,
+                        "valid_from": tu_ngay_mai,
+                        "valid_upto": den_tuan_sau,
+                        "status": "active",
+                    },
+                )
+                assert r_fut.status_code == 201, r_fut.text
+                assert r_fut.json()["policy"]["dang_bat"] is True
+                assert r_fut.json()["policy"]["trang_thai_hieu_luc"] == "chua_bat_dau"
+                chinh_sach_can_tam_dung.append((ma_tuong_lai, 1))
 
-            # --- AC #21: Chính sách tạo qua Dashboard được `quote_order` thực tế áp dụng chính xác ---
-            r_quote_vc = await cli.post(
-                "/api/khuyen-mai-quan-tri/kiem-thu-bao-gia",
-                json={"items": [{"item_code": sku_km, "qty": 1}], "voucher_code": ma_voucher},
-            )
-            assert r_quote_vc.status_code == 200, r_quote_vc.text
-            quote_vc = r_quote_vc.json()["quote_result"]["quote"]
-            assert quote_vc["grand_total_vnd"] == 330000
+                # --- AC #21: Chính sách tạo qua Dashboard được `quote_order` thực tế áp dụng chính xác ---
+                r_quote_vc = await cli.post(
+                    "/api/khuyen-mai-quan-tri/kiem-thu-bao-gia",
+                    json={"items": [{"item_code": sku_km, "qty": 1}], "voucher_code": ma_voucher},
+                )
+                assert r_quote_vc.status_code == 200, r_quote_vc.text
+                quote_vc = r_quote_vc.json()["quote_result"]["quote"]
+                assert quote_vc["grand_total_vnd"] == 330000
 
-            # Tạm dừng voucher qua API đổi trạng thái -> trạng thái thành `ngung_ap_dung`
-            r_pause = await cli.post(
-                f"/api/khuyen-mai-quan-tri/{ma_vc_policy}/trang-thai",
-                json={
-                    "idempotency_key": f"idem-pause-{RUN_TAG}",
-                    "status": "paused",
-                    "expected_version": 1,
-                },
-            )
-            assert r_pause.status_code == 200
-            assert r_pause.json()["policy"]["trang_thai_hieu_luc"] == "ngung_ap_dung"
+                # Tạm dừng voucher qua API đổi trạng thái -> trạng thái thành `ngung_ap_dung`
+                r_pause = await cli.post(
+                    f"/api/khuyen-mai-quan-tri/{ma_vc_policy}/trang-thai",
+                    json={
+                        "idempotency_key": f"idem-pause-{tag_km}",
+                        "status": "paused",
+                        "expected_version": 1,
+                    },
+                )
+                assert r_pause.status_code == 200
+                assert r_pause.json()["policy"]["trang_thai_hieu_luc"] == "ngung_ap_dung"
 
-            # Lọc danh sách theo nhiều trạng thái trên API
-            r_loc = await cli.get(
-                "/api/khuyen-mai-quan-tri",
-                params={
-                    "q": RUN_TAG,
-                    "trang_thai_hieu_luc": ["chua_bat_dau", "ngung_ap_dung"],
-                },
-            )
-            assert r_loc.status_code == 200
-            ma_khop = {p["policy_code"] for p in r_loc.json()["policies"]}
-            assert ma_khop == {ma_tuong_lai, ma_vc_policy}
+                # Lọc danh sách theo nhiều trạng thái trên API
+                r_loc = await cli.get(
+                    "/api/khuyen-mai-quan-tri",
+                    params={
+                        "q": tag_km,
+                        "trang_thai_hieu_luc": ["chua_bat_dau", "ngung_ap_dung"],
+                    },
+                )
+                assert r_loc.status_code == 200
+                ma_khop = {p["policy_code"] for p in r_loc.json()["policies"]}
+                assert ma_khop == {ma_tuong_lai, ma_vc_policy}
 
-            # AC #28: Kiểm tra audit log khuyến mãi và dọn sạch dòng tạm
-            kinds_km = await pool.fetch("SELECT kind FROM events WHERE actor = $1", nv["ten_dang_nhap"])
-            tap_kind_km = {str(r["kind"]) for r in kinds_km}
-            assert {"khuyen_mai.tao", "khuyen_mai.cap_nhat", "khuyen_mai.doi_trang_thai"} <= tap_kind_km
-
-            async with pool.acquire() as conn:
-                async with conn.transaction():
-                    await conn.execute("SET LOCAL cskh.cho_xoa_nhat_ky = 'on'")
-                    await conn.execute("DELETE FROM events WHERE actor = $1", nv["ten_dang_nhap"])
+                # AC #28: Kiểm tra audit log khuyến mãi
+                kinds_km = await pool.fetch("SELECT kind FROM events WHERE actor = $1", nv["ten_dang_nhap"])
+                tap_kind_km = {str(r["kind"]) for r in kinds_km}
+                assert {"khuyen_mai.tao", "khuyen_mai.cap_nhat", "khuyen_mai.doi_trang_thai"} <= tap_kind_km
+            finally:
+                # Tạm dừng các chính sách auto do ca kiểm thử này tạo để không ảnh hưởng các lần chạy về sau
+                for pol_code, ver in chinh_sach_can_tam_dung:
+                    await cli.post(
+                        f"/api/khuyen-mai-quan-tri/{pol_code}/trang-thai",
+                        json={
+                            "idempotency_key": f"idem-cleanup-{pol_code}-{uuid.uuid4().hex[:6]}",
+                            "status": "paused",
+                            "expected_version": ver,
+                        },
+                    )
+                async with pool.acquire() as conn:
+                    async with conn.transaction():
+                        await conn.execute("SET LOCAL cskh.cho_xoa_nhat_ky = 'on'")
+                        await conn.execute("DELETE FROM events WHERE actor = $1", nv["ten_dang_nhap"])
 
     _chay(_run())
 
@@ -1831,13 +1188,14 @@ def test_sandbox_tu_sinh_policy_code_idempotent_va_bao_toan_priority_status_khi_
     """
 
     async def _run() -> None:
+        tag_auto = _sinh_tag("AUTOCODE")
         nv = _nguoi_gia_lap("kt_km_auto_code", {"khuyen_mai.doc", "khuyen_mai.sua"})
         async with _moi_truong_api_kiemthu(monkeypatch, nguoi=nv) as (cli, _, pool):
-            idem_tao = f"idem-autocode-{RUN_TAG}-{uuid.uuid4().hex[:6]}"
-            ma_voucher = f"AUTO{int(time.time()) % 1000000}"
+            idem_tao = f"idem-autocode-{tag_auto}"
+            ma_voucher = f"AUTO{uuid.uuid4().hex[:6].upper()}"
             body_tao = {
                 "idempotency_key": idem_tao,
-                "title": f"Ưu đãi tự sinh mã {RUN_TAG}",
+                "title": f"Ưu đãi tự sinh mã {tag_auto}",
                 "policy_type": "voucher",
                 "voucher_code": ma_voucher,
                 "discount_scope": "order",
@@ -1866,7 +1224,7 @@ def test_sandbox_tu_sinh_policy_code_idempotent_va_bao_toan_priority_status_khi_
             r_pause = await cli.post(
                 f"/api/khuyen-mai-quan-tri/{ma_sinh}/trang-thai",
                 json={
-                    "idempotency_key": f"idem-pause-auto-{RUN_TAG}",
+                    "idempotency_key": f"idem-pause-auto-{tag_auto}",
                     "status": "paused",
                     "expected_version": pol1["version"],
                 },
@@ -1881,8 +1239,8 @@ def test_sandbox_tu_sinh_policy_code_idempotent_va_bao_toan_priority_status_khi_
             r_edit = await cli.put(
                 f"/api/khuyen-mai-quan-tri/{ma_sinh}",
                 json={
-                    "idempotency_key": f"idem-edit-paused-{RUN_TAG}",
-                    "title": f"Ưu đãi đã sửa khi tạm dừng {RUN_TAG}",
+                    "idempotency_key": f"idem-edit-paused-{tag_auto}",
+                    "title": f"Ưu đãi đã sửa khi tạm dừng {tag_auto}",
                     "policy_type": "voucher",
                     "voucher_code": ma_voucher,
                     "discount_scope": "order",

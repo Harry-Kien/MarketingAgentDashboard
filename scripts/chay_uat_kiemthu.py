@@ -35,10 +35,7 @@ API_EMAIL = "cskh-api@poc.kiemthu.local"
 
 UNG_VIEN_TEP_TOKEN = (
     Path.home() / ".config" / "cskh_commerce" / "tokens.poc.kiemthu.local.json",
-    Path(
-        "/Users/huynhlehoaibao/.gemini/antigravity/brain/"
-        "90b070c9-d0eb-477d-930c-e4919b000e01/scratch/cskh_commerce_tokens.json"
-    ),
+    Path.home() / ".config" / "cskh_commerce" / "cskh_commerce_tokens.json",
 )
 
 
@@ -88,6 +85,8 @@ async def _chuan_bi_csdl_kiemthu(
 
     await db.init_db()
     try:
+        # Làm mới riêng 5 khóa do chính script UAT ghi trước đó để tương thích trên mọi worktree không có .env
+        await db.execute("DELETE FROM cau_hinh_bi_mat WHERE sua_boi = 'uat_kiemthu'")
         await cau_hinh_dong.nap()
         # Ghi vào bảng cau_hinh_bi_mat của RIÊNG CSDL kiemthu để `nha_may.dong_bo_neu_can()` luôn lấy đúng 8081
         await cau_hinh_dong.dat("ERPNEXT_URL", "http://127.0.0.1:8081", sua_boi="uat_kiemthu")
@@ -188,8 +187,9 @@ def main() -> int:
         from dotenv import dotenv_values  # noqa: PLC0415
 
         khoa_env = (dotenv_values(GOC / ".env").get("CREDENTIAL_MASTER_KEYS") or "").strip()
-        if not khoa_env:
-            os.environ["CREDENTIAL_MASTER_KEYS"] = "v1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+        os.environ["CREDENTIAL_MASTER_KEYS"] = (
+            khoa_env or "1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+        )
 
     asyncio.run(
         _chuan_bi_csdl_kiemthu(

@@ -75,8 +75,12 @@ def _don_bang_cau_hinh(db_kn08):
 
 
 def _env_con(dsn: str) -> dict[str, str]:
+    # Lọc bỏ các biến tích hợp vận hành từ shell cha để test chạy độc lập 100%
+    # trên mọi worktree không có tệp `.env`.
+    tien_to_cach_ly = ("ERP_", "ERPNEXT_", "GHN_", "GHTK_", "GEMINI_", "ANTHROPIC_", "OPENAI_", "LLM_")
+    sach = {k: v for k, v in os.environ.items() if not k.startswith(tien_to_cach_ly)}
     return {
-        **os.environ,
+        **sach,
         "PYTHONPATH": str(ROOT),
         "KN08_DB_URL": dsn,
         "KN08_MASTER_KEY": MASTER_KEY,
@@ -188,6 +192,8 @@ async def main():
     settings.erpnext_url = "https://erp-env.example.com"
     settings.erpnext_api_key = "env-erp-key-0000"
     settings.erpnext_api_secret = "env-erp-sec-0000"
+    settings.erp_ma_kho = "WH-ENV-TEST"
+    settings.erp_pricelist = "PL-ENV-TEST"
     settings.ghn_api_url = cd.GHN_API_URLS[0]
     settings.ghn_token = "env-ghn-token-0000"
     settings.ghn_shop_id = "999999"
@@ -574,6 +580,8 @@ def test_05_cau_hinh_khong_doi_khong_huy_cache_va_chi_huy_dung_cache_lien_quan(d
     monkeypatch.setattr(settings, "credential_master_keys", MASTER_KEY)
     monkeypatch.setattr(settings, "credential_active_key_version", 1)
     monkeypatch.setattr(settings, "erp_loai", "erpnext")
+    monkeypatch.setattr(settings, "erp_ma_kho", "WH-TEST-ISOLATED")
+    monkeypatch.setattr(settings, "erp_pricelist", "PL-TEST-ISOLATED")
 
     async def chay():
         await db.init_db()
@@ -753,6 +761,8 @@ def test_08_khong_anh_huong_nghiep_vu_dang_chay_va_cau_hinh_khong_lien_quan(db_k
     monkeypatch.setattr(settings, "credential_master_keys", MASTER_KEY)
     monkeypatch.setattr(settings, "credential_active_key_version", 1)
     monkeypatch.setattr(settings, "erp_loai", "erpnext")
+    monkeypatch.setattr(settings, "erp_ma_kho", "WH-TEST-ISOLATED")
+    monkeypatch.setattr(settings, "erp_pricelist", "PL-TEST-ISOLATED")
 
     async def chay():
         await db.init_db()

@@ -13,7 +13,7 @@
  * dòng mới nhất ở trình duyệt là trả rỗng trong khi sổ có dữ liệu.
  */
 
-const KN_LS_HD = { dat: "đặt", xoa: "bỏ (về .env)", doi_credential: "đổi thông tin đăng nhập", bat: "bật",
+const KN_LS_HD = { dat: "đặt", xoa: "bỏ (về mặc định máy chủ)", doi_credential: "đổi thông tin đăng nhập", bat: "bật",
   tat: "tạm ngắt", doi_tuy_chon: "đổi tuỳ chọn", tao: "tạo", xoa_tai_khoan: "xoá tài khoản" };
 const KN_LS_DICH_VU = {};
 const KN_DTG_LOAI = { suc_khoe: "Kết nối", su_kien: "Sự kiện", cau_hinh: "Cấu hình" };

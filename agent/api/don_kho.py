@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, StrictInt
 
 from agent import db
 from agent.core import cong_viec as cong_viec_core, kho
+from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     ADAPTER_CU,
     TEN_NEN_TANG,
@@ -99,7 +100,7 @@ async def list_orders(
     #
     # Kèm trạng thái yêu cầu tạo vận đơn (DEV-08, bảng
     # shipping_waybill_requests) để màn Đơn hiện đơn cần đối soát tay.
-    xem_tat_ca = any(q in (_quyen.get("quyen") or ())
+    xem_tat_ca = any(duoc_phep(_quyen, q)
                      for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
     sql = (_SQL_SELECT_DON_CO_BAN
            + f"WHERE {sql_khong_phai_don_phong_thu('o')} "
@@ -178,7 +179,7 @@ _SQL_CAN_XU_LY = (
 
 def _pham_vi_don(nguoi: dict) -> tuple[bool, uuid.UUID]:
     xem_tat_ca = any(
-        q in (nguoi.get("quyen") or ())
+        duoc_phep(nguoi, q)
         for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca")
     )
     return xem_tat_ca, uuid.UUID(str(nguoi["id"]))

@@ -237,3 +237,19 @@ def test_route_ghi_chu_khong_cham_toi_duong_gui():
     than = ast.get_source_segment(tep.read_text(encoding="utf-8"), next(
         n for n in cay.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "them_ghi_chu"))
     assert "INSERT INTO hoi_thoai_ghi_chu" in than and "messages" not in than
+
+
+def test_ghi_chu_noi_bo_khong_vao_ngu_canh_ai_hay_duong_nao_khac():
+    """
+    TC-06-005: ghi chú không đi ra kênh còn có một ngả thứ hai — đi VÀO lời
+    AI. Một mô-đun nào đó (lịch sử cho model, tóm tắt bàn giao, webhook ra
+    ngoài) đọc `hoi_thoai_ghi_chu` là đủ để "khách hay bom hàng, đừng nhắc
+    giá" thành câu AI nói với khách, và không test outbox nào bắt được vì tin
+    ấy đi đúng đường gửi hợp lệ. Nên canh ở gốc: chỉ route ghi chú được chạm
+    bảng này. Thêm chỗ đọc mới là phải sửa test này — có chủ ý.
+    """
+    duoc_phep = {ROOT / "agent" / "api" / "hoi_thoai_nhan.py"}
+    cham = sorted(
+        str(p.relative_to(ROOT)) for p in (ROOT / "agent").rglob("*.py")
+        if p not in duoc_phep and "hoi_thoai_ghi_chu" in p.read_text(encoding="utf-8"))
+    assert not cham, f"mô-đun ngoài route ghi chú đọc ghi chú nội bộ: {cham}"

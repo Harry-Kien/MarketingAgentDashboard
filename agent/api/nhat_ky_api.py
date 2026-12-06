@@ -34,6 +34,7 @@ from agent import db
 from agent.core import nhat_ky_kiem_toan as nk
 from agent.core import nhat_ky_nhan
 from agent.core.gio_lam_viec import VN
+from agent.core.xac_thuc import duoc_phep
 
 from .phu_thuoc import can_quyen, chan_neu_ngoai_kenh
 
@@ -76,8 +77,7 @@ def _gio(t: datetime | None) -> datetime | None:
 @router.get("/danh-muc")
 async def danh_muc(nguoi_xem: dict = Depends(can_quyen("nhat_ky.doc"))) -> dict[str, Any]:
     """Giá trị cho các ô lọc: nhóm hành động, loại tác nhân, trạng thái, người."""
-    quyen = frozenset(nguoi_xem.get("quyen") or ())
-    if "nguoi_dung.doc" in quyen or "nguoi_dung.sua" in quyen:
+    if duoc_phep(nguoi_xem, "nguoi_dung.doc") or duoc_phep(nguoi_xem, "nguoi_dung.sua"):
         nguoi = await db.fetch(
             "SELECT id, COALESCE(NULLIF(ho_ten, ''), ten_dang_nhap) AS ten "
             "FROM nguoi_dung ORDER BY 2")

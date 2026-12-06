@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field
 from agent import db
 from agent.core import cong_viec as cv
 from agent.core import giao_viec, thong_bao_noi_bo
+from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     sql_khong_phai_cong_viec_phong_thu,
     sql_khong_phai_don_phong_thu,
@@ -160,7 +161,7 @@ _CHUA_PHAN_CONG = ("(cong_viec.nguoi_nhan IS NULL "
 
 
 def _co(nguoi: dict, quyen: str) -> bool:
-    return quyen in (nguoi.get("quyen") or ())
+    return duoc_phep(nguoi, quyen)
 
 
 def _uid(nguoi: dict) -> UUID | None:

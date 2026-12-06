@@ -136,7 +136,7 @@ LOP_LUOI: dict[str, str] = {
     # mã `luoi_bat`      -> chặn cách trượt nào
     "tran_hoi_thoai": "Trần chi phí một hội thoại",
     "injection": "Tin khách có dấu hiệu tiêm chỉ dẫn, quét TRƯỚC khi gọi model",
-    "tin_cay_thap": "Căn cứ yếu — soi độ tin cậy của đoạn tri thức lấy được",
+    "tin_cay_thap": "Căn cứ yếu hoặc nguồn mâu thuẫn — soi đoạn tri thức và dữ liệu công cụ lấy được",
     "bat_buoc_chuyen": "CÂU HỎI chạm luật quảng cáo / ranh giới y tế",
     "hua_khong_goi": "Model NÓI sẽ chuyển người nhưng không gọi công cụ",
     "chan_doan_y_te": "CÂU TRẢ LỜI chứa chẩn đoán y tế",
@@ -1227,14 +1227,26 @@ async def respond(
         van_ban_luot, tri_thuc_luot, cong_cu_da_goi, co_du_lieu=co_du_lieu,
     )
 
+    co_ket_qua_giao_dich = dau_vet_ai._co_ket_qua_giao_dich_hop_le(cong_cu_da_goi)
     confidence = _confidence(passages, co_du_lieu)
-    thieu_can_cu_tra_loi = (not la_giao_tiep) and (
+    thieu_can_cu_tra_loi = (not la_giao_tiep) and (not co_ket_qua_giao_dich) and (
         (confidence < hs.nguong_tu_tin and not co_du_lieu)
         or (not co_du_lieu and not ho_tro_du)
     )
-    if thieu_can_cu_tra_loi and _bat("tin_cay_thap"):
+    # Hai nguồn nói khác nhau mà chưa có dữ liệu thương mại ERPNext đủ thẩm quyền
+    # phân xử (hoặc AI trích nhầm giá cũ từ tài liệu RAG trái với ERPNext sống)
+    # thì chuyển nhân viên kiểm tra, không tự gửi. Đồng thời không che giấu khi
+    # lượt vừa phát sinh kết quả giao dịch thương mại thật (đặt/sửa/huỷ đơn).
+    mau_thuan_nguon = (
+        (not la_giao_tiep)
+        and (not co_ket_qua_giao_dich)
+        and bool(dau_vet_ai._mau_thuan(cong_cu_da_goi, tri_thuc_luot, van_ban=van_ban_luot))
+    )
+    if (thieu_can_cu_tra_loi or mau_thuan_nguon) and _bat("tin_cay_thap"):
         escalate = True
-        if confidence < hs.nguong_tu_tin and not co_du_lieu:
+        if mau_thuan_nguon and not thieu_can_cu_tra_loi:
+            escalate_reason = escalate_reason or "Nguồn mâu thuẫn: tài liệu và dữ liệu hệ thống nói khác nhau — cần nhân viên kiểm tra"
+        elif confidence < hs.nguong_tu_tin and not co_du_lieu:
             escalate_reason = escalate_reason or "Độ tin cậy thấp: chưa đủ căn cứ rõ ràng từ tài liệu — cần nhân viên kiểm tra"
         else:
             escalate_reason = escalate_reason or "Tài liệu truy xuất không đủ căn cứ hỗ trợ câu trả lời — cần nhân viên kiểm tra"

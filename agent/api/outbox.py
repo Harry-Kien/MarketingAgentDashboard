@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from agent import db
+from agent.core.xac_thuc import duoc_phep
 
 from .routes import can_quyen
 
@@ -215,7 +216,7 @@ async def _kenh_duoc_xem(nguoi: dict) -> set[UUID] | None:
     16.11.2026 không lọc, trong khi hộp thư đã lọc theo `account_memberships`
     từ lâu. Cùng ngữ nghĩa với `chan_neu_ngoai_kenh`.
     """
-    if "hoi_thoai.xem_tat_ca" in (nguoi.get("quyen") or ()):
+    if duoc_phep(nguoi, "hoi_thoai.xem_tat_ca"):
         return None
     rows = await db.fetch(
         "SELECT account_id FROM account_memberships WHERE user_id = $1",

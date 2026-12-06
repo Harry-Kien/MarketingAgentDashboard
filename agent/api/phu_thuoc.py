@@ -114,7 +114,7 @@ def _nguoi_id(nguoi: dict) -> uuid.UUID | None:
 
 
 def _xem_tat_ca_kenh(nguoi: dict) -> bool:
-    return "hoi_thoai.xem_tat_ca" in (nguoi.get("quyen") or ())
+    return xac_thuc.duoc_phep(nguoi, "hoi_thoai.xem_tat_ca")
 
 
 async def chan_neu_ngoai_kenh(cid: uuid.UUID, nguoi: dict) -> None:

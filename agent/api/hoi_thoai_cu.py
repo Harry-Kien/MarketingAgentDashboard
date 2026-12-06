@@ -17,6 +17,7 @@ from agent import db, runtime
 from agent.channels import registry as channels
 from agent.core.cham_mot_luot import tu_cam_hai_dang
 from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
+from agent.core.xac_thuc import duoc_phep
 from agent.omnichannel.outbound_service import (
     ConversationNotFound,
     OutboundMessageNotFound,
@@ -442,7 +443,7 @@ async def takeover(
             assignee_id=actor_id,
             expected_version=int(current["version"]),
             reason="Nhân viên nhận từ dashboard legacy",
-            actor_is_admin="hoi_thoai.xem_tat_ca" in nguoi.get("quyen", ()),
+            actor_is_admin=duoc_phep(nguoi, "hoi_thoai.xem_tat_ca"),
         )
     except RoutingConversationNotFound as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -524,7 +525,7 @@ async def release(
             actor_id=actor_id,
             expected_version=int(conv["version"]),
             reason="Nhân viên release từ dashboard legacy",
-            actor_is_admin="hoi_thoai.xem_tat_ca" in nguoi.get("quyen", ()),
+            actor_is_admin=duoc_phep(nguoi, "hoi_thoai.xem_tat_ca"),
         )
     except RoutingConversationNotFound as exc:
         raise HTTPException(404, str(exc)) from exc

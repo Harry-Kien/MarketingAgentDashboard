@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import nhan as nhan_loi
+from agent.core.xac_thuc import duoc_phep
 
 from .routes import can_quyen, chan_neu_ngoai_kenh
 
@@ -78,7 +79,7 @@ async def liet_ke_nhan(nguoi: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dic
         "WHERE $1 OR EXISTS (SELECT 1 FROM account_memberships am "
         "  WHERE am.account_id = cv.account_id AND am.user_id = $2) "
         "GROUP BY n.id ORDER BY so DESC, lower(n.ten) LIMIT 200",
-        "hoi_thoai.xem_tat_ca" in (nguoi.get("quyen") or ()), UUID(str(nguoi["id"])))
+        duoc_phep(nguoi, "hoi_thoai.xem_tat_ca"), UUID(str(nguoi["id"])))
     # `nhan` (tên) giữ cho mã cũ đọc chip lọc theo tên.
     return {"nhan": [{"id": str(r["id"]), "nhan": r["ten"], "ten": r["ten"], "mau": r["mau"],
                       "mau_chu": nhan_loi.mau_chu(r["mau"]), "dang_dung": r["dang_dung"],

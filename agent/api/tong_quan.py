@@ -13,6 +13,7 @@ from agent import db, runtime
 from agent.channels import registry as channels
 from agent.core import nhat_ky_kiem_toan
 from agent.core.lien_he_nhom import sql_khong_phai_nhom
+from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     sql_khong_phai_hoi_thoai_phong_thu,
     sql_khong_phai_khach_phong_thu,
@@ -193,7 +194,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
     # đồng bộ số đếm giữa menu Công việc, tab Danh sách công việc và Tổng quan ca trực.
     from agent.core import cong_viec as cv
 
-    co_doc_cv = "cong_viec.doc" in (_quyen.get("quyen") or ())
+    co_doc_cv = duoc_phep(_quyen, "cong_viec.doc")
     viec = await cv.dem_theo_pham_vi(_quyen) if co_doc_cv else {}
 
     total = int(conv.get("total") or 0)

@@ -36,6 +36,7 @@ import hashlib
 import hmac
 import secrets
 import time
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
 from .. import db
@@ -487,7 +488,7 @@ async def don_phien_het_han() -> int:
     return int(phan[-1]) if phan and phan[-1].isdigit() else 0
 
 
-def duoc_phep(nguoi: dict | None, quyen: str) -> bool:
+def duoc_phep(nguoi: Mapping | None, quyen: str) -> bool:
     """
     Người này có quyền này không. Quyền lạ thì NÉM, không đoán.
 

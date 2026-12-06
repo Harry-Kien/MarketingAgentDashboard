@@ -35,6 +35,7 @@ from agent.channels import factory
 from agent.channels.base import KHA_NANG, ChannelAdapter
 from agent.config import Settings, settings
 from agent.core import llm
+from agent.core.xac_thuc import duoc_phep
 from agent.omnichannel.account_repository import PostgresAccountRepository
 from agent.omnichannel.accounts import Channel
 from agent.shipping import ghn, ghtk
@@ -1466,9 +1467,8 @@ async def dong_thoi_gian(
     GET /api/channel-accounts/{id}. Sổ cấu hình chỉ trả cho người có
     `cau_hinh.sua` (luật số 2 đầu tệp).
     """
-    quyen = set(user.get("quyen", ()))
     thay = await repository.list_for_user(
-        UUID(str(user["id"])), is_admin="kenh.sua" in quyen)
+        UUID(str(user["id"])), is_admin=duoc_phep(user, "kenh.sua"))
     tk = next((a for a in thay if a.id == account_id), None)
     if tk is None:
         raise HTTPException(404, "Không tìm thấy tài khoản kênh")
@@ -1476,7 +1476,7 @@ async def dong_thoi_gian(
     la = sorted((chon or set()) - set(kn.LOAI_DONG_THOI_GIAN))
     if la:
         raise HTTPException(422, f"loại không có: {', '.join(la)}")
-    xem_cau_hinh = "cau_hinh.sua" in quyen
+    xem_cau_hinh = duoc_phep(user, "cau_hinh.sua")
     return {
         "account_id": str(account_id), "display_name": tk.display_name,
         "channel": tk.channel.value,

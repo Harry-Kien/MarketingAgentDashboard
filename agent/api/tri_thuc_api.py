@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from agent import db
 from agent.core import rag
 from agent.core.nen_tang import sql_khong_phai_tai_khoan_phong_thu
+from agent.core.xac_thuc import duoc_phep
 
 from .phu_thuoc import can_quyen
 
@@ -31,7 +32,7 @@ async def _account_scope(account_id: UUID, user: dict) -> UUID | None:
         user_id = UUID(str(user["id"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(403, "Không xác định được phạm vi tài khoản") from exc
-    can_see_all = "hoi_thoai.xem_tat_ca" in (user.get("quyen") or ())
+    can_see_all = duoc_phep(user, "hoi_thoai.xem_tat_ca")
     if account_id == GLOBAL_ACCOUNT_ID:
         if not can_see_all:
             raise HTTPException(403, "Chỉ quản trị được quản lý kho tri thức dùng chung")
@@ -78,7 +79,7 @@ async def knowledge_accounts(
         user_id = UUID(str(user["id"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(403, "Không xác định được phạm vi tài khoản") from exc
-    can_see_all = "hoi_thoai.xem_tat_ca" in (user.get("quyen") or ())
+    can_see_all = duoc_phep(user, "hoi_thoai.xem_tat_ca")
     rows = await db.fetch(
         f"""
         SELECT account.id, account.display_name, account.channel

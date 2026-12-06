@@ -135,7 +135,7 @@ document.addEventListener("change", async (e) => {
 });
 
 $("#cauhinh-macdinh")?.addEventListener("click", async () => {
-  if (!confirm("Quay về mặc định trong .env?\n\nMọi thiết lập đã lưu sẽ bị xoá."))
+  if (!confirm("Quay về mặc định máy chủ?\n\nMọi thiết lập đã lưu sẽ bị xoá."))
     return;
   try {
     await api("/cau-hinh/mac-dinh", { method: "POST" });

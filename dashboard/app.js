@@ -10118,7 +10118,7 @@ document.addEventListener("click", async (e) => {
   }
   const bk = e.target.closest("[data-goi-khoiphuc]");
   if (bk) {
-    try { await api(`/goi-ky-nang/${encodeURIComponent(bk.dataset.goiKhoiphuc)}/khoi-phuc/${encodeURIComponent(bkp.dataset.id)}`, { method: "POST" }); toast("Đã khôi phục"); await loadKyNang(); }
+    try { await api(`/goi-ky-nang/${encodeURIComponent(bk.dataset.goiKhoiphuc)}/khoi-phuc/${encodeURIComponent(bk.dataset.id)}`, { method: "POST" }); toast("Đã khôi phục"); await loadKyNang(); }
     catch (err) { toast(err.message, true); }
   }
 });
@@ -10569,7 +10569,7 @@ document.addEventListener("change", async (e) => {
 });
 
 $("#cauhinh-macdinh")?.addEventListener("click", async () => {
-  if (!confirm("Quay về mặc định trong .env?\n\nMọi thiết lập đã lưu sẽ bị xoá."))
+  if (!confirm("Quay về mặc định máy chủ?\n\nMọi thiết lập đã lưu sẽ bị xoá."))
     return;
   try {
     await api("/cau-hinh/mac-dinh", { method: "POST" });
@@ -17272,7 +17272,7 @@ window.GAN_TAB["cc-ket-noi"] = (el) => ganKetNoiTichHop(el);
  * dòng mới nhất ở trình duyệt là trả rỗng trong khi sổ có dữ liệu.
  */
 
-const KN_LS_HD = { dat: "đặt", xoa: "bỏ (về .env)", doi_credential: "đổi thông tin đăng nhập", bat: "bật",
+const KN_LS_HD = { dat: "đặt", xoa: "bỏ (về mặc định máy chủ)", doi_credential: "đổi thông tin đăng nhập", bat: "bật",
   tat: "tạm ngắt", doi_tuy_chon: "đổi tuỳ chọn", tao: "tạo", xoa_tai_khoan: "xoá tài khoản" };
 const KN_LS_DICH_VU = {};
 const KN_DTG_LOAI = { suc_khoe: "Kết nối", su_kien: "Sự kiện", cau_hinh: "Cấu hình" };
@@ -20963,7 +20963,7 @@ function slaVeLich(d, sua) {
   const tt = d.trang_thai;
   const nguon = l.nguon === "csdl"
     ? `Lịch lưu trên dashboard — sửa bởi ${esc(l.sua_boi || "?")} lúc ${esc(slaLuc(l.sua_luc))}.`
-    : "Đang dùng cấu hình .env (cùng một khung giờ cho mọi ngày, chưa có ngày lễ).";
+    : "Đang dùng mặc định máy chủ (cùng một khung giờ cho mọi ngày, chưa có ngày lễ).";
   const gr = d.gio_rieng_chinh_sach;
   const canhGioRieng = (!gr.con_tac_dung && gr.ds.length)
     ? `<p class="dx-canh-bao">${gr.ds.length} chính sách SLA có giờ riêng — không còn tác dụng từ khi có lịch chung.</p>` : "";
@@ -21013,7 +21013,7 @@ function slaVeLich(d, sua) {
       ${sua ? `<div class="sla-cuoi-bar">
           <div class="rowbtns sla-nut">
             <button type="button" class="btn btn--sm btn--go" data-sla-luu-lich>Lưu giờ làm việc</button>
-            ${l.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-sla-bo-lich>Bỏ lịch, dùng .env</button>' : ""}
+            ${l.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-sla-bo-lich>Bỏ lịch, về mặc định</button>' : ""}
             <span class="sla-kq" data-sla-kq-lich aria-live="polite"></span>
           </div>
           <p class="sla-mo-ta">Hội thoại đang chạy giữ hạn cũ; lịch mới áp cho hạn đặt sau khi lưu. Câu báo ngoài giờ và quy tắc tự động đổi ngay (≤ 30 giây).</p>
@@ -21320,7 +21320,7 @@ async function ganSla(el) {
       if (!ok) return;
       try {
         await api("/sla/lich-lam-viec", { method: "DELETE" });
-        toast("Đã bỏ lịch — đang dùng .env.");
+        toast("Đã bỏ lịch — đang dùng mặc định máy chủ.");
         await ve();
       } catch (err) { ketQua("[data-sla-kq-lich]", err.message, true); }
     }
@@ -21469,7 +21469,7 @@ function slaVeKetQuaThu(r) {
       ? ` <span class="tag tag--assist">không có mức ${esc(SLA_UU_TIEN[r.uu_tien] || r.uu_tien)} → dùng mức thường</span>` : ""}.`;
   const gr = cs.gio_rieng
     ? `<p class="sla-mo-ta">Chính sách có giờ riêng ${esc(cs.gio_rieng.bat_dau)}h–${esc(cs.gio_rieng.ket_thuc)}h —
-      ${cs.gio_rieng_co_tac_dung ? "ĐANG áp thay lịch .env." : "không áp vì đã có lịch chung."}</p>` : "";
+      ${cs.gio_rieng_co_tac_dung ? "ĐANG áp thay lịch mặc định." : "không áp vì đã có lịch chung."}</p>` : "";
   const the = r.muc_tieu.map((m) => `<div class="sla-kq-the">
       <div class="sla-kq-the__dau">
         <b>${esc(m.ten)}</b>

@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
+from agent.core.xac_thuc import duoc_phep
 
 from .routes import can_quyen
 
@@ -269,10 +270,9 @@ async def tong_quan_ca_truc(nguoi: dict = Depends(can_quyen("cong_viec.doc"))) -
     from .inbox import sla_qua_han_sql
     from .outbox import lay_tin_loi_pham_vi
 
-    quyen = set(nguoi.get("quyen") or ())
     uid = UUID(str(nguoi["id"]))
-    xem_ht = "hoi_thoai.doc" in quyen
-    xem_moi_ht = "hoi_thoai.xem_tat_ca" in quyen or "cong_viec.xem_tat_ca" in quyen
+    xem_ht = duoc_phep(nguoi, "hoi_thoai.doc")
+    xem_moi_ht = duoc_phep(nguoi, "hoi_thoai.xem_tat_ca") or duoc_phep(nguoi, "cong_viec.xem_tat_ca")
     sla_sql = sla_qua_han_sql("c")
 
     # A. Ca trực của tôi (dùng chung `_lay_ca_cua_toi`)
@@ -404,13 +404,13 @@ async def tong_quan_ca_truc(nguoi: dict = Depends(can_quyen("cong_viec.doc"))) -
     # D. Sự cố cần chú ý (dùng chung helper từ `outbox` và `channel_accounts`, tối đa 5 mục/nhóm)
     tin_nhan_loi = (
         await lay_tin_loi_pham_vi(xem_moi=xem_moi_ht, uid=uid, limit=5)
-        if "outbox.doc" in quyen else None
+        if duoc_phep(nguoi, "outbox.doc") else None
     )
     kq_kenh = (
         await lay_kenh_can_xac_thuc(
-            uid, is_admin=("kenh.sua" in quyen or xem_moi_ht), limit=5
+            uid, is_admin=(duoc_phep(nguoi, "kenh.sua") or xem_moi_ht), limit=5
         )
-        if "kenh.doc" in quyen else None
+        if duoc_phep(nguoi, "kenh.doc") else None
     )
 
     return {

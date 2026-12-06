@@ -427,6 +427,7 @@ class Cong:
 
         cap = await asyncio.gather(*(_hoi(sp.ma) for sp in ds))
 
+        ten_nguon = str(getattr(self._nguon, "ten", "") or "").strip().lower()
         for sp, (g, t) in zip(ds, cap, strict=True):
             ma_noi_bo = self._anh_xa.ve_noi_bo(sp.ma)
             if g is None or t is None:
@@ -445,6 +446,8 @@ class Cong:
                 ton_kho=t.ban_duoc,
                 duoc_gioi_thieu=ma_noi_bo in ho_so,
             )
+            if ten_nguon == "erpnext":
+                ban_ghi["nguon_thuong_mai"] = "erpnext"
             ket_qua.append(ban_ghi)
 
         if thieu:

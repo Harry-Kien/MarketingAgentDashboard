@@ -22,6 +22,7 @@ from agent.omnichannel.identity import (
 from agent.core import nhan as nhan_loi
 from agent.core import pham_vi, truong_khach
 from agent.core.lien_he_nhom import sql_khong_phai_nhom
+from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     sql_khong_phai_diem_phong_thu,
     sql_khong_phai_don_phong_thu,
@@ -854,7 +855,7 @@ def _scope(user: Mapping[str, Any]) -> tuple[UUID, bool]:
     ngữ nghĩa lọc giữ nguyên hệt trước bản này. Gộp nó vào `khach.doc` là
     mở toàn bộ danh bạ cho mọi nhân viên — không có gì hỏng để ai nhận ra.
     """
-    return UUID(str(user["id"])), "khach.xem_tat_ca" in user.get("quyen", ())
+    return UUID(str(user["id"])), duoc_phep(user, "khach.xem_tat_ca")
 
 
 async def _chan_neu_khong_thay(
@@ -974,15 +975,14 @@ async def contact_detail(
     muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
     user_id, is_admin = _scope(user)
-    quyen = user.get("quyen") or ()
     kw: dict[str, Any] = {
         "contact_id": contact_id,
         "user_id": user_id,
         "is_admin": is_admin,
     }
     if isinstance(repository, PostgresContactRepository):
-        kw["include_orders"] = "don.doc" in quyen
-        kw["include_retention"] = ("khach.xoa" in quyen) or ("khach.pii" in quyen)
+        kw["include_orders"] = duoc_phep(user, "don.doc")
+        kw["include_retention"] = duoc_phep(user, "khach.xoa") or duoc_phep(user, "khach.pii")
     contact = await repository.get_visible(**kw)
     if contact is None:
         raise HTTPException(404, "Không tìm thấy contact")
@@ -1464,7 +1464,7 @@ async def lich_su_khach_tong_hop(
     user_id, is_admin = _scope(user)
     xem_noi_dung = pham_vi.duoc_xem_noi_dung(user, contact, muc=muc)
     xem_pii = bool(contact.get("can_view_pii")) or is_admin
-    co_gop = "khach.gop" in (user.get("quyen") or ())
+    co_gop = duoc_phep(user, "khach.gop")
     su_kien: list[dict[str, Any]] = []
 
     async with db.pool().acquire() as conn:

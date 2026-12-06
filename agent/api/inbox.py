@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from agent import db
 from agent.config import settings
 from agent.core import nhan as nhan_loi
+from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     ADAPTER_CU,
     BI_DANH_NEN_TANG as _BI_DANH_NEN_TANG,
@@ -820,7 +821,7 @@ def _user_scope(user: dict) -> tuple[UUID, bool]:
     nên ngữ nghĩa lọc giữ nguyên hệt trước bản này — xem chú thích cùng ý ở
     `agent/api/contacts.py::_scope`.
     """
-    return UUID(str(user["id"])), "hoi_thoai.xem_tat_ca" in user.get("quyen", ())
+    return UUID(str(user["id"])), duoc_phep(user, "hoi_thoai.xem_tat_ca")
 
 
 def resolve_event_cursor(after: int | None, last_event_id: str | None) -> int:
@@ -932,7 +933,7 @@ async def list_inbox_conversations(
         raise HTTPException(422, "chua_giao và assignee_id không dùng cùng nhau")
     ht_ids = tuple(dict.fromkeys(nhan_hoi_thoai_id))
     kh_ids = tuple(dict.fromkeys(nhan_khach_id))
-    if kh_ids and "khach.doc" not in user.get("quyen", ()):
+    if kh_ids and not duoc_phep(user, "khach.doc"):
         raise HTTPException(403, "Không có quyền lọc theo nhãn khách hàng")
     user_id, is_admin = _user_scope(user)
     rows = await repository.list_conversations(

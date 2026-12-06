@@ -13,6 +13,7 @@ from agent.config import settings
 from agent.channels.zalo_personal import ZaloPersonalAdapter
 from agent.channels.kiem_hinh_dang import HinhDangSai
 from agent.channels.kiem_hinh_dang import kiem as kiem_hinh_dang
+from agent.core.xac_thuc import duoc_phep
 from agent.omnichannel.credential_loader import VaultCredentialLoader
 from agent.omnichannel.account_verification import (
     NativeConnectionVerifier,
@@ -150,7 +151,7 @@ async def list_accounts(
 ) -> list[dict[str, Any]]:
     accounts = await repository.list_for_user(
         UUID(str(user["id"])),
-        is_admin="kenh.sua" in user.get("quyen", ()),
+        is_admin=duoc_phep(user, "kenh.sua"),
     )
 
     # LÝ DO HỎNG PHẢI NẰM LẠI TRÊN THẺ, KHÔNG CHỈ CHỚP QUA TOAST.
@@ -380,7 +381,7 @@ async def suc_khoe_tong(
 
     accounts = await repository.list_for_user(
         UUID(str(user["id"])),
-        is_admin="kenh.sua" in user.get("quyen", ()),
+        is_admin=duoc_phep(user, "kenh.sua"),
     )
     ly_do, ma_loi, tin_vao, token = await _tai_du_lieu_suc_khoe_kenh(accounts, can_tin_vao=True)
 
@@ -475,7 +476,7 @@ async def get_account(
 ) -> dict[str, Any]:
     allowed = await repository.list_for_user(
         UUID(str(user["id"])),
-        is_admin="kenh.sua" in user.get("quyen", ()),
+        is_admin=duoc_phep(user, "kenh.sua"),
     )
     account = next((item for item in allowed if item.id == account_id), None)
     if account is None:
@@ -808,7 +809,7 @@ async def account_health(
 ) -> dict[str, Any]:
     allowed = await repository.list_for_user(
         UUID(str(user["id"])),
-        is_admin="kenh.sua" in user.get("quyen", ()),
+        is_admin=duoc_phep(user, "kenh.sua"),
     )
     if not any(account.id == account_id for account in allowed):
         raise HTTPException(404, "Không tìm thấy tài khoản kênh")

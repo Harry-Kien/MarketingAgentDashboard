@@ -46,7 +46,7 @@ def test_khach_cua_minh_khac_mau_khong_chi_khac_ten():
 
 def test_ba_trang_thai_deu_co_nhan_rieng():
     doan = JS[JS.index("function chuKhach"):JS.index("function chuKhach") + 1400]
-    assert "pill--warn" in doan and "chưa có chủ" in doan
+    assert "pill--warn" in doan and "Chưa phân công" in doan
 
 
 def test_chip_loc_hien_so_luong():

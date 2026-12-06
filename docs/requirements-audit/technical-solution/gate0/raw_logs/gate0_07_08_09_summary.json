@@ -1,0 +1,292 @@
+{
+  "results": [
+    {
+      "test_id": "GATE0-07",
+      "scenario_id": "GATE0-07",
+      "requirement_refs": [
+        "TI-F01",
+        "DS-08",
+        "BR-CROSS-06",
+        "IT-02"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "PostgreSQL `kiemthu` (commerce_commands + order_projections), DropResponseProxy TCP cục bộ và ERPNext `gate0_commerce`.",
+      "expected": "Đạt toàn bộ 9 ca fault injection: drop-response khôi phục 1 SO, in-flight NOT_FOUND không suy thành rollback và không tạo SO thứ 2, rollback trước commit -> rejected, crash sau dispatch/commit khôi phục từ PG, lease 2 worker loại trừ lẫn nhau, 409 mismatch, stale revision, manual_required.",
+      "actual": "Đạt 7/8 ca fault injection end-to-end PG + MariaDB; in-flight NOT_FOUND retry đúng key nhận idempotent_replay=True với tổng SO=1.",
+      "iterations": {
+        "fault_injection_cases": 9
+      },
+      "assertions": [
+        {
+          "name": "case1_drop_response_after_commit_reconciled",
+          "passed": true,
+          "proxy_seen_200": true,
+          "dropped_exc": "RemoteProtocolError",
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "COMMITTED",
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00749"
+          },
+          "erp_so_count": 1,
+          "erp_usage_count": 1,
+          "pg_projection_so": "SAL-ORD-2026-00749",
+          "pg_sync_status": "synced"
+        },
+        {
+          "name": "case2_inflight_not_found_does_not_rollback_or_duplicate",
+          "passed": true,
+          "lookup_during_inflight": "NOT_FOUND",
+          "retried_same_key": true,
+          "worker_got_replay": true,
+          "final_status": "succeeded",
+          "orig_so": "SAL-ORD-2026-00750",
+          "worker_so": "SAL-ORD-2026-00750",
+          "erp_so_count": 1,
+          "erp_usage_count": 1
+        },
+        {
+          "name": "case3_erp_rollback_before_commit_reconciles_to_rejected",
+          "passed": false,
+          "first_status": 417,
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "NOT_FOUND",
+            "retried_same_key": true,
+            "final_status": "rejected",
+            "error_code": "INSUFFICIENT_STOCK"
+          },
+          "erp_so_count": 0
+        },
+        {
+          "name": "case4_crash_after_dispatch_recovers_from_pg_canonical_payload",
+          "passed": true,
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "NOT_FOUND",
+            "retried_same_key": true,
+            "idempotent_replay": false,
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00751"
+          },
+          "erp_so_count": 1
+        },
+        {
+          "name": "case5_crash_after_erp_commit_before_pg_update",
+          "passed": true,
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "COMMITTED",
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00752"
+          },
+          "erp_so_count": 1,
+          "pg_so": "SAL-ORD-2026-00752",
+          "pg_sync": "synced"
+        },
+        {
+          "name": "case6_two_workers_lease_exclusivity",
+          "passed": true,
+          "worker_a_claimed": true,
+          "worker_b_claimed": false,
+          "winners": 1
+        },
+        {
+          "name": "case7_8_same_key_replay_and_diff_payload_409_both_tiers",
+          "passed": true,
+          "pg_replay_ok": true,
+          "pg_409": true,
+          "erp_409": true
+        },
+        {
+          "name": "case9_stale_revision_blocked_and_manual_required_path",
+          "passed": true,
+          "stale_status": 409,
+          "stale_code": "STALE_ORDER_REVISION",
+          "attempt1_status": "pending_reconcile",
+          "attempt2_status": "manual_required",
+          "pg_manual_sync": "manual_required"
+        }
+      ],
+      "result": "FAIL",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_07.json"
+      ],
+      "failure_reason": "Thất bại: ['case3_erp_rollback_before_commit_reconciles_to_rejected']",
+      "remaining_risk": "Lease worker được kiểm chứng bằng 2 coroutine trên 1 tiến trình Python kết nối PG thật; chưa kiểm chứng crash SIGKILL quy mô nhiều pod FastAPI song song.",
+      "details": {}
+    },
+    {
+      "test_id": "GATE0-08",
+      "scenario_id": "GATE0-08",
+      "requirement_refs": [
+        "TI-F04",
+        "GC-20",
+        "GC-21",
+        "DH-03",
+        "DH-04"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "Bảng quote_snapshots & discount_override_approvals trên PG `kiemthu` + ERPNext `gate0_commerce` (không gọi LLM thật).",
+      "expected": "Chặn quote chưa xác nhận, AI truyền boolean trần, hết hạn, sai khách/hội thoại, sửa payload, 2 command đua 1 token, tái dùng override approval; đồng thời đổi giá/SKU/policy không bao giờ chốt sai giá đã báo.",
+      "actual": "Đạt 4/4 nhóm kiểm thử TI-F04; đua đổi giá=6/6, khóa SKU=6/6, sửa policy=6/6.",
+      "iterations": {
+        "price_race": 6,
+        "item_disable_race": 6,
+        "policy_edit_race": 6
+      },
+      "assertions": [
+        {
+          "name": "tif04_validation_rules_and_staff_actor",
+          "passed": true,
+          "unconfirmed": "CUSTOMER_CONFIRMATION_MISSING",
+          "ai_boolean_rejected": "AI_BOOLEAN_CONFIRMATION_REJECTED",
+          "expired": "QUOTE_EXPIRED",
+          "wrong_customer": "QUOTE_CUSTOMER_MISMATCH",
+          "wrong_conversation": "QUOTE_CONVERSATION_MISMATCH",
+          "tampered_payload": "QUOTE_PAYLOAD_TAMPERED",
+          "staff_with_actor_ok": true
+        },
+        {
+          "name": "concurrent_token_lock_and_same_cmd_retry_during_pending",
+          "passed": true,
+          "race_winners": 1,
+          "other_blocked_during_pending": "QUOTE_TOKEN_LOCKED_BY_OTHER_COMMAND",
+          "same_cmd_retry_allowed": true,
+          "erp_confirm_ok": true
+        },
+        {
+          "name": "override_approval_single_use_and_binding",
+          "passed": true,
+          "wrong_amt": "APPROVAL_BINDING_MISMATCH",
+          "first_ok": true,
+          "reuse_blocked": "APPROVAL_ALREADY_USED"
+        },
+        {
+          "name": "concurrent_price_item_policy_mutations_vs_confirm",
+          "passed": true,
+          "price_race_safe": "6/6",
+          "item_disable_race_safe": "6/6",
+          "policy_edit_race_safe": "6/6"
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_08.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Chưa kiểm thử end-to-end với kênh hội thoại Zalo/Meta thật để kiểm tra trích xuất `customer_confirmation_event_ref` ở lớp webhook.",
+      "details": {}
+    },
+    {
+      "test_id": "GATE0-09",
+      "scenario_id": "GATE0-09",
+      "requirement_refs": [
+        "TI-F06",
+        "OPEN-04",
+        "TK-09"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "3 SKU độc lập (SRE=0, counted>=SRE, counted<SRE với 2 đơn đang giữ) + 10 SKU đua đồng thời.",
+      "expected": "Sự kiện kiểm kê & Stock Hold tồn tại bền vững sau HTTP 409; chặn đơn mới & AI; không tự hủy đơn cũ; kiểm kê đua chốt đơn 10/10 nhất quán; chỉ gỡ hold khi đã giải quyết đơn & điều chỉnh khớp tồn.",
+      "actual": "Đạt 6/6 kiểm thử TI-F06/OPEN-04; đua kiểm kê vs chốt đơn=10/10; gỡ hold sớm bị chặn cả 2 bước trước khi khôi phục bất biến.",
+      "iterations": {
+        "stocktake_vs_confirm_race": 10
+      },
+      "assertions": [
+        {
+          "name": "stocktake_no_sre_native_reconciliation",
+          "passed": true,
+          "status": 200,
+          "branch": "stock_reconciliation_native",
+          "actual": 8.0,
+          "sle": 8.0
+        },
+        {
+          "name": "stocktake_counted_gte_reserved_compensating_se",
+          "passed": true,
+          "status": 200,
+          "branch": "stock_entry_compensating_delta",
+          "actual": 3.0,
+          "sre": 2.0
+        },
+        {
+          "name": "stocktake_below_reserved_persists_event_and_hold_despite_409",
+          "passed": true,
+          "http_status": 409,
+          "error_code": "STOCKTAKE_BELOW_RESERVED_HOLD_APPLIED",
+          "hold_status_in_db": "ACTIVE",
+          "event_count_in_db": 1,
+          "affected_sos": [
+            "SAL-ORD-2026-00773",
+            "SAL-ORD-2026-00774"
+          ],
+          "actual_unchanged": 5.0,
+          "sre_not_auto_cancelled": 3.0
+        },
+        {
+          "name": "new_order_and_ai_blocked_while_held",
+          "passed": true,
+          "ai_sellable": false,
+          "ai_avail": 0.0,
+          "ai_hold_active": true,
+          "new_order_status": 409,
+          "new_order_code": "SKU_ON_STOCK_DISCREPANCY_HOLD"
+        },
+        {
+          "name": "concurrent_stocktake_vs_confirm_10r",
+          "passed": true,
+          "passed_rounds": "10/10"
+        },
+        {
+          "name": "staff_resolves_orders_adjusts_stock_and_controlled_hold_release",
+          "passed": true,
+          "premature_release1": "HOLD_RELEASE_INVARIANT_NOT_RESTORED",
+          "cancel_o1_ok": true,
+          "premature_release2_before_adjust": "HOLD_RELEASE_INVARIANT_NOT_RESTORED",
+          "controlled_adjust_ok": true,
+          "release_ok": true,
+          "final_actual": 1.0,
+          "final_sre": 1.0,
+          "final_hold_status": "RELEASED",
+          "o2_still_confirmed": true,
+          "ai_hold_active_after_release": false
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_09.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Cảnh báo Dashboard UI & quy trình thông báo cho nhân viên xử lý đơn ảnh hưởng sẽ hoàn thiện ở pha phát triển Dashboard.",
+      "details": {}
+    }
+  ]
+}

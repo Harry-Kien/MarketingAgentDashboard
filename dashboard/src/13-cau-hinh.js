@@ -13,10 +13,8 @@ function oNhapCauHinh(m) {
       <span>${m.gia_tri ? "đang bật" : "đang tắt"}</span></label>`;
   }
   if (m.kieu === "chon") {
-    return `<select id="${id}" aria-label="${esc(m.nhan)}" data-ch="${m.khoa}" data-kieu="chon">${
-      m.chon.map((c) => `<option value="${esc(c)}"${
-        c === m.gia_tri ? " selected" : ""}>${esc(c)}</option>`).join("")
-    }</select>`;
+    return `<select id="${id}" aria-label="${esc(m.nhan)}" data-ch="${m.khoa}" data-kieu="chon">${m.chon.map((c) => `<option value="${esc(c)}"${c === m.gia_tri ? " selected" : ""}>${esc(c)}</option>`).join("")
+      }</select>`;
   }
   return `<input type="number" id="${id}" aria-label="${esc(m.nhan)}" data-ch="${m.khoa}" data-kieu="so"
     min="${m.min}" max="${m.max}" step="${m.buoc}" value="${m.gia_tri}">
@@ -32,6 +30,14 @@ function oNhapCauHinh(m) {
  * thứ máy chủ đang chạy, không phải thứ người ta vừa gõ mà bị từ chối. */
 const KHOA_CO_KHOI_RIENG = new Set(["enabled", "mode"]);
 
+function chTip(nhan, thanHtml) {
+  if (!thanHtml) return "";
+  return `<span class="sla-tip-boc">
+    <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="${esc(nhan)}">?</button>
+    <span class="sla-tip" role="tooltip">${thanHtml}</span>
+  </span>`;
+}
+
 async function loadCauHinh(giuDangGo = true) {
   const d = await api("/cau-hinh");
   const lech = d.muc.filter((m) => m.lech_mac_dinh).length;
@@ -39,20 +45,28 @@ async function loadCauHinh(giuDangGo = true) {
 
   const oGoc = $("#cauhinh-ds");
   const dangGo = giuDangGo ? _luuDangGo(oGoc) : null;
-  /* Công tắc AI và chế độ Gợi ý/Tự động có khối riêng ngay trên (#aiTrangThai).
+  /* Công tắc AI và chế độ tự hành nằm ở tab Ủy quyền (#aiTrangThai).
      Vẽ chúng ở đây nữa là hai công tắc cho cùng một cờ trên một màn. */
-  oGoc.innerHTML = d.muc.filter((m) => !KHOA_CO_KHOI_RIENG.has(m.khoa)).map((m) => `<div class="row">
+  oGoc.innerHTML = d.muc.filter((m) => !KHOA_CO_KHOI_RIENG.has(m.khoa)).map((m) => {
+    const tipHtml = (m.y_nghia ? `<span class="sla-tip__y">${esc(m.y_nghia)}</span>` : "")
+      + (m.tat_thi ? `<span class="sla-tip__y"><b>Lưu ý:</b> ${esc(m.tat_thi)}</span>` : "");
+    const tatTranNgay = (m.khoa === "tran_chi_phi_ngay_usd" || m.khoa === "phong_thu_tran_ngay_usd")
+      && Number(m.gia_tri) === 0;
+    const dongPhu = tatTranNgay
+      ? '<span class="row__sub row__sub--loi">⚠ Đang tắt giới hạn chi phí ngày (giá trị 0) — không có trần chặn hóa đơn khi phát sinh sự cố.</span>'
+      : `<span class="row__sub">Mặc định: ${esc(String(m.mac_dinh))} · phạm vi ${esc(String(m.min))}–${esc(String(m.max))}</span>`;
+    return `<div class="row">
       <span class="row__flag ${m.lech_mac_dinh ? "row__flag--halt" : "row__flag--auto"}"></span>
       <span class="row__body">
-        <span class="row__title">${esc(m.nhan)}
+        <span class="row__title ch-dong__tieu">${esc(m.nhan)}${chTip(`Giải thích ${m.nhan}`, tipHtml)}
           ${m.lech_mac_dinh
-            ? `<b class="pill">khác mặc định (${esc(String(m.mac_dinh))})</b>`
-            : ""}</span>
-        <span class="row__sub">${esc(m.y_nghia)}${m.tat_thi
-          ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="Lưu ý: ${esc(m.tat_thi)}" title="Lưu ý: ${esc(m.tat_thi)}">i</span>` : ""}</span>
+        ? `<b class="pill">khác mặc định (${esc(String(m.mac_dinh))})</b>`
+        : ""}</span>
+        ${dongPhu}
       </span>
       <span class="row__side">${oNhapCauHinh(m)}</span>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   if (dangGo) _traDangGo(oGoc, dangGo);
 
   await loadLichSuCauHinh();
@@ -64,8 +78,8 @@ async function loadCauHinh(giuDangGo = true) {
  *
  * Chỉ hiện những khoá NGƯỜI chỉnh được, bỏ phần còn lại. */
 const NHAN_CAU_HINH = {
-  enabled: "Công tắc agent",
-  mode: "Chế độ trả lời",
+  enabled: "AI xử lý hội thoại",
+  mode: "Chế độ tự hành",
   confidence_floor: "Ngưỡng tin cậy",
   max_cost_per_conversation: "Trần mỗi hội thoại",
   tran_chi_phi_ngay_usd: "Trần mỗi ngày",
@@ -105,8 +119,8 @@ document.addEventListener("change", async (e) => {
   if (!el) return;
   const kieu = el.dataset.kieu;
   const gt = kieu === "bool" ? el.checked
-           : kieu === "so" ? Number(el.value)
-           : el.value;
+    : kieu === "so" ? Number(el.value)
+      : el.value;
   try {
     await api("/runtime", {
       method: "POST",
@@ -231,8 +245,8 @@ function veBenTrongPhongThu(d) {
     ? `<div class="row"><span class="row__flag row__flag--${cham.so_voi_bo_vang.dat ? "auto" : "halt"}"></span>
         <span class="row__body"><span class="row__title">So với bộ vàng: ${cham.so_voi_bo_vang.dat ? "ĐẠT" : "KHÔNG ĐẠT"}</span>
         <span class="row__sub">${esc([...(cham.so_voi_bo_vang.thieu || []).map((t) => "thiếu " + t),
-          ...(cham.so_voi_bo_vang.cam || []).map((t) => "cấm " + t),
-          ...(cham.so_voi_bo_vang.sai_chuyen ? ["sai chuyển người"] : [])].join(" · ") || "đủ từ khoá, đúng chuyển người")}</span></span></div>`
+    ...(cham.so_voi_bo_vang.cam || []).map((t) => "cấm " + t),
+    ...(cham.so_voi_bo_vang.sai_chuyen ? ["sai chuyển người"] : [])].join(" · ") || "đủ từ khoá, đúng chuyển người")}</span></span></div>`
     : "";
   const nguon = d.sources || [];
   // Chi tiết từng vòng gọi model — số liệu thuần từ Reply.vong, không có
@@ -300,11 +314,13 @@ async function hoiPhongThu(cauHoi) {
       await loadPhongThu();
       if (!state.phongThu.phien) throw e;     // mở phiên mới cũng hỏng: báo lỗi gốc
       toast("Phiên thử cũ đã hết (máy chủ khởi động lại hoặc để quá 2 giờ) — "
-            + "đã mở phiên mới. Agent KHÔNG nhớ các lượt trước.");
+        + "đã mở phiên mới. Agent KHÔNG nhớ các lượt trước.");
       d = await gui();
     }
-    state.phongThu.luot.push({ khach: q, agent: d.tra_loi, cost_usd: d.cost_usd, latency_ms: d.latency_ms,
-      escalate: d.escalate, tone: d.luoi_bat ? (NHAN_LUOI_MAU[d.luoi_bat] || "assist") : "auto" });
+    state.phongThu.luot.push({
+      khach: q, agent: d.tra_loi, cost_usd: d.cost_usd, latency_ms: d.latency_ms,
+      escalate: d.escalate, tone: d.luoi_bat ? (NHAN_LUOI_MAU[d.luoi_bat] || "assist") : "auto"
+    });
     veChatPhongThu();
     veBenTrongPhongThu(d);
     await veNganSachPhongThu();
@@ -382,9 +398,8 @@ const API_NHOM = { model: "Model ngôn ngữ", erp: "ERP (ERPNext)", van_chuyen:
  * không có ở client để mà dựng — máy chủ chỉ gửi bốn ký tự cuối. */
 function oNhapApi(m) {
   if (m.chon && m.chon.length) {
-    return `<select data-api-khoa="${m.khoa}" aria-label="${esc(m.nhan || m.khoa)}">${
-      m.chon.map((c) => `<option value="${esc(c)}"${c === m.hien ? " selected" : ""}>${esc(c)}</option>`).join("")
-    }</select>`;
+    return `<select data-api-khoa="${m.khoa}" aria-label="${esc(m.nhan || m.khoa)}">${m.chon.map((c) => `<option value="${esc(c)}"${c === m.hien ? " selected" : ""}>${esc(c)}</option>`).join("")
+      }</select>`;
   }
   if (m.bi_mat) {
     return `<input type="password" autocomplete="off" data-api-khoa="${m.khoa}"
@@ -434,17 +449,17 @@ async function loadCaiDatApi() {
       <span class="row__body">
         <span class="row__title">${esc(ten)}</span>
         ${(nhom[ma] || []).map((m) => {
-          // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
-          // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
-          // ngay trong dấu ${...} kèm giá trị thô.
-          // Ý nghĩa dài vào ⓘ (title) — mặc định chỉ thấy nhãn ô.
-          const yNghia = m.y_nghia
-            ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : "";
-          return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
+      // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
+      // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
+      // ngay trong dấu ${...} kèm giá trị thô.
+      // Ý nghĩa dài vào ⓘ (title) — mặc định chỉ thấy nhãn ô.
+      const yNghia = m.y_nghia
+        ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : "";
+      return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
           <label class="row__sub">${esc(m.nhan)}${yNghia}</label>
           ${oNhapApi(m)} ${trangThaiApi(m)}
         </div>`;
-        }).join("")}
+    }).join("")}
         <div class="rowbtns">
           <button type="button" class="btn btn--sm" data-api-kiem="${ma}">Kiểm tra</button>
           <button type="button" class="btn btn--sm btn--go" data-api-luu="${ma}">Lưu</button>
@@ -587,10 +602,10 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   const ghi = b.dataset.bgXacnhan === "ghi";
   if (ghi && !confirm(
-      "Xác nhận bảng giá đang dùng ĐÚNG là giá bán lẻ?\n\n" +
-      "Sai thì agent báo giá sỉ cho khách lẻ, rất tự tin.\n" +
-      "Xác nhận này gắn với tên bảng giá hiện tại — đổi sang bảng khác thì " +
-      "cảnh báo quay lại.")) return;
+    "Xác nhận bảng giá đang dùng ĐÚNG là giá bán lẻ?\n\n" +
+    "Sai thì agent báo giá sỉ cho khách lẻ, rất tự tin.\n" +
+    "Xác nhận này gắn với tên bảng giá hiện tại — đổi sang bảng khác thì " +
+    "cảnh báo quay lại.")) return;
   try {
     await api("/erp/xac-nhan-bang-gia", { method: ghi ? "POST" : "DELETE" });
     toast(ghi ? "Đã ghi nhận xác nhận" : "Đã gỡ — cảnh báo quay lại");

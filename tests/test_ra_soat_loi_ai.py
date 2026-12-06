@@ -249,7 +249,7 @@ def _cong_erp(monkeypatch, ton):
 
 def test_len_don_khong_tra_duoc_ton_dat_co(monkeypatch):
     _cong_erp(monkeypatch, None)
-    kq = chay(tools._tao_don_hang(dict(_DON), _SP, None))
+    kq = chay(tools._tao_don_hang(dict(_DON), _SP, uuid.uuid4()))
     assert kq["tao_duoc"] is False and kq["can_chuyen_nhan_vien"] is True
 
 
@@ -260,7 +260,7 @@ def test_len_don_luu_hong_dat_co(monkeypatch):
         raise RuntimeError("mất kết nối")
 
     monkeypatch.setattr(tools.db, "fetchrow_chac", hong)
-    kq = chay(tools._tao_don_hang(dict(_DON), _SP, None))
+    kq = chay(tools._tao_don_hang(dict(_DON), _SP, uuid.uuid4()))
     assert kq["tao_duoc"] is False and kq["can_chuyen_nhan_vien"] is True
 
 
@@ -269,8 +269,8 @@ def test_len_don_kho_tu_choi_dat_co(monkeypatch):
 
     _cong_erp(monkeypatch, SimpleNamespace(ban_duoc=10))
 
-    async def luu(*a, **k):
-        return {"id": 1, "ma_don": "AS1"}
+    async def luu(**kw):
+        return {"row": {"id": uuid.uuid4(), "ma_don": "AS1"}}
 
     async def giu(lines, ma):
         return True, ""
@@ -281,12 +281,12 @@ def test_len_don_kho_tu_choi_dat_co(monkeypatch):
     async def day(*a, **k):
         return SimpleNamespace(ket_cuc="tu_choi", ly_do="sai mã kho")
 
-    monkeypatch.setattr(tools.db, "fetchrow_chac", luu)
+    monkeypatch.setattr(tools, "_luu_don_moi", luu)
     monkeypatch.setattr(tools.db, "log_event", ghi)
     monkeypatch.setattr(tools.kho, "giu_hang", giu)
     monkeypatch.setattr(day_don, "day_don_da_luu", day)
     monkeypatch.setattr(tools.settings, "nguong_tu_chot_vnd", 10**12)
-    kq = chay(tools._tao_don_hang(dict(_DON), _SP, None))
+    kq = chay(tools._tao_don_hang(dict(_DON), _SP, uuid.uuid4()))
     assert kq["tao_duoc"] is False and kq["can_chuyen_nhan_vien"] is True
 
 

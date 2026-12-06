@@ -28,11 +28,14 @@ def _doan(dau: str, cuoi: str) -> str:
 
 
 def test_hang_form_trai_het_hai_cot_va_o_gian_deu():
-    # So trên bản ép khoảng trắng: Prettier viết ".form>.form__row" và tách
-    # khối ra nhiều dòng — luật vẫn y nguyên, chỉ định dạng khác.
-    gon = re.sub(r"\s*([>{}:;,])\s*", r"\1", CSS)
-    assert ".form>.form__row" in gon and "grid-column:1 / -1" in gon
-    assert ".form__row>.field{flex:1 1" in gon
+    assert re.search(
+        r"\.form\s*>\s*\.form__row\b[^{]*\{[^}]*grid-column\s*:\s*1\s*/\s*-1\b",
+        CSS,
+    )
+    assert re.search(
+        r"\.form__row\s*>\s*\.field\b[^{]*\{[^}]*flex\s*:\s*1\s+1\b",
+        CSS,
+    )
 
 
 def test_ho_so_agent_la_form_khong_phai_prompt():

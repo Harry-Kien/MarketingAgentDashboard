@@ -71,38 +71,38 @@ QL = NV + ["hoi_thoai.xem_tat_ca"]
 CHI_DOC = ["hoi_thoai.doc"]
 TOI = "u-toi"
 
-# (tên ca, hội thoại, quyền, giaoDuoc) -> (nút chính, menu "⋯", dòng "đang giữ")
+# (tên ca, hội thoại, quyền, giaoDuoc) -> (nút chính, menu phụ, dòng "đang tiếp quản")
 BANG = [
-    ("AI tự gửi, nhân viên",
+    ("AI đang phụ trách, nhân viên",
      {"mode": "auto", "status": "auto"}, NV, False,
-     ("btn-take", ["btn-chedo", "btn-giai-quyet"], "")),
-    ("AI tự gửi, quản lý giao được",
+     ("btn-take", [], "")),
+    ("AI đang phụ trách, quản lý giao được",
      {"mode": "auto", "status": "auto"}, QL, True,
-     ("btn-take", ["btn-chedo", "btn-giao", "btn-giai-quyet"], "")),
-    ("AI gợi ý: mời trả về tự gửi",
+     ("btn-take", ["btn-giao"], "")),
+    ("AI gợi ý – Chờ duyệt: mời trả về tự gửi",
      {"mode": "assist", "status": "assist"}, NV, False,
      ("btn-take", ["btn-chedo", "btn-giai-quyet"], "")),
-    ("nhóm: không bao giờ mời AI tự trả lời",
+    ("nhóm: không bao giờ mời AI tự trả lời hay trả về AI",
      {"mode": "auto", "status": "auto", "thread_type": 1}, QL, True,
-     ("btn-take", ["btn-giao", "btn-giai-quyet"], "")),
+     ("btn-take", ["btn-giao"], "")),
     ("AI chuyển người, chưa ai nhận, nhân viên",
      {"mode": "human", "status": "escalated"}, NV, False,
-     ("btn-take", ["btn-giai-quyet"], "")),
+     ("btn-take", [], "")),
     ("AI chuyển người, chưa ai nhận, quản lý",
      {"mode": "human", "status": "escalated"}, QL, True,
-     ("btn-take", ["btn-giao", "btn-release", "btn-giai-quyet"], "")),
+     ("btn-take", ["btn-giao"], "")),
     ("của tôi",
      {"mode": "human", "status": "escalated", "assigned_to": TOI}, NV, False,
      ("btn-giai-quyet", ["btn-release"], "")),
     ("của tôi, giao được",
      {"mode": "human", "status": "escalated", "assigned_to": TOI}, QL, True,
      ("btn-giai-quyet", ["btn-giao", "btn-release"], "")),
-    ("đồng nghiệp giữ, nhân viên: không nút, nói ai giữ",
+    ("đồng nghiệp giữ, nhân viên: không nút, nói ai đang tiếp quản",
      {"mode": "human", "status": "escalated", "assigned_to": "u-lan", "assigned_to_ten": "Lan"},
-     NV, False, (None, [], "Lan đang giữ")),
+     NV, False, (None, [], "Lan đang tiếp quản")),
     ("đồng nghiệp giữ, quản lý",
      {"mode": "human", "status": "escalated", "assigned_to": "u-lan", "assigned_to_ten": "Lan"},
-     QL, True, ("btn-giao", ["btn-release", "btn-giai-quyet"], "Lan đang giữ")),
+     QL, True, ("btn-giao", ["btn-release", "btn-giai-quyet"], "Lan đang tiếp quản")),
     ("AI đang theo dõi người khác (assist + assigned) vẫn mời tiếp quản",
      {"mode": "assist", "status": "assist", "assigned_to": "u-lan"}, NV, False,
      ("btn-take", ["btn-chedo", "btn-giai-quyet"], "")),
@@ -113,7 +113,7 @@ BANG = [
      {"mode": "auto", "status": "auto"}, CHI_DOC, True, (None, [], "")),
     ("chỉ đọc, đồng nghiệp giữ: chỉ dòng chữ",
      {"mode": "human", "status": "escalated", "assigned_to": "u-lan", "assigned_to_ten": "Lan"},
-     CHI_DOC, False, (None, [], "Lan đang giữ")),
+     CHI_DOC, False, (None, [], "Lan đang tiếp quản")),
 ]
 
 
@@ -138,9 +138,8 @@ def test_bang_nut_theo_trang_thai_va_quyen():
         assert (r["chinh"], r["them"], r["giu"]) == mong, ten
 
 
-def test_tu_gui_moi_duyet_truoc_va_nguoc_lai():
+def test_goi_y_moi_tra_ve_tu_gui():
     kq = _chay_bang()
-    assert kq[0]["chedo"] == "assist", "đang tự gửi thì nút phải là 'Duyệt trước khi gửi'"
     assert kq[2]["chedo"] == "auto", "đang gợi ý thì nút phải là 'Để agent tự trả lời'"
 
 
@@ -165,7 +164,7 @@ def test_nut_dung_id_va_trinh_nghe_uy_quyen():
 
 def test_menu_them_nho_trang_thai_mo_qua_lan_dung_lai():
     ve = _ham("veHanhDongXuLy")
-    assert "state.moHanhDong === String(c.id)" in ve and '${mo ? "open" : ""}' in ve
+    assert "state.moHanhDong === String(c.id)" in ve and '${mo && !dangTai ? "open" : ""}' in ve
     assert 'class="hd-them"' in ve and 'role="menu"' in ve
     for lop in (".hd-them__menu", ".hd-them__muc", ".hd {"):
         assert lop in CSS
@@ -174,10 +173,10 @@ def test_menu_them_nho_trang_thai_mo_qua_lan_dung_lai():
 # ============================================================ 6.1–6.4, 6.7–6.10 cấu trúc thanh
 
 def _ve_thanh(c: dict, quyen: list[str]) -> str:
-    ma = (_ham("esc") + _ham("laNhom") + _ham("nhomBadge") + _hang("ICON_C360")
-          + _hang("HANH_DONG_HT") + _ham("hanhDongXuLy") + _ham("_nutHanhDong")
-          + _ham("veHanhDongXuLy") + _ham("veThanhThongTin") + """
-const state = { moChiTietHT: null, moHanhDong: null };
+    ma = (_ham("esc") + _ham("laNhom") + _ham("nhomBadge") + _ham("trangThaiChamHT")
+          + _hang("ICON_C360") + _hang("HANH_DONG_HT") + _ham("hanhDongXuLy")
+          + _ham("_nutHanhDong") + _ham("veHanhDongXuLy") + _ham("veThanhThongTin") + """
+const state = { toiId: "u-toi", moChiTietHT: null, moHanhDong: null };
 function nhanHoiThoaiHtml(c) { return "<i>NHAN_HOI_THOAI</i>"; }
 const c = %s;
 const hd = hanhDongXuLy(c, { toiId: "u-toi", quyen: new Set(%s), giaoDuoc: true });
@@ -316,7 +315,7 @@ console.log(JSON.stringify(ca.map(nguoiTinCuoi)));
 """)
     assert _node(ma) == ["Lan", "Thành viên nhóm", "Nhân viên", ""]
     hang = _ham("convRow")
-    assert "nguoiTinCuoi(c)" in hang and "nhomBadge(c)" in hang and "srcBadge(" in hang
+    assert "nguoiTinCuoi(c)" in hang and "nhomBadge(c)" in hang and "tenKenhTiepNhan(" in hang
     # Hạn SLA không thường trực trên dòng (15.7); huy hiệu khi sắp/quá hạn vẫn còn.
     assert "SLA ${clock(" not in hang and "slaBadge(c)" in hang
 
@@ -325,3 +324,30 @@ def test_api_danh_sach_tra_vai_va_ten_nguoi_gui_tin_cuoi():
     src = (ROOT / "agent" / "api" / "inbox.py").read_text(encoding="utf-8")
     assert "latest.role AS last_role" in src and "latest.sender_name AS last_sender_name" in src
     assert "SELECT content, delivery_status, role, sender_name" in src
+
+
+def test_ux06_02_nut_tiep_quan_va_trang_thai_ro_rang():
+    """Giữ từ test_dot6b2_ux_regression.py: nút Tiếp quản rõ ràng, không dùng màu halt."""
+    tt_fn = HOI_THOAI[HOI_THOAI.index("function trangThaiChamHT"):HOI_THOAI.index("function nguoiTinCuoi")]
+    ma = (
+        "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
+        "const state = { toiId: 'u1', moHanhDong: null, moChiTietHT: null, toiQuyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']) };\n"
+        "function laNhom(c){return Number(c.thread_type||0)===1;}\n"
+        "function nhanHoiThoaiHtml(){return '';}\n"
+        + tt_fn + "\n"
+        + THANH.split("document.addEventListener")[0]
+        + """
+        const ng = { toiId: 'u1', quyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca']), giaoDuoc: true };
+        const truoc = veThanhThongTin({id:'c1', customer_name:'A', mode:'auto', status:'auto'}, hanhDongXuLy({id:'c1', mode:'auto', status:'auto'}, ng));
+        const cho = veThanhThongTin({id:'c2', customer_name:'B', mode:'human', status:'escalated'}, hanhDongXuLy({id:'c2', mode:'human', status:'escalated'}, ng));
+        const sau = veThanhThongTin({id:'c3', customer_name:'C', mode:'human', status:'escalated', assigned_to:'u1'}, hanhDongXuLy({id:'c3', mode:'human', status:'escalated', assigned_to:'u1'}, ng));
+        console.log(JSON.stringify({ truoc, cho, sau, lopTiepQuan: HANH_DONG_HT.tiepQuan.lop }));
+        """
+    )
+    res = _node(ma)
+    assert res["lopTiepQuan"] == "btn--primary"
+    assert "btn--halt" not in res["truoc"]
+    assert "AI xử lý" in res["truoc"] and "conv-dot--ai" in res["truoc"]
+    assert "hd-them__goiy" in res["truoc"]
+    assert "Chờ tiếp quản" in res["cho"] and "conv-dot--wait" in res["cho"]
+    assert "Bạn tiếp quản" in res["sau"] and "conv-dot--human" in res["sau"]

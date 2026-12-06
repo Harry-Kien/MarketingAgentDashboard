@@ -390,7 +390,9 @@ def test_07_chuyen_giao_bao_nguoi_va_giao_viec(app_that):
     assert hk["assigned_to"] is None and hk["mode"] == "human", (
         "đọc thông báo không được tự nhận hội thoại")
 
-    r = qt.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Hoa", "nguoi_nhan": minh_id})
+    _them_thanh_vien(app_that, tk, minh_id)
+    r = qt.post("/api/cong-viec", json={
+        "tieu_de": "Gọi lại chị Hoa", "nguoi_nhan": minh_id, "conversation_id": cid})
     assert r.status_code == 201, r.text
     vid = r.json()["id"]
     tm = minh.get("/api/toi/thong-bao").json()["thong_bao"]
@@ -406,7 +408,7 @@ def test_07_chuyen_giao_bao_nguoi_va_giao_viec(app_that):
 
     r = qt.post("/api/cong-viec", json={
         "tieu_de": "Gọi lại chị Hoa", "nguoi_nhan": lan_id,
-        "han": "2020-01-01T00:00:00+00:00"})
+        "conversation_id": cid, "han": "2020-01-01T00:00:00+00:00"})
     assert r.status_code == 201, r.text
     moi = next(x for x in qt.get("/api/cong-viec").json()["cong_viec"]
                if x["id"] == r.json()["id"])
@@ -882,6 +884,8 @@ def test_18_dia_chi_mau_thuan_khong_len_don(app_that):
     BƯỚC 2  Không đơn nào được ghi vào CSDL.
     BƯỚC 3  Địa chỉ cũ ba cấp ("Phường Bến Nghé, Quận 1, TP HCM") không bị chặn vì lý do địa chỉ.
     """
+    import uuid
+
     from agent import db
     from agent.core import tools
 
@@ -889,7 +893,7 @@ def test_18_dia_chi_mau_thuan_khong_len_don(app_that):
         return await tools._tao_don_hang({
             "items": [{"ten_san_pham": "không có", "so_luong": 1}], "khach_ten": "Chị Lan",
             "khach_sdt": "0912345678", "khach_dia_chi": dia_chi, "khach_da_xac_nhan": True},
-            products=[], conversation_id=None)
+            products=[], conversation_id=uuid.uuid4())
 
     async def dem():
         return (await db.fetchrow("SELECT count(*) n FROM orders"))["n"]
@@ -1016,8 +1020,12 @@ def test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su(app_that):
     qt = _quan_tri_vao(app_that)
     lan_id, lan = _nhan_vien_moi(qt, "lan")
     minh_id, minh = _nhan_vien_moi(qt, "minh")
+    from agent import db as _db
+    kh_id = str(_sql(app_that, lambda: _db.pool().fetchval(
+        "INSERT INTO contacts (display_name) VALUES ('Chị Hoa') RETURNING id")))
 
-    r = qt.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Hoa", "giao_tu_dong": True})
+    r = qt.post("/api/cong-viec", json={
+        "tieu_de": "Gọi lại chị Hoa", "contact_id": kh_id, "giao_tu_dong": True})
     assert r.status_code == 201, r.text
     v1 = r.json()
     assert v1["nguoi_nhan"] is None and "lịch ca" in v1["ly_do_khong_giao"]
@@ -1027,7 +1035,7 @@ def test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su(app_that):
         assert qt.put(f"/api/lich-ca/{uid}", json={"ca": ca}).status_code == 200
     giao = {}
     for ten in ("Xác nhận địa chỉ đơn", "Gửi lại hướng dẫn dùng"):
-        r = qt.post("/api/cong-viec", json={"tieu_de": ten, "giao_tu_dong": True})
+        r = qt.post("/api/cong-viec", json={"tieu_de": ten, "contact_id": kh_id, "giao_tu_dong": True})
         assert r.status_code == 201, r.text
         giao[r.json()["nguoi_nhan"]] = r.json()["id"]
     assert set(giao) == {lan_id, minh_id}, "phải chia lần lượt, không dồn cho một người"
@@ -1042,12 +1050,12 @@ def test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su(app_that):
         t["tieu_de"] for t in minh.get("/api/toi/thong-bao").json()["thong_bao"]]
 
     assert minh.post(f"/api/cong-viec/{v_lan}/tien-do",
-                     json={"noi_dung": "Đã gọi, khách hẹn 15h"}).status_code == 201
+                     json={"noi_dung": "Đã gọi, khách hẹn 15h"}).status_code in (404, 405)
     r = minh.put(f"/api/cong-viec/{v_lan}", json={"trang_thai": "xong", "ket_qua": "Khách xác nhận địa chỉ"})
     assert r.status_code == 200, r.text
     ct = qt.get(f"/api/cong-viec/{v_lan}").json()
     assert [x["loai"] for x in ct["lich_su"]] == [
-        "tao", "tu_dong_giao", "chuyen", "tien_do", "trang_thai", "ket_qua"]
+        "tao", "tu_dong_giao", "chuyen", "trang_thai", "ket_qua"]
     assert ct["lich_su"][2]["ghi_chu"] == "Lan nghỉ chiều"
     assert ct["cong_viec"]["nhan_trang_thai"] == "Hoàn thành"
 

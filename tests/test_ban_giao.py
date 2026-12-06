@@ -23,8 +23,7 @@ sys.path.insert(0, str(ROOT))
 from agent.omnichannel import xu_ly_tin_vao  # noqa: E402
 from agent.channels.base import ChannelAdapter, Delivery  # noqa: E402
 from agent.core import gio_lam_viec  # noqa: E402
-from agent.channels.chatwoot import NHAN_CHO_NGUOI, ChatwootAdapter  # noqa: E402
-from agent.channels.zalocrm import ZaloCRMAdapter  # noqa: E402
+from agent.channels.webchat import WebchatAdapter  # noqa: E402
 from agent.config import settings  # noqa: E402
 
 
@@ -33,77 +32,21 @@ from agent.config import settings  # noqa: E402
 # =====================================================================
 
 def test_moi_kenh_deu_co_hai_ham_ban_giao():
-    for lop in (ChannelAdapter, ChatwootAdapter, ZaloCRMAdapter):
+    for lop in (ChannelAdapter, WebchatAdapter):
         assert hasattr(lop, "bao_chuyen_nguoi")
         assert hasattr(lop, "bao_dang_go")
 
 
 def test_kenh_khong_ho_tro_thi_khong_no():
     """
-    ZaloCRM không có endpoint nào cho việc này — Public API của nó không hỗ
-    trợ. Mặc định phải là không làm gì, không phải ném lỗi, nếu không một
-    kênh thiếu tính năng sẽ làm hỏng cả luồng xử lý tin.
+    Kênh không có hộp thư ngoài (như Webchat) dùng mặc định không làm gì,
+    không ném lỗi, nếu không một kênh thiếu tính năng sẽ làm hỏng cả luồng
+    xử lý tin.
     """
-    import asyncio
-    a = ZaloCRMAdapter()
+    from uuid import uuid4
+    a = WebchatAdapter(account_id=uuid4(), credentials={})
     assert asyncio.run(a.bao_chuyen_nguoi("x", "y")) is None
     assert asyncio.run(a.bao_dang_go("x", True)) is None
-
-
-# =====================================================================
-#  Ba dấu hiệu phía nhân viên
-# =====================================================================
-
-def test_ghi_chu_phai_la_rieng_tu():
-    """
-    Ghi chú nói vì sao agent dừng. Khách KHÔNG được thấy nó — họ không cần
-    đọc lý do kỹ thuật, và có lý do nghe như hệ thống đang trục trặc.
-    """
-    src = inspect.getsource(ChatwootAdapter.bao_chuyen_nguoi)
-    assert '"private": True' in src
-
-
-def test_ghi_chu_noi_ro_vi_sao_va_kem_tom_tat():
-    """
-    Nhân viên tiếp quản phải biết ngay vì sao, không phải đọc lại cả hội
-    thoại để đoán.
-    """
-    src = inspect.getsource(ChatwootAdapter.bao_chuyen_nguoi)
-    assert "[Agent chuyển người]" in src
-    assert "tom_tat" in src
-
-
-def test_gan_nhan_de_loc_duoc_hang_cho():
-    src = inspect.getsource(ChatwootAdapter.bao_chuyen_nguoi)
-    assert "/labels" in src and "NHAN_CHO_NGUOI" in src
-    assert NHAN_CHO_NGUOI == "can-nguoi-ho-tro"
-
-
-def test_mo_lai_hoi_thoai():
-    """
-    Chatwoot tự đóng hội thoại khi agent trả lời xong. Không mở lại thì nó
-    nằm ở tab "đã xử lý" và không ai ngó tới.
-    """
-    src = inspect.getsource(ChatwootAdapter.bao_chuyen_nguoi)
-    assert "toggle_status" in src and '"status": "open"' in src
-
-
-def test_khong_tu_gan_cho_mot_nhan_vien_cu_the():
-    """
-    Gán sai người thì việc nằm im trong hàng của người đang nghỉ. Để hàng
-    chờ chung, ai rảnh nhận — cách một tổ chăm sóc khách hàng thật vận hành.
-    """
-    src = inspect.getsource(ChatwootAdapter.bao_chuyen_nguoi)
-    assert "assignments" not in src
-
-
-def test_moi_loi_goi_deu_duoc_boc_loi_rieng():
-    """
-    Ba lời gọi độc lập. Gắn nhãn hỏng không được ngăn việc mở lại hội thoại
-    — mất một dấu hiệu còn hơn mất cả ba.
-    """
-    src = inspect.getsource(ChatwootAdapter.bao_chuyen_nguoi)
-    assert src.count("with suppress(httpx.HTTPError):") == 3
 
 
 # =====================================================================

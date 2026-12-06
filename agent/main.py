@@ -6,12 +6,9 @@ Chạy:  uvicorn agent.main:app --reload --port 8000
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import hmac
 import json
 import re
 import secrets
-import time
 import uuid
 from contextlib import asynccontextmanager, suppress
 from typing import cast
@@ -33,6 +30,7 @@ from agent.api.nhan_su import router as nhan_su_router
 from agent.api.tra_loi_nhanh import router as tra_loi_nhanh_router
 from agent.api.tu_dong_api import router as tu_dong_router
 from agent.api.lich_ca import router as lich_ca_router
+from agent.api.lich_ca import router_ca_truc as ca_truc_router
 from agent.api.hoi_thoai_nhan import router as hoi_thoai_nhan_router
 from agent.api.nhan import router as danh_muc_nhan_router
 from agent.api.bao_cao_nhan_vien import router as bao_cao_nhan_vien_router
@@ -51,6 +49,7 @@ from agent.api.thong_bao_noi_bo import router as thong_bao_noi_bo_router
 from agent.api.ho_so_agent import router as ho_so_agent_router
 from agent.api.nhat_ky_api import router as nhat_ky_router
 from agent.api.erp import router as erp_router
+from agent.api.san_pham_gia_km import router as san_pham_gia_km_router
 from agent.api.routing_admin import router as routing_admin_router
 from agent.api.retention import router as retention_router
 from agent.api.inbox import router as inbox_router
@@ -64,10 +63,9 @@ from agent.api.webchat import router as webchat_router
 from agent.api.oauth_meta import router as oauth_meta_router
 from agent.api.oauth_zalo_oa import router as oauth_zalo_oa_router
 from agent.api import tich_hop
-from agent.channels import chatwoot, messenger
+from agent.channels import messenger
 from agent.channels import registry as channels
-from agent.omnichannel import hop_thu_ben, xu_ly_tin_vao
-from agent.channels import zalocrm_accounts as zalo_acc
+from agent.omnichannel import hop_thu_ben
 from agent.config import ROOT, settings
 from agent import canh_gac
 from agent import quan_sat
@@ -83,43 +81,6 @@ from agent.omnichannel.auto_routing import (
 from agent.workers.outbox_worker import OutboxProcessor, outbox_loop
 
 DASHBOARD_DIR = ROOT / "dashboard"
-
-CHATWOOT_SIGNATURE_MAX_AGE_S = 300
-
-
-def _chatwoot_signature_hop_le(
-    raw_body: bytes, headers, *, now: int | None = None
-) -> bool:
-    """
-    Xác minh chữ ký webhook do chính Chatwoot tạo.
-
-    Secret trong query string lọt vào access log, lịch sử trình duyệt và ảnh
-    chụp cấu hình. HMAC giữ secret ở hai đầu, đồng thời timestamp chặn việc
-    phát lại một webhook cũ sau khi kẻ khác lấy được payload.
-    """
-    secret = settings.chatwoot_webhook_secret
-    if not secret:
-        # Hỏng-ĐÓNG tự thân. Chỗ gọi hiện tại đã kiểm secret trước, nhưng
-        # một hàm tên "hợp lệ" mà trả True cho webhook chưa xác minh là bẫy
-        # cho người gọi kế tiếp — họ sẽ tin cái tên.
-        return False
-
-    timestamp = headers.get("x-chatwoot-timestamp", "")
-    supplied = headers.get("x-chatwoot-signature", "")
-    try:
-        ts = int(timestamp)
-    except (TypeError, ValueError):
-        return False
-    hien_tai = int(time.time()) if now is None else now
-    if abs(hien_tai - ts) > CHATWOOT_SIGNATURE_MAX_AGE_S:
-        return False
-
-    signed = timestamp.encode() + b"." + raw_body
-    expected = "sha256=" + hmac.new(
-        secret.encode(), signed, hashlib.sha256
-    ).hexdigest()
-    return secrets.compare_digest(supplied, expected)
-
 
 # Vai của tiến trình này. `tat_ca` là mặc định để một máy một tiến trình —
 # cách chạy phổ biến nhất — không phải cấu hình thêm gì.
@@ -145,51 +106,6 @@ def nen_chay_vong_nen(cau_hinh=settings) -> bool:
     ra vì hàng đợi ứ) còn hơn bốn tiến trình cùng chạy (không ai nhận ra).
     """
     return str(getattr(cau_hinh, "vai_tro_tien_trinh", "tat_ca")) in VAI_CO_VONG_NEN
-
-
-def nen_chay_poller_legacy(cau_hinh=settings) -> bool:
-    """
-    Có được bật đường nạp tin CŨ không — đòi hỏi ý định tường minh.
-
-    VÌ SAO KHÔNG DÙNG `if settings.zalocrm_api_key` NHƯ TRƯỚC
-    ---------------------------------------------------------
-    `.env` không đi theo repo, nên không ai dọn nó khi kiến trúc đổi. Một
-    khoá cũ còn sót lại là chuyện bình thường; nó KHÔNG có nghĩa người vận
-    hành muốn chạy đường cũ.
-
-    Suy ra ý định từ sự tồn tại của cấu hình là cách hệ thống tự bật một
-    tính năng mà không ai yêu cầu — ở đây là chạy song song hai đường nạp
-    tin, sinh hội thoại trùng, và không có gì báo.
-
-    Tách thành hàm riêng thay vì viết thẳng trong `lifespan` để test được:
-    lifespan cần cả vòng đời app mới chạy, nên điều kiện nằm trong đó là
-    điều kiện không ai canh.
-    """
-    return bool(
-        getattr(cau_hinh, "legacy_polling_bat", False)
-        and cau_hinh.zalocrm_api_key
-    )
-
-
-async def poll_loop() -> None:
-    """
-    Hỏi ZaloCRM có tin mới không, mỗi vài giây.
-
-    Phải làm thế này vì ZaloCRM chạy webhook qua một chốt chặn SSRF từ chối
-    HTTP và mọi địa chỉ loopback/private — tức là không bao giờ gọi được về
-    máy local. Giai đoạn 2 (Zalo OA) sẽ là webhook thật; lớp ChannelAdapter
-    khiến việc đổi ấy không ảnh hưởng phần còn lại.
-    """
-    while True:
-        try:
-            if nen_chay_poller_legacy() and runtime.enabled():
-                for msg in await channels.keo_tin_moi():
-                    await xu_ly_tin_vao.handle_inbound(msg)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — vòng lặp nền không được chết
-            await db.log_event("poll.error", error=f"{type(exc).__name__}: {exc}"[:200])
-        await asyncio.sleep(settings.zalocrm_poll_seconds)
 
 
 # Chu kỳ kiểm phiên Zalo cá nhân. Đủ thưa để không quấy sidecar, đủ dày để
@@ -235,15 +151,34 @@ async def canh_han_token_meta_loop() -> None:
                 active_version=settings.credential_active_key_version,
             )
             loader = VaultCredentialLoader(repo, vault)
-            app_id = settings.meta_app_id or settings.messenger_app_id
+            await cau_hinh_dong.dong_bo(
+                khoa=("META_APP_ID", "META_APP_SECRET"), nem_loi=False
+            )
+            loi_meta = (
+                cau_hinh_dong.loi_doc("META_APP_ID")
+                or cau_hinh_dong.loi_doc("META_APP_SECRET")
+            )
+            app_id_chung = (
+                "" if loi_meta
+                else (cau_hinh_dong.lay("META_APP_ID") or settings.messenger_app_id)
+            )
+            app_secret_chung = (
+                "" if loi_meta
+                else (cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret)
+            )
 
             for kenh in (Channel.FACEBOOK, Channel.INSTAGRAM):
                 for acc in await repo.list_active_by_channel(kenh):
                     creds = await loader.load(acc.id) or {}
+                    meta_acc = acc.metadata if isinstance(acc.metadata, dict) else {}
                     kq = await hoi_meta(
                         token=str(creds.get("access_token") or ""),
-                        app_id=app_id,
-                        app_secret=str(creds.get("app_secret") or ""),
+                        app_id=str(
+                            creds.get("app_id")
+                            or meta_acc.get("meta_app_id")
+                            or app_id_chung
+                        ),
+                        app_secret=str(creds.get("app_secret") or app_secret_chung),
                     )
                     # None = không hỏi được. Im lặng có chủ ý: mạng hỏng biến
                     # thành báo động giả thì lần sau người ta bỏ qua cảnh báo
@@ -265,22 +200,25 @@ async def canh_han_token_meta_loop() -> None:
                     )
                     # Báo động đi vào webhook — chỗ chủ cửa hàng không mở
                     # (19.11.2026: cảnh báo từ hôm trước mà không ai biết).
-                    # Thêm một CÔNG VIỆC: hiện trên dashboard và tự báo nhân
-                    # viên. Khoá theo ngày hết hạn: mỗi đợt hết hạn một việc.
-                    from datetime import datetime, timedelta, timezone
+                    # BA-CV-01 (S17a): chuyển từ cong_viec sang thong_bao nội bộ
+                    # dẫn thẳng tới Kết nối kênh (`cc-ket-noi`), không đẻ task vào Danh sách công việc.
+                    from agent.core import thong_bao_noi_bo as _tb
 
-                    from agent.core import cong_viec as _cv
-
-                    han = (datetime.now(timezone.utc)
-                           + timedelta(days=max(0.0, float(con or 0)))).date()
-                    await _cv.tao_tu_kenh(
-                        tieu_de=(f"Đăng nhập Facebook lại cho '{acc.display_name[:60]}'"
-                                 + (f" — còn {max(0, int(con or 0))} ngày"
-                                    if kq["muc"] == "sap_het" else " — ĐÃ HẾT HẠN")),
-                        mo_ta=("Quyền dữ liệu Meta của kênh này sắp hết/đã hết: hết là "
-                               "tin khách không về nữa. Vào Kết nối → Kết nối Facebook "
-                               "bằng đăng nhập, chọn lại đúng Trang để gia hạn 90 ngày."),
-                        khoa=f"kenh:token_meta:{acc.id}:{han.isoformat()}",
+                    ly_do = (
+                        f"Token Meta của '{acc.display_name[:60]}' "
+                        + (
+                            f"còn {max(0, int(con or 0))} ngày — vào Kết nối → Kết nối Facebook "
+                            "đăng nhập lại để gia hạn 90 ngày."
+                            if kq["muc"] == "sap_het"
+                            else "ĐÃ HẾT HẠN — tin khách không về nữa. Vào Kết nối → Kết nối Facebook "
+                            "đăng nhập lại ngay."
+                        )
+                    )
+                    await _tb.bao_kenh_can_xac_thuc(
+                        acc.id,
+                        ten_tai_khoan=acc.display_name,
+                        kenh=kenh.value,
+                        ly_do=ly_do,
                     )
                     await canh_gac.bao_dong(
                         tieu_de="Token Meta sắp hết hạn",
@@ -387,6 +325,10 @@ async def giu_phien_zalo_loop() -> None:
                         actor="system",
                         so_tai_khoan=len(ket_qua["da_khoi_phuc"]),
                     )
+                    from agent.core import thong_bao_noi_bo
+
+                    for aid_ok in ket_qua["da_khoi_phuc"]:
+                        await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, aid_ok)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 — vòng nền không được chết
@@ -628,18 +570,6 @@ async def lifespan(app: FastAPI):
         )
     )
 
-    poller = None
-    if nen_chay_poller_legacy():
-        # Nói TO khi chạy đường cũ. Một tính năng di sản chạy im lặng là
-        # tính năng không ai nhớ là đang bật, cho tới lúc nó sinh hội thoại
-        # trùng và không ai hiểu vì sao.
-        await db.log_event(
-            "legacy.polling.bat",
-            actor="system",
-            canh_bao="Đường nạp tin ZaloCRM cũ ĐANG CHẠY song song với "
-                     "connector native — chỉ nên bật khi đang migration",
-        )
-        poller = _nen(poll_loop())
     _nen(don_du_lieu_loop())
     # Canh gác: phát hiện SUY GIẢM (model chết, kênh mất kết nối, sao
     # lưu cũ). KHÔNG phát hiện được chính tiến trình này chết — lúc đó
@@ -681,8 +611,6 @@ async def lifespan(app: FastAPI):
         app.state.mcp_app = _m
         mcp_ctx = _m.router.lifespan_context(_m)
         await mcp_ctx.__aenter__()
-    if poller:
-        await db.log_event("poll.start", every_s=settings.zalocrm_poll_seconds)
 
     yield
 
@@ -699,7 +627,6 @@ async def lifespan(app: FastAPI):
         with suppress(asyncio.CancelledError):
             await task
 
-    await zalo_acc.aclose()
     await channels.dong_tat_ca()
     await db.close_db()
 
@@ -959,17 +886,6 @@ async def ws_tich_hop(ws: WebSocket, ten: str, duong: str):
     await tich_hop.cau_websocket(ws, ten, duong)
 
 
-@app.websocket("/cable")
-async def ws_cable(ws: WebSocket):
-    """
-    Hộp thư Chatwoot sống nhờ ActionCable ở `/cable` — và nó mở WebSocket
-    bằng đường TUYỆT ĐỐI, y như asset. Không có đường này thì giao diện vẫn
-    mở, vẫn đăng nhập được, nhưng tin nhắn mới KHÔNG bao giờ tự hiện: người
-    trực phải bấm F5. Đó là kiểu hỏng tệ nhất — trông như đang chạy.
-    """
-    await tich_hop.cau_websocket(ws, "chatwoot", "cable")
-
-
 app.include_router(api_router)
 app.include_router(channel_accounts_router)
 app.include_router(contacts_router)
@@ -978,6 +894,7 @@ app.include_router(cong_viec_router)
 app.include_router(thong_bao_noi_bo_router)
 app.include_router(ho_so_agent_router)
 app.include_router(erp_router)
+app.include_router(san_pham_gia_km_router)
 app.include_router(routing_admin_router)
 app.include_router(retention_router)
 app.include_router(inbox_router)
@@ -1000,6 +917,7 @@ app.include_router(tich_hop.router)
 app.include_router(tra_loi_nhanh_router)
 app.include_router(tu_dong_router)
 app.include_router(lich_ca_router)
+app.include_router(ca_truc_router)
 app.include_router(hoi_thoai_nhan_router)
 app.include_router(danh_muc_nhan_router)
 app.include_router(bao_cao_nhan_vien_router)
@@ -1031,7 +949,7 @@ quyen.kiem_moi_route_co_quyen(app)
 
 @app.get("/healthz")
 async def healthz() -> dict:
-    return {"ok": True, "runtime": dict(runtime.STATE)}
+    return {"ok": True, "runtime": await runtime.nap()}
 
 
 # ---------------------------------------------------------------
@@ -1110,74 +1028,48 @@ async def _ban_giao_messenger(bg: dict, account_id=None) -> None:
         bg, account_id or channels.get("messenger").account_id, boi="messenger")
 
 
-@app.post("/webhook")
 @app.post("/webhook/{kenh}")
 async def webhook(
-    request: Request, tasks: BackgroundTasks, kenh: str = "zalocrm"
+    request: Request, tasks: BackgroundTasks, kenh: str
 ) -> JSONResponse:
     """
-    Cửa vào chung cho mọi kênh đẩy webhook.
-
-    `/webhook` không có tên kênh vẫn về ZaloCRM để cấu hình cũ không hỏng.
-    Chatwoot trỏ về `/webhook/chatwoot`.
+    Cửa vào chung cho các kênh đẩy webhook theo tên kênh (`/webhook/{kenh}`).
     """
     raw_body = await request.body()
 
-    # Bản Chatwoot hiện tại ký HMAC trên timestamp + raw body. Khi cấu hình
-    # secret riêng, bắt buộc chữ ký hợp lệ; query token cũ chỉ còn là đường
-    # tương thích trong lúc chưa chuyển cấu hình.
-    if kenh == "chatwoot" and settings.chatwoot_webhook_secret:
-        if not _chatwoot_signature_hop_le(raw_body, request.headers):
-            return JSONResponse(
-                {"ok": False, "error": "chữ ký Chatwoot không hợp lệ"},
-                status_code=401,
-            )
-    else:
-        # CHƯA CẤU HÌNH THÌ TỪ CHỐI, KHÔNG PHẢI CHO QUA.
-        #
-        # Bản trước viết `elif settings.webhook_secret:` — bí mật trống thì
-        # bỏ qua kiểm tra hoàn toàn, và cửa này mở toang cho mọi người trên
-        # Internet đẩy tin giả vào hộp thư.
-        #
-        # Đây là lần thứ BA cùng một khuôn trong repo này: `doc_thach_thuc`
-        # của webhook Meta và `kiem_bi_mat_webhook` của vận chuyển đều từng
-        # như vậy. Cả ba giờ cùng một luật: danh sách rỗng nghĩa là TỪ CHỐI.
-        if not settings.webhook_secret:
-            return JSONResponse(
-                {"ok": False,
-                 "error": "WEBHOOK_SECRET chưa cấu hình — từ chối mọi webhook. "
-                          "Sinh bằng: python -m scripts.sinh_token WEBHOOK_SECRET"},
-                status_code=503,
-            )
-        supplied = (
-            request.headers.get("x-webhook-secret")
-            or request.query_params.get("token", "")
-            or ""
+    # CHƯA CẤU HÌNH THÌ TỪ CHỐI, KHÔNG PHẢI CHO QUA.
+    #
+    # Bản trước viết `elif settings.webhook_secret:` — bí mật trống thì
+    # bỏ qua kiểm tra hoàn toàn, và cửa này mở toang cho mọi người trên
+    # Internet đẩy tin giả vào hộp thư.
+    #
+    # Đây là lần thứ BA cùng một khuôn trong repo này: `doc_thach_thuc`
+    # của webhook Meta và `kiem_bi_mat_webhook` của vận chuyển đều từng
+    # như vậy. Cả ba giờ cùng một luật: danh sách rỗng nghĩa là TỪ CHỐI.
+    if not settings.webhook_secret:
+        return JSONResponse(
+            {"ok": False,
+             "error": "WEBHOOK_SECRET chưa cấu hình — từ chối mọi webhook. "
+                      "Sinh bằng: python -m scripts.sinh_token WEBHOOK_SECRET"},
+            status_code=503,
         )
-        if not secrets.compare_digest(supplied, settings.webhook_secret or ""):
-            return JSONResponse({"ok": False, "error": "sai secret"}, status_code=401)
+    supplied = (
+        request.headers.get("x-webhook-secret")
+        or request.query_params.get("token", "")
+        or ""
+    )
+    if not secrets.compare_digest(supplied, settings.webhook_secret or ""):
+        return JSONResponse({"ok": False, "error": "sai secret"}, status_code=401)
 
     try:
         payload = json.loads(raw_body)
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
         return JSONResponse({"ok": False, "error": "payload không phải JSON"}, 400)
 
-    # Hai sự kiện không phải tin khách nhưng quyết định ai đang chịu trách
-    # nhiệm: nhân viên vừa trả lời, hoặc hội thoại được mở/giải quyết.
-    if kenh == "chatwoot":
-        event = payload.get("event")
-        if chatwoot.la_tin_nhan_vien(payload) or event == "conversation_status_changed":
-            tasks.add_task(
-                _xu_ly_su_kien_chatwoot,
-                payload,
-                channels.get("chatwoot").account_id,
-            )
-            return JSONResponse({"ok": True, "queued": event})
-
     # `parse_nhieu` chứ không `parse`: MỘT payload có thể mang NHIỀU tin.
     # Messenger gói `entry[].messaging[]`, khách gõ ba tin liên tiếp thì cả
     # ba về cùng một request. Lấy đúng một tin nghĩa là hai tin sau biến mất
-    # trong im lặng. Hai kênh cũ vẫn trả về danh sách một phần tử.
+    # trong im lặng.
     try:
         adapter = channels.get(kenh)
     except channels.KenhKhongTonTai:
@@ -1194,105 +1086,6 @@ async def webhook(
     for m in inbound:
         await hop_thu_ben.nhan(m, tasks)
     return JSONResponse({"ok": True, "queued": len(inbound)})
-
-
-async def _xu_ly_su_kien_chatwoot(payload: dict, account_id=None) -> None:
-    """
-    Đồng bộ nửa còn lại của bàn giao người–Agent.
-
-    Agent chuyển việc sang Chatwoot đã có từ trước. Hàm này làm chiều ngược:
-    lưu lời nhân viên để lịch sử không đứt, khoá Agent ngay khi người thật
-    lên tiếng, và chỉ mở lại khi hội thoại đã resolved rồi được mở lần nữa.
-    """
-    conversation_ref = chatwoot.ma_hoi_thoai(payload)
-    if not conversation_ref:
-        await db.log_event("chatwoot.webhook_thieu_hoi_thoai")
-        return
-
-    event = payload.get("event")
-    if chatwoot.la_tin_nhan_vien(payload):
-        message_id = str(payload.get("id") or "")
-        if await db.seen_webhook(f"chatwoot:staff:{message_id}"):
-            return
-        conv = await db.fetchrow(
-            "SELECT id FROM conversations WHERE account_id = $1 "
-            "AND external_id = $2",
-            account_id or channels.get("chatwoot").account_id,
-            conversation_ref,
-        )
-        if conv is None:
-            await db.log_event(
-                "chatwoot.staff_khong_co_hoi_thoai",
-                external_id=conversation_ref,
-                message_id=message_id,
-            )
-            return
-
-        content = str(payload.get("content") or "").strip()
-        if not content and payload.get("attachments"):
-            content = f"[Nhân viên gửi {len(payload['attachments'])} tệp]"
-        if content:
-            await db.execute(
-                "INSERT INTO messages (conversation_id, role, content, delivered) "
-                "VALUES ($1,'staff',$2,TRUE)",
-                conv["id"],
-                content,
-            )
-        await db.execute(
-            "UPDATE conversations SET status = 'escalated', mode = 'human', "
-            "version = version + 1, "
-            "outcome = 'escalated', msg_count = msg_count + $2, "
-            "updated_at = now() WHERE id = $1",
-            conv["id"],
-            1 if content else 0,
-        )
-        sender = payload.get("sender") or {}
-        await db.log_event(
-            "chatwoot.staff_takeover",
-            actor="staff",
-            ref_id=conv["id"],
-            ten=str(sender.get("name") or "")[:100],
-        )
-        return
-
-    if event != "conversation_status_changed":
-        return
-    status = str(payload.get("status") or "")
-    marker = payload.get("updated_at") or payload.get("timestamp") or ""
-    if await db.seen_webhook(
-        f"chatwoot:status:{conversation_ref}:{status}:{marker}"
-    ):
-        return
-
-    if status == "resolved":
-        conv = await db.fetchrow(
-            "UPDATE conversations SET status = 'closed', outcome = 'resolved', "
-            "updated_at = now() WHERE account_id = $1 AND external_id = $2 "
-            "RETURNING id",
-            account_id or channels.get("chatwoot").account_id,
-            conversation_ref,
-        )
-        if conv:
-            await db.log_event(
-                "chatwoot.resolved", actor="staff", ref_id=conv["id"]
-            )
-    elif status == "open":
-        # Chỉ hội thoại do người trực ĐÃ giải quyết mới tự trả về Agent.
-        # Một hội thoại đang escalated mà nhân viên chỉ mở ra xem vẫn phải
-        # nằm trong tay người; mở khoá ở đó sẽ tạo hai giọng nói cùng lúc.
-        conv = await db.fetchrow(
-            "UPDATE conversations SET status = 'auto', outcome = NULL, "
-            "updated_at = now() WHERE account_id = $1 AND external_id = $2 "
-            "AND status = 'closed' RETURNING id",
-            account_id or channels.get("chatwoot").account_id,
-            conversation_ref,
-        )
-        if conv:
-            await db.log_event(
-                "chatwoot.agent_nhan_lai", ref_id=conv["id"]
-            )
-
-
 
 
 # ---------------------------------------------------------------

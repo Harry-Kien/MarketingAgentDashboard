@@ -20,6 +20,7 @@ from contextvars import ContextVar
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from agent import db, ngan_sach
 from agent.config import ROOT, settings
@@ -51,7 +52,7 @@ def _model_chat() -> str:
     """
     from agent import cau_hinh_dong
 
-    return cau_hinh_dong.lay("MODEL_CHAT") or settings.model_chat
+    return cau_hinh_dong.lay("MODEL_CHAT")
 
 
 # ĐỌC: BẢN ĐỒ TỆP NÀY — năm chặng của respond(), theo đúng thứ tự mã chạy.
@@ -150,6 +151,8 @@ MA_CHUYEN_KHAC: dict[str, str] = {
     "cong_cu_chuyen_nguoi": "Agent chủ động gọi công cụ chuyển người",
     "cong_cu_yeu_cau": "Công cụ trả về yêu cầu cần người xử lý",
     "dung_bat_thuong": "Model dừng bất thường (chặn an toàn, cắt vì hết token, gọi hàm hỏng)",
+    "hua_giam_gia": "Chặn AI hứa giảm giá / ưu đãi ngoài chính sách (BR-GC-06)",
+    "bao_thanh_cong_gia": "Chặn AI thông báo giao dịch hoàn tất khi chưa có bằng chứng xác thực (BR-CROSS-06)",
 }
 
 
@@ -609,7 +612,7 @@ def _co_du_lieu_that(out) -> bool:
     """
     if not isinstance(out, dict):
         return bool(out)
-    if "loi" in out:
+    if "loi" in out or out.get("bi_chan"):
         return False
     if out.get("tim_thay") is False:
         return False
@@ -767,7 +770,7 @@ async def respond(
         if not dang_thu:
             await db.log_event(
                 "bao_mat.injection", ref_id=conversation_id, dau_hieu=dau_hieu,
-                trich=str(question)[:200],
+                trich=question[:200],
             )
         return Reply(
             text="Để em chuyển anh/chị sang nhân viên hỗ trợ trực tiếp nhé.",
@@ -776,6 +779,13 @@ async def respond(
                             + ", ".join(dau_hieu),
             luoi_bat="injection",
         )
+
+    # Đồng bộ cấu hình kết nối từ PostgreSQL một lần ở đầu lượt xử lý (sau
+    # các cửa chặn miễn phí) để mọi tiến trình dùng đúng provider/khoá/model
+    # mới nhất; hỏng-đóng nếu cấu hình nhóm model trong CSDL lỗi đọc/giải mã.
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nhom="model")
 
     # ĐỌC: ══ CHẶNG 2 · DỰNG NGỮ CẢNH ═══════════════════════════════════
     # ĐỌC: Ba nguồn ghép lại thành thứ mô hình sẽ đọc:
@@ -889,7 +899,7 @@ async def respond(
     used_tool = False      # đã gọi tool nào chưa — dùng cho lưới "hứa mà không làm"
     co_du_lieu = False     # tool đã trả về DỮ LIỆU THẬT chưa — dùng cho độ tin cậy
     vong_truoc_khoa: list[tuple[tuple[str, str], ...]] = []
-    da_thuc_thi_tac_dung_phu: dict[tuple[str, str], dict] = {}
+    da_thuc_thi_tac_dung_phu: dict[tuple[str, str], dict[str, Any]] = {}
     da_thuc = False   # đã nhắc model gọi công cụ chưa (chỉ nhắc một lần)
     escalate = False
     escalate_reason = ""
@@ -936,8 +946,17 @@ async def respond(
     # Số đã tiêu được gắn lên ngoại lệ để tầng kênh cộng vào chi phí HỘI
     # THOẠI (agent/omnichannel/agent_loi.py) — trần 0,25 USD mỗi hội thoại
     # cũng không được mù.
+    from agent.core import agent_bat
+
     try:
-        for _ in range(MAX_TOOL_ROUNDS):
+        for vong_idx in range(MAX_TOOL_ROUNDS):
+            if vong_idx > 0:
+                # Trước khi mở vòng gọi LLM tiếp theo (sau công cụ hoặc nhắc gọi công cụ):
+                # nếu AI đã bị tắt trong lúc thực thi vòng trước thì dừng ngay, không gọi thêm LLM.
+                await agent_bat.bao_dam_ai_con_bat(
+                    diem=f"truoc_vong_llm:{vong_idx + 1}",
+                    conversation_id=conversation_id,
+                )
             result = await llm.complete(
                 # Phần ổn định mang cache_control; ngữ cảnh RAG biến động nằm SAU.
                 system=llm.cached_system(SYSTEM, context),
@@ -990,6 +1009,10 @@ async def respond(
                 # thay vì gửi lời hứa suông cho khách. Chỉ ép ĐÚNG MỘT LẦN, nếu
                 # không thì một model cứng đầu sẽ quay vòng tới hết trần chi phí.
                 if _stalls(final_text) and not used_tool and not da_thuc:
+                    await agent_bat.bao_dam_ai_con_bat(
+                        diem="truoc_vong_nhac_cong_cu",
+                        conversation_id=conversation_id,
+                    )
                     da_thuc = True
                     messages.append({"role": "assistant", "content": final_text})
                     messages.append({"role": "user", "content":
@@ -1054,6 +1077,10 @@ async def respond(
                     json.dumps(tham_so or {}, sort_keys=True, ensure_ascii=False, default=str),
                 )
                 if la_tac_dung_phu and khoa_tdp in da_thuc_thi_tac_dung_phu:
+                    await agent_bat.bao_dam_ai_con_bat(
+                        diem=f"cong_cu_lap:{ten_tool}",
+                        conversation_id=conversation_id,
+                    )
                     out = {
                         **da_thuc_thi_tac_dung_phu[khoa_tdp],
                         "da_chan_lap": True,
@@ -1094,15 +1121,19 @@ async def respond(
                 # dẫn, `grounded` sai, và độ tin cậy không phản ánh việc agent
                 # vừa tìm ra đúng tài liệu cần — tức là nó tra xong rồi bị phạt.
                 if la_tai_lieu and isinstance(out, dict) and out.get("tim_thay"):
-                    for d in out.get("doan") or []:
-                        passages.append(rag.Passage(
-                            doc_title=d.get("tai_lieu", ""),
-                            content=d.get("noi_dung", ""),
-                            score=float(d.get("diem") or 0.0),
-                            version_id=_uuid_or_none(d.get("version_id")),
-                            version=d.get("phien_ban"),
-                            chunk_id=_uuid_or_none(d.get("chunk_id")),
-                        ))
+                    doan_ds = out.get("doan")
+                    if isinstance(doan_ds, list):
+                        for d in doan_ds:
+                            if not isinstance(d, dict):
+                                continue
+                            passages.append(rag.Passage(
+                                doc_title=d.get("tai_lieu", ""),
+                                content=d.get("noi_dung", ""),
+                                score=float(d.get("diem") or 0.0),
+                                version_id=_uuid_or_none(d.get("version_id")),
+                                version=d.get("phien_ban"),
+                                chunk_id=_uuid_or_none(d.get("chunk_id")),
+                            ))
                 # ĐỌC: MỘT CHỮ `elif` — và nó là bản vá cho lỗi XANH GIẢ.
                 # ĐỌC: Bản trước cộng thưởng độ tin cậy cho MỌI lời gọi công cụ,
                 # ĐỌC: kể cả lời gọi KHÔNG TÌM THẤY GÌ. Hậu quả: agent tra hụt lại
@@ -1196,17 +1227,21 @@ async def respond(
         van_ban_luot, tri_thuc_luot, cong_cu_da_goi, co_du_lieu=co_du_lieu,
     )
 
+    co_ket_qua_giao_dich = dau_vet_ai._co_ket_qua_giao_dich_hop_le(cong_cu_da_goi)
     confidence = _confidence(passages, co_du_lieu)
-    thieu_can_cu_tra_loi = (not la_giao_tiep) and (
+    thieu_can_cu_tra_loi = (not la_giao_tiep) and (not co_ket_qua_giao_dich) and (
         (confidence < hs.nguong_tu_tin and not co_du_lieu)
         or (not co_du_lieu and not ho_tro_du)
     )
-    # Hai nguồn nói khác nhau về cùng một thứ (giá danh mục ≠ giá tài liệu,
-    # sổ đơn ≠ hãng vận chuyển…) cũng là căn cứ HỎNG, dù có dữ liệu công cụ:
-    # câu trả lời khi ấy là con số model chọn giùm. Trước 03.12.2026 đây chỉ
-    # là nhãn cho người duyệt, và ở chế độ tự động bản nháp mâu thuẫn tự gửi.
-    mau_thuan_nguon = (not la_giao_tiep) and bool(
-        dau_vet_ai._mau_thuan(cong_cu_da_goi, tri_thuc_luot))
+    # Hai nguồn nói khác nhau mà chưa có dữ liệu thương mại ERPNext đủ thẩm quyền
+    # phân xử (hoặc AI trích nhầm giá cũ từ tài liệu RAG trái với ERPNext sống)
+    # thì chuyển nhân viên kiểm tra, không tự gửi. Đồng thời không che giấu khi
+    # lượt vừa phát sinh kết quả giao dịch thương mại thật (đặt/sửa/huỷ đơn).
+    mau_thuan_nguon = (
+        (not la_giao_tiep)
+        and (not co_ket_qua_giao_dich)
+        and bool(dau_vet_ai._mau_thuan(cong_cu_da_goi, tri_thuc_luot, van_ban=van_ban_luot))
+    )
     if (thieu_can_cu_tra_loi or mau_thuan_nguon) and _bat("tin_cay_thap"):
         escalate = True
         if mau_thuan_nguon and not thieu_can_cu_tra_loi:
@@ -1266,6 +1301,43 @@ async def respond(
     # vì ảnh đã được hệ thống gửi riêng dưới dạng tệp tin đính kèm
     final_text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", final_text).strip()
 
+    # Rào chắn thương mại WP-CM-02 (chạy bổ sung sau 6 lớp LOP_LUOI, bảo toàn đủ 6 lớp gốc):
+    # - BR-GC-06: chặn tự cam kết giảm giá / quà tặng / freeship ngoài căn cứ có thẩm quyền.
+    # - BR-CROSS-06: chặn thông báo chốt/sửa/huỷ đơn, vận đơn, đổi trả, hoàn tiền thành công giả.
+    from agent.core import kiem_soat_giao_dich
+
+    bi_chan_thuong_mai = False
+    vp_giam = kiem_soat_giao_dich.kiem_tra_hua_giam_gia(final_text, cong_cu_da_goi, passages)
+    if vp_giam is not None:
+        bi_chan_thuong_mai = True
+        final_text = vp_giam.cau_thay_the
+        escalate = True
+        escalate_reason = escalate_reason or f"{vp_giam.ma_luat}: {vp_giam.ly_do}"
+        luoi_bat = luoi_bat or "hua_giam_gia"
+        if not dang_thu:
+            await db.log_event(
+                "bao_mat.chan_hua_giam_gia",
+                ref_id=conversation_id,
+                loai=vp_giam.loai,
+                bang_chung=vp_giam.bang_chung_vi_pham,
+            )
+    else:
+        vp_gd = kiem_soat_giao_dich.kiem_tra_bao_thanh_cong_gia(final_text, cong_cu_da_goi)
+        if vp_gd is not None:
+            bi_chan_thuong_mai = True
+            final_text = vp_gd.cau_thay_the
+            escalate = True
+            escalate_reason = escalate_reason or f"{vp_gd.ma_luat}: {vp_gd.ly_do}"
+            luoi_bat = luoi_bat or "bao_thanh_cong_gia"
+            if not dang_thu:
+                await db.log_event(
+                    "bao_mat.chan_bao_thanh_cong_gia",
+                    ref_id=conversation_id,
+                    loai_giao_dich=vp_gd.loai_giao_dich,
+                    trang_thai_thuc_te=vp_gd.trang_thai_thuc_te,
+                    bang_chung=vp_gd.bang_chung_vi_pham,
+                )
+
     # `messages.sources` đang là danh sách tên tài liệu và là contract cũ
     # của Inbox. Giữ nguyên contract đó; lưu dấu vết version/chunk đầy đủ ở
     # audit event để có thể chứng minh chính xác căn cứ nào đã đi vào model.
@@ -1277,10 +1349,8 @@ async def respond(
             sources=knowledge_refs,
         )
 
-    grounded_that = bool(
-        (not la_giao_tiep)
-        and ((passages and confidence >= hs.nguong_tu_tin and ho_tro_du) or (co_du_lieu and ho_tro_du))
-    )
+    grounded_that = ((not bi_chan_thuong_mai) and (not la_giao_tiep)
+        and ((passages and confidence >= hs.nguong_tu_tin and ho_tro_du) or (co_du_lieu and ho_tro_du)))
     sources_that = list(dict.fromkeys(p.doc_title for p in passages)) if grounded_that else []
 
     return Reply(
@@ -1329,7 +1399,7 @@ def _tri_thuc_cho_dau_vet(passages: list[rag.Passage]) -> list[dict]:
             "version": p.version,
             "chunk_id": str(p.chunk_id) if p.chunk_id else None,
             "title": p.doc_title,
-            "diem": round(float(p.score or 0.0), 3),
+            "diem": round(p.score or 0.0, 3),
             "trich": (noi_dung if len(noi_dung) <= _TRICH_TOI_DA
                       else noi_dung[:_TRICH_TOI_DA] + "…"),
         })

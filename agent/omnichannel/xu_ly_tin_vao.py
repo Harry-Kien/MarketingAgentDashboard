@@ -379,7 +379,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
     # (agent/core/luot_ai.py). Mở ở đây chứ không sớm hơn: các nhánh phía
     # trên là hệ thống quyết định, AI chưa chạy. Đóng lượt: decorator
     # `pham_vi_luot` của hàm này, ở MỌI lối ra.
-    luot_ai.bat_dau(cid, getattr(ingested, "message_id", None))
+    luot_ai.bat_dau(cid, getattr(ingested, "message_id", None), che_do=runtime.mode())
 
     # Agent SẮP trả lời: báo khách đang nói với trợ lý AI (một lần mỗi hội
     # thoại). Đặt ở đây chứ không sớm hơn: các nhánh phía trên đều là lúc
@@ -431,7 +431,31 @@ async def handle_inbound(msg: InboundMessage) -> None:
             customer_ref=msg.customer_ref, channel=msg.channel,
             anh=khoi_anh or None, ho_so=ho_so,
         )
+    except agent_bat.DungLuotAI as exc:
+        # Lượt AI bị dừng có chủ ý do công tắc đã tắt hoặc không đọc được cấu
+        # hình runtime: kết thúc sạch, KHÔNG coi là lỗi kỹ thuật (`agent.error`),
+        # KHÔNG gửi fallback khách và KHÔNG kích hoạt retry.
+        await agent_bat.ghi_nhan_dung_luot(
+            cid,
+            ly_do=exc.ly_do,
+            chi_phi=float(getattr(exc, "chi_phi_da_tieu", 0.0) or 0.0),
+            diem=exc.diem or "giua_luot",
+        )
+        return
     except Exception as exc:  # noqa: BLE001 — suy giảm êm, không bao giờ im lặng
+        # Nếu AI đã bị tắt trong lúc gọi LLM/công cụ rồi rơi vào nhánh lỗi,
+        # không gửi câu fallback cho khách và không phát cảnh báo sự cố giả.
+        kq_con_bat = await agent_bat.kiem_tra_tiep_tuc_luot(
+            diem="nhanh_loi", conversation_id=cid
+        )
+        if not kq_con_bat.duoc:
+            await agent_bat.ghi_nhan_dung_luot(
+                cid,
+                ly_do=kq_con_bat.ly_do,
+                chi_phi=float(getattr(exc, "chi_phi_da_tieu", 0.0) or 0.0),
+                diem=f"nhanh_loi:{type(exc).__name__}",
+            )
+            return
         # Chuyển người ĐỦ như mọi nhánh khác (công việc, báo nhân viên, báo
         # khách, cộng chi phí) và báo động khi lỗi lặp — xem agent_loi.py.
         # Bản trước chỉ đổi trạng thái + ghi `agent.error`: khoá API hỏng là
@@ -444,6 +468,20 @@ async def handle_inbound(msg: InboundMessage) -> None:
         runtime.clear_busy(cid)
         with suppress(Exception):
             await adapter.bao_dang_go(msg.conversation_ref, False)
+
+    # CHỐT CUỐI LƯỢT (AI-Đ2.2): kiểm tra lại công tắc AI toàn cục từ PostgreSQL
+    # ngay trước khi lưu bản nháp hoặc xếp hàng phản hồi gửi khách.
+    kq_truoc_gui = await agent_bat.kiem_tra_tiep_tuc_luot(
+        diem="truoc_phan_hoi", conversation_id=cid
+    )
+    if not kq_truoc_gui.duoc:
+        await agent_bat.ghi_nhan_dung_luot(
+            cid,
+            ly_do=kq_truoc_gui.ly_do,
+            chi_phi=float(reply.cost_usd or 0.0),
+            diem="truoc_phan_hoi",
+        )
+        return
 
     # PHẢN HỒI LỖI THỜI (DEV-03). Model mất vài giây tới vài chục giây; trong
     # lúc ấy khách có thể nhắn thêm, nhân viên có thể tiếp quản, hoặc hội
@@ -473,7 +511,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
     duyet_rieng = await db.fetchrow(
         "SELECT duyet_truoc_khi_gui FROM conversations WHERE id = $1", cid)
     co_duyet_rieng = bool(duyet_rieng and duyet_rieng.get("duyet_truoc_khi_gui"))
-    che_do_chung = runtime.mode()
+    che_do_chung = luot_ai.che_do_khong_nang_quyen(runtime.mode())
     auto_send = (che_do_chung == "auto" and not reply.escalate
                  and not co_duyet_rieng)
     gui_thang = auto_send and await adapter.can_send_now(msg.conversation_ref)
@@ -555,7 +593,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
     #
     # Chỉ ở chế độ auto. Chế độ assist thì người duyệt mọi thứ, tự gửi thêm
     # một câu là đi ngược ý nghĩa của chế độ đó.
-    elif reply.escalate and runtime.mode() == "auto":
+    elif reply.escalate and runtime.mode() == "auto" and che_do_chung == "auto":
         await bao_khach_dang_chuyen_nguoi(adapter, msg.conversation_ref, cid)
 
     # Khi đã enqueue, OutboundService đã tạo message cùng transaction với job.

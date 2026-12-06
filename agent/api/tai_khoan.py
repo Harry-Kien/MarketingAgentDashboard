@@ -11,6 +11,10 @@ from pydantic import BaseModel, Field
 from agent import db
 from agent.config import settings
 from agent.core import xac_thuc
+from agent.core.nen_tang import (
+    sql_khong_phai_cong_viec_phong_thu,
+    sql_khong_phai_hoi_thoai_phong_thu,
+)
 
 from .phu_thuoc import (
     TEN_COOKIE,
@@ -273,9 +277,11 @@ async def danh_sach_nguoi_dung(_: dict = Depends(can_quyen("nguoi_dung.doc"))) -
         # thấy ai đang ôm nhiều việc (mục 13.8).
         "       (SELECT count(*) FROM conversations c "
         "         WHERE c.assigned_to = nd.id AND c.mode = 'human' "
+        f"          AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
         "           AND c.state NOT IN ('resolved', 'closed'))::int AS so_hoi_thoai_giu, "
         "       (SELECT count(*) FROM cong_viec cv "
         "         WHERE cv.nguoi_nhan = nd.id "
+        f"          AND {sql_khong_phai_cong_viec_phong_thu('cv')} "
         "           AND cv.trang_thai IN ('moi', 'dang_lam'))::int AS so_viec_chua_xong "
         "FROM nguoi_dung nd "
         "LEFT JOIN nguoi_dung_vai_tro ndvt ON ndvt.nguoi_dung_id = nd.id "

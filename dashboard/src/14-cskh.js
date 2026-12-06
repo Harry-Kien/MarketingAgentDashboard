@@ -146,11 +146,13 @@ $("#mauNhanhForm")?.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   const id = f.mau_id.value;
-  const body = JSON.stringify({ ma_tat: f.ma_tat.value.trim().toLowerCase(),
-                                noi_dung: f.noi_dung.value });
+  const body = JSON.stringify({
+    ma_tat: f.ma_tat.value.trim().toLowerCase(),
+    noi_dung: f.noi_dung.value
+  });
   try {
     await api(id ? `/tra-loi-nhanh/${id}` : "/tra-loi-nhanh",
-              { method: id ? "PUT" : "POST", body });
+      { method: id ? "PUT" : "POST", body });
     toast("Đã lưu mẫu.");
     f.reset(); f.mau_id.value = "";
     loadMauNhanh();
@@ -166,7 +168,382 @@ $("#mauNhanhHuy")?.addEventListener("click", () => {
  * 360. Thêm nhãn và ghi chú bằng hộp hỏi (`hoiHop`) chứ không bằng ô trong
  * panel: vòng làm mới 6 giây dựng lại cả panel, chữ đang gõ trong đó sẽ mất. */
 
-/* Lọc theo thẻ ("Phân loại ▾"): 21a-nhan-loc.js. */
+/* Lọc hộp thư 3 cột: Trạng thái đọc | Thẻ hội thoại | Thẻ khách hàng.
+ * Mở/đóng dropdown, chọn và áp dụng KHÔNG đẩy Browser History entry.
+ * Đây là bộ lọc thẻ DUY NHẤT của hộp thư (chọn nhiều, lọc ở máy chủ theo
+ * ID); gắn/gỡ thẻ là ô "Phân loại" ở 21-nhan.js. */
+const locHopThuUi = {
+  mo: false,
+  nhap: { doc: "", nhanHoiThoai: [], nhanKhach: [] },
+  dmHoiThoai: [],
+  dmKhach: [],
+  nhanTheoId: {},
+  daTaiHoiThoai: false,
+  daTaiKhach: false,
+  khongQuyenKhach: false,
+};
+
+function _chuanConvLoc() {
+  state.convLoc = state.convLoc || {};
+  if (typeof state.convLoc.doc !== "string") state.convLoc.doc = "";
+  if (!Array.isArray(state.convLoc.nhanHoiThoai)) state.convLoc.nhanHoiThoai = [];
+  if (!Array.isArray(state.convLoc.nhanKhach)) state.convLoc.nhanKhach = [];
+  return state.convLoc;
+}
+
+function _demLocNhan() {
+  const l = _chuanConvLoc();
+  return (l.doc ? 1 : 0) + l.nhanHoiThoai.length + l.nhanKhach.length + (state.convNhan ? 1 : 0);
+}
+
+function _thongTinNhanLoc(id, loai) {
+  const sId = String(id);
+  const cu = locHopThuUi.nhanTheoId[sId];
+  if (cu) return cu;
+  return { id: sId, loai, ten: "(thẻ)", mau: MAU_NHAN_MAC_DINH, dang_dung: true };
+}
+
+function _veNutMoLocNhan() {
+  const nut = $("#btn-loc-nhan");
+  const dem = $("#loc-nhan-dem");
+  const xoa = $("#btn-xoa-loc-nhan");
+  const tong = _demLocNhan();
+  if (nut) {
+    nut.setAttribute("aria-expanded", locHopThuUi.mo ? "true" : "false");
+    nut.classList.toggle("is-on", tong > 0 || locHopThuUi.mo);
+  }
+  if (dem) {
+    dem.hidden = tong === 0;
+    dem.textContent = String(tong);
+  }
+  if (xoa) xoa.hidden = tong === 0;
+}
+
+function _veKhungLocNhan() {
+  const khung = $("#nhanLocKhung");
+  const dsHop = $(".convo__list");
+  if (!khung) return;
+  if (!locHopThuUi.mo) {
+    khung.hidden = true;
+    dsHop?.classList.remove("is-loc-mo");
+    _veNutMoLocNhan();
+    return;
+  }
+  dsHop?.classList.add("is-loc-mo");
+  khung.hidden = false;
+  const nhap = locHopThuUi.nhap;
+  const htSet = new Set((nhap.nhanHoiThoai || []).map(String));
+  const khSet = new Set((nhap.nhanKhach || []).map(String));
+  const coQuyenKhach = (typeof coQuyen === "function" ? coQuyen("khach.doc") : true) && !locHopThuUi.khongQuyenKhach;
+
+  const cotDoc = `
+    <div class="nhan-loc__cot">
+      <div class="nhan-loc__cot-dau">Trạng thái đọc</div>
+      <div class="nhan-loc__ds">
+        ${[["", "Tất cả"], ["da_doc", "Đã đọc"], ["chua_doc", "Chưa đọc"]].map(([val, ten]) => `
+          <label class="nhan-loc__muc">
+            <input type="radio" name="loc_trang_thai_doc" data-loc-doc="${esc(val)}" value="${esc(val)}"${nhap.doc === val ? " checked" : ""}>
+            <span>${esc(ten)}</span>
+          </label>`).join("")}
+      </div>
+    </div>`;
+
+  const veDsNhan = (ds, attr, daChon) => {
+    if (!ds.length) return '<p class="nhan-loc__trong">Chưa có thẻ nào.</p>';
+    return ds.map((n) => `
+      <label class="nhan-loc__muc" title="${esc(n.mo_ta || n.ten)}">
+        <input type="checkbox" ${attr}="${esc(n.id)}" value="${esc(n.id)}"${daChon.has(String(n.id)) ? " checked" : ""}>
+        ${chipNhan(n)}
+      </label>`).join("");
+  };
+
+  const cotHoiThoai = `
+    <div class="nhan-loc__cot">
+      <div class="nhan-loc__cot-dau">Thẻ hội thoại</div>
+      <div class="nhan-loc__ds">${locHopThuUi.daTaiHoiThoai
+      ? veDsNhan(locHopThuUi.dmHoiThoai, "data-loc-ht", htSet)
+      : '<p class="nhan-loc__trong">Đang tải…</p>'
+    }</div>
+    </div>`;
+
+  const cotKhach = `
+    <div class="nhan-loc__cot${coQuyenKhach ? "" : " is-khoa"}">
+      <div class="nhan-loc__cot-dau">Thẻ khách hàng</div>
+      <div class="nhan-loc__ds">${!coQuyenKhach
+      ? '<p class="nhan-loc__quyen-tb">Đã khoá: cần quyền xem khách hàng (<code>khach.doc</code>) để lọc theo thẻ khách hàng.</p>'
+      : locHopThuUi.daTaiKhach
+        ? veDsNhan(locHopThuUi.dmKhach, "data-loc-kh", khSet)
+        : '<p class="nhan-loc__trong">Đang tải…</p>'
+    }</div>
+    </div>`;
+
+  const html = `
+    <div class="nhan-loc__cot-ds">${cotDoc}${cotHoiThoai}${cotKhach}</div>
+    <div class="nhan-loc__chan">
+      <span class="nhan-loc__goi-y">Chọn nhiều thẻ: trong một cột là «hoặc», giữa các cột là «và».</span>
+      <div class="nhan-loc__chan-nut">
+        <button type="button" class="btn btn--sm btn--ghost" data-loc-xoa="1">Xoá bộ lọc</button>
+        <button type="button" class="btn btn--sm btn--primary" data-loc-ap-dung="1">Áp dụng</button>
+      </div>
+    </div>`;
+  const sig = JSON.stringify({
+    ht: locHopThuUi.dmHoiThoai.map((n) => [n.id, n.ten, n.mau, n.mo_ta]),
+    kh: coQuyenKhach ? locHopThuUi.dmKhach.map((n) => [n.id, n.ten, n.mau, n.mo_ta]) : null,
+    tht: locHopThuUi.daTaiHoiThoai,
+    tkh: locHopThuUi.daTaiKhach,
+    quyen: coQuyenKhach,
+  });
+  if (khung.dataset.sig !== sig) {
+    const cuon = $$(".nhan-loc__ds", khung).map((el) => el.scrollTop);
+    khung.innerHTML = html;
+    khung.dataset.sig = sig;
+    $$(".nhan-loc__ds", khung).forEach((el, i) => {
+      if (cuon[i]) el.scrollTop = cuon[i];
+    });
+  } else {
+    $$("[data-loc-doc]", khung).forEach((el) => {
+      const want = (el.value || "") === (nhap.doc || "");
+      if (el.checked !== want) el.checked = want;
+    });
+    $$("[data-loc-ht]", khung).forEach((el) => {
+      const want = htSet.has(String(el.dataset.locHt));
+      if (el.checked !== want) el.checked = want;
+    });
+    $$("[data-loc-kh]", khung).forEach((el) => {
+      const want = khSet.has(String(el.dataset.locKh));
+      if (el.checked !== want) el.checked = want;
+    });
+  }
+  _veNutMoLocNhan();
+}
+
+function veLocNhan(ds) {
+  if (Array.isArray(ds) && ds.length) {
+    ds.forEach((n) => {
+      if (n && n.id) locHopThuUi.nhanTheoId[String(n.id)] = { ...n, loai: n.loai || "hoi_thoai" };
+    });
+  }
+  const k = $("#nhanfilter");
+  if (k) {
+    const l = _chuanConvLoc();
+    const chips = [];
+    if (l.doc === "chua_doc" || l.doc === "da_doc") {
+      const tenDoc = l.doc === "chua_doc" ? "Chưa đọc" : "Đã đọc";
+      chips.push(`<span class="nhan-loc__chip"><span>Đọc: <b>${esc(tenDoc)}</b></span>
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-doc="1" aria-label="Bỏ lọc trạng thái đọc">×</button></span>`);
+    }
+    if (state.convNhan) {
+      const n = _thongTinNhanLoc(state.convNhan, "hoi_thoai");
+      chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(n.id)}" aria-label="Bỏ lọc thẻ ${esc(n.ten)}">×</button></span>`);
+    }
+    l.nhanHoiThoai.forEach((id) => {
+      const n = _thongTinNhanLoc(id, "hoi_thoai");
+      chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(id)}" aria-label="Bỏ lọc thẻ hội thoại ${esc(n.ten)}">×</button></span>`);
+    });
+    l.nhanKhach.forEach((id) => {
+      const n = _thongTinNhanLoc(id, "khach");
+      chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-kh="${esc(id)}" aria-label="Bỏ lọc thẻ khách hàng ${esc(n.ten)}">×</button></span>`);
+    });
+    k.hidden = !chips.length;
+    k.innerHTML = chips.length
+      ? chips.join("") + `<button type="button" class="btn btn--sm btn--ghost nhan-loc__bo-tat" id="btn-xoa-loc-nhan" data-bo-loc-tat-ca="1">Xoá bộ lọc</button>`
+      : "";
+  }
+  _veNutMoLocNhan();
+  if (locHopThuUi.mo) _veKhungLocNhan();
+}
+
+function dongBoDanhMucLocNhan(htDs, khDs, khoaKhach) {
+  const l = _chuanConvLoc();
+  const biGo = [];
+
+  if (Array.isArray(htDs)) {
+    locHopThuUi.daTaiHoiThoai = true;
+    locHopThuUi.dmHoiThoai = htDs;
+    htDs.forEach((n) => { locHopThuUi.nhanTheoId[String(n.id)] = { ...n, loai: "hoi_thoai" }; });
+    const hopLeHt = new Set(htDs.map((n) => String(n.id)));
+    if (state.convNhan && !hopLeHt.has(String(state.convNhan))) {
+      biGo.push(_thongTinNhanLoc(state.convNhan, "hoi_thoai").ten);
+      state.convNhan = "";
+    }
+    const giuHt = [];
+    l.nhanHoiThoai.forEach((id) => {
+      if (hopLeHt.has(String(id))) giuHt.push(String(id));
+      else biGo.push(_thongTinNhanLoc(id, "hoi_thoai").ten);
+    });
+    l.nhanHoiThoai = giuHt;
+    locHopThuUi.nhap.nhanHoiThoai = locHopThuUi.nhap.nhanHoiThoai.filter((id) => hopLeHt.has(String(id)));
+  }
+
+  locHopThuUi.khongQuyenKhach = !!khoaKhach;
+  if (khoaKhach) {
+    locHopThuUi.dmKhach = [];
+    locHopThuUi.daTaiKhach = true;
+    if (l.nhanKhach.length) {
+      l.nhanKhach = [];
+      biGo.push("thẻ khách hàng (thiếu quyền)");
+    }
+    locHopThuUi.nhap.nhanKhach = [];
+  } else if (Array.isArray(khDs)) {
+    locHopThuUi.daTaiKhach = true;
+    locHopThuUi.dmKhach = khDs;
+    khDs.forEach((n) => { locHopThuUi.nhanTheoId[String(n.id)] = { ...n, loai: "khach" }; });
+    const hopLeKh = new Set(khDs.map((n) => String(n.id)));
+    const giuKh = [];
+    l.nhanKhach.forEach((id) => {
+      if (hopLeKh.has(String(id))) giuKh.push(String(id));
+      else biGo.push(_thongTinNhanLoc(id, "khach").ten);
+    });
+    l.nhanKhach = giuKh;
+    locHopThuUi.nhap.nhanKhach = locHopThuUi.nhap.nhanKhach.filter((id) => hopLeKh.has(String(id)));
+  }
+
+  veLocNhan();
+  if (biGo.length) {
+    const duyNhat = [...new Set(biGo)];
+    toast(`Thẻ «${duyNhat.join(", ")}» không còn hiệu lực — đã gỡ khỏi bộ lọc.`, true);
+    return true;
+  }
+  return false;
+}
+
+async function _moHoacDongLocNhan(epMo) {
+  const moi = typeof epMo === "boolean" ? epMo : !locHopThuUi.mo;
+  locHopThuUi.mo = moi;
+  if (moi) {
+    const l = _chuanConvLoc();
+    locHopThuUi.nhap = {
+      doc: l.doc,
+      nhanHoiThoai: [...l.nhanHoiThoai],
+      nhanKhach: [...l.nhanKhach],
+    };
+    _veKhungLocNhan();
+    const xemKhach = typeof coQuyen === "function" ? coQuyen("khach.doc") : true;
+    try {
+      const [htRes, khRes] = await Promise.all([
+        api("/nhan/hoi-thoai").catch(() => null),
+        xemKhach ? api("/nhan/khach").catch(() => null) : Promise.resolve({ nhan: [] }),
+      ]);
+      dongBoDanhMucLocNhan(
+        htRes ? (htRes.nhan || []) : null,
+        khRes ? (khRes.nhan || []) : null,
+        !xemKhach,
+      );
+    } catch { /* bỏ qua lỗi mạng tạm */ }
+  } else {
+    _veKhungLocNhan();
+  }
+}
+
+function _xoaTatCaLocNhan() {
+  const l = _chuanConvLoc();
+  l.doc = "";
+  l.nhanHoiThoai = [];
+  l.nhanKhach = [];
+  l.giu = "";
+  l.sla = false;
+  state.convNhan = "";
+  locHopThuUi.nhap = { doc: "", nhanHoiThoai: [], nhanKhach: [] };
+  locHopThuUi.mo = false;
+  _veKhungLocNhan();
+  veLocNhan();
+  loadConversations();
+}
+
+$("#btn-loc-nhan")?.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  _moHoacDongLocNhan();
+});
+
+$("#nhanLocKhung")?.addEventListener("change", (ev) => {
+  const o = ev.target;
+  if (o.matches("[data-loc-doc]")) {
+    locHopThuUi.nhap.doc = o.value || "";
+    _veKhungLocNhan();
+  } else if (o.matches("[data-loc-ht]")) {
+    const id = String(o.dataset.locHt);
+    const s = new Set(locHopThuUi.nhap.nhanHoiThoai.map(String));
+    if (o.checked) s.add(id); else s.delete(id);
+    locHopThuUi.nhap.nhanHoiThoai = [...s];
+    _veKhungLocNhan();
+  } else if (o.matches("[data-loc-kh]")) {
+    const id = String(o.dataset.locKh);
+    const s = new Set(locHopThuUi.nhap.nhanKhach.map(String));
+    if (o.checked) s.add(id); else s.delete(id);
+    locHopThuUi.nhap.nhanKhach = [...s];
+    _veKhungLocNhan();
+  }
+});
+
+$("#nhanLocKhung")?.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-loc-ap-dung]")) {
+    const l = _chuanConvLoc();
+    const xemKhach = (typeof coQuyen === "function" ? coQuyen("khach.doc") : true) && !locHopThuUi.khongQuyenKhach;
+    l.doc = locHopThuUi.nhap.doc || "";
+    l.nhanHoiThoai = [...locHopThuUi.nhap.nhanHoiThoai];
+    l.nhanKhach = xemKhach ? [...locHopThuUi.nhap.nhanKhach] : [];
+    state.convNhan = "";
+    locHopThuUi.mo = false;
+    _veKhungLocNhan();
+    veLocNhan();
+    loadConversations();
+    return;
+  }
+  if (ev.target.closest("[data-loc-xoa]")) {
+    _xoaTatCaLocNhan();
+  }
+});
+
+$("#nhanfilter")?.addEventListener("click", (ev) => {
+  const l = _chuanConvLoc();
+  if (ev.target.closest("[data-bo-loc-tat-ca]")) {
+    _xoaTatCaLocNhan();
+    return;
+  }
+  if (ev.target.closest("[data-bo-loc-doc]")) {
+    l.doc = "";
+    locHopThuUi.nhap.doc = "";
+    veLocNhan();
+    loadConversations();
+    return;
+  }
+  const ht = ev.target.closest("[data-bo-loc-ht]");
+  if (ht) {
+    const id = String(ht.dataset.boLocHt);
+    if (String(state.convNhan || "") === id) state.convNhan = "";
+    l.nhanHoiThoai = l.nhanHoiThoai.filter((x) => String(x) !== id);
+    locHopThuUi.nhap.nhanHoiThoai = locHopThuUi.nhap.nhanHoiThoai.filter((x) => String(x) !== id);
+    veLocNhan();
+    loadConversations();
+    return;
+  }
+  const kh = ev.target.closest("[data-bo-loc-kh]");
+  if (kh) {
+    const id = String(kh.dataset.boLocKh);
+    l.nhanKhach = l.nhanKhach.filter((x) => String(x) !== id);
+    locHopThuUi.nhap.nhanKhach = locHopThuUi.nhap.nhanKhach.filter((x) => String(x) !== id);
+    veLocNhan();
+    loadConversations();
+  }
+});
+
+document.addEventListener("click", (ev) => {
+  if (!locHopThuUi.mo) return;
+  const wrap = $("#nhanLocWrap");
+  if (wrap && !wrap.contains(ev.target)) {
+    _moHoacDongLocNhan(false);
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && locHopThuUi.mo) {
+    _moHoacDongLocNhan(false);
+    $("#btn-loc-nhan")?.focus();
+  }
+});
 
 $("#convtim")?.addEventListener("input", (ev) => {
   clearTimeout(state.henTim);
@@ -177,7 +554,7 @@ $("#convtim")?.addEventListener("input", (ev) => {
   }, 300);
 });
 
-// Gắn/gỡ NHÃN hội thoại: chọn từ danh mục — xem 21-nhan.js. Ghi chú nội bộ
+// Gắn/gỡ THẺ hội thoại: ô "Phân loại" — xem 21-nhan.js. Ghi chú nội bộ
 // là một kiểu soạn trong ô soạn tin — xem 03b-thanh-hoi-thoai.js.
 
 /* ---------------- Hiệu suất nhân viên ---------------- */
@@ -213,14 +590,22 @@ document.addEventListener("click", async (ev) => {
 
 /* ---------------- Đã giải quyết ---------------- */
 document.addEventListener("click", async (ev) => {
-  if (!ev.target.closest("#btn-giai-quyet") || !state.openConv) return;
-  state.moHanhDong = null;   // nút có thể nằm trong menu "⋯" — đóng nó lại
+  if (!ev.target.closest("#btn-giai-quyet") || !state.openConv || state.dangXuLyHT) return;
+  const cid = state.openConv;
+  state.moHanhDong = null;
+  if (typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, true);
+  let xongApi = false;
   try {
-    const r = await api(`/inbox/conversations/${state.openConv}/giai-quyet`, { method: "POST" });
+    const r = await api(`/inbox/conversations/${cid}/giai-quyet`, { method: "POST" });
+    xongApi = true;
+    if (typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, false);
     toast(r.da_truoc ? "Hội thoại đã được giải quyết từ trước."
       : `Đã giải quyết${r.csat === "đã hỏi" ? " — đã hỏi khách chấm điểm" : ""}.`);
     loadConversations();
   } catch (e) { toast(e.message, true); }
+  finally {
+    if (!xongApi && typeof _datDangXuLyHT === "function") _datDangXuLyHT(cid, false);
+  }
 });
 
 /* ---------------- Bảo mật hai bước (TOTP) ---------------- */

@@ -23,11 +23,17 @@ async function moQuanLyNhan(el) {
       if (ev.key === "Escape" && QL.sua) { QL.sua = null; _veQuanLyNhan(el, true); }
     });
     _ganKeoTha(el);
+    // Tab hiện lại thì tải lại: thẻ có thể vừa được tạo từ ô Phân loại.
+    el.closest(".tabpanel")?.addEventListener("tab:hien", () => _veQuanLyNhan(el));
   }
   await _veQuanLyNhan(el);
 }
 
 async function _veQuanLyNhan(el, chiVe = false) {
+  if (typeof coQuyen === "function" && !coQuyen("cau_hinh.doc")) {
+    el.innerHTML = '<p class="empty">Bạn không có quyền xem danh mục thẻ (cần quyền <code>cau_hinh.doc</code>).</p>';
+    return;
+  }
   if (!chiVe) {
     try { el._nhan = await api("/nhan"); }
     catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }

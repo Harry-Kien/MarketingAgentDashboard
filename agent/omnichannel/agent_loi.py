@@ -97,8 +97,10 @@ async def chuyen_nguoi_vi_agent_loi(msg, cid: uuid.UUID, adapter, exc: BaseExcep
             tom_tat=(msg.text or "")[:200],
         )
     # Cùng quy tắc với nhánh chuyển người cuối `handle_inbound`: chỉ chế độ
-    # tự động mới tự gửi câu cho khách; chế độ Gợi ý thì người duyệt mọi thứ.
-    if runtime.mode() == "auto":
+    # tự động (và không tự nâng quyền giữa lượt) mới tự gửi câu cho khách.
+    from agent.core import luot_ai
+
+    if luot_ai.che_do_khong_nang_quyen(runtime.mode()) == "auto":
         with suppress(Exception):
             await xu_ly_tin_vao.bao_khach_dang_chuyen_nguoi(
                 adapter, msg.conversation_ref, cid)

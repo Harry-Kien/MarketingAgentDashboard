@@ -1,0 +1,246 @@
+{
+  "poc_app_meta": {
+    "app_name": "poc_tx_ext",
+    "files_created": [
+      "pyproject.toml",
+      "poc_tx_ext/__init__.py",
+      "poc_tx_ext/hooks.py",
+      "poc_tx_ext/api.py"
+    ],
+    "hooks_added": 0,
+    "whitelisted_methods": [
+      "poc_tx_ext.api.atomic_confirm_sales_order",
+      "poc_tx_ext.api.stateless_quote"
+    ],
+    "api_non_comment_loc": 204,
+    "core_erpnext_modified": false,
+    "core_frappe_modified": false
+  },
+  "retest_04": {
+    "retest_id": "RETEST-04",
+    "cases": {
+      "1_all_skus_sufficient": {
+        "http": 200,
+        "resp": {
+          "status": "CONFIRMED",
+          "sales_order": "SAL-ORD-2026-00408",
+          "docstatus": 1,
+          "grand_total": 950000.0,
+          "coupon_code": null,
+          "reserved_by_row": {
+            "ku5f8diagg": 1.0,
+            "ku5gqgce0b": 2.0
+          }
+        },
+        "so_docstatus": 1,
+        "sre_ok": [
+          {
+            "name": "MAT-SRE-2026-00187",
+            "voucher_no": "SAL-ORD-2026-00408",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "sre_part": [
+          {
+            "name": "MAT-SRE-2026-00188",
+            "voucher_no": "SAL-ORD-2026-00408",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "bin_ok": {
+          "actual_qty": 10.0,
+          "reserved_qty": 2.0,
+          "reserved_stock": 2.0,
+          "projected_qty": 8.0
+        },
+        "bin_part": {
+          "actual_qty": 2.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 1.0,
+          "projected_qty": 1.0
+        }
+      },
+      "2_one_sku_oos_rollback": {
+        "http": 417,
+        "err": "Row #2: Stock not available to reserve for the Item <strong>POC-RT04-OOS-52027</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong>.",
+        "so_docstatus_after": 0,
+        "sre_ok_after": [],
+        "sre_oos_after": [],
+        "bin_ok_before": {
+          "actual_qty": 10.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 10.0
+        },
+        "bin_ok_after": {
+          "actual_qty": 10.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 10.0
+        }
+      },
+      "3_multi_sku_partial_only_rollback": {
+        "http": 417,
+        "err": "Row #2: Only <strong>2.0 Nos</strong> available to reserve for the Item <strong>POC-RT04-PART-52027</strong>",
+        "so_docstatus_after": 0,
+        "sre_ok_after": [],
+        "sre_part_after": [],
+        "bin_ok_unchanged": true,
+        "bin_part_unchanged": true
+      },
+      "4_valid_voucher_insufficient_stock_rollback": {
+        "http": 417,
+        "err": "Row #2: Stock not available to reserve for the Item <strong>POC-RT04-OOS-52027</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong>.",
+        "so_docstatus_after": 0,
+        "sre_ok_after": [],
+        "coupon_used_after": 0,
+        "bin_ok_after": {
+          "actual_qty": 10.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 10.0
+        }
+      },
+      "5_exhausted_voucher_sufficient_stock_rollback": {
+        "http": 417,
+        "err": "Sorry, this coupon code is no longer valid",
+        "so_docstatus_after": 0,
+        "sre_ok_after": [],
+        "bin_ok_after": {
+          "actual_qty": 10.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 10.0
+        }
+      },
+      "6a0_control_naive_lock_stale_repeatable_read_5rounds": {
+        "rounds": 5,
+        "one_succeeded_exact": 5,
+        "both_succeeded_overcommit": 0,
+        "bin_mismatch_rounds": 0,
+        "note": "Chứng minh nếu đặt SELECT FOR UPDATE SAU khi Frappe đã mở consistent-read snapshot (REPEATABLE READ), Tx đến sau vẫn đọc snapshot cũ."
+      },
+      "6a_concurrent_2_atomic_confirms_with_bin_lock_20rounds": {
+        "rounds": 20,
+        "one_succeeded_exact": 20,
+        "both_succeeded_overcommit": 0,
+        "both_failed": 0,
+        "bin_mismatch_rounds": 0,
+        "exceptions": {
+          "Row #1: Stock not available to reserve for the Item <strong>": 20
+        }
+      },
+      "6b_atomic_confirm_vs_unlocked_material_issue_10rounds": {
+        "rounds": 10,
+        "both_committed_inconsistent": 10,
+        "se_blocked": 0,
+        "so_blocked": 0,
+        "bin_actual_ne_sle_rounds": 0,
+        "finding": "Kiểm chứng thực tế liệu SELECT FOR UPDATE chỉ ở một đường ghi có đủ bảo vệ khi đường ghi khác (Material Issue chuẩn) không cùng khóa hay không."
+      }
+    }
+  },
+  "retest_06": {
+    "retest_id": "RETEST-06",
+    "so_count_delta": 0,
+    "quotation_count_delta": 0,
+    "coupon_used_after_quotes": 0,
+    "case_6_1_in_memory_so_native_rules": {
+      "http": 200,
+      "result": {
+        "doctype": "Sales Order",
+        "is_saved_in_db": false,
+        "ignore_pricing_rule": 0,
+        "coupon_code": "POC-VOUCHER-LIMIT5",
+        "coupon_valid": true,
+        "coupon_error": null,
+        "total": 630000.0,
+        "additional_discount_percentage": 20.0,
+        "discount_amount": 126000.0,
+        "grand_total": 504000.0,
+        "items": [
+          {
+            "item_code": "POC-SKU-SERUM-30ML",
+            "qty": 2.0,
+            "price_list_rate": 350000.0,
+            "discount_percentage": 10.0,
+            "discount_amount": 35000.0,
+            "rate": 315000.0,
+            "amount": 630000.0,
+            "pricing_rules": "[\n \"PRLE-0001\"\n]"
+          }
+        ]
+      }
+    },
+    "case_6_2_in_memory_quotation_expired_coupon": {
+      "http": 200,
+      "result": {
+        "doctype": "Quotation",
+        "is_saved_in_db": false,
+        "ignore_pricing_rule": 0,
+        "coupon_code": "POC-VOUCHER-EXPIRED",
+        "coupon_valid": false,
+        "coupon_error": "Sorry, this coupon code's validity has expired",
+        "total": 630000.0,
+        "additional_discount_percentage": 0.0,
+        "discount_amount": 0.0,
+        "grand_total": 630000.0,
+        "items": [
+          {
+            "item_code": "POC-SKU-SERUM-30ML",
+            "qty": 2.0,
+            "price_list_rate": 350000.0,
+            "discount_percentage": 10.0,
+            "discount_amount": 35000.0,
+            "rate": 315000.0,
+            "amount": 630000.0,
+            "pricing_rules": "[\n \"PRLE-0001\"\n]"
+          }
+        ]
+      }
+    },
+    "case_6_3_in_memory_so_ignore_pr_custom_cap": {
+      "http": 200,
+      "result": {
+        "doctype": "Sales Order",
+        "is_saved_in_db": false,
+        "ignore_pricing_rule": 1,
+        "coupon_code": null,
+        "coupon_valid": null,
+        "coupon_error": null,
+        "total": 700000.0,
+        "additional_discount_percentage": 0.0,
+        "discount_amount": 100000.0,
+        "grand_total": 600000.0,
+        "items": [
+          {
+            "item_code": "POC-SKU-SERUM-30ML",
+            "qty": 2.0,
+            "price_list_rate": 350000.0,
+            "discount_percentage": 0.0,
+            "discount_amount": 0.0,
+            "rate": 350000.0,
+            "amount": 700000.0,
+            "pricing_rules": null
+          }
+        ]
+      }
+    },
+    "case_6_4_persist_so_with_ignore_pricing_rule": {
+      "http": 200,
+      "item_rate": 350000.0,
+      "item_disc_pct": 0.0,
+      "total": 700000.0,
+      "discount_amount": 100000.0,
+      "grand_total": 600000.0
+    }
+  }
+}

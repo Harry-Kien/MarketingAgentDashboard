@@ -13,6 +13,7 @@ from agent.config import settings
 from agent.channels.zalo_personal import ZaloPersonalAdapter
 from agent.channels.kiem_hinh_dang import HinhDangSai
 from agent.channels.kiem_hinh_dang import kiem as kiem_hinh_dang
+from agent.core.xac_thuc import duoc_phep
 from agent.omnichannel.credential_loader import VaultCredentialLoader
 from agent.omnichannel.account_verification import (
     NativeConnectionVerifier,
@@ -28,7 +29,6 @@ from agent.omnichannel.account_service import (
     CreateAccountCommand,
 )
 from agent.omnichannel.accounts import Channel
-from agent.core.xac_thuc import duoc_phep
 from agent.omnichannel.bi_mat_may_chu import (
     ThieuBiMatMayChu,
     bo_sung_bi_mat_may_chu,
@@ -113,16 +113,18 @@ def _actor(user: dict) -> AccountActor:
                         quyen=frozenset(user.get("quyen", ())))
 
 
-async def _lich_su(user: dict, account: Any, hanh_dong: str, truong: str) -> None:
+async def _lich_su(
+    user: dict, account: Any, hanh_dong: str, truong: str, *, conn: Any = None
+) -> bool:
     """Một dòng "ai đổi gì" cho màn Kết nối & Tích hợp — TÊN trường, không giá trị."""
     from agent import ket_noi_tich_hop
 
     kenh = getattr(account, "channel", "")
-    await ket_noi_tich_hop.ghi_lich_su(
+    return await ket_noi_tich_hop.ghi_lich_su(
         dich_vu=str(getattr(kenh, "value", kenh) or "kenh"), truong=truong,
         hanh_dong=hanh_dong, sua_boi=str(user.get("ten_dang_nhap") or "?"),
         bi_mat=hanh_dong == "doi_credential", account_id=getattr(account, "id", None),
-        doi_tuong=getattr(account, "display_name", None))
+        doi_tuong=getattr(account, "display_name", None), conn=conn)
 
 
 def _raise_public(exc: Exception) -> None:
@@ -273,6 +275,92 @@ async def create_account(
     return account.to_public(has_credentials=bool(credentials))
 
 
+async def _tai_du_lieu_suc_khoe_kenh(
+    accounts: list[Any], *, can_tin_vao: bool = True
+) -> tuple[dict[str, str], dict[str, str], dict[str, Any], dict[str, dict[str, Any]]]:
+    """Đọc lỗi sức khỏe gần nhất và sự kiện token Meta dùng chung cho Kết nối & Ca trực."""
+    ids = [a.id for a in accounts]
+    ly_do: dict[str, str] = {}
+    ma_loi: dict[str, str] = {}
+    tin_vao: dict[str, Any] = {}
+    token: dict[str, dict[str, Any]] = {}
+    if not ids:
+        return ly_do, ma_loi, tin_vao, token
+    for r in await db.fetch(
+        "SELECT DISTINCT ON (account_id) account_id, code, detail "
+        "FROM account_health_events WHERE account_id = ANY($1) AND status <> 'active' "
+        "ORDER BY account_id, observed_at DESC",
+        ids,
+    ):
+        ct = r["detail"] if isinstance(r["detail"], dict) else {}
+        ly_do[str(r["account_id"])] = str(ct.get("ly_do") or r["code"] or "")[:200]
+        ma_loi[str(r["account_id"])] = str(r["code"] or "")
+    if can_tin_vao:
+        for r in await db.fetch(
+            "SELECT c.account_id, max(m.created_at) AS luc "
+            "FROM messages m JOIN conversations c ON c.id = m.conversation_id "
+            "WHERE c.account_id = ANY($1) AND m.role = 'customer' GROUP BY c.account_id",
+            ids,
+        ):
+            tin_vao[str(r["account_id"])] = r["luc"]
+    theo_ten = {str(a.display_name or "")[:80]: str(a.id) for a in accounts}
+    for r in await db.fetch(
+        "SELECT kind, created_at, detail FROM events "
+        "WHERE kind IN ('meta.token_sap_het', 'meta.token_chet') "
+        "  AND created_at > now() - interval '2 days' ORDER BY created_at"
+    ):
+        ct = r["detail"] if isinstance(r["detail"], dict) else {}
+        aid = str(ct.get("account_id") or theo_ten.get(str(ct.get("tai_khoan") or ""), ""))
+        if aid:
+            token[aid] = {
+                "kind": r["kind"],
+                "luc": r["created_at"],
+                "ngay_con_lai": ct.get("ngay_con_lai"),
+            }
+    return ly_do, ma_loi, tin_vao, token
+
+
+async def lay_kenh_can_xac_thuc(
+    uid: UUID, *, is_admin: bool, limit: int = 5
+) -> dict[str, Any]:
+    """Lấy danh sách tài khoản kênh cần kết nối lại hoặc sắp hết hạn token Meta."""
+    from agent.core import thong_bao_noi_bo as tb_nb
+
+    accounts = await PostgresAccountRepository().list_for_user(uid, is_admin=is_admin)
+    ly_do, _ma_loi, _tin_vao, token = await _tai_du_lieu_suc_khoe_kenh(
+        accounts, can_tin_vao=False
+    )
+    muc: list[dict[str, Any]] = []
+    for a in accounts:
+        aid = str(a.id)
+        st = a.status.value
+        tk_ev = token.get(aid)
+        la_sap_het = bool(tk_ev and tk_ev["kind"] == "meta.token_sap_het")
+        la_chet = bool(tk_ev and tk_ev["kind"] == "meta.token_chet")
+        if st not in ("reauth_required", "degraded") and not la_sap_het and not la_chet:
+            continue
+        muc_tt = "chet" if (st == "reauth_required" or la_chet) else "canh_bao"
+        ly_do_k = ly_do.get(aid) or (
+            "Cần kết nối/xác thực lại kênh."
+            if st in ("reauth_required", "degraded")
+            else (
+                f"Token còn {tk_ev['ngay_con_lai']} ngày"
+                if la_sap_het and tk_ev and tk_ev.get("ngay_con_lai") is not None
+                else "Token cần gia hạn lại"
+            )
+        )
+        muc.append({
+            "id": aid,
+            "channel": a.channel.value,
+            "kenh_nhan": tb_nb.TEN_KENH.get(a.channel.value, a.channel.value),
+            "display_name": a.display_name,
+            "status": st,
+            "muc": muc_tt,
+            "ly_do": ly_do_k,
+        })
+    return {"so_luong": len(muc), "muc": muc[: max(1, min(limit, 50))]}
+
+
 @router.get("/suc-khoe-tong")
 async def suc_khoe_tong(
     user: dict = Depends(can_quyen("kenh.doc")),
@@ -288,53 +376,14 @@ async def suc_khoe_tong(
     còn lại của token lấy từ sự kiện vòng canh token đã ghi. Ba truy vấn cho
     MỌI tài khoản, không phải ba truy vấn mỗi thẻ.
     """
+    from agent.omnichannel import giai_thich_loi_kenh as gtl
     from agent.omnichannel import suc_khoe_kenh as skk
 
     accounts = await repository.list_for_user(
         UUID(str(user["id"])),
         is_admin=duoc_phep(user, "kenh.sua"),
     )
-    from agent.omnichannel import giai_thich_loi_kenh as gtl
-
-    ids = [a.id for a in accounts]
-    ly_do: dict[str, str] = {}
-    ma_loi: dict[str, str] = {}
-    tin_vao: dict[str, Any] = {}
-    token: dict[str, dict[str, Any]] = {}
-    if ids:
-        for r in await db.fetch(
-            """
-            SELECT DISTINCT ON (account_id) account_id, code, detail
-            FROM account_health_events
-            WHERE account_id = ANY($1) AND status <> 'active'
-            ORDER BY account_id, observed_at DESC
-            """, ids):
-            ct = r["detail"] if isinstance(r["detail"], dict) else {}
-            ly_do[str(r["account_id"])] = str(ct.get("ly_do") or r["code"] or "")[:200]
-            ma_loi[str(r["account_id"])] = str(r["code"] or "")
-        for r in await db.fetch(
-            """
-            SELECT c.account_id, max(m.created_at) AS luc
-            FROM messages m JOIN conversations c ON c.id = m.conversation_id
-            WHERE c.account_id = ANY($1) AND m.role = 'customer'
-            GROUP BY c.account_id
-            """, ids):
-            tin_vao[str(r["account_id"])] = r["luc"]
-        # Sự kiện của vòng canh token Meta. Bản cũ chỉ ghi TÊN tài khoản; bản
-        # mới ghi thêm account_id — khớp được cả hai.
-        theo_ten = {a.display_name[:80]: str(a.id) for a in accounts}
-        for r in await db.fetch(
-            """
-            SELECT kind, created_at, detail FROM events
-            WHERE kind IN ('meta.token_sap_het', 'meta.token_chet')
-              AND created_at > now() - interval '2 days'
-            ORDER BY created_at
-            """):
-            ct = r["detail"] if isinstance(r["detail"], dict) else {}
-            aid = str(ct.get("account_id") or theo_ten.get(str(ct.get("tai_khoan") or ""), ""))
-            if aid:
-                token[aid] = {"kind": r["kind"], "luc": r["created_at"],
-                              "ngay_con_lai": ct.get("ngay_con_lai")}
+    ly_do, ma_loi, tin_vao, token = await _tai_du_lieu_suc_khoe_kenh(accounts, can_tin_vao=True)
 
     kenh = []
     for a in accounts:
@@ -369,26 +418,48 @@ async def suc_khoe_tong(
     kenh.sort(key=lambda k: (thu_tu.get(str(k["muc"]), 9), str(k["channel"]),
                              str(k["display_name"])))
 
-    dc = skk.danh_gia_dia_chi_cong_khai(settings.public_base_url)
-    co_meta = bool((settings.meta_app_id or settings.messenger_app_id) and settings.meta_app_secret)
-    co_zalo = bool(settings.zalo_oa_app_id and settings.zalo_oa_secret_key)
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nem_loi=False)
+
+    loi_url = cau_hinh_dong.loi_doc("PUBLIC_BASE_URL")
+    if loi_url:
+        dc = skk.DongKenh(skk.DO, f"Lỗi đọc/giải mã CSDL cho PUBLIC_BASE_URL: {loi_url}", "")
+    else:
+        dc = skk.danh_gia_dia_chi_cong_khai(cau_hinh_dong.lay("PUBLIC_BASE_URL"))
+
+    loi_meta = cau_hinh_dong.loi_doc("META_APP_ID") or cau_hinh_dong.loi_doc("META_APP_SECRET")
+    meta_id = "" if loi_meta else (cau_hinh_dong.lay("META_APP_ID") or settings.messenger_app_id)
+    meta_secret = "" if loi_meta else (cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret)
+    co_meta = bool(not loi_meta and meta_id and meta_secret)
+
+    loi_zalo = cau_hinh_dong.loi_doc("ZALO_OA_APP_ID") or cau_hinh_dong.loi_doc("ZALO_OA_SECRET_KEY")
+    co_zalo = bool(
+        not loi_zalo
+        and cau_hinh_dong.lay("ZALO_OA_APP_ID")
+        and cau_hinh_dong.lay("ZALO_OA_SECRET_KEY")
+    )
+
     dieu_kien = [
         {"ten": "Địa chỉ công khai", "muc": dc.muc, "viec": dc.viec},
         {"ten": "Ứng dụng Meta (Facebook, Instagram)",
-         "muc": skk.XANH if co_meta else skk.VANG,
-         "viec": ("Đã khai — nối Trang bằng nút đăng nhập." if co_meta else
-                  "Chưa khai META_APP_ID / META_APP_SECRET trong .env — nút đăng nhập "
-                  "Facebook chưa dùng được.")},
+         "muc": skk.DO if loi_meta else (skk.XANH if co_meta else skk.VANG),
+         "viec": (f"Lỗi đọc/giải mã CSDL: {loi_meta}" if loi_meta else
+                  ("Đã khai — có thể nối Trang bằng đăng nhập Facebook." if co_meta else
+                   "Chưa cấu hình ứng dụng Meta (App ID / App Secret) trong Thiết lập nền tảng "
+                   "hoặc .env — nút đăng nhập Facebook chưa dùng được."))},
         {"ten": "Ứng dụng Zalo OA",
-         "muc": skk.XANH if co_zalo else skk.VANG,
-         "viec": ("Đã khai — nối OA bằng nút đăng nhập Zalo." if co_zalo else
-                  "Chưa khai ZALO_OA_APP_ID / ZALO_OA_SECRET_KEY trong .env — nút đăng "
-                  "nhập Zalo chưa dùng được.")},
+         "muc": skk.DO if loi_zalo else (skk.XANH if co_zalo else skk.VANG),
+         "viec": (f"Lỗi đọc/giải mã CSDL: {loi_zalo}" if loi_zalo else
+                  ("Đã khai — có thể nối OA bằng cấp quyền Zalo." if co_zalo else
+                   "Chưa cấu hình ứng dụng Zalo OA (App ID / Secret Key) trong Thiết lập nền tảng "
+                   "hoặc .env — nút cấp quyền Zalo OA chưa dùng được."))},
     ]
     return {
         "dieu_kien": dieu_kien,
         "kenh": kenh,
         "dang_nhap": {"meta": co_meta, "zalo_oa": co_zalo},
+        "dia_chi_cong_khai": "" if loi_url else (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/"),
         "dem": {m: sum(1 for k in kenh if k["muc"] == m)
                 for m in (skk.DO, skk.VANG, skk.XANH, skk.TAT)},
         "dem_trang_thai": {t: sum(1 for k in kenh if k["trang_thai"] == t)
@@ -637,21 +708,38 @@ async def xoa_tai_khoan(
     """
     Xoá hẳn một tài khoản kênh.
 
-    KHÔNG BAO GIỜ XOÁ LỊCH SỬ KHÁCH. Tài khoản đã có hội thoại thì từ chối
-    xoá và bảo người vận hành dùng "Tạm ngắt" — hội thoại cũ là bằng chứng
-    của cửa hàng, và một nút dọn dẹp giao diện không được phép xoá nó.
-
-    Cái ĐƯỢC xoá theo (lược đồ khai `ON DELETE CASCADE`): credential, sự
-    kiện sức khoẻ, phân quyền, luật định tuyến, SLA, inbox_events. Trong đó
-    credential là thứ QUAN TRỌNG phải đi: để lại bí mật của một tài khoản
-    không còn dùng là để lại một chiếc chìa khoá không ai canh.
+    BUG-LS-04: tách rõ sự kiện yêu cầu xoá (`kenh.yeu_cau_xoa`), xoá thành công
+    (`kenh.xoa_tai_khoan` + `lich_su_ket_noi` chỉ khi DELETE thành công trong cùng
+    transaction), và xoá thất bại (`kenh.xoa_that_bai`) — bảo toàn bất biến của `events`.
     """
+    import asyncpg
+
     account = await repository.get(account_id)
     if account is None:
         raise HTTPException(404, "Không tìm thấy tài khoản kênh")
 
+    kenh_val = str(account.channel.value if hasattr(account.channel, "value")
+                   else account.channel)
+    ten_hien = account.display_name or ""
+    await db.log_event(
+        "kenh.yeu_cau_xoa",
+        actor=user["ten_dang_nhap"],
+        ref_id=account_id,
+        channel=kenh_val,
+        display_name=ten_hien,
+    )
+
     giu = await _dang_giu(account_id)
     if giu:
+        ly_do_chan = f"Còn {', '.join(giu)}"
+        await db.log_event(
+            "kenh.xoa_that_bai",
+            actor=user["ten_dang_nhap"],
+            ref_id=account_id,
+            channel=kenh_val,
+            display_name=ten_hien,
+            ly_do=ly_do_chan,
+        )
         raise HTTPException(
             409,
             f"Không xoá được: còn {', '.join(giu)}. Lịch sử khách không bị "
@@ -659,23 +747,57 @@ async def xoa_tai_khoan(
             "dữ liệu.",
         )
 
-    # Ghi nhật ký TRƯỚC khi xoá. Ghi sau thì lần xoá thành công cuối cùng
-    # có thể không để lại dấu vết nào nếu tiến trình chết giữa chừng — và
-    # đúng lúc ấy là lúc người ta cần biết ai đã xoá cái gì.
-    await db.log_event(
-        "kenh.xoa_tai_khoan",
-        # `_actor()` trả về AccountActor — đúng cho `service.*`, SAI cho
-        # `db.log_event`: cột `events.actor` là TEXT và asyncpg từ chối một
-        # đối tượng. Chép khuôn từ dòng `disable_account` ngay bên trên là
-        # rơi thẳng vào bẫy này.
-        actor=user["ten_dang_nhap"],
-        ref_id=account_id,      # cột uuid — str() cũng bị từ chối
-        channel=str(account.channel.value if hasattr(account.channel, "value")
-                    else account.channel),
-        display_name=account.display_name or "",
-    )
-    await _lich_su(user, account, "xoa_tai_khoan", "tai_khoan")
-    await db.execute("DELETE FROM channel_accounts WHERE id = $1", account_id)
+    try:
+        async with db.pool().acquire() as conn:
+            async with conn.transaction():
+                res = await db.execute(
+                    "DELETE FROM channel_accounts WHERE id = $1", account_id, conn=conn
+                )
+                if res.endswith(" 0"):
+                    raise HTTPException(404, "Không tìm thấy tài khoản kênh")
+                await db.log_event(
+                    "kenh.xoa_tai_khoan",
+                    actor=user["ten_dang_nhap"],
+                    ref_id=account_id,
+                    conn=conn,
+                    channel=kenh_val,
+                    display_name=ten_hien,
+                )
+                await _lich_su(user, account, "xoa_tai_khoan", "tai_khoan", conn=conn)
+    except HTTPException as exc:
+        await db.log_event(
+            "kenh.xoa_that_bai",
+            actor=user["ten_dang_nhap"],
+            ref_id=account_id,
+            channel=kenh_val,
+            display_name=ten_hien,
+            ly_do=str(exc.detail)[:200],
+        )
+        raise
+    except (asyncpg.ForeignKeyViolationError, asyncpg.RestrictViolationError) as exc:
+        await db.log_event(
+            "kenh.xoa_that_bai",
+            actor=user["ten_dang_nhap"],
+            ref_id=account_id,
+            channel=kenh_val,
+            display_name=ten_hien,
+            ly_do=f"Ràng buộc dữ liệu: {type(exc).__name__}",
+        )
+        raise HTTPException(
+            409,
+            "Không xoá được: tài khoản vừa phát sinh dữ liệu liên kết mới. "
+            "Dùng \"Tạm ngắt\" để ngừng kênh mà vẫn giữ dữ liệu.",
+        ) from exc
+    except Exception as exc:
+        await db.log_event(
+            "kenh.xoa_that_bai",
+            actor=user["ten_dang_nhap"],
+            ref_id=account_id,
+            channel=kenh_val,
+            display_name=ten_hien,
+            ly_do=f"{type(exc).__name__}: {exc}"[:200],
+        )
+        raise
     return {"da_xoa": str(account_id)}
 
 

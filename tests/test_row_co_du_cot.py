@@ -61,7 +61,7 @@ def test_row_grid_van_co_cot_flag_3px():
     Nếu ai đó bỏ cột 3px khỏi `.row` thì cả ca kiểm dưới thành vô nghĩa —
     và bố cục đổi trên toàn dashboard, không chỉ hai panel này.
     """
-    khoi = re.search(r"\.row\s*\{([^}]*)\}", CSS)
+    khoi = re.search(r"(?m)^\.row\s*\{([^}]*)\}", CSS)
     assert khoi, "không tìm thấy luật .row"
     than = " ".join(khoi.group(1).split())
     assert "grid-template-columns: 3px" in than, (
@@ -131,3 +131,73 @@ def test_nhat_ky_khong_do_JSON_tho_ra_man_hinh():
     """
     assert "doiThayCauHinh" in JS, "lịch sử cấu hình vẫn đổ JSON thô"
     assert "JSON.stringify(x.chi_tiet)" not in JS
+
+
+# ------------------------------------------------------------------ giữ từ test_dashboard_chu_khong_bi_cat.py
+
+_VUNG_PHAI_XUONG_DONG = ("#cauhinh-ds", "#kynang-tatca", "#tichhop-ds")
+
+
+def _khoi_css(selector: str) -> str:
+    for m in re.finditer(r"([^{}]+)\{([^}]*)\}", CSS):
+        if selector in m.group(1):
+            return m.group(2)
+    return ""
+
+
+def test_luat_chung_van_giu_nowrap():
+    """Không được sửa `.row__sub` chung — danh sách hội thoại vẫn cần cắt cụt."""
+    than = _khoi_css(".row__sub")
+    assert "nowrap" in than, (
+        "luật .row__sub chung đã mất nowrap — danh sách hội thoại sẽ dài ra"
+    )
+
+
+@pytest.mark.parametrize("vung", _VUNG_PHAI_XUONG_DONG)
+def test_vung_do_that_su_ton_tai_trong_html(vung):
+    assert f'id="{vung.lstrip("#")}"' in HTML, (
+        f"{vung} có luật CSS nhưng không có phần tử nào mang id đó"
+    )
+
+
+def test_man_cau_hinh_va_ky_nang_deu_dung_row_sub():
+    for ham in ("loadCauHinh", "veDongKyNang"):
+        i = JS.find(f"function {ham}")
+        assert i != -1, f"không tìm thấy {ham} trong app.js"
+        than = JS[i:i + 2600]
+        assert "row__sub" in than, (
+            f"{ham} không còn dùng .row__sub — luật cho chữ xuống dòng thành vô dụng"
+        )
+
+
+def test_ve_su_co_tren_5_kenh_co_row_flag():
+    """Khi có > 5 kênh cần xác thực, dòng tổng hợp themKenh vẫn có .row__flag ở cột đầu."""
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("cần node để kiểm tra _veSuCo")
+    src = (ROOT / "dashboard" / "src" / "16-lich-ca.js").read_text(encoding="utf-8")
+    fn = src[src.index("function _veSuCo("):src.index("function _veNhanVienCa(")]
+    script = (
+        "const dom = {\n"
+        "  '#cvSuCoPanel': { classList: { toggle() {} } },\n"
+        "  '#dsChet': { innerHTML: '' },\n"
+        "  '#dsKenhLoi': { innerHTML: '' },\n"
+        "  '#cvSuCoNote': { textContent: '' },\n"
+        "};\n"
+        "function $(s) { return dom[s] || null; }\n"
+        "function esc(s) { return String(s ?? ''); }\n"
+        + fn
+        + "\nconst kenh = Array.from({ length: 7 }, (_, i) => ({ display_name: 'K' + i, kenh_nhan: 'Zalo', muc: 'canh_bao', ly_do: 'Hết phiên' }));\n"
+        "_veSuCo({ tin_nhan_loi: { muc: [], so_luong: 0 }, kenh_can_xac_thuc: kenh, so_kenh_can_xac_thuc: 7 });\n"
+        "console.log(JSON.stringify({ html: dom['#dsKenhLoi'].innerHTML }));\n"
+    )
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    assert r.returncode == 0, r.stderr
+    html = json.loads(r.stdout)["html"]
+    assert "Còn 2 kênh cần xác thực khác." in html
+    assert "Xem tất cả (7)" in html
+    assert not _cot_dau_khong_phai_flag(html)

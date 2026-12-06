@@ -413,7 +413,8 @@ def test_ten_hai_loai_thong_nhat_tren_giao_dien():
     assert 'data-tab="cc-nhan"' in html and ">Thẻ phân loại</button>" in html
     nhan = (SRC / "21-nhan.js").read_text(encoding="utf-8")
     assert 'ten: "Thẻ khách hàng"' in nhan and 'ten: "Thẻ hội thoại"' in nhan
-    loc = (SRC / "21a-nhan-loc.js").read_text(encoding="utf-8")
-    assert "Thẻ hội thoại" in loc and "Thẻ khách hàng" in loc and "Phân loại ▾" in loc
+    # Bộ lọc thẻ của hộp thư là bộ ba cột ở 14-cskh.js (thay nút "Phân loại ▾" cũ của 21a).
+    loc = (SRC / "14-cskh.js").read_text(encoding="utf-8")
+    assert "Thẻ hội thoại" in loc and "Thẻ khách hàng" in loc
     # Thẻ khách KHÔNG quay lại thanh thông tin hội thoại (mục 6.4).
     assert "nhanKhachHtml" not in (SRC / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")

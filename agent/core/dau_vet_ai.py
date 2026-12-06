@@ -96,10 +96,10 @@ def _nhan_luoi(ma: str | None) -> tuple[str, bool]:
 #   du         còn lại.
 #
 # Chặn trả lời thiếu căn cứ KHÔNG nằm ở đây: lưới ③ `tin_cay_thap` trong
-# agent.py chuyển người khi căn cứ yếu HOẶC nguồn mâu thuẫn (gọi `_mau_thuan`
-# bên dưới), và tin bị chuyển người không bao giờ tự gửi. Đây là NHÃN cho
-# người duyệt — để họ không phải mở "Xem căn cứ" mới biết bản nháp đứng trên
-# cái gì.
+# agent.py chuyển người khi căn cứ yếu HOẶC nguồn mâu thuẫn chưa phân xử được
+# (gọi `_mau_thuan` bên dưới), và tin bị chuyển người không bao giờ tự gửi.
+# Đây là NHÃN cho người duyệt — để họ không phải mở "Xem căn cứ" mới biết bản
+# nháp đứng trên cái gì.
 TRANG_THAI_CAN_CU = {
     "du": "Đủ căn cứ",
     "chua_du": "Căn cứ chưa đầy đủ",
@@ -122,8 +122,18 @@ _NHAN_CONG_CU = {
     "tra_cuu_van_chuyen": "vận chuyển",
 }
 _KHOA_SO_SANH = ("gia", "con_hang", "ton_kho", "trang_thai", "tong_tien")
+# BUG-16-03: đơn vị tiền phải kết thúc ranh giới chữ cái `(?![^\W\d_])` để
+# không bắt nhầm chữ "đ" ở đầu từ tiếng Việt ("1 đổi 1", "2026 được", "100 điểm"),
+# đồng thời nhận đủ các định dạng giá hợp lệ (100đ, 100 đ, 100.000đ, 100.000 VNĐ,
+# 100 nghìn đồng...).
 _SO_TIEN = re.compile(
-    r"(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|₫|vnđ|vnd|đồng|k\b|nghìn|ngàn)", re.IGNORECASE)
+    r"(?<![^\W\d_])"
+    r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)"
+    r"\s*"
+    r"(?:₫|(?:vnđ|vnd|đ|k|(?:nghìn|ngàn|triệu)(?:\s*(?:đồng|vnđ|vnd|đ))?"
+    r"|đồng(?!\s+(?:hồ|ý|nghiệp|bộ|thời|loạt|nhất)))(?![^\W\d_]))",
+    re.IGNORECASE,
+)
 _SO_THOI_HAN = re.compile(
     r"\b(\d+)\s*(ngày|tháng|tuần|giờ|năm|%)\b", re.IGNORECASE)
 _DON_VI_KHANG_DINH = re.compile(
@@ -308,7 +318,36 @@ def _co_du_lieu(kq: Any) -> bool:
     return _co_du_lieu_that(kq)
 
 
-def _mau_thuan(cong_cu: list[dict], tri_thuc: list[dict]) -> list[str]:
+def _la_nguon_erp_tin_cay(kq: dict[str, Any]) -> bool:
+    """Dữ liệu thương mại sống từ ERPNext là nguồn sự thật ưu tiên hơn tài liệu RAG cũ (KD-01)."""
+    return str(kq.get("nguon_thuong_mai") or kq.get("nguon") or "").strip().lower() == "erpnext"
+
+
+def _co_ket_qua_giao_dich_hop_le(cong_cu: list[dict]) -> bool:
+    """Lượt vừa phát sinh kết quả giao dịch thương mại thật (chốt/đề xuất/tiếp nhận/chưa rõ).
+
+    Khi công cụ giao dịch đã trả kết quả, `BR-CROSS-06` và `BR-GC-06` kiểm soát trung thực
+    nội dung thông báo; không để một đoạn RAG cũ ghi giá khác làm gắn nhầm `mau_thuan`
+    hoặc che giấu kết quả giao dịch thật của khách.
+    """
+    from agent.core import kiem_soat_giao_dich
+
+    for c in cong_cu:
+        hd = kiem_soat_giao_dich.phan_tich_ket_qua_cong_cu(
+            str(c.get("ten") or ""), c.get("ket_qua")
+        )
+        if hd is not None and hd.trang_thai_ket_qua in (
+            "thanh_cong_xac_thuc",
+            "cho_phe_duyet",
+            "da_tiep_nhan",
+            "dang_xu_ly",
+            "chua_ro_ket_qua",
+        ):
+            return True
+    return False
+
+
+def _mau_thuan(cong_cu: list[dict], tri_thuc: list[dict], *, van_ban: str = "") -> list[str]:
     ra: list[str] = []
     # (a) Cùng công cụ, cùng tham số, hai kết quả khác nhau trong MỘT lượt.
     da_thay: dict[str, dict] = {}
@@ -336,23 +375,42 @@ def _mau_thuan(cong_cu: list[dict], tri_thuc: list[dict]) -> list[str]:
                 ra.append(f"Đơn {kq.get('ma_don')}: sổ đơn ghi «{tt}», tra vận chuyển "
                           f"ghi «{kq.get('trang_thai_don')}»")
     # (c) Giá danh mục khác giá trong tài liệu nói về CHÍNH sản phẩm ấy.
-    for c in cong_cu:
-        kq = c.get("ket_qua")
-        if c.get("ten") != "tra_cuu_san_pham" or not isinstance(kq, dict) or not kq.get("tim_thay"):
-            continue
-        ten, gia = str(kq.get("ten") or "").strip().lower(), kq.get("gia")
-        if not ten or not isinstance(gia, (int, float)):
-            continue
-        for t in tri_thuc:
-            trich = str(t.get("trich") or "").lower()
-            vt = trich.find(ten)
-            if vt < 0:
+    # Phân biệt nguồn thương mại ERPNext đáng tin cậy (KD-01 / ADR-KN05.2-001) với
+    # nguồn tĩnh chưa phân xử: nếu dữ liệu đến từ ERPNext sống và câu trả lời tuân thủ
+    # đúng giá ERPNext (không trích nhầm giá cũ trong RAG) thì ERPNext thắng hợp lệ;
+    # ngược lại nếu AI trích nhầm giá cũ từ RAG hoặc nguồn chưa có ERPNext phân xử thì báo mâu thuẫn.
+    if not _co_ket_qua_giao_dich_hop_le(cong_cu):
+        so_van_ban = [
+            _so(m.group(1))
+            for m in _SO_TIEN.finditer(str(van_ban or ""))
+            if _so(m.group(1)) >= 1000
+        ]
+        for c in cong_cu:
+            kq = c.get("ket_qua")
+            if c.get("ten") != "tra_cuu_san_pham" or not isinstance(kq, dict) or not kq.get("tim_thay"):
                 continue
-            so = [_so(m.group(1)) for m in _SO_TIEN.finditer(trich[vt:vt + len(ten) + 80])]
-            so = [s for s in so if s >= 1000]
-            if so and int(gia) not in so:
-                ra.append(f"Giá «{kq.get('ten')}»: danh mục {int(gia):,}đ, tài liệu "
-                          f"«{t.get('title') or 'không tên'}» ghi {so[0]:,}đ".replace(",", "."))
+            ten, gia = str(kq.get("ten") or "").strip().lower(), kq.get("gia")
+            if not ten or not isinstance(gia, (int, float)):
+                continue
+            la_erp_tin_cay = _la_nguon_erp_tin_cay(kq)
+            for t in tri_thuc:
+                trich = str(t.get("trich") or "").lower()
+                vt = trich.find(ten)
+                if vt < 0:
+                    continue
+                so = [_so(m.group(1)) for m in _SO_TIEN.finditer(trich[vt:vt + len(ten) + 80])]
+                so = [s for s in so if s >= 1000]
+                if so and int(gia) not in so:
+                    if la_erp_tin_cay:
+                        so_lech = next((s for s in so if s in so_van_ban and s != int(gia)), None)
+                        if so_lech is not None:
+                            ra.append(
+                                f"Giá «{kq.get('ten')}»: ERPNext hiện hành {int(gia):,}đ, nhưng bản trả lời "
+                                f"nêu giá cũ {so_lech:,}đ từ tài liệu «{t.get('title') or 'không tên'}»".replace(",", ".")
+                            )
+                    else:
+                        ra.append(f"Giá «{kq.get('ten')}»: danh mục {int(gia):,}đ, tài liệu "
+                                  f"«{t.get('title') or 'không tên'}» ghi {so[0]:,}đ".replace(",", "."))
     return list(dict.fromkeys(ra))
 
 
@@ -365,7 +423,7 @@ def phan_loai_can_cu(reply: Any, *, nguong: float) -> dict[str, Any]:
     van_ban = str(getattr(reply, "text", "") or "")
     du_lieu = [c for c in cong_cu
                if c.get("ten") != "tim_kien_thuc" and _co_du_lieu(c.get("ket_qua"))]
-    mt = _mau_thuan(cong_cu, tri_thuc)
+    mt = _mau_thuan(cong_cu, tri_thuc, van_ban=van_ban)
     if mt:
         return {"ma": "mau_thuan", "nhan": TRANG_THAI_CAN_CU["mau_thuan"], "mau_thuan": mt,
                 "thieu": [], "huong_dan": "Không chọn giùm nguồn nào — kiểm lại hai nguồn "

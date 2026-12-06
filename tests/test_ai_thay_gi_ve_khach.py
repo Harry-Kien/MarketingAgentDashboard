@@ -375,3 +375,113 @@ def test_lich_su_chu_so_huu_ngoai_kenh_bi_404(app_that):
     assert ngoai.get(f"/api/contacts/{cid}/chu-so-huu/lich-su").status_code == 404
     r = trong.get(f"/api/contacts/{cid}/chu-so-huu/lich-su")
     assert r.status_code == 200 and r.json()["lich_su"]
+
+
+def test_c360_chi_tiet_5_tab_don_hang_ai_memory_lich_su_va_rbac(app_that):
+    """
+    BA-KH-01: xác minh trên Postgres thật:
+      1. Tìm kiếm theo tên, SĐT, email (chặn tìm theo SĐT/email nếu bị che PII).
+      2. Lọc nhiều nhãn khách (`nhan_ids`) kết hợp tìm kiếm và trả danh sách `channels`.
+      3. Chi tiết trả `platform_name`, `conversations` có trạng thái, `ai_memory` từ `ho_so_khach`,
+         `orders` chỉ liên kết qua `orders.conversation_id` (KHÔNG đoán theo tên/SĐT), và `retention_jobs`.
+      4. RBAC: thiếu `don.doc` -> `can_view_orders=False, orders=[]`; ngoài kênh -> 404 cả detail & `/lich-su`;
+         mức `an_noi_dung` ẩn `ai_memory`, `orders`, `notes` và che PII.
+      5. `/api/contacts/{id}/lich-su` gom đủ phân công, hợp nhất và sự kiện cập nhật hồ sơ.
+    """
+    from agent import db
+
+    qt = _quan_tri_vao(app_that)
+    tk = _kenh_webchat(qt)
+    cid = _khach_co_pii(app_that, qt, tk, ten="Chị Lan C360")
+    _don_cua_kenh(app_that, tk, ma_don="DH-C360-LINKED")
+
+    # Tạo 1 đơn hàng KHÔNG gắn conversation_id nhưng trùng tên & SĐT -> tuyệt đối không được ghép!
+    # Đồng thời ghi 1 mẩu trí nhớ AI trong `ho_so_khach` đúng cặp (external_user_id, channel).
+    async def _seed_phu(cid_: str):
+        pt = await db.fetchrow(
+            "SELECT pt.external_user_id, acc.channel FROM contact_points pt "
+            "JOIN channel_accounts acc ON acc.id = pt.channel_account_id "
+            "WHERE pt.contact_id = $1::uuid LIMIT 1",
+            cid_,
+        )
+        await db.execute(
+            "INSERT INTO ho_so_khach (customer_ref, channel, ten, ghi_nho) "
+            "VALUES ($1, $2, 'Chị Lan C360', $3)",
+            pt["external_user_id"],
+            pt["channel"],
+            [{"noi_dung": "Loại da: da dầu", "nguon": "khach_noi", "luc": "2026-12-01T10:00:00+00:00", "so_lan": 1}],
+        )
+        await db.execute(
+            "INSERT INTO orders (ma_don, conversation_id, khach_ten, khach_sdt, "
+            "khach_dia_chi, tong_tien, trang_thai) "
+            "VALUES ('DH-C360-ORPHAN', NULL, 'Chị Lan C360', $1, 'Địa chỉ lạ', 990000, 'cho_duyet')",
+            SDT,
+        )
+
+    _sql(app_that, _seed_phu, cid)
+
+    # Tạo 2 nhãn khách và gắn nhãn 1 cho khách
+    n1 = qt.post("/api/nhan", json={"loai": "khach", "ten": "Khách thân thiết C360", "mau": "#15803d"}).json()["id"]
+    n2 = qt.post("/api/nhan", json={"loai": "khach", "ten": "Nhãn khác C360", "mau": "#1d4ed8"}).json()["id"]
+    assert qt.post(f"/api/contacts/{cid}/nhan", json={"nhan_id": n1}).status_code == 201
+
+    # Ghi chú, consent và phân công để tạo dữ liệu thật cho Tab Lịch sử
+    assert qt.post(f"/api/contacts/{cid}/notes", json={"body": "Bàn giao da dầu", "visibility": "team"}).status_code == 201
+    assert qt.put(
+        f"/api/contacts/{cid}/consents/cham_soc",
+        json={"status": "granted", "source": "chat"},
+    ).status_code == 200
+
+    # Tạo 3 nhân viên: agent trong kênh (không xem PII), manager trong kênh (xem PII),
+    # và chỉ xem khách không có `don.doc`, và người ngoài kênh.
+    ag_id, ag = _nhan_vien_moi(qt, "c360_ag")
+    mgr_id, mgr = _nhan_vien_moi(qt, "c360_mgr")
+    _, ngoai = _nhan_vien_moi(qt, "c360_out")
+    vt_no_don = qt.post("/api/vai-tro", json={"ten": "C360 Khong Don", "mo_ta": "", "quyen": ["khach.doc"]}).json()
+    nodon_id, nodon = _nhan_vien_moi(qt, "c360_nodon", vai_tro=None)
+    qt.put(f"/api/nguoi-dung/{nodon_id}/vai-tro", json={"vai_tro": [vt_no_don["id"]]})
+    _them_thanh_vien(app_that, tk, ag_id, role="agent")
+    _them_thanh_vien(app_that, tk, mgr_id, role="manager")
+    _them_thanh_vien(app_that, tk, nodon_id, role="agent")
+
+    assert qt.put(f"/api/contacts/{cid}/chu-so-huu", json={"owner_user_id": ag_id, "ly_do": "Phân công ca sáng"}).status_code == 200
+
+    # 1. Tìm kiếm theo SĐT / email: quản trị & manager tìm ra; agent bị che PII không tìm ra bằng SĐT/email
+    assert any(c["id"] == cid for c in qt.get(f"/api/contacts?q={SDT}").json())
+    assert any(c["id"] == cid for c in mgr.get(f"/api/contacts?q={EMAIL}").json())
+    assert not any(c["id"] == cid for c in ag.get(f"/api/contacts?q={SDT}").json())
+    assert not any(c["id"] == cid for c in ag.get(f"/api/contacts?q={EMAIL}").json())
+
+    # 2. Lọc theo nhãn khách (`nhan_ids`) và kiểm tra `channels`
+    ds_loc = qt.get("/api/contacts", params=[("nhan_ids", n1), ("q", "Lan")]).json()
+    assert len(ds_loc) == 1 and ds_loc[0]["id"] == cid
+    assert "webchat" in ds_loc[0]["channels"]
+    assert qt.get("/api/contacts", params=[("nhan_ids", n2)]).json() == []
+
+    # 3. Chi tiết khách cho quản trị: đủ 5 tab dữ liệu thật, không ghép đơn mồ côi
+    ct = qt.get(f"/api/contacts/{cid}").json()
+    assert ct["contact_points"] and ct["contact_points"][0]["platform_name"]
+    assert ct["conversations"] and "mode" in ct["conversations"][0] and "state" in ct["conversations"][0]
+    assert any(m["noi_dung"] == "Loại da: da dầu" for m in ct["ai_memory"])
+    assert ct["can_view_orders"] is True
+    assert [o["ma_don"] for o in ct["orders"]] == ["DH-C360-LINKED"]
+    assert all(o["ma_don"] != "DH-C360-ORPHAN" for o in ct["orders"])
+
+    # 4. RBAC chi tiết: thiếu `don.doc` -> không trả đơn; ngoài kênh -> 404
+    ct_nodon = nodon.get(f"/api/contacts/{cid}").json()
+    assert ct_nodon["can_view_orders"] is False and ct_nodon["orders"] == []
+    assert ngoai.get(f"/api/contacts/{cid}").status_code == 404
+    assert ngoai.get(f"/api/contacts/{cid}/lich-su").status_code == 404
+
+    # Mức tầm nhìn `an_noi_dung`: manager không phải chủ bị ẩn AI memory, đơn hàng, ghi chú và PII
+    assert qt.put("/api/tam-nhin-khach", json={"muc": "an_noi_dung"}).status_code == 200
+    ct_an = mgr.get(f"/api/contacts/{cid}").json()
+    assert ct_an["an_noi_dung"] is True and ct_an["pii_masked"] is True
+    assert ct_an["ai_memory"] == [] and ct_an["orders"] == [] and ct_an["notes"] == []
+
+    # 5. Lịch sử tổng hợp gồm phân công + sự kiện cập nhật hồ sơ (ghi chú, consent, gắn nhãn)
+    ls = qt.get(f"/api/contacts/{cid}/lich-su").json()["su_kien"]
+    loai_co = {x["loai"] for x in ls}
+    assert {"phan_cong", "cap_nhat"} <= loai_co
+    assert any("Phân công ca sáng" in x["mo_ta"] for x in ls)
+    assert any("Khách thân thiết C360" in x["mo_ta"] for x in ls)

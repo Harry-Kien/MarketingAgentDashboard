@@ -160,15 +160,26 @@ def test_khong_cho_nao_quyet_dinh_quyen_bang_cot_vai_tro():
     assert not vi_pham, f"Còn quyết định quyền bằng vai_tro: {vi_pham}"
 
 
-# Quyền chưa có chỗ dùng.
+# Quyền chưa gắn endpoint trực tiếp tại thời điểm hiện tại.
 #
-# Trong A1 tập này có `khach.giao` — quyền ấy chỉ có endpoint khi A2 dựng
-# xong việc giao khách. A2 đã xong, nên tập phải RỖNG.
-#
-# Giữ hằng lại thay vì xoá: lần sau có ai thêm một quyền "để dành cho bản
-# sau", họ sẽ thấy đúng chỗ để khai nó — kèm áp lực phải dọn, vì tên hằng
-# nói rõ đây là nợ chứ không phải chỗ đậu.
-QUYEN_CHUA_DUNG: set[str] = set()
+# WP-CM-02 (mốc M1) khởi tạo sẵn tập quyền tách bạch cho các lát cắt dọc M3–M6
+# để không tự ý gộp vào vai trò `Nhân viên` mặc định:
+#   - WP-CM-07 (M3): san_pham.sua, gia_ban.sua, khuyen_mai.doc, khuyen_mai.sua
+#   - WP-CM-08 (M4): don.duyet, kho.mo_khoa
+#   - WP-CM-05 (M5): van_chuyen.doc, van_chuyen.tao, van_chuyen.huy, van_chuyen.ban_giao
+#   - WP-CM-06 (M6): doi_tra.doc, doi_tra.tao, doi_tra.duyet
+# Khi từng WP gắn xong route tương ứng, gỡ mã quyền khỏi tập này để chốt bắt quyền chết.
+QUYEN_CHUA_DUNG: set[str] = {
+    "kho.mo_khoa",
+    "don.duyet",
+    "van_chuyen.doc",
+    "van_chuyen.tao",
+    "van_chuyen.huy",
+    "van_chuyen.ban_giao",
+    "doi_tra.doc",
+    "doi_tra.tao",
+    "doi_tra.duyet",
+}
 
 
 def test_moi_quyen_deu_co_it_nhat_mot_route_dung():

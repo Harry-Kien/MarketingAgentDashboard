@@ -211,7 +211,7 @@ def test_tai_khoan_khong_con_ve_o_ba_noi():
 
 def test_kha_nang_tach_khoi_trang_thai():
     src = _src("18a-ket-noi-tai-khoan.js")
-    ham = src[src.index("function knKhaNang"):src.index("function knNangCaoKenh")]
+    ham = _ham(src, "knKhaNang")
     assert "Khả năng được nền tảng hỗ trợ" in ham
     assert "KHÔNG phải trạng thái tài khoản" in ham
     assert "<details" in ham, "dải khả năng phải gập được, không chiếm chỗ"
@@ -254,13 +254,24 @@ def _ham(src: str, ten: str) -> str:
 def _ma_18a() -> str:
     src = _src("18a-ket-noi-tai-khoan.js")
     hang = "\n".join(src[src.index(f"const {t} ="):src.index(";\n", src.index(f"const {t} =")) + 2]
-                     for t in ("KENH_META", "ACCOUNT_STATUS_LABEL", "KN_TT_TAM", "GOI_Y_LOI",
-                               "KN_NOI_THEO_KENH", "KN_GOI_Y_NOI"))
+                     for t in ("KENH_META", "KN_ADAPTER_DA_GO", "ACCOUNT_STATUS_LABEL",
+                               "KN_TT_TAM", "KN_NHAN_TT_MAC_DINH", "GOI_Y_LOI"))
     ham = "\n".join(_ham(src, t) for t in (
-        "callbackTheoKenh", "connectionCallback", "knMo", "knTrangThai", "knPillTT", "knViecDeDoc",
-        "knLoiDeDoc",
-        "knNhomNut", "knNangCaoTaiKhoan", "knDongTaiKhoan", "knKenhChuaNoi", "lyDoKetNoi"))
+        "knLaLegacyDaGo", "callbackTheoKenh", "connectionCallback", "htmlToken", "oTokenDaHien",
+        "knMo", "knTrangThai", "knPillTT", "knBadgeKenh", "knViecDeDoc", "knLoiDeDoc",
+        "knNhomNut", "knKhaNang", "knNangCaoTaiKhoan", "knMenuMuc", "knDongTaiKhoan",
+        "knChiTietTaiKhoan", "lyDoKetNoi"))
     return _NEN + hang + "\n" + ham
+
+
+def _ma_18() -> str:
+    src = _src("18-ket-noi-kenh.js")
+    hang = "\n".join(src[src.index(f"const {t} ="):src.index(";\n", src.index(f"const {t} =")) + 2]
+                     for t in ("KN_DK_NHAN", "KN_NEN_TANG_THEM"))
+    ham = "\n".join(_ham(src, t) for t in (
+        "knCanXuLy", "knVeThietLapNenTang", "knKiemDieuKienNenTang", "knVeChonNenTang"))
+    kn_mo = _ham(_src("18a-ket-noi-tai-khoan.js"), "knMo")
+    return _NEN + 'const ADAPTER_KENH_CU = new Set(["zalocrm", "chatwoot"]);\n' + kn_mo + "\n" + hang + "\n" + ham
 
 
 def test_dong_tai_khoan_mot_trang_thai_va_nhom_nut():
@@ -271,42 +282,93 @@ def test_dong_tai_khoan_mot_trang_thai_va_nhom_nut():
       viec: "Sidecar không phản hồi", hanh_dong: "quet_qr",
       giai_thich: { ma: "provider.unreachable", tieu_de: "Không liên lạc được với nền tảng",
         nguyen_nhan: "Sidecar chưa chạy.", cach_sua: "Bật sidecar.", ly_do_goc: "ECONNREFUSED" } } };
-    const loi = knDongTaiKhoan(tk);
+    const dongLoi = knDongTaiKhoan(tk);
+    const chiTietLoi = knChiTietTaiKhoan(tk);
     state.knSucKhoe = {};
-    const tam = knDongTaiKhoan({ ...tk, status: "disabled" });
-    console.log(JSON.stringify({ loi, tam }));
+    const dongTam = knDongTaiKhoan({ ...tk, status: "disabled" });
+    const legacy = { id: "lg1", channel: "zalocrm", display_name: "Zalo cũ", status: "disabled",
+                     external_account_id: "old", has_credentials: false, is_legacy: true };
+    const dongLegacy = knDongTaiKhoan(legacy);
+    const chiTietLegacy = knChiTietTaiKhoan(legacy);
+    console.log(JSON.stringify({ dongLoi, chiTietLoi, dongTam, dongLegacy, chiTietLegacy }));
     """
     d = _node(ma)
-    loi, tam = d["loi"], d["tam"]
-    # MỘT nhãn trạng thái; nhãn status thô "Sẵn sàng" không còn ở dòng chính.
-    chinh = loi[:loi.index("knh-quanly")]
+    dong_loi, chi_tiet_loi = d["dongLoi"], d["chiTietLoi"]
+    dong_tam = d["dongTam"]
+    dong_legacy, chi_tiet_legacy = d["dongLegacy"], d["chiTietLegacy"]
+    # Bảng thống nhất: MỘT nhãn trạng thái trên dòng, không hiện "Sẵn sàng" hay mã thô.
+    assert dong_loi.count('class="knh-tt knh-tt--') == 1 and "Lỗi" in dong_loi
+    assert "Sẵn sàng" not in dong_loi
+    assert "provider.unreachable" not in dong_loi and "ECONNREFUSED" not in dong_loi
+    assert 'data-qr="a1"' in dong_loi and 'data-kn-chitiet="a1"' in dong_loi
+    # Chi tiết tài khoản: lời giải thích ở phần chính, mã thô chỉ trong Chi tiết nâng cao.
+    chinh = chi_tiet_loi[:chi_tiet_loi.index("Chi tiết nâng cao")]
     assert chinh.count('class="knh-tt knh-tt--') == 1 and "Lỗi" in chinh
-    assert "Sẵn sàng" not in chinh
-    # Lời giải thích ở dòng chính, mã thô chỉ trong Chi tiết nâng cao.
     assert "Không liên lạc được với nền tảng" in chinh and "Bật sidecar." in chinh
     assert "provider.unreachable" not in chinh and "ECONNREFUSED" not in chinh
-    nang_cao = loi[loi.index("Chi tiết nâng cao"):]
+    nang_cao = chi_tiet_loi[chi_tiet_loi.index("Chi tiết nâng cao"):]
     assert "provider.unreachable" in nang_cao and "ECONNREFUSED" in nang_cao
     # Bốn nhóm theo mục đích; Xoá chỉ nằm trong nhóm nguy hiểm.
     for nhom in ("Kết nối", "Kiểm tra", "Điều khiển AI", "Quản lý tài khoản"):
-        assert f'<span class="knh-nhom__ten">{nhom}</span>' in loi
-    nguy = loi[loi.index("knh-nhom--nguy"):]
+        assert f'<span class="knh-nhom__ten">{nhom}</span>' in chi_tiet_loi
+    nguy = chi_tiet_loi[chi_tiet_loi.index("knh-nhom--nguy"):]
     assert "data-xoa-tk=" in nguy and "data-disable=" in nguy
-    assert "data-xoa-tk=" not in loi[:loi.index("knh-nhom--nguy")]
-    assert 'data-kn-lam="quet_qr"' in chinh, "nút chính theo sức khoẻ nằm ngay trên dòng"
+    assert "data-xoa-tk=" not in chi_tiet_loi[:chi_tiet_loi.index("knh-nhom--nguy")]
     # Fallback khi sức khoẻ chưa về: vẫn MỘT nhãn, tạm ngắt có nút Bật lại.
-    assert "Tạm ngắt" in tam and 'data-kn-lam="bat_lai"' in tam and "data-disable=" not in tam
+    assert "Tạm ngắt" in dong_tam and 'data-kn-lam="bat_lai"' in dong_tam and "data-disable=" not in dong_tam
+    # Adapter cũ đã gỡ ở TECH-04: không cho bật lại / kiểm tra / quét QR.
+    for html_cu in (dong_legacy, chi_tiet_legacy):
+        assert 'data-kn-lam="bat_lai"' not in html_cu
+        assert "data-verify=" not in html_cu and "data-qr=" not in html_cu
 
 
 def test_kenh_chua_noi_gon_mot_dong_kem_nut():
-    ma = _ma_18a() + r"""
+    ma = _ma_18() + r"""
     state.knDangNhap = { meta: false, zalo_oa: true };
-    console.log(JSON.stringify(knKenhChuaNoi(["facebook", "zalo_oa"])));
+    state.knDieuKien = [{ ten: "Ứng dụng Meta", muc: "vang", viec: "Chưa khai ứng dụng Meta trong .env" }];
+    console.log(JSON.stringify({
+      html: knVeChonNenTang("facebook"),
+      fb: knKiemDieuKienNenTang("facebook"),
+      oa: knKiemDieuKienNenTang("zalo_oa"),
+    }));
+    """
+    d = _node(ma)
+    h = d["html"]
+    assert h.count('data-kn-chon-nt="') == 6
+    for ma_kenh in ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"):
+        assert f'data-kn-chon-nt="{ma_kenh}"' in h
+    assert "Thiếu điều kiện" in h and "channel-card" not in h
+    assert d["fb"]["chan"] and "Chưa khai ứng dụng Meta" in d["fb"]["chan"][0]
+    assert d["oa"]["chan"] == []
+
+
+def test_can_xu_ly_loai_tru_tam_ngat_va_legacy_da_go():
+    ma = _ma_18() + r"""
+    console.log(JSON.stringify({
+      hoatDong: knCanXuLy({ channel: "facebook", trang_thai: "hoat_dong", canh_bao: false }),
+      canhBao: knCanXuLy({ channel: "facebook", trang_thai: "hoat_dong", canh_bao: true }),
+      loi: knCanXuLy({ channel: "zalo_personal", trang_thai: "loi", canh_bao: false }),
+      tamNgat: knCanXuLy({ channel: "webchat", trang_thai: "tam_ngat", canh_bao: false }),
+      legacy: knCanXuLy({ channel: "zalocrm", trang_thai: "loi", canh_bao: false }),
+    }));
+    """
+    d = _node(ma)
+    assert d["hoatDong"] is False and d["tamNgat"] is False and d["legacy"] is False
+    assert d["canhBao"] is True and d["loi"] is True
+
+
+def test_thiet_lap_nen_tang_thu_gon_mac_dinh():
+    ma = _ma_18() + r"""
+    const html = knVeThietLapNenTang([
+      { ten: "Địa chỉ công khai", muc: "xanh", viec: "Đang dùng HTTPS." },
+      { ten: "Ứng dụng Meta", muc: "vang", viec: "Chưa khai META_APP_ID." },
+    ]);
+    console.log(JSON.stringify(html));
     """
     h = _node(ma)
-    assert h.count("<li>") == 2 and h.count('data-kn-noi-nhanh="') == 2
-    assert 'data-kn-noi-nhanh="meta" disabled' in h and "Chưa khai ứng dụng Meta" in h
-    assert "channel-card" not in h, "kênh trống không chiếm một thẻ to"
+    assert "Thiết lập nền tảng" in h and "1/2 sẵn sàng" in h
+    assert 'data-sla-tip' in h
+    assert '<details class="kn-tlnt" data-kn-mo="dieukien">' in h, "phải thu gọn mặc định (không có thuộc tính open)"
 
 
 def test_ly_do_ket_noi_noi_loi_truoc_ma_sau():
@@ -336,10 +398,10 @@ def _khoi(src: str, dau: str, dai: int = 1600) -> str:
 
 
 @pytest.mark.parametrize("dau,goi", [
-    ("$$('[data-disable]')", "/disable"),
-    ('$$("[data-xoa-tk]")', 'method: "DELETE"'),
-    ("$$('[data-agentbat]')", "/agent"),
-    ("$$('[data-qr]')", "quetQR("),
+    ('closest("[data-disable]")', "/disable"),
+    ('closest("[data-xoa-tk]")', 'method: "DELETE"'),
+    ('closest("[data-agentbat]")', "/agent"),
+    ('closest("[data-qr]")', "quetQR("),
 ])
 def test_thao_tac_nguy_hiem_hoi_qua_hop_thoai_truoc_khi_goi(dau, goi):
     k = _khoi(_src("18a-ket-noi-tai-khoan.js"), dau, 2600)
@@ -348,9 +410,9 @@ def test_thao_tac_nguy_hiem_hoi_qua_hop_thoai_truoc_khi_goi(dau, goi):
 
 def test_hop_thoai_noi_hau_qua():
     src = _src("18a-ket-noi-tai-khoan.js")
-    ngat = _khoi(src, "$$('[data-disable]')")
+    ngat = _khoi(src, 'closest("[data-disable]")')
     assert "KHÔNG vào hệ thống" in ngat and "nguy_hiem: true" in ngat
-    xoa = _khoi(src, '$$("[data-xoa-tk]")', 2400)
+    xoa = _khoi(src, 'closest("[data-xoa-tk]")', 2400)
     assert "KHÔNG khôi phục được" in xoa and "nguy_hiem: true" in xoa
 
 
@@ -362,11 +424,13 @@ def test_khu_ket_noi_khong_con_confirm_cua_trinh_duyet():
 
 
 def test_khong_dung_lai_luoi_khi_khong_doi():
-    """Dựng lại mỗi 6 giây là đóng ô chọn đang mở và đóng `<details>` vừa mở."""
-    than = _ham(_src("18a-ket-noi-tai-khoan.js"), "loadKetNoi")
+    """Dựng lại mỗi 6 giây là đóng menu / ô chọn đang mở và đóng `<details>` vừa mở."""
+    src = _src("18a-ket-noi-tai-khoan.js")
+    than = _ham(src, "loadKetNoi")
     assert "if (luoi._knHtml === html) return;" in than
-    assert than.index("luoi._knHtml === html") < than.index("$$('[data-verify]')")
-    assert 'document.addEventListener("toggle"' in _src("18a-ket-noi-tai-khoan.js")
+    assert than.index("luoi._knHtml === html") < than.index("luoi.innerHTML = html")
+    assert "if (o._knHtml === html) return;" in _ham(src, "knVeLaiChiTiet")
+    assert 'document.addEventListener("toggle"' in src
 
 
 # ------------------------------------------------------------------ lịch sử
@@ -386,5 +450,5 @@ def test_dong_thoi_gian_chi_lay_lan_doi_trang_thai():
     import inspect
 
     from agent import ket_noi_tich_hop as kn
-    nguon = inspect.getsource(kn.dong_thoi_gian)
+    nguon = inspect.getsource(kn.dong_thoi_gian) + inspect.getsource(kn._doc_nguon_dong_thoi_gian)
     assert "IS DISTINCT FROM status" in nguon, "nhịp tim sidecar sẽ chôn dòng mất kết nối"

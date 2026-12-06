@@ -1,0 +1,56 @@
+{
+  "subtests": {
+    "stocktake_no_sre_native_reconciliation": {
+      "status": 200,
+      "branch": "stock_reconciliation_native",
+      "actual": 8.0,
+      "sle": 8.0,
+      "passed": true
+    },
+    "stocktake_counted_gte_reserved_compensating_se": {
+      "status": 200,
+      "branch": "stock_entry_compensating_delta",
+      "actual": 3.0,
+      "sre": 2.0,
+      "passed": true
+    },
+    "stocktake_below_reserved_persists_event_and_hold_despite_409": {
+      "http_status": 409,
+      "error_code": "STOCKTAKE_BELOW_RESERVED_HOLD_APPLIED",
+      "hold_status_in_db": "ACTIVE",
+      "event_count_in_db": 1,
+      "affected_sos": [
+        "SAL-ORD-2026-00773",
+        "SAL-ORD-2026-00774"
+      ],
+      "actual_unchanged": 5.0,
+      "sre_not_auto_cancelled": 3.0,
+      "passed": true
+    },
+    "new_order_and_ai_blocked_while_held": {
+      "ai_sellable": false,
+      "ai_avail": 0.0,
+      "ai_hold_active": true,
+      "new_order_status": 409,
+      "new_order_code": "SKU_ON_STOCK_DISCREPANCY_HOLD",
+      "passed": true
+    },
+    "concurrent_stocktake_vs_confirm_10r": {
+      "passed_rounds": "10/10",
+      "passed": true
+    },
+    "staff_resolves_orders_adjusts_stock_and_controlled_hold_release": {
+      "premature_release1": "HOLD_RELEASE_INVARIANT_NOT_RESTORED",
+      "cancel_o1_ok": true,
+      "premature_release2_before_adjust": "HOLD_RELEASE_INVARIANT_NOT_RESTORED",
+      "controlled_adjust_ok": true,
+      "release_ok": true,
+      "final_actual": 1.0,
+      "final_sre": 1.0,
+      "final_hold_status": "RELEASED",
+      "o2_still_confirmed": true,
+      "ai_hold_active_after_release": false,
+      "passed": true
+    }
+  }
+}

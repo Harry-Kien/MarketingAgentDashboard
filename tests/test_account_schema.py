@@ -6,7 +6,6 @@ PostgreSQL thật. Test integration được bật bằng TEST_DATABASE_URL.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 from pathlib import Path
 

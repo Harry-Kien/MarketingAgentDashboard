@@ -47,13 +47,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from agent.channels import (  # noqa: E402,F401 — import để lớp con tự đăng ký
-    chatwoot,
     messenger,
     meta_channels,
     webchat,
     zalo_oa,
     zalo_personal,
-    zalocrm,
 )
 from agent.channels.base import ChannelAdapter  # noqa: E402
 
@@ -65,11 +63,11 @@ MOC_TUY_CHON = (
     "bao_chuyen_nguoi", "can_send_now", "fetch_new",
 )
 
-# Chín adapter đang có. Danh sách này KHÔNG dùng để quét — quét bằng
+# Bảy adapter đang có. Danh sách này KHÔNG dùng để quét — quét bằng
 # `__subclasses__` ở dưới — mà để phát hiện adapter biến mất hoặc bị đổi tên.
 TEN_DA_BIET = {
-    "ChatwootAdapter", "FacebookAdapter", "InstagramAdapter", "MessengerAdapter",
-    "WebchatAdapter", "WhatsAppAdapter", "ZaloCRMAdapter", "ZaloOAAdapter",
+    "FacebookAdapter", "InstagramAdapter", "MessengerAdapter",
+    "WebchatAdapter", "WhatsAppAdapter", "ZaloOAAdapter",
     "ZaloPersonalAdapter",
 }
 
@@ -84,8 +82,6 @@ _KHONG_CAN: dict[tuple[str, str], str] = {
 
     # `parse_nhieu`: chỉ cần cho nhà cung cấp gộp nhiều tin vào MỘT POST.
     # Meta gộp; những kênh dưới đây đẩy từng tin một.
-    ("ChatwootAdapter", "parse_nhieu"): "Chatwoot đẩy mỗi lần một tin",
-    ("ZaloCRMAdapter", "parse_nhieu"): "ZaloCRM kéo từng tin một",
     ("ZaloOAAdapter", "parse_nhieu"): "Zalo OA đẩy mỗi webhook một sự kiện",
     ("ZaloPersonalAdapter", "parse_nhieu"): "sidecar đẩy mỗi lần một tin",
     ("WebchatAdapter", "parse_nhieu"): "widget gửi từng tin khi khách bấm gửi",
@@ -94,13 +90,6 @@ _KHONG_CAN: dict[tuple[str, str], str] = {
     # ghi đè (Zalo OA 7 ngày, Meta 24 giờ).
     ("ZaloPersonalAdapter", "can_send_now"): "tài khoản cá nhân, không có cửa sổ",
     ("WebchatAdapter", "can_send_now"): "widget của chính mình, không có cửa sổ",
-    ("ChatwootAdapter", "can_send_now"): "cửa sổ do nền tảng gốc phía sau Chatwoot lo",
-    ("ZaloCRMAdapter", "can_send_now"): "connector cũ, không có khái niệm cửa sổ",
-
-    # `verify_connection`: base trả False để connector không được kích hoạt.
-    # Hai connector cũ CỐ Ý không kích hoạt được — đang bị thay bằng native.
-    ("ChatwootAdapter", "verify_connection"): "connector cũ, cố ý không kích hoạt được",
-    ("ZaloCRMAdapter", "verify_connection"): "connector cũ, cố ý không kích hoạt được",
 
     # `bao_dang_go` / `bao_chuyen_nguoi`: hai kênh dưới đây KHÔNG có hộp thư
     # ngoài. Nhân viên trực thẳng trong dashboard của hệ thống này, nên
@@ -109,8 +98,6 @@ _KHONG_CAN: dict[tuple[str, str], str] = {
     ("WebchatAdapter", "bao_chuyen_nguoi"): "không có hộp thư ngoài — nhân viên trực trong dashboard",
     ("ZaloPersonalAdapter", "bao_dang_go"): "zca-js chưa mở API báo đang gõ",
     ("ZaloPersonalAdapter", "bao_chuyen_nguoi"): "không có hộp thư ngoài — nhân viên trực trong dashboard",
-    ("ZaloCRMAdapter", "bao_dang_go"): "Public API của ZaloCRM không có endpoint này",
-    ("ZaloCRMAdapter", "bao_chuyen_nguoi"): "Public API của ZaloCRM không có endpoint này",
 }
 
 # CHƯA LÀM — sổ nợ nhìn thấy được. Mỗi mục ghi HẬU QUẢ, không ghi "TODO".

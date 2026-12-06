@@ -26,6 +26,10 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import xac_thuc
+from agent.core.nen_tang import (
+    sql_khong_phai_cong_viec_phong_thu,
+    sql_khong_phai_hoi_thoai_phong_thu,
+)
 
 from .quyen import chan_cap_vuot, ghi_lich_su, quyen_cua_nguoi
 from .routes import can_quyen
@@ -40,6 +44,7 @@ _SQL_HOI_THOAI_DANG_GIU = (
     "SELECT id, version, assigned_team_id, customer_name, channel, updated_at "
     "FROM conversations "
     "WHERE assigned_to = $1 AND mode = 'human' "
+    f"  AND {sql_khong_phai_hoi_thoai_phong_thu('conversations')} "
     "  AND state NOT IN ('resolved', 'closed') "
     "ORDER BY updated_at DESC"
 )
@@ -47,6 +52,7 @@ _SQL_HOI_THOAI_DANG_GIU = (
 _SQL_VIEC_CHUA_XONG = (
     "SELECT id, tieu_de, trang_thai, han FROM cong_viec "
     "WHERE nguoi_nhan = $1 AND trang_thai IN ('moi', 'dang_lam') "
+    f"  AND {sql_khong_phai_cong_viec_phong_thu('cong_viec')} "
     "ORDER BY han NULLS LAST, tao_luc"
 )
 
@@ -356,7 +362,10 @@ async def chuyen_viec(
     for cid in da_chuyen:
         await thong_bao_noi_bo.bao_duoc_giao_hoi_thoai(
             UUID(cid), body.nguoi_nhan, boi=actor_id)
+        await thong_bao_noi_bo.dong_bo_chuyen_nguoi_hoi_thoai(UUID(cid), body.nguoi_nhan)
     for v in viec:
+        await thong_bao_noi_bo.dong_bo_doi_nguoi_viec(
+            v["id"], body.nguoi_nhan, tieu_de_viec=v["tieu_de"] or "")
         await thong_bao_noi_bo.bao_duoc_giao_viec(
             v["id"], body.nguoi_nhan, boi=actor_id, tieu_de_viec=v["tieu_de"] or "",
             chuyen=True)
@@ -384,7 +393,10 @@ async def lich_su_nhan_su(
     ref_id: UUID | None = None,
     loai: str = Query("tat_ca", pattern="^(tat_ca|vai_tro|nguoi_dung)$"),
     limit: int = Query(100, ge=1, le=300),
+    truoc: int | None = Query(None, ge=1),
+    q: str = Query("", max_length=120),
     _q: dict = Depends(can_quyen("nguoi_dung.doc")),
+    tim_theo: str = Query("tat_ca", pattern="^(tat_ca|doi_tuong|nguoi_thuc_hien)$"),
 ) -> dict[str, Any]:
     """
     Lịch sử nhân sự và phân quyền: AI, LÚC NÀO, VAI TRÒ/NGƯỜI NÀO, ĐỔI GÌ
@@ -395,12 +407,23 @@ async def lich_su_nhan_su(
                or (loai == "vai_tro" and k.startswith("vai_tro."))
                or (loai == "nguoi_dung" and not k.startswith("vai_tro."))]
     rows = await db.fetch(
-        "SELECT id, kind, actor, ref_id, detail, created_at FROM events "
-        "WHERE kind = ANY($1::text[]) AND ($2::uuid IS NULL OR ref_id = $2) "
-        "ORDER BY created_at DESC, id DESC LIMIT $3",
-        loai_ds, ref_id, limit)
+        "SELECT e.id, e.kind, e.actor, e.ref_id, e.detail, e.created_at FROM events e "
+        "WHERE e.kind = ANY($1::text[]) AND ($2::uuid IS NULL OR e.ref_id = $2) "
+        "AND ($4::bigint IS NULL OR e.id < $4) "
+        "AND ($5 = '' OR ($6 IN ('tat_ca', 'nguoi_thuc_hien') AND (e.actor ILIKE $5 "
+        "OR EXISTS (SELECT 1 FROM nguoi_dung a WHERE (a.ten_dang_nhap = e.actor OR a.id::text = e.actor) "
+        "AND (a.ho_ten ILIKE $5 OR a.ten_dang_nhap ILIKE $5)))) "
+        "OR ($6 IN ('tat_ca', 'doi_tuong') AND (e.detail->>'ten' ILIKE $5 "
+        "OR e.detail->>'ten_dang_nhap' ILIKE $5 OR e.detail->>'ten_moi' ILIKE $5 "
+        "OR e.detail->>'ho_ten' ILIKE $5 "
+        "OR e.detail->'truoc'->>'ten' ILIKE $5 OR e.detail->'sau'->>'ten' ILIKE $5 "
+        "OR e.detail->'truoc'->>'ho_ten' ILIKE $5 OR e.detail->'sau'->>'ho_ten' ILIKE $5 "
+        "OR EXISTS (SELECT 1 FROM nguoi_dung n WHERE n.id = e.ref_id "
+        "AND e.kind NOT LIKE 'vai_tro.%' AND (n.ho_ten ILIKE $5 OR n.ten_dang_nhap ILIKE $5))))) "
+        "ORDER BY e.id DESC LIMIT $3",
+        loai_ds, ref_id, limit + 1, truoc, '%' + q.strip() + '%' if q.strip() else '', tim_theo)
     ra = []
-    for r in rows:
+    for r in rows[:limit]:
         ct = r["detail"]
         # Dòng cũ có thể bị mã hoá hai lần (chuỗi JSON trong JSONB) — xem
         # ghi chú codec ở `agent/db.py`. Không giải thì màn Lịch sử hiện một
@@ -415,6 +438,30 @@ async def lich_su_nhan_su(
             "nguoi_lam": r["actor"],
             "ref_id": str(r["ref_id"]) if r["ref_id"] else None,
             "luc": r["created_at"].isoformat(),
-            "chi_tiet": ct if isinstance(ct, dict) else {"ghi_chu": ct},
+            "chi_tiet": _lich_su_an_bi_mat(ct) if isinstance(ct, dict) else {},
         })
-    return {"lich_su": ra}
+    return {"lich_su": ra, "next_cursor": ra[-1]['id'] if len(rows) > limit and ra else None}
+
+
+def _lich_su_an_bi_mat(ct: dict) -> dict:
+    """Che bí mật cả trong dữ liệu lịch sử cũ; giữ thông tin nhân sự theo RBAC.
+
+    Các cờ nghiệp vụ về mật khẩu là boolean, không phải giá trị mật khẩu.
+    Không dùng bộ ẩn danh khách hàng vì ở đây cần đọc họ tên nhân viên.
+    """
+    from agent.core.nhat_ky_kiem_toan import CHE, _KHOA_BI_MAT, _HINH_BI_MAT, _bi_mat_dang_cau_hinh
+    from agent.nhat_ky import che
+
+    bi_mat = _bi_mat_dang_cau_hinh()
+
+    def sach(x):
+        if isinstance(x, dict):
+            return {k: (v if k == "phai_doi_mat_khau" and isinstance(v, bool) else
+                        CHE if _KHOA_BI_MAT.search(k) else sach(v)) for k, v in x.items()}
+        if isinstance(x, list):
+            return [sach(v) for v in x]
+        if isinstance(x, str):
+            return _HINH_BI_MAT.sub(CHE, che(x, bi_mat))
+        return x
+
+    return sach(ct)

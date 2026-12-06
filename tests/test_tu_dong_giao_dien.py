@@ -66,7 +66,7 @@ def test_gom_va_bat_tat_mang_du_hai_co():
     Nút Bật/Tắt gửi lại CẢ quy tắc. Máy chủ giữ cờ khi thiếu khoá, nhưng
     giao diện vẫn gửi đủ — hai lớp, như mọi ràng buộc khác.
     """
-    gom = JS_QT[JS_QT.index("function _gomQuyTac"):JS_QT.index("function _datQuyTac")]
+    gom = JS_QT[JS_QT.index("function _docForm"):JS_QT.index("function _datQuyTac")]
     dat = JS_QT[JS_QT.index("function _datQuyTac"):JS_QT.index("function _xoaFormQuyTac")]
     bat = JS_QT[JS_QT.index("bat: !q.bat"):]
     for co in ("dung_xet_sau", "cho_ai_tra_loi"):

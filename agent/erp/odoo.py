@@ -97,7 +97,9 @@ class NguonOdoo:
             dang_nhap if dang_nhap is not None else settings.odoo_dang_nhap
         )
         self._api_key = api_key if api_key is not None else settings.odoo_api_key
-        self._ma_kho = ma_kho if ma_kho is not None else settings.erp_ma_kho
+        from agent import cau_hinh_dong
+
+        self._ma_kho = ma_kho if ma_kho is not None else cau_hinh_dong.lay("ERP_MA_KHO")
 
         if not self._goc:
             raise ValueError("Thiếu ODOO_URL")

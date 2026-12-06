@@ -145,8 +145,21 @@ async def zalo_oa_webhook(
         raise HTTPException(404, "Không tìm thấy tài khoản Zalo OA")
 
     cred = await loader.load(account_id)
-    app_id = str(cred.get("app_id") or settings.zalo_oa_app_id or "")
-    secret = str(cred.get("secret_key") or settings.zalo_oa_secret_key or "")
+    app_id = str(cred.get("app_id") or "")
+    secret = str(cred.get("secret_key") or "")
+    if not app_id or not secret:
+        # Chỉ đồng bộ cấu hình ứng dụng dùng chung khi credential riêng của tài khoản
+        # chưa ghi đủ app_id/secret_key; lỗi đọc/giải mã CSDL phải từ chối hỏng-đóng.
+        from agent import cau_hinh_dong
+
+        try:
+            await cau_hinh_dong.dong_bo(khoa=("ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY"))
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            raise HTTPException(
+                503, "Không đọc được cấu hình ứng dụng Zalo OA để xác thực webhook"
+            ) from exc
+        app_id = app_id or cau_hinh_dong.lay("ZALO_OA_APP_ID")
+        secret = secret or cau_hinh_dong.lay("ZALO_OA_SECRET_KEY")
 
     chu_ky = request.headers.get("x-zevent-signature", "")
     ung_vien = moc_thoi_gian_co_the(

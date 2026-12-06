@@ -215,6 +215,7 @@ def kiem_hanh_dong(ds: Any) -> list[dict[str, Any]]:
             if not isinstance(tu_giao, bool):
                 raise QuyTacHong("tao_viec: giao_tu_dong phải là true/false")
             # Chỉ lưu khoá khi bật: quy tắc cũ đọc lại y nguyên như trước.
+            # pyrefly: ignore[bad-argument-type]
             ra.append({"loai": loai, "tieu_de": td, **({"giao_tu_dong": True} if tu_giao else {})})
         else:
             ra.append({"loai": loai, "ly_do": str(hd.get("ly_do") or "quy tắc tự động").strip()[:200]})
@@ -401,6 +402,15 @@ async def _ly_do_khong_gui(db, msg, cid: uuid.UUID, nguoi_dang_tiep: bool) -> st
     from agent.channels.base import THREAD_NHOM
     from agent.omnichannel import thong_bao_ai
 
+    if runtime.co_nguon_csdl():
+        try:
+            await runtime.dong_bo()
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "tu_dong: không đọc được trạng thái hoạt động AI từ CSDL — bỏ qua gửi mẫu",
+                exc_info=True,
+            )
+            return "không đọc được trạng thái hoạt động AI từ cơ sở dữ liệu"
     if not runtime.enabled():
         return "agent đang tắt toàn hệ thống"
     c = await db.fetchrow(

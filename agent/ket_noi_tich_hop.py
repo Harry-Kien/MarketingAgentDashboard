@@ -33,12 +33,13 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from agent import cau_hinh_dong, db
 from agent.config import settings
+from agent.omnichannel.accounts import Channel
 
 _log = logging.getLogger("agent.ket_noi_tich_hop")
 
@@ -89,35 +90,49 @@ DICH_VU: dict[str, DichVu] = {d.ma: d for d in (
             "OPENAI_BASE_URL", "MODEL_CHAT", "MODEL_HARD", "MODEL_CHEAP"),
            env_lien_quan=("gcp_project_id", "gcp_region")),
     DichVu("erpnext", "ERPNext",
-           "Giá, tồn kho, đơn hàng. Đổi URL/khoá có hiệu lực ngay, không cần khởi động lại.",
-           ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET"),
-           env_lien_quan=("erp_ma_kho", "erp_pricelist")),
+           "Giá, tồn kho, đơn hàng. Đổi thông tin tự đồng bộ ở lượt nghiệp vụ tiếp theo, không cần khởi động lại.",
+           ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET", "ERP_MA_KHO", "ERP_PRICELIST")),
     DichVu("ghn", "Giao Hàng Nhanh (GHN)",
            "Tạo vận đơn, tra phí, nhận trạng thái giao.",
-           ("GHN_TOKEN", "GHN_SHOP_ID"),
+           ("GHN_API_URL", "GHN_TOKEN", "GHN_SHOP_ID"),
            webhook=WebhookVao("/webhook/shipping/ghn", _XAC_MINH_VAN_CHUYEN,
-                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True),
-           env_lien_quan=("ghn_api_url",)),
+                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True)),
     DichVu("ghtk", "Giao Hàng Tiết Kiệm (GHTK)",
            "Tạo vận đơn, nhận trạng thái giao. Cần mã kho HOẶC đủ địa chỉ lấy hàng.",
-           ("GHTK_TOKEN", "GHTK_MA_DOI_TAC", "GHTK_KHO_ID", "GHTK_LAY_TEN", "GHTK_LAY_SDT",
-            "GHTK_LAY_DIA_CHI", "GHTK_LAY_TINH", "GHTK_LAY_HUYEN", "GHTK_LAY_PHUONG"),
+           ("GHTK_API_URL", "GHTK_TOKEN", "GHTK_MA_DOI_TAC", "GHTK_KHO_ID", "GHTK_LAY_TEN",
+            "GHTK_LAY_SDT", "GHTK_LAY_DIA_CHI", "GHTK_LAY_TINH", "GHTK_LAY_HUYEN",
+            "GHTK_LAY_PHUONG"),
            webhook=WebhookVao("/webhook/shipping/ghtk", _XAC_MINH_VAN_CHUYEN,
-                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True),
-           env_lien_quan=("ghtk_api_url",)),
+                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True)),
     DichVu("thong_bao_ai", "Thông báo minh bạch AI",
            "Câu báo khách đang nói với trợ lý AI và cách gặp nhân viên.",
            ("THONG_BAO_AI", "TIN_THONG_BAO_AI"), kiem_duoc=False),
+    DichVu("dia_chi_cong_khai", "Địa chỉ công khai",
+           "Địa chỉ HTTPS công khai dùng cho OAuth Callback, Webhook và mã nhúng Webchat.",
+           ("PUBLIC_BASE_URL",)),
+    DichVu("ung_dung_meta", "Ứng dụng Meta",
+           "Thông tin ứng dụng dùng chung để kết nối Facebook và Instagram qua OAuth.",
+           ("META_APP_ID", "META_APP_SECRET"),
+           env_lien_quan=("messenger_app_id", "messenger_app_secret")),
+    DichVu("ung_dung_zalo_oa", "Ứng dụng Zalo OA",
+           "Thông tin ứng dụng dùng chung để cấp quyền và kết nối Zalo OA qua OAuth.",
+           ("ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY")),
 )}
 
 
-def dich_vu_cua_khoa(khoa: str) -> str:
-    """Khoá thuộc dịch vụ nào; khoá lẻ (CSAT, SLA...) thì theo nhóm của nó."""
+DICH_VU_LICH_SU_KET_NOI: frozenset[str] = (
+    frozenset(DICH_VU) | {c.value for c in Channel} | {"kenh", "van_chuyen"}
+)
+
+
+def dich_vu_ket_noi_cua_khoa(khoa: str) -> str | None:
+    """Khoá thuộc dịch vụ Kết nối & Tích hợp nào; khoá nghiệp vụ (SLA, CSAT...) trả None."""
+    if khoa == "SHIPPING_PROVIDER":
+        return "van_chuyen"
     for d in DICH_VU.values():
         if khoa in d.khoa:
             return d.ma
-    mo_ta = cau_hinh_dong.DANH_MUC.get(khoa)
-    return mo_ta.nhom if mo_ta else "khac"
+    return None
 
 
 def lay_dich_vu(ma: str) -> DichVu:
@@ -128,7 +143,7 @@ def lay_dich_vu(ma: str) -> DichVu:
 
 
 def _gcp_san_sang() -> bool:
-    p = str(settings.gcp_project_id or "").strip()
+    p = (settings.gcp_project_id or "").strip()
     return bool(p) and not p.startswith("your-")
 
 
@@ -155,14 +170,7 @@ def thieu(ma: str) -> list[str]:
             ra.append("MODEL_CHAT")
         return ra
     if ma == "erpnext":
-        ra = [k for k in d.khoa if not lay(k)]
-        # Hai trường này chỉ ở .env (adapter đòi chúng lúc dựng). Không nói ra
-        # ở đây thì "Kiểm tra" đỏ với lý do mà màn hình không có ô nào để sửa.
-        if not settings.erp_ma_kho:
-            ra.append("ERP_MA_KHO (.env)")
-        if not settings.erp_pricelist:
-            ra.append("ERP_PRICELIST (.env)")
-        return ra
+        return [k for k in d.khoa if not lay(k)]
     if ma == "ghn":
         return [k for k in d.khoa if not lay(k)]
     if ma == "ghtk":
@@ -174,6 +182,20 @@ def thieu(ma: str) -> list[str]:
         return [ly_do] if ly_do else []
     if ma == "thong_bao_ai":
         return []
+    if ma == "dia_chi_cong_khai":
+        u = lay("PUBLIC_BASE_URL").strip()
+        if not u or not u.lower().startswith("https://"):
+            return ["PUBLIC_BASE_URL (cần địa chỉ HTTPS công khai)"]
+        return []
+    if ma == "ung_dung_meta":
+        ra = []
+        if not (lay("META_APP_ID") or settings.messenger_app_id):
+            ra.append("META_APP_ID")
+        if not (lay("META_APP_SECRET") or settings.messenger_app_secret):
+            ra.append("META_APP_SECRET")
+        return ra
+    if ma == "ung_dung_zalo_oa":
+        return [k for k in d.khoa if not lay(k)]
     return [k for k in d.khoa if not lay(k)]
 
 
@@ -192,7 +214,21 @@ def dau_van_tay(ma: str) -> str:
     return h.hexdigest()[:16]
 
 
+def loi_csdl_dich_vu(ma: str) -> list[str]:
+    """Danh sách lỗi đọc/giải mã CSDL thuộc các khoá của dịch vụ `ma`."""
+    d = lay_dich_vu(ma)
+    ra: list[str] = []
+    for k in d.khoa:
+        loi = cau_hinh_dong.loi_doc(k)
+        if loi and loi not in ra:
+            ra.append(loi)
+    return ra
+
+
 def trang_thai(ma: str, kiem: dict | None) -> str:
+    # Lỗi đọc hoặc giải mã CSDL không bao giờ được coi là "Chưa cấu hình" (KN-02.1).
+    if loi_csdl_dich_vu(ma):
+        return LOI
     if thieu(ma):
         return CHUA_CAU_HINH
     if not kiem or kiem.get("dau_van_tay") != dau_van_tay(ma):
@@ -232,7 +268,7 @@ async def ghi_ket_qua_kiem(ma: str, *, ok: bool, chi_tiet: str, ms: int,
             dau_van_tay = EXCLUDED.dau_van_tay, kiem_boi = EXCLUDED.kiem_boi,
             kiem_luc = now()
         """,
-        ma, ok, chi_tiet[:300], max(0, int(ms)), van_tay, boi[:120],
+        ma, ok, chi_tiet[:300], max(0, ms), van_tay, boi[:120],
     )
 
 
@@ -242,20 +278,38 @@ HANH_DONG = frozenset({"dat", "xoa", "doi_credential", "bat", "tat", "doi_tuy_ch
                        "tao", "xoa_tai_khoan"})
 
 
+_LOI_GHI_LICH_SU: list[dict[str, Any]] = []
+
+
+def lay_loi_ghi_lich_su_gan_day() -> list[dict[str, Any]]:
+    """Trả danh sách lỗi ghi lịch sử kết nối gần đây để kiểm chứng/cảnh báo."""
+    return list(_LOI_GHI_LICH_SU)
+
+
 async def ghi_lich_su(*, dich_vu: str, truong: str, hanh_dong: str, sua_boi: str,
                       bi_mat: bool = False, account_id: UUID | None = None,
-                      doi_tuong: str | None = None) -> None:
+                      doi_tuong: str | None = None, conn: Any = None,
+                      bat_buoc: bool = False) -> bool:
     """Ghi MỘT dòng lịch sử. Không bao giờ nhận giá trị — chữ ký hàm không có chỗ.
 
-    Hỏng thì KHÔNG chặn thao tác (khoá đã lưu xong rồi), nhưng cũng không im:
-    ghi lỗi qua logging — đúng cách `db.log_event` làm.
+    Nếu có `conn`, chạy trong cùng giao dịch của caller (thất bại sẽ rollback
+    đồng bộ). Khi `conn=None`, nếu lỗi sẽ ghi log, lưu vào bộ đếm kiểm chứng
+    và phát sự kiện cảnh báo thay vì bỏ qua âm thầm.
     """
     if hanh_dong not in HANH_DONG:
         raise ValueError(f"hành động lịch sử lạ: {hanh_dong!r}")
+    if conn is not None:
+        await conn.execute(
+            "INSERT INTO lich_su_ket_noi (dich_vu, truong, hanh_dong, bi_mat, account_id, "
+            "doi_tuong, sua_boi) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            dich_vu[:40], truong[:300], hanh_dong, bi_mat, account_id,
+            (doi_tuong or None) and str(doi_tuong)[:120], (sua_boi or "?")[:120],
+        )
+        return True
     if db._pool is None:
         # Chỉ xảy ra trong test đơn vị không có CSDL; tiến trình thật luôn có
         # pool trước khi nhận request.
-        return
+        return True
     try:
         await db.execute(
             "INSERT INTO lich_su_ket_noi (dich_vu, truong, hanh_dong, bi_mat, account_id, "
@@ -263,35 +317,66 @@ async def ghi_lich_su(*, dich_vu: str, truong: str, hanh_dong: str, sua_boi: str
             dich_vu[:40], truong[:300], hanh_dong, bi_mat, account_id,
             (doi_tuong or None) and str(doi_tuong)[:120], (sua_boi or "?")[:120],
         )
+        return True
     except Exception as exc:  # noqa: BLE001
+        thong_tin = {
+            "dich_vu": dich_vu[:40],
+            "truong": truong[:120],
+            "hanh_dong": hanh_dong,
+            "account_id": str(account_id) if account_id else None,
+            "loi": f"{type(exc).__name__}: {exc}"[:200],
+        }
+        _LOI_GHI_LICH_SU.append(thong_tin)
+        if len(_LOI_GHI_LICH_SU) > 100:
+            del _LOI_GHI_LICH_SU[:len(_LOI_GHI_LICH_SU) - 100]
         _log.error("KHÔNG ghi được lịch sử kết nối %s/%s: %s: %s",
                    dich_vu, truong, type(exc).__name__, exc)
+        try:
+            await db.log_event(
+                "lich_su_ket_noi.ghi_loi",
+                actor="system",
+                ref_id=account_id,
+                **thong_tin,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+        if bat_buoc:
+            raise
+        return False
 
 
 async def doc_lich_su(*, dich_vu: str | None = None, gioi_han: int = 50,
                       tu: datetime | None = None, den: datetime | None = None,
-                      account_id: UUID | None = None) -> list[dict]:
+                      account_id: UUID | None = None,
+                      chi_ket_noi: bool = True, bo_qua: int = 0,
+                      chi_dich_vu: bool = False, _gioi_han_noi_bo: bool = False) -> list[dict]:
     """Lịch sử đổi cấu hình, lọc theo dịch vụ / khoảng thời gian / tài khoản.
 
-    Lọc ở MÁY CHỦ chứ không lọc 30 dòng mới nhất ở trình duyệt: lọc "GHN tháng
-    trước" trên 30 dòng mới nhất là trả rỗng trong khi sổ có dữ liệu — một
-    câu trả lời sai mà trông như đúng (UX-08-08).
+    Mặc định `chi_ket_noi=True` để màn Kết nối & Tích hợp chỉ đọc các dịch vụ
+    tích hợp và kênh liên lạc (tách khỏi cấu hình nghiệp vụ SLA, CSAT...), đồng
+    thời giữ nguyên các dòng lịch sử cũ trong CSDL (BUG-LS-01).
     """
-    gioi_han = max(1, min(int(gioi_han), 200))
+    gioi_han = max(1, gioi_han if _gioi_han_noi_bo else min(gioi_han, 200))
     dk: list[str] = []
     ts: list[Any] = []
+    if chi_dich_vu:
+        dk.append("account_id IS NULL")
+    if chi_ket_noi:
+        ts.append(sorted(DICH_VU if chi_dich_vu else DICH_VU_LICH_SU_KET_NOI))
+        dk.append(f"dich_vu = ANY(${len(ts)})")
     for cot, v in (("dich_vu = ${}", dich_vu or None), ("sua_luc >= ${}", tu),
                    ("sua_luc < ${}", den), ("account_id = ${}", account_id)):
         if v is not None:
             ts.append(v)
             dk.append(cot.format(len(ts)))
     ts.append(gioi_han)
+    ts.append(max(0, bo_qua))
     rows = await db.fetch(
         "SELECT dich_vu, truong, hanh_dong, bi_mat, account_id, doi_tuong, sua_boi, sua_luc "
         f"FROM lich_su_ket_noi {('WHERE ' + ' AND '.join(dk)) if dk else ''} "
-        f"ORDER BY sua_luc DESC, id DESC LIMIT ${len(ts)}", *ts)
+        f"ORDER BY sua_luc DESC, id DESC LIMIT ${len(ts)-1} OFFSET ${len(ts)}", *ts)
     return [{**r, "account_id": str(r["account_id"]) if r["account_id"] else None,
-             "nhan_truong": _NHAN_TRUONG.get(r["truong"], r["truong"]),
+             "nhan_truong": _nhan_truong_lich_su(r["truong"]),
              "sua_luc": r["sua_luc"].isoformat()} for r in rows]
 
 
@@ -308,27 +393,184 @@ LOAI_DONG_THOI_GIAN = {
 _NHAN_LICH_SU = {"dat": "đặt", "xoa": "bỏ (về .env)", "doi_credential": "đổi thông tin đăng nhập",
                  "bat": "bật", "tat": "tạm ngắt", "doi_tuy_chon": "đổi tuỳ chọn", "tao": "tạo",
                  "xoa_tai_khoan": "xoá tài khoản"}
-# Tên trường kỹ thuật mà thao tác KÊNH ghi (khoá cấu hình như GHN_TOKEN giữ
-# nguyên — đó là tên người vận hành thấy trong .env và trên ô nhập).
-_NHAN_TRUONG = {"tai_khoan": "tài khoản kênh", "trang_thai": "tài khoản kênh",
-                "credentials": "thông tin đăng nhập",
-                "an_binh_luan_co_sdt": "tuỳ chọn ẩn bình luận có SĐT"}
+# Tên trường kỹ thuật mà thao tác KÊNH ghi (khoá cấu hình như GHN_TOKEN quy
+# về nhãn tiếng Việt dễ đọc, không bao giờ trả giá trị bí mật).
+_NHAN_TRUONG = {
+    "tai_khoan": "tài khoản kênh",
+    "trang_thai": "tài khoản kênh",
+    "credentials": "thông tin đăng nhập",
+    "an_binh_luan_co_sdt": "tuỳ chọn ẩn bình luận có SĐT",
+    "GHN_API_URL": "máy chủ API GHN",
+    "GHN_TOKEN": "token Giao Hàng Nhanh (GHN)",
+    "GHN_SHOP_ID": "mã cửa hàng GHN",
+    "GHTK_API_URL": "máy chủ API GHTK",
+    "GHTK_TOKEN": "token Giao Hàng Tiết Kiệm (GHTK)",
+    "GHTK_MA_DOI_TAC": "mã đối tác GHTK",
+    "GHTK_KHO_ID": "mã kho lấy hàng GHTK",
+    "ERPNEXT_URL": "địa chỉ ERPNext",
+    "ERPNEXT_API_KEY": "khoá API ERPNext",
+    "ERPNEXT_API_SECRET": "khoá bí mật ERPNext",
+    "ERP_MA_KHO": "mã kho ERP",
+    "ERP_PRICELIST": "bảng giá ERP",
+    "LLM_PROVIDER": "nhà cung cấp AI",
+    "GEMINI_API_KEY": "khoá API Gemini",
+    "ANTHROPIC_API_KEY": "khoá API Anthropic",
+    "OPENAI_API_KEY": "khoá API OpenAI",
+    "OPENAI_BASE_URL": "địa chỉ máy chủ OpenAI",
+    "MODEL_CHAT": "model trả lời khách",
+    "MODEL_HARD": "model việc khó",
+    "MODEL_CHEAP": "model kiểm sức khoẻ",
+    "THONG_BAO_AI": "công tắc thông báo minh bạch AI",
+    "TIN_THONG_BAO_AI": "nội dung thông báo minh bạch AI",
+}
+
+
+def _nhan_truong_lich_su(truong: str | None) -> str:
+    goc = (truong or "").strip()
+    if not goc:
+        return "thiết lập kết nối"
+    if goc in _NHAN_TRUONG:
+        return _NHAN_TRUONG[goc]
+    chuan = goc.upper()
+    if chuan in _NHAN_TRUONG:
+        return _NHAN_TRUONG[chuan]
+    mo_ta = cau_hinh_dong.DANH_MUC.get(chuan)
+    if mo_ta and mo_ta.nhan:
+        return mo_ta.nhan
+    return "thiết lập kết nối"
 # Sự kiện riêng của màn Kết nối mà nhãn nhật ký chung chưa có. Thiếu nhãn thì
 # dòng thời gian hiện mã `kenh.agent_bat_tat` thô — đúng thứ UX-20-05 muốn bỏ.
 _NHAN_SU_KIEN_KENH = {
     "kenh.agent_bat_tat": "Bật/tắt AI cho tài khoản",
     "kenh.ho_so_agent": "Đổi hồ sơ AI của tài khoản",
     "kenh.tuy_chon": "Đổi tuỳ chọn Trang",
+    "kenh.yeu_cau_xoa": "Yêu cầu xoá tài khoản kênh",
     "kenh.xoa_tai_khoan": "Xoá tài khoản kênh",
+    "kenh.xoa_that_bai": "Xoá tài khoản kênh thất bại",
+    "oauth.meta.ket_noi_lai": "Kết nối lại qua Meta OAuth",
 }
 _UUID_TRAN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 _MUC_STATUS = {"active": "xanh", "pending": "vang", "degraded": "do",
                "reauth_required": "do", "disabled": "tat"}
+_CUA_SO_GOP_GIAY = 2.5
+
+
+def _chuan_actor_gop(boi: str | None) -> str:
+    s = " ".join((boi or "").split()).casefold()
+    return "" if s in ("", "?", "hệ thống", "system") else s
+
+
+def _cung_actor_gop(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    ax, bx = _chuan_actor_gop(a.get("boi")), _chuan_actor_gop(b.get("boi"))
+    return bool(ax and bx and ax == bx)
+
+
+def _gop_dong_thoi_gian(mucs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    BUG-LS-02 & TECH-DEBT-NK-01: chỉ gộp các bản ghi từ `events`, `lich_su_ket_noi`
+    và `account_health_events` khi có căn cứ rõ ràng cùng thuộc MỘT thao tác;
+    không gộp hai sự kiện độc lập chỉ vì trùng thời điểm, và giữ đầy đủ
+    truy vết nguồn gốc (`nguon`, `kind`, `hanh_dong`, `status`, `code`, `ly_do`).
+    """
+    bo: set[int] = set()
+    sk_idx = [i for i, x in enumerate(mucs) if x["loai"] == "su_kien"]
+    ch_idx = [i for i, x in enumerate(mucs) if x["loai"] == "cau_hinh"]
+    sc_idx = [i for i, x in enumerate(mucs) if x["loai"] == "suc_khoe"]
+
+    def _gan_nguon(item: dict[str, Any], *ten: str) -> None:
+        ds = list(item["ky_thuat"].get("nguon") or [])
+        for t in ten:
+            if t not in ds:
+                ds.append(t)
+        item["ky_thuat"]["nguon"] = ds
+
+    for ic in ch_idx:
+        if ic in bo:
+            continue
+        ch = mucs[ic]
+        hd = ch["ky_thuat"].get("hanh_dong")
+        dt_c = ch["_dt"]
+        for is_k in sk_idx:
+            if is_k in bo:
+                continue
+            sk = mucs[is_k]
+            kind = sk["ky_thuat"].get("kind")
+            if abs((dt_c - sk["_dt"]).total_seconds()) > _CUA_SO_GOP_GIAY:
+                continue
+            if not _cung_actor_gop(ch, sk):
+                continue
+
+            if hd == "tao" and kind == "channel_account.created":
+                _gan_nguon(sk, "events", "lich_su_ket_noi")
+                sk["ky_thuat"]["hanh_dong"] = "tao"
+                sk["ky_thuat"]["truong"] = ch["ky_thuat"].get("truong")
+                bo.add(ic)
+                break
+            if hd == "doi_credential" and kind == "channel_account.credentials_rotated":
+                _gan_nguon(ch, "lich_su_ket_noi", "events")
+                ch["ky_thuat"]["kind"] = kind
+                bo.add(is_k)
+                break
+            if hd in ("bat", "tat") and kind == "channel_account.status_changed":
+                st = sk["ky_thuat"].get("status") or ""
+                khop_tt = (hd == "tat" and st == "disabled") or (
+                    hd == "bat" and st in ("active", "reauth_required", "degraded")
+                )
+                if not khop_tt:
+                    continue
+                _gan_nguon(ch, "lich_su_ket_noi", "events")
+                ch["ky_thuat"]["kind"] = kind
+                ch["ky_thuat"]["status"] = st
+                if sk.get("mo_ta"):
+                    ch["mo_ta"] = sk["mo_ta"]
+                bo.add(is_k)
+                break
+
+    for ih in sc_idx:
+        if ih in bo:
+            continue
+        sc = mucs[ih]
+        st_h = sc["ky_thuat"].get("status")
+        code_h = sc["ky_thuat"].get("code")
+        ly_do_h = str(sc["ky_thuat"].get("ly_do") or "").strip()
+        dt_h = sc["_dt"]
+        for is_k in sk_idx:
+            if is_k in bo:
+                continue
+            sk = mucs[is_k]
+            kind = sk["ky_thuat"].get("kind")
+            if abs((dt_h - sk["_dt"]).total_seconds()) > _CUA_SO_GOP_GIAY:
+                continue
+            if kind == "channel_account.status_changed":
+                st_e = sk["ky_thuat"].get("status")
+                if st_e and st_h and st_e == st_h:
+                    _gan_nguon(sc, "account_health_events", "events")
+                    sc["ky_thuat"]["kind"] = kind
+                    if _chuan_actor_gop(sk.get("boi")):
+                        sc["boi"] = sk["boi"]
+                    bo.add(is_k)
+            elif kind == "zalo_personal.can_quet_lai":
+                ly_do_e = str(sk["ky_thuat"].get("ly_do") or "").strip()
+                ly_do_khop = (not ly_do_e) or (not ly_do_h) or (ly_do_e == ly_do_h)
+                if code_h == "zalo_personal.can_quet_lai" and st_h == "reauth_required" and ly_do_khop:
+                    _gan_nguon(sc, "account_health_events", "events")
+                    ds_kind = list(sc["ky_thuat"].get("kinds") or [])
+                    if "kind" in sc["ky_thuat"] and sc["ky_thuat"]["kind"] not in ds_kind:
+                        ds_kind.append(sc["ky_thuat"]["kind"])
+                    if kind not in ds_kind:
+                        ds_kind.append(kind)
+                    sc["ky_thuat"]["kinds"] = ds_kind
+                    if ly_do_e and not ly_do_h:
+                        sc["ky_thuat"]["ly_do"] = ly_do_e
+                    bo.add(is_k)
+
+    return [x for i, x in enumerate(mucs) if i not in bo]
 
 
 async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
                          tu: datetime | None = None, den: datetime | None = None,
-                         gioi_han: int = 100, xem_cau_hinh: bool = True) -> list[dict[str, Any]]:
+                         gioi_han: int = 100, xem_cau_hinh: bool = True,
+                         bo_qua: int = 0) -> list[dict[str, Any]]:
     """Sự kiện của MỘT tài khoản kênh, mới nhất trước.
 
     Sức khoẻ chỉ lấy những lần ĐỔI trạng thái hoặc đổi mã: sidecar Zalo gửi
@@ -338,14 +580,38 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
     `xem_cau_hinh=False`: người không có quyền cấu hình không thấy sổ cấu hình
     (luật số 2 của agent/api/ket_noi_tich_hop.py) — bỏ hẳn, không trả rỗng giả.
     """
+    gioi_han = max(1, min(gioi_han, 300))
+    bo_qua = max(0, bo_qua)
+    loai = set(loai or LOAI_DONG_THOI_GIAN) & set(LOAI_DONG_THOI_GIAN)
+    if not xem_cau_hinh:
+        loai.discard("cau_hinh")
+    can_gop = len(loai) > 1
+    fetch_limit = (gioi_han + bo_qua) * (2 if can_gop else 1)
+    while True:
+        ra, bien = await _doc_nguon_dong_thoi_gian(account_id, loai, tu, den, fetch_limit)
+        if can_gop:
+            ra = _gop_dong_thoi_gian(ra)
+        ra.sort(key=lambda x: x["_dt"], reverse=True)
+        # Một health row có thể gộp N events. Hệ số 2 không đảm bảo đủ dữ
+        # liệu, và bản ghi chưa đọc ở mép trang có thể là cặp của dòng đã đọc.
+        # Chỉ cắt trang khi các nguồn đã hết, hoặc đã đọc qua mép trang thêm
+        # toàn bộ cửa sổ gộp. Không đổi thuật toán nhận diện trùng.
+        du = len(ra) >= bo_qua + gioi_han
+        if not can_gop or not bien or (du and ra[bo_qua + gioi_han - 1]["_dt"] >
+                                      max(bien) + timedelta(seconds=_CUA_SO_GOP_GIAY)):
+            for x in ra:
+                x.pop("_dt", None)
+            return ra[bo_qua:bo_qua + gioi_han]
+        fetch_limit *= 2
+
+
+async def _doc_nguon_dong_thoi_gian(account_id, loai, tu, den, fetch_limit):
+    """Đọc tiền tố có thứ tự ổn định từ từng nguồn và mốc chưa đọc hết."""
     from agent.core.nhat_ky_kiem_toan import NHAN_HANH_DONG
     from agent.omnichannel.giai_thich_loi_kenh import tra
     from agent.omnichannel.suc_khoe_kenh import NHAN_TRANG_THAI_KET_NOI
 
-    gioi_han = max(1, min(int(gioi_han), 300))
-    loai = set(loai or LOAI_DONG_THOI_GIAN) & set(LOAI_DONG_THOI_GIAN)
-    if not xem_cau_hinh:
-        loai.discard("cau_hinh")
+    bien: list[datetime] = []
     nhan_status = {"active": NHAN_TRANG_THAI_KET_NOI["hoat_dong"],
                    "pending": NHAN_TRANG_THAI_KET_NOI["chua_ket_noi"],
                    "degraded": NHAN_TRANG_THAI_KET_NOI["loi"],
@@ -356,18 +622,20 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
     if "suc_khoe" in loai:
         rows = await db.fetch(
             """
-            SELECT status, code, detail, observed_at FROM (
-                SELECT status, code, detail, observed_at,
+            SELECT id, status, code, detail, observed_at FROM (
+                SELECT id, status, code, detail, observed_at,
                        lag(status) OVER w AS status_truoc, lag(code) OVER w AS code_truoc
                 FROM account_health_events
                 WHERE account_id = $1
                   AND ($2::timestamptz IS NULL OR observed_at >= $2)
                   AND ($3::timestamptz IS NULL OR observed_at < $3)
-                WINDOW w AS (ORDER BY observed_at)
+                WINDOW w AS (ORDER BY observed_at, id)
             ) t
             WHERE status_truoc IS DISTINCT FROM status OR code_truoc IS DISTINCT FROM code
-            ORDER BY observed_at DESC LIMIT $4
-            """, account_id, tu, den, gioi_han)
+            ORDER BY observed_at DESC, id DESC LIMIT $4
+            """, account_id, tu, den, fetch_limit)
+        if len(rows) == fetch_limit:
+            bien.append(rows[-1]["observed_at"])
         for r in rows:
             ct = r["detail"]
             if isinstance(ct, str):
@@ -377,7 +645,8 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
                     ct = {}
             gt = tra(r["code"])
             ra.append({
-                "luc": r["observed_at"].isoformat(), "loai": "suc_khoe",
+                "luc": r["observed_at"].isoformat(), "_dt": r["observed_at"],
+                "loai": "suc_khoe",
                 "muc": _MUC_STATUS.get(r["status"], "vang"),
                 "tieu_de": nhan_status.get(r["status"], r["status"]),
                 "mo_ta": gt.tieu_de if gt and r["status"] != "active" else "",
@@ -398,8 +667,10 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
             WHERE e.ref_id = $1
               AND ($2::timestamptz IS NULL OR e.created_at >= $2)
               AND ($3::timestamptz IS NULL OR e.created_at < $3)
-            ORDER BY e.created_at DESC LIMIT $4
-            """, account_id, tu, den, gioi_han)
+            ORDER BY e.created_at DESC, e.id DESC LIMIT $4
+            """, account_id, tu, den, fetch_limit)
+        if len(rows) == fetch_limit:
+            bien.append(rows[-1]["created_at"])
         for r in rows:
             ct = r["detail"]
             if isinstance(ct, str):
@@ -409,9 +680,15 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
                     ct = {}
             ct = ct if isinstance(ct, dict) else {}
             st = str(ct.get("status") or "")
+            ky_thuat: dict[str, Any] = {"kind": r["kind"]}
+            if st:
+                ky_thuat["status"] = st
+            if ct.get("ly_do"):
+                ky_thuat["ly_do"] = str(ct.get("ly_do"))[:300]
             ra.append({
-                "luc": r["created_at"].isoformat(), "loai": "su_kien",
-                "muc": _MUC_STATUS.get(st, "xanh" if "loi" not in r["kind"] else "do"),
+                "luc": r["created_at"].isoformat(), "_dt": r["created_at"],
+                "loai": "su_kien",
+                "muc": _MUC_STATUS.get(st, "xanh" if "loi" not in r["kind"] and "that_bai" not in r["kind"] else "do"),
                 "tieu_de": (_NHAN_SU_KIEN_KENH.get(r["kind"]) or NHAN_HANH_DONG.get(r["kind"])
                             or r["kind"]),
                 "mo_ta": f"→ {nhan_status[st]}" if st in nhan_status else "",
@@ -421,23 +698,30 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
                                       or r["actor"] in ("system", "", None)
                                       else str(r["actor"])[:60]),
                 # Chỉ mã sự kiện — detail có thể mang số điện thoại, tên khách.
-                "ky_thuat": {"kind": r["kind"]},
+                "ky_thuat": ky_thuat,
             })
 
     if "cau_hinh" in loai:
-        for r in await doc_lich_su(account_id=account_id, tu=tu, den=den, gioi_han=gioi_han):
+        rows = await doc_lich_su(account_id=account_id, tu=tu, den=den, gioi_han=fetch_limit,
+                                _gioi_han_noi_bo=True)
+        if len(rows) == fetch_limit:
+            bien.append(datetime.fromisoformat(rows[-1]["sua_luc"]))
+        for r in rows:
+            tieu_de = (
+                f"{_NHAN_LICH_SU.get(r['hanh_dong'], r['hanh_dong'])} "
+                f"{_nhan_truong_lich_su(r['truong'])}"
+                f"{' (bí mật)' if r['bi_mat'] else ''}".strip()
+            )
             ra.append({
-                "luc": r["sua_luc"], "loai": "cau_hinh",
+                "luc": r["sua_luc"], "_dt": datetime.fromisoformat(r["sua_luc"]),
+                "loai": "cau_hinh",
                 "muc": "tat" if r["hanh_dong"] in ("tat", "xoa_tai_khoan") else "xanh",
-                "tieu_de": f"{_NHAN_LICH_SU.get(r['hanh_dong'], r['hanh_dong'])} "
-                           f"{_NHAN_TRUONG.get(r['truong'], r['truong'])}"
-                           f"{' (bí mật)' if r['bi_mat'] else ''}".strip().capitalize(),
+                "tieu_de": tieu_de[:1].upper() + tieu_de[1:],
                 "mo_ta": "", "boi": r["sua_boi"],
                 "ky_thuat": {"hanh_dong": r["hanh_dong"], "truong": r["truong"]},
             })
 
-    ra.sort(key=lambda x: x["luc"], reverse=True)
-    return ra[:gioi_han]
+    return ra, bien
 
 
 # ------------------------------------------------------------------ webhook
@@ -447,7 +731,7 @@ _DON_MOI_GIAY = 3600.0
 _lan_don_cuoi = 0.0
 
 _NATIVE = {"meta": "meta", "zalo-oa": "zalo_oa", "zalo-personal": "zalo_personal"}
-_KENH_CU = {"messenger", "chatwoot", "zalocrm", "zalo_oa"}
+_KENH_CU = {"messenger", "zalo_oa"}
 
 
 def _uuid(s: str) -> UUID | None:
@@ -463,7 +747,7 @@ def phan_loai_webhook(duong: str) -> tuple[str, UUID | None]:
     if not phan or phan[0] != "webhook":
         return "khac", None
     if len(phan) == 1:
-        return "zalocrm", None           # `/webhook` trần: cấu hình ZaloCRM cũ
+        return "khac", None
     if phan[1] == "shipping":
         hang = phan[2] if len(phan) > 2 else ""
         return (hang if hang in ("ghn", "ghtk", "mock") else "khac"), None
@@ -477,6 +761,7 @@ def phan_loai_webhook(duong: str) -> tuple[str, UUID | None]:
 def _loi_tu_than(than: bytes) -> str:
     try:
         d = json.loads(than)
+    # pyrefly: ignore[unreachable-except-clause]
     except (ValueError, UnicodeDecodeError):
         return than[:200].decode("utf-8", "replace").strip()
     if isinstance(d, dict):
@@ -498,8 +783,8 @@ async def ghi_webhook_nhan(*, phuong_thuc: str, duong: str, ma_http: int, ms: in
         await asyncio.wait_for(db.execute(
             "INSERT INTO webhook_nhan (dich_vu, account_id, phuong_thuc, duong, ma_http, "
             "thoi_gian_ms, loi) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-            dich_vu, tai_khoan, phuong_thuc[:10], duong[:300], int(ma_http), max(0, int(ms)),
-            (loi or None) and loi[:300]), timeout=2.0)
+            dich_vu, tai_khoan, phuong_thuc[:10], duong[:300], ma_http, max(0, ms),
+            loi[:300] if loi else None), timeout=2.0)
         # Dọn theo nhịp, không theo lịch riêng: sổ này chỉ để chẩn đoán gần
         # đây, và một tác vụ nền nữa là một thứ nữa có thể chết im lặng.
         bay_gio = time.monotonic()
@@ -622,7 +907,7 @@ async def thong_ke_webhook_tai_khoan(ids: list[UUID]) -> dict[str, dict]:
 
 async def lich_su_webhook(*, dich_vu: str | None = None, account_id: UUID | None = None,
                           gioi_han: int = 50) -> dict[str, list[dict]]:
-    gioi_han = max(1, min(int(gioi_han), 200))
+    gioi_han = max(1, min(gioi_han, 200))
     if account_id is not None:
         goi = await db.fetch(
             "SELECT dich_vu, phuong_thuc, duong, ma_http, thoi_gian_ms, loi, nhan_luc "
@@ -652,10 +937,10 @@ async def lich_su_webhook(*, dich_vu: str | None = None, account_id: UUID | None
 
 
 def url_cong_khai(duong: str) -> str:
-    return str(settings.public_base_url or "").rstrip("/") + duong
+    return (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/") + duong
 
 
 def bi_mat_webhook_van_chuyen() -> dict[str, Any]:
     """Trạng thái bí mật webhook vận chuyển — chỉ bốn ký tự cuối, không hơn."""
-    v = str(settings.shipping_webhook_secret or "").strip()
+    v = (settings.shipping_webhook_secret or "").strip()
     return {"da_dat": bool(v), "hien": cau_hinh_dong.duoi(v) if v else ""}

@@ -1,7 +1,6 @@
 import json
 import pytest
 import httpx
-from unittest.mock import AsyncMock, patch
 
 from agent.core import llm, rag
 from agent.core.llm import LLMResult, _to_openai, _complete_openai, kiem_khoa

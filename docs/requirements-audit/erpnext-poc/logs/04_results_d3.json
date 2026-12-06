@@ -1,0 +1,1549 @@
+[
+  {
+    "poc_id": "POC-TK-01",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-01",
+      "TK-02",
+      "TK-03",
+      "TK-04",
+      "TK-05",
+      "TK-11",
+      "TK-20"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-SKU-CREAM-50G tại POC-WH-MAIN - POC có actual_qty=50.0, allow_negative_stock=0.",
+    "test_steps": "Tạo & Submit Stock Entry Material Receipt (+5) -> kiểm tra Bin & SLE -> Tạo & Submit Material Issue (-5) -> thử Material Issue (-999) để kiểm chứng chặn tồn thực tế âm.",
+    "expected": "Nhập +5 và xuất -5 cập nhật Bin.actual_qty & sinh SLE chính xác; xuất âm bị chặn khi allow_negative_stock=0.",
+    "actual": "Before actual=50.0 -> After +5=55.0 -> After -5=50.0; NegativeIssueSubmit=417 (<strong>949.0</strong> units of <a href=\"/app/Form/Item/POC-SKU-CREAM-50G\" style=\"font-weight: bold;).",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "before": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 9,
+          "latest": [
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "4df749201a",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00008",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "b6866bf930",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00007",
+              "actual_qty": 3.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "after_receipt": {
+        "bin": {
+          "actual_qty": 55.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 54.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "4df749201a",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00008",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            }
+          ]
+        }
+      },
+      "after_issue": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "neg_issue_status": 417,
+      "neg_issue_msg": "<strong>949.0</strong> units of <a href=\"/app/Form/Item/POC-SKU-CREAM-50G\" style=\"font-weight: bold;\">Item POC-SKU-CREAM-50G: POC Kem Dưỡng Ẩm 50g</a> needed in <a href=\"/app/Form/Warehouse/POC-WH-MAIN%20-%20POC\" style=\"font-weight: bold;\">Warehouse POC-WH-MAIN - POC</a> to compl"
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-02",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-07"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-SKU-CREAM-50G: actual=50.0, reserved_qty=1.0, reserved_stock=0.0.",
+    "test_steps": "Tạo Sales Order Draft (docstatus=0, qty=5) -> đo lại Bin & SRE -> xóa Draft.",
+    "expected": "Sales Order Draft không thay đổi reserved_qty, reserved_stock, projected_qty và không tạo SRE.",
+    "actual": "Before={'actual_qty': 50.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 49.0} -> AfterDraft={'actual_qty': 50.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 49.0}, SRE=0.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "before": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "after_draft": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00167",
+          "docstatus": 0,
+          "status": "Draft",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 5.0,
+              "reserve_stock": 0,
+              "stock_reserved_qty": 0.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      }
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-03",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-07",
+      "TK-12"
+    ],
+    "moscow": "Must",
+    "preconditions": "enable_stock_reservation=0, allow_negative_stock=0; POC-SKU-CREAM-50G actual_qty=50.0.",
+    "test_steps": "Submit SO qty=5 -> đo Bin/SRE -> tiếp tục Submit SO qty=999 (vượt xa tồn 50) -> đo Bin -> hủy cả 2 đơn.",
+    "expected": "Phân biệt rõ reserved_qty vs reserved_stock; kiểm chứng Allow Negative Stock=0 có ngăn chốt đơn vượt tồn hay không.",
+    "actual": "Khi SRE TẮT: Submit qty=5 -> reserved_qty tăng 1.0->6.0, reserved_stock VẪN=0.0 (0 SRE), projected_qty=44.0. Submit vượt tồn qty=999 -> HTTP 200 (docstatus=1, projected_qty âm -955.0) — Allow Negative Stock KHÔNG chặn chốt SO vượt tồn!",
+    "test_result": "PARTIAL",
+    "capability_classification": "CONFIGURATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "before": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "after_submit_5": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 6.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 44.0
+        },
+        "sre": [],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00167",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 5.0,
+              "reserve_stock": 0,
+              "stock_reserved_qty": 0.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      },
+      "after_oversell_999": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1005.0,
+          "reserved_stock": 0.0,
+          "projected_qty": -955.0
+        },
+        "sre": [],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00168",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 999.0,
+              "reserve_stock": 0,
+              "stock_reserved_qty": 0.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      },
+      "oversell_allowed_when_sre_off": true,
+      "distinction": "Bin.reserved_qty = tổng qty chưa giao của mọi SO đã submit (không chặn âm); Bin.reserved_stock = tổng lượng giữ bởi Stock Reservation Entry (chỉ cập nhật khi bật SRE)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-04",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-07"
+    ],
+    "moscow": "Must",
+    "preconditions": "enable_stock_reservation=1, allow_partial_reservation=0; POC-SKU-CREAM-50G actual_qty=50.0.",
+    "test_steps": "Tạo & Submit Sales Order (qty=5, reserve_stock=1) -> đo Bin, SRE, SLE, SO -> hủy đơn dọn sạch.",
+    "expected": "Tạo tự động 1 SRE status='Reserved' qty=5; Bin.reserved_stock tăng +5, Bin.reserved_qty tăng +5, Bin.actual_qty không đổi.",
+    "actual": "Before={'actual_qty': 50.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 49.0} -> After={'actual_qty': 50.0, 'reserved_qty': 6.0, 'reserved_stock': 5.0, 'projected_qty': 44.0}; SRE=[{'name': 'MAT-SRE-2026-00052', 'voucher_no': 'SAL-ORD-2026-00169', 'status': 'Reserved', 'docstatus': 1, 'voucher_qty': 5.0, 'reserved_qty': 5.0, 'delivered_qty': 0.0}]; SO_item_stock_reserved_qty=5.0.",
+    "test_result": "PASS",
+    "capability_classification": "CONFIGURATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "before": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "after_submit": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 6.0,
+          "reserved_stock": 5.0,
+          "projected_qty": 44.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00052",
+            "voucher_no": "SAL-ORD-2026-00169",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 5.0,
+            "reserved_qty": 5.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00169",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 5.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 5.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      }
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-05",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-07",
+      "TK-12"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-SKU-CREAM-50G có actual_qty=50.0, thử đặt qty=60 (vượt khả dụng).",
+    "test_steps": "5a: Bật allow_partial_reservation=1, Submit SO qty=60 reserve_stock=1. 5b: Tắt allow_partial_reservation=0, Submit SO qty=60 reserve_stock=1.",
+    "expected": "Khi tắt allow_partial_reservation=0, hệ thống phải từ chối chốt đơn nếu không giữ đủ 60 cái (BR-TK-01, BR-DH-04).",
+    "actual": "5a (partial=1): SO vẫn Submit (HTTP 200), giữ thiếu 50/60 (SRE=50.0, reserved_stock=50.0). 5b (partial=0): KHÔNG tạo SRE (sre=0, reserved_stock=0.0), NHƯNG Sales Order VẪN SUBMIT THÀNH CÔNG (HTTP 200, docstatus=1, reserved_qty=61.0) — chỉ cảnh báo msgprint!",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "subtest_5a_partial_on": {
+        "submit_status": 200,
+        "before": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "after": {
+          "actual_qty": 50.0,
+          "reserved_qty": 61.0,
+          "reserved_stock": 50.0,
+          "projected_qty": -11.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00053",
+            "voucher_no": "SAL-ORD-2026-00170",
+            "status": "Partially Reserved",
+            "docstatus": 1,
+            "voucher_qty": 60.0,
+            "reserved_qty": 50.0,
+            "delivered_qty": 0.0
+          }
+        ]
+      },
+      "subtest_5b_partial_off": {
+        "submit_status": 200,
+        "before": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "after": {
+          "actual_qty": 50.0,
+          "reserved_qty": 61.0,
+          "reserved_stock": 0.0,
+          "projected_qty": -11.0
+        },
+        "sre": [],
+        "so_docstatus": 1
+      },
+      "source_ref": "stock_reservation_entry.py:1000-1046 (frappe.msgprint + continue, không frappe.throw)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-06",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-07",
+      "TK-12"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-SKU-RACE-STOCK reset về actual_qty=1, reserved_qty=0, reserved_stock=0 trước mỗi vòng; enable_stock_reservation=1, allow_partial_reservation=0; 4 Gunicorn workers.",
+    "test_steps": "Lặp 20 vòng: tạo 2 Draft SO (mỗi đơn qty=1, reserve_stock=1), đồng bộ Barrier(2) bắn 2 HTTP PUT submit đồng thời, kiểm tra số SO docstatus=1, số SRE và Bin cuối vòng.",
+    "expected": "Chỉ tối đa 1 đơn được xác nhận & giữ 1 cái; đơn thứ 2 phải bị từ chối và KHÔNG vượt tồn khả dụng (BR-TK-04).",
+    "actual": "Sau 20 vòng tranh chấp đồng thời trên 1 sản phẩm cuối cùng: both_so_submitted (CẢ 2 ĐƠN ĐỀU CHỐT!)=20/20; over_reserved_sre (total_sre_qty>1)=0/20; one_sre_created=20/20; bin_lost_update_desync (Bin lệch với SO/SRE thật)=20/20.",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "runs": 20,
+      "initial_state": {
+        "actual_qty": 1,
+        "reserved_qty": 0,
+        "reserved_stock": 0
+      },
+      "both_so_submitted": 20,
+      "both_sre_overreserved": 0,
+      "one_sre_created": 20,
+      "zero_sre_created": 0,
+      "bin_lost_update_desync_rounds": 20,
+      "error_samples": [],
+      "rounds": [
+        {
+          "round": 1,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 2,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 3,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 4,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 5,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 6,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 7,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 8,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 9,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 10,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 11,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 12,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 13,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 14,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 15,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 16,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 17,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 18,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 19,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        },
+        {
+          "round": 20,
+          "init_actual": 1.0,
+          "so_submitted_count": 2,
+          "sre_count": 1,
+          "total_sre_reserved_qty": 1.0,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          }
+        }
+      ],
+      "source_ref": "stock_reservation_entry.py:515-552 & L1000-1046: SRE chặn tạo 2 SRE nhưng không throw nên CẢ 2 SO vẫn docstatus=1; đồng thời 2 transaction ghi đè Bin gây lệch reserved_qty/reserved_stock so với chứng từ thật."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-07",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-07",
+      "TK-12",
+      "DH-08"
+    ],
+    "moscow": "Must",
+    "preconditions": "enable_stock_reservation=1, allow_partial_reservation=0; POC-SKU-CREAM-50G đủ tồn (50), POC-SKU-OOS-100ML hết hàng (0).",
+    "test_steps": "Tạo & Submit 1 Sales Order gồm 2 dòng (SKU đủ qty=2 + SKU hết hàng qty=1, reserve_stock=1) -> kiểm tra SO, SRE & Bin của cả 2 SKU.",
+    "expected": "Khi 1 SKU không đủ tồn, toàn bộ thao tác xác nhận đơn & giữ hàng phải rollback nguyên tử (không giữ dở dang SKU còn lại).",
+    "actual": "KHÔNG ROLLBACK: Submit trả HTTP 200 (docstatus=1); POC-SKU-CREAM-50G bị giữ SRE=2.0 (sre=1); POC-SKU-OOS-100ML bị bỏ qua (sre=0, reserved_qty=1.0).",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "submit_status": 200,
+      "before_ok": {
+        "actual_qty": 50.0,
+        "reserved_qty": 1.0,
+        "reserved_stock": 0.0,
+        "projected_qty": 49.0
+      },
+      "after_ok": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 3.0,
+          "reserved_stock": 2.0,
+          "projected_qty": 47.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00074",
+            "voucher_no": "SAL-ORD-2026-00212",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00212",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 2.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 2.0,
+              "delivered_qty": 0.0
+            },
+            {
+              "item_code": "POC-SKU-OOS-100ML",
+              "qty": 1.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 0.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      },
+      "before_oos": {
+        "actual_qty": 0.0,
+        "reserved_qty": 0.0,
+        "reserved_stock": 0.0,
+        "projected_qty": 0.0
+      },
+      "after_oos": {
+        "bin": {
+          "actual_qty": 0.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": -1.0
+        },
+        "sre": [],
+        "sle": {
+          "recent_count": 0,
+          "latest": []
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00212",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 2.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 2.0,
+              "delivered_qty": 0.0
+            },
+            {
+              "item_code": "POC-SKU-OOS-100ML",
+              "qty": 1.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 0.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      }
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-08",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-09",
+      "TK-13",
+      "VC-20"
+    ],
+    "moscow": "Must",
+    "preconditions": "enable_stock_reservation=1; POC-SKU-CREAM-50G actual_qty=50.0, reserved_stock=0.",
+    "test_steps": "Tạo & Submit SO (qty=3, reserve_stock=1) -> gọi make_delivery_note -> POST & Submit Delivery Note -> đo lại Bin, SRE, SLE, SO & DN.",
+    "expected": "Khi Submit DN: actual_qty giảm 3, reserved_qty & reserved_stock giảm về 0, SRE chuyển Delivered (delivered_qty=3), SLE ghi -3, SO.per_delivered=100%.",
+    "actual": "Before={'actual_qty': 50.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 49.0} -> AfterSO={'actual_qty': 50.0, 'reserved_qty': 4.0, 'reserved_stock': 3.0, 'projected_qty': 46.0} -> AfterDN={'actual_qty': 47.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 46.0}; SRE_after_DN=[{'name': 'MAT-SRE-2026-00075', 'status': 'Delivered', 'docstatus': 1, 'reserved_qty': 3.0, 'delivered_qty': 3.0}]; SO_status=To Bill (per_delivered=100.0%).",
+    "test_result": "PASS",
+    "capability_classification": "CONFIGURATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "before": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "after_so": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 4.0,
+          "reserved_stock": 3.0,
+          "projected_qty": 46.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00075",
+            "voucher_no": "SAL-ORD-2026-00213",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            },
+            {
+              "name": "0389da45de",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00009",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00213",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 3.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 3.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      },
+      "after_dn": {
+        "bin": {
+          "actual_qty": 47.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 46.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00075",
+            "voucher_no": "SAL-ORD-2026-00213",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "26c968e024",
+              "voucher_type": "Delivery Note",
+              "voucher_no": "MAT-DN-2026-00003",
+              "actual_qty": -3.0,
+              "qty_after_transaction": 47.0
+            },
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "446c240322",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00010",
+              "actual_qty": 5.0,
+              "qty_after_transaction": 55.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00213",
+          "docstatus": 1,
+          "status": "To Bill",
+          "per_delivered": 100.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 3.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 3.0,
+              "delivered_qty": 3.0
+            }
+          ]
+        },
+        "delivery_note": {
+          "name": "MAT-DN-2026-00003",
+          "docstatus": 1,
+          "status": "To Bill"
+        }
+      },
+      "sre_after_dn": [
+        {
+          "name": "MAT-SRE-2026-00075",
+          "status": "Delivered",
+          "docstatus": 1,
+          "reserved_qty": 3.0,
+          "delivered_qty": 3.0
+        }
+      ]
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-09",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-08",
+      "DH-09"
+    ],
+    "moscow": "Must",
+    "preconditions": "enable_stock_reservation=1; POC-SKU-CREAM-50G actual_qty=50.0.",
+    "test_steps": "Tạo & Submit SO (qty=4, reserve_stock=1) -> kiểm tra SRE=Reserved -> Cancel SO -> kiểm tra Bin & SRE.",
+    "expected": "Cancel SO tự động hủy SRE (docstatus=2), giải phóng cả reserved_qty và reserved_stock về 0, actual_qty giữ nguyên (BR-TK-05).",
+    "actual": "Before={'actual_qty': 50.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 49.0} -> AfterSubmit={'actual_qty': 50.0, 'reserved_qty': 5.0, 'reserved_stock': 4.0, 'projected_qty': 45.0} -> AfterCancel={'actual_qty': 50.0, 'reserved_qty': 1.0, 'reserved_stock': 0.0, 'projected_qty': 49.0}; SRE_after_cancel=[{'name': 'MAT-SRE-2026-00076', 'status': 'Cancelled', 'docstatus': 2, 'reserved_qty': 4.0}].",
+    "test_result": "PASS",
+    "capability_classification": "CONFIGURATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "before": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00026",
+            "voucher_no": "SAL-ORD-2026-00117",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          },
+          {
+            "name": "MAT-SRE-2026-00075",
+            "voucher_no": "SAL-ORD-2026-00213",
+            "status": "Delivered",
+            "docstatus": 1,
+            "voucher_qty": 3.0,
+            "reserved_qty": 3.0,
+            "delivered_qty": 3.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "3f14d61a1c",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00012",
+              "actual_qty": 3.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "26c968e024",
+              "voucher_type": "Delivery Note",
+              "voucher_no": "MAT-DN-2026-00003",
+              "actual_qty": -3.0,
+              "qty_after_transaction": 47.0
+            },
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        }
+      },
+      "after_submit": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 5.0,
+          "reserved_stock": 4.0,
+          "projected_qty": 45.0
+        },
+        "sre": [
+          {
+            "name": "MAT-SRE-2026-00076",
+            "voucher_no": "SAL-ORD-2026-00214",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 4.0,
+            "reserved_qty": 4.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "3f14d61a1c",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00012",
+              "actual_qty": 3.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "26c968e024",
+              "voucher_type": "Delivery Note",
+              "voucher_no": "MAT-DN-2026-00003",
+              "actual_qty": -3.0,
+              "qty_after_transaction": 47.0
+            },
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00214",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 4.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 4.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      },
+      "after_cancel": {
+        "bin": {
+          "actual_qty": 50.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 49.0
+        },
+        "sre": [],
+        "sle": {
+          "recent_count": 10,
+          "latest": [
+            {
+              "name": "3f14d61a1c",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00012",
+              "actual_qty": 3.0,
+              "qty_after_transaction": 50.0
+            },
+            {
+              "name": "26c968e024",
+              "voucher_type": "Delivery Note",
+              "voucher_no": "MAT-DN-2026-00003",
+              "actual_qty": -3.0,
+              "qty_after_transaction": 47.0
+            },
+            {
+              "name": "5ed9181771",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00011",
+              "actual_qty": -5.0,
+              "qty_after_transaction": 50.0
+            }
+          ]
+        },
+        "sales_order": {
+          "name": "SAL-ORD-2026-00214",
+          "docstatus": 2,
+          "status": "Cancelled",
+          "per_delivered": 0.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-CREAM-50G",
+              "qty": 4.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 0.0,
+              "delivered_qty": 0.0
+            }
+          ]
+        }
+      },
+      "sre_after_cancel": [
+        {
+          "name": "MAT-SRE-2026-00076",
+          "status": "Cancelled",
+          "docstatus": 2,
+          "reserved_qty": 4.0
+        }
+      ]
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-10",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-06"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-SKU-CREAM-50G có actual_qty=50, có đơn đang giữ 5 cái; so sánh khi có SRE vs không có SRE.",
+    "test_steps": "10a (có SRE=5): tạo & thử Submit Stock Reconciliation chỉnh về 2 (<5) và về 45 (>5). 10b (không SRE, chỉ reserved_qty=5): tạo & submit Stock Reconciliation chỉnh về 2 (<5).",
+    "expected": "Ghi nhận chính xác hành vi kiểm kê ERPNext khi tồn thực tế thấp hơn lượng giữ (chính sách xử lý nghiệp vụ này thuộc mục còn mở của baseline §6).",
+    "actual": "10a (có SRE=5): Tạo Draft OK (HTTP 200/200), NHƯNG khi SUBMIT bị CHẶN TUYỆT ĐỐI cả khi chỉnh về 2 (HTTP 417) lẫn về 45 (HTTP 417: '<strong>5.0</strong> units are reserved for Item <strong>POC-SKU-CREAM-50G</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong'), bắt un-reserve toàn bộ SRE trước! 10b (không SRE, chỉ reserved_qty=5): Submit Stock Reconciliation về 2 THÀNH CÔNG (HTTP 200), để actual_qty=2.0 < reserved_qty=6.0 (projected_qty=-4.0)!",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "with_sre_reconcile_below": {
+        "create_status": 200,
+        "submit_status": 417,
+        "msg": "<strong>5.0</strong> units are reserved for Item <strong>POC-SKU-CREAM-50G</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong>, please un-reserve the same to submit the Stock Reconciliation."
+      },
+      "with_sre_reconcile_above": {
+        "create_status": 200,
+        "submit_status": 417,
+        "msg": "<strong>5.0</strong> units are reserved for Item <strong>POC-SKU-CREAM-50G</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong>, please un-reserve the same to submit the Stock Reconciliation."
+      },
+      "without_sre_reconcile_below": {
+        "submit_status": 200,
+        "before": {
+          "actual_qty": 50.0,
+          "reserved_qty": 6.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 44.0
+        },
+        "after": {
+          "actual_qty": 2.0,
+          "reserved_qty": 6.0,
+          "reserved_stock": 0.0,
+          "projected_qty": -4.0
+        }
+      },
+      "source_ref": "stock_reconciliation.py:694-731 (validate_reserved_stock chạy khi submit và chặn toàn bộ item có bất kỳ SRE nào)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-TK-11",
+    "domain": "D3-TonKho",
+    "requirement_ids": [
+      "TK-15",
+      "TK-16",
+      "TK-17",
+      "TK-22"
+    ],
+    "moscow": "Should",
+    "preconditions": "POC-SKU-BATCH-50ML có 2 lô còn hạn (POC-BATCH-SOON 2026-12-31, POC-BATCH-LATER 2027-12-31) và 1 lô hết hạn (POC-BATCH-EXP2025 2025-12-31); đặt pick_serial_and_batch_based_on='Expiry'.",
+    "test_steps": "Đọc Batch (có batch_qty & expiry_date) qua REST -> Submit DN không chỉ định lô để kiểm chứng tự chọn FEFO (Expiry) -> thử Submit DN chỉ định lô đã hết hạn.",
+    "expected": "Đọc được Batch & HSD qua REST; chế độ Expiry tự chọn lô cận hạn hợp lệ (POC-BATCH-SOON); xuất lô hết hạn bị chặn.",
+    "actual": "BatchREST=200 (rows=[('POC-BATCH-EXP2025', '2025-12-31', 0.0), ('POC-BATCH-SOON', '2026-12-31', 10.0), ('POC-BATCH-LATER', '2027-12-31', 20.0)]); DN_FEFO=200, AutoPickedBatches=[{'batch_no': 'POC-BATCH-SOON', 'qty': -2.0}]; ExpiredBatchDN=(create=417, submit=417, msg='Row #1: The batch <a href=\"http://127.0.0.1/app/batch/POC-BATCH-EXP2025\">POC-BATCH-EXP2025</a> has a').",
+    "test_result": "PASS",
+    "capability_classification": "CONFIGURATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "batches": [
+        {
+          "name": "POC-BATCH-EXP2025",
+          "batch_id": "POC-BATCH-EXP2025",
+          "item": "POC-SKU-BATCH-50ML",
+          "manufacturing_date": "2024-01-01",
+          "expiry_date": "2025-12-31",
+          "batch_qty": 0.0
+        },
+        {
+          "name": "POC-BATCH-SOON",
+          "batch_id": "POC-BATCH-SOON",
+          "item": "POC-SKU-BATCH-50ML",
+          "manufacturing_date": "2026-01-15",
+          "expiry_date": "2026-12-31",
+          "batch_qty": 10.0
+        },
+        {
+          "name": "POC-BATCH-LATER",
+          "batch_id": "POC-BATCH-LATER",
+          "item": "POC-SKU-BATCH-50ML",
+          "manufacturing_date": "2026-06-01",
+          "expiry_date": "2027-12-31",
+          "batch_qty": 20.0
+        }
+      ],
+      "fefo_dn_submit_status": 200,
+      "auto_picked_batches": [
+        {
+          "batch_no": "POC-BATCH-SOON",
+          "qty": -2.0
+        }
+      ],
+      "expired_batch_create": 417,
+      "expired_batch_submit": 417,
+      "expired_batch_msg": "Row #1: The batch <a href=\"http://127.0.0.1/app/batch/POC-BATCH-EXP2025\">POC-BATCH-EXP2025</a> has already expired.",
+      "note": "Lưu ý môi trường nexterp hiện đang để pick_serial_and_batch_based_on='FIFO' và 13 Item đều has_batch_no=0; cảnh báo cận hạn chủ động (TK-17) cần job/báo cáo riêng phía CSKH hoặc Notification."
+    },
+    "subtests": []
+  }
+]

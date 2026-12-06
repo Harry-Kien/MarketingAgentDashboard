@@ -64,9 +64,9 @@ def test_tim_duoc_file_compose():
     """
     assert COMPOSE, f"không thấy docker-compose*.yml nào trong {ROOT} — lưới đang canh rỗng"
 
-    # Ba file đã biết. Thiếu một trong ba nghĩa là file bị đổi tên hoặc bị
+    # Hai file đã biết. Thiếu một trong hai nghĩa là file bị đổi tên hoặc bị
     # xoá; cả hai trường hợp đều cần người nhìn, không được lặng lẽ bỏ qua.
-    for ten in ("docker-compose.yml", "docker-compose.chatwoot.yml", "docker-compose.erpnext.yml"):
+    for ten in ("docker-compose.yml", "docker-compose.erpnext.yml"):
         assert ten in COMPOSE, f"{ten} không còn trong danh sách quét: {COMPOSE}"
 
 

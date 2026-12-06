@@ -45,33 +45,9 @@ class Settings(BaseSettings):
     # trình "worker" — xem agent.main.nen_chay_vong_nen.
     vai_tro_tien_trinh: str = "tat_ca"
 
-    # --- ZaloCRM (DI SẢN — chỉ còn cho migration/canary) ---
-    zalocrm_base_url: str = "http://localhost:3000"
-    zalocrm_api_key: str = ""
-    # Công tắc TƯỜNG MINH cho đường nạp tin cũ. Mặc định tắt, kể cả khi
-    # `zalocrm_api_key` còn giá trị — xem `agent.main.nen_chay_poller_legacy`.
-    # Bật đồng thời với connector native là sinh hội thoại trùng.
-    legacy_polling_bat: bool = False
+    # --- Webhook chung ---
     webhook_public_url: str = "http://host.docker.internal:8000/webhook"
     webhook_secret: str = ""
-    # Id tài khoản Zalo dùng để GỬI. Lấy sau khi quét QR:
-    #   python -m scripts.zalo_link
-    zalocrm_account_id: str = ""
-    # Giây giữa hai lần hỏi ZaloCRM có tin mới (webhook bị chốt SSRF chặn).
-    zalocrm_poll_seconds: float = 4.0
-    # Kết nối CHỈ ĐỌC tới Postgres của ZaloCRM để liệt kê nick Zalo —
-    # Public API không có endpoint nào làm việc này. Để rỗng thì tự dựng
-    # chuỗi kết nối từ ZaloCRM/.env.
-    zalocrm_db_url: str = ""
-
-    # --- Chatwoot (hộp thư đa nền tảng) ---
-    # Gom Facebook Messenger, Instagram DM, WhatsApp, khung chat website và
-    # email về cùng một chỗ. Chatwoot KHÔNG chặn SSRF nên kênh này đi bằng
-    # webhook thật, không phải polling như ZaloCRM.
-    chatwoot_base_url: str = ""
-    chatwoot_api_token: str = ""
-    chatwoot_account_id: str = ""
-    chatwoot_webhook_secret: str = ""
 
     # --- Zalo OA (cổng chính thức, GĐ2) ---
     # Dựng sẵn và TẮT: thiếu ba khoá dưới thì registry không bật kênh. Đây
@@ -491,7 +467,9 @@ class Settings(BaseSettings):
     # nếu không nói kho nào — adapter NÉM ngay lúc dựng nếu thiếu, chứ không
     # lặng lẽ cộng tồn của mọi kho lại thành một con số trông rất hợp lý.
     erp_ma_kho: str = ""
+    erp_ma_kho_hong: str = ""
     erp_pricelist: str = ""
+    erp_company: str = ""
 
     # Đẩy đơn agent chốt sang ERP. MẶC ĐỊNH TẮT, theo đúng khuôn
     # `shipping_provider="mock"` ở trên: bật lên tạo dữ liệu KHÔNG XOÁ ĐƯỢC
@@ -520,10 +498,6 @@ class Settings(BaseSettings):
     odoo_db: str = ""
     odoo_dang_nhap: str = ""
     odoo_api_key: str = ""
-
-    @property
-    def langfuse_on(self) -> bool:
-        return bool(self.langfuse_public_key and self.langfuse_secret_key)
 
 
 @lru_cache

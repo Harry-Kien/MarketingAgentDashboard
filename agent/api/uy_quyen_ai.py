@@ -80,7 +80,7 @@ async def sua_chinh_sach(body: ChinhSachIn,
         hd = uy_quyen.DANH_MUC.get(ma)
         if hd is None:
             loi.append(f"Không có hành động {ma!r}")
-        elif not (hd.ho_tro and hd.cau_hinh_duoc):
+        elif not uy_quyen.cho_phep_doi_muc(hd):
             loi.append(f"«{hd.ten}» không đổi được mức")
         elif m.muc not in uy_quyen.MUC:
             loi.append(f"Mức không hợp lệ cho «{hd.ten}»: {m.muc!r}")
@@ -160,7 +160,9 @@ async def _thi_hanh_tao_don(dx: dict, nguoi: dict) -> KetQuaThiHanh:
     tham_so = {k: v for k, v in ts.items() if k != "tong_tien"}
     kq = await tools._tao_don_hang(
         tham_so, catalog.get("san_pham", []), cid,
-        ep_da_chot=True, tong_phai_bang=ts.get("tong_tien"))
+        ep_da_chot=True, tong_phai_bang=ts.get("tong_tien"),
+        actor="agent", nguoi_phe_duyet=_ten(nguoi),
+        nguon_thuc_thi="phe_duyet_de_xuat_ai")
     if kq.get("tao_duoc") is not True:
         return False, kq, str(kq.get("ly_do") or "Không lên được đơn"), None
     moi = await db.fetchrow("SELECT id FROM orders WHERE ma_don = $1", kq.get("ma_don"))
@@ -212,6 +214,12 @@ THI_HANH: dict[str, Callable[[dict, dict], Awaitable[KetQuaThiHanh]]] = {
 
 async def _thi_hanh(dx: dict, nguoi: dict) -> KetQuaThiHanh:
     """(ok, kết quả, lỗi, order_id mới). Kiểm lại điều kiện nghiệp vụ TỪ ĐẦU."""
+    hd = uy_quyen.DANH_MUC.get(dx["hanh_dong"])
+    if hd is None or not hd.ho_tro:
+        # Đề xuất cũ của một hành động nay khai `ho_tro=False` (hoặc đã gỡ):
+        # chặn trước khi chạm dữ liệu, kể cả khi bảng còn dòng.
+        return (False, {}, "Dịch vụ nghiệp vụ tương ứng chưa được triển khai — "
+                "chặn thực thi an toàn.", None)
     ham = THI_HANH.get(dx["hanh_dong"])
     if ham is None:
         return False, {}, f"Không có đường thi hành cho {dx['hanh_dong']!r}", None
@@ -384,4 +392,7 @@ async def tu_choi_ban_nhap(message_id: str, body: TuChoiIn | None = None,
         message_id=str(mid), conversation_id=str(sau["conversation_id"]),
         nguoi_tu_choi_id=str(nguoi.get("id") or ""), ly_do=ly_do or None,
         muc_uy_quyen=None)
+    from agent.core import thong_bao_noi_bo
+
+    await thong_bao_noi_bo.ket_thuc_duyet_nhap(None, sau["conversation_id"])
     return {"ok": True, "trang_thai": "cancelled"}

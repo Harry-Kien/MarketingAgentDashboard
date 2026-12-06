@@ -141,9 +141,13 @@ def test_giai_ma_hong_thi_bao_va_bo_qua_khong_chet(kho, monkeypatch):
 
 
 def test_danh_muc_khong_chua_cong_tac_nguy_hiem():
-    """ERP_LOAI và SHIPPING_PROVIDER cố ý ở .env: bật sai là dữ liệu không xoá được."""
+    """ERP_LOAI vẫn cố ý ở .env (thuộc KN-05.2). SHIPPING_PROVIDER được quản lý động
+    từ KN-05.1 nhưng chỉ chấp nhận ghn/ghtk/none (không cho ghi 'mock')."""
     assert "ERP_LOAI" not in cd.DANH_MUC
-    assert "SHIPPING_PROVIDER" not in cd.DANH_MUC
+    assert "SHIPPING_PROVIDER" in cd.DANH_MUC
+    assert cd.DANH_MUC["SHIPPING_PROVIDER"].chon == ("ghn", "ghtk", "none")
+    with pytest.raises(cd.KhoaKhongHopLe):
+        cd.kiem_gia_tri("SHIPPING_PROVIDER", "mock")
 
 
 def test_moi_khoa_trong_danh_muc_deu_co_duong_lui_env():

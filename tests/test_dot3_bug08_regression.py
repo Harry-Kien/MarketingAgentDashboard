@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -485,6 +486,6 @@ def test_bug08_02_csdl_phan_giai_ten_tai_khoan_va_du_phong_khi_da_xoa(app_that, 
     assert f"Zalo Shop {unique_tag}" in rendered["row"]
     assert "Hệ thống" in rendered["row"]
     assert cua_acc[0]["ket_qua"] in rendered["row"]
-    assert "10:30" in rendered["row"]
+    assert re.search(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}", rendered["row"])
     assert "Tài khoản / đối tượng" in rendered["detail"]
     assert f"Zalo Shop {unique_tag}" in rendered["detail"]

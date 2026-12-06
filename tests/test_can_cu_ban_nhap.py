@@ -251,14 +251,17 @@ def test_dau_cuoi_khong_can_cu_thi_khach_khong_nhan_cau_khang_dinh(app_that, mon
     assert trang_thai == "escalated"
 
 
-# ══ Lưới ③ cũng bắt NGUỒN MÂU THUẪN (TC-16-001, quan sát khi nghiệm thu 03.12) ══
-#
-# Trước đây "Nguồn mâu thuẫn" chỉ là NHÃN cho người duyệt. Lưới ③ chỉ xét
-# căn cứ YẾU, mà bản nháp mâu thuẫn thì có dữ liệu công cụ (co_du_lieu=True)
-# nên lọt qua — ở chế độ tự động, khách nhận một trong hai con số, do model
-# chọn giùm. Đúng thứ hướng dẫn của nhãn cấm: "Không chọn giùm nguồn nào".
+# ══ Lưới ③ bắt NGUỒN MÂU THUẪN & tôn trọng thứ tự ưu tiên nguồn ERPNext (KD-01) ══
 
-def _san_mau_thuan(monkeypatch, trich_tai_lieu: str):
+def _san_mau_thuan(
+    monkeypatch,
+    trich_tai_lieu: str,
+    *,
+    ket_qua_sp: dict | None = None,
+    cau_tra_loi: str = "Dạ Kem dưỡng ẩm Aurora giá 245.000đ ạ.",
+    tool_calls_override: list[dict] | None = None,
+    run_tool_override=None,
+):
     async def fetchrow(sql, *a):
         return {"cost_usd": 0.0}
 
@@ -273,17 +276,23 @@ def _san_mau_thuan(monkeypatch, trich_tai_lieu: str):
         return tat_ca
 
     kich_ban = [
-        LLMResult(text="", model="m", cost_usd=0.0, tool_calls=[
-            {"id": "c1", "name": "tra_cuu_san_pham", "input": {"ten_san_pham": "kem dưỡng"}}]),
-        LLMResult(text="Dạ Kem dưỡng ẩm Aurora giá 245.000đ ạ.", model="m", cost_usd=0.0,
-                  stop_reason="STOP"),
+        LLMResult(
+            text="",
+            model="m",
+            cost_usd=0.0,
+            tool_calls=tool_calls_override
+            or [{"id": "c1", "name": "tra_cuu_san_pham", "input": {"ten_san_pham": "kem dưỡng"}}],
+        ),
+        LLMResult(text=cau_tra_loi, model="m", cost_usd=0.0, stop_reason="STOP"),
     ]
 
     async def complete(**kw):
         return kich_ban.pop(0)
 
     async def run_tool(name, args, conversation_id=None):
-        return {"tim_thay": True, "ten": "Kem dưỡng ẩm Aurora", "gia": 245000}
+        if run_tool_override is not None:
+            return await run_tool_override(name, args, conversation_id)
+        return ket_qua_sp or {"tim_thay": True, "ten": "Kem dưỡng ẩm Aurora", "gia": 245000}
 
     async def log_event(*a, **k):
         return None
@@ -313,3 +322,64 @@ def test_nguon_khop_nhau_thi_khong_chuyen_nguoi(monkeypatch):
     r = _san_mau_thuan(monkeypatch, "Kem dưỡng ẩm Aurora 245.000đ — ưu đãi tháng 10.")
     assert dau_vet_ai.phan_loai_can_cu(r, nguong=0.55)["ma"] == "du"
     assert r.escalate is False and r.luoi_bat is None
+
+
+def test_nguon_erpnext_tin_cay_thang_tai_lieu_cu_khi_ai_tra_loi_dung_gia_erp(monkeypatch):
+    """KD-01 / ADR-KN05.2-001: Giá sống từ ERPNext thắng tài liệu RAG cũ khi AI nêu đúng giá ERPNext."""
+    r = _san_mau_thuan(
+        monkeypatch,
+        "Kem dưỡng ẩm Aurora 199.000đ — ưu đãi tháng 10.",
+        ket_qua_sp={
+            "tim_thay": True,
+            "ten": "Kem dưỡng ẩm Aurora",
+            "gia": 245000,
+            "nguon_thuong_mai": "erpnext",
+        },
+        cau_tra_loi="Dạ Kem dưỡng ẩm Aurora hiện có giá bán lẻ 245.000đ ạ.",
+    )
+    assert dau_vet_ai.phan_loai_can_cu(r, nguong=0.55)["ma"] == "du"
+    assert r.escalate is False and r.luoi_bat is None
+
+
+def test_nguon_erpnext_tin_cay_nhung_ai_trich_nham_gia_cu_tai_lieu_thi_luoi_3_chan(monkeypatch):
+    """Nếu AI trượt và lặp lại giá cũ trong tài liệu RAG trái với giá ERPNext sống -> Lưới ③ phải chặn."""
+    r = _san_mau_thuan(
+        monkeypatch,
+        "Kem dưỡng ẩm Aurora 199.000đ — ưu đãi tháng 10.",
+        ket_qua_sp={
+            "tim_thay": True,
+            "ten": "Kem dưỡng ẩm Aurora",
+            "gia": 245000,
+            "nguon_thuong_mai": "erpnext",
+        },
+        cau_tra_loi="Dạ Kem dưỡng ẩm Aurora đang có giá 199.000đ ạ.",
+    )
+    assert dau_vet_ai.phan_loai_can_cu(r, nguong=0.55)["ma"] == "mau_thuan"
+    assert r.escalate is True and r.luoi_bat == "tin_cay_thap"
+
+
+def test_luoi_3_khong_che_giau_ket_qua_giao_dich_tao_don_hop_le_khi_rag_co_gia_cu(monkeypatch):
+    """Khi lượt vừa chốt đơn xác thực (BR-CROSS-06), đoạn RAG cũ không được che giấu kết quả giao dịch."""
+    async def _run_tx(name, args, conversation_id):
+        if name == "tra_cuu_san_pham":
+            return {"tim_thay": True, "ten": "Kem dưỡng ẩm Aurora", "gia": 245000}
+        return {
+            "tao_duoc": True,
+            "trang_thai": "da_chot",
+            "ma_don": "SAL-ORD-2026-0099",
+            "tong_tien": 245000,
+        }
+
+    r = _san_mau_thuan(
+        monkeypatch,
+        "Kem dưỡng ẩm Aurora 199.000đ — ưu đãi tháng 10.",
+        tool_calls_override=[
+            {"id": "c1", "name": "tra_cuu_san_pham", "input": {"ten_san_pham": "kem dưỡng"}},
+            {"id": "c2", "name": "tao_don_hang", "input": {"khach_da_xac_nhan": True}},
+        ],
+        run_tool_override=_run_tx,
+        cau_tra_loi="Dạ em đã tạo đơn hàng SAL-ORD-2026-0099 tổng 245.000đ cho anh/chị rồi ạ.",
+    )
+    assert r.escalate is False and r.luoi_bat is None
+    assert "SAL-ORD-2026-0099" in r.text
+    assert dau_vet_ai.phan_loai_can_cu(r, nguong=0.55)["ma"] == "du"

@@ -121,17 +121,20 @@ function nhanHoiThoaiHtml(c) {
       aria-haspopup="dialog">${ICON_THE} Phân loại</button>` : ""}`;
 }
 
-/* Khối thẻ khách trong Customer 360 (mục 6.4). */
+/* Khối thẻ khách trong Customer 360 (mục 6.4): nút "Phân loại" cùng hàng
+ * tiêu đề, căn phải — khối tự mang tiêu đề, nơi gọi không đặt thêm. */
 function nhanKhachHtml(contact) {
   const sua = _coQ("khach.sua");
   const ds = contact.nhan || [];
   state.theKhachMo = { id: String(contact.id), ds };
-  return `<div class="profile-actions" id="contact-nhan">
-    <div class="profile-tags">${ds.length
-      ? ds.map((n) => chipNhan(n, sua ? { loai: "khach", dich: contact.id } : null)).join("")
-      : '<span class="empty">Chưa có thẻ.</span>'}</div>
-    ${sua ? `<button type="button" class="btn btn--sm nut-phan-loai" data-phan-loai-khach="${esc(contact.id)}"
-      aria-haspopup="dialog">${ICON_THE} Phân loại</button>` : ""}</div>`;
+  return `<div class="kh-sec__head">
+    <h3 class="subhead">Thẻ khách hàng</h3>
+    ${sua ? `<button type="button" class="btn btn--sm btn--ghost nut-phan-loai" data-phan-loai-khach="${esc(contact.id)}"
+      aria-haspopup="dialog">${ICON_THE} Phân loại</button>` : ""}
+  </div>
+  <div class="profile-tags" id="contact-nhan">${ds.length
+    ? ds.map((n) => chipNhan(n, sua ? { loai: "khach", dich: contact.id } : null)).join("")
+    : '<p class="kh-empty">Chưa có thẻ.</p>'}</div>`;
 }
 
 function _napLaiSauNhan(loai, dich) {

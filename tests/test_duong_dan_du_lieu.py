@@ -1,4 +1,4 @@
-"""
+r"""
 Đường dẫn tệp trong CSDL phải sống qua việc chuyển máy (laptop Windows → VPS).
 
 Đo 20.11.2026: mọi `attachments.storage_key` là `D:\...\data\...` — lên VPS

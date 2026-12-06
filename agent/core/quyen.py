@@ -111,15 +111,32 @@ QUYEN: dict[str, str] = {
     # từ khi Kho có quyền riêng (0058): nhãn nói một việc quyền không còn làm
     # là ô tick nói dối.
     "don.doc": "Xem đơn hàng",
+    "don.tao": "Tạo đơn hàng",
     "don.sua": "Duyệt, huỷ, cập nhật đơn hàng",
+    "don.duyet": "Phê duyệt đơn hàng chờ duyệt và xác nhận đối soát giao dịch",
+
+    "van_chuyen.doc": "Xem danh sách, chi tiết và hành trình vận đơn",
+    "van_chuyen.tao": "Tạo vận đơn sang hãng vận chuyển",
+    "van_chuyen.huy": "Huỷ vận đơn trước bàn giao và đối soát vận đơn",
+    "van_chuyen.ban_giao": "Xác nhận bàn giao kiện hàng cho hãng vận chuyển",
+
+    "doi_tra.doc": "Xem danh sách và chi tiết yêu cầu đổi trả",
+    "doi_tra.tao": "Tiếp nhận và tạo yêu cầu đổi trả",
+    "doi_tra.duyet": "Phê duyệt yêu cầu đổi trả, xác nhận kiểm hàng hoàn và ghi nhận hoàn tiền",
 
     # KHO TÁCH KHỎI ĐƠN (22.11.2026, phiếu việc mục 12). Trước đây xem tồn
     # kho đi kèm xem đơn, nhập kho đi kèm huỷ đơn: người kiểm kê buộc phải
     # được huỷ đơn của khách. Migration 0058 cấp `kho.doc` cho mọi vai trò
     # có `don.doc`, `kho.sua` cho mọi vai trò có `don.sua` — không ai mất
-    # màn đang dùng.
+    # màn đang dùng. WP-CM-02 tách thêm quản trị sản phẩm, giá bán, khuyến
+    # mãi và mở khoá tạm giữ kho để người nhập kho không mặc nhiên sửa giá/KM.
     "kho.doc": "Xem sản phẩm, giá và tồn kho",
     "kho.sua": "Nhập kho, kiểm kê",
+    "kho.mo_khoa": "Mở khoá tạm giữ tồn kho sau kiểm kê lệch",
+    "san_pham.sua": "Tạo, cập nhật sản phẩm, danh mục, ảnh và hồ sơ tư vấn",
+    "gia_ban.sua": "Thiết lập và cập nhật giá bán sản phẩm",
+    "khuyen_mai.doc": "Xem chương trình khuyến mãi và mã giảm giá",
+    "khuyen_mai.sua": "Tạo, cập nhật, kích hoạt và tạm dừng khuyến mãi, mã giảm giá",
 
     "bao_cao.doc": "Xem báo cáo, số đo và chi phí",
 
@@ -171,8 +188,16 @@ NHOM_QUYEN: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "khach.doc", "khach.xem_tat_ca", "khach.sua", "khach.giao",
         "khach.gop", "khach.pii", "khach.xoa",
     )),
-    ("don_hang", "Đơn hàng", ("don.doc", "don.sua")),
-    ("kho", "Kho", ("kho.doc", "kho.sua", "catalog.duyet")),
+    ("don_hang", "Đơn hàng", (
+        "don.doc", "don.tao", "don.sua", "don.duyet",
+        "van_chuyen.doc", "van_chuyen.tao", "van_chuyen.huy", "van_chuyen.ban_giao",
+        "doi_tra.doc", "doi_tra.tao", "doi_tra.duyet",
+    )),
+    ("kho", "Kho", (
+        "kho.doc", "kho.sua", "kho.mo_khoa",
+        "san_pham.sua", "gia_ban.sua", "khuyen_mai.doc", "khuyen_mai.sua",
+        "catalog.duyet",
+    )),
     ("cong_viec", "Công việc", (
         "cong_viec.doc", "cong_viec.xem_tat_ca", "cong_viec.sua",
         "cong_viec.giao",
@@ -221,6 +246,9 @@ QUYEN_NHAY_CAM: dict[str, str] = {
     "ky_nang.sua": "Cài kỹ năng, plugin chạy bên trong agent",
     "mcp.sua": "Nối máy chủ MCP bên ngoài vào agent",
     "tich_hop.sua": "Nối và gỡ ứng dụng ngoài có quyền vào dữ liệu",
+    "gia_ban.sua": "Đổi giá bán lẻ áp dụng trực tiếp cho mọi báo giá và đơn hàng mới",
+    "khuyen_mai.sua": "Tạo hoặc sửa khuyến mãi, mã giảm giá làm thay đổi trực tiếp doanh thu đơn hàng",
+    "doi_tra.duyet": "Phê duyệt đổi trả, nhập kho hoàn và xác nhận hoàn tiền cho khách hàng",
 }
 
 # Quyền ĐÃ GỠ khỏi danh mục. Không bao giờ được dùng lại tên này.

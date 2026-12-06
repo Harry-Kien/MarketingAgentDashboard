@@ -31,23 +31,11 @@ from agent import he_thong  # noqa: E402
 #
 #   "app"       tiến trình chính, chạy bằng uvicorn — không phải container
 #   file .yml   phải có service ĐÚNG TÊN đã khai bên trong file đó
-#   "submodule" đến từ compose RIÊNG của ZaloCRM (giấy phép AGPL, không gộp)
 NGUON = {
     # mã trên màn Sức khoẻ -> (nguồn, TÊN SERVICE trong compose đó)
-    #
-    # Tên service KHÔNG trùng mã, và đó là chuyện bình thường: ZaloCRM gọi
-    # container của nó là `app`, Chatwoot gọi là `rails`. Ghi rõ cả hai ở
-    # đây để phép kiểm bên dưới đối chiếu được đúng thứ, thay vì đoán.
     "dashboard": ("app", ""),
-    "zalocrm": ("submodule", "app"),
-    "chatwoot": ("docker-compose.chatwoot.yml", "rails"),
     "n8n": ("docker-compose.yml", "n8n"),
-    "minio": ("submodule", "minio"),
 }
-
-# Submodule không được checkout trên bản clone sạch (CI đặt
-# `submodules: false`), nên phần của nó chỉ kiểm khi có mặt.
-SUBMODULE_COMPOSE = ROOT / "ZaloCRM" / "docker-compose.yml"
 
 
 def _services(duong: Path) -> set[str]:
@@ -94,18 +82,6 @@ def test_dich_vu_khai_tu_compose_thi_compose_that_su_co():
         assert service in _services(duong), (
             f"{ma} khai đến từ {nguon}:{service} nhưng file đó không có service ấy"
         )
-
-
-def test_dich_vu_tu_submodule_co_that_khi_submodule_da_checkout():
-    """Bỏ qua trên bản clone sạch — ở đó `ZaloCRM/` rỗng có chủ ý."""
-    if not SUBMODULE_COMPOSE.exists():
-        return
-    co = _services(SUBMODULE_COMPOSE)
-    for ma, (nguon, service) in NGUON.items():
-        if nguon == "submodule":
-            assert service in co, (
-                f"{ma} khai đến từ submodule:{service} nhưng compose của nó không có"
-            )
 
 
 def test_cong_tren_man_suc_khoe_khop_voi_compose():

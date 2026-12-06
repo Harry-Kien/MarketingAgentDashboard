@@ -1,0 +1,517 @@
+[
+  {
+    "poc_id": "POC-IT-01",
+    "domain": "D7-TichHop",
+    "requirement_ids": [
+      "KH-33"
+    ],
+    "moscow": "Must",
+    "preconditions": "Tài khoản poc-api-bot@kiemthu.local chỉ gắn 1 Role tùy chỉnh 'POC CSKH API' (desk_access=0, Custom DocPerm tối thiểu, delete=0).",
+    "test_steps": "1a: Thử đọc Item/Bin/ItemPrice & tạo SO khi chưa cấp read Account/Company -> ghi nhận lỗi 403. 1b: Kiểm tra 7 thao tác nhạy cảm bị chặn 403. 1c: Cấp thêm read/select trên Account/Company/Cost Center rồi thử lại tạo/submit/cancel SO kèm SRE.",
+    "expected": "Hoàn toàn có thể cấu hình tài khoản API đặc quyền tối thiểu thay cho Administrator, với điều kiện cấp đủ quyền read/select các DocType tham chiếu nền.",
+    "actual": "Trước cấp Account/Company: create_SO=403 (User don't have permissions to select/read this account.). Sau cấp read/select Account/Company/Cost Center: {'create_SalesOrder': 200, 'submit_SalesOrder': 200, 'cancel_SalesOrder': 200} (errs={}). Denied={'read_Administrator_User': 403, 'read_SystemSettings': 403, 'create_ServerScript': 403, 'create_CustomField': 403, 'delete_Item': 403, 'delete_Customer': 403, 'read_Role': 403} (all_403=True, sees_other_users=False).",
+    "test_result": "PASS",
+    "capability_classification": "CONFIGURATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "bot_user": "poc-api-bot@kiemthu.local",
+      "before_ref_read_checks": {
+        "get_logged_user": 200,
+        "read_Item": 200,
+        "read_Bin": 200,
+        "read_ItemPrice": 200,
+        "create_SalesOrder": 403,
+        "submit_SalesOrder": 0,
+        "cancel_SalesOrder": 0
+      },
+      "before_ref_read_errors": {
+        "create_SalesOrder": "User don't have permissions to select/read this account."
+      },
+      "after_ref_read_checks": {
+        "create_SalesOrder": 200,
+        "submit_SalesOrder": 200,
+        "cancel_SalesOrder": 200
+      },
+      "after_ref_read_errors": {},
+      "denied_checks": {
+        "read_Administrator_User": 403,
+        "read_SystemSettings": 403,
+        "create_ServerScript": 403,
+        "create_CustomField": 403,
+        "delete_Item": 403,
+        "delete_Customer": 403,
+        "read_Role": 403
+      },
+      "bot_user_list_rows": [
+        "poc-api-bot@kiemthu.local"
+      ],
+      "note": "Trong môi trường nexterp hiện tại, cặp khóa .env đang dùng Administrator (50 roles); để dùng tài khoản tối thiểu trên ERPNext cần cấp rõ Custom DocPerm cho nghiệp vụ + read/select trên Account, Company, Cost Center, UOM, Currency, Customer Group, Territory."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-IT-02",
+    "domain": "D7-TichHop",
+    "requirement_ids": [
+      "DH-04",
+      "DH-08",
+      "VC-16"
+    ],
+    "moscow": "Must",
+    "preconditions": "Proxy TCP nội bộ trên 127.0.0.1 chuyển tiếp tới 127.0.0.1:8081, đợi upstream 200 OK rồi cố tình giữ im lặng quá read_timeout=2s của client.",
+    "test_steps": "1) POST tạo Sales Order qua proxy -> client nhận ReadTimeout -> kiểm tra ERPNext đã commit SO. 2) PUT submit chính SO đó qua proxy -> client nhận ReadTimeout -> kiểm tra ERPNext đã commit docstatus=1.",
+    "expected": "Chứng minh rủi ro thực tế: cả Create và Submit đều có thể ĐÃ COMMIT trong ERPNext khi client bị ReadTimeout -> bắt buộc phải đối soát bằng khóa idempotency trước khi retry hoặc báo thất bại (BR-CROSS-06, BR-DH-13).",
+    "actual": "CreateTimeout: client=ReadTimeout: timed out, upstream='HTTP/1.1 200 OK', committed_in_erp=1 (SAL-ORD-2026-00257). SubmitTimeout: client=ReadTimeout: timed out, upstream='HTTP/1.1 200 OK', docstatus_in_erp=1.",
+    "test_result": "PASS",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "create_client_exc": "ReadTimeout: timed out",
+      "create_upstream": {
+        "upstream_status_line": "HTTP/1.1 200 OK",
+        "upstream_committed": true,
+        "error": ""
+      },
+      "committed_so": [
+        {
+          "name": "SAL-ORD-2026-00257",
+          "docstatus": 0,
+          "grand_total": 250000.0
+        }
+      ],
+      "submit_client_exc": "ReadTimeout: timed out",
+      "submit_upstream": {
+        "upstream_status_line": "HTTP/1.1 200 OK",
+        "upstream_committed": true,
+        "error": ""
+      },
+      "submit_docstatus_in_erp": 1,
+      "implication": "Frappe REST API KHÔNG có header Idempotency-Key tích hợp sẵn; mọi cơ chế đối soát timeout & chống tạo trùng phải do lớp điều phối CSKH + ràng buộc unique khóa ngoài đảm nhận."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-IT-03",
+    "domain": "D7-TichHop",
+    "requirement_ids": [
+      "DH-04",
+      "TK-13",
+      "VC-13"
+    ],
+    "moscow": "Must",
+    "preconditions": "Kiểm chứng khả năng chống trùng `po_no` của ERPNext chuẩn trên cả Draft, Submitted (cùng khách & khác khách) và chiến lược retry lookup-before-create.",
+    "test_steps": "3a: Gửi 2 POST Draft cùng po_no. 3b: Submit SO1 rồi gửi POST trùng po_no (cùng khách & khác khách). 3c: Retry có tra po_no trước rồi submit nốt bản nháp.",
+    "expected": "Xác minh ERPNext chuẩn có tự chống tạo đơn trùng không, và xác định yêu cầu kỹ thuật để đảm bảo idempotency tuyệt đối (BR-DH-13).",
+    "actual": "3a (2 POST Draft cùng po_no): HTTP 200/417 -> tổng 1 đơn (Sales Order <strong>SAL-ORD-2026-00258</strong> already exists against Customer's Purchase Order <st); 3b (SO1 đã Submit): trùng cùng khách HTTP 417 (Sales Order <strong>SAL-ORD-2026-00258</strong> already exists against Customer's Purchase Order <st), trùng khác khách HTTP 200; 3c (Lookup-before-create phía CSKH): sau retry chỉ có 1 đơn (docstatus=1).",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "draft_dup_status": [
+        200,
+        417
+      ],
+      "draft_dup_count": 1,
+      "draft_dup_msg": "Sales Order <strong>SAL-ORD-2026-00258</strong> already exists against Customer's Purchase Order <strong>POC-IT03-DUP-49465</strong>. To allow multiple Sales Orders, Enable <strong>'Allow Multiple Sales Orders Against a Customer's Purchase Order'</strong> in <a href=\"http://127.0",
+      "submitted_same_cust_dup_status": 417,
+      "submitted_same_cust_dup_msg": "Sales Order <strong>SAL-ORD-2026-00258</strong> already exists against Customer's Purchase Order <strong>POC-IT03-DUPSUB-49466</strong>. To allow multiple Sales Orders, Enable <strong>'Allow Multiple Sales Orders Against a Customer's Purchase Order'</strong> in <a href=\"http://12",
+      "submitted_other_cust_dup_status": 200,
+      "lookup_retry_final_count": 1,
+      "note": "Frappe REST không có Idempotency-Key header và không có UNIQUE DB constraint toàn cục trên po_no/Delivery Note/Stock Entry; vẫn cần Custom Field unique=1 hoặc lớp điều phối idempotency phía CSKH."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-IT-04",
+    "domain": "D7-TichHop",
+    "requirement_ids": [
+      "DH-08",
+      "TK-07",
+      "GC-14"
+    ],
+    "moscow": "Must",
+    "preconditions": "enable_stock_reservation=1, allow_partial_reservation=0; kiểm tra đồng thời 2 chiều lỗi: thiếu hàng khi voucher hợp lệ (4a) vs hết voucher khi hàng đủ (4b).",
+    "test_steps": "4a: Submit SO có Voucher hợp lệ + 1 SKU đủ + 1 SKU hết hàng. 4b: Submit SO có SKU đủ nhưng Voucher đã hết lượt ngay trước Submit.",
+    "expected": "Cả 3 thành phần (SO submit + giữ đủ mọi SKU + tiêu hao 1 lượt voucher) phải thành công nguyên tử hoặc cùng rollback toàn bộ.",
+    "actual": "4a (Voucher OK + SKU hết hàng): KHÔNG NGUYÊN TỬ — SO vẫn Submit (HTTP 200), Voucher ĐÃ BỊ TRỪ (used=1), SKU đủ bị giữ SRE=1, SKU hết hàng bị bỏ qua (SRE=0)! 4b (Hàng đủ + Voucher hết lượt): Frappe ROLLBACK NGUYÊN TỬ (HTTP 417, SO vẫn docstatus=0, SRE=0).",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "subtest_4a_oos": {
+        "submit_status": 200,
+        "coupon_used": 1,
+        "sre_ok_sku": 1,
+        "sre_oos_sku": 0,
+        "atomicity_broken": true
+      },
+      "subtest_4b_voucher_exhausted": {
+        "submit_status": 417,
+        "msg": "Sorry, this coupon code is no longer valid",
+        "so_docstatus": 0,
+        "sre_created": 0,
+        "rollback_ok": true
+      },
+      "source_ref": "sales_order.py:445-451 — on_submit gọi update_coupon_code_count() (có throw) trước create_stock_reservation_entries() (KHÔNG throw -> không trigger rollback!)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-IT-05",
+    "domain": "D7-TichHop",
+    "requirement_ids": [
+      "TK-07",
+      "TK-12"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-SKU-RACE-STOCK reset về actual_qty=1 trước mỗi vòng; 2 nguồn đồng thời: CSKH (poc-api-bot) Submit SO (qty=1, reserve_stock=1) vs ERP Admin Submit Stock Entry Material Issue (qty=1).",
+    "test_steps": "Lặp 20 vòng đồng bộ Barrier(2) bắn đồng thời 2 HTTP PUT submit từ 2 nguồn độc lập -> kiểm tra docstatus của SO & SE, SRE, Bin và Stock Ledger Entry cuối vòng.",
+    "expected": "Khi có giao dịch kho đồng thời từ nhiều nguồn, không được để cả xuất kho thủ công lẫn chốt đơn giữ hàng cùng thành công trên cùng 1 đơn vị tồn cuối (BR-TK-02, BR-TK-04).",
+    "actual": "Sau 20 vòng đa nguồn đồng thời trên 1 tồn cuối: both_committed (CẢ SO LẪN XUẤT KHO CÙNG COMMIT!)=20/20 (SRE=1 dù SLE tồn thực tế đã về 0: 20/20; SO submit không có SRE: 0/20); bin_vs_sle_corrupted (Bin.actual_qty lệch Stock Ledger Entry!)=20/20; issue_blocked_by_sre=0/20.",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "runs": 20,
+      "initial_state": {
+        "actual_qty": 1,
+        "reserved_stock": 0
+      },
+      "both_committed_inconsistent": 20,
+      "sre_created_while_actual_zero": 20,
+      "so_committed_without_sre": 0,
+      "bin_vs_sle_mismatch_rounds": 20,
+      "issue_blocked_by_sre": 0,
+      "error_samples": [],
+      "rounds": [
+        {
+          "round": 1,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 2,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 3,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 4,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 5,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 6,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 7,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 8,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 9,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 10,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 11,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 12,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 13,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 14,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 15,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 16,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 17,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 18,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 19,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        },
+        {
+          "round": 20,
+          "init_actual": 1.0,
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "sre_count": 1,
+          "end_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "latest_sle_qty_after_tx": 0.0
+        }
+      ],
+      "finding": "Stock Entry (Material Issue) KHÔNG kiểm tra Stock Reservation Entry đang giữ của Sales Order; đồng thời giao dịch đồng thời SO + Material Issue vừa làm cả 2 cùng commit (oversell 20/20 vòng) vừa có thể gây lệch `Bin.actual_qty` so với `Stock Ledger Entry`!"
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-IT-06",
+    "domain": "D7-TichHop",
+    "requirement_ids": [
+      "SP-01",
+      "GC-07",
+      "TK-01",
+      "DH-01",
+      "KH-01",
+      "VC-07"
+    ],
+    "moscow": "Must",
+    "preconditions": "Quyết định DEC-KN05.2-UI-01: toàn bộ quản trị nghiệp vụ baseline phải thực hiện được qua Dashboard CSKH (thông qua API/server method), không tính thao tác thủ công trên ERPNext Desk.",
+    "test_steps": "Kiểm chứng trực tiếp 100% thao tác quản trị (CRUD danh mục/giá/KM/kho/đơn/giao/trả/khách) qua HTTP REST/RPC API tại 127.0.0.1:8081 không mở ERPNext Desk.",
+    "expected": "Xác định rõ danh mục thao tác gọi trực tiếp được qua API chuẩn và danh mục bắt buộc phải xây custom endpoint / custom app / lớp điều phối phía CSKH.",
+    "actual": "12 nhóm thao tác CRUD & chứng từ cơ bản gọi được 100% qua HTTP API không cần Desk; NHƯNG 6 nhóm nghiệp vụ lõi (báo giá đầy đủ, chốt đơn nguyên tử + chống race, sửa đơn đồng bộ SRE/KM, kiểm kê khi đang giữ hàng, hoàn tác gộp khách, import hợp nhất) KHÔNG thể hoàn thành chỉ bằng gọi REST API chuẩn của ERPNext.",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "native_rest_crud_ok": [
+        "Item (CRUD + disable/enable)",
+        "Item Group & Brand (CRUD)",
+        "File upload_file & public retrieval",
+        "Item Price (CRUD + Version)",
+        "Pricing Rule & Coupon Code (CRUD)",
+        "Stock Entry (Material Receipt / Issue)",
+        "Sales Order (Create / Submit / Cancel / Amend)",
+        "Delivery Note (make_delivery_note / Submit / make_sales_return)",
+        "Sales Invoice & Payment Entry (make_sales_invoice / get_payment_entry)",
+        "Customer / Contact / Address (CRUD)",
+        "Custom Field (Create/Read)",
+        "Update Items (update_child_qty_rate)"
+      ],
+      "missing_or_broken_for_api_only_dashboard": [
+        "Báo giá stateless đầy đủ (Item + Transaction rule + Coupon + Max cap + không cộng dồn) — thiếu 1 endpoint chuẩn (POC-GC-05, POC-GC-06, POC-GC-11)",
+        "Chốt đơn nguyên tử (recheck giá + khóa tồn + bắt buộc giữ đủ 100% + khóa lượt voucher tổng/mỗi khách + idempotency key) — ERPNext chuẩn KHÔNG rollback khi thiếu hàng và race đồng thời (POC-GC-09, POC-GC-12, POC-TK-05/06/07, POC-IT-03/04/05)",
+        "Sửa đơn sau Submit tự đồng bộ lại SRE & khuyến mãi/địa chỉ link — update_child_qty_rate không cập nhật SRE, PUT chặn sửa shipping_address_name & coupon_code (POC-DH-02/03/04)",
+        "Kiểm kê Stock Reconciliation khi đang có SRE — ERPNext chặn cứng toàn bộ thay vì xử lý theo quy tắc chênh lệch (POC-TK-10)",
+        "Gộp khách có hoàn tác (Unmerge) & Customer 360 đa kênh — rename_doc(merge=1) xóa vĩnh viễn (POC-KH-03/05)",
+        "Import 1 tệp Excel hợp nhất (Item + giá + tồn + hồ sơ tư vấn mỹ phẩm) — Data Import chỉ nhập đơn bảng Item (POC-SP-06)"
+      ]
+    },
+    "subtests": []
+  }
+]

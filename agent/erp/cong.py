@@ -25,13 +25,15 @@ import random
 import asyncio
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from agent.erp import ho_so as ho_so_tu_van
 from agent.erp.anh_xa import AnhXa, doc_anh_xa
 from agent.erp.hop_dong import Gia, Lo, LoiERP, NguonERP, NguonSuaDonERP, TonKho
+from agent.erp.loi_v2 import LoiTuChoiNghiepVuERP, PhanLoaiLoiERP
+from agent.erp.thuong_mai_v2 import TapPhuongThucErpNextV2
 
 
 # Trần số lời gọi ERP chạy cùng lúc khi nạp danh mục. Bắn 100 lời gọi một
@@ -121,6 +123,46 @@ class Cong:
         return await self._lay(
             "ton_kho", self._ttl_ton, ma, bo_qua_cache, self._nguon.ton_kho
         )
+
+    def xoa_cache(self, ma: str | None = None) -> None:
+        """Xóa cache giá/tồn/lô của một mã hoặc toàn bộ cổng sau khi ghi dữ liệu thương mại."""
+        if ma is None:
+            for o_cache in self._cache.values():
+                o_cache.clear()
+            return
+        for o_cache in self._cache.values():
+            o_cache.pop(ma, None)
+
+    def _nguon_thuong_mai_v2(self) -> TapPhuongThucErpNextV2:
+        """Chốt chặn fail-closed: không cho phép `catalog.json` (`tep`) lọt vào luồng thương mại v2 (`DS-08`)."""
+        ten_nguon = getattr(self._nguon, "ten", "?")
+        if ten_nguon == "tep" or not isinstance(self._nguon, TapPhuongThucErpNextV2):
+            raise LoiTuChoiNghiepVuERP(
+                f"Nguồn ERP hiện tại ({ten_nguon!r}) không hỗ trợ nghiệp vụ thương mại ERPNext v2; "
+                "cấm fallback sang data/catalog.json.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="LEGACY_CATALOG_FALLBACK_FORBIDDEN",
+                http_status=503,
+                tx_rolled_back=True,
+            )
+        return self._nguon
+
+    async def gia_song(self, ma: str, *, price_list: str | None = None) -> Gia | None:
+        """Đọc giá bán lẻ hiệu lực TRỰC TIẾP (0 dùng `ttl_gia=900s`, 0 nuốt lỗi mạng thành `None`)."""
+        nguon_v2 = self._nguon_thuong_mai_v2()
+        self._cache["gia"].pop(ma, None)
+        return await nguon_v2.doc_gia_hieu_luc(ma, price_list=price_list)
+
+    async def ton_kho_song(self, ma: str, *, warehouse: str | None = None) -> dict[str, Any]:
+        """Đọc 3 chỉ số tồn khả dụng & `Stock Hold` TRỰC TIẾP (0 cache, phân biệt lỗi mạng với hết hàng)."""
+        nguon_v2 = self._nguon_thuong_mai_v2()
+        self._cache["ton_kho"].pop(ma, None)
+        return await nguon_v2.get_sellable_stock(ma, warehouse=warehouse)
+
+    async def bao_gia_song(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Báo giá đơn hàng stateless qua `quote_order` (0 cache giá 900s, 0 fallback `catalog.json`)."""
+        nguon_v2 = self._nguon_thuong_mai_v2()
+        return await nguon_v2.quote_order(payload)
 
     async def doc_don(self, erp_ma_don: str) -> dict | None:
         """Đọc Sales Order sống để đối soát kết quả do nhân viên ghi nhận.
@@ -420,6 +462,7 @@ class Cong:
 
         cap = await asyncio.gather(*(_hoi(sp.ma) for sp in ds))
 
+        ten_nguon = str(getattr(self._nguon, "ten", "") or "").strip().lower()
         for sp, (g, t) in zip(ds, cap, strict=True):
             ma_noi_bo = self._anh_xa.ve_noi_bo(sp.ma)
             if g is None or t is None:
@@ -438,6 +481,8 @@ class Cong:
                 ton_kho=t.ban_duoc,
                 duoc_gioi_thieu=ma_noi_bo in ho_so,
             )
+            if ten_nguon == "erpnext":
+                ban_ghi["nguon_thuong_mai"] = "erpnext"
             ket_qua.append(ban_ghi)
 
         if thieu:

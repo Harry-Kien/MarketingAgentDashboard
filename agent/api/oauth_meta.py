@@ -22,11 +22,13 @@ web, trong log proxy, và trong ảnh chụp màn hình.
 """
 from __future__ import annotations
 
+import hashlib
 import secrets
 import time
 import urllib.parse
 from typing import Any
 
+from agent import cau_hinh_dong
 from agent.config import settings
 
 # Quyền tối thiểu để nhận và trả lời tin nhắn Trang.
@@ -102,12 +104,12 @@ class KhoState:
     """
 
     def __init__(self) -> None:
-        # state -> (hạn dùng, id người đã bấm nút)
-        self._cho: dict[str, tuple[float, Any]] = {}
+        # state -> (hạn dùng, id người đã bấm nút, vân tay cấu hình lúc bắt đầu)
+        self._cho: dict[str, tuple[float, Any, str]] = {}
 
-    def tao(self, user_id: Any) -> str:
+    def tao(self, user_id: Any, *, van_tay: str = "") -> str:
         """
-        Sinh state và NHỚ ai đã bấm nút.
+        Sinh state và NHỚ ai đã bấm nút cùng dấu vân tay cấu hình lúc khởi tạo.
 
         Callback không có phiên đăng nhập — Meta gọi vào và không mang cookie
         của ta. Nhưng tài khoản tạo ra vẫn phải ghi đúng người thao tác:
@@ -119,8 +121,13 @@ class KhoState:
         """
         self._don()
         s = secrets.token_urlsafe(32)
-        self._cho[s] = (time.time() + STATE_SONG_GIAY, user_id)
+        self._cho[s] = (time.time() + STATE_SONG_GIAY, user_id, van_tay)
         return s
+
+    def van_tay(self, state: str) -> str:
+        """Đọc dấu vân tay cấu hình gắn với `state` trước khi `dung(state)` tiêu thụ."""
+        muc = self._cho.get(str(state or ""))
+        return muc[2] if muc is not None else ""
 
     def dung(self, state: str):
         """
@@ -132,12 +139,12 @@ class KhoState:
         muc = self._cho.pop(str(state or ""), None)
         if muc is None:
             return None
-        han, user_id = muc
+        han, user_id, _vt = muc
         return user_id if han >= time.time() else None
 
     def _don(self) -> None:
         bay_gio = time.time()
-        for s, (han, _ai) in list(self._cho.items()):
+        for s, (han, _ai, _vt) in list(self._cho.items()):
             if han < bay_gio:
                 self._cho.pop(s, None)
 
@@ -164,27 +171,32 @@ class KhoChonTrang:
     """
 
     def __init__(self) -> None:
-        # phiếu -> (hạn dùng, id người bấm, danh sách Trang kèm token)
-        self._cho: dict[str, tuple[float, Any, list[dict]]] = {}
+        # phiếu -> (hạn dùng, id người bấm, danh sách Trang kèm token, vân tay cấu hình)
+        self._cho: dict[str, tuple[float, Any, list[dict], str]] = {}
 
-    def tao(self, user_id: Any, danh_sach: list[dict]) -> str:
+    def tao(self, user_id: Any, danh_sach: list[dict], *, van_tay: str = "") -> str:
         self._don()
         phieu = secrets.token_urlsafe(32)
-        self._cho[phieu] = (time.time() + PHIEU_SONG_GIAY, user_id, danh_sach)
+        self._cho[phieu] = (time.time() + PHIEU_SONG_GIAY, user_id, danh_sach, van_tay)
         return phieu
 
-    def dung(self, phieu: str):
-        """Trả `(người bấm, danh sách Trang)` nếu phiếu còn hiệu lực."""
+    def dung_kem_van_tay(self, phieu: str) -> tuple[Any, list[dict], str] | None:
+        """Trả `(người bấm, danh sách Trang, vân tay cấu hình)` nếu phiếu còn hiệu lực."""
         self._don()
         muc = self._cho.pop(str(phieu or ""), None)
         if muc is None:
             return None
-        han, user_id, danh_sach = muc
-        return (user_id, danh_sach) if han >= time.time() else None
+        han, user_id, danh_sach, van_tay = muc
+        return (user_id, danh_sach, van_tay) if han >= time.time() else None
+
+    def dung(self, phieu: str):
+        """Trả `(người bấm, danh sách Trang)` nếu phiếu còn hiệu lực."""
+        muc = self.dung_kem_van_tay(phieu)
+        return (muc[0], muc[1]) if muc is not None else None
 
     def _don(self) -> None:
         bay_gio = time.time()
-        for k, (han, _ai, _ds) in list(self._cho.items()):
+        for k, (han, _ai, _ds, _vt) in list(self._cho.items()):
             if han < bay_gio:
                 self._cho.pop(k, None)
 
@@ -306,25 +318,41 @@ router = APIRouter(prefix="/api/connect/meta", tags=["oauth-meta"])
 _KHO_STATE = KhoState()
 
 
+_KHOA_OAUTH_META = ("PUBLIC_BASE_URL", "META_APP_ID", "META_APP_SECRET")
+
+
+def _van_tay_cau_hinh(app_id: str, app_secret: str, redirect_uri: str) -> str:
+    """Dấu vân tay ngắn để nhận biết cấu hình Meta/URL đổi giữa chừng một phiên OAuth."""
+    return hashlib.sha256(f"{app_id}\n{app_secret}\n{redirect_uri}".encode()).hexdigest()[:16]
+
+
 def _app_id_va_secret() -> tuple[str, str]:
-    app_id = settings.meta_app_id or settings.messenger_app_id
-    app_secret = settings.meta_app_secret or settings.messenger_app_secret
+    try:
+        cau_hinh_dong.kiem_loi(khoa=("META_APP_ID", "META_APP_SECRET"))
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+    app_id = cau_hinh_dong.lay("META_APP_ID") or settings.messenger_app_id
+    app_secret = cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret
     if not app_id or not app_secret:
         raise HTTPException(
             503,
-            "Chưa cấu hình META_APP_ID và META_APP_SECRET trong .env. Đây là "
-            "thông tin của ỨNG DỤNG Meta, khác token của từng Trang.",
+            "Chưa cấu hình META_APP_ID và META_APP_SECRET (trong Thiết lập nền tảng "
+            "hoặc .env). Đây là thông tin của ỨNG DỤNG Meta, khác token của từng Trang.",
         )
     return app_id, app_secret
 
 
 def _dia_chi_quay_ve() -> str:
-    goc = (settings.public_base_url or "").rstrip("/")
+    try:
+        cau_hinh_dong.kiem_loi(khoa=("PUBLIC_BASE_URL",))
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+    goc = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
     if not goc.startswith("https://"):
         raise HTTPException(
             503,
-            "Meta chỉ chấp nhận địa chỉ quay về dùng HTTPS. Dựng tunnel hoặc "
-            "tên miền trước, rồi đặt PUBLIC_BASE_URL trỏ vào đó.",
+            "Meta chỉ chấp nhận địa chỉ quay về dùng HTTPS. Cấu hình Địa chỉ công khai "
+            "(PUBLIC_BASE_URL) trong Thiết lập nền tảng hoặc .env trước.",
         )
     return goc + "/api/connect/meta/callback"
 
@@ -337,12 +365,18 @@ async def meta_start(user: dict = Depends(can_quyen("kenh.noi"))) -> dict:
     Không tự chuyển hướng: dashboard mở nó trong cửa sổ mới và giữ nguyên
     trang hiện tại, để lúc quay về người dùng không mất ngữ cảnh.
     """
-    app_id, _bo_qua = _app_id_va_secret()
+    try:
+        await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_META)
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+    app_id, app_secret = _app_id_va_secret()
+    redirect_uri = _dia_chi_quay_ve()
+    vt = _van_tay_cau_hinh(app_id, app_secret, redirect_uri)
     return {
         "url": dung_url_dang_nhap(
             app_id=app_id,
-            redirect_uri=_dia_chi_quay_ve(),
-            state=_KHO_STATE.tao(user["id"]),
+            redirect_uri=redirect_uri,
+            state=_KHO_STATE.tao(user["id"], van_tay=vt),
         )
     }
 
@@ -415,6 +449,7 @@ async def meta_callback(
             "Bạn đã huỷ cấp quyền",
             "<p>Không có tài khoản nào được nối. Đóng cửa sổ và thử lại nếu cần.</p>",
         )
+    vt_bat_dau = _KHO_STATE.van_tay(state)
     nguoi_bam = _KHO_STATE.dung(state)
     if nguoi_bam is None:
         # Không nói rõ vì sao: state sai có thể là hết hạn, có thể là tấn công.
@@ -427,7 +462,31 @@ async def meta_callback(
     if not code:
         return _trang_ket_qua("Thiếu mã cấp quyền", "<p>Hãy thử lại.</p>")
 
-    app_id, app_secret = _app_id_va_secret()
+    try:
+        await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_META)
+        app_id, app_secret = _app_id_va_secret()
+        redirect_uri = _dia_chi_quay_ve()
+    except (cau_hinh_dong.LoiDocCauHinhCSDL, HTTPException) as exc:
+        await db.log_event(
+            "oauth.meta.loi_cau_hinh", actor="system",
+            error=f"{type(exc).__name__}: {getattr(exc, 'detail', exc)}"[:200],
+        )
+        return _trang_ket_qua(
+            "Cấu hình ứng dụng Meta chưa sẵn sàng",
+            "<p>Không đọc được cấu hình ứng dụng Meta hiện hành. Hãy kiểm tra lại "
+            "mục <b>Thiết lập nền tảng</b> trên dashboard rồi thử lại.</p>",
+        )
+
+    vt_hien = _van_tay_cau_hinh(app_id, app_secret, redirect_uri)
+    if vt_bat_dau and vt_bat_dau != vt_hien:
+        await db.log_event("oauth.meta.cau_hinh_doi_giua_phien", actor=str(nguoi_bam))
+        return _trang_ket_qua(
+            "Cấu hình ứng dụng Meta đã thay đổi",
+            "<p>Cấu hình ứng dụng Meta hoặc địa chỉ công khai vừa thay đổi trong lúc "
+            "bạn đăng nhập. Để không trộn thông tin cũ và mới, hãy đóng cửa sổ này "
+            "và bắt đầu lại phiên kết nối từ Dashboard.</p>",
+        )
+
     base = "https://graph.facebook.com/" + GRAPH_VERSION
     try:
         async with httpx.AsyncClient(timeout=25.0) as http:
@@ -436,7 +495,7 @@ async def meta_callback(
             r = await http.get(base + "/oauth/access_token", params={
                 "client_id": app_id,
                 "client_secret": app_secret,
-                "redirect_uri": _dia_chi_quay_ve(),
+                "redirect_uri": redirect_uri,
                 "code": code,
             })
             r.raise_for_status()
@@ -483,9 +542,9 @@ async def meta_callback(
     #
     # Nối một Trang là NHẬN TRÁCH NHIỆM trả lời khách trên Trang đó. Nó phải
     # là một lựa chọn có ý thức.
-    phieu = _kho_chon.tao(nguoi_bam, danh_sach)
+    phieu = _kho_chon.tao(nguoi_bam, danh_sach, van_tay=vt_hien)
     await db.log_event(
-        "oauth.meta.hien_chon_trang", actor="system", so_trang=len(danh_sach),
+        "oauth.meta.hien_chon_trang", actor=str(nguoi_bam), so_trang=len(danh_sach),
     )
     return _trang_ket_qua("Chọn Trang muốn kết nối",
                           dung_trang_chon(phieu, danh_sach),
@@ -512,7 +571,7 @@ async def meta_chon(
     phieu = str(form.get("phieu") or "")
     da_chon = {str(x) for x in form.getlist("trang")}
 
-    muc = _kho_chon.dung(phieu)
+    muc = _kho_chon.dung_kem_van_tay(phieu)
     if muc is None:
         return _trang_ket_qua(
             "Phiên chọn Trang đã hết hạn",
@@ -520,7 +579,25 @@ async def meta_chon(
             "Không có Trang nào bị nối trong lần này.</p>",
         )
 
-    nguoi_bam, danh_sach = muc
+    nguoi_bam, danh_sach, vt_chon = muc
+    try:
+        await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_META)
+        app_id, app_secret = _app_id_va_secret()
+        redirect_uri = _dia_chi_quay_ve()
+    except (cau_hinh_dong.LoiDocCauHinhCSDL, HTTPException):
+        return _trang_ket_qua(
+            "Cấu hình ứng dụng Meta chưa sẵn sàng",
+            "<p>Không đọc được cấu hình ứng dụng Meta hiện hành. Không có Trang nào "
+            "bị nối — hãy kiểm tra mục <b>Thiết lập nền tảng</b> rồi thử lại.</p>",
+        )
+    if vt_chon and vt_chon != _van_tay_cau_hinh(app_id, app_secret, redirect_uri):
+        await db.log_event("oauth.meta.cau_hinh_doi_giua_phien", actor=str(nguoi_bam))
+        return _trang_ket_qua(
+            "Cấu hình ứng dụng Meta đã thay đổi",
+            "<p>Cấu hình ứng dụng Meta vừa thay đổi trong lúc bạn chọn Trang. Không có "
+            "Trang nào bị nối — hãy quay lại dashboard và bắt đầu lại phiên kết nối.</p>",
+        )
+
     chon = [t for t in danh_sach if str(t.get("id")) in da_chon]
     if not chon:
         return _trang_ket_qua(
@@ -530,7 +607,7 @@ async def meta_chon(
         )
 
     da_noi, chua_dang_ky, da_noi_ig = await _tao_tai_khoan_tu_danh_sach(
-        chon, nguoi_bam)
+        chon, nguoi_bam, app_id=app_id, app_secret=app_secret)
     dong = "".join("<li>" + _thoat(t) + "</li>" for t in da_noi)
 
     # Nói riêng số Instagram. Gộp vào "đã nối N Trang" thì người dùng không
@@ -562,7 +639,11 @@ async def meta_chon(
 
 
 async def _tao_tai_khoan_tu_danh_sach(
-    danh_sach: list[dict], nguoi_bam: Any
+    danh_sach: list[dict],
+    nguoi_bam: Any,
+    *,
+    app_id: str | None = None,
+    app_secret: str | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
     """
     Tạo channel_account cho từng Trang, credential đi thẳng vào vault.
@@ -576,17 +657,20 @@ async def _tao_tai_khoan_tu_danh_sach(
     """
     from uuid import UUID
 
+    from agent import ket_noi_tich_hop
     from agent.omnichannel.account_repository import PostgresAccountRepository
     from agent.omnichannel.account_service import (
         AccountActor,
+        AccountAlreadyExists,
         ChannelAccountService,
         CreateAccountCommand,
     )
-    from agent.omnichannel.accounts import Channel
+    from agent.omnichannel.accounts import AccountStatus, Channel
     from agent.channels.dang_ky_webhook_meta import dang_ky_webhook_trang
     from agent.security.credential_vault import CredentialVault, parse_master_keys
 
-    _app_id, app_secret = _app_id_va_secret()
+    if app_id is None or app_secret is None:
+        app_id, app_secret = _app_id_va_secret()
     repository = PostgresAccountRepository()
     vault = CredentialVault(
         parse_master_keys(settings.credential_master_keys),
@@ -598,43 +682,80 @@ async def _tao_tai_khoan_tu_danh_sach(
     # khai một callback URL cho mỗi app, nên nhiều verify token là vô nghĩa.
     verify_token = settings.messenger_verify_token or secrets.token_urlsafe(24)
 
-    # NGƯỜI THẬT đã bấm nút, không phải một id bịa.
-    #
-    # `account_memberships.user_id` có khoá ngoại tới `nguoi_dung`. Dùng
-    # UUID(int=0) thì MỌI lượt tạo tài khoản chết vì ForeignKeyViolation, và
-    # người dùng chỉ thấy "Đã nối 0 Trang" — đã xảy ra thật với 6 Trang.
-    #
-    # `quyen` chứ không phải `is_admin`: `is_admin` là property suy ra từ
-    # tập quyền. Đặt nhầm thì actor luôn bị coi là không đủ quyền.
-    #
-    # Cấp thẳng `kenh.sua` ở đây là ĐÚNG chứ không phải đi tắt: người bấm đã
-    # qua `can_quyen("kenh.noi")` ở endpoint, và việc tạo tài khoản kênh là
-    # hệ quả tất yếu của luồng nối kênh mà họ vừa được phép chạy.
     actor = AccountActor(
         user_id=nguoi_bam if isinstance(nguoi_bam, UUID) else UUID(str(nguoi_bam)),
         quyen=frozenset({"kenh.sua"}),
     )
+    ten_nguoi = str(actor.user_id)
+    if getattr(db, "_pool", None) is not None:
+        ten_row = await db.fetchrow(
+            "SELECT ten_dang_nhap FROM nguoi_dung WHERE id = $1", actor.user_id
+        )
+        if ten_row and ten_row.get("ten_dang_nhap"):
+            ten_nguoi = str(ten_row["ten_dang_nhap"])
 
     ra: list[str] = []
     chua_dang_ky: list[str] = []
     da_noi_ig: list[str] = []
     for trang in danh_sach:
+        fb_creds = {
+            "access_token": trang["access_token"],
+            "app_secret": app_secret,
+            "verify_token": verify_token,
+        }
         try:
-            await service.create_account(
-                CreateAccountCommand(
-                    channel=Channel.FACEBOOK,
-                    display_name=trang["name"],
-                    external_account_id=trang["id"],
-                    capabilities={"send_text": True, "receive_message": True},
-                    metadata={"nguon": "oauth"},
-                    credentials={
-                        "access_token": trang["access_token"],
-                        "app_secret": app_secret,
-                        "verify_token": verify_token,
-                    },
-                ),
-                actor=actor,
-            )
+            try:
+                moi_fb = await service.create_account(
+                    CreateAccountCommand(
+                        channel=Channel.FACEBOOK,
+                        display_name=trang["name"],
+                        external_account_id=trang["id"],
+                        capabilities={"send_text": True, "receive_message": True},
+                        metadata={"nguon": "oauth", "meta_app_id": app_id},
+                        credentials=fb_creds,
+                    ),
+                    actor=actor,
+                )
+                await ket_noi_tich_hop.ghi_lich_su(
+                    dich_vu="facebook", truong="tai_khoan", hanh_dong="tao",
+                    sua_boi=ten_nguoi, account_id=moi_fb.id, doi_tuong=moi_fb.display_name,
+                )
+            except AccountAlreadyExists:
+                existing_fb = await repository.find_by_external(Channel.FACEBOOK, trang["id"])
+                if existing_fb is None:
+                    raise
+                await service.rotate_credentials(existing_fb.id, fb_creds, actor=actor)
+                if existing_fb.status in {
+                    AccountStatus.REAUTH_REQUIRED,
+                    AccountStatus.DEGRADED,
+                    AccountStatus.PENDING,
+                }:
+                    await repository.update_status(
+                        existing_fb.id, AccountStatus.ACTIVE, actor_id=actor.user_id,
+                    )
+                await ket_noi_tich_hop.ghi_lich_su(
+                    dich_vu="facebook", truong="credentials", hanh_dong="doi_credential",
+                    bi_mat=True, sua_boi=ten_nguoi, account_id=existing_fb.id,
+                    doi_tuong=existing_fb.display_name,
+                )
+                await db.log_event(
+                    "channel_account.reconnected",
+                    actor=ten_nguoi,
+                    ref_id=existing_fb.id,
+                    trigger="oauth_meta",
+                    trang_thai="active",
+                    ket_qua="thanh_cong",
+                )
+                await db.log_event(
+                    "oauth.meta.ket_noi_lai",
+                    actor=ten_nguoi,
+                    ref_id=existing_fb.id,
+                    channel="facebook",
+                    display_name=existing_fb.display_name,
+                )
+                from agent.core import thong_bao_noi_bo
+
+                await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, existing_fb.id)
             ra.append(trang["name"])
 
             # Instagram Business của chính Trang này — nối luôn, không bắt
@@ -651,26 +772,62 @@ async def _tao_tai_khoan_tu_danh_sach(
                 try:
                     ten_ig = (trang.get("instagram_username")
                               or trang["name"]) + " (Instagram)"
-                    await service.create_account(
-                        CreateAccountCommand(
-                            channel=Channel.INSTAGRAM,
-                            display_name=ten_ig,
-                            external_account_id=trang["instagram_id"],
-                            capabilities={"send_text": True,
-                                          "receive_message": True},
-                            metadata={"nguon": "oauth", "trang_lien_ket": trang["id"]},
-                            credentials={
-                                "access_token": trang["access_token"],
-                                "app_secret": app_secret,
-                                "verify_token": verify_token,
-                            },
-                        ),
-                        actor=actor,
-                    )
+                    try:
+                        moi_ig = await service.create_account(
+                            CreateAccountCommand(
+                                channel=Channel.INSTAGRAM,
+                                display_name=ten_ig,
+                                external_account_id=trang["instagram_id"],
+                                capabilities={"send_text": True,
+                                              "receive_message": True},
+                                metadata={
+                                    "nguon": "oauth",
+                                    "trang_lien_ket": trang["id"],
+                                    "meta_app_id": app_id,
+                                },
+                                credentials=fb_creds,
+                            ),
+                            actor=actor,
+                        )
+                        await ket_noi_tich_hop.ghi_lich_su(
+                            dich_vu="instagram", truong="tai_khoan", hanh_dong="tao",
+                            sua_boi=ten_nguoi, account_id=moi_ig.id, doi_tuong=moi_ig.display_name,
+                        )
+                    except AccountAlreadyExists:
+                        existing_ig = await repository.find_by_external(
+                            Channel.INSTAGRAM, trang["instagram_id"],
+                        )
+                        if existing_ig is None:
+                            raise
+                        await service.rotate_credentials(existing_ig.id, fb_creds, actor=actor)
+                        if existing_ig.status in {
+                            AccountStatus.REAUTH_REQUIRED,
+                            AccountStatus.DEGRADED,
+                            AccountStatus.PENDING,
+                        }:
+                            await repository.update_status(
+                                existing_ig.id, AccountStatus.ACTIVE, actor_id=actor.user_id,
+                            )
+                        await ket_noi_tich_hop.ghi_lich_su(
+                            dich_vu="instagram", truong="credentials", hanh_dong="doi_credential",
+                            bi_mat=True, sua_boi=ten_nguoi, account_id=existing_ig.id,
+                            doi_tuong=existing_ig.display_name,
+                        )
+                        await db.log_event(
+                            "channel_account.reconnected",
+                            actor=ten_nguoi,
+                            ref_id=existing_ig.id,
+                            trigger="oauth_meta",
+                            trang_thai="active",
+                            ket_qua="thanh_cong",
+                        )
+                        from agent.core import thong_bao_noi_bo
+
+                        await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, existing_ig.id)
                     da_noi_ig.append(ten_ig)
                 except Exception as exc:  # noqa: BLE001
                     await db.log_event(
-                        "oauth.meta.tao_instagram_loi", actor="system",
+                        "oauth.meta.tao_instagram_loi", actor=ten_nguoi,
                         trang=str(trang.get("name", ""))[:80],
                         error=f"{type(exc).__name__}: {exc}"[:200],
                     )
@@ -685,12 +842,12 @@ async def _tao_tai_khoan_tu_danh_sach(
             if not ok:
                 chua_dang_ky.append(trang["name"])
                 await db.log_event(
-                    "oauth.meta.dang_ky_webhook_loi", actor="system",
+                    "oauth.meta.dang_ky_webhook_loi", actor=ten_nguoi,
                     trang=str(trang.get("name", ""))[:80], error=ly_do,
                 )
         except Exception as exc:  # noqa: BLE001 — một Trang lỗi không chặn Trang khác
             await db.log_event(
-                "oauth.meta.tao_tai_khoan_loi", actor="system",
+                "oauth.meta.tao_tai_khoan_loi", actor=ten_nguoi,
                 trang=str(trang.get("name", ""))[:80],
                 error=f"{type(exc).__name__}: {exc}"[:200],
             )

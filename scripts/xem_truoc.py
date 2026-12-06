@@ -22,7 +22,7 @@ Bản xem trước này khác production ở ba chỗ, và cả ba là cố ý:
 2. CSDL riêng `kt_xem_truoc` — không đọc, không ghi dữ liệu khách thật.
 3. Cổng 8010 — cổng 8000 là của người canh (`scripts/canh_gac_ngoai.py`).
 
-Khoá tới hệ thống ngoài (ZaloCRM, webhook báo động, n8n) bị để trống.
+Khoá tới hệ thống ngoài (webhook báo động, n8n) bị để trống.
 Không in bí mật nào.
 """
 from __future__ import annotations
@@ -53,9 +53,8 @@ def _thu_muc_ma() -> Path:
 def dung_moi_truong() -> str:
     """Đặt biến môi trường cho bản xem trước. Trả URL máy chủ CSDL (không tên CSDL)."""
     # Đặt TRƯỚC khi đọc .env: vòng dưới không ghi đè biến đã có.
-    for k in ("ZALOCRM_API_KEY", "CANH_GAC_WEBHOOK", "BAO_NHAN_VIEN_WEBHOOK"):
+    for k in ("CANH_GAC_WEBHOOK", "BAO_NHAN_VIEN_WEBHOOK"):
         os.environ[k] = ""
-    os.environ["LEGACY_POLLING_BAT"] = "false"
     os.environ["VAI_TRO_TIEN_TRINH"] = "api"
     os.environ["PUBLIC_BASE_URL"] = f"http://127.0.0.1:{CONG}"
 

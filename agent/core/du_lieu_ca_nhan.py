@@ -41,12 +41,17 @@ hiện, không phải để giữ lại thứ vừa hứa xoá.
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import hashlib
+import inspect
 import re
+from typing import Any
 from uuid import UUID
 
 from .. import db
+from ..channels.base import TIEN_TO_NHOM
 from . import ho_so_khach
+from .lien_he_nhom import sql_khong_phai_nhom
 from ..omnichannel import media_don
 from ..config import settings
 
@@ -122,7 +127,153 @@ _KENH_DON = ("($K::uuid IS NULL OR EXISTS (SELECT 1 FROM conversations cv "
              "WHERE cv.id = o.conversation_id AND am.user_id = $K::uuid))")
 _KENH_HO_SO = ("($K::uuid IS NULL OR EXISTS (SELECT 1 FROM contact_points p "
                "JOIN account_memberships am ON am.account_id = p.channel_account_id "
-               "WHERE p.contact_id = c.id AND am.user_id = $K::uuid))")
+               "WHERE (p.contact_id = c.id OR p.contact_id = c.merged_into) "
+               "AND am.user_id = $K::uuid))")
+_KHONG_PHAI_HOI_THOAI_NHOM = (
+    f"(coalesce(c.thread_type, 0) <> 1 "
+    f"AND coalesce(c.customer_ref, '') NOT LIKE '{TIEN_TO_NHOM}%' "
+    f"AND coalesce(c.external_id, '') NOT LIKE '{TIEN_TO_NHOM}%')"
+)
+
+
+@asynccontextmanager
+async def _giao_dich_csdl(csdl: Any):
+    """Bọc toàn bộ thao tác xoá/ẩn danh Postgres trong một giao dịch nguyên tử.
+
+    Trên Postgres thật (`agent.db`), mượn kết nối từ pool và mở `conn.transaction()`
+    để lỗi ở bất kỳ bước nào cũng rollback sạch toàn bộ bảng đã chạm. Với đối
+    tượng giả lập trong kiểm thử đơn vị (`DbGia` không có `.pool`), nhường thẳng
+    đối tượng đó để giữ tương thích kiểm thử bốn mắt.
+    """
+    lay_pool = getattr(csdl, "pool", None)
+    if callable(lay_pool):
+        async with lay_pool().acquire() as conn:
+            async with conn.transaction():
+                yield conn
+    else:
+        yield csdl
+
+
+async def _thu_thap_cap_danh_tinh(
+    csdl: Any,
+    *,
+    conv_ids: list[Any],
+    contact_ids: list[Any],
+    chi_kenh_cua: UUID | None = None,
+) -> list[tuple[str, str]]:
+    """Thu thập mọi cặp `(customer_ref, channel)` của khách trên tất cả kênh & hồ sơ gộp.
+
+    Phải chạy TRƯỚC khi xoá `conversations` và ẩn danh `contact_points`, vì sau
+    hai bước đó `customer_ref` / `external_user_id` gốc không còn trong CSDL để
+    lần sang `ho_so_khach`.
+    """
+    cap_tho: set[tuple[str, str]] = set()
+    if conv_ids:
+        dong_ht = await csdl.fetch(
+            "SELECT DISTINCT c.customer_ref, c.external_id, c.channel, "
+            "       coalesce(ca.channel, '') AS account_channel "
+            "FROM conversations c "
+            "LEFT JOIN channel_accounts ca ON ca.id = c.account_id "
+            "WHERE c.id = ANY($1::uuid[]) "
+            f"  AND {_KHONG_PHAI_HOI_THOAI_NHOM} "
+            f"  AND {_KENH_HOI_THOAI.replace('$K', '$2')}",
+            conv_ids,
+            chi_kenh_cua,
+        )
+        for r in dong_ht:
+            ref = str(r.get("customer_ref") or r.get("external_id") or "").strip()
+            for cot_kenh in ("channel", "account_channel"):
+                kenh = str(r.get(cot_kenh) or "").strip()
+                if ref and kenh:
+                    cap_tho.add((ref, kenh))
+
+    if contact_ids:
+        dong_pt = await csdl.fetch(
+            "SELECT DISTINCT p.external_user_id, "
+            "       coalesce(ca.channel, '') AS account_channel, "
+            "       coalesce(p.metadata->>'channel', '') AS meta_channel "
+            "FROM contact_points p "
+            "JOIN channel_accounts ca ON ca.id = p.channel_account_id "
+            "WHERE p.contact_id = ANY($1::uuid[]) "
+            "  AND ($2::uuid IS NULL OR EXISTS ("
+            "      SELECT 1 FROM account_memberships am "
+            "      WHERE am.account_id = p.channel_account_id AND am.user_id = $2::uuid"
+            "  ))",
+            contact_ids,
+            chi_kenh_cua,
+        )
+        for r in dong_pt:
+            ref = str(r.get("external_user_id") or "").strip()
+            for cot_kenh in ("account_channel", "meta_channel"):
+                kenh = str(r.get(cot_kenh) or "").strip()
+                if ref and kenh:
+                    cap_tho.add((ref, kenh))
+
+    return ho_so_khach.chuan_hoa_cap_danh_tinh(cap_tho)
+
+
+async def _dem_ho_so_ghi_nho(
+    csdl: Any,
+    *,
+    sdt: str,
+    cap_danh_tinh: list[tuple[str, str]],
+    chi_kenh_cua: UUID | None = None,
+) -> int:
+    """Đếm số dòng `ho_so_khach` thuộc về khách (theo cặp danh tính đa kênh hoặc SĐT)."""
+    so = chuan_hoa_sdt(sdt)
+    if chi_kenh_cua is None:
+        if cap_danh_tinh:
+            refs = [r for r, _ in cap_danh_tinh]
+            kenhs = [k for _, k in cap_danh_tinh]
+            row = await csdl.fetchrow(
+                "SELECT count(*) AS n FROM ho_so_khach "
+                "WHERE regexp_replace(coalesce(sdt,''), '\\D', '', 'g') LIKE $1 "
+                "   OR (customer_ref, channel) IN ("
+                "       SELECT * FROM unnest($2::text[], $3::text[])"
+                "   )",
+                f"%{so[-9:]}",
+                refs,
+                kenhs,
+            )
+        else:
+            row = await csdl.fetchrow(
+                "SELECT count(*) AS n FROM ho_so_khach "
+                "WHERE regexp_replace(coalesce(sdt,''), '\\D', '', 'g') LIKE $1",
+                f"%{so[-9:]}",
+            )
+    else:
+        if cap_danh_tinh:
+            refs = [r for r, _ in cap_danh_tinh]
+            kenhs = [k for _, k in cap_danh_tinh]
+            row = await csdl.fetchrow(
+                "SELECT count(*) AS n FROM ho_so_khach h "
+                "WHERE (h.customer_ref, h.channel) IN ("
+                "          SELECT * FROM unnest($2::text[], $3::text[])"
+                "      ) "
+                "   OR (regexp_replace(coalesce(h.sdt,''), '\\D', '', 'g') LIKE $1 "
+                "       AND EXISTS ("
+                "           SELECT 1 FROM channel_accounts ca "
+                "           JOIN account_memberships am ON am.account_id = ca.id "
+                "           WHERE ca.channel = h.channel AND am.user_id = $4::uuid"
+                "       ))",
+                f"%{so[-9:]}",
+                refs,
+                kenhs,
+                chi_kenh_cua,
+            )
+        else:
+            row = await csdl.fetchrow(
+                "SELECT count(*) AS n FROM ho_so_khach h "
+                "WHERE regexp_replace(coalesce(h.sdt,''), '\\D', '', 'g') LIKE $1 "
+                "  AND EXISTS ("
+                "      SELECT 1 FROM channel_accounts ca "
+                "      JOIN account_memberships am ON am.account_id = ca.id "
+                "      WHERE ca.channel = h.channel AND am.user_id = $2::uuid"
+                "  )",
+                f"%{so[-9:]}",
+                chi_kenh_cua,
+            )
+    return int((row or {}).get("n") or 0)
 
 
 async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
@@ -149,28 +300,53 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         f"%{so[-9:]}", chi_kenh_cua,
     )
     # Khách để lại số trong nội dung chat mà chưa lên đơn -> vẫn là dữ liệu
-    # cá nhân đang lưu, phải tìm ra.
+    # cá nhân đang lưu, phải tìm ra (loại trừ hội thoại nhóm để tin nhắn chứa
+    # SĐT trong nhóm không làm xoá nhầm hội thoại/contact của cả nhóm).
     hoi_thoai = await db.fetch(
         "SELECT DISTINCT c.id, c.channel, c.customer_name, c.msg_count, c.updated_at, "
         "       c.contact_id "
         "FROM conversations c JOIN messages m ON m.conversation_id = c.id "
         "WHERE (regexp_replace(m.content, '\\D', '', 'g') LIKE $1 "
         "       OR c.id = ANY($2::uuid[])) "
+        f"  AND {_KHONG_PHAI_HOI_THOAI_NHOM} "
         f"  AND {_KENH_HOI_THOAI.replace('$K', '$3')} "
         "ORDER BY c.updated_at DESC",
         f"%{so[-9:]}%",
-        [d["conversation_id"] for d in don if d["conversation_id"]],
+        [d["conversation_id"] for d in don if d.get("conversation_id")],
         chi_kenh_cua,
     )
 
-    # Hồ sơ CRM — NƠI LƯU THỨ TƯ, và nơi bị bỏ quên lâu nhất.
-    #
-    # `contacts` giữ tên, số, email, hồ sơ; `contact_points` giữ danh tính
-    # trên từng kênh (id Zalo, id Facebook); `contact_notes` giữ chữ nhân
-    # viên viết về khách. Không đọc chúng ở đây thì màn "hệ thống đang giữ
-    # gì" trả lời THIẾU cho đúng câu hỏi quyền được xem đặt ra, và `xoa()` cũng
-    # không có đường lần tới — hồ sơ ở lại nguyên vẹn sau khi báo "đã xoá".
+    # Hồ sơ CRM — NƠI LƯU THỨ TƯ, mở rộng đệ quy qua cả quan hệ gộp C360
+    # (`contacts.merged_into` và `contact_merges` đang active theo cả hai chiều).
+    # Nếu khách gộp hồ sơ Zalo (không có SĐT) với hồ sơ Facebook (có SĐT),
+    # hồ sơ nguồn `merged` vẫn giữ tên/email/ghi chú/nhãn riêng; không lần theo
+    # đồ thị gộp sẽ bỏ sót cả hồ sơ nguồn lẫn `ho_so_khach` của kênh kia.
     ho_so = await db.fetch(
+        "WITH RECURSIVE cum_ho_so(id) AS ("
+        "    SELECT c.id "
+        "    FROM contacts c "
+        "    WHERE c.status <> 'deleted' "
+        f"     AND {sql_khong_phai_nhom('c')} "
+        "      AND (right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 9) = $1 "
+        "           OR c.id = ANY($2::uuid[])) "
+        f"     AND {_KENH_HO_SO.replace('$K', '$3')} "
+        "    UNION "
+        "    SELECT c.id "
+        "    FROM contacts c "
+        "    JOIN cum_ho_so g ON ("
+        "        c.merged_into = g.id "
+        "        OR EXISTS (SELECT 1 FROM contacts cg WHERE cg.id = g.id AND cg.merged_into = c.id) "
+        "        OR EXISTS ("
+        "            SELECT 1 FROM contact_merges cm "
+        "            WHERE cm.status = 'active' "
+        "              AND ((cm.source_contact_id = g.id AND cm.target_contact_id = c.id) "
+        "                   OR (cm.target_contact_id = g.id AND cm.source_contact_id = c.id))"
+        "        )"
+        "    ) "
+        "    WHERE c.status <> 'deleted' "
+        f"     AND {sql_khong_phai_nhom('c')} "
+        f"     AND {_KENH_HO_SO.replace('$K', '$3')}"
+        ") "
         "SELECT c.id, c.display_name, c.status, "
         "       c.phone IS NOT NULL AS co_sdt, c.email IS NOT NULL AS co_email, "
         "       (SELECT count(*) FROM contact_points p WHERE p.contact_id = c.id) AS danh_tinh, "
@@ -184,30 +360,37 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         "             WHERE t.contact_id = c.id ORDER BY lower(n.ten)) AS nhan_ten, "
         "       (SELECT count(*) FROM contact_consents s WHERE s.contact_id = c.id) AS dong_y "
         "FROM contacts c "
-        "WHERE c.status <> 'deleted' "
-        "  AND (right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 9) = $1 "
-        "       OR c.id = ANY($2::uuid[])) "
-        f"  AND {_KENH_HO_SO.replace('$K', '$3')}",
+        "WHERE c.id IN (SELECT id FROM cum_ho_so)",
         so[-9:],
         [h["contact_id"] for h in hoi_thoai if h.get("contact_id")],
         chi_kenh_cua,
     )
 
-    # Vòng hai: hội thoại của chính những hồ sơ ấy. Khách không phải lúc nào
-    # cũng gõ số của mình vào chat — vòng một tìm theo nội dung tin nhắn nên
-    # bỏ sót đúng những hội thoại ấy, mà chúng vẫn là dữ liệu của cùng một
-    # người. Bỏ sót ở đây là xoá nửa vời mà vẫn báo "đã xoá".
+    # Vòng hai: hội thoại của chính những hồ sơ ấy (bao gồm cả kênh đã gộp).
+    # Khách không phải lúc nào cũng gõ số của mình vào chat — vòng một tìm theo
+    # nội dung tin nhắn nên bỏ sót đúng những hội thoại ấy.
     if ho_so:
         da_co = {h["id"] for h in hoi_thoai}
         them = await db.fetch(
             "SELECT DISTINCT c.id, c.channel, c.customer_name, c.msg_count, "
             "       c.updated_at, c.contact_id "
             "FROM conversations c WHERE c.contact_id = ANY($1::uuid[]) "
+            f"  AND {_KHONG_PHAI_HOI_THOAI_NHOM} "
             f"  AND {_KENH_HOI_THOAI.replace('$K', '$2')}",
             [h["id"] for h in ho_so], chi_kenh_cua,
         )
         hoi_thoai.extend(h for h in them if h["id"] not in da_co)
         hoi_thoai.sort(key=lambda h: h["updated_at"], reverse=True)
+
+    cap_danh_tinh = await _thu_thap_cap_danh_tinh(
+        db,
+        conv_ids=[h["id"] for h in hoi_thoai],
+        contact_ids=[h["id"] for h in ho_so],
+        chi_kenh_cua=chi_kenh_cua,
+    )
+    so_ho_so_ghi_nho = await _dem_ho_so_ghi_nho(
+        db, sdt=so, cap_danh_tinh=cap_danh_tinh, chi_kenh_cua=chi_kenh_cua
+    )
 
     for d in don:
         d["created_at"] = d["created_at"].isoformat()
@@ -228,7 +411,8 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         "hoi_thoai": hoi_thoai,
         "so_ho_so": len(ho_so),
         "ho_so_khach": ho_so,
-        "co_du_lieu": bool(don or hoi_thoai or ho_so),
+        "so_ho_so_ghi_nho": so_ho_so_ghi_nho,
+        "co_du_lieu": bool(don or hoi_thoai or ho_so or so_ho_so_ghi_nho),
         "can_cu": "Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, Điều 4 khoản 1; Nghị định 356/2025/NĐ-CP, Điều 5 khoản 3",
     }
 
@@ -484,7 +668,7 @@ def _dem(ket_qua: str) -> int:
     return int(duoi[-1]) if duoi and duoi[-1].isdigit() else 0
 
 
-async def _xoa_ho_so_crm(ho_so: list[dict]) -> dict:
+async def _xoa_ho_so_crm(ho_so: list[dict], *, csdl: Any = None) -> dict:
     """
     Dọn hồ sơ CRM của khách: nơi lưu THỨ TƯ, ngoài đơn hàng, hội thoại và ERP.
 
@@ -514,34 +698,44 @@ async def _xoa_ho_so_crm(ho_so: list[dict]) -> dict:
                               hàng và hội thoại còn lại không mồ côi khoá
                               ngoại.
     """
+    muc_tieu = csdl if csdl is not None else db
     ids = [h["id"] for h in ho_so]
     if not ids:
         return {"ho_so": 0, "ghi_chu": 0, "nhan": 0, "danh_tinh": 0, "dong_y": 0}
 
-    ghi_chu = _dem(await db.execute(
+    ghi_chu = _dem(await muc_tieu.execute(
         "DELETE FROM contact_notes WHERE contact_id = ANY($1::uuid[])", ids))
     # Xoá CẢ hai nơi: liên kết danh mục (0056) và bảng chữ tự do cũ — bảng
     # cũ thôi được ghi nhưng vẫn giữ chữ viết về người này từ trước 0056.
     # Danh mục nhãn thì KHÔNG đụng: tên nhãn là từ vựng của cửa hàng, không
     # phải dữ liệu của khách.
-    nhan = _dem(await db.execute(
+    nhan = _dem(await muc_tieu.execute(
         "DELETE FROM khach_gan_nhan WHERE contact_id = ANY($1::uuid[])", ids))
-    nhan += _dem(await db.execute(
+    nhan += _dem(await muc_tieu.execute(
         "DELETE FROM contact_tags WHERE contact_id = ANY($1::uuid[])", ids))
-    danh_tinh = _dem(await db.execute(
+    danh_tinh = _dem(await muc_tieu.execute(
         "UPDATE contact_points SET handle = $2, "
         "       external_user_id = 'an-danh:' || id::text, "
         "       metadata = '{}'::jsonb, verified_fields = '{}'::jsonb, "
         "       updated_at = now() "
         "WHERE contact_id = ANY($1::uuid[])", ids, AN_DANH))
-    dong_y = _dem(await db.execute(
+    dong_y = _dem(await muc_tieu.execute(
         "UPDATE contact_consents SET evidence = '{}'::jsonb, updated_at = now() "
         "WHERE contact_id = ANY($1::uuid[])", ids))
+    await muc_tieu.execute(
+        "UPDATE contact_merges "
+        "   SET reason = $2, revert_reason = $2, status = 'reverted', "
+        "       reverted_at = coalesce(reverted_at, now()) "
+        " WHERE source_contact_id = ANY($1::uuid[]) "
+        "    OR target_contact_id = ANY($1::uuid[])",
+        ids,
+        AN_DANH,
+    )
     # `merged_into = NULL` không phải dọn dẹp cho đẹp: ràng buộc
     # `contacts_check` bắt trạng thái khác 'merged' phải có `merged_into`
     # rỗng, nên một hồ sơ đã gộp mà không xoá ô ấy thì câu UPDATE này NÉM,
     # và ném ở đây là cả lần xoá hỏng giữa chừng.
-    n_ho_so = _dem(await db.execute(
+    n_ho_so = _dem(await muc_tieu.execute(
         "UPDATE contacts SET display_name = $2, phone = NULL, email = NULL, "
         "       profile = '{}'::jsonb, status = 'deleted', merged_into = NULL, "
         "       version = version + 1, updated_at = now() "
@@ -550,7 +744,8 @@ async def _xoa_ho_so_crm(ho_so: list[dict]) -> dict:
             "danh_tinh": danh_tinh, "dong_y": dong_y}
 
 
-async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu") -> dict:
+async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
+              nguoi_thuc_hien: str | None = None) -> dict:
     """
     Thực hiện yêu cầu xoá dữ liệu của một khách.
 
@@ -579,38 +774,49 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu") -> dict:
     phieu = await _gianh_phieu_duyet(so)
     try:
         conv_ids = [h["id"] for h in truoc["hoi_thoai"]]
+        contact_ids = [h["id"] for h in truoc["ho_so_khach"]]
 
-        # 1. Ẩn danh đơn hàng — giữ mã đơn, tiền, ngày cho sổ sách.
-        don = await db.execute(
-            "UPDATE orders SET khach_ten = $2, khach_sdt = $2, khach_dia_chi = $2, "
-            "       updated_at = now() "
-            "WHERE regexp_replace(khach_sdt, '\\D', '', 'g') LIKE $1",
-            f"%{so[-9:]}", AN_DANH,
-        )
-
-        # 2. Xoá hội thoại. Tin nhắn đi theo nhờ ON DELETE CASCADE.
-        #    Ghi lại TRƯỚC tệp media nào thuộc các hội thoại này: xoá xong
-        #    thì đính kèm đã đi theo CASCADE, không còn đường nào biết.
-        media_cua_khach = await media_don.tham_chieu_cua(conv_ids, csdl=db)
-        hoi_thoai = 0
-        if conv_ids:
-            r = await db.execute(
-                "DELETE FROM conversations WHERE id = ANY($1::uuid[])", conv_ids
+        # Toàn bộ bước ghi trên Postgres gói trong một giao dịch nguyên tử:
+        # nếu bất kỳ bước nào nổ giữa chừng, đơn hàng / hội thoại / trí nhớ AI /
+        # hồ sơ CRM rollback đồng bộ thay vì để trạng thái xoá dở dang.
+        async with _giao_dich_csdl(db) as tx:
+            # Thu thập cặp `(customer_ref, channel)` và tham chiếu media TRƯỚC
+            # khi xoá hội thoại / ẩn danh `contact_points`.
+            cap_danh_tinh = await _thu_thap_cap_danh_tinh(
+                tx, conv_ids=conv_ids, contact_ids=contact_ids
             )
-            hoi_thoai = int(r.split()[-1]) if r.split()[-1].isdigit() else len(conv_ids)
+            media_cua_khach = await media_don.tham_chieu_cua(conv_ids, csdl=tx)
 
-        # 2b. Xoá NGAY ảnh, video, tệp của khách trên đĩa (`data/media`,
-        #     `data/uploads`) — trừ nội dung khách khác cũng đã gửi (chống
-        #     trùng: một tệp, nhiều người giữ). Không chờ lượt dọn hằng ngày.
+            # 1. Ẩn danh đơn hàng — giữ mã đơn, tiền, ngày cho sổ sách.
+            don = await tx.execute(
+                "UPDATE orders SET khach_ten = $2, khach_sdt = $2, khach_dia_chi = $2, "
+                "       updated_at = now() "
+                "WHERE regexp_replace(khach_sdt, '\\D', '', 'g') LIKE $1",
+                f"%{so[-9:]}", AN_DANH,
+            )
+
+            # 2. Xoá hội thoại. Tin nhắn đi theo nhờ ON DELETE CASCADE.
+            hoi_thoai = 0
+            if conv_ids:
+                r = await tx.execute(
+                    "DELETE FROM conversations WHERE id = ANY($1::uuid[])", conv_ids
+                )
+                hoi_thoai = int(r.split()[-1]) if r.split()[-1].isdigit() else len(conv_ids)
+
+            # 3. Xoá hồ sơ ghi nhớ AI (`ho_so_khach`) trên mọi kênh & hồ sơ gộp.
+            if "cap_danh_tinh" in inspect.signature(ho_so_khach.xoa).parameters:
+                ho_so = await ho_so_khach.xoa(
+                    sdt=so, cap_danh_tinh=cap_danh_tinh, csdl=tx
+                )
+            else:
+                ho_so = await ho_so_khach.xoa(sdt=so)
+
+            # 4. Dọn hồ sơ CRM — nơi lưu THỨ TƯ.
+            crm = await _xoa_ho_so_crm(truoc["ho_so_khach"], csdl=tx)
+
+        # 2b. Chỉ xoá tệp trên đĩa SAU khi giao dịch Postgres đã commit thành công,
+        #     tránh mất tệp vật lý khi giao dịch CSDL rollback.
         media = await media_don.xoa_sau_pdpd(media_cua_khach)
-
-        # 3. Xoá hồ sơ ghi nhớ. Xây trí nhớ mà quên đường xoá là tạo ra một kho
-        #    dữ liệu cá nhân ngoài tầm kiểm soát.
-        ho_so = await ho_so_khach.xoa(sdt=so)
-
-        # 4. Dọn hồ sơ CRM — nơi lưu THỨ TƯ. Xem `_xoa_ho_so_crm` để biết vì
-        #    sao mỗi bảng được xử lý một kiểu.
-        crm = await _xoa_ho_so_crm(truoc["ho_so_khach"])
 
         # 5. Ẩn danh khách bên kho/ERP — nơi lưu THỨ NĂM, ngoài Postgres và hồ
         #    sơ ghi nhớ. Bỏ qua bước này là báo "đã xoá" trong khi ERP còn nguyên.
@@ -625,8 +831,11 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu") -> dict:
     # 6. Ghi nhật ký để CHỨNG MINH đã thực hiện — băm số, không lưu số thật.
     #    Ghi CẢ phần chưa làm được: một bằng chứng tuân thủ che giấu phần
     #    còn thiếu thì tệ hơn không có bằng chứng nào.
+    actor_thuc = (nguoi_thuc_hien or "").strip() or str(
+        phieu.get("approved_by") or phieu.get("requested_by") or "system"
+    )
     await db.log_event(
-        "pdpd.xoa_du_lieu", actor="nguoi",
+        "pdpd.xoa_du_lieu", actor=actor_thuc,
         dau_van_tay=_dau_van_tay(so),
         so_don_an_danh=truoc["so_don_hang"],
         so_hoi_thoai_xoa=hoi_thoai,

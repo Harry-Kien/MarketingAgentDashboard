@@ -1,0 +1,765 @@
+[
+  {
+    "poc_id": "POC-SP-01",
+    "domain": "D1-SanPham",
+    "requirement_ids": [
+      "SP-01",
+      "SP-02",
+      "SP-03",
+      "SP-04",
+      "SP-05"
+    ],
+    "moscow": "Must",
+    "preconditions": "Site poc.kiemthu.local có Item Group POC-CAT-SKINCARE và Brand POC-BRAND-BLANICA.",
+    "test_steps": "POST tạo Item POC-SP01-TEST-01 -> GET chi tiết -> PUT cập nhật tên/mô tả -> GET list lọc -> POST trùng item_code -> DELETE dọn sạch.",
+    "expected": "Tạo/đọc/lọc/sửa/xóa qua REST API đều 200/202; trùng SKU bị từ chối 409 (BR-SP-01).",
+    "actual": "Create=200 (99.8ms), Read=200 (69.9ms), Update=200 (62.4ms), Filter=200 (cnt=1), DupSKU=409 (Item <strong>POC-SP01-TEST-01</strong> already exists), Delete=202 (183.7ms).",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "create_status": 200,
+      "read_status": 200,
+      "update_status": 200,
+      "filter_count": 1,
+      "dup_status": 409,
+      "delete_status": 202
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-SP-02",
+    "domain": "D1-SanPham",
+    "requirement_ids": [
+      "SP-08",
+      "SP-10",
+      "SP-13",
+      "SP-15",
+      "SP-16"
+    ],
+    "moscow": "Must",
+    "preconditions": "Item POC-SKU-SERUM-30ML tồn tại; mặc định ERPNext chưa có trường tư vấn mỹ phẩm.",
+    "test_steps": "Tạo Item Group & Brand qua REST -> POST 3 Custom Field (custom_skin_type, custom_ingredients, custom_usage_guide) trên Item -> PUT ghi giá trị -> GET đọc lại.",
+    "expected": "Item Group & Brand dùng chuẩn; trường tư vấn mỹ phẩm tạo và đọc/ghi được qua Custom Field REST API (cần Customization vì ERPNext không có sẵn).",
+    "actual": "ItemGroup=200, Brand=200, CustomFields={'custom_skin_type': 200, 'custom_ingredients': 200, 'custom_usage_guide': 200}, UpdateCF=200, Persisted=True.",
+    "test_result": "PASS",
+    "capability_classification": "CUSTOMIZATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "item_group_status": 200,
+      "brand_status": 200,
+      "custom_fields_created": {
+        "custom_skin_type": 200,
+        "custom_ingredients": 200,
+        "custom_usage_guide": 200
+      },
+      "persisted_values": {
+        "custom_skin_type": "Da dầu, da hỗn hợp thiên dầu",
+        "custom_ingredients": "Niacinamide 5%, Panthenol 2%"
+      }
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-SP-03",
+    "domain": "D1-SanPham",
+    "requirement_ids": [
+      "SP-09",
+      "SP-17"
+    ],
+    "moscow": "Must",
+    "preconditions": "Item POC-SKU-SERUM-30ML tồn tại; frontend Nginx phục vụ `/files/`.",
+    "test_steps": "POST /api/method/upload_file tải ảnh đại diện (is_private=0) -> PUT gán Item.image -> GET trực tiếp file_url công khai -> upload thêm ảnh chi tiết thứ 2 -> liệt kê File đính kèm.",
+    "expected": "Upload ảnh qua REST thành công, truy xuất HTTP 200 đúng kích thước byte, hỗ trợ nhiều ảnh đính kèm qua DocType File (Item chỉ có 1 trường image đại diện).",
+    "actual": "Upload1=200 (50.8ms, url=/files/poc_serum_thumb.png), BindItemImage=200, PublicFetch=200 (70B), Upload2=200, AttachedFiles=4.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "file_url": "/files/poc_serum_thumb.png",
+      "public_fetch_status": 200,
+      "bytes_match": true,
+      "attached_count": 4,
+      "note": "Item chỉ có 1 trường ảnh đại diện (`image`); nhiều ảnh chi tiết cần đọc qua DocType `File` hoặc bảng con tùy chỉnh."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-SP-04",
+    "domain": "D1-SanPham",
+    "requirement_ids": [
+      "SP-06"
+    ],
+    "moscow": "Should",
+    "preconditions": "Có 3 trường hợp độc lập: SKU trắng không liên kết, SKU chưa có giao dịch nhưng có Item Price (POC-SP04-WITH-PRICE), và SKU đã có SLE + Sales Order (POC-SKU-SERUM-30ML).",
+    "test_steps": "DELETE /api/resource/Item/<clean>, DELETE POC-SP04-WITH-PRICE (có Item Price), DELETE POC-SKU-SERUM-30ML (có SLE & SO).",
+    "expected": "SKU chưa giao dịch xóa được; SKU đã phát sinh giao dịch bị chặn xóa cứng (BR-SP-02).",
+    "actual": "DeleteClean=202, DeleteWithItemPriceOnly=202 (ERPNext tự dọn Item Price liên kết khi chưa có giao dịch), DeleteWithTransactions=417 (Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-SKU-SERUM-30ML\">POC-SKU-SERUM-30ML</a> is li).",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "delete_clean_status": 202,
+      "delete_with_item_price_status": 202,
+      "delete_with_tx_status": 417,
+      "delete_with_tx_msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-SKU-SERUM-30ML\">POC-SKU-SERUM-30ML</a> is linked with Pricing Rule <a href=\"http://127.0.0.1/app/pricing-rule/PRLE-0001\">PRLE-0001</a> ",
+      "finding": "ERPNext cho phép xóa SKU chưa giao dịch (kể cả khi đã có Item Price) và chặn xóa cứng SKU đã phát sinh giao dịch/liên kết chứng từ (BR-SP-02)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-SP-05",
+    "domain": "D1-SanPham",
+    "requirement_ids": [
+      "SP-07",
+      "SP-18"
+    ],
+    "moscow": "Must",
+    "preconditions": "Item POC-SKU-DISC-20ML ban đầu có disabled=1, is_sales_item=0.",
+    "test_steps": "Thử tạo Sales Order khi disabled=1 -> bật disabled=0 nhưng is_sales_item=0 rồi thử tạo SO -> bật lại cả hai và tạo SO -> khôi phục trạng thái ngừng bán.",
+    "expected": "ERPNext chặn tạo đơn với sản phẩm ngừng bán (disabled=1 hoặc is_sales_item=0) và cho phép lại ngay sau khi mở bán (BR-SP-03).",
+    "actual": "CreateSO(disabled=1)=417 (Item POC-SKU-DISC-20ML is disabled), CreateSO(is_sales_item=0)=417 (Following item POC-SKU-DISC-20ML is not marked as sales item. You can enable them as sales), Reopen=200, CreateSO(active)=200.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "so_when_disabled": {
+        "status": 417,
+        "msg": "Item POC-SKU-DISC-20ML is disabled"
+      },
+      "so_when_not_sales_item": {
+        "status": 417,
+        "msg": "Following item POC-SKU-DISC-20ML is not marked as sales item. You can enable them as sales item from its Item master"
+      },
+      "so_when_reopened": 200
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-SP-06",
+    "domain": "D1-SanPham",
+    "requirement_ids": [
+      "SP-11",
+      "SP-12",
+      "SP-19"
+    ],
+    "moscow": "Should",
+    "preconditions": "Queue workers đang chạy; Item có track_changes=1.",
+    "test_steps": "Export danh sách Item qua REST -> kiểm tra Version audit trail sau khi cập nhật Item -> tải tệp CSV, tạo Data Import và kích hoạt form_start_import qua API để nhập 2 SKU giả lập.",
+    "expected": "Export REST OK; Version ghi nhận field-level diff tự động (track_changes=1); Data Import chạy bất đồng bộ qua RQ worker và tạo đủ 2 SKU.",
+    "actual": "ExportCount=7, VersionEntries=2 (has_diff=True), DataImportCreate=200, StartImport=200, ImportedSKUs=['POC-IMP-01', 'POC-IMP-02'].",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "export_count": 7,
+      "version_count": 2,
+      "latest_version_owner": "Administrator",
+      "data_import_status": 200,
+      "imported_skus": [
+        "POC-IMP-01",
+        "POC-IMP-02"
+      ],
+      "note": "ERPNext Data Import chỉ nhập bảng chuẩn Item (không nhập đồng thời Item Price/tồn kho/hồ sơ tư vấn 1 tệp Excel như CSKH mong muốn -> cần service mapping phía CSKH cho SP-11)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-01",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-01",
+      "GC-02",
+      "GC-03",
+      "GC-04",
+      "GC-06"
+    ],
+    "moscow": "Must",
+    "preconditions": "Có Price List POC-PL-RETAIL và POC-PL-VIP; Item Price bật track_changes=1.",
+    "test_steps": "POST tạo Item Price -> PUT đổi giá -> kiểm tra Version history -> thử POST Item Price với giá âm (-50,000) để kiểm chứng BR-GC-01.",
+    "expected": "CRUD Item Price & lưu lịch sử Version OK; giá âm phải bị chặn theo BR-GC-01.",
+    "actual": "Create=200, Update=200 (rate=145000.0), VersionCount=1, NegativePriceCreateStatus=200 (CHO PHÉP GIÁ ÂM - vi phạm BR-GC-01 nếu không validate).",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOMIZATION",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "create_status": 200,
+      "update_status": 200,
+      "version_count": 1,
+      "negative_price_status": 200,
+      "negative_price_allowed_natively": true,
+      "negative_price_msg": "Created negative Item Price!",
+      "hist_order_grand_total": 350000.0
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-02",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-01",
+      "GC-05"
+    ],
+    "moscow": "Could",
+    "preconditions": "POC-SKU-MULTI-PRICE có 3 Item Price trên POC-PL-RETAIL: 2025=190k, 2026=220k, 2027=260k.",
+    "test_steps": "Gọi REST /api/resource/Item Price (thô) và gọi whitelisted method erpnext.stock.get_item_details.get_item_details với transaction_date lần lượt 2025-06-15, 2026-06-15, 2027-06-15.",
+    "expected": "get_item_details chọn đúng 190,000 / 220,000 / 260,000 theo transaction_date; ngược lại raw list Item Price trả cả 3 dòng (adapter hiện tại lấy rows[0] sẽ dễ chọn sai).",
+    "actual": "RawListCount=3; get_item_details={'2025-06-15': {'status': 200, 'price_list_rate': 190000.0, 'rate': 0.0}, '2026-06-15': {'status': 200, 'price_list_rate': 220000.0, 'rate': 0.0}, '2027-06-15': {'status': 200, 'price_list_rate': 260000.0, 'rate': 0.0}}.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "raw_item_prices": [
+        {
+          "name": "dhtd4bdp5r",
+          "price_list_rate": 190000.0,
+          "valid_from": "2025-01-01",
+          "valid_upto": "2025-12-31"
+        },
+        {
+          "name": "dhugstpip6",
+          "price_list_rate": 220000.0,
+          "valid_from": "2026-01-01",
+          "valid_upto": "2026-12-31"
+        },
+        {
+          "name": "dhuu9m0er8",
+          "price_list_rate": 260000.0,
+          "valid_from": "2027-01-01",
+          "valid_upto": "2027-12-31"
+        }
+      ],
+      "get_item_details_by_date": {
+        "2025-06-15": {
+          "status": 200,
+          "price_list_rate": 190000.0,
+          "rate": 0.0
+        },
+        "2026-06-15": {
+          "status": 200,
+          "price_list_rate": 220000.0,
+          "rate": 0.0
+        },
+        "2027-06-15": {
+          "status": 200,
+          "price_list_rate": 260000.0,
+          "rate": 0.0
+        }
+      }
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-03",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-08",
+      "GC-16",
+      "KM-01",
+      "KM-02"
+    ],
+    "moscow": "Must",
+    "preconditions": "Hai Pricing Rule riêng biệt: POC-PR-AUTO-PCT10 (10% Item) và POC-PR-AUTO-AMT50K (50,000đ Transaction >= 500k).",
+    "test_steps": "Bật riêng từng rule, tạo Draft Sales Order qua REST và đối chiếu price_list_rate, discount_percentage/discount_amount, grand_total.",
+    "expected": "Rule % giảm 350,000 -> 315,000; rule tiền cố định giảm 700,000 -> 650,000.",
+    "actual": "PercentRule={'price_list_rate': 350000.0, 'discount_percentage': 10.0, 'rate': 315000.0, 'grand_total': 315000.0}; FixedAmountRule={'total': 700000.0, 'discount_amount': 50000.0, 'grand_total': 650000.0}.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "pct_rule": {
+        "price_list_rate": 350000.0,
+        "discount_percentage": 10.0,
+        "rate": 315000.0,
+        "grand_total": 315000.0
+      },
+      "fixed_amount_rule": {
+        "total": 700000.0,
+        "discount_amount": 50000.0,
+        "grand_total": 650000.0
+      }
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-04",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-12",
+      "KM-03",
+      "KM-04"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-PR-SKU-MIN áp trên POC-SKU-CREAM-50G (min_amt=400k và đối chiếu min_qty=2); POC-PR-AUTO-AMT50K có min_amt=500k mức Transaction.",
+    "test_steps": "Tạo SO dưới/đạt ngưỡng cho SKU rule (không gửi rate vs có gửi rate, và min_qty=2) và Transaction rule (350k vs 700k).",
+    "expected": "Đạt ngưỡng áp đúng giảm giá theo SKU & giá trị đơn tối thiểu; ghi nhận chính xác khác biệt khi gọi qua REST API.",
+    "actual": "Transaction min_amt=500k: dưới(350k)->disc=0.0, đạt(700k)->disc=50000.0 (OK). SKU min_amt=400k: không gửi rate->{'rate': 250000.0, 'discount_amount': 0.0, 'grand_total': 500000.0}, có gửi rate->{'rate': 220000.0, 'discount_amount': 30000.0, 'grand_total': 440000.0}; SKU min_qty=2->{'rate': 220000.0, 'discount_amount': 30000.0, 'grand_total': 440000.0} (Item-level discount_amount=30k áp trên từng đơn vị -> 2 sp giảm 60k).",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "below_sku_rate": 250000.0,
+      "sku_min_amt_without_rate_in_payload": {
+        "rate": 250000.0,
+        "discount_amount": 0.0,
+        "grand_total": 500000.0
+      },
+      "sku_min_amt_with_rate_in_payload": {
+        "rate": 220000.0,
+        "discount_amount": 30000.0,
+        "grand_total": 440000.0
+      },
+      "sku_min_qty_2": {
+        "rate": 220000.0,
+        "discount_amount": 30000.0,
+        "grand_total": 440000.0
+      },
+      "tx_min_amt_below": 0.0,
+      "tx_min_amt_meet": 50000.0,
+      "note": "Khi POST Sales Order qua REST không gửi trước price_list_rate/amount, Item-level Pricing Rule kiểm tra min_amt có thể gặp amount=0 ở vòng tính đầu tiên; trong khi min_qty và Transaction min_amt hoạt động ổn định."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-05",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-08",
+      "GC-12"
+    ],
+    "moscow": "Must",
+    "preconditions": "Kiểm tra metadata Pricing Rule trên ERPNext 15.120.0 và thử đơn 2,100,000 VND với mã giảm 20%.",
+    "test_steps": "Kiểm tra danh sách trường DocType Pricing Rule; tạo đơn 6 x 350,000 = 2,100,000 VND với POC-VOUCHER-LIMIT5 (20%).",
+    "expected": "Hệ thống phải hỗ trợ đặt trần số tiền giảm tối đa (ví dụ giảm 20% tối đa 100,000 VND) theo baseline §3.2.",
+    "actual": "Pricing Rule KHÔNG có trường trần giảm tối đa (has_cap_field=False; chỉ có max_qty/max_amt là ngưỡng điều kiện áp dụng). Đơn 2,100,000 VND bị giảm thẳng 420,000 VND (đủ 20%) không giới hạn trần.",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "has_cap_field": false,
+      "pricing_rule_limit_fields": [
+        "price_or_product_discount",
+        "is_cumulative",
+        "coupon_code_based",
+        "max_qty",
+        "max_amt",
+        "product_discount_scheme_section",
+        "price_discount_scheme_section",
+        "rate_or_discount",
+        "apply_discount_on",
+        "discount_amount",
+        "discount_percentage",
+        "apply_multiple_pricing_rules",
+        "apply_discount_on_rate",
+        "priority_section",
+        "has_priority",
+        "priority"
+      ],
+      "order_total": 2100000,
+      "actual_discount_applied": 420000.0
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-06",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-16",
+      "GC-17"
+    ],
+    "moscow": "Must",
+    "preconditions": "Baseline §3.2 quy định chỉ áp dụng 1 chương trình/đơn, KHÔNG cộng dồn. Bật cùng lúc rule Item-level (10%) + rule Transaction Coupon (20%).",
+    "test_steps": "Subtest 6a: Tạo SO có Serum x2 + coupon POC-VOUCHER-LIMIT5 khi cả Item rule & Transaction rule bật. Subtest 6b: Bật đồng thời Auto Transaction rule (50k) + Coupon Transaction rule (20%), tạo SO không nhập coupon.",
+    "expected": "Chỉ được áp tối đa 1 chương trình trên toàn đơn (không cộng dồn Item + Transaction); sự tồn tại của coupon rule không làm hỏng rule tự động.",
+    "actual": "6a: CỘNG DỒN XẢY RA (stacked=True): Item giảm 10.0% VÀ Transaction giảm thêm 20.0%, grand_total=504,000 (từ 700,000 giảm kép còn 504,000). 6b: Khi có thêm Transaction coupon rule đang bật mà đơn không nhập coupon -> {'total': 700000.0, 'discount_amount': 50000.0, 'additional_discount_percentage': 0.0, 'grand_total': 650000.0}.",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "subtest_6a_stacked": true,
+      "item_discount_pct": 10.0,
+      "tx_additional_discount_pct": 20.0,
+      "grand_total_after_double_discount": 504000.0,
+      "subtest_6b_tx_auto_when_coupon_rule_active": {
+        "total": 700000.0,
+        "discount_amount": 50000.0,
+        "additional_discount_percentage": 0.0,
+        "grand_total": 650000.0
+      },
+      "source_ref": "erpnext/accounts/doctype/pricing_rule/utils.py:557-620"
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-07",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-11",
+      "GC-13",
+      "GC-17",
+      "GC-19"
+    ],
+    "moscow": "Must",
+    "preconditions": "4 Coupon Code giả lập: valid, expired (2025), future (2027), exhausted (used=1/1).",
+    "test_steps": "Tạo Sales Order qua REST với từng voucher; kiểm tra thêm việc truyền `coupon_code` text (POC-LIMIT5) thay cho `coupon_name` (Link ID).",
+    "expected": "Voucher hợp lệ áp giảm 20%; hết hạn, chưa đến hạn, hết lượt đều bị validate_coupon_code từ chối (BR-GC-04).",
+    "actual": "Valid=200 (grand=280000.0), Expired=417, Future=417, Exhausted=417, ByCodeText=417.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "cases": {
+        "valid": {
+          "status": 200,
+          "msg": "OK",
+          "grand_total": 280000.0
+        },
+        "expired": {
+          "status": 417,
+          "msg": "Sorry, this coupon code's validity has expired",
+          "grand_total": null
+        },
+        "future": {
+          "status": 417,
+          "msg": "Sorry, this coupon code's validity has not started",
+          "grand_total": null
+        },
+        "exhausted": {
+          "status": 417,
+          "msg": "Sorry, this coupon code is no longer valid"
+        },
+        "by_coupon_code_text_instead_of_name": {
+          "status": 417,
+          "msg": "Could not find Coupon Code: POC-LIMIT5"
+        }
+      },
+      "note": "Sales Order.coupon_code là Link trỏ tới Coupon Code.name (coupon_name), KHÔNG tra theo Coupon Code.coupon_code — phía CSKH phải ánh xạ mã khách nhập -> Coupon Code.name."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-08",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-14",
+      "GC-15"
+    ],
+    "moscow": "Must",
+    "preconditions": "Coupon Code POC-VOUCHER-PERCUST có maximum_use=10; kiểm tra khả năng giới hạn lượt/khách.",
+    "test_steps": "Kiểm tra trường metadata Coupon Code; cho cùng khách POC-CUST-MAIN tạo & submit 2 đơn liên tiếp cùng dùng 1 mã Promotional.",
+    "expected": "Hỗ trợ cả giới hạn tổng lượt lẫn giới hạn lượt mỗi khách (ví dụ 1 lượt/khách) theo baseline §3.2.",
+    "actual": "Tổng lượt (`maximum_use`/`used`) CÓ sẵn (sau 2 đơn used=2). NHƯNG Coupon Code KHÔNG có trường giới hạn mỗi khách (has_per_customer_limit=False; trường `customer` chỉ dùng cho Gift Card gắn duy nhất 1 khách). Cùng 1 khách submit thành công 2/2 đơn bằng cùng mã Promotional.",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "coupon_code_fields": [
+        "coupon_name",
+        "coupon_type",
+        "customer",
+        "coupon_code",
+        "pricing_rule",
+        "valid_from",
+        "valid_upto",
+        "maximum_use",
+        "used",
+        "description",
+        "amended_from"
+      ],
+      "has_per_customer_limit_field": false,
+      "same_customer_submitted_orders": 2,
+      "used_after_2_submits": 2
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-09",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-14"
+    ],
+    "moscow": "Must",
+    "preconditions": "Coupon Code POC-VOUCHER-LAST1 (maximum_use=1, used=0 trước mỗi vòng); 4 Gunicorn workers; không có FOR UPDATE trong update_coupon_code_count (utils.py:756-772).",
+    "test_steps": "Lặp 20 vòng độc lập: tạo 2 Draft SO (khách A & B) dùng chung POC-VOUCHER-LAST1, đồng bộ Barrier(2) bắn 2 HTTP PUT submit đồng thời, kiểm tra docstatus thật & Coupon Code.used cuối vòng.",
+    "expected": "Không bao giờ có quá 1 đơn submit thành công và Coupon.used không vượt 1 (BR-GC-09); phản hồi lỗi rõ ràng (không TimestampMismatchError ngẫu nhiên).",
+    "actual": "Kết quả 20 vòng tranh chấp đồng thời: both_succeeded (VƯỢT GIỚI HẠN)=0/20, one_succeeded=20/20, both_failed=0/20, final_used>1=0/20. Mẫu lỗi: ['Error: Document has been modified after you have opened it (2026-12-05 12:33:28.555051, 2026-12-05 12:33:28.580172). Please refresh to get the latest ', 'Error: Document has been modified after you have opened it (2026-12-05 12:33:29.744501, 2026-12-05 12:33:29.769303). Please refresh to get the latest ', 'Error: Document has been modified after you have opened it (2026-12-05 12:33:31.030460, 2026-12-05 12:33:31.083211). Please refresh to get the latest ']",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "runs": 20,
+      "initial_state": {
+        "maximum_use": 1,
+        "used": 0
+      },
+      "both_succeeded_overcommit": 0,
+      "one_succeeded": 20,
+      "both_failed": 0,
+      "final_used_gt_1": 0,
+      "error_samples": [
+        "Error: Document has been modified after you have opened it (2026-12-05 12:33:28.555051, 2026-12-05 12:33:28.580172). Please refresh to get the latest ",
+        "Error: Document has been modified after you have opened it (2026-12-05 12:33:29.744501, 2026-12-05 12:33:29.769303). Please refresh to get the latest ",
+        "Error: Document has been modified after you have opened it (2026-12-05 12:33:31.030460, 2026-12-05 12:33:31.083211). Please refresh to get the latest ",
+        "Error: Document has been modified after you have opened it (2026-12-05 12:33:32.405324, 2026-12-05 12:33:32.414137). Please refresh to get the latest ",
+        "Error: Document has been modified after you have opened it (2026-12-05 12:33:33.482029, 2026-12-05 12:33:33.496200). Please refresh to get the latest ",
+        "Error: Document has been modified after you have opened it (2026-12-05 12:33:34.891969, 2026-12-05 12:33:34.916457). Please refresh to get the latest "
+      ],
+      "rounds": [
+        {
+          "round": 1,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 2,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 3,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 4,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 5,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 6,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 7,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 8,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 9,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 10,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 11,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 12,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 13,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 14,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 15,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 16,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 17,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 18,
+          "ds_a": 0,
+          "ds_b": 1,
+          "http_a": 417,
+          "http_b": 200,
+          "final_used": 1
+        },
+        {
+          "round": 19,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        },
+        {
+          "round": 20,
+          "ds_a": 1,
+          "ds_b": 0,
+          "http_a": 200,
+          "http_b": 417,
+          "final_used": 1
+        }
+      ],
+      "source_ref": "erpnext/accounts/doctype/pricing_rule/utils.py:756-772 (không có SELECT ... FOR UPDATE; dựa vào optimistic TimestampMismatchError khi đụng save)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-10",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-14",
+      "GC-15",
+      "DH-07",
+      "DH-08",
+      "DH-09"
+    ],
+    "moscow": "Must",
+    "preconditions": "POC-VOUCHER-LIMIT5 có used=0.",
+    "test_steps": "Tạo Sales Order Draft -> kiểm tra used -> Submit Sales Order -> kiểm tra used -> Cancel Sales Order (chưa giao) -> kiểm tra used.",
+    "expected": "Draft không tiêu hao lượt (used=0); Submit tăng used=1; Cancel trước bàn giao hoàn lượt về used=0 (BR-DH-08).",
+    "actual": "used(Draft)=0 -> used(Submit)=1 -> used(Cancel)=0; SO có coupon_code=2.",
+    "test_result": "PASS",
+    "capability_classification": "NATIVE",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "used_after_draft": 0,
+      "used_after_submit": 1,
+      "used_after_cancel": 0,
+      "source_ref": "sales_order.py:445-448 (on_submit -> 'used'), 479-482 (on_cancel -> 'cancelled')",
+      "limitation": "Không có bảng Coupon Usage Log riêng; chỉ hoàn lượt khi Cancel Sales Order (nếu đơn đã giao thì không hủy được SO, khớp BR-DH-08, nhưng hủy vận đơn nội bộ không liên quan)."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-11",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-16",
+      "GC-18",
+      "GC-19"
+    ],
+    "moscow": "Must",
+    "preconditions": "Cần tính báo giá đầy đủ (giá + KM tự động + coupon + thuế + tổng cuối) mà KHÔNG tạo chứng từ DB và KHÔNG tiêu hao lượt voucher.",
+    "test_steps": "Thử 3 cách API chuẩn: (1) get_item_details; (2) apply_pricing_rule; (3) run_doc_method('set_missing_values') trên JSON Sales Order chưa lưu; kiểm tra DB không có SO mới và Coupon.used=0.",
+    "expected": "Có API báo giá stateless đầy đủ trả về giá gốc, khuyến mãi item & toàn đơn, voucher hợp lệ và tổng cuối mà không lưu DB.",
+    "actual": "get_item_details=200 (chỉ 1 SKU: rate=0.0, disc%=10.0, KHÔNG tính Transaction rule/coupon); apply_pricing_rule=200 (chỉ trả rule mức item, KHÔNG tính tổng đơn/coupon transaction); run_doc_method(unsaved)=404 (grand_total=None, coupon_disc%=None, saved_so=0, used=0).",
+    "test_result": "PARTIAL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "get_item_details": {
+        "status": 200,
+        "price_list_rate": 350000.0,
+        "discount_percentage": 10.0,
+        "rate": 0.0
+      },
+      "apply_pricing_rule": {
+        "status": 200,
+        "resp_preview": "{'message': [{'doctype': 'Sales Order Item', 'has_margin': True, 'name': 'new-so-item-1', 'free_item_data': [], 'parent': None, 'parenttype': None, 'child_docname': None, 'validate_applied_rule': 0, 'price_or_product_discount': 'Price', 'pricing_rule_for': 'Di"
+      },
+      "run_doc_method_unsaved": {
+        "status": 404,
+        "total": null,
+        "additional_discount_percentage": null,
+        "discount_amount": null,
+        "grand_total": null,
+        "has_tx_coupon_applied": false,
+        "err": "Sales Order None not found"
+      },
+      "saved_so_count": 0,
+      "coupon_used_after_quote": 0,
+      "finding": "ERPNext KHÔNG có 1 REST endpoint báo giá đầy đủ chuẩn (validate coupon + tính item/tx pricing rule + kiểm tra tồn khả dụng + không lưu DB). `get_item_details` chỉ tính 1 dòng SKU; `run_doc_method` trên doc chưa lưu cần gọi chuỗi method nội bộ hoặc viết custom endpoint / pricing engine riêng."
+    },
+    "subtests": []
+  },
+  {
+    "poc_id": "POC-GC-12",
+    "domain": "D2-GiaKhuyenMai",
+    "requirement_ids": [
+      "GC-22"
+    ],
+    "moscow": "Must",
+    "preconditions": "Draft Sales Order đã tạo với POC-SKU-SERUM-30ML giá 350,000; sau đó Item Price đổi lên 390,000 trước khi xác nhận/submit.",
+    "test_steps": "Tạo Draft SO (350,000) -> cập nhật Item Price lên 390,000 -> gọi PUT submit Sales Order mà không tính lại -> kiểm tra ERPNext có chặn/cảnh báo lệch giá không.",
+    "expected": "Trước khi xác nhận đơn, hệ thống phải kiểm tra lại giá/KM hiện hành và yêu cầu khách xác nhận lại nếu giá đã đổi (BR-GC-07, BR-GC-08, BR-CROSS-01).",
+    "actual": "Draft rate=350000.0; sau khi đổi Item Price lên 390,000, Submit SO vẫn trả HTTP 200 với rate=350000.0, grand_total=350000.0 — ERPNext KHÔNG tự kiểm tra lại Item Price khi submit Draft SO!",
+    "test_result": "FAIL",
+    "capability_classification": "CUSTOM_DEVELOPMENT",
+    "evidence_level": "SANDBOX_VERIFIED",
+    "evidence": {
+      "draft_rate": 350000.0,
+      "updated_item_price_before_submit": 390000,
+      "submit_status": 200,
+      "submitted_rate": 350000.0,
+      "silently_used_stale_price": true
+    },
+    "subtests": []
+  }
+]

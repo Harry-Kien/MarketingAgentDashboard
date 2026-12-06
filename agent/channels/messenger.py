@@ -112,7 +112,14 @@ def kiem_chu_ky(than: bytes, chu_ky: str, app_secret: str | None = None) -> bool
     là bất kỳ ai biết địa chỉ webhook đều bơm được tin giả vào hộp thư của
     cửa hàng — và tin giả đó sẽ được agent trả lời như tin thật.
     """
-    khoa = app_secret if app_secret is not None else settings.messenger_app_secret
+    if app_secret is not None:
+        khoa = app_secret
+    else:
+        from agent import cau_hinh_dong
+
+        if cau_hinh_dong.loi_doc("META_APP_SECRET"):
+            return False
+        khoa = cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret
     if not khoa or not chu_ky:
         return False
     mong_doi = "sha256=" + hmac.new(
@@ -172,13 +179,21 @@ class MessengerAdapter(ChannelAdapter):
             or creds.get("page_token")
             or settings.messenger_page_token
         )
+        from agent import cau_hinh_dong
+
         self._app_secret = str(
-            creds.get("app_secret") or settings.messenger_app_secret
+            creds.get("app_secret")
+            or ("" if cau_hinh_dong.loi_doc("META_APP_SECRET")
+                else (cau_hinh_dong.lay("META_APP_SECRET") or settings.messenger_app_secret))
         )
         self._verify_token = str(
             creds.get("verify_token") or settings.messenger_verify_token
         )
-        self._app_id = str(creds.get("app_id") or settings.messenger_app_id)
+        self._app_id = str(
+            creds.get("app_id")
+            or ("" if cau_hinh_dong.loi_doc("META_APP_ID")
+                else (cau_hinh_dong.lay("META_APP_ID") or settings.messenger_app_id))
+        )
         self._external_account_id = str(creds.get("external_account_id") or "")
         self._window_hours = float(
             creds.get("window_hours") or settings.messenger_cua_so_gio or 0

@@ -123,29 +123,6 @@ def price(model: str, t_in: int, t_out: int, c_read: int = 0, c_write: int = 0) 
     ) / 1_000_000
 
 
-def parse_json(text: str) -> dict | None:
-    """
-    Gỡ JSON ra khỏi câu trả lời của model.
-
-    Model đôi khi bọc JSON trong khối mã dù đã dặn không, hoặc kèm một câu
-    dẫn. Thử lần lượt: nguyên văn -> bỏ rào khối mã -> bốc cặp ngoặc ngoài
-    cùng. Không ra thì trả None để người gọi tự quyết, không ném lỗi.
-    """
-    import re
-
-    cleaned = re.sub(r"^```(?:json)?|```$", "", (text or "").strip(), flags=re.MULTILINE)
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
-        if not match:
-            return None
-        try:
-            return json.loads(match.group(0))
-        except json.JSONDecodeError:
-            return None
-
-
 def cached_system(stable: str, volatile: str = "") -> dict:
     """
     Gói system prompt. Phần ỔN ĐỊNH tách khỏi phần BIẾN ĐỘNG để lớp dưới
@@ -610,8 +587,7 @@ def _openai_url(path: str = "/chat/completions", base_url: str = "") -> str:
     # `base_url` tường minh thắng: "Kiểm tra kết nối" chạy bằng endpoint NGƯỜI
     # VỪA GÕ. Không có tham số này thì ô endpoint gõ mới bị lặng lẽ bỏ qua và
     # phép kiểm báo xanh cho endpoint ĐANG LƯU — xanh giả.
-    base = (base_url or cau_hinh_dong.lay("OPENAI_BASE_URL") or settings.openai_base_url
-            or "https://api.openai.com/v1").rstrip("/")
+    base = (base_url or cau_hinh_dong.lay("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
     p = path.lstrip("/")
     return f"{base}/{p}"
 
@@ -619,7 +595,7 @@ def _openai_url(path: str = "/chat/completions", base_url: str = "") -> str:
 def _openai_key(api_key: str = "") -> str:
     from agent import cau_hinh_dong
 
-    key = api_key or cau_hinh_dong.lay("OPENAI_API_KEY") or settings.openai_api_key
+    key = api_key or cau_hinh_dong.lay("OPENAI_API_KEY")
     if not key:
         raise RuntimeError(
             "LLM_PROVIDER=openai nhưng thiếu OPENAI_API_KEY. Nhập ở "
@@ -792,7 +768,7 @@ async def complete(
     p = provider()
     # Qua cấu hình động: MODEL_CHAT đổi trên dashboard phải có hiệu lực ngay,
     # không phải chỉ hiện "đã lưu" trong khi model cũ vẫn chạy.
-    model = model or cau_hinh_dong.lay("MODEL_CHAT") or settings.model_chat
+    model = model or cau_hinh_dong.lay("MODEL_CHAT")
 
     if p in ("gemini", "gemini_api"):
         return await _complete_gemini(
@@ -826,7 +802,7 @@ async def kiem_khoa(
     from agent import cau_hinh_dong
 
     p = provider_name.strip().lower()
-    model = model or cau_hinh_dong.lay("MODEL_CHEAP") or settings.model_cheap
+    model = model or cau_hinh_dong.lay("MODEL_CHEAP")
     system = cached_system("Trả lời đúng một chữ: ok")
     messages = [{"role": "user", "content": "ok?"}]
     t0 = time.perf_counter()

@@ -130,16 +130,6 @@ def test_ten_may_phan_giai_ra_dia_chi_noi_bo_cung_bi_chan():
     assert asyncio.run(media.kiem_dich("https://cdn.tro-vao-noi-bo.test/a.jpg", noi_bo))
 
 
-def test_chatwoot_da_cau_hinh_duoc_mo(monkeypatch):
-    """Chatwoot trả link trỏ vào chính nó (localhost) — chặn là mất ảnh cả kênh."""
-    from agent.config import settings
-
-    monkeypatch.setattr(settings, "chatwoot_base_url", "http://localhost:3200")
-    assert asyncio.run(media.kiem_dich("http://localhost:3200/rails/a.jpg", _cong_khai)) is None
-    # Mở theo TÊN MÁY đã cấu hình, không mở cả localhost: cổng app vẫn đóng.
-    assert asyncio.run(media.kiem_dich("http://127.0.0.1:8000/api", _cong_khai))
-
-
 def test_tai_thanh_cong_ghi_tep_tam_va_bam(goc):
     kq = _tai("https://cdn.test/a.jpg", {"https://cdn.test/a.jpg": httpx.Response(200, content=JPG)})
     assert kq.trang_thai == "da_tai", kq.loi

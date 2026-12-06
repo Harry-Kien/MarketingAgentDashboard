@@ -115,7 +115,7 @@ def _theo_ten(ds):
 
 
 def test_con_so_dung_tung_nguoi(csdl_kiem_thu):
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc"))) as k:
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca"))) as k:
         _dung(csdl_kiem_thu)
         r = k.get("/api/bao-cao/nhan-vien")
         assert r.status_code == 200, r.text
@@ -129,7 +129,7 @@ def test_con_so_dung_tung_nguoi(csdl_kiem_thu):
 
 
 def test_ngoai_khoang_ngay_thi_khong_tinh(csdl_kiem_thu):
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc"))) as k:
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca"))) as k:
         _dung(csdl_kiem_thu)
         ds = _theo_ten(k.get("/api/bao-cao/nhan-vien?tu=2020-01-01&den=2020-01-31")
                        .json()["nhan_vien"])
@@ -137,7 +137,7 @@ def test_ngoai_khoang_ngay_thi_khong_tinh(csdl_kiem_thu):
 
 
 def test_khoang_sai_la_422(csdl_kiem_thu):
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc"))) as k:
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca"))) as k:
         assert k.get("/api/bao-cao/nhan-vien?tu=2026-02-01&den=2026-01-01").status_code == 422
         assert k.get("/api/bao-cao/nhan-vien?tu=2020-01-01&den=2026-01-01").status_code == 422
 
@@ -145,7 +145,7 @@ def test_khoang_sai_la_422(csdl_kiem_thu):
 def test_xuat_excel_khop_json(csdl_kiem_thu):
     from openpyxl import load_workbook
 
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc"))) as k:
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca"))) as k:
         _dung(csdl_kiem_thu)
         js = _theo_ten(k.get("/api/bao-cao/nhan-vien").json()["nhan_vien"])
         r = k.get("/api/bao-cao/nhan-vien.xlsx")
@@ -226,7 +226,7 @@ def test_tre_sla_chi_tinh_luc_dang_cam_va_khong_nhan_theo_so_lan_giao(csdl_kiem_
         finally:
             await conn.close()
 
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc"))) as k:
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu("bao_cao.doc", "hoi_thoai.xem_tat_ca"))) as k:
         asyncio.run(chay())
         ds = _theo_ten(k.get("/api/bao-cao/nhan-vien").json()["nhan_vien"])
         assert ds["b"]["tre_sla"] == 1

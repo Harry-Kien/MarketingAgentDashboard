@@ -129,13 +129,15 @@ class ZaloOAAdapter(ChannelAdapter):
         client: httpx.AsyncClient | None = None,
     ) -> None:
         super().__init__(account_id=account_id)
+        from agent import cau_hinh_dong
+
         self._credentials_supplied = credentials is not None
         self._credentials = dict(credentials or {})
         self._app_id = str(
-            self._credentials.get("app_id") or settings.zalo_oa_app_id
+            self._credentials.get("app_id") or cau_hinh_dong.lay("ZALO_OA_APP_ID")
         )
         self._secret_key = str(
-            self._credentials.get("secret_key") or settings.zalo_oa_secret_key
+            self._credentials.get("secret_key") or cau_hinh_dong.lay("ZALO_OA_SECRET_KEY")
         )
         self._refresh_token = str(
             self._credentials.get("refresh_token")
@@ -241,14 +243,26 @@ class ZaloOAAdapter(ChannelAdapter):
 
     async def _doi_refresh(self, refresh: str) -> str:
         """Một lượt đổi refresh token lấy access token. Hỏng thì NỔ."""
+        app_id = self._app_id
+        secret_key = self._secret_key
+        if not self._credentials.get("app_id") or not self._credentials.get("secret_key"):
+            from agent import cau_hinh_dong
+
+            await cau_hinh_dong.dong_bo(khoa=("ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY"))
+            if not self._credentials.get("app_id"):
+                app_id = cau_hinh_dong.lay("ZALO_OA_APP_ID")
+                self._app_id = app_id
+            if not self._credentials.get("secret_key"):
+                secret_key = cau_hinh_dong.lay("ZALO_OA_SECRET_KEY")
+                self._secret_key = secret_key
         r = await self._client.post(
             self._oauth_url,
             data={
-                "app_id": self._app_id,
+                "app_id": app_id,
                 "refresh_token": refresh,
                 "grant_type": "refresh_token",
             },
-            headers={"secret_key": self._secret_key},
+            headers={"secret_key": secret_key},
         )
         r.raise_for_status()
         d = r.json()

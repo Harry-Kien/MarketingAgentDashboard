@@ -18,7 +18,6 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from agent import cau_hinh_dong
-from agent.config import settings
 from agent.core import llm
 from agent.erp.erpnext import NguonErpNext
 from agent.shipping import ghn, ghtk
@@ -61,6 +60,16 @@ def _che(chi_tiet: str, *bi_mat: str) -> str:
     return chi_tiet
 
 
+def _loi_csdl_chua_ghi_de(cac_khoa: tuple[str, ...], ghi_de: dict[str, str]) -> str | None:
+    for k in cac_khoa:
+        if not k or str(ghi_de.get(k) or "").strip():
+            continue
+        loi = cau_hinh_dong.loi_doc(k)
+        if loi:
+            return f"{cau_hinh_dong.DANH_MUC[k].nhan}: {loi}"
+    return None
+
+
 async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
     """Kiểm một nhóm bằng giá trị gửi lên đè lên hiện hành. Không lưu.
 
@@ -72,6 +81,9 @@ async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
     danh sách này để biết ghi kết quả vào đúng khoá nào.
     """
     if nhom == "model":
+        loi_p = _loi_csdl_chua_ghi_de(("LLM_PROVIDER",), ghi_de)
+        if loi_p:
+            return {"ok": False, "chi_tiet": loi_p, "ms": 0, "khoa_da_kiem": []}
         p = _hien_hanh("LLM_PROVIDER", ghi_de) or "gemini"
         if p == "gemini_api":
             khoa_da_kiem = ["GEMINI_API_KEY"]
@@ -82,22 +94,52 @@ async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
         else:
             # gemini / vertex: xác thực qua gcloud trên máy, không qua API key.
             khoa_da_kiem = []
+        loi_csdl = _loi_csdl_chua_ghi_de(
+            tuple(khoa_da_kiem) + ("MODEL_CHEAP",) + (("OPENAI_BASE_URL",) if p == "openai" else ()),
+            ghi_de,
+        )
+        if loi_csdl:
+            return {"ok": False, "chi_tiet": loi_csdl, "ms": 0, "khoa_da_kiem": khoa_da_kiem}
         khoa = _hien_hanh(khoa_da_kiem[0], ghi_de) if khoa_da_kiem else ""
+        them_llm: dict[str, Any] = {}
+        if p == "openai":
+            base_url = _hien_hanh("OPENAI_BASE_URL", ghi_de)
+            if base_url:
+                try:
+                    cau_hinh_dong.kiem_gia_tri("OPENAI_BASE_URL", base_url)
+                except cau_hinh_dong.KhoaKhongHopLe as exc:
+                    return {"ok": False, "chi_tiet": str(exc), "ms": 0, "khoa_da_kiem": khoa_da_kiem}
+            them_llm["base_url"] = base_url
         ok, chi_tiet, ms = await llm.kiem_khoa(
             provider_name=p,
             api_key=khoa,
-            model=_hien_hanh("MODEL_CHEAP", ghi_de) or settings.model_cheap,
+            model=_hien_hanh("MODEL_CHEAP", ghi_de),
+            **them_llm,
         )
         return {"ok": ok, "chi_tiet": _che(chi_tiet, khoa), "ms": ms, "khoa_da_kiem": khoa_da_kiem}
     if nhom == "erp":
         khoa_da_kiem = ["ERPNEXT_API_KEY", "ERPNEXT_API_SECRET"]
+        loi_csdl = _loi_csdl_chua_ghi_de(
+            ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET", "ERP_MA_KHO", "ERP_PRICELIST"),
+            ghi_de,
+        )
+        if loi_csdl:
+            return {"ok": False, "chi_tiet": loi_csdl, "ms": 0, "khoa_da_kiem": khoa_da_kiem}
+        goc = _hien_hanh("ERPNEXT_URL", ghi_de)
+        if goc:
+            try:
+                cau_hinh_dong.kiem_gia_tri("ERPNEXT_URL", goc)
+            except cau_hinh_dong.KhoaKhongHopLe as exc:
+                return {"ok": False, "chi_tiet": str(exc), "ms": 0, "khoa_da_kiem": khoa_da_kiem}
         api_key = _hien_hanh("ERPNEXT_API_KEY", ghi_de)
         api_secret = _hien_hanh("ERPNEXT_API_SECRET", ghi_de)
         try:
             nguon = NguonErpNext(
-                goc=_hien_hanh("ERPNEXT_URL", ghi_de),
+                goc=goc,
                 api_key=api_key,
                 api_secret=api_secret,
+                ma_kho=_hien_hanh("ERP_MA_KHO", ghi_de) or None,
+                pricelist=_hien_hanh("ERP_PRICELIST", ghi_de) or None,
             )
             song = await nguon.suc_khoe()
         except ValueError as exc:
@@ -110,17 +152,38 @@ async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
         # Kiểm GHTK khi cửa hàng chạy GHTK, hoặc khi chỉ có token GHTK. Kiểm
         # GHN cho một cửa hàng dùng GHTK là báo đỏ một hãng họ không dùng.
         tk_ghtk = _hien_hanh("GHTK_TOKEN", ghi_de)
-        if tk_ghtk and (settings.shipping_provider.strip().lower() == "ghtk"
-                        or not _hien_hanh("GHN_TOKEN", ghi_de)):
+        hang_hh = (cau_hinh_dong.lay("SHIPPING_PROVIDER") or "").strip().lower()
+        if tk_ghtk and (hang_hh == "ghtk" or not _hien_hanh("GHN_TOKEN", ghi_de)):
+            loi_csdl = _loi_csdl_chua_ghi_de(("GHTK_API_URL", "GHTK_TOKEN", "GHTK_MA_DOI_TAC"), ghi_de)
+            if loi_csdl:
+                return {"ok": False, "chi_tiet": loi_csdl, "ms": 0, "khoa_da_kiem": ["GHTK_TOKEN"]}
+            ghtk_url = _hien_hanh("GHTK_API_URL", ghi_de)
+            if ghi_de.get("GHTK_API_URL"):
+                try:
+                    cau_hinh_dong.kiem_gia_tri("GHTK_API_URL", ghtk_url)
+                except cau_hinh_dong.KhoaKhongHopLe as exc:
+                    return {"ok": False, "chi_tiet": str(exc), "ms": 0, "khoa_da_kiem": ["GHTK_TOKEN"]}
             ok, chi_tiet, ms = await ghtk.kiem_ket_noi(
-                token=tk_ghtk, ma_doi_tac=_hien_hanh("GHTK_MA_DOI_TAC", ghi_de))
+                token=tk_ghtk, ma_doi_tac=_hien_hanh("GHTK_MA_DOI_TAC", ghi_de),
+                api_url=ghtk_url or None,
+            )
             return {"ok": ok, "chi_tiet": _che(chi_tiet, tk_ghtk), "ms": ms,
                     "khoa_da_kiem": ["GHTK_TOKEN"]}
         khoa_da_kiem = ["GHN_TOKEN"]
+        loi_csdl = _loi_csdl_chua_ghi_de(("GHN_API_URL", "GHN_TOKEN", "GHN_SHOP_ID"), ghi_de)
+        if loi_csdl:
+            return {"ok": False, "chi_tiet": loi_csdl, "ms": 0, "khoa_da_kiem": khoa_da_kiem}
         token = _hien_hanh("GHN_TOKEN", ghi_de)
+        ghn_url = _hien_hanh("GHN_API_URL", ghi_de)
+        if ghi_de.get("GHN_API_URL"):
+            try:
+                cau_hinh_dong.kiem_gia_tri("GHN_API_URL", ghn_url)
+            except cau_hinh_dong.KhoaKhongHopLe as exc:
+                return {"ok": False, "chi_tiet": str(exc), "ms": 0, "khoa_da_kiem": khoa_da_kiem}
         ok, chi_tiet, ms = await ghn.kiem_ket_noi(
             token=token,
             shop_id=_hien_hanh("GHN_SHOP_ID", ghi_de),
+            api_url=ghn_url or None,
         )
         return {"ok": ok, "chi_tiet": _che(chi_tiet, token), "ms": ms, "khoa_da_kiem": khoa_da_kiem}
     raise HTTPException(422, f"nhóm không hợp lệ: {nhom!r}")
@@ -128,11 +191,23 @@ async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
 
 @router.get("")
 async def liet_ke(_: dict = Depends(can_quyen("cau_hinh.doc"))) -> dict[str, Any]:
+    await cau_hinh_dong.dong_bo(nem_loi=False)
     return {"muc": cau_hinh_dong.liet_ke(), "vault_san_sang": cau_hinh_dong.vault_san_sang()}
 
 
 @router.put("/{khoa}", status_code=status.HTTP_204_NO_CONTENT)
 async def dat(khoa: str, body: GiaTriIn, user: dict = Depends(can_quyen("cau_hinh.sua"))) -> Response:
+    mo_ta = cau_hinh_dong.DANH_MUC.get(khoa)
+    if mo_ta is not None and mo_ta.nhom == "nen_tang":
+        raise HTTPException(
+            422,
+            "Cấu hình nền tảng phải cập nhật qua /api/ket-noi/dich-vu/{ma} để kiểm soát tác động.",
+        )
+    if khoa == "SHIPPING_PROVIDER":
+        raise HTTPException(
+            422,
+            "Trạng thái sử dụng vận chuyển phải đổi qua /api/ket-noi/van-chuyen/su-dung.",
+        )
     try:
         await cau_hinh_dong.dat(khoa, body.gia_tri, sua_boi=_actor(user))
     except cau_hinh_dong.KhoaKhongHopLe as exc:
@@ -144,6 +219,17 @@ async def dat(khoa: str, body: GiaTriIn, user: dict = Depends(can_quyen("cau_hin
 
 @router.delete("/{khoa}", status_code=status.HTTP_204_NO_CONTENT)
 async def xoa(khoa: str, user: dict = Depends(can_quyen("cau_hinh.sua"))) -> Response:
+    mo_ta = cau_hinh_dong.DANH_MUC.get(khoa)
+    if mo_ta is not None and mo_ta.nhom == "nen_tang":
+        raise HTTPException(
+            422,
+            "Cấu hình nền tảng phải xóa qua /api/ket-noi/dich-vu/{ma}/{khoa} để kiểm soát tác động.",
+        )
+    if khoa == "SHIPPING_PROVIDER":
+        raise HTTPException(
+            422,
+            "Trạng thái sử dụng vận chuyển phải đổi qua /api/ket-noi/van-chuyen/su-dung.",
+        )
     try:
         await cau_hinh_dong.xoa(khoa, sua_boi=_actor(user))
     except cau_hinh_dong.KhoaKhongHopLe as exc:
@@ -155,6 +241,7 @@ async def xoa(khoa: str, user: dict = Depends(can_quyen("cau_hinh.sua"))) -> Res
 async def kiem_tra(body: KiemTraIn, _: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str, Any]:
     if body.nhom not in NHOM_HOP_LE:
         raise HTTPException(422, f"nhóm không hợp lệ: {body.nhom!r}")
+    await cau_hinh_dong.dong_bo(nem_loi=False)
     ket = await kiem_nhom(body.nhom, body.gia_tri)
     # Ghi kết quả TỪNG KHOÁ MỘT, không theo "cả body có rỗng hay không".
     #

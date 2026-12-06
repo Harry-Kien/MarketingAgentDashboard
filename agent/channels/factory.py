@@ -10,13 +10,11 @@ from agent.omnichannel.bi_mat_may_chu import (ThieuBiMatMayChu,
                                               bo_sung_bi_mat_may_chu)
 
 from .base import ChannelAdapter
-from .chatwoot import ChatwootAdapter
 from .messenger import FacebookAdapter, MessengerAdapter
 from .meta_channels import InstagramAdapter, WhatsAppAdapter
 from .zalo_oa import ZaloOAAdapter
 from .zalo_personal import ZaloPersonalAdapter
 from .webchat import WebchatAdapter
-from .zalocrm import ZaloCRMAdapter
 
 
 class AccountAdapterNotFound(RuntimeError):
@@ -32,8 +30,6 @@ class CredentialReader(Protocol):
 
 
 _LEGACY_ADAPTERS: dict[Channel, type[ChannelAdapter]] = {
-    Channel.LEGACY_ZALOCRM: ZaloCRMAdapter,
-    Channel.LEGACY_CHATWOOT: ChatwootAdapter,
     Channel.LEGACY_MESSENGER: MessengerAdapter,
 }
 

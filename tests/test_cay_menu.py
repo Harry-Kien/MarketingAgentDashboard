@@ -24,10 +24,11 @@ CSS = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
 SRC = ROOT / "dashboard" / "src"
 
 SAU_MAN = [("hoithoai", "Hội thoại"), ("khachhang", "Khách hàng"), ("donhang", "Đơn hàng"),
-           ("kho", "Kho"), ("congviec", "Công việc"), ("sohieu", "Phân tích")]
+           ("sanpham", "Sản phẩm"), ("kho", "Kho"), ("congviec", "Công việc"), ("sohieu", "Phân tích")]
 CAI_DAT = [("cauhinhchung", "Cấu hình chung"), ("cauhinhai", "Cấu hình AI Agent"),
            ("nhansu", "Nhân sự &amp; Phân quyền"), ("hethong", "Hệ thống &amp; Nhật ký")]
 TAB = {
+    "sanpham": ["sp-danh-sach", "sp-khuyen-mai"],
     "congviec": ["cv-ca-truc", "cv-danh-sach"],
     "cauhinhchung": ["cc-nhan", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
     "cauhinhai": ["ai-co-ban", "ai-tri-thuc", "ai-ky-nang", "ai-chinh-sach", "ai-phong-thu"],
@@ -228,14 +229,15 @@ def test_ten_man_cu_van_dan_toi_dung_tab():
 # ------------------------------------------------------------ chuyển nội dung
 
 @pytest.mark.parametrize("tid,ids", [
-    ("cv-ca-truc", ["readout", "pnChet", "pnVoChu", "queue", "cvTrongCa", "cvChuaGiao", "cvSla"]),
+    ("cv-ca-truc", ["caCuaToi", "readout", "cvCanChuY", "cvTrongCa", "cvSuCoPanel", "dsChet", "dsKenhLoi"]),
     ("cv-danh-sach", ["cv-ds", "cv-them"]),
     ("cc-nhan", ["truong-ds"]),
     ("cc-tu-dong", ["mauNhanhDs", "qtDs", "qtForm"]),
     ("cc-ket-noi", ["connectiongrid", "kn-dieukien", "kn-suckhoe", "api-panel", "erpthu", "tichhop-ds"]),
     ("cc-sla", ["dtSla", "dtFormSla", "api-nhom-sla"]),
     ("cc-dieu-phoi", ["dtDoi", "dtLuat", "dtFormNguoi"]),
-    ("ai-co-ban", ["aiBat", "cauhinh-ds", "cauhinh-lichsu", "hsa-ds", "api-nhom-model"]),
+    ("ai-co-ban", ["cauhinh-ds", "cauhinh-lichsu", "hsa-ds", "api-nhom-model"]),
+    ("ai-chinh-sach", ["aiBat", "aiCheDoKhung"]),
     ("ai-tri-thuc", ["docform", "docs", "probeform"]),
     ("ai-ky-nang", ["kynang-tatca", "pluginform", "mcpform"]),
     ("ai-phong-thu", ["phongthu-form", "phongthu-chat"]),
@@ -258,16 +260,40 @@ def test_khoi_luon_o_lai_nam_ngoai_phan_bi_thay():
     trường thông tin khách KHÔNG được nằm trong đó — gắn mô-đun Tích hợp
     hay Nhân sự vào là chúng biến mất mà không ai thay.
     """
+    from html.parser import HTMLParser
+
+    class _KiemTraTabGoc(HTMLParser):
+        def __init__(self, target_id: str):
+            super().__init__()
+            self.target_id = target_id
+            self.depth_tg = 0
+            self.found = False
+            self.inside_tg = False
+
+        def handle_starttag(self, tag, attrs):
+            d = dict(attrs)
+            if tag == "div" and "tab__goc" in (d.get("class") or "").split():
+                self.depth_tg = 1
+            elif self.depth_tg > 0 and tag == "div":
+                self.depth_tg += 1
+            if d.get("id") == self.target_id:
+                self.found = True
+                if self.depth_tg > 0:
+                    self.inside_tg = True
+
+        def handle_endtag(self, tag):
+            if self.depth_tg > 0 and tag == "div":
+                self.depth_tg -= 1
+
     for tid, oid in [("cc-ket-noi", "connectiongrid"), ("ns-lich-ca", "lcPanel"),
-                     ("ns-vai-tro", "tamnhin"), ("cc-nhan", "truong-ds"), ("ai-co-ban", "aiBat"),
+                     ("ns-vai-tro", "tamnhin"), ("cc-nhan", "truong-ds"), ("ai-chinh-sach", "aiBat"),
                      # Ngưỡng SLA chung / khi trễ: mô-đun 26-sla.js thay .tab__goc.
                      ("cc-sla", "api-nhom-sla")]:
         t = _tab(tid)
-        i = t.index(f'id="{oid}"')
-        if 'class="tab__goc"' in t:
-            g = t.index('class="tab__goc"')
-            # nằm trước tab__goc, hoặc sau thẻ đóng của nó
-            assert i < g or i > t.index("\n        </div>", g), f"#{oid} nằm trong .tab__goc của {tid}"
+        p = _KiemTraTabGoc(oid)
+        p.feed(t)
+        assert p.found, f"không tìm thấy #{oid} trong {tid}"
+        assert not p.inside_tg, f"#{oid} nằm trong .tab__goc của {tid}"
 
 
 def test_chinh_sach_uy_quyen_la_cho_trong():
@@ -285,18 +311,21 @@ def test_suc_khoe_he_thong_chi_o_he_thong_va_nhat_ky():
 def test_nut_quay_lai_hai_buoc():
     """Màn 2 lớp (hộp hỏi chung #congHoi) dùng "← Quay lại", không còn "Thôi, quay lại"."""
     assert "Thôi, quay lại" not in HTML
-    hoi = HTML[HTML.index('id="congHoi"'):]
-    assert '<a href="#" id="hoiHuy">← Quay lại</a>' in hoi[:900]
+    dau = HTML.index('id="congHoi"')
+    hoi = HTML[dau:HTML.index("</form>", dau)]
+    assert '<a href="#" id="hoiHuy">← Quay lại</a>' in hoi
 
 
-def test_bo_chon_che_do_roi_thanh_tren_vao_cau_hinh_co_ban():
+def test_bo_chon_che_do_roi_cau_hinh_co_ban_sang_uy_quyen():
     dau = HTML[HTML.index('<header class="masthead">'):HTML.index("</header>")]
     assert "data-mode" not in dau and 'class="modeswitch"' not in dau
     assert 'id="killswitch"' in dau, "ngắt khẩn cấp ở lại thanh trên"
-    t = _tab("ai-co-ban")
-    assert 'data-mode="assist"' in t and 'data-mode="auto"' in t
+    co_ban = _tab("ai-co-ban")
+    assert "data-mode=" not in co_ban and 'id="aiBat"' not in co_ban
+    uy_quyen_tab = _tab("ai-chinh-sach")
+    assert 'data-mode="assist"' in uy_quyen_tab and 'data-mode="auto"' in uy_quyen_tab
     assert HTML.count("data-mode=") == 2
-    assert re.search(r'<input type="checkbox" id="aiBat"', t)
+    assert re.search(r'<input type="checkbox" id="aiBat"', uy_quyen_tab)
 
 
 def test_cong_tac_ai_ghi_dung_duong_runtime():
@@ -320,7 +349,8 @@ def test_csat_va_vietqr_khong_hien_nhung_ma_con():
     # Mã giữ nguyên: bảng nhóm còn đủ, chỉ không có ô nào nhận.
     assert 'thanh_toan: "Thanh toán (VietQR)"' in JS and 'csat: "Khảo sát hài lòng (CSAT)"' in JS
     assert "const HIEN_VIETQR = false;" in JS
-    assert "${HIEN_VIETQR && o.trang_thai" in JS
+    assert 'data-oqr-gui="' not in JS and "data-oqr-gui=" not in HTML
+    assert "/vietqr/gui" in JS
     assert "<th>CSAT</th>" not in JS
     assert "CSAT" not in HTML.replace("<!--", "\x00").split("\x00")[0]  # không lộ ở thanh trên
 
@@ -361,7 +391,7 @@ def test_moi_nhom_khoa_moi_deu_co_cho_hien():
     ('dangMo("cc-tu-dong")', "loadQuyTac()"),
     ('dangMo("ai-tri-thuc")', "loadDocs()"),
     ('dangMo("ai-ky-nang")', "loadKyNang()"),
-    ('dangMo("ht-nhat-ky")', "loadEvents()"),
+    ('tabDangHien("ht-nhat-ky")', "nkLamMoi()"),
     ('dangMo("ht-suc-khoe")', "loadHeThong()"),
 ])
 def test_vong_lam_moi_nap_theo_tab(dieu_kien, loader):

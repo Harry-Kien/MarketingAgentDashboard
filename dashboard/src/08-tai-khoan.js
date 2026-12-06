@@ -95,8 +95,7 @@ $("#pdpdform").addEventListener("submit", async (e) => {
       <span class="row__body">
         <span class="row__title">${esc(h.display_name || "Khách")}</span>
         <span class="row__sub">${h.danh_tinh} danh tính kênh · ${h.ghi_chu} ghi chú ·
-          ${h.nhan} nhãn${(h.nhan_ten || []).length ? ` (${esc(h.nhan_ten.join(", "))})` : ""} · ${h.dong_y} dòng đồng ý${h.co_sdt ? " · có số điện thoại" : ""}${
-            h.co_email ? " · có email" : ""}</span>
+          ${h.nhan} nhãn${(h.nhan_ten || []).length ? ` (${esc(h.nhan_ten.join(", "))})` : ""} · ${h.dong_y} dòng đồng ý${h.co_sdt ? " · có số điện thoại" : ""}${h.co_email ? " · có email" : ""}</span>
       </span>
     </div>`).join("");
 
@@ -121,9 +120,11 @@ $("#pdpdform").addEventListener("submit", async (e) => {
     const t = await hoiHop({
       tieu_de: "Xin duyệt xoá dữ liệu",
       phu: `Số ${d.so_dien_thoai}. Chưa xoá gì cả — một người KHÁC phải duyệt phiếu này `
-         + "ở khối “Phiếu duyệt xoá” bên dưới. Lý do đi vào nhật ký kiểm toán.",
-      truong: [{ name: "ly_do", label: "Lý do", value: "Khách yêu cầu xoá dữ liệu",
-                 required: true, maxlength: 300 }],
+        + "ở khối “Phiếu duyệt xoá” bên dưới. Lý do đi vào nhật ký kiểm toán.",
+      truong: [{
+        name: "ly_do", label: "Lý do", value: "Khách yêu cầu xoá dữ liệu",
+        required: true, maxlength: 300
+      }],
       nut: "Xin duyệt",
     });
     if (!t || !t.ly_do) return;
@@ -151,12 +152,31 @@ $("#pdpdform").addEventListener("submit", async (e) => {
       });
       $("#pdpdOut").innerHTML = `<p class="kit__note">${esc(r.ghi_chu)}</p>`;
       toast("Đã thực hiện yêu cầu xoá.");
-      loadPdpdPolicy(); loadEvents();
+      loadPdpdPolicy();
+      if (typeof window.nkLamMoi === "function") window.nkLamMoi();
     } catch (err) {
       toast(err.message, true); btn.disabled = false;
     }
   });
 });
+
+function _xoaDuLieuNhayCam() {
+  state.toiId = null;
+  state.toiQuyen = null;
+  state.openConv = null;
+  state.openContact = null;
+  state.convDangMo = null;
+  state.mobileViewingChat = false;
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  if (state.stream) { state.stream.close(); state.stream = null; }
+  if (typeof dhState !== "undefined") { dhState.openId = null; dhState.detail = null; }
+  if (typeof cvx !== "undefined") { cvx.moId = null; cvx.chiTiet = null; }
+  ["#convlist", "#convdetail", "#contactlist", "#contactdetail", "#orders", "#orderDetail",
+    "#cvxDs", "#cvxCt", "#docs", "#events", "#chuongDs"].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.innerHTML = "";
+    });
+}
 
 /* ---------------- cổng đăng nhập ---------------- */
 
@@ -190,11 +210,14 @@ async function kiemPhien() {
     const out = $("#logout");
     if (out) out.addEventListener("click", async (e) => {
       e.preventDefault();
-      await api("/dang-xuat", { method: "POST" });
-      location.reload();
+      try { await api("/dang-xuat", { method: "POST" }); } catch { /* vẫn dọn phiên client */ }
+      _xoaDuLieuNhayCam();
+      if (typeof _tatLichSuKhiDangXuat === "function") _tatLichSuKhiDangXuat();
+      location.replace(location.pathname + location.search);
     });
     return true;
   } catch {
+    _xoaDuLieuNhayCam();
     $("#cong").classList.remove("is-off");
     return false;
   }
@@ -285,9 +308,7 @@ async function loadTamNhin() {
     <label class="row tamnhin__o">
       <span class="row__flag row__flag--${m.ma === d.muc ? "auto" : "assist"}"></span>
       <span class="row__main">
-        <b><input type="radio" name="tamnhin" value="${esc(m.ma)}"${
-          m.ma === d.muc ? " checked" : ""}> ${esc(m.nhan)}${
-          m.ma === d.mac_dinh ? ' <span class="pill">mặc định</span>' : ""}</b>
+        <b><input type="radio" name="tamnhin" value="${esc(m.ma)}"${m.ma === d.muc ? " checked" : ""}> ${esc(m.nhan)}${m.ma === d.mac_dinh ? ' <span class="pill">mặc định</span>' : ""}</b>
         <span class="row__sub">${esc(m.he_qua)}</span>
       </span>
     </label>`).join("");
@@ -341,8 +362,7 @@ function cvDong(v, nhanTT, nhanUT) {
     ? `<span class="pill">${esc(v.nguoi_nhan_ten)}</span>`
     : '<span class="pill pill--warn">chưa giao</span>';
   const han = v.han
-    ? `<span class="pill${v.qua_han ? " pill--warn" : ""}">${
-        v.qua_han ? "quá hạn " : "hạn "}${hanDoc(v.han)}</span>`
+    ? `<span class="pill${v.qua_han ? " pill--warn" : ""}">${v.qua_han ? "quá hạn " : "hạn "}${hanDoc(v.han)}</span>`
     : "";
   const xuLyDon = cvLaXuLyDon(v);
   const loai = xuLyDon
@@ -356,20 +376,17 @@ function cvDong(v, nhanTT, nhanUT) {
     <span class="row__flag row__flag--${cvCoTrangThai(v)}"></span>
     <div class="row__main">
       <b>${esc(v.tieu_de)}${loai}${v.nguon === "agent"
-        ? ' <span class="pill">agent chuyển</span>' : ""}</b>
-      <span class="row__sub">${esc(nhanTT[v.trang_thai] || v.trang_thai)} · ${
-        esc(nhanUT[v.uu_tien] || v.uu_tien)}${don}${ketQua}${
-        v.khach_ten ? " · " + esc(v.khach_ten) : ""}${
-        v.mo_ta ? " · " + esc(v.mo_ta.slice(0, 90)) : ""} · tạo ${clock(v.tao_luc)}</span>
+      ? ' <span class="pill">agent chuyển</span>' : ""}</b>
+      <span class="row__sub">${esc(nhanTT[v.trang_thai] || v.trang_thai)} · ${esc(nhanUT[v.uu_tien] || v.uu_tien)}${don}${ketQua}${v.khach_ten ? " · " + esc(v.khach_ten) : ""}${v.mo_ta ? " · " + esc(v.mo_ta.slice(0, 90)) : ""} · tạo ${clock(v.tao_luc)}</span>
     </div>
     <div class="row__side">
       <span>${chu} ${han}</span>
       <span class="row__nut">
         ${!xuLyDon && v.trang_thai !== "xong"
-          ? `<button type="button" class="btn btn--sm btn--ghost" data-cvxong="${esc(v.id)}">Xong</button>`
-          : !xuLyDon
-            ? `<button type="button" class="btn btn--sm btn--ghost" data-cvmolai="${esc(v.id)}">Mở lại</button>`
-            : ""}
+      ? `<button type="button" class="btn btn--sm btn--ghost" data-cvxong="${esc(v.id)}">Xong</button>`
+      : !xuLyDon
+        ? `<button type="button" class="btn btn--sm btn--ghost" data-cvmolai="${esc(v.id)}">Mở lại</button>`
+        : ""}
         ${xuLyDon ? `<button type="button" class="btn btn--sm btn--ghost" data-cvchitiet="${esc(v.id)}">Chi tiết</button>` : ""}
         ${xacNhan ? `<button type="button" class="btn btn--sm" data-cvketqua="${esc(v.id)}">Xác nhận</button>` : ""}
         <button type="button" class="btn btn--sm btn--ghost" data-cvnhan="${esc(v.id)}">Nhận</button>
@@ -422,9 +439,7 @@ function cvVeBangChung(v, data = null, loi = "") {
   } else if (!data) {
     el.textContent = "Đang đọc trạng thái hiện hành từ ERPNext…";
   } else {
-    el.innerHTML = `<b>ERPNext ${esc(data.erp_tham_chieu)}</b> · ${
-      esc(data.trang_thai || "chưa có trạng thái")} · docstatus ${
-      esc(data.docstatus)}<br>Phiên bản xác minh: ${esc(data.modified || "không có")}`;
+    el.innerHTML = `<b>ERPNext ${esc(data.erp_tham_chieu)}</b> · ${esc(data.trang_thai || "chưa có trạng thái")} · docstatus ${esc(data.docstatus)}<br>Phiên bản xác minh: ${esc(data.modified || "không có")}`;
   }
   $("#cvkDocLai").hidden = !cvDuocXacNhan() || !cvLaXuLyDon(v);
 }
@@ -433,8 +448,7 @@ async function cvTaiBangChung(v) {
   cvKetQuaBangChung = null;
   cvVeBangChung(v);
   try {
-    const path = `/orders/${encodeURIComponent(v.order_id)}/action-evidence?cong_viec_id=${
-      encodeURIComponent(v.id)}`;
+    const path = `/orders/${encodeURIComponent(v.order_id)}/action-evidence?cong_viec_id=${encodeURIComponent(v.id)}`;
     cvKetQuaBangChung = await cvApiCoHan(path, {}, 15000);
     cvVeBangChung(v, cvKetQuaBangChung);
   } catch (err) {
@@ -468,8 +482,7 @@ async function cvMoKetQua(id, moThaoTac = false) {
     ["Trạng thái ERP đã lưu", v.erp_trang_thai || "Chưa có"],
     ["Yêu cầu khách hàng", v.mo_ta || "Không có mô tả"],
     ["Kết quả đã lưu", v.ket_qua_xu_ly_don
-      ? `${CV_KET_QUA[v.ket_qua_xu_ly_don] || v.ket_qua_xu_ly_don}${
-          v.ly_do_ket_qua ? " — " + v.ly_do_ket_qua : ""}` : "Chưa có"],
+      ? `${CV_KET_QUA[v.ket_qua_xu_ly_don] || v.ket_qua_xu_ly_don}${v.ly_do_ket_qua ? " — " + v.ly_do_ket_qua : ""}` : "Chưa có"],
   ].map(([label, value], i) => `<div class="cvk__item${i >= 8 ? " cvk__item--wide" : ""}">
       <span class="cvk__label">${esc(label)}</span><span class="cvk__value">${esc(value)}</span>
     </div>`).join("");
@@ -501,7 +514,7 @@ async function cvGuiKetQua(e) {
   const bangChungSua = cvKetQuaBangChung
     ? cvKetQuaBangChung.modified || null : null;
   if (d.ket_qua === "thanh_cong"
-      && v.loai_xu_ly_don === "sua" && !bangChungSua) {
+    && v.loai_xu_ly_don === "sua" && !bangChungSua) {
     $("#cvkLoi").textContent =
       "Yêu cầu sửa thành công chưa có phiên bản ERPNext đã xác minh. Bấm “Đọc lại ERPNext”.";
     return;
@@ -591,33 +604,42 @@ async function cvMoSua(id) {
       const ds = (await api("/nguoi-dung")).nguoi_dung || [];
       nguoiChon = [{ value: "", label: "— chưa giao cho ai —" }].concat(
         ds.filter((n) => !n.khoa).map((n) => ({
-          value: n.id, label: n.ho_ten || n.ten_dang_nhap })));
+          value: n.id, label: n.ho_ten || n.ten_dang_nhap
+        })));
     } catch { nguoiChon = null; }
   }
 
   const truong = [
-    { name: "uu_tien", label: "Mức ưu tiên", type: "select",
+    {
+      name: "uu_tien", label: "Mức ưu tiên", type: "select",
       value: v.uu_tien,
-      options: congViec.uuTien.map((u) => ({ value: u.ma, label: u.nhan })) },
-    { name: "han", label: "Hạn", type: "date",
+      options: congViec.uuTien.map((u) => ({ value: u.ma, label: u.nhan }))
+    },
+    {
+      name: "han", label: "Hạn", type: "date",
       hint: "để trống là bỏ hạn",
-      value: v.han ? String(v.han).slice(0, 10) : "" },
+      value: v.han ? String(v.han).slice(0, 10) : ""
+    },
   ];
   if (!cvLaXuLyDon(v)) {
-    truong.push({ name: "trang_thai", label: "Trạng thái", type: "select",
+    truong.push({
+      name: "trang_thai", label: "Trạng thái", type: "select",
       value: v.trang_thai,
-      options: congViec.trangThai.map((t) => ({ value: t.ma, label: t.nhan })) });
+      options: congViec.trangThai.map((t) => ({ value: t.ma, label: t.nhan }))
+    });
   }
   if (nguoiChon) {
-    truong.splice(2, 0, { name: "nguoi_nhan", label: "Người phụ trách",
-                          type: "select", value: v.nguoi_nhan || "",
-                          options: nguoiChon });
+    truong.splice(2, 0, {
+      name: "nguoi_nhan", label: "Người phụ trách",
+      type: "select", value: v.nguoi_nhan || "",
+      options: nguoiChon
+    });
   }
 
   const d = await hoiHop({
     tieu_de: v.tieu_de,
     phu: giaoDuoc ? "" : "Bạn không có quyền giao việc cho người khác — "
-                         + "đổi được ưu tiên, hạn và trạng thái.",
+      + "đổi được ưu tiên, hạn và trạng thái.",
     truong, nut: "Lưu",
   });
   if (!d) return;
@@ -654,7 +676,8 @@ async function loadCongViec() {
      Tổng thì chỉ tăng, và một con số chỉ tăng là con số không ai nhìn. */
   const chuaXong = d.cong_viec.filter(
     (v) => v.trang_thai === "moi" || v.trang_thai === "dang_lam").length;
-  $("#c-congviec").textContent = chuaXong || "";
+  if (typeof dongBoDemCongViec === "function") dongBoDemCongViec(chuaXong);
+  else $("#c-congviec").textContent = chuaXong || "";
   $("#cv-ds").innerHTML = d.cong_viec.length
     ? d.cong_viec.map((v) => cvDong(v, nhanTT, nhanUT)).join("")
     : '<p class="empty">Không có việc nào trong bộ lọc này.</p>';
@@ -677,11 +700,17 @@ $("#cv-loc")?.addEventListener("click", (e) => {
 });
 
 $("#cv-them")?.addEventListener("click", async () => {
+  if (typeof cvxTaoViec === "function") {
+    cvxTaoViec();
+    return;
+  }
   const d = await hoiHop({
     tieu_de: "Việc mới",
     truong: [
-      { name: "tieu_de", label: "Việc cần làm", required: true, maxlength: 200,
-        placeholder: "Gọi lại chị Hoa xác nhận đơn" },
+      {
+        name: "tieu_de", label: "Việc cần làm", required: true, maxlength: 200,
+        placeholder: "Gọi lại chị Hoa xác nhận đơn"
+      },
       { name: "han", label: "Hạn", type: "date", hint: "để trống nếu không có" },
     ],
     nut: "Thêm việc",
@@ -715,7 +744,7 @@ $("#cv-ds")?.addEventListener("click", async (e) => {
   const nhan = e.target.closest("[data-cvnhan]");
   const than = xong ? { trang_thai: "xong" }
     : molai ? { trang_thai: "dang_lam" }
-    : nhan ? { nguoi_nhan: state.toiId, trang_thai: "dang_lam" } : null;
+      : nhan ? { nguoi_nhan: state.toiId, trang_thai: "dang_lam" } : null;
   if (!than) return;
   const id = (xong || molai || nhan).dataset.cvxong
     || (xong || molai || nhan).dataset.cvmolai
@@ -749,10 +778,8 @@ async function loadHoSoAgent() {
     return `<div class="row">
       <span class="row__flag row__flag--${h.bat ? "auto" : "assist"}"></span>
       <div class="row__main">
-        <b>${esc(h.ten)}${h.bat ? "" : ' <span class="pill">đang tắt</span>'}${
-          bi_siet ? ' <span class="pill pill--warn">đã siết về ngưỡng toàn cục</span>' : ""}</b>
-        <span class="row__sub">${esc(h.mo_ta || "—")}${
-          h.huong_dan ? " · có hướng dẫn riêng" : ""}</span>
+        <b>${esc(h.ten)}${h.bat ? "" : ' <span class="pill">đang tắt</span>'}${bi_siet ? ' <span class="pill pill--warn">đã siết về ngưỡng toàn cục</span>' : ""}</b>
+        <span class="row__sub">${esc(h.mo_ta || "—")}${h.huong_dan ? " · có hướng dẫn riêng" : ""}</span>
       </div>
       <div class="row__side">
         <span><span class="pill">ngưỡng ${h.nguong_hieu_luc}</span>
@@ -782,8 +809,7 @@ function hsaMoForm(cu) {
   f.nguong_tu_tin.value = cu && cu.nguong_tu_tin !== null ? String(cu.nguong_tu_tin) : "";
   f.tran_chi_phi.value = cu && cu.tran_chi_phi !== null ? String(cu.tran_chi_phi) : "";
   f.bat.checked = cu ? !!cu.bat : true;
-  $("#hsaGhiChu").textContent = `Toàn cục đang là ngưỡng ${hoSoAgent.toanCuc.nguong_tu_tin} · trần ${
-    usd(hoSoAgent.toanCuc.tran_chi_phi)}.`;
+  $("#hsaGhiChu").textContent = `Toàn cục đang là ngưỡng ${hoSoAgent.toanCuc.nguong_tu_tin} · trần ${usd(hoSoAgent.toanCuc.tran_chi_phi)}.`;
   f.classList.remove("is-hidden");
   f.ten.focus();
 }
@@ -843,26 +869,26 @@ $("#hsa-ds")?.addEventListener("click", async (e) => {
 const truongKhach = { ds: [], kieu: [] };
 
 async function loadTruongKhach() {
+  const doc = typeof coQuyen !== "function" || coQuyen("khach.doc");
+  const sua = typeof coQuyen !== "function" || coQuyen("cau_hinh.sua");
+  if ($("#truong-them")) $("#truong-them").hidden = !doc || !sua;
+  if ($("#truongForm") && (!doc || !sua)) $("#truongForm").classList.add("is-hidden");
+  if (!doc) {
+    truongKhach.ds = [];
+    if ($("#truong-dem")) $("#truong-dem").textContent = "";
+    if ($("#truong-ds")) $("#truong-ds").innerHTML = '<p class="empty">Cần quyền <code>khach.doc</code> để xem trường khách.</p>';
+    return;
+  }
   const d = await api("/truong-khach");
   truongKhach.ds = d.truong;
   truongKhach.kieu = d.kieu;
   const nhanKieu = Object.fromEntries(d.kieu.map((k) => [k.ma, k.nhan]));
   $("#truong-dem").textContent = `${d.truong.length}/${d.toi_da} trường`;
   $("#truong-ds").innerHTML = d.truong.length ? d.truong.map((t) => `
-    <div class="row">
-      <span class="row__flag row__flag--${t.bat_buoc ? "assist" : "auto"}"></span>
-      <div class="row__main">
-        <b>${esc(t.nhan)}${t.bat_buoc ? ' <span class="pill pill--warn">bắt buộc</span>' : ""}</b>
-        <span class="row__sub"><code>${esc(t.ma)}</code> · ${esc(nhanKieu[t.kieu] || t.kieu)}${
-          (t.lua_chon || []).length ? " · " + t.lua_chon.map(esc).join(" / ") : ""}${
-          t.hien_danh_sach ? " · hiện ở danh sách" : ""}</span>
-      </div>
-      <div class="row__side">
-        <span class="row__nut">
-          <button type="button" class="btn btn--sm btn--ghost" data-truongsua="${esc(t.ma)}">Sửa</button>
-          <button type="button" class="btn btn--sm btn--ghost" data-truongxoa="${esc(t.ma)}">Xoá</button>
-        </span>
-      </div>
+    <div class="row"><span class="row__flag row__flag--${t.bat_buoc ? "assist" : "auto"}"></span>
+      <div class="row__main"><b>${esc(t.nhan)}${t.bat_buoc ? ' <span class="pill pill--warn">bắt buộc</span>' : ""}</b>
+        <span class="row__sub"><code>${esc(t.ma)}</code> · ${esc(nhanKieu[t.kieu] || t.kieu)}${(t.lua_chon || []).length ? " · " + t.lua_chon.map(esc).join(" / ") : ""}${t.hien_danh_sach ? " · hiện ở danh sách" : ""}</span></div>
+      ${sua ? `<div class="row__side"><span class="row__nut"><button type="button" class="btn btn--sm btn--ghost" data-truongsua="${esc(t.ma)}">Sửa</button><button type="button" class="btn btn--sm btn--ghost" data-truongxoa="${esc(t.ma)}">Xoá</button></span></div>` : ""}
     </div>`).join("")
     : '<p class="empty">Chưa có trường nào. Bấm <b>Thêm trường</b> để hỏi khách thêm thông tin.</p>';
 }
@@ -944,7 +970,7 @@ $("#truong-ds")?.addEventListener("click", async (e) => {
     if (err.ma === 409 && confirm(`${err.message}\n\nXoá luôn các giá trị ấy?`)) {
       try {
         const d = await api(`/truong-khach/${ma}?xoa_ca_gia_tri=true`,
-                            { method: "DELETE" });
+          { method: "DELETE" });
         toast(`Đã xoá trường và ${d.so_ho_so_da_xoa_gia_tri} giá trị.`);
         await loadTruongKhach();
       } catch (e2) { toast(e2.message, true); }

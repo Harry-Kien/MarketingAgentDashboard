@@ -6,13 +6,18 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import (APIRouter, Depends)
+from fastapi import (APIRouter, Depends, Response)
 from pydantic import BaseModel
 
 from agent import db, runtime
 from agent.channels import registry as channels
-from agent.config import settings
 from agent.core import nhat_ky_kiem_toan
+from agent.core.lien_he_nhom import sql_khong_phai_nhom
+from agent.core.xac_thuc import duoc_phep
+from agent.core.nen_tang import (
+    sql_khong_phai_hoi_thoai_phong_thu,
+    sql_khong_phai_khach_phong_thu,
+)
 
 from .phu_thuoc import (
     _num,
@@ -85,6 +90,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
                coalesce(sum(cost_usd), 0)                            AS cost
         -- hội thoại phòng thử không phải khách
         FROM conversations c WHERE updated_at >= $1 AND channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
           AND {pham_vi % (2, 3)}
         """,
         since, xem_het, nguoi_id,
@@ -93,15 +99,17 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
     msg = await db.fetchrow(
         f"""
         SELECT count(*)                                           AS replies,
-               count(*) FILTER (WHERE grounded IS TRUE)            AS grounded,
-               coalesce(avg(latency_ms), 0)                        AS latency,
-               coalesce(sum(tokens_in), 0)                         AS tin,
-               coalesce(sum(tokens_out), 0)                        AS tout,
-               coalesce(sum(cache_read), 0)                        AS cached
-        FROM messages m WHERE m.role = 'agent' AND m.created_at >= $1
-          AND ($2 OR EXISTS (SELECT 1 FROM conversations c
-                             WHERE c.id = m.conversation_id
-                               AND {pham_vi % (2, 3)}))
+               count(*) FILTER (WHERE m.grounded IS TRUE)         AS grounded,
+               coalesce(avg(m.latency_ms), 0)                     AS latency,
+               coalesce(sum(m.tokens_in), 0)                      AS tin,
+               coalesce(sum(m.tokens_out), 0)                     AS tout,
+               coalesce(sum(m.cache_read), 0)                     AS cached
+        FROM messages m
+        JOIN conversations c ON c.id = m.conversation_id
+        WHERE m.role = 'agent' AND m.created_at >= $1
+          AND c.channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
+          AND {pham_vi % (2, 3)}
         """,
         since, xem_het, nguoi_id,
     ) or {}
@@ -123,6 +131,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
             SELECT DISTINCT m.conversation_id
             FROM messages m JOIN conversations c ON c.id = m.conversation_id
             WHERE m.role = 'agent' AND m.created_at >= $1 AND c.channel <> 'phong_thu'
+              AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
               AND {pham_vi % (2, 3)}
         )
         SELECT count(*) AS ai,
@@ -140,6 +149,7 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
         FROM conversations c
         -- hội thoại phòng thử không phải khách
         WHERE channel <> 'phong_thu'
+          AND {sql_khong_phai_hoi_thoai_phong_thu("c")}
           AND {pham_vi % (1, 2)}
         ORDER BY updated_at DESC
         LIMIT 72
@@ -173,28 +183,19 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
     #
     # Dùng đúng mệnh đề của `/api/khach-vo-chu`: hai định nghĩa lệch nhau là
     # con số nói một đằng, danh sách hiện một nẻo.
-    from agent.core.lien_he_nhom import sql_khong_phai_nhom
-
     vo_chu = await db.fetchrow(
         "SELECT count(*) AS n, min(first_seen) AS lau_nhat FROM contacts "
         "WHERE owner_user_id IS NULL AND status = 'active' AND "
-        + sql_khong_phai_nhom("contacts")
+        + sql_khong_phai_nhom("contacts") + " AND "
+        + sql_khong_phai_khach_phong_thu("contacts")
     ) or {}
 
-    # VIỆC QUÁ HẠN — cùng họ với hai ô trên, cũng không cắt theo 24 giờ.
-    #
-    # Việc đã `xong` hoặc `huy` KHÔNG tính, dù hạn đã qua. Đếm chúng vào là
-    # con số chỉ tăng và không bao giờ giảm — và một con số chỉ tăng là con
-    # số người ta thôi nhìn sau tuần đầu.
-    #
-    # Đếm riêng việc CHƯA GIAO cho ai: đó là thứ dễ rơi nhất, vì không ai
-    # thấy nó trong danh sách "việc của tôi".
-    viec = await db.fetchrow(
-        "SELECT count(*) FILTER (WHERE han < now()) AS qua_han, "
-        "       count(*) FILTER (WHERE nguoi_nhan IS NULL) AS chua_giao, "
-        "       min(han) FILTER (WHERE han < now()) AS han_cu_nhat "
-        "FROM cong_viec WHERE trang_thai IN ('moi', 'dang_lam')"
-    ) or {}
+    # VIỆC CẦN XỬ LÝ & QUÁ HẠN — dùng chung `cong_viec.dem_theo_pham_vi` để
+    # đồng bộ số đếm giữa menu Công việc, tab Danh sách công việc và Tổng quan ca trực.
+    from agent.core import cong_viec as cv
+
+    co_doc_cv = duoc_phep(_quyen, "cong_viec.doc")
+    viec = await cv.dem_theo_pham_vi(_quyen) if co_doc_cv else {}
 
     total = int(conv.get("total") or 0)
     handled = int(conv.get("handled") or 0)
@@ -242,20 +243,21 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
             ),
         },
         "cong_viec": {
+            "can_xu_ly": int(viec.get("can_xu_ly") or 0) if co_doc_cv else None,
             "qua_han": int(viec.get("qua_han") or 0),
-            "chua_giao": int(viec.get("chua_giao") or 0),
+            "chua_giao": int(viec.get("chua_phan_cong") or 0),
             "han_cu_nhat": (
                 viec["han_cu_nhat"].isoformat()
                 if viec.get("han_cu_nhat") else None
             ),
         },
-        "runtime": dict(runtime.STATE),
+        "runtime": await runtime.nap(),
         # Địa chỉ CÔNG KHAI để dashboard dựng URL callback cho Meta.
         # Trình duyệt chỉ biết `location.origin` — tức 127.0.0.1 khi
         # người vận hành mở dashboard tại chỗ. Copy địa chỉ đó dán vào
         # Meta là Meta không bao giờ gọi vào được, mà không có gì nói
         # ra nguyên nhân. Chỉ máy chủ biết địa chỉ thật.
-        "public_base_url": settings.public_base_url.rstrip("/"),
+        "public_base_url": await _public_base_url_hien_hanh(),
         "tape": [
             {
                 "id": str(t["id"]),
@@ -286,50 +288,58 @@ class RuntimeBody(BaseModel):
 
 @router.post("/runtime")
 async def set_runtime(body: RuntimeBody, nguoi: dict = Depends(can_quyen("agent.dieu_khien"))) -> dict:
-    state = await runtime.luu(body.model_dump(exclude_none=True), boi=nguoi["ten_dang_nhap"])
-    await db.log_event("runtime.update", actor="staff", **{k: str(v) for k, v in state.items()})
+    ten = str(nguoi.get("ten_dang_nhap") or nguoi.get("id") or "")
+    state = await runtime.luu(body.model_dump(exclude_none=True), boi=ten)
+    await db.log_event("runtime.update", actor=ten or "system",
+                       boi=ten, **{k: str(v) for k, v in state.items()})
     return state
 
 
-@router.get("/events")
-async def recent_events(limit: int = 50, _quyen: dict = Depends(can_quyen("nhat_ky.doc"))) -> list[dict]:
-    rows = await db.fetch(
-        f"SELECT kind, actor, ref_id, detail, created_at FROM events "
-        f"ORDER BY created_at DESC LIMIT {int(limit)}"
-    )
+@router.get("/events", deprecated=True)
+async def recent_events(
+    response: Response,
+    limit: int = 50,
+    nguoi: dict = Depends(can_quyen("nhat_ky.doc")),
+) -> list[dict]:
+    """API cũ (deprecated): giữ tương thích cho script/test ngoài; ưu tiên dùng `GET /api/nhat-ky`."""
+    response.headers["Deprecation"] = "true"
+    response.headers["Link"] = '</api/nhat-ky>; rel="successor-version"'
+    lim = max(1, min(int(limit), nhat_ky_kiem_toan.TOI_DA_TRANG))
+    kq = await nhat_ky_kiem_toan.tim(nguoi=nguoi, theo_pham_vi=True, limit=lim)
     return [
         {
-            "kind": r["kind"],
-            "actor": r["actor"],
-            "ref_id": str(r["ref_id"]) if r["ref_id"] else None,
-            # Làm sạch lúc ĐỌC (phiếu việc mục 18 điểm 13): dòng cũ ghi trước
-            # khi có quy tắc che vẫn nằm trong bảng.
-            "detail": nhat_ky_kiem_toan.lam_sach(r["detail"]),
-            "at": r["created_at"].isoformat(),
+            "kind": b["kind"],
+            "actor": (b["tac_nhan"].get("ten") or b["tac_nhan"].get("loai") or "he_thong"),
+            "ref_id": b["ref_id"],
+            "detail": b["chi_tiet"],
+            "at": b["luc"],
         }
-        for r in rows
+        for b in kq["items"]
     ]
+
+
+async def _public_base_url_hien_hanh() -> str:
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nem_loi=False)
+    if cau_hinh_dong.loi_doc("PUBLIC_BASE_URL"):
+        return ""
+    return (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
 
 
 @router.get("/channels")
 async def list_channels(_quyen: dict = Depends(can_quyen("kenh.doc"))) -> dict:
     """
     Kênh nào đang nối vào hệ thống, và đi bằng cơ chế gì.
-
-    Hai kênh chạy ngược nhau (ZaloCRM kéo, Chatwoot đẩy) mà agent không
-    phân biệt — đây là chỗ nhìn thấy điều đó.
     """
+    goc = await _public_base_url_hien_hanh()
     bat = set(channels.dang_bat())
-    co_che = {"zalocrm": "polling", "chatwoot": "webhook"}
     return {"channels": [
         {
             "ten": ten,
             "dang_bat": ten in bat,
-            "co_che": co_che.get(ten, "webhook"),
-            "webhook_url": (
-                f"{settings.public_base_url}/webhook/{ten}"
-                if co_che.get(ten) == "webhook" else ""
-            ),
+            "co_che": "webhook",
+            "webhook_url": f"{goc}/webhook/{ten}",
         }
         for ten in channels.tat_ca()
     ]}
@@ -346,42 +356,73 @@ async def list_channels(_quyen: dict = Depends(can_quyen("kenh.doc"))) -> dict:
 
 @router.get("/cost")
 async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.doc"))) -> dict:
-    """Chi phí theo ngày, theo model, và các hội thoại tốn nhất."""
+    """Chi phí theo ngày, theo model, và các hội thoại tốn nhất (theo phạm vi quyền & giờ VN)."""
+    from agent.core.lich_lam_viec import VN
+
+    so_ngay = max(1, min(int(ngay), 366))
+    vn_tz = VN  # UTC+7 cố định — xem gio_lam_viec.py, mục MÚI GIỜ
+    hom_nay = datetime.now(vn_tz).date()
+    tu_ngay = hom_nay - timedelta(days=so_ngay - 1)
+    xem_het = _xem_tat_ca_kenh(_quyen)
+    nguoi_id = uuid.UUID(str(_quyen["id"]))
+    pham_vi_sql = (
+        f"c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
+        "AND ($3::bool OR EXISTS (SELECT 1 FROM account_memberships am "
+        "                         WHERE am.account_id = c.account_id AND am.user_id = $4))"
+    )
+    khoang_sql = (
+        "WITH khoang AS ("
+        "  SELECT ($1::date)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' AS tu,"
+        "         ($2::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' AS den"
+        ") "
+    )
+
     theo_ngay = await db.fetch(
-        """
-        SELECT date_trunc('day', created_at)::date AS ngay,
-               count(*)                            AS so_tin,
-               coalesce(sum(cost_usd), 0)          AS chi_phi,
-               coalesce(sum(tokens_in), 0)         AS token_vao,
-               coalesce(sum(tokens_out), 0)        AS token_ra,
-               coalesce(sum(cache_read), 0)        AS token_cache
-        FROM messages
-        WHERE role = 'agent' AND created_at > now() - ($1 || ' days')::interval
+        khoang_sql + f"""
+        SELECT (m.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS ngay,
+               count(*)                                             AS so_tin,
+               coalesce(sum(m.cost_usd), 0)                         AS chi_phi,
+               coalesce(sum(m.tokens_in), 0)                        AS token_vao,
+               coalesce(sum(m.tokens_out), 0)                       AS token_ra,
+               coalesce(sum(m.cache_read), 0)                       AS token_cache
+        FROM messages m
+        JOIN conversations c ON c.id = m.conversation_id, khoang k
+        WHERE m.role = 'agent'
+          AND m.created_at >= k.tu AND m.created_at < k.den
+          AND {pham_vi_sql}
         GROUP BY 1 ORDER BY 1
         """,
-        str(ngay),
+        tu_ngay, hom_nay, xem_het, nguoi_id,
     )
     theo_model = await db.fetch(
-        """
-        SELECT coalesce(model, '(không ghi)')      AS model,
-               count(*)                            AS so_tin,
-               coalesce(sum(cost_usd), 0)          AS chi_phi,
-               coalesce(avg(latency_ms), 0)        AS tre_tb
-        FROM messages
-        WHERE role = 'agent' AND created_at > now() - ($1 || ' days')::interval
+        khoang_sql + f"""
+        SELECT coalesce(nullif(m.model, ''), '(không ghi)') AS model,
+               count(*)                                     AS so_tin,
+               coalesce(sum(m.cost_usd), 0)                 AS chi_phi,
+               coalesce(avg(m.latency_ms), 0)               AS tre_tb
+        FROM messages m
+        JOIN conversations c ON c.id = m.conversation_id, khoang k
+        WHERE m.role = 'agent'
+          AND m.created_at >= k.tu AND m.created_at < k.den
+          AND {pham_vi_sql}
         GROUP BY 1 ORDER BY chi_phi DESC
         """,
-        str(ngay),
+        tu_ngay, hom_nay, xem_het, nguoi_id,
     )
     dat_nhat = await db.fetch(
-        """
-        SELECT c.id, c.customer_name, c.channel, c.msg_count,
-               coalesce(c.cost_usd, 0) AS chi_phi
-        FROM conversations c
-        WHERE c.updated_at > now() - ($1 || ' days')::interval
-        ORDER BY c.cost_usd DESC NULLS LAST LIMIT 5
+        khoang_sql + f"""
+        SELECT c.id, c.customer_name, coalesce(c.nen_tang, c.channel) AS channel,
+               count(m.id) AS msg_count,
+               coalesce(sum(m.cost_usd), 0) AS chi_phi
+        FROM messages m
+        JOIN conversations c ON c.id = m.conversation_id, khoang k
+        WHERE m.role = 'agent'
+          AND m.created_at >= k.tu AND m.created_at < k.den
+          AND {pham_vi_sql}
+        GROUP BY c.id, c.customer_name, coalesce(c.nen_tang, c.channel)
+        ORDER BY chi_phi DESC, msg_count DESC LIMIT 5
         """,
-        str(ngay),
+        tu_ngay, hom_nay, xem_het, nguoi_id,
     )
 
     def _so(rows, *cot):
@@ -399,6 +440,7 @@ async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.d
             r[k] = int(r[k] or 0)
     for r in dat_nhat:
         r["id"] = str(r["id"])
+        r["msg_count"] = int(r["msg_count"] or 0)
 
     tong = sum(r["chi_phi"] for r in theo_ngay)
     t_vao = sum(r["token_vao"] for r in theo_ngay)
@@ -406,7 +448,9 @@ async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.d
     so_tin = sum(r["so_tin"] for r in theo_ngay)
 
     return {
-        "ngay": ngay,
+        "ngay": so_ngay,
+        "tu": tu_ngay.isoformat(),
+        "den": hom_nay.isoformat(),
         "theo_ngay": theo_ngay,
         "theo_model": theo_model,
         "hoi_thoai_dat_nhat": dat_nhat,
@@ -414,13 +458,14 @@ async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.d
             "chi_phi_usd": round(tong, 6),
             "chi_phi_vnd": round(tong * 25000),
             "so_tin": so_tin,
-            "trung_binh_moi_tin": round(tong / so_tin, 6) if so_tin else 0,
+            "trung_binh_moi_tin": round(tong / so_tin, 6) if so_tin else None,
             "token_vao": t_vao,
             "token_ra": sum(r["token_ra"] for r in theo_ngay),
-            # Tỉ lệ token đọc từ cache. Vertex không tự cache, phải tự đặt
-            # cache_control lên khối ổn định — con số này cho biết việc đó
-            # có thật sự ăn thua không.
-            "ty_le_cache": round(t_cache / t_vao * 100, 1) if t_vao else 0.0,
+            # Trong llm.py, `tokens_in` chỉ đếm phần chưa cache; mẫu số đúng là `t_vao + t_cache`.
+            "ty_le_cache": (
+                round(t_cache / (t_vao + t_cache) * 100, 1)
+                if (t_vao + t_cache) else None
+            ),
         },
     }
 
@@ -429,28 +474,19 @@ async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.d
 async def analytics_khach(ngay: int = 30, _quyen: dict = Depends(can_quyen("bao_cao.doc"))) -> dict:
     """
     Khách đến từ đâu, và mỗi kênh chạy tốt tới mức nào.
-
-    Trả lời câu hỏi cơ bản nhất của người vận hành: khách của mình đến từ
-    kênh nào, kênh nào agent tự lo được, kênh nào phải gọi người liên tục.
-    (Từng nằm trong `noi_dung_api.py` cạnh số liệu bài đăng; chuyển sang
-    đây khi gỡ tính năng đăng bài ngày 19.11.2026.)
-
-    Mỗi kênh một dòng, kèm hai tỷ lệ đáng nhìn nhất:
-      tu_xu_ly   agent xử lý trọn, không cần người
-      chuyen_nguoi  agent tự nhận không đủ thẩm quyền
-
-    Kênh có tỷ lệ chuyển người cao bất thường không phải là kênh tệ — thường
-    là kênh có loại câu hỏi khác hẳn, và đó là tín hiệu để bổ sung tài liệu
-    cho đúng chỗ.
     """
     tu = datetime.now(timezone.utc) - timedelta(days=max(1, min(ngay, 365)))
+    xem_het = _xem_tat_ca_kenh(_quyen)
+    nguoi_id = uuid.UUID(str(_quyen["id"]))
+    pham_vi_sql = (
+        f"c.channel <> 'phong_thu' AND {sql_khong_phai_hoi_thoai_phong_thu('c')} "
+        "AND ($2::bool OR EXISTS (SELECT 1 FROM account_memberships am "
+        "                         WHERE am.account_id = c.account_id AND am.user_id = $3))"
+    )
 
     rows = await db.fetch(
-        """
+        f"""
         SELECT c.channel,
-               -- Gộp theo NỀN TẢNG GỐC khi có. Chatwoot mà không tách thì
-               -- Facebook, Instagram, WhatsApp bị nhập làm một dòng, và
-               -- bảng này mất đúng thứ nó sinh ra để trả lời.
                coalesce(c.nen_tang, c.channel)                      AS nen_tang,
                count(*)                                            AS hoi_thoai,
                count(DISTINCT c.customer_ref)                      AS khach,
@@ -461,28 +497,26 @@ async def analytics_khach(ngay: int = 30, _quyen: dict = Depends(can_quyen("bao_
                coalesce(sum(c.cost_usd), 0)                        AS chi_phi,
                max(c.updated_at)                                   AS gan_nhat
         FROM conversations c
-        WHERE c.updated_at >= $1
+        WHERE c.updated_at >= $1 AND {pham_vi_sql}
         GROUP BY c.channel, coalesce(c.nen_tang, c.channel)
         ORDER BY count(*) DESC
         """,
-        tu,
+        tu, xem_het, nguoi_id,
     )
 
-    # Chất lượng trả lời đo ở bảng `messages`, không gộp chung được vào câu
-    # trên vì join sẽ nhân bản dòng và làm sai mọi phép đếm hội thoại.
     chat_luong = {
         r["nen_tang"]: r
         for r in await db.fetch(
-            """
+            f"""
             SELECT coalesce(c.nen_tang, c.channel)         AS nen_tang,
                    count(*)                                    AS luot_tra_loi,
                    count(*) FILTER (WHERE m.grounded IS TRUE)  AS co_can_cu,
                    coalesce(avg(m.latency_ms), 0)              AS tre_tb
             FROM messages m JOIN conversations c ON c.id = m.conversation_id
-            WHERE m.role = 'agent' AND m.created_at >= $1
+            WHERE m.role = 'agent' AND m.created_at >= $1 AND {pham_vi_sql}
             GROUP BY coalesce(c.nen_tang, c.channel)
             """,
-            tu,
+            tu, xem_het, nguoi_id,
         )
     }
 

@@ -1,0 +1,707 @@
+{
+  "retest_01": {
+    "retest_id": "RETEST-01",
+    "skus": [
+      "POC-RT01-A-51411",
+      "POC-RT01-B-51411"
+    ],
+    "case_1a_initial_submit": {
+      "so": {
+        "name": "SAL-ORD-2026-00281",
+        "docstatus": 1,
+        "status": "To Deliver and Bill",
+        "total": 700000.0,
+        "discount_amount": 0.0,
+        "additional_discount_percentage": 0.0,
+        "grand_total": 700000.0,
+        "coupon_code": null,
+        "items": [
+          {
+            "name": "erbt6h77oe",
+            "item_code": "POC-RT01-A-51411",
+            "qty": 2.0,
+            "price_list_rate": 350000.0,
+            "rate": 350000.0,
+            "discount_amount": 0.0,
+            "discount_percentage": 0.0,
+            "reserve_stock": 1,
+            "stock_reserved_qty": 2.0
+          }
+        ]
+      },
+      "all_sres_for_so": [
+        {
+          "name": "MAT-SRE-2026-00136",
+          "item_code": "POC-RT01-A-51411",
+          "voucher_detail_no": "erbt6h77oe",
+          "voucher_qty": 2.0,
+          "reserved_qty": 2.0,
+          "delivered_qty": 0.0,
+          "status": "Reserved",
+          "docstatus": 1
+        }
+      ],
+      "bins": {
+        "POC-RT01-A-51411": {
+          "actual_qty": 10.0,
+          "reserved_qty": 2.0,
+          "reserved_stock": 2.0,
+          "projected_qty": 8.0
+        },
+        "POC-RT01-B-51411": {
+          "actual_qty": 10.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 10.0
+        }
+      }
+    },
+    "case_1b_inc_2_to_4_and_add_b": {
+      "http_status": 200,
+      "msg": "Stock Reservation Entries Cancelled",
+      "snapshot": {
+        "so": {
+          "name": "SAL-ORD-2026-00281",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 1650000.0,
+          "discount_amount": 0.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 1650000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "erbt6h77oe",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 4.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 4.0
+            },
+            {
+              "name": "eriq5a5dus",
+              "item_code": "POC-RT01-B-51411",
+              "qty": 1.0,
+              "price_list_rate": 0.0,
+              "rate": 250000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 1.0
+            }
+          ]
+        },
+        "all_sres_for_so": [
+          {
+            "name": "MAT-SRE-2026-00136",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00137",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 4.0,
+            "reserved_qty": 4.0,
+            "delivered_qty": 0.0,
+            "status": "Reserved",
+            "docstatus": 1
+          },
+          {
+            "name": "MAT-SRE-2026-00138",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Reserved",
+            "docstatus": 1
+          }
+        ],
+        "bins": {
+          "POC-RT01-A-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 4.0,
+            "reserved_stock": 4.0,
+            "projected_qty": 6.0
+          },
+          "POC-RT01-B-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 9.0
+          }
+        }
+      }
+    },
+    "case_1c_dec_4_to_1": {
+      "http_status": 200,
+      "msg": "Stock Reservation Entries Cancelled",
+      "snapshot": {
+        "so": {
+          "name": "SAL-ORD-2026-00281",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 600000.0,
+          "discount_amount": 0.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 600000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "erbt6h77oe",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 1.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 1.0
+            },
+            {
+              "name": "eriq5a5dus",
+              "item_code": "POC-RT01-B-51411",
+              "qty": 1.0,
+              "price_list_rate": 0.0,
+              "rate": 250000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 1.0
+            }
+          ]
+        },
+        "all_sres_for_so": [
+          {
+            "name": "MAT-SRE-2026-00136",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00137",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 4.0,
+            "reserved_qty": 4.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00138",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00139",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Reserved",
+            "docstatus": 1
+          },
+          {
+            "name": "MAT-SRE-2026-00140",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Reserved",
+            "docstatus": 1
+          }
+        ],
+        "bins": {
+          "POC-RT01-A-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 9.0
+          },
+          "POC-RT01-B-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 9.0
+          }
+        }
+      }
+    },
+    "case_1d_remove_sku_b": {
+      "http_status": 200,
+      "msg": "Stock Reservation Entries Cancelled",
+      "snapshot": {
+        "so": {
+          "name": "SAL-ORD-2026-00281",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 350000.0,
+          "discount_amount": 0.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 350000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "erbt6h77oe",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 1.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 1.0
+            }
+          ]
+        },
+        "all_sres_for_so": [
+          {
+            "name": "MAT-SRE-2026-00136",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00137",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 4.0,
+            "reserved_qty": 4.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00138",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00139",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00140",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00141",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Reserved",
+            "docstatus": 1
+          }
+        ],
+        "bins": {
+          "POC-RT01-A-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 9.0
+          },
+          "POC-RT01-B-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        }
+      }
+    },
+    "case_1e1_over_stock_partial_off": {
+      "http_status": 200,
+      "msg": "Stock Reservation Entries Cancelled",
+      "snapshot": {
+        "so": {
+          "name": "SAL-ORD-2026-00281",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 8750000.0,
+          "discount_amount": 0.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 8750000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "erbt6h77oe",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 25.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 0.0
+            }
+          ]
+        },
+        "all_sres_for_so": [
+          {
+            "name": "MAT-SRE-2026-00136",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00137",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 4.0,
+            "reserved_qty": 4.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00138",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00139",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00140",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00141",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          }
+        ],
+        "bins": {
+          "POC-RT01-A-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 25.0,
+            "reserved_stock": 0.0,
+            "projected_qty": -15.0
+          },
+          "POC-RT01-B-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        }
+      }
+    },
+    "case_1e2_over_stock_partial_on": {
+      "http_status": 200,
+      "msg": "{}",
+      "snapshot": {
+        "so": {
+          "name": "SAL-ORD-2026-00281",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 7000000.0,
+          "discount_amount": 0.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 7000000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "erbt6h77oe",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 20.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 0.0
+            }
+          ]
+        },
+        "all_sres_for_so": [
+          {
+            "name": "MAT-SRE-2026-00136",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00137",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 4.0,
+            "reserved_qty": 4.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00138",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00139",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00140",
+            "item_code": "POC-RT01-B-51411",
+            "voucher_detail_no": "eriq5a5dus",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          },
+          {
+            "name": "MAT-SRE-2026-00141",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0,
+            "status": "Cancelled",
+            "docstatus": 2
+          }
+        ],
+        "bins": {
+          "POC-RT01-A-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 20.0,
+            "reserved_stock": 0.0,
+            "projected_qty": -10.0
+          },
+          "POC-RT01-B-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        }
+      }
+    },
+    "case_1f1_auto_tx_rule_below_min_amt": {
+      "before": {
+        "name": "SAL-ORD-2026-00282",
+        "docstatus": 1,
+        "status": "To Deliver and Bill",
+        "total": 700000.0,
+        "discount_amount": 50000.0,
+        "additional_discount_percentage": 0.0,
+        "grand_total": 650000.0,
+        "coupon_code": null,
+        "items": [
+          {
+            "name": "etagq8vkgp",
+            "item_code": "POC-RT01-A-51411",
+            "qty": 2.0,
+            "price_list_rate": 350000.0,
+            "rate": 350000.0,
+            "discount_amount": 0.0,
+            "discount_percentage": 0.0,
+            "reserve_stock": 1,
+            "stock_reserved_qty": 2.0
+          }
+        ]
+      },
+      "http_status": 200,
+      "after": {
+        "name": "SAL-ORD-2026-00282",
+        "docstatus": 1,
+        "status": "To Deliver and Bill",
+        "total": 350000.0,
+        "discount_amount": 50000.0,
+        "additional_discount_percentage": 0.0,
+        "grand_total": 300000.0,
+        "coupon_code": null,
+        "items": [
+          {
+            "name": "etagq8vkgp",
+            "item_code": "POC-RT01-A-51411",
+            "qty": 1.0,
+            "price_list_rate": 350000.0,
+            "rate": 350000.0,
+            "discount_amount": 0.0,
+            "discount_percentage": 0.0,
+            "reserve_stock": 1,
+            "stock_reserved_qty": 1.0
+          }
+        ]
+      }
+    },
+    "case_1f2_coupon_pct_recalc_on_qty_inc": {
+      "before": {
+        "name": "SAL-ORD-2026-00283",
+        "docstatus": 1,
+        "status": "To Deliver and Bill",
+        "total": 350000.0,
+        "discount_amount": 70000.0,
+        "additional_discount_percentage": 20.0,
+        "grand_total": 280000.0,
+        "coupon_code": "POC-VOUCHER-LIMIT5",
+        "items": [
+          {
+            "name": "etrhd5e6o3",
+            "item_code": "POC-RT01-A-51411",
+            "qty": 1.0,
+            "price_list_rate": 350000.0,
+            "rate": 350000.0,
+            "discount_amount": 0.0,
+            "discount_percentage": 0.0,
+            "reserve_stock": 1,
+            "stock_reserved_qty": 1.0
+          }
+        ]
+      },
+      "http_status": 200,
+      "after": {
+        "name": "SAL-ORD-2026-00283",
+        "docstatus": 1,
+        "status": "To Deliver and Bill",
+        "total": 700000.0,
+        "discount_amount": 140000.0,
+        "additional_discount_percentage": 20.0,
+        "grand_total": 560000.0,
+        "coupon_code": "POC-VOUCHER-LIMIT5",
+        "items": [
+          {
+            "name": "etrhd5e6o3",
+            "item_code": "POC-RT01-A-51411",
+            "qty": 2.0,
+            "price_list_rate": 350000.0,
+            "rate": 350000.0,
+            "discount_amount": 0.0,
+            "discount_percentage": 0.0,
+            "reserve_stock": 1,
+            "stock_reserved_qty": 2.0
+          }
+        ]
+      }
+    }
+  },
+  "retest_07": {
+    "retest_id": "RETEST-07",
+    "cases": {
+      "1_clean_no_links": {
+        "sku": "POC-RT07-CLEAN-51411",
+        "delete_http": 202,
+        "msg": "{'data': 'ok'}"
+      },
+      "2_item_price_only": {
+        "sku": "POC-RT07-PRICE-51411",
+        "delete_http": 202,
+        "msg": "{'data': 'ok'}",
+        "item_prices_remaining": 0
+      },
+      "3_pricing_rule_only": {
+        "sku": "POC-RT07-PRULE-51411",
+        "pricing_rule": "PRLE-0005",
+        "delete_http": 417,
+        "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-PRULE-51411\">POC-RT07-PRULE-51411</a> is linked with Pricing Rule <a href=\"http://127.0.0.1/app/pricing-rule/PRLE-0005\">PRLE-0005</a> "
+      },
+      "4a_so_draft_only_no_sle": {
+        "sku": "POC-RT07-SODRAFT-51411",
+        "sales_order": "SAL-ORD-2026-00284",
+        "so_docstatus": 0,
+        "delete_http": 417,
+        "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-SODRAFT-51411\">POC-RT07-SODRAFT-51411</a> is linked with Sales Order <a href=\"http://127.0.0.1/app/sales-order/SAL-ORD-2026-00284\">SAL-ORD-2026-00284</a> "
+      },
+      "4b_so_submitted_only_no_sle": {
+        "sku": "POC-RT07-SOSUB-51411",
+        "sales_order": "SAL-ORD-2026-00284",
+        "so_docstatus": 1,
+        "delete_http": 417,
+        "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-SOSUB-51411\">POC-RT07-SOSUB-51411</a> is linked with Sales Order <a href=\"http://127.0.0.1/app/sales-order/SAL-ORD-2026-00284\">SAL-ORD-2026-00284</a> "
+      },
+      "5_sle_only_no_pr_no_so": {
+        "sku": "POC-RT07-SLE-51411",
+        "sle_count": 1,
+        "delete_http": 417,
+        "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-SLE-51411\">POC-RT07-SLE-51411</a> is linked with Stock Entry <a href=\"http://127.0.0.1/app/stock-entry/MAT-STE-2026-00058\">MAT-STE-2026-00058</a> "
+      }
+    }
+  }
+}

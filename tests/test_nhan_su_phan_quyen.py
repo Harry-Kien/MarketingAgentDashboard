@@ -408,7 +408,7 @@ def test_khoa_nguoi_dang_giu_viec_thi_canh_bao_roi_chuyen_viec(app_that):
         _them_thanh_vien(app_that, tk, u)
     _khach_nhan(app_that, tk, "Chị Mai", "em cần tư vấn kem")
     cid = _giao_hoi_thoai(qt, app_that, a)
-    r = qt.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Mai", "nguoi_nhan": a})
+    r = qt.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Mai", "nguoi_nhan": a, "conversation_id": cid})
     assert r.status_code == 201, r.text
     viec_id = r.json()["id"]
 
@@ -460,8 +460,11 @@ def test_khoa_de_lai_viec_phai_noi_ro_va_duoc_ghi_lai(app_that):
     """
     qt = _quan_tri_vao(app_that)
     a, _ = _nhan_vien_moi(qt, "nv.lo.mk")
+    from agent import db
+    kh_id = str(_sql(app_that, lambda: db.pool().fetchval(
+        "INSERT INTO contacts (display_name) VALUES ('Khách NS') RETURNING id")))
     assert qt.post("/api/cong-viec", json={"tieu_de": "Việc dở dang",
-                                           "nguoi_nhan": a}).status_code == 201
+                                           "nguoi_nhan": a, "contact_id": kh_id}).status_code == 201
     assert qt.post("/api/nguoi-dung/nv.lo.mk/khoa?khoa=true").status_code == 409
     assert qt.post("/api/nguoi-dung/nv.lo.mk/khoa?khoa=true&bo_qua_viec=true").status_code == 200
     khoa = next(x for x in _lich_su(qt, ref_id=a) if x["loai"] == "auth.khoa_nguoi_dung")

@@ -60,10 +60,14 @@ async def _kiem_model() -> dict:
     from agent import cau_hinh_dong
     from agent.core import llm
 
+    loi_csdl = cau_hinh_dong.loi_nhom("model")
+    if loi_csdl:
+        return _muc("Model ngôn ngữ", HONG, loi_csdl[:150])
+
     p = llm.provider()
     ok, chi_tiet, ms = await llm.kiem_khoa(
         provider_name=p,
-        model=cau_hinh_dong.lay("MODEL_CHEAP") or settings.model_cheap,
+        model=cau_hinh_dong.lay("MODEL_CHEAP"),
     )
     if ok:
         return _muc("Model ngôn ngữ", TOT, f"{chi_tiet} · {p}", latency_ms=ms)
@@ -192,8 +196,6 @@ async def _kiem_kenh() -> dict:
     bỏ qua đúng cái ô mà họ mở ra để tin. Và nếu một ngày kênh native chết
     thật, ô này vẫn nói y hệt — nó chưa từng nhìn vào đó.
     """
-    from agent.channels import registry as channels
-
     native = ""
     try:
         r = await db.fetch(
@@ -220,28 +222,10 @@ async def _kiem_kenh() -> dict:
             f"khách vào sẽ bị từ chối: {', '.join(thieu)}",
         )
 
-    bat = []
-    if settings.zalocrm_api_key:
-        bat.append("zalocrm")
-    if settings.chatwoot_base_url and settings.chatwoot_api_token:
-        bat.append("chatwoot")
-
-    if not bat:
-        if native:
-            # Có kênh native là ĐỦ. Hai kênh di sản tắt là chuyện bình
-            # thường, không phải thiếu sót.
-            return _muc("Kênh nhận tin", TOT, native)
-        return _muc("Kênh nhận tin", CANH_BAO,
-                    "chưa nối kênh nào — hệ thống chạy nhưng không có khách vào")
-
-    them = f" · {native}" if native else ""
-    try:
-        tin = await asyncio.wait_for(channels.keo_tin_moi(), timeout=20)
-        return _muc("Kênh nhận tin", TOT,
-                    f"{', '.join(bat)} · {len(tin)} tin chờ{them}")
-    except Exception as exc:  # noqa: BLE001
-        return _muc("Kênh nhận tin", HONG,
-                    f"{', '.join(bat)}: {type(exc).__name__}: {exc}"[:140])
+    if native:
+        return _muc("Kênh nhận tin", TOT, native)
+    return _muc("Kênh nhận tin", CANH_BAO,
+                "chưa nối kênh nào — hệ thống chạy nhưng không có khách vào")
 
 
 # Dấu mốc mặt phẳng điều khiển (`scripts/cua_hang.py`) ghi vào volume dữ
@@ -413,7 +397,12 @@ async def _kiem_cong_cong_khai() -> dict:
     """
     import httpx
 
-    goc = (settings.public_base_url or "").strip().rstrip("/")
+    from agent import cau_hinh_dong
+
+    loi_csdl = cau_hinh_dong.loi_doc("PUBLIC_BASE_URL")
+    if loi_csdl:
+        return _muc("Cổng công khai", HONG, loi_csdl[:150])
+    goc = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
     if not goc:
         return _muc("Cổng công khai", CANH_BAO,
                     "chưa đặt PUBLIC_BASE_URL — webhook không tới được")
@@ -479,7 +468,7 @@ async def _kiem_khach_cho_lau() -> dict:
     if not gio_lam_viec.dang_trong_gio():
         return _muc("Khách chờ người", TOT, "ngoài giờ trực")
 
-    nguong = max(1, int(settings.cho_nguoi_toi_da_phut))
+    nguong = max(1, settings.cho_nguoi_toi_da_phut)
     try:
         row = await db.fetchrow(
             """
@@ -531,6 +520,12 @@ async def _kiem_erp() -> dict:
                     "`python -m scripts.thu_erp`.")
 
     t0 = time.perf_counter()
+    if (settings.erp_loai or "tep").strip().lower() == "erpnext":
+        from agent import cau_hinh_dong
+
+        loi_csdl = cau_hinh_dong.loi_nhom("erp")
+        if loi_csdl:
+            return _muc("Kho / ERP", HONG, loi_csdl[:150])
     try:
         cong = nha_may.cong()
         song = await cong.suc_khoe()
@@ -595,7 +590,12 @@ async def tong_kiem() -> dict:
     Song song vì tổng thời gian phải đủ ngắn để người vận hành bấm F5 xem
     được — nối tiếp thì riêng phép gọi model đã có thể mất 45 giây.
     """
+    from agent import cau_hinh_dong
+
     t0 = time.perf_counter()
+    # Đồng bộ một lần trước khi chạy song song để _kiem_model và _kiem_erp cùng
+    # dùng bản cấu hình mới nhất mà không tăng gấp đôi truy vấn CSDL (KN-08).
+    await cau_hinh_dong.dong_bo(nem_loi=False)
     muc = await asyncio.gather(
         _kiem_db(), _kiem_model(), _kiem_embedding_khop(), _kiem_kenh(),
         _kiem_cong_cong_khai(),
@@ -617,6 +617,6 @@ async def tong_kiem() -> dict:
     return {
         "trang_thai": HONG if co_hong else (CANH_BAO if co_canh else TOT),
         "kiem_trong_ms": int((time.perf_counter() - t0) * 1000),
-        "agent": dict(runtime.STATE),
+        "agent": await runtime.nap(),
         "muc": sach,
     }

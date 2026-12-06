@@ -34,8 +34,6 @@ data/eval/golden.jsonl
 .ruff_cache
 __pycache__
 **/__pycache__
-ZaloCRM
-chatwoot-personal
 video-studio
 output
 tests

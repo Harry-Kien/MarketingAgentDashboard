@@ -810,9 +810,9 @@ MUC: tuple[Muc, ...] = (
                (T + "test_cong_tac_ai_toan_cuc.py::test_nhan_vien_da_tiep_quan_thi_AI_khong_tra_loi_du_dang_BAT",
                 T + "test_cong_tac_ai_toan_cuc.py::test_bat_lai_AI_khong_gianh_hoi_thoai_nhan_vien_dang_cam",
                 T + "test_cong_tac_ai_toan_cuc.py::test_agent_bat_xet_nguoi_tiep_quan_TRUOC_cong_tac")),
-        YeuCau("Chế độ Gợi ý / Tự động rời thanh trên vào Cấu hình cơ bản (ngắt khẩn cấp ở lại "
-               "thanh trên)", DAT,
-               (T + "test_cay_menu.py::test_bo_chon_che_do_roi_thanh_tren_vao_cau_hinh_co_ban",)),
+        YeuCau("Chế độ Gợi ý / Tự động và công tắc AI rời thanh trên / Cấu hình cơ bản sang "
+               "Chính sách & Ủy quyền (ngắt khẩn cấp ở lại thanh trên)", DAT,
+               (T + "test_cay_menu.py::test_bo_chon_che_do_roi_cau_hinh_co_ban_sang_uy_quyen",)),
         YeuCau("Một cấu hình AI chung cho mọi kênh", MOT_PHAN,
                (T + "test_cay_menu.py::test_khe_nha_cung_cap_nam_trong_ai_co_ban",
                 T + "test_agent_bat_theo_kenh.py::test_tat_theo_kenh_thi_chan_va_NOI_RO_LY_DO",
@@ -848,7 +848,7 @@ MUC: tuple[Muc, ...] = (
                "chạy bằng node)", DAT,
                (T + "test_thanh_thong_tin_hoi_thoai.py::test_bang_nut_theo_trang_thai_va_quyen",
                 T + "test_thanh_thong_tin_hoi_thoai.py::test_khong_bao_gio_qua_nhieu_nut_mot_luc",
-                T + "test_thanh_thong_tin_hoi_thoai.py::test_tu_gui_moi_duyet_truoc_va_nguoc_lai")),
+                T + "test_ba_ht_01_trang_thai_va_hanh_dong.py::test_ba_ht_01_dong_bo_trang_thai_va_ma_tran_hanh_dong")),
         YeuCau("Ô soạn hai kiểu \"Trả lời khách\" / \"Ghi chú nội bộ\"; kiểu ghi chú không bao "
                "giờ gọi đường gửi; bản nháp tách theo kiểu", DAT,
                (T + "test_thanh_thong_tin_hoi_thoai.py::test_o_soan_kieu_ghi_chu_khong_bao_gio_goi_duong_gui",
@@ -1232,8 +1232,9 @@ MUC: tuple[Muc, ...] = (
             "agent/api/lich_ca.py", "agent/migrations/versions/0061_he_thong_giao_viec.sql",
             "dashboard/src/25-cong-viec.js", "dashboard/src/16-lich-ca.js"),
         api=("GET /api/cong-viec", "POST /api/cong-viec", "GET /api/cong-viec/tong-quan",
+             "GET /api/ca-truc/tong-quan",
              "GET /api/cong-viec/{cong_viec_id}", "PUT /api/cong-viec/{cong_viec_id}",
-             "POST /api/cong-viec/{cong_viec_id}/tien-do", "POST /api/cong-viec/{cong_viec_id}/tu-dong-giao"),
+             "POST /api/cong-viec/{cong_viec_id}/tu-dong-giao"),
         giao_dien=("view:congviec", "tab:cv-ca-truc", "tab:cv-danh-sach"),
         nghiem_thu=("test_07_chuyen_giao_bao_nguoi_va_giao_viec", "test_14_lich_ca_va_lich_nghi",
                     "test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su"),

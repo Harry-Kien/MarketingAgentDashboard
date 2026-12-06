@@ -38,6 +38,154 @@ SP = {"ma": "SP1", "ten": "Kem dưỡng ẩm Aurora", "gia": 100000}
 DIA_CHI = "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh"
 
 
+@pytest.mark.parametrize("dau_hieu", ["don", "hoi_thoai", "nen_tang", "tai_khoan", "dinh_danh"])
+def test_ba_kenh_01_2_chan_ghi_don_phong_thu_truoc_tac_dung_phu(
+    app_that, monkeypatch, dau_hieu,
+):
+    """API và service dùng chung phải từ chối cả đơn cũ mang channel thật."""
+    from unittest.mock import AsyncMock
+
+    from agent import db
+    from agent.core import cong_viec, thao_tac_don
+    from agent.erp import day_don, dong_bo_van_don
+    from agent.shipping import doi_soat, service
+
+    cam = AsyncMock(side_effect=AssertionError("Đơn Phòng thử không được gọi dịch vụ thật"))
+    for module, ten in (
+        (day_don, "day_don_da_luu"), (service, "tao_van_don_cho_don"),
+        (doi_soat, "kiem_tra_lai_thu_cong"), (doi_soat, "xac_nhan_thu_cong"),
+        (dong_bo_van_don, "cho_thu_lai"), (dong_bo_van_don, "dong_bo_ngay"),
+        (cong_viec, "_doc_don_erp"),
+    ):
+        monkeypatch.setattr(module, ten, cam)
+
+    qt = _quan_tri_vao(app_that)
+    conv = _hoi_thoai(app_that)
+    oid, ma = _don(app_that, "cho_duyet", channel="webchat", conversation_id=conv)
+
+    async def seed():
+        if dau_hieu == "don":
+            await db.execute("UPDATE orders SET channel='phong_thu', conversation_id=NULL WHERE id=$1::uuid", oid)
+        elif dau_hieu == "hoi_thoai":
+            await db.execute("UPDATE conversations SET channel='phong_thu' WHERE id=$1", conv)
+        elif dau_hieu == "nen_tang":
+            await db.execute("UPDATE conversations SET nen_tang='phong_thu' WHERE id=$1", conv)
+        elif dau_hieu == "tai_khoan":
+            await db.execute("UPDATE channel_accounts SET channel='phong_thu' WHERE id=(SELECT account_id FROM conversations WHERE id=$1)", conv)
+        else:
+            await db.execute("UPDATE channel_accounts SET external_account_id='phong-thu' WHERE id=(SELECT account_id FROM conversations WHERE id=$1)", conv)
+        # Task chỉ nối bằng order_id: không được lọt qua nhánh thiếu hội thoại.
+        task = await db.fetchrow(
+            "INSERT INTO cong_viec(tieu_de,order_id,loai_xu_ly_don) "
+            "VALUES('Xử lý đơn thử',$1::uuid,'sua') RETURNING id", oid,
+        )
+        return str(task["id"])
+
+    task_id = _sql(app_that, seed)
+
+    async def snapshot():
+        return {
+            "don": dict(await db.fetchrow("SELECT * FROM orders WHERE id=$1::uuid", oid)),
+            "viec": dict(await db.fetchrow("SELECT * FROM cong_viec WHERE id=$1::uuid", task_id)),
+            "dem": dict(await db.fetchrow(
+                "SELECT (SELECT count(*) FROM events) AS events, "
+                "(SELECT count(*) FROM outbox_jobs) AS outbox, "
+                "(SELECT count(*) FROM shipping_waybill_requests) AS shipping, "
+                "(SELECT count(*) FROM kho_bien_dong) AS kho, "
+                "(SELECT count(*) FROM cong_viec) AS viec"
+            )),
+        }
+
+    truoc = _sql(app_that, snapshot)
+    for duong, body in (
+        ("approve", {}), ("cancel", {}), ("da-thu-tien", {"so_tien": 100000}),
+        ("van-don", {"hang": "ghn"}), ("shipping-reconcile", {}),
+        ("shipping-manual-confirm", {"ket_qua": "chua_tao_tren_ghn", "ghi_chu": "Đã kiểm tra"}),
+        ("shipping-erp-retry", {}),
+        ("confirm-action-result", {"cong_viec_id": task_id, "loai": "sua", "ket_qua": "cho_doi_soat"}),
+    ):
+        r = qt.post(f"/api/orders/{oid}/{duong}", json=body)
+        assert r.status_code == 404, (duong, r.text)
+    assert qt.get(f"/api/orders/{oid}/action-evidence", params={"cong_viec_id": task_id}).status_code == 404
+    assert qt.put(f"/api/cong-viec/{task_id}", json={"trang_thai": "dang_lam"}).status_code == 404
+    for lien_ket in ({"order_id": oid}, {"ma_don": ma}):
+        r = qt.post("/api/cong-viec", json={"tieu_de": "Sửa đơn thử", "loai_xu_ly_don": "sua", **lien_ket})
+        assert r.status_code == 422, r.text
+
+    async def goi_service():
+        with pytest.raises(thao_tac_don.LoiThaoTacDon) as exc:
+            await thao_tac_don.huy_don(uuid.UUID(oid), actor="kiemthu")
+        assert exc.value.ma == 404
+        with pytest.raises(cong_viec.KhongTimThayXuLyDon):
+            await cong_viec.xac_nhan_ket_qua_don(
+                order_id=uuid.UUID(oid), cong_viec_id=uuid.UUID(task_id), loai="sua",
+                ket_qua="cho_doi_soat", ly_do="Thử chốt service", erp_modified_at=None,
+                nguoi_id=uuid.uuid4(), quyen=frozenset({"cong_viec.xem_tat_ca"}),
+            )
+
+    _sql(app_that, goi_service)
+    assert _sql(app_that, snapshot) == truoc
+    cam.assert_not_awaited()
+
+
+@pytest.mark.parametrize("thao_tac", ["approve", "cancel", "da-thu-tien"])
+@pytest.mark.parametrize("pham_vi", ["duoc_giao", "ngoai_kenh", "khong_hoi_thoai"])
+def test_ba_kenh_01_2_ghi_don_that_giu_quyen_va_don_doc_lap(
+    app_that, monkeypatch, thao_tac, pham_vi,
+):
+    from unittest.mock import AsyncMock
+
+    from conftest import nguoi_thu
+    from agent import db
+    from agent.api.phu_thuoc import nguoi_da_dang_nhap
+    from agent.erp import day_don
+
+    qt = _quan_tri_vao(app_that)
+    conv = _hoi_thoai(app_that)
+    oid, _ = _don(app_that, "cho_duyet", channel="webchat",
+                  conversation_id=None if pham_vi == "khong_hoi_thoai" else conv)
+
+    async def seed():
+        user = await db.fetchrow(
+            "INSERT INTO nguoi_dung(ten_dang_nhap,mat_khau_bam,ho_ten) "
+            "VALUES('nv_ghi_don','x','Nhân viên') RETURNING id"
+        )
+        if pham_vi == "duoc_giao":
+            await db.execute(
+                "INSERT INTO account_memberships(account_id,user_id) "
+                "SELECT account_id,$1 FROM conversations WHERE id=$2", user["id"], conv,
+            )
+        return user["id"]
+
+    uid = _sql(app_that, seed)
+    nguoi = nguoi_thu("don.sua", id=str(uid))
+    monkeypatch.setitem(app_that.app.dependency_overrides, nguoi_da_dang_nhap, lambda: nguoi)
+    day = AsyncMock(return_value=day_don.KetQuaDay(ket_cuc="tat"))
+    monkeypatch.setattr(day_don, "day_don_da_luu", day)
+    truoc = dict(_dong(app_that, "SELECT * FROM orders WHERE id=$1::uuid", oid))
+    r = qt.post(f"/api/orders/{oid}/{thao_tac}", json={"so_tien": 100000})
+    sau = dict(_dong(app_that, "SELECT * FROM orders WHERE id=$1::uuid", oid))
+    if pham_vi == "ngoai_kenh":
+        assert r.status_code == 404, r.text
+        assert sau == truoc
+        day.assert_not_awaited()
+    else:
+        assert r.status_code == 200, r.text
+        if thao_tac == "da-thu-tien":
+            assert sau["so_tien_da_thu"] == 100000 and sau["da_thu_boi"] == uid
+            assert sau["trang_thai"] == "cho_duyet"
+        else:
+            assert sau["trang_thai"] == ("da_chot" if thao_tac == "approve" else "da_huy")
+        if thao_tac == "approve":
+            day.assert_awaited_once()
+        else:
+            day.assert_not_awaited()
+    # Có membership vẫn không thay thế quyền chức năng don.sua.
+    nguoi["quyen"] = frozenset()
+    assert qt.post(f"/api/orders/{oid}/{thao_tac}", json={"so_tien": 200000}).status_code == 403
+    assert dict(_dong(app_that, "SELECT * FROM orders WHERE id=$1::uuid", oid)) == sau
+
+
 def _hoi_thoai(app) -> uuid.UUID:
     from agent import db
 
@@ -317,7 +465,7 @@ def test_tien_thu_ho_khong_bao_gio_am():
 def test_man_don_co_nut_da_nhan_tien_dung_hoi_hop():
     js = (ROOT / "dashboard" / "src" / "05-don-kho.js").read_text(encoding="utf-8")
     assert "data-odathu" in js and '"/da-thu-tien"' in js
-    khoi = js[js.index('$$("[data-odathu]")'):][:1200]
+    khoi = js[js.index("if (btn.dataset.odathu)"):][:1200]
     assert "hoiHop(" in khoi and "prompt(" not in khoi
     assert "Đã thu" in js and "o.so_tien_da_thu" in js
 

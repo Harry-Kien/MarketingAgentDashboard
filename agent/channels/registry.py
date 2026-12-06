@@ -8,10 +8,8 @@ chỗ khác nhau.
 
 Giờ chỉ cần: `await registry.get(conv["channel"]).send_text(...)`.
 
-Hai kênh đang chạy theo hai cơ chế ngược nhau:
-    zalocrm  — KÉO (polling), vì chốt SSRF của nó chặn webhook về localhost
-    chatwoot — ĐẨY (webhook), vì Chatwoot không có chốt đó
-`poll_loop` chỉ hỏi những adapter khai `dung_polling = True`.
+Các kênh cũ còn đăng ký ở đây (`zalo_oa`, `messenger`) đều nhận tin qua
+webhook; các kênh native hiện chạy qua `get_for_account` / `AccountAdapterFactory`.
 """
 from __future__ import annotations
 
@@ -20,11 +18,9 @@ from agent.omnichannel.credential_loader import VaultCredentialLoader
 from agent.security.credential_vault import CredentialVault, parse_master_keys
 
 from .base import ChannelAdapter
-from .chatwoot import ChatwootAdapter
 from .factory import AccountAdapterFactory
 from .messenger import MessengerAdapter
 from .zalo_oa import ZaloOAAdapter
-from .zalocrm import ZaloCRMAdapter
 
 _ADAPTERS: dict[str, ChannelAdapter] = {}
 _ACCOUNT_ADAPTERS: dict[str, ChannelAdapter] = {}
@@ -32,16 +28,12 @@ _ACCOUNT_ADAPTERS: dict[str, ChannelAdapter] = {}
 
 def _dung() -> dict[str, ChannelAdapter]:
     if not _ADAPTERS:
-        _ADAPTERS["zalocrm"] = ZaloCRMAdapter()
-        _ADAPTERS["chatwoot"] = ChatwootAdapter()
         # Zalo OA dựng sẵn nhưng chưa có khoá: `dang_bat()` không liệt kê
         # nó, nên dashboard không hiện và không có gì gọi tới. Vẫn đăng ký ở
         # đây để `/webhook/zalo_oa` tồn tại sẵn — lúc nối OA chỉ cần điền
         # khoá vào .env, không phải sửa mã và triển khai lại.
         _ADAPTERS["zalo_oa"] = ZaloOAAdapter()
-        # Messenger đi THẲNG Meta Graph API. Cùng tồn tại với đường qua
-        # Chatwoot có chủ ý — hai cách tới cùng một nền tảng, chọn theo
-        # việc. Cũng tắt cho tới khi có Page token.
+        # Messenger đi THẲNG Meta Graph API. Cũng tắt cho tới khi có Page token.
         _ADAPTERS["messenger"] = MessengerAdapter()
     return _ADAPTERS
 
@@ -98,24 +90,17 @@ def tat_ca() -> dict[str, ChannelAdapter]:
 
 def dang_bat() -> list[str]:
     """Kênh đã cấu hình đủ để dùng — dashboard hiển thị danh sách này."""
-    from ..config import settings
     bat = []
-    if settings.zalocrm_api_key:
-        bat.append("zalocrm")
-    for ten in ("chatwoot", "zalo_oa", "messenger"):
+    for ten in ("zalo_oa", "messenger"):
         ad = _dung()[ten]
         if getattr(ad, "cau_hinh_du", lambda: False)():
             bat.append(ten)
     return bat
 
 
-async def keo_tin_moi() -> list:
-    """Gom tin mới từ mọi kênh đi bằng polling."""
-    from ..config import settings
-    out = []
-    if settings.zalocrm_api_key:
-        out.extend(await _dung()["zalocrm"].fetch_new())
-    return out
+def xoa_cache_legacy() -> None:
+    """Xoá cache adapter legacy khi cấu hình ứng dụng nền tảng đổi (KN-02.2)."""
+    _ADAPTERS.clear()
 
 
 async def dong_tat_ca() -> None:

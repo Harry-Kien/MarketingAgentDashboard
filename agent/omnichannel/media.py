@@ -227,24 +227,6 @@ async def _phan_giai_dns(host: str) -> list[str]:
     return [str(i[4][0]) for i in infos]
 
 
-def _may_noi_bo_duoc_phep() -> set[str]:
-    """
-    Máy NỘI BỘ duy nhất được tải: Chatwoot đã cấu hình.
-
-    Chatwoot trả `data_url` trỏ vào chính nó (`http://localhost:3200/...`) —
-    chặn cả nó là mất ảnh của cả kênh Chatwoot. Mở theo tên máy ĐÃ CẤU HÌNH,
-    không theo dải địa chỉ: mở "localhost" chung chung là mở luôn cổng 8000
-    của chính app và cổng 5433 của Postgres.
-    """
-    ra: set[str] = set()
-    goc = str(settings.chatwoot_base_url or "").strip()
-    if goc:
-        h = urlsplit(goc).hostname
-        if h:
-            ra.add(h.lower())
-    return ra
-
-
 async def kiem_dich(url: str, phan_giai: PhanGiai | None = None) -> str | None:
     """Lý do KHÔNG được tải URL này, hoặc None nếu được."""
     try:
@@ -256,8 +238,6 @@ async def kiem_dich(url: str, phan_giai: PhanGiai | None = None) -> str | None:
     host = (p.hostname or "").lower()
     if not host:
         return "URL thiếu tên máy"
-    if host in _may_noi_bo_duoc_phep():
-        return None
     try:
         dia_chi = [host] if _la_ip(host) else await (phan_giai or _phan_giai_dns)(host)
     except (OSError, UnicodeError) as exc:

@@ -1,0 +1,221 @@
+{
+  "update_child_qty_rate_4150_4305": "4150: \t\t\t\t\t\t\"Row #{0}: Cannot set Rate if the billed amount is greater than the amount for Item {1}.\"\n4151: \t\t\t\t\t).format(child_item.idx, child_item.item_code)\n4152: \t\t\t\t)\n4153: \t\t\telse:\n4154: \t\t\t\tchild_item.rate = row_rate\n4155: \t\telse:\n4156: \t\t\tchild_item.rate = row_rate\n4157: \n4158: \t\tif d.get(\"conversion_factor\"):\n4159: \t\t\tif child_item.stock_uom == child_item.uom:\n4160: \t\t\t\tchild_item.conversion_factor = 1\n4161: \t\t\telse:\n4162: \t\t\t\tchild_item.conversion_factor = flt(d.get(\"conversion_factor\"), conv_fac_precision)\n4163: \n4164: \t\tif d.get(\"uom\"):\n4165: \t\t\tchild_item.uom = d.get(\"uom\")\n4166: \t\t\tconversion_factor = flt(\n4167: \t\t\t\tget_conversion_factor(child_item.item_code, child_item.uom).get(\"conversion_factor\")\n4168: \t\t\t)\n4169: \t\t\tchild_item.conversion_factor = (\n4170: \t\t\t\tflt(d.get(\"conversion_factor\"), conv_fac_precision) or conversion_factor\n4171: \t\t\t)\n4172: \n4173: \t\tif child_item.get(\"total_weight\") and child_item.get(\"weight_per_unit\"):\n4174: \t\t\tchild_item.total_weight = flt(\n4175: \t\t\t\tchild_item.weight_per_unit * child_item.qty * child_item.conversion_factor,\n4176: \t\t\t\tchild_item.precision(\"total_weight\"),\n4177: \t\t\t)\n4178: \n4179: \t\tif d.get(\"delivery_date\") and parent_doctype == \"Sales Order\":\n4180: \t\t\tchild_item.delivery_date = d.get(\"delivery_date\")\n4181: \n4182: \t\tif d.get(\"schedule_date\") and parent_doctype == \"Purchase Order\":\n4183: \t\t\tchild_item.schedule_date = d.get(\"schedule_date\")\n4184: \n4185: \t\tif d.get(\"bom_no\") and parent_doctype == \"Sales Order\":\n4186: \t\t\tchild_item.bom_no = d.get(\"bom_no\")\n4187: \n4188: \t\tif parent_doctype in [\"Sales Order\", \"Purchase Order\"]:\n4189: \t\t\tif flt(child_item.price_list_rate):\n4190: \t\t\t\tif flt(child_item.rate) > flt(child_item.price_list_rate):\n4191: \t\t\t\t\t#  if rate is greater than price_list_rate, set margin\n4192: \t\t\t\t\t#  or set discount\n4193: \t\t\t\t\tchild_item.discount_percentage = 0\n4194: \t\t\t\t\tchild_item.margin_type = \"Amount\"\n4195: \t\t\t\t\tchild_item.margin_rate_or_amount = flt(\n4196: \t\t\t\t\t\tchild_item.rate - child_item.price_list_rate,\n4197: \t\t\t\t\t\tchild_item.precision(\"margin_rate_or_amount\"),\n4198: \t\t\t\t\t)\n4199: \t\t\t\t\tchild_item.rate_with_margin = child_item.rate\n4200: \t\t\t\telse:\n4201: \t\t\t\t\tchild_item.discount_percentage = flt(\n4202: \t\t\t\t\t\t(1 - flt(child_item.rate) / flt(child_item.price_list_rate)) * 100.0,\n4203: \t\t\t\t\t\tchild_item.precision(\"discount_percentage\"),\n4204: \t\t\t\t\t)\n4205: \t\t\t\t\tchild_item.discount_amount = flt(child_item.price_list_rate) - flt(child_item.rate)\n4206: \t\t\t\t\tchild_item.margin_type = \"\"\n4207: \t\t\t\t\tchild_item.margin_rate_or_amount = 0\n4208: \t\t\t\t\tchild_item.rate_with_margin = 0\n4209: \n4210: \t\tchild_item.flags.ignore_validate_update_after_submit = True\n4211: \t\tif new_child_flag:\n4212: \t\t\tparent.load_from_db()\n4213: \t\t\tchild_item.idx = len(parent.items) + 1\n4214: \t\t\tchild_item.insert()\n4215: \t\telse:\n4216: \t\t\tchild_item.save(ignore_permissions=True)\n4217: \n4218: \tparent.reload()\n4219: \tparent.flags.ignore_validate_update_after_submit = True\n4220: \tparent.set_qty_as_per_stock_uom()\n4221: \tparent.calculate_taxes_and_totals()\n4222: \tparent.set_total_in_words()\n4223: \tif parent_doctype == \"Sales Order\":\n4224: \t\tmake_packing_list(parent)\n4225: \t\tparent.set_gross_profit()\n4226: \tfrappe.get_doc(\"Authorization Control\").validate_approving_authority(\n4227: \t\tparent.doctype, parent.company, parent.base_grand_total\n4228: \t)\n4229: \n4230: \tif parent_doctype != \"Supplier Quotation\":\n4231: \t\tparent.set_payment_schedule()\n4232: \tif parent_doctype == \"Purchase Order\":\n4233: \t\tparent.set_tax_withholding()\n4234: \t\tparent.validate_minimum_order_qty()\n4235: \t\tparent.validate_budget()\n4236: \t\tif parent.is_against_so():\n4237: \t\t\tparent.update_status_updater()\n4238: \telif parent_doctype == \"Sales Order\":\n4239: \t\tparent.check_credit_limit()\n4240: \n4241: \t# reset index of child table\n4242: \tfor idx, row in enumerate(parent.get(child_docname), start=1):\n4243: \t\trow.idx = idx\n4244: \n4245: \tparent.save()\n4246: \n4247: \tif parent_doctype == \"Purchase Order\":\n4248: \t\tupdate_last_purchase_rate(parent, is_submit=1)\n4249: \n4250: \t\tif any_qty_changed or items_added_or_removed or any_conversion_factor_changed:\n4251: \t\t\tparent.update_prevdoc_status()\n4252: \n4253: \t\tparent.update_requested_qty()\n4254: \t\tparent.update_ordered_qty()\n4255: \t\tparent.update_ordered_and_reserved_qty()\n4256: \t\tparent.update_receiving_percentage()\n4257: \n4258: \t\tif parent.is_subcontracted:\n4259: \t\t\tif parent.is_old_subcontracting_flow:\n4260: \t\t\t\tif should_update_supplied_items(parent):\n4261: \t\t\t\t\tparent.update_reserved_qty_for_subcontract()\n4262: \t\t\t\t\tparent.create_raw_materials_supplied()\n4263: \t\t\t\tparent.save()\n4264: \t\t\telse:\n4265: \t\t\t\tif not parent.can_update_items():\n4266: \t\t\t\t\tfrappe.throw(\n4267: \t\t\t\t\t\t_(\n4268: \t\t\t\t\t\t\t\"Items cannot be updated as Subcontracting Order is created against the Purchase Order {0}.\"\n4269: \t\t\t\t\t\t).format(frappe.bold(parent.name))\n4270: \t\t\t\t\t)\n4271: \telif parent_doctype == \"Sales Order\":\n4272: \t\tparent.validate_selling_price()\n4273: \t\tparent.validate_for_duplicate_items()\n4274: \t\tparent.validate_warehouse()\n4275: \t\tparent.update_reserved_qty()\n4276: \t\tparent.update_project()\n4277: \t\tparent.update_prevdoc_status(\"submit\")\n4278: \t\tparent.update_delivery_status()\n4279: \n4280: \tparent.reload()\n4281: \tvalidate_workflow_conditions(parent)\n4282: \n4283: \tif parent_doctype in [\"Purchase Order\", \"Sales Order\"]:\n4284: \t\tparent.update_blanket_order()\n4285: \t\tparent.update_billing_percentage()\n4286: \t\tparent.set_status()\n4287: \n4288: \tparent.validate_uom_is_integer(\"uom\", \"qty\")\n4289: \tparent.validate_uom_is_integer(\"stock_uom\", \"stock_qty\")\n4290: \n4291: \t# Cancel and Recreate Stock Reservation Entries.\n4292: \tif parent_doctype == \"Sales Order\":\n4293: \t\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import (\n4294: \t\t\tcancel_stock_reservation_entries,\n4295: \t\t\thas_reserved_stock,\n4296: \t\t)\n4297: \n4298: \t\tif has_reserved_stock(parent.doctype, parent.name):\n4299: \t\t\tcancel_stock_reservation_entries(parent.doctype, parent.name)\n4300: \n4301: \t\t\tif parent.per_picked == 0:\n4302: \t\t\t\tparent.create_stock_reservation_entries()\n4303: \n4304: \n4305: def check_if_child_table_updated(child_table_before_update, child_table_after_update, fields_to_check):",
+  "bin_full_1_245": "1: # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors\n2: # License: GNU General Public License v3. See license.txt\n3: \n4: \n5: import frappe\n6: from frappe.model.document import Document\n7: from frappe.query_builder import Case, Order\n8: from frappe.query_builder.functions import Coalesce, CombineDatetime, Sum\n9: from frappe.utils import flt\n10: \n11: \n12: class Bin(Document):\n13: \t# begin: auto-generated types\n14: \t# This code is auto-generated. Do not modify anything in this block.\n15: \n16: \tfrom typing import TYPE_CHECKING\n17: \n18: \tif TYPE_CHECKING:\n19: \t\tfrom frappe.types import DF\n20: \n21: \t\tactual_qty: DF.Float\n22: \t\tindented_qty: DF.Float\n23: \t\titem_code: DF.Link\n24: \t\tordered_qty: DF.Float\n25: \t\tplanned_qty: DF.Float\n26: \t\tprojected_qty: DF.Float\n27: \t\treserved_qty: DF.Float\n28: \t\treserved_qty_for_production: DF.Float\n29: \t\treserved_qty_for_production_plan: DF.Float\n30: \t\treserved_qty_for_sub_contract: DF.Float\n31: \t\treserved_stock: DF.Float\n32: \t\tstock_uom: DF.Link | None\n33: \t\tstock_value: DF.Float\n34: \t\tvaluation_rate: DF.Float\n35: \t\twarehouse: DF.Link\n36: \t# end: auto-generated types\n37: \n38: \t@frappe.whitelist()\n39: \tdef recalculate_qty(self):\n40: \t\tfrom erpnext.manufacturing.doctype.work_order.work_order import get_reserved_qty_for_production\n41: \t\tfrom erpnext.stock.stock_balance import (\n42: \t\t\tget_indented_qty,\n43: \t\t\tget_ordered_qty,\n44: \t\t\tget_planned_qty,\n45: \t\t\tget_reserved_qty,\n46: \t\t)\n47: \n48: \t\tself.actual_qty = get_actual_qty(self.item_code, self.warehouse)\n49: \t\tself.planned_qty = get_planned_qty(self.item_code, self.warehouse)\n50: \t\tself.indented_qty = get_indented_qty(self.item_code, self.warehouse)\n51: \t\tself.ordered_qty = get_ordered_qty(self.item_code, self.warehouse)\n52: \t\tself.reserved_qty = get_reserved_qty(self.item_code, self.warehouse)\n53: \t\tself.reserved_qty_for_production = get_reserved_qty_for_production(self.item_code, self.warehouse)\n54: \n55: \t\tself.update_reserved_qty_for_sub_contracting(update_qty=False)\n56: \t\tself.update_reserved_qty_for_production_plan(skip_project_qty_update=True, update_qty=False)\n57: \t\tself.set_projected_qty()\n58: \t\tself.save()\n59: \n60: \tdef before_save(self):\n61: \t\tif self.get(\"__islocal\") or not self.stock_uom:\n62: \t\t\tself.stock_uom = frappe.get_cached_value(\"Item\", self.item_code, \"stock_uom\")\n63: \t\tself.set_projected_qty()\n64: \n65: \tdef set_projected_qty(self):\n66: \t\tself.projected_qty = (\n67: \t\t\tflt(self.actual_qty)\n68: \t\t\t+ flt(self.ordered_qty)\n69: \t\t\t+ flt(self.indented_qty)\n70: \t\t\t+ flt(self.planned_qty)\n71: \t\t\t- flt(self.reserved_qty)\n72: \t\t\t- flt(self.reserved_qty_for_production)\n73: \t\t\t- flt(self.reserved_qty_for_sub_contract)\n74: \t\t\t- flt(self.reserved_qty_for_production_plan)\n75: \t\t)\n76: \n77: \tdef update_reserved_qty_for_production_plan(self, skip_project_qty_update=False, update_qty=True):\n78: \t\t\"\"\"Update qty reserved for production from Production Plan tables\n79: \t\tin open production plan\"\"\"\n80: \t\tfrom erpnext.manufacturing.doctype.production_plan.production_plan import (\n81: \t\t\tget_reserved_qty_for_production_plan,\n82: \t\t)\n83: \n84: \t\treserved_qty_for_production_plan = get_reserved_qty_for_production_plan(\n85: \t\t\tself.item_code, self.warehouse\n86: \t\t)\n87: \n88: \t\tif reserved_qty_for_production_plan is None and not self.reserved_qty_for_production_plan:\n89: \t\t\treturn\n90: \n91: \t\tself.reserved_qty_for_production_plan = flt(reserved_qty_for_production_plan)\n92: \n93: \t\tif update_qty:\n94: \t\t\tself.db_set(\n95: \t\t\t\t\"reserved_qty_for_production_plan\",\n96: \t\t\t\tflt(self.reserved_qty_for_production_plan),\n97: \t\t\t\tupdate_modified=True,\n98: \t\t\t)\n99: \n100: \t\tif not skip_project_qty_update:\n101: \t\t\tself.set_projected_qty()\n102: \t\t\tself.db_set(\"projected_qty\", self.projected_qty, update_modified=True)\n103: \n104: \tdef update_reserved_qty_for_for_sub_assembly(self):\n105: \t\tfrom erpnext.manufacturing.doctype.production_plan.production_plan import (\n106: \t\t\tget_reserved_qty_for_sub_assembly,\n107: \t\t)\n108: \n109: \t\treserved_qty_for_production_plan = get_reserved_qty_for_sub_assembly(self.item_code, self.warehouse)\n110: \n111: \t\tif reserved_qty_for_production_plan is None and not self.reserved_qty_for_production_plan:\n112: \t\t\treturn\n113: \n114: \t\tself.reserved_qty_for_production_plan = flt(reserved_qty_for_production_plan)\n115: \t\tself.set_projected_qty()\n116: \n117: \t\tself.db_set(\n118: \t\t\t{\n119: \t\t\t\t\"projected_qty\": self.projected_qty,\n120: \t\t\t\t\"reserved_qty_for_production_plan\": flt(self.reserved_qty_for_production_plan),\n121: \t\t\t},\n122: \t\t\tupdate_modified=True,\n123: \t\t)\n124: \n125: \tdef update_reserved_qty_for_production(self):\n126: \t\t\"\"\"Update qty reserved for production from Production Item tables\n127: \t\tin open work orders\"\"\"\n128: \t\tfrom erpnext.manufacturing.doctype.work_order.work_order import get_reserved_qty_for_production\n129: \n130: \t\tself.reserved_qty_for_production = get_reserved_qty_for_production(self.item_code, self.warehouse)\n131: \n132: \t\tself.db_set(\n133: \t\t\t\"reserved_qty_for_production\", flt(self.reserved_qty_for_production), update_modified=True\n134: \t\t)\n135: \n136: \t\tself.update_reserved_qty_for_production_plan(skip_project_qty_update=True)\n137: \n138: \t\tself.set_projected_qty()\n139: \t\tself.db_set(\"projected_qty\", self.projected_qty, update_modified=True)\n140: \n141: \tdef update_reserved_qty_for_sub_contracting(\n142: \t\tself, subcontract_doctype=\"Subcontracting Order\", update_qty=True\n143: \t):\n144: \t\t# reserved qty\n145: \n146: \t\tsubcontract_order = frappe.qb.DocType(subcontract_doctype)\n147: \t\tsupplied_item = frappe.qb.DocType(\n148: \t\t\t\"Purchase Order Item Supplied\"\n149: \t\t\tif subcontract_doctype == \"Purchase Order\"\n150: \t\t\telse \"Subcontracting Order Supplied Item\"\n151: \t\t)\n152: \n153: \t\tconditions = (\n154: \t\t\t(supplied_item.rm_item_code == self.item_code)\n155: \t\t\t& (subcontract_order.name == supplied_item.parent)\n156: \t\t\t& (subcontract_order.per_received < 100)\n157: \t\t\t& (supplied_item.reserve_warehouse == self.warehouse)\n158: \t\t\t& (\n159: \t\t\t\t(\n160: \t\t\t\t\t(subcontract_order.is_old_subcontracting_flow == 1)\n161: \t\t\t\t\t& (subcontract_order.status != \"Closed\")\n162: \t\t\t\t\t& (subcontract_order.docstatus == 1)\n163: \t\t\t\t)\n164: \t\t\t\tif subcontract_doctype == \"Purchase Order\"\n165: \t\t\t\telse ((subcontract_order.status != \"Closed\") & (subcontract_order.docstatus == 1))\n166: \t\t\t)\n167: \t\t)\n168: \n169: \t\treserved_qty_for_sub_contract = (\n170: \t\t\tfrappe.qb.from_(subcontract_order)\n171: \t\t\t.from_(supplied_item)\n172: \t\t\t.select(Sum(Coalesce(supplied_item.required_qty, 0)))\n173: \t\t\t.where(conditions)\n174: \t\t).run()[0][0] or 0.0\n175: \n176: \t\tse = frappe.qb.DocType(\"Stock Entry\")\n177: \t\tse_item = frappe.qb.DocType(\"Stock Entry Detail\")\n178: \n179: \t\tif frappe.db.field_exists(\"Stock Entry\", \"is_return\"):\n180: \t\t\tqty_field = Case().when(se.is_return == 1, se_item.transfer_qty * -1).else_(se_item.transfer_qty)\n181: \t\telse:\n182: \t\t\tqty_field = se_item.transfer_qty\n183: \n184: \t\tconditions = (\n185: \t\t\t(se.docstatus == 1)\n186: \t\t\t& (se.purpose == \"Send to Subcontractor\")\n187: \t\t\t& ((se_item.item_code == self.item_code) | (se_item.original_item == self.item_code))\n188: \t\t\t& (se.name == se_item.parent)\n189: \t\t\t& (subcontract_order.docstatus == 1)\n190: \t\t\t& (subcontract_order.per_received < 100)\n191: \t\t\t& (\n192: \t\t\t\t(\n193: \t\t\t\t\t(Coalesce(se.purchase_order, \"\") != \"\")\n194: \t\t\t\t\t& (subcontract_order.name == se.purchase_order)\n195: \t\t\t\t\t& (subcontract_order.is_old_subcontracting_flow == 1)\n196: \t\t\t\t\t& (subcontract_order.status != \"Closed\")\n197: \t\t\t\t)\n198: \t\t\t\tif subcontract_doctype == \"Purchase Order\"\n199: \t\t\t\telse (\n200: \t\t\t\t\t(Coalesce(se.subcontracting_order, \"\") != \"\")\n201: \t\t\t\t\t& (subcontract_order.name == se.subcontracting_order)\n202: \t\t\t\t\t& (subcontract_order.status != \"Closed\")\n203: \t\t\t\t)\n204: \t\t\t)\n205: \t\t)\n206: \n207: \t\tmaterials_transferred = (\n208: \t\t\tfrappe.qb.from_(se)\n209: \t\t\t.from_(se_item)\n210: \t\t\t.from_(subcontract_order)\n211: \t\t\t.select(Sum(qty_field))\n212: \t\t\t.where(conditions)\n213: \t\t).run()[0][0] or 0.0\n214: \n215: \t\tif reserved_qty_for_sub_contract > materials_transferred:\n216: \t\t\treserved_qty_for_sub_contract = reserved_qty_for_sub_contract - materials_transferred\n217: \t\telse:\n218: \t\t\treserved_qty_for_sub_contract = 0\n219: \n220: \t\tself.reserved_qty_for_sub_contract = reserved_qty_for_sub_contract\n221: \t\tif update_qty:\n222: \t\t\tself.db_set(\"reserved_qty_for_sub_contract\", reserved_qty_for_sub_contract, update_modified=True)\n223: \t\t\tself.set_projected_qty()\n224: \t\t\tself.db_set(\"projected_qty\", self.projected_qty, update_modified=True)\n225: \n226: \tdef update_reserved_stock(self):\n227: \t\t\"\"\"Update `Reserved Stock` on change in Reserved Qty of Stock Reservation Entry\"\"\"\n228: \n229: \t\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import (\n230: \t\t\tget_sre_reserved_qty_for_item_and_warehouse,\n231: \t\t)\n232: \n233: \t\treserved_stock = get_sre_reserved_qty_for_item_and_warehouse(self.item_code, self.warehouse)\n234: \n235: \t\tself.db_set(\"reserved_stock\", flt(reserved_stock), update_modified=True)\n236: \n237: \n238: def on_doctype_update():\n239: \tfrappe.db.add_unique(\"Bin\", [\"item_code\", \"warehouse\"], constraint_name=\"unique_item_warehouse\")\n240: \n241: \n242: def get_bin_details(bin_name):\n243: \treturn frappe.db.get_value(\n244: \t\t\"Bin\",\n245: \t\tbin_name,",
+  "sales_order_update_reserved_qty_530_575": "530: \t\t# Upon Sales Order Re-open, check for credit limit.\n531: \t\t# Limit should be checked after the 'Hold/Closed' status is reset.\n532: \t\tif status == \"Draft\" and self.docstatus == 1:\n533: \t\t\tself.check_credit_limit()\n534: \t\tself.update_reserved_qty()\n535: \t\tself.notify_update()\n536: \t\tclear_doctype_notifications(self)\n537: \t\tself.update_blanket_order()\n538: \n539: \tdef update_reserved_qty(self, so_item_rows=None):\n540: \t\t\"\"\"update requested qty (before ordered_qty is updated)\"\"\"\n541: \t\titem_wh_list = []\n542: \n543: \t\tdef _valid_for_reserve(item_code, warehouse):\n544: \t\t\tif (\n545: \t\t\t\titem_code\n546: \t\t\t\tand warehouse\n547: \t\t\t\tand [item_code, warehouse] not in item_wh_list\n548: \t\t\t\tand frappe.get_cached_value(\"Item\", item_code, \"is_stock_item\")\n549: \t\t\t):\n550: \t\t\t\titem_wh_list.append([item_code, warehouse])\n551: \n552: \t\tfor d in self.get(\"items\"):\n553: \t\t\tif (not so_item_rows or d.name in so_item_rows) and not d.delivered_by_supplier:\n554: \t\t\t\tif self.has_product_bundle(d.item_code):\n555: \t\t\t\t\tfor p in self.get(\"packed_items\"):\n556: \t\t\t\t\t\tif p.parent_detail_docname == d.name and p.parent_item == d.item_code:\n557: \t\t\t\t\t\t\t_valid_for_reserve(p.item_code, p.warehouse)\n558: \t\t\t\telse:\n559: \t\t\t\t\t_valid_for_reserve(d.item_code, d.warehouse)\n560: \n561: \t\tfor item_code, warehouse in item_wh_list:\n562: \t\t\tupdate_bin_qty(item_code, warehouse, {\"reserved_qty\": get_reserved_qty(item_code, warehouse)})\n563: \n564: \tdef on_update(self):\n565: \t\tpass\n566: \n567: \tdef on_update_after_submit(self):\n568: \t\tself.calculate_commission()\n569: \t\tself.calculate_contribution()\n570: \t\tself.check_credit_limit()\n571: \n572: \tdef before_update_after_submit(self):\n573: \t\tself.validate_po()\n574: \t\tself.validate_drop_ship()\n575: \t\tself.validate_supplier_after_submit()",
+  "stock_ledger_update_bin_grep": [
+    {
+      "line": 108,
+      "text": "\t\t\t\targs.reserved_stock = flt(frappe.db.get_value(\"Bin\", bin_name, \"reserved_stock\"))"
+    },
+    {
+      "line": 137,
+      "text": "\t\t\t\t\t\"reserved_stock\": args.get(\"reserved_stock\"),"
+    },
+    {
+      "line": 494,
+      "text": "\t\tself.reserved_stock = self.get_reserved_stock()"
+    },
+    {
+      "line": 503,
+      "text": "\tdef get_reserved_stock(self):"
+    },
+    {
+      "line": 767,
+      "text": "\t\treturn get_stock_ledger_entries(kwargs, \">=\", \"asc\", for_update=True, check_serial_no=False)"
+    },
+    {
+      "line": 1201,
+      "text": "\t\tdiff = self.wh_data.qty_after_transaction + flt(sle.actual_qty) - flt(self.reserved_stock)"
+    },
+    {
+      "line": 1406,
+      "text": "\t\tstock_entry = frappe.get_doc(\"Stock Entry\", voucher_no, for_update=True)"
+    },
+    {
+      "line": 1471,
+      "text": "\t\tscr = frappe.get_doc(\"Subcontracting Receipt\", sle.voucher_no, for_update=True)"
+    },
+    {
+      "line": 1483,
+      "text": "\t\t\t\"Stock Reconciliation\", sle.voucher_no, for_update=True"
+    },
+    {
+      "line": 1673,
+      "text": "\t\tsle = get_stock_ledger_entries(args, \"<\", \"desc\", \"limit 1\", for_update=False)"
+    },
+    {
+      "line": 1679,
+      "text": "\t\treturn get_stock_ledger_entries(args, \">\", \"asc\", for_update=True, check_serial_no=False)"
+    },
+    {
+      "line": 1708,
+      "text": "\t\t\t\tif self.reserved_stock:"
+    },
+    {
+      "line": 1713,
+      "text": "\t\t\t\t\t\t\tmsg, frappe.bold(self.reserved_stock), frappe.bold(allowed_qty)"
+    },
+    {
+      "line": 1727,
+      "text": "\tdef update_bin_data(self, sle):"
+    },
+    {
+      "line": 1739,
+      "text": "\tdef update_bin(self):"
+    },
+    {
+      "line": 1768,
+      "text": "\t\t.for_update()"
+    },
+    {
+      "line": 1821,
+      "text": "def get_previous_sle(args, for_update=False, extra_cond=None, for_report=False):"
+    },
+    {
+      "line": 1837,
+      "text": "\t\targs, \"<=\", \"desc\", \"limit 1\", for_update=for_update, extra_cond=extra_cond, for_report=for_report"
+    },
+    {
+      "line": 1847,
+      "text": "\tfor_update=False,"
+    },
+    {
+      "line": 1917,
+      "text": "\t\t{limit} {for_update}\"\"\".format("
+    },
+    {
+      "line": 1920,
+      "text": "\t\t\tfor_update=for_update and \"for update\" or \"\","
+    },
+    {
+      "line": 2262,
+      "text": "\tif args.reserved_stock and args.voucher_type != \"Delivery Note\":"
+    },
+    {
+      "line": 2263,
+      "text": "\t\tvalidate_reserved_stock(args)"
+    },
+    {
+      "line": 2330,
+      "text": "def validate_reserved_stock(kwargs):"
+    },
+    {
+      "line": 2365,
+      "text": "\tdiff = flt(balance_qty - kwargs.get(\"reserved_stock\", 0), precision)"
+    },
+    {
+      "line": 2407,
+      "text": "\t\t\t\t\t\"ignore_reserved_stock\": True,"
+    }
+  ],
+  "stock_entry_sre_grep": [
+    {
+      "line": 2670,
+      "text": "\t\t\t\t\t\t\t.select(child.rm_item_code, child.reserve_warehouse)"
+    },
+    {
+      "line": 3450,
+      "text": "\t\t\t\tfields=[\"name\", \"rm_item_code\", \"reserve_warehouse\"],"
+    },
+    {
+      "line": 3471,
+      "text": "\t\t\titem_wh = {x.get(\"rm_item_code\"): x.get(\"reserve_warehouse\") for x in order_supplied_items}"
+    },
+    {
+      "line": 3474,
+      "text": "\t\t\t\t# Update reserved sub contracted quantity in bin based on Supplied Item Details and"
+    },
+    {
+      "line": 3476,
+      "text": "\t\t\t\treserve_warehouse = item_wh.get(item_code)"
+    },
+    {
+      "line": 3477,
+      "text": "\t\t\t\tif not (reserve_warehouse and item_code):"
+    },
+    {
+      "line": 3479,
+      "text": "\t\t\t\tstock_bin = get_bin(item_code, reserve_warehouse)"
+    },
+    {
+      "line": 3480,
+      "text": "\t\t\t\tstock_bin.update_reserved_qty_for_sub_contracting()"
+    }
+  ],
+  "item_on_trash_grep": [
+    {
+      "line": 269,
+      "text": "\t\t\t\t\t\"doctype\": \"Item Price\","
+    },
+    {
+      "line": 327,
+      "text": "\t\t\t\tfrappe.throw(_(\"Cannot be a fixed asset item as Stock Ledger is created.\"))"
+    },
+    {
+      "line": 540,
+      "text": "\t\t\t\t\t\"\"\"select name from `tabStock Ledger Entry`"
+    },
+    {
+      "line": 553,
+      "text": "\t\t\t\tUPDATE `tabItem Price`"
+    },
+    {
+      "line": 568,
+      "text": "\tdef on_trash(self):"
+    },
+    {
+      "line": 569,
+      "text": "\t\tfrappe.db.sql(\"\"\"delete from tabBin where item_code=%s\"\"\", self.name)"
+    },
+    {
+      "line": 570,
+      "text": "\t\tfrappe.db.sql(\"delete from `tabItem Price` where item_code=%s\", self.name)"
+    },
+    {
+      "line": 618,
+      "text": "\t\tfrappe.db.delete(\"Bin\", {\"item_code\": old_name})"
+    },
+    {
+      "line": 687,
+      "text": "\t\t\t\"Stock Ledger Entry\","
+    },
+    {
+      "line": 695,
+      "text": "\t\tfrappe.db.delete(\"Bin\", {\"item_code\": new_name})"
+    },
+    {
+      "line": 1149,
+      "text": "\t\t\t\t\t\"Stock Ledger Entry\","
+    },
+    {
+      "line": 1203,
+      "text": "\t\t\t\"doctype\": \"Item Price\","
+    },
+    {
+      "line": 1212,
+      "text": "\t\"\"\"get timeline data based on Stock Ledger Entry. This is displayed as heatmap on the item page.\"\"\""
+    },
+    {
+      "line": 1214,
+      "text": "\tsle = frappe.qb.DocType(\"Stock Ledger Entry\")"
+    },
+    {
+      "line": 1356,
+      "text": "\tref_uom = frappe.db.get_value(\"Stock Ledger Entry\", {\"item_code\": item}, \"stock_uom\")"
+    },
+    {
+      "line": 1368,
+      "text": "\t\t\tselect * from `tabBin` where item_code = %s"
+    },
+    {
+      "line": 1383,
+      "text": "\t# No SLE or documents against item. Bin UOM can be changed safely."
+    },
+    {
+      "line": 1384,
+      "text": "\tfrappe.db.sql(\"\"\"update `tabBin` set stock_uom=%s where item_code=%s\"\"\", (stock_uom, item))"
+    }
+  ],
+  "stock_ledger_update_bin_def": "1727: \tdef update_bin_data(self, sle):\n1728: \t\tbin_name = get_or_make_bin(sle.item_code, sle.warehouse)\n1729: \t\tvalues_to_update = {\n1730: \t\t\t\"actual_qty\": sle.qty_after_transaction,\n1731: \t\t\t\"stock_value\": sle.stock_value,\n1732: \t\t}\n1733: \n1734: \t\tif sle.valuation_rate is not None:\n1735: \t\t\tvalues_to_update[\"valuation_rate\"] = sle.valuation_rate\n1736: \n1737: \t\tfrappe.db.set_value(\"Bin\", bin_name, values_to_update)\n1738: \n1739: \tdef update_bin(self):\n1740: \t\t# update bin for each warehouse\n1741: \t\tfor (item_code, warehouse), data in self.prev_sle_dict.items():\n1742: \t\t\tbin_name = get_or_make_bin(item_code, warehouse)\n1743: \n1744: \t\t\tupdated_values = {\n1745: \t\t\t\t\"actual_qty\": flt(data.qty_after_transaction),\n1746: \t\t\t\t\"stock_value\": flt(data.stock_value),\n1747: \t\t\t}\n1748: \t\t\tif data.valuation_rate is not None:\n1749: \t\t\t\tupdated_values[\"valuation_rate\"] = flt(data.valuation_rate)\n1750: \n1751: \t\t\tfrappe.db.set_value(\"Bin\", bin_name, updated_values, update_modified=True)\n1752: \n1753: \n1754: def get_sle_against_current_voucher(kwargs):\n1755: \tkwargs[\"posting_datetime\"] = get_combine_datetime(kwargs.posting_date, kwargs.posting_time)\n1756: \tdoctype = frappe.qb.DocType(\"Stock Ledger Entry\")\n1757: \n1758: \tquery = (\n1759: \t\tfrappe.qb.from_(doctype)\n1760: \t\t.select(\"*\")\n1761: \t\t.where(\n1762: \t\t\t(doctype.item_code == kwargs.item_code)\n1763: \t\t\t& (doctype.warehouse == kwargs.warehouse)\n1764: \t\t\t& (doctype.is_cancelled == 0)\n1765: \t\t\t& (doctype.posting_datetime == kwargs.posting_datetime)\n1766: \t\t)\n1767: \t\t.orderby(doctype.creation, order=Order.asc)\n1768: \t\t.for_update()\n1769: \t)\n1770: \n1771: \tif not kwargs.get(\"cancelled\"):\n1772: \t\tquery = query.where(doctype.creation == kwargs.creation)",
+  "item_on_trash_def": "568: \tdef on_trash(self):\n569: \t\tfrappe.db.sql(\"\"\"delete from tabBin where item_code=%s\"\"\", self.name)\n570: \t\tfrappe.db.sql(\"delete from `tabItem Price` where item_code=%s\", self.name)\n571: \t\tfor variant_of in frappe.get_all(\"Item\", filters={\"variant_of\": self.name}):\n572: \t\t\tfrappe.delete_doc(\"Item\", variant_of.name)\n573: \n574: \tdef before_rename(self, old_name, new_name, merge=False):\n575: \t\tif self.item_name == old_name:\n576: \t\t\tfrappe.db.set_value(\"Item\", old_name, \"item_name\", new_name)\n577: \n578: \t\tif merge:\n579: \t\t\tself.validate_properties_before_merge(new_name)\n580: \t\t\tself.validate_duplicate_product_bundles_before_merge(old_name, new_name)\n581: \t\t\tself.delete_old_bins(old_name)\n582: \n583: \tdef after_rename(self, old_name, new_name, merge):\n584: \t\tif merge:\n585: \t\t\tself.validate_duplicate_item_in_stock_reconciliation(old_name, new_name)\n586: \t\t\tfrappe.msgprint(\n587: \t\t\t\t_(\"It can take upto few hours for accurate stock values to be visible after merging items.\"),\n588: \t\t\t\tindicator=\"orange\",\n589: \t\t\t\ttitle=_(\"Note\"),\n590: \t\t\t)\n591: \n592: \t\tfrappe.db.set_value(\"Item\", new_name, \"item_code\", new_name)\n593: \n594: \t\tif merge:\n595: \t\t\tself.set_last_purchase_rate(new_name)\n596: \t\t\tself.recalculate_bin_qty(new_name)\n597: \n598: \t\tfor dt in (\"Sales Taxes and Charges\", \"Purchase Taxes and Charges\"):\n599: \t\t\tfor d in frappe.db.sql(\n600: \t\t\t\tf\"\"\"select name, item_wise_tax_detail from `tab{dt}`\n601: \t\t\t\t\twhere ifnull(item_wise_tax_detail, '') != ''\"\"\",\n602: \t\t\t\tas_dict=1,\n603: \t\t\t):\n604: \t\t\t\titem_wise_tax_detail = json.loads(d.item_wise_tax_detail)\n605: \t\t\t\tif isinstance(item_wise_tax_detail, dict) and old_name in item_wise_tax_detail:\n606: \t\t\t\t\titem_wise_tax_detail[new_name] = item_wise_tax_detail[old_name]\n607: \t\t\t\t\titem_wise_tax_detail.pop(old_name)\n608: \n609: \t\t\t\t\tfrappe.db.set_value(\n610: \t\t\t\t\t\tdt,\n611: \t\t\t\t\t\td.name,\n612: \t\t\t\t\t\t\"item_wise_tax_detail\",\n613: \t\t\t\t\t\tjson.dumps(item_wise_tax_detail),"
+}

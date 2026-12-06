@@ -628,7 +628,7 @@ def test_dau_hoi_thoai_chi_co_nhan_hoi_thoai():
     ht = _src("03-hoi-thoai.js") + _src("03b-thanh-hoi-thoai.js")
     assert "${nhanHoiThoaiHtml(c)}" in _src("03b-thanh-hoi-thoai.js")
     assert "nhanKhachHtml" not in ht
-    assert "${nhanKhachHtml(contact)}" in _src("04-khach-hang.js")
+    assert "${nhanKhachHtml(contact)}" in (_src("04-khach-hang.js") + _src("04b-khach-chi-tiet.js"))
     nhan = _src("21-nhan.js")
     dau = nhan[nhan.index("function nhanHoiThoaiHtml"):nhan.index("function nhanKhachHtml")]
     # Đầu hội thoại mở ô "Phân loại" (kiểu Zalo), không còn hộp chọn một nhãn.

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from agent import db
-from agent.erp.hop_dong import TuChoiERP
+from agent.erp.hop_dong import DonERPDaHuy, TuChoiERP
 
 SO_LAN_TOI_DA = 8
 KHOA_QUA_HAN_PHUT = 15
@@ -129,6 +129,25 @@ async def _that_bai(viec: dict[str, Any], exc: Exception, vinh_vien: bool) -> st
     return trang_thai
 
 
+async def _bo_qua_da_huy(viec: dict[str, Any], ly_do: str) -> None:
+    """Sales Order bên ERPNext đã huỷ (docstatus=2): dừng đồng bộ, không báo dead."""
+    await db.execute(
+        """
+        UPDATE orders
+        SET erp_van_chuyen_trang_thai = 'skipped_cancelled',
+            erp_van_chuyen_loi = $2,
+            erp_van_chuyen_thu_lai_luc = NULL,
+            erp_van_chuyen_khoa_luc = NULL,
+            erp_van_chuyen_khoa_boi = NULL,
+            updated_at = now()
+        WHERE id = $1 AND erp_van_chuyen_khoa_boi = $3
+        """,
+        viec["id"],
+        ly_do[:500],
+        viec["erp_van_chuyen_khoa_boi"],
+    )
+
+
 async def _xu_ly(viec: dict[str, Any], nguon) -> dict[str, Any]:
     luc = viec["cap_nhat_van_chuyen_luc"] or datetime.now(timezone.utc)
     try:
@@ -136,7 +155,7 @@ async def _xu_ly(viec: dict[str, Any], nguon) -> dict[str, Any]:
             erp_ma_don=str(viec["erp_ma_don"]),
             ma_van_don=str(viec["ma_van_don"]),
             don_vi=str(viec["don_vi_van_chuyen"] or "ghn"),
-            trang_thai=str(viec["trang_thai_giao_hang"] or "delivering"),
+            trang_thai=str(viec["trang_thai_giao_hang"] or "ready_to_pick"),
             dong_bo_luc=luc,
             tham_chieu=str(viec["ma_don"]),
         )
@@ -149,6 +168,15 @@ async def _xu_ly(viec: dict[str, Any], nguon) -> dict[str, Any]:
         )
         return {"ok": trang_thai == "synced", "trang_thai": trang_thai,
                 "da_ghi": da_ghi}
+    except DonERPDaHuy as exc:
+        loi = f"{type(exc).__name__}: {exc}"[:300]
+        await _bo_qua_da_huy(viec, loi)
+        await db.log_event(
+            "shipping.erp_sync_skipped_cancelled", ref_id=viec["id"],
+            ma_don=viec["ma_don"], erp_ma_don=viec["erp_ma_don"],
+            ma_van_don=viec["ma_van_don"],
+        )
+        return {"ok": True, "trang_thai": "skipped_cancelled", "da_ghi": False, "loi": loi}
     except TuChoiERP as exc:
         loi = f"{type(exc).__name__}: {exc}"[:300]
         trang_thai = await _that_bai(viec, exc, True)
@@ -182,7 +210,9 @@ async def _dong_nguon(nguon) -> None:
             pass
 
 
-async def dong_bo_ngay(ma_don: str, nguon=None) -> dict[str, Any]:
+async def dong_bo_ngay(
+    ma_don: str, nguon=None, *, _da_dong_bo: bool = False
+) -> dict[str, Any]:
     """Thử một lần sau khi lưu GHN; thất bại được giữ lại cho worker."""
     viec = await _nhan_viec(ma_don)
     if viec is None:
@@ -190,12 +220,19 @@ async def dong_bo_ngay(ma_don: str, nguon=None) -> dict[str, Any]:
             "SELECT erp_van_chuyen_trang_thai, erp_van_chuyen_loi "
             "FROM orders WHERE ma_don=$1", ma_don,
         )
-        return {"ok": bool(row and row.get("erp_van_chuyen_trang_thai") == "synced"),
-                "trang_thai": (row or {}).get("erp_van_chuyen_trang_thai", "not_found"),
+        tt = (row or {}).get("erp_van_chuyen_trang_thai", "not_found")
+        return {"ok": tt in ("synced", "skipped_cancelled"),
+                "trang_thai": tt,
                 "loi": (row or {}).get("erp_van_chuyen_loi")}
     tu_tao = None
     try:
         if nguon is None:
+            from agent.erp import nha_may
+
+            if not _da_dong_bo:
+                await nha_may.dong_bo_neu_can()
+            else:
+                nha_may.kiem_loi_neu_can()
             tu_tao = _nguon_mac_dinh()
             nguon = tu_tao
     except Exception as exc:  # cấu hình sai cũng phải trả việc về hàng đợi
@@ -208,10 +245,13 @@ async def dong_bo_ngay(ma_don: str, nguon=None) -> dict[str, Any]:
             await _dong_nguon(tu_tao)
 
 
-async def quet_dong_bo_van_don(nguon=None, gioi_han: int = 20) -> dict[str, int]:
+async def quet_dong_bo_van_don(
+    nguon=None, gioi_han: int = 20, *, _da_dong_bo: bool = False
+) -> dict[str, int]:
     """Quét hàng đợi nền. Có thể tiêm adapter giả trong test."""
     dem = {"da_xet": 0, "dong_bo": 0, "cho_lai": 0, "dead": 0}
     tu_tao = None
+    da_dong_bo_luot = _da_dong_bo
     try:
         for _ in range(max(0, gioi_han)):
             viec = await _nhan_viec()
@@ -220,6 +260,13 @@ async def quet_dong_bo_van_don(nguon=None, gioi_han: int = 20) -> dict[str, int]
             dem["da_xet"] += 1
             try:
                 if nguon is None and tu_tao is None:
+                    from agent.erp import nha_may
+
+                    if not da_dong_bo_luot:
+                        await nha_may.dong_bo_neu_can()
+                        da_dong_bo_luot = True
+                    else:
+                        nha_may.kiem_loi_neu_can()
                     tu_tao = _nguon_mac_dinh()
                 n = nguon or tu_tao
             except Exception as exc:

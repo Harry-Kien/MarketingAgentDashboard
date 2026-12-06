@@ -44,6 +44,7 @@ Danh sách được nhớ lại, nên `cau_hinh_dong` gọi `quen_bi_mat()` mỗ
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 import logging
 import re
 
@@ -80,6 +81,12 @@ _DAI_TOI_THIEU = 8
 # nhiều nghìn ký tự nhân với chục bí mật là công vô ích trên đường nóng;
 # bước che theo TÊN THAM SỐ ở trên vẫn chạy cho mọi độ dài.
 _DAI_TOI_DA_QUET_GIA_TRI = 20_000
+
+# Giữ các bí mật động từng nạp trong tiến trình để nghiệp vụ đang chạy dở
+# (in-flight) ghi log sau khi đổi cấu hình vẫn không làm lộ khoá cũ (KN-08).
+# Giới hạn FIFO để tiến trình chạy dài không tích lũy bộ nhớ vô hạn.
+_TOI_DA_BI_MAT_LICH_SU = 256
+_BI_MAT_DA_THAY: dict[str, None] = {}
 
 
 def che(van_ban: str, gia_tri_bi_mat: tuple[str, ...] = ()) -> str:
@@ -149,7 +156,28 @@ def _gia_tri_bi_mat() -> tuple[str, ...]:
     except Exception:  # noqa: BLE001
         pass
 
+    for gt in _BI_MAT_DA_THAY:
+        if len(gt) >= _DAI_TOI_THIEU:
+            ra.add(gt)
+
     return tuple(ra)
+
+
+def dang_ky_bi_mat(gia_tri: Iterable[str]) -> None:
+    """Đăng ký bí mật mới vào danh sách che TRƯỚC khi dùng, giữ bí mật cũ còn in-flight."""
+    doi = False
+    for gt in gia_tri:
+        if not isinstance(gt, str) or len(gt) < _DAI_TOI_THIEU:
+            continue
+        if gt in _BI_MAT_DA_THAY:
+            _BI_MAT_DA_THAY.pop(gt, None)
+        else:
+            doi = True
+        _BI_MAT_DA_THAY[gt] = None
+        while len(_BI_MAT_DA_THAY) > _TOI_DA_BI_MAT_LICH_SU:
+            _BI_MAT_DA_THAY.pop(next(iter(_BI_MAT_DA_THAY)))
+    if doi:
+        LocBiMat._bi_mat = None
 
 
 class LocBiMat(logging.Filter):
@@ -207,9 +235,6 @@ def quen_bi_mat() -> None:
     LocBiMat._bi_mat = None
 
 
-_DA_CAI = False
-
-
 def dung_nhat_ky() -> None:
     """
     Cài bộ lọc và hạ mức ồn. Gọi MỘT LẦN lúc khởi động ứng dụng.
@@ -217,8 +242,6 @@ def dung_nhat_ky() -> None:
     An toàn khi gọi lại: uvicorn dựng handler của nó sau khi ứng dụng khởi
     động, nên hàm này còn được gọi lại từ `main.py` để quét lượt nữa.
     """
-    global _DA_CAI
-
     # `httpx` ghi URL đầy đủ ở INFO — đúng đường đã rò token Meta. Lời gọi
     # ERP đã có nhật ký riêng trong `Cong`, nên hạ xuống WARNING không mất
     # thông tin nào đang được dùng.
@@ -235,8 +258,3 @@ def dung_nhat_ky() -> None:
         for h in getattr(logger, "handlers", []):
             if not any(isinstance(f, LocBiMat) for f in h.filters):
                 h.addFilter(loc)
-    _DA_CAI = True
-
-
-def da_cai() -> bool:
-    return _DA_CAI

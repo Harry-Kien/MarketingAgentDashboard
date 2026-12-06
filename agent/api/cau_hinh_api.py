@@ -9,7 +9,6 @@ from typing import Any
 from fastapi import (APIRouter, Depends, HTTPException)
 
 from agent import db, runtime
-from agent.config import settings
 
 from .phu_thuoc import (
     can_quyen,
@@ -90,7 +89,7 @@ _MO_TA_CAU_HINH: dict[str, dict[str, Any]] = {
 @router.get("/cau-hinh")
 async def doc_cau_hinh(_: dict = Depends(can_quyen("cau_hinh.doc"))) -> dict:
     """Cấu hình đang chạy, kèm mặc định và mô tả cho người vận hành."""
-    dang_dung = dict(runtime.STATE)
+    dang_dung = await runtime.nap()
     return {
         "muc": [
             {
@@ -119,7 +118,7 @@ async def lich_su_cau_hinh(
     rows = await db.fetch(
         "SELECT actor, detail, created_at FROM events "
         "WHERE kind IN ('runtime.update', 'runtime.dat_lai_mac_dinh') "
-        f"ORDER BY created_at DESC LIMIT {max(1, min(int(limit), 100))}"
+        f"ORDER BY created_at DESC LIMIT {max(1, min(limit, 100))}"
     )
     return [
         {"boi": r["actor"], "chi_tiet": r["detail"],
@@ -140,10 +139,12 @@ async def dat_lai_cau_hinh(nguoi: dict = Depends(can_quyen("cau_hinh.sua"))) -> 
 
 @router.get("/erp/xac-nhan-bang-gia")
 async def doc_xac_nhan_bang_gia(_: dict = Depends(can_quyen("catalog.duyet"))) -> dict:
+    from agent import cau_hinh_dong
     from agent.erp import xac_nhan
 
+    await cau_hinh_dong.dong_bo(nem_loi=False)
     return {"xac_nhan": await xac_nhan.doc(),
-            "dang_dung": settings.erp_pricelist or ""}
+            "dang_dung": cau_hinh_dong.lay("ERP_PRICELIST") or ""}
 
 
 @router.post("/erp/xac-nhan-bang-gia")
@@ -155,11 +156,15 @@ async def ghi_xac_nhan_bang_gia(nguoi: dict = Depends(can_quyen("catalog.duyet")
     chạy: cho gửi tên vào là mở đường xác nhận một bảng giá khác với bảng
     hệ thống thật sự đang dùng — và xác nhận ấy sẽ trông hợp lệ.
     """
+    from agent import cau_hinh_dong
     from agent.erp import xac_nhan
 
     try:
-        return await xac_nhan.ghi(settings.erp_pricelist,
+        await cau_hinh_dong.dong_bo(khoa=("ERP_PRICELIST",))
+        return await xac_nhan.ghi(cau_hinh_dong.lay("ERP_PRICELIST"),
                                   boi=nguoi["ten_dang_nhap"])
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 

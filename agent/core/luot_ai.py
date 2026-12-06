@@ -35,19 +35,25 @@ from typing import Any, TypeVar
 T = TypeVar("T")
 
 _LUOT: ContextVar[dict[str, str] | None] = ContextVar("luot_ai", default=None)
+# Chế độ tự hành lúc mở lượt (`assist` | `auto`), cô lập theo từng coroutine.
+# Dùng để bảo đảm lượt bắt đầu ở Gợi ý không bị tự nâng lên Tự động khi cấu
+# hình chung đổi giữa lượt hoặc khi một coroutine khác gọi `runtime.dong_bo()`.
+_CHE_DO_DAU_LUOT: ContextVar[str | None] = ContextVar("che_do_dau_luot", default=None)
 
 
 @contextmanager
-def mo_luot(hoi_thoai_id: Any, tin_vao_id: Any = None) -> Iterator[str]:
+def mo_luot(hoi_thoai_id: Any, tin_vao_id: Any = None, *, che_do: str | None = None) -> Iterator[str]:
     """Mở một lượt AI cho đến hết khối `with`. Trả mã lượt."""
     luot = {"luot_id": str(uuid.uuid4()), "hoi_thoai_id": str(hoi_thoai_id)}
     if tin_vao_id:
         luot["tin_vao_id"] = str(tin_vao_id)
     the = _LUOT.set(luot)
+    the_cd = _CHE_DO_DAU_LUOT.set(str(che_do) if che_do else None)
     try:
         yield luot["luot_id"]
     finally:
         _LUOT.reset(the)
+        _CHE_DO_DAU_LUOT.reset(the_cd)
 
 
 def pham_vi_luot(ham: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T]]:
@@ -67,20 +73,41 @@ def pham_vi_luot(ham: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T]
     @functools.wraps(ham)
     async def boc(*args: Any, **kwargs: Any) -> T:
         the = _LUOT.set(None)
+        the_cd = _CHE_DO_DAU_LUOT.set(None)
         try:
             return await ham(*args, **kwargs)
         finally:
             _LUOT.reset(the)
+            _CHE_DO_DAU_LUOT.reset(the_cd)
     return boc
 
 
-def bat_dau(hoi_thoai_id: Any, tin_vao_id: Any = None) -> str:
+def bat_dau(hoi_thoai_id: Any, tin_vao_id: Any = None, *, che_do: str | None = None) -> str:
     """Mở lượt KHÔNG tự đóng — chỉ dùng trong hàm có `@pham_vi_luot`."""
     luot = {"luot_id": str(uuid.uuid4()), "hoi_thoai_id": str(hoi_thoai_id)}
     if tin_vao_id:
         luot["tin_vao_id"] = str(tin_vao_id)
     _LUOT.set(luot)
+    _CHE_DO_DAU_LUOT.set(str(che_do) if che_do else None)
     return luot["luot_id"]
+
+
+def che_do_dau_luot() -> str | None:
+    """Chế độ tự hành ghi nhận lúc mở lượt (`assist` | `auto`), hoặc None ngoài lượt."""
+    return _CHE_DO_DAU_LUOT.get()
+
+
+def che_do_khong_nang_quyen(che_do_hien_tai: str) -> str:
+    """
+    Tính chế độ hiệu lực không mở rộng mức tự hành giữa lượt (AI-Đ2.2):
+    - Lượt bắt đầu ở Gợi ý (`assist`): giữ nguyên `assist` dù cấu hình đổi sang `auto`.
+    - Lượt bắt đầu ở Tự động (`auto`): hạ ngay xuống `assist` nếu cấu hình đổi sang Gợi ý.
+    - Ngoài lượt (`che_do_dau_luot() is None`): dùng nguyên `che_do_hien_tai`.
+    """
+    dau = _CHE_DO_DAU_LUOT.get()
+    if dau is not None and dau != "auto":
+        return "assist"
+    return "auto" if che_do_hien_tai == "auto" else "assist"
 
 
 def hien_tai() -> dict[str, str] | None:

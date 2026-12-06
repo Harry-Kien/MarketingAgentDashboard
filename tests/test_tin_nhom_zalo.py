@@ -286,16 +286,17 @@ def test_handle_inbound_chan_nhom_TRUOC_moi_nhanh_khac():
 def test_dashboard_gan_nhan_nhom_va_ten_nguoi_gui():
     src = (ROOT / "dashboard/src/03-hoi-thoai.js").read_text(encoding="utf-8")
     assert "Number(c && c.thread_type) === 1" in src
-    # Dấu Nhóm ở DANH SÁCH, một chỗ (UX-09-01): đầu khung chi tiết không lặp
-    # lại; lời nhắc "gửi cho cả nhóm" nằm ở ô soạn tin, chỗ rủi ro xảy ra.
-    assert "${nhomBadge(c)}${srcBadge(c.channel" in src
+    # Dấu Nhóm / Cá nhân ở DANH SÁCH (UX-09-01 & BA-UX-01): đầu khung chi tiết
+    # không lặp lại; kênh tiếp nhận hiện dạng chữ thường (tenKenhTiepNhan), không dùng badge.
+    assert "${nhomBadge(c)}" in src and "tenKenhTiepNhan(" in src
+    assert "${srcBadge(" not in src[src.index("function convRow"):src.index("function wireConvRows")]
     thanh = (ROOT / "dashboard/src/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
     assert "${nhomBadge(c)}" not in thanh
     assert 'nhom ? "Nhắn cho CẢ NHÓM' in src
     assert "m.sender_name" in src and "msg__nguoi" in src
-    # Không mời "Để agent tự trả lời" trong nhóm (bảng đầy đủ chạy bằng node ở
-    # test_thanh_thong_tin_hoi_thoai.py).
-    assert "if (!taken && !laNhom(c))" in thanh
+    # Không mời "Để agent tự trả lời" hay "Trả về AI" trong nhóm (bảng đầy đủ chạy bằng node ở
+    # test_thanh_thong_tin_hoi_thoai.py và test_ba_ht_01_trang_thai_va_hanh_dong.py).
+    assert "!laNhom(c)" in thanh and "if (coAi) ds.push(HANH_DONG_HT.tuTraLoi)" in thanh
     goi = (ROOT / "dashboard/app.js").read_text(encoding="utf-8")
     assert "function nhomBadge(c)" in goi, "chưa đóng gói lại dashboard"
     assert ".msg__nguoi" in (ROOT / "dashboard/app.css").read_text(encoding="utf-8")

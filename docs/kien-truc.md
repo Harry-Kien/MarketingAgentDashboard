@@ -228,7 +228,7 @@ erDiagram
         TEXT khach_sdt
         TEXT khach_dia_chi
         JSONB items
-        _ con_34_cot_nua
+        _ con_35_cot_nua
     }
     posts {
         UUID id
@@ -275,6 +275,7 @@ erDiagram
         TEXT ma_don
         TEXT ghi_chu
         TIMESTAMPTZ luc
+        TEXT khoa_chong_trung
     }
     nguoi_dung {
         UUID id
@@ -625,7 +626,7 @@ erDiagram
         TEXT trang_thai
         TEXT uu_tien
         TIMESTAMPTZ han
-        _ con_10_cot_nua
+        _ con_11_cot_nua
     }
     agent_ho_so {
         UUID id
@@ -757,7 +758,7 @@ erDiagram
         UUID conversation_id
         UUID cong_viec_id
         UUID order_id
-        _ con_3_cot_nua
+        _ con_4_cot_nua
     }
     nhan {
         UUID id
@@ -983,10 +984,14 @@ erDiagram
     channel_accounts ||--o{ sla_policies : ""
     nguoi_dung ||--o{ team_members : ""
     teams ||--o{ team_members : ""
+    ai_de_xuat ||--o{ thong_bao : ""
+    channel_accounts ||--o{ thong_bao : ""
     cong_viec ||--o{ thong_bao : ""
+    contacts ||--o{ thong_bao : ""
     conversations ||--o{ thong_bao : ""
     nguoi_dung ||--o{ thong_bao : ""
     orders ||--o{ thong_bao : ""
+    outbox_jobs ||--o{ thong_bao : ""
     nguoi_dung ||--o{ tra_loi_nhanh : ""
     vai_tro ||--o{ vai_tro_quyen : ""
     videos ||--o{ video_assets : ""

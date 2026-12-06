@@ -1,0 +1,12 @@
+[project]
+name = "cskh_commerce"
+version = "0.1.0"
+description = "Thin Custom Frappe App for KN-05.2 (B1-Lean): OPS-01 guards, shared locks, DA-06 break-glass, and atomic commerce RPCs"
+requires-python = ">=3.10"
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cskh_commerce*"]

@@ -58,12 +58,13 @@ def test_khong_chac_thi_khong_chan(dia_chi):
 
 
 def test_cong_cu_len_don_dung_lai_khi_dia_chi_mau_thuan():
+    import uuid
     from agent.core import tools
 
     kq = asyncio.run(tools._tao_don_hang({
         "items": [{"ten_san_pham": "x", "so_luong": 1}], "khach_ten": "Chị Lan",
         "khach_sdt": "0912345678", "khach_dia_chi": "12 Lê Lợi, Phường Ba Đình, TP Hồ Chí Minh",
-        "khach_da_xac_nhan": True}, products=[], conversation_id=None))
+        "khach_da_xac_nhan": True}, products=[], conversation_id=uuid.uuid4()))
     assert kq["tao_duoc"] is False and "Ba Đình" in kq["ly_do"]
 
 

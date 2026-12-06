@@ -4,36 +4,34 @@ Trạng thái vận hành thay đổi được lúc chạy — không cần kh�
 `enabled = False` là công tắc ngắt: mọi tin nhắn chuyển thẳng cho người.
 Doanh nghiệp sẽ hỏi về nút này trước khi hỏi bất cứ điều gì khác.
 
-VÌ SAO CÓ CẢ BỘ NHỚ LẪN CƠ SỞ DỮ LIỆU
--------------------------------------
-`STATE` vẫn nằm trong bộ nhớ, vì `enabled()` và `mode()` bị gọi ở MỌI tin
-nhắn và không được phép hỏi CSDL mỗi lần. Nhưng nó được NẠP LÊN từ bảng
-`cau_hinh_agent` lúc khởi động, và mọi lần ghi đều xuống bảng ấy.
+VÌ SAO POSTGRESQL LÀ NGUỒN CHÍNH THỨC GIỮA CÁC TIẾN TRÌNH
+---------------------------------------------------------
+`STATE` vẫn được giữ trong RAM làm bản đệm và để các hàm đọc đồng bộ
+(`enabled()`, `mode()`) dùng lại trong cùng lượt xử lý mà không hỏi CSDL ở
+mọi hàm nhỏ. Tuy nhiên khi triển khai nhiều tiến trình (API + Worker hoặc
+nhiều worker uvicorn), chỉ gọi `nap()` một lần lúc khởi động khiến tiến trình
+B giữ giá trị `STATE` cũ trong RAM sau khi tiến trình A đã đổi cấu hình.
 
-Trước bản này, `STATE` chỉ có bộ nhớ. Đo được:
-
-    POST /api/runtime {"confidence_floor": 0.9, "mode": "auto"}
-    -> 0.9 / auto
-    khởi động lại
-    -> 0.55 / assist        về mặc định, không một dòng cảnh báo
-
-Tầng API vẫn gọi `db.log_event("runtime.update")`, nên nhật ký kiểm toán
-ghi rằng người ta ĐÃ ĐỔI — trong khi giá trị không ở đâu cả. Nhật ký nói
-một đằng, hệ thống chạy một nẻo.
+Bản AI-Đ2.1 dùng bảng `cau_hinh_agent` trong PostgreSQL làm nguồn chính thức:
+- `dong_bo()` đọc lại toàn bộ `KHOA_BEN_VUNG` từ CSDL và NÉM LỖI khi đọc thất
+  bại, để điểm kiểm tra quyền hoạt động AI xử lý hỏng-đóng (không tin giá trị
+  `enabled=True` cũ trong RAM).
+- `nap()` bọc `dong_bo()` và không ném lỗi (giữ hành vi khởi động khi chưa
+  migrate và cho các màn hình đọc tổng quan).
+- `luu()` chỉ ghi các khoá được truyền lên rồi gọi `dong_bo()` để hợp nhất
+  trạng thái từ các tiến trình khác vào RAM và kết quả trả về.
 """
 from __future__ import annotations
 
 import json
+import logging
 
 from agent import db
 from agent.config import settings
 
+logger = logging.getLogger(__name__)
+
 # Khoá nào được phép ghi xuống CSDL và nạp lên lại.
-#
-# `zalo_account_id` CỐ Ý không nằm đây: nó là con trỏ tới một tài khoản kênh
-# cụ thể, và tài khoản ấy có thể bị xoá giữa hai lần khởi động. Nạp lên một
-# id đã chết thì agent gửi tin vào hư không — im lặng. Để nó đọc từ cấu hình
-# mỗi lần khởi động thì ít nhất nó luôn khớp với `.env` hiện tại.
 KHOA_BEN_VUNG = (
     "enabled",
     "mode",
@@ -46,7 +44,6 @@ KHOA_BEN_VUNG = (
 STATE: dict[str, object] = {
     "enabled": settings.agent_enabled,
     "mode": settings.agent_mode,               # assist | auto
-    "zalo_account_id": settings.zalocrm_account_id,
     "confidence_floor": settings.confidence_floor,
     "max_cost_per_conversation": settings.max_cost_per_conversation,
     "tran_chi_phi_ngay_usd": settings.tran_chi_phi_ngay_usd,
@@ -57,6 +54,16 @@ STATE: dict[str, object] = {
 # giá trị đang dùng để người vận hành biết mình đã lệch khỏi mặc định bao
 # nhiêu — và biết đường quay về.
 MAC_DINH: dict[str, object] = dict(STATE)
+
+_DB_FETCH_GOC = db.fetch
+_DB_POOL_GOC = db.pool
+
+# Giá trị gần nhất đọc từ `cau_hinh_agent` theo từng pool kết nối.
+# Dùng để đưa khoá về `MAC_DINH` khi tiến trình khác gọi `dat_lai_mac_dinh()`
+# xoá dòng trong CSDL, đồng thời không ghi đè các kiểm thử cô lập sửa trực
+# tiếp `runtime.STATE` trong RAM trên một CSDL trống.
+_GIA_TRI_CSDL: dict[str, object] = {}
+_POOL_CSDL_ID: int | None = None
 
 
 def enabled() -> bool:
@@ -76,43 +83,97 @@ def update(**fields) -> dict:
     return dict(STATE)
 
 
+def co_nguon_csdl() -> bool:
+    """
+    Có pool Postgres đã khởi tạo hoặc lớp `db` đang được giả lập để đọc CSDL.
+
+    Trong mọi tiến trình vận hành thật (`lifespan` gọi `db.init_db()` trước khi
+    nhận lưu lượng), hàm luôn trả `True` kể cả khi Postgres gặp lỗi sau đó.
+    """
+    return (
+        getattr(db, "_pool", None) is not None
+        or db.fetch is not _DB_FETCH_GOC
+        or db.pool is not _DB_POOL_GOC
+    )
+
+
+def _giai_ma(gt: object) -> object:
+    if isinstance(gt, str):
+        # Hai dạng cùng tồn tại trong CSDL: dòng cũ ghi mã hoá hai lần
+        # ('"auto"' — loads ra "auto"), dòng mới là chuỗi thường ("auto" —
+        # loads ném ValueError). Ném thì GIỮ NGUYÊN chuỗi, không bỏ qua:
+        # bỏ qua là `mode` lặng lẽ quay về mặc định sau mỗi lần khởi động.
+        try:
+            return json.loads(gt)
+        except ValueError:
+            return gt
+    return gt
+
+
+def _ap_dung_dong_csdl(rows: list[dict]) -> dict[str, object]:
+    global _POOL_CSDL_ID
+    pool_hien_tai = id(getattr(db, "_pool", None))
+    if _POOL_CSDL_ID is not None and _POOL_CSDL_ID != pool_hien_tai:
+        # Sang pool mới (vd. CSDL kiểm thử mới trong cùng tiến trình pytest):
+        # xoá dấu vết giá trị cũ để không nhầm với việc xoá dòng trong CSDL mới.
+        _GIA_TRI_CSDL.clear()
+    _POOL_CSDL_ID = pool_hien_tai
+
+    tu_db: dict[str, object] = {}
+    for r in rows:
+        khoa = r["khoa"]
+        if khoa not in KHOA_BEN_VUNG:
+            continue
+        tu_db[khoa] = _giai_ma(r["gia_tri"])
+
+    for k in KHOA_BEN_VUNG:
+        if k in tu_db:
+            STATE[k] = tu_db[k]
+            _GIA_TRI_CSDL[k] = tu_db[k]
+        elif k in _GIA_TRI_CSDL:
+            if STATE.get(k) == _GIA_TRI_CSDL[k]:
+                STATE[k] = MAC_DINH[k]
+            _GIA_TRI_CSDL.pop(k, None)
+
+    return dict(STATE)
+
+
+async def dong_bo() -> dict[str, object]:
+    """
+    Đọc lại các khoá bền vững từ `cau_hinh_agent` (PostgreSQL là nguồn chính).
+
+    Không nuốt lỗi đọc CSDL: các điểm quyết định quyền hoạt động AI phải bắt
+    ngoại lệ và xử lý hỏng-đóng thay vì tin giá trị cũ trong RAM.
+    """
+    rows = await db.fetch(
+        "SELECT khoa, gia_tri FROM cau_hinh_agent WHERE khoa = ANY($1)",
+        list(KHOA_BEN_VUNG),
+    )
+    return _ap_dung_dong_csdl(rows)
+
+
 async def nap() -> dict:
     """
-    Nạp cấu hình đã lưu, gọi MỘT LẦN lúc khởi động.
+    Nạp cấu hình đã lưu từ CSDL, không ném lỗi khi CSDL chưa sẵn sàng.
 
     CSDL chưa migrate thì giữ nguyên mặc định và đi tiếp: máy vừa clone phải
     chạy được, và một bảng chưa có không phải lý do để agent không khởi động.
     """
     try:
-        rows = await db.fetch("SELECT khoa, gia_tri FROM cau_hinh_agent")
+        return await dong_bo()
     except Exception:  # noqa: BLE001
         return dict(STATE)
-
-    for r in rows:
-        khoa = r["khoa"]
-        if khoa not in KHOA_BEN_VUNG:
-            continue
-        gt = r["gia_tri"]
-        if isinstance(gt, str):
-            # Hai dạng cùng tồn tại trong CSDL: dòng cũ ghi mã hoá hai lần
-            # ('"auto"' — loads ra "auto"), dòng mới là chuỗi thường ("auto" —
-            # loads ném ValueError). Ném thì GIỮ NGUYÊN chuỗi, không bỏ qua:
-            # bỏ qua là `mode` lặng lẽ quay về mặc định sau mỗi lần khởi động.
-            try:
-                gt = json.loads(gt)
-            except ValueError:
-                pass
-        STATE[khoa] = gt
-    return dict(STATE)
 
 
 async def luu(fields: dict, *, boi: str = "staff") -> dict:
     """
-    Đổi VÀ ghi xuống CSDL.
+    Đổi VÀ ghi xuống CSDL, chỉ chạm đúng các khoá có trong `fields`.
 
-    Ghi trước, đổi bộ nhớ sau. Ngược lại thì ghi hỏng để lại một tiến trình
-    đang chạy giá trị mới trong khi CSDL giữ giá trị cũ — và lần khởi động
-    kế tiếp lặng lẽ quay về cái cũ, đúng lỗi mà cả tệp này sinh ra để sửa.
+    Ghi trước, đồng bộ lại toàn bộ `KHOA_BEN_VUNG` từ CSDL sau. Nếu ghi hỏng,
+    ngoại lệ nổi lên và RAM không đổi. Nếu hai tiến trình cùng cập nhật các
+    khoá khác nhau, từng khoá nằm ở dòng riêng trong `cau_hinh_agent` nên
+    không ghi đè nhau, và `dong_bo()` hợp nhất thay đổi của tiến trình khác
+    vào RAM cũng như giá trị trả về.
     """
     ghi = {k: v for k, v in fields.items()
            if k in KHOA_BEN_VUNG and v is not None}
@@ -131,7 +192,22 @@ async def luu(fields: dict, *, boi: str = "staff") -> dict:
             # có nhánh json.loads, nên không ai thấy. Xem ghi nhớ JSONB.
             k, v, boi,
         )
-    return update(**fields)
+    ram_rieng = {k: v for k, v in fields.items()
+                 if k not in KHOA_BEN_VUNG and v is not None}
+    if ram_rieng:
+        update(**ram_rieng)
+    if co_nguon_csdl():
+        try:
+            return await dong_bo()
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "runtime.luu: đã ghi CSDL nhưng đồng bộ lại thất bại",
+                exc_info=True,
+            )
+    for k, v in ghi.items():
+        STATE[k] = v
+        _GIA_TRI_CSDL[k] = v
+    return dict(STATE)
 
 
 async def dat_lai_mac_dinh(*, boi: str = "staff") -> dict:
@@ -152,6 +228,7 @@ async def dat_lai_mac_dinh(*, boi: str = "staff") -> dict:
     )
     for k in KHOA_BEN_VUNG:
         STATE[k] = MAC_DINH[k]
+        _GIA_TRI_CSDL.pop(k, None)
     await db.log_event("runtime.dat_lai_mac_dinh", actor=boi)
     return dict(STATE)
 

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from agent import cau_hinh_dong
 from agent.erp import nha_may
 from agent.erp.hop_dong import LoiERP
 
@@ -35,8 +36,9 @@ router = APIRouter(prefix="/api/erp", tags=["erp"])
 @router.get("/san-pham")
 async def danh_sach_san_pham(_nguoi: dict = Depends(can_quyen("kho.doc"))) -> dict:
     try:
+        await nha_may.dong_bo_neu_can()
         data = await nha_may.cong().danh_muc()
-    except LoiERP as exc:
+    except (LoiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
         raise HTTPException(503, f"Chưa lấy được danh mục: {exc}") from exc
     return {"san_pham": data.get("san_pham", [])}
 
@@ -46,8 +48,9 @@ async def mot_san_pham(
     ma: str, _nguoi: dict = Depends(can_quyen("kho.doc"))
 ) -> dict:
     try:
+        await nha_may.dong_bo_neu_can()
         data = await nha_may.cong().danh_muc()
-    except LoiERP as exc:
+    except (LoiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
         raise HTTPException(503, f"Chưa lấy được danh mục: {exc}") from exc
     for sp in data.get("san_pham", []):
         if sp.get("ma") == ma:
@@ -59,6 +62,10 @@ async def mot_san_pham(
 async def ton_kho(ma: str, _nguoi: dict = Depends(can_quyen("kho.doc"))) -> dict:
     # `bo_qua_cache=True`: ai gọi thẳng endpoint này là đang cần con số ngay
     # lúc này — thường để quyết định có bán hay không.
+    try:
+        await nha_may.dong_bo_neu_can()
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
     t = await nha_may.cong().ton_kho(ma, bo_qua_cache=True)
     if t is None:
         raise HTTPException(503, f"Chưa tra được tồn kho của {ma}")
@@ -67,6 +74,10 @@ async def ton_kho(ma: str, _nguoi: dict = Depends(can_quyen("kho.doc"))) -> dict
 
 @router.get("/suc-khoe")
 async def suc_khoe(_nguoi: dict = Depends(can_quyen("kho.doc"))) -> dict:
+    try:
+        await nha_may.dong_bo_neu_can()
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        return {"nguon": "erpnext", "song": False, "loi": str(exc)}
     cong = nha_may.cong()
     return {**cong.trang_thai(), "song": await cong.suc_khoe()}
 

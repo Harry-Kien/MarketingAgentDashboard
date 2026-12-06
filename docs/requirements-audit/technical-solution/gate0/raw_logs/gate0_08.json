@@ -1,0 +1,33 @@
+{
+  "subtests": {
+    "tif04_validation_rules_and_staff_actor": {
+      "unconfirmed": "CUSTOMER_CONFIRMATION_MISSING",
+      "ai_boolean_rejected": "AI_BOOLEAN_CONFIRMATION_REJECTED",
+      "expired": "QUOTE_EXPIRED",
+      "wrong_customer": "QUOTE_CUSTOMER_MISMATCH",
+      "wrong_conversation": "QUOTE_CONVERSATION_MISMATCH",
+      "tampered_payload": "QUOTE_PAYLOAD_TAMPERED",
+      "staff_with_actor_ok": true,
+      "passed": true
+    },
+    "concurrent_token_lock_and_same_cmd_retry_during_pending": {
+      "race_winners": 1,
+      "other_blocked_during_pending": "QUOTE_TOKEN_LOCKED_BY_OTHER_COMMAND",
+      "same_cmd_retry_allowed": true,
+      "erp_confirm_ok": true,
+      "passed": true
+    },
+    "override_approval_single_use_and_binding": {
+      "wrong_amt": "APPROVAL_BINDING_MISMATCH",
+      "first_ok": true,
+      "reuse_blocked": "APPROVAL_ALREADY_USED",
+      "passed": true
+    },
+    "concurrent_price_item_policy_mutations_vs_confirm": {
+      "price_race_safe": "6/6",
+      "item_disable_race_safe": "6/6",
+      "policy_edit_race_safe": "6/6",
+      "passed": true
+    }
+  }
+}

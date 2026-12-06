@@ -40,14 +40,27 @@ import httpx
 from agent.config import settings
 from agent.erp.hop_dong import (DongDon, Gia, KetQuaDon, Lo, LoiERP,
                                 SanPhamERP, TonKho, TuChoiERP)
+from agent.erp.thuong_mai_v2 import (
+    TapPhuongThucErpNextV2,
+    chon_ban_ghi_gia_hieu_luc,
+)
 
 # Frappe mặc định phân trang 20. Xem bẫy số 1 ở đầu file.
 KHONG_PHAN_TRANG = "0"
 
 _TRUONG_ITEM = ["item_code", "item_name", "item_group", "stock_uom",
                 "is_sales_item"]
-_TRUONG_GIA = ["price_list_rate", "currency", "price_list", "valid_upto"]
-_TRUONG_BIN = ["actual_qty", "reserved_qty", "warehouse"]
+_TRUONG_GIA = [
+    "price_list_rate",
+    "currency",
+    "price_list",
+    "valid_from",
+    "valid_upto",
+    "batch_no",
+    "selling",
+    "modified",
+]
+_TRUONG_BIN = ["actual_qty", "reserved_qty", "reserved_stock", "warehouse"]
 
 # Hai bộ trường cho `Batch`, thử theo thứ tự.
 #
@@ -135,7 +148,7 @@ def _thong_diep_loi(res: httpx.Response) -> str:
     return str(goi.get("message") or f"ERPNext {res.status_code}")
 
 
-class NguonErpNext:
+class NguonErpNext(TapPhuongThucErpNextV2):
     ten = "erpnext"
 
     def __init__(
@@ -160,6 +173,11 @@ class NguonErpNext:
         # Bản trước để 15s và KHÔNG có hạn nào ở cổng, nên nó thành hạn thật
         # mà khách phải chờ. Nay 10s là trần dọn dẹp, không phải trần chờ.
         han_cho: float = 10.0,
+        *,
+        company: str | None = None,
+        ma_kho_hong: str | None = None,
+        han_cho_doc: float | None = None,
+        han_cho_ghi: float = 15.0,
     ):
         from agent import cau_hinh_dong
 
@@ -170,10 +188,20 @@ class NguonErpNext:
         bi_mat = (
             api_secret if api_secret is not None else cau_hinh_dong.lay("ERPNEXT_API_SECRET")
         )
-        self._ma_kho = ma_kho if ma_kho is not None else settings.erp_ma_kho
+        self._ma_kho = ma_kho if ma_kho is not None else cau_hinh_dong.lay("ERP_MA_KHO")
         self._pricelist = (
-            pricelist if pricelist is not None else settings.erp_pricelist
+            pricelist if pricelist is not None else cau_hinh_dong.lay("ERP_PRICELIST")
         )
+        self._company = (
+            company if company is not None else settings.erp_company
+        ).strip()
+        self._ma_kho_hong = (
+            ma_kho_hong if ma_kho_hong is not None else settings.erp_ma_kho_hong
+        ).strip()
+        self._han_cho_doc = float(han_cho_doc if han_cho_doc is not None else han_cho)
+        self._han_cho_ghi = float(han_cho_ghi)
+        self._dem_company = ""
+        self._dem_kho_chuan: dict[str, str] = {}
         # Để trống là TỰ DÒ từ ERP. Điền vào .env khi muốn đơn rơi đúng nhóm
         # của cửa hàng thay vì nhóm đầu tiên ERP trả về.
         self._nhom_khach = (
@@ -218,10 +246,25 @@ class NguonErpNext:
                 "phẩm có thể trả về nhiều mức giá khác nhau."
             )
 
+        self._so_huu_client = client is None
         self._client = client or httpx.AsyncClient(
             base_url=self._goc, timeout=han_cho
         )
         self._headers = {"Authorization": f"token {khoa}:{bi_mat}"}
+
+    async def aclose(self) -> None:
+        """Đóng `httpx.AsyncClient` nội bộ khi Adapter tự khởi tạo (tránh rò socket)."""
+        if self._so_huu_client:
+            await self._client.aclose()
+
+    async def dong(self) -> None:
+        await self.aclose()
+
+    async def __aenter__(self) -> NguonErpNext:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.aclose()
 
     # --- gọi thô ------------------------------------------------------
 
@@ -286,15 +329,9 @@ class NguonErpNext:
         )
         if not rows:
             return None
-        r = rows[0]
-        gia_ban = r.get("price_list_rate")
-        if gia_ban is None:
-            return None
-        return Gia(
-            gia_ban=int(round(float(gia_ban))),
-            don_vi=str(r.get("currency") or "VND"),
-            nguon=str(r.get("price_list") or self._pricelist),
-            hieu_luc_den=r.get("valid_upto") or None,
+        return chon_ban_ghi_gia_hieu_luc(
+            rows,
+            mac_dinh_pricelist=self._pricelist,
         )
 
     async def ton_kho(self, ma: str) -> TonKho | None:
@@ -308,7 +345,11 @@ class NguonErpNext:
             return None
         r = rows[0]
         co = float(r.get("actual_qty") or 0)
-        giu = float(r.get("reserved_qty") or 0)
+        # ERPNext v15 bật Stock Reservation ghi lượng giữ vào `reserved_stock` bên cạnh `reserved_qty`.
+        giu = max(
+            float(r.get("reserved_qty") or 0),
+            float(r.get("reserved_stock") or 0),
+        )
         # `max(0, ...)`: reserved > actual xảy ra thật khi kho đang lệch, và
         # số âm làm mọi phép so sánh "đủ hàng không" phía trên hành xử lạ.
         return TonKho(
@@ -360,9 +401,13 @@ class NguonErpNext:
                 "/api/method/frappe.auth.get_logged_user",
                 headers=self._headers,
             )
+            if res.status_code != 200:
+                return False
+            user = str(res.json().get("message") or "").strip()
+            # Không bao giờ chấp nhận Guest hoặc Administrator làm tài khoản tích hợp sống (OPS-01).
+            return bool(user and user not in ("Guest", "Administrator"))
         except Exception:  # noqa: BLE001
             return False
-        return res.status_code == 200
 
     # --- đường GHI ----------------------------------------------------
     #
@@ -635,6 +680,12 @@ class NguonErpNext:
             "custom_shipping_reference": tham_chieu,
         }
         doc = await self.doc_van_don(ma)
+        if int(doc.get("docstatus") or 0) == 2 or str(doc.get("status") or "").strip().lower() == "cancelled":
+            from .hop_dong import DonERPDaHuy
+
+            raise DonERPDaHuy(
+                f"Sales Order {ma} trên ERPNext đã bị huỷ (docstatus=2), bỏ qua đồng bộ vận đơn."
+            )
         if all(_khop_truong_van_don(k, doc.get(k), v) for k, v in payload.items()):
             return False
         try:

@@ -53,8 +53,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from starlette.websockets import WebSocketDisconnect
 
-from ..config import settings
-
 from agent.api import tich_hop_kho
 from agent.api.routes import can_quyen
 
@@ -88,10 +86,6 @@ UNG_DUNG = tuple(MAC_DINH)
 
 async def _dich(ten: str) -> str:
     """Địa chỉ gốc của một app. Tên lạ thì 404, không đoán."""
-    if ten == "zalocrm" and settings.zalocrm_base_url:
-        return settings.zalocrm_base_url.rstrip("/")
-    if ten == "chatwoot" and settings.chatwoot_base_url:
-        return settings.chatwoot_base_url.rstrip("/")
     if ten in MAC_DINH:
         return MAC_DINH[ten]
     tu_them = await tich_hop_kho.dia_chi_cua(ten)

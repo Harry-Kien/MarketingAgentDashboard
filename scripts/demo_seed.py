@@ -93,7 +93,7 @@ async def seed() -> None:
             INSERT INTO conversations
                 (channel, external_id, customer_name, customer_ref, status,
                  outcome, msg_count, created_at, updated_at)
-            VALUES ('zalocrm',$1,$2,$1,$3,$4,$5,$6,$6)
+            VALUES ('zalo_personal',$1,$2,$1,$3,$4,$5,$6,$6)
             ON CONFLICT (channel, external_id) DO UPDATE
                 SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at
             RETURNING id

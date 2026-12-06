@@ -10,9 +10,10 @@
  * console; danh sách mở ra thì báo lỗi ngay trong khung. */
 
 /* `loc`: "" (tất cả) | "can_xu_ly" | "chua_doc" — UX-19-04. Lọc ở máy chủ,
-   không ở đây: danh sách phân trang 20 dòng, lọc sau khi cắt trang thì "Xem
-   thêm" ra trang rỗng dù trang sau còn việc cần xử lý. */
+   không ở đây: danh sách phân trang 20 dòng, lọc sau khi cắt trang thì tải thêm
+   ra trang rỗng dù trang sau còn việc cần xử lý. */
 const chuong = { mo: false, loc: "", ds: [], conNua: false, dangTai: false,
+                 dangTaiThem: false, reqSeq: 0, loiThem: "",
                  soChuaDoc: 0, soCanXuLy: 0 };
 
 function veSoChuong(n) {
@@ -43,6 +44,9 @@ const CHUONG_HUONG_DAN = {
   viec_chua_giao: "Mở công việc để phân công người phụ trách.",
   viec_huy: "Kiểm tra thông tin công việc đã hủy.",
   viec_qua_han: "Mở công việc quá hạn để xử lý ngay.",
+  kenh_can_xac_thuc: "Mở Kết nối kênh để xác thực lại hoặc quét QR kết nối.",
+  tin_nhan_that_bai: "Mở hội thoại hoặc Ca trực để kiểm tra và gửi lại tin.",
+  duoc_giao_khach: "Mở hồ sơ khách hàng để theo dõi và chăm sóc.",
 };
 
 function tbLamSachNoiDung(t) {
@@ -86,13 +90,19 @@ function dongThongBao(t) {
   const ai = [t.ten_khach, t.kenh].filter(Boolean).map(esc).join(" · ");
   const noiDung = tbLamSachNoiDung(t);
   const nhom = t.nhom || (t.can_xu_ly === false ? "da_xu_ly" : "can_xu_ly");
-  // Hướng dẫn "bấm để làm gì" chỉ có nghĩa khi CÒN việc để làm.
-  const huongDan = nhom === "can_xu_ly" ? (t.huong_dan || CHUONG_HUONG_DAN[t.loai] || "").trim() : "";
-  return `<button type="button" class="chuong__dong chuong__dong--${esc(nhom)}${t.da_doc ? "" : " is-moi"}" role="listitem"
+  const khoa = t.mo_duoc === false;
+  const ketQua = khoa ? nhom : (t.ket_qua_nghiep_vu || nhom);
+  const nhanTrangThai = khoa
+    ? (nhom === "thong_tin" ? "Thông tin" : "Ngoài phạm vi")
+    : (t.nhan_trang_thai || CHUONG_NHOM[nhom] || "");
+  // Hướng dẫn "bấm để làm gì" chỉ có nghĩa khi CÒN việc để làm và còn quyền mở.
+  const huongDan = (!khoa && nhom === "can_xu_ly")
+    ? (t.huong_dan || CHUONG_HUONG_DAN[t.loai] || "").trim() : "";
+  return `<button type="button" class="chuong__dong chuong__dong--${esc(nhom)}${t.da_doc ? "" : " is-moi"}${khoa ? " chuong__dong--khoa" : ""}" role="listitem"
       data-tb="${esc(t.id)}" title="${esc(noiDung)}">
     <span class="chuong__hang">
       <span class="chuong__loai chuong__loai--${esc(t.loai)}">${esc(t.nhan_loai)}</span>
-      <span class="chuong__nhom chuong__nhom--${esc(nhom)}">${esc(CHUONG_NHOM[nhom] || "")}</span>
+      <span class="chuong__nhom chuong__nhom--${esc(ketQua)}">${esc(nhanTrangThai)}</span>
       <time class="chuong__gio" datetime="${esc(t.tao_luc)}">${esc(clock(t.tao_luc))}${t.da_doc ? "" : " · chưa đọc"}</time>
     </span>
     <b class="chuong__tieude">${esc(t.tieu_de)}</b>
@@ -122,39 +132,76 @@ function veLocChuong() {
   });
 }
 
+function veLoiThemChuong() {
+  const o = $("#chuongLoi");
+  if (!o) return;
+  o.textContent = chuong.loiThem || "";
+  o.hidden = !chuong.loiThem;
+}
+
 function veDanhSachChuong() {
   const ds = $("#chuongDs");
   if (!ds) return;
   ds.innerHTML = chuong.ds.length
     ? chuong.ds.map(dongThongBao).join("")
     : `<p class="empty">${CHUONG_RONG[chuong.loc] || CHUONG_RONG[""]}</p>`;
+  veLoiThemChuong();
   $("#chuongThem").hidden = !chuong.conNua;
   veLocChuong();
 }
 
-/* "Xem thêm" (UX-19-02): khoá nút + chữ "Đang tải…" trong lúc gọi, rồi cuộn
-   tới dòng MỚI đầu tiên và đưa focus vào nó. Trước đây 20 dòng mới nối vào
-   bên dưới tầm nhìn, nút đứng im — người dùng tưởng nút chết và bấm lại. */
+/* "Tải thêm thông báo" (BA-TB-02 / UX-19-02): khoá nút + "Đang tải…" trong lúc gọi,
+   dùng keyset cursor tránh trùng/sót khi có thông báo mới, rồi cuộn tới dòng mới đầu tiên. */
 function nutThemChuong(dangTai) {
   const nut = $("#chuongThem");
   if (!nut) return;
   nut.disabled = dangTai;
   nut.setAttribute("aria-busy", String(dangTai));
   nut.innerHTML = dangTai
-    ? '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…' : "Xem thêm";
+    ? '<span class="chuong__xoay" aria-hidden="true"></span>Đang tải…' : "Tải thêm thông báo";
 }
 
 async function taiDanhSachChuong(them = false) {
-  if (chuong.dangTai) return;
+  if (them && (chuong.dangTai || chuong.dangTaiThem || !chuong.conNua || !chuong.ds.length)) return;
+  const seq = ++chuong.reqSeq;
   chuong.dangTai = true;
+  chuong.dangTaiThem = them;
   const soCu = them ? chuong.ds.length : 0;
-  if (them) nutThemChuong(true);
+  chuong.loiThem = "";
+  veLoiThemChuong();
+  if (them) {
+    nutThemChuong(true);
+  } else if (!chuong.ds.length) {
+    const ds = $("#chuongDs");
+    if (ds) ds.innerHTML = '<p class="empty" role="status">Đang tải thông báo…</p>';
+    const nut = $("#chuongThem");
+    if (nut) nut.hidden = true;
+  }
   try {
-    const q = new URLSearchParams({ gioi_han: "20", bo_qua: String(soCu) });
+    const q = new URLSearchParams({ gioi_han: "20" });
+    if (them) {
+      const cuoi = chuong.ds[chuong.ds.length - 1];
+      if (cuoi && cuoi.tao_luc && cuoi.id) {
+        q.set("bo_qua", "0");
+        q.set("truoc_luc", String(cuoi.tao_luc));
+        q.set("truoc_id", String(cuoi.id));
+      } else {
+        q.set("bo_qua", String(soCu));
+      }
+    } else {
+      q.set("bo_qua", "0");
+    }
     if (chuong.loc === "chua_doc") q.set("chua_doc", "true");
     if (chuong.loc === "can_xu_ly") q.set("can_xu_ly", "true");
     const d = await api(`/toi/thong-bao?${q}`);
-    chuong.ds = them ? chuong.ds.concat(d.thong_bao) : d.thong_bao;
+    if (seq !== chuong.reqSeq) return;
+    const moi = Array.isArray(d.thong_bao) ? d.thong_bao : [];
+    if (them) {
+      const daCo = new Set(chuong.ds.map((x) => x.id));
+      chuong.ds = chuong.ds.concat(moi.filter((x) => x && !daCo.has(x.id)));
+    } else {
+      chuong.ds = moi;
+    }
     chuong.conNua = d.con_nua;
     chuong.soChuaDoc = d.chua_doc || 0;
     chuong.soCanXuLy = d.can_xu_ly || 0;
@@ -162,20 +209,29 @@ async function taiDanhSachChuong(them = false) {
     nutThemChuong(false);
     veDanhSachChuong();
     if (them) {
-      const moi = $$("#chuongDs [data-tb]")[soCu];
-      if (moi) {
-        moi.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        moi.focus({ preventScroll: true });
+      const moiDau = $$("#chuongDs [data-tb]")[soCu];
+      if (moiDau) {
+        moiDau.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        moiDau.focus({ preventScroll: true });
       }
     }
   } catch (e) {
+    if (seq !== chuong.reqSeq) return;
     nutThemChuong(false);
-    /* Hỏng lúc "Xem thêm" thì GIỮ những dòng đã có — xoá cả danh sách để
+    /* Hỏng lúc "Tải thêm thông báo" thì GIỮ những dòng đã có — xoá cả danh sách để
        báo một lỗi trang 2 là đổi một sự cố nhỏ lấy một màn trống. */
-    if (them) toast(`Không tải thêm được thông báo: ${e.message}`, true);
-    else $("#chuongDs").innerHTML = `<p class="empty">Không tải được thông báo: ${esc(e.message)}</p>`;
+    if (them) {
+      chuong.loiThem = `Không tải thêm được thông báo: ${e.message}`;
+      veLoiThemChuong();
+      toast(chuong.loiThem, true);
+    } else {
+      $("#chuongDs").innerHTML = `<p class="empty">Không tải được thông báo: ${esc(e.message)}</p>`;
+    }
   } finally {
-    chuong.dangTai = false;
+    if (seq === chuong.reqSeq) {
+      chuong.dangTai = false;
+      chuong.dangTaiThem = false;
+    }
   }
 }
 
@@ -183,33 +239,49 @@ function moDongChuong(mo) {
   chuong.mo = mo;
   $("#chuongKhung").hidden = !mo;
   $("#chuongNut").setAttribute("aria-expanded", mo ? "true" : "false");
-  if (mo) taiDanhSachChuong();
+  if (mo) taiDanhSachChuong(false);
 }
 
-/* Đi tới chỗ thông báo trỏ vào. Dùng đúng đường điều hướng sẵn có
- * (`doiMan`, `state.openConv`) — một lối thứ hai là một chỗ nữa để lệch. */
-async function diToiLienKet(lk) {
-  if (!lk) return;
-  if (lk.loai === "hoi_thoai") {
-    state.openConv = lk.id;
-    state.mobileViewingChat = true;
-    state.cuonToiChiTiet = true;
-    doiMan("hoithoai");
-    return;
+/* Đi tới chỗ thông báo trỏ vào. Dùng đúng một đường điều hướng chung cho cả
+ * chuông thông báo và Nhật ký hệ thống (BUG-TB-02): mở thẳng side panel đơn
+ * hàng, chi tiết hội thoại, chi tiết việc, hồ sơ khách hoặc kết nối kênh. */
+async function diToiLienKet(lk, t = null) {
+  if (t && t.mo_duoc === false) {
+    toast(t.ly_do_khong_mo || "Đối tượng đã bị xóa hoặc bạn không còn quyền truy cập.", true);
+    return false;
   }
-  if (lk.loai === "don_hang") { doiMan("donhang"); return; }
-  if (lk.loai === "cong_viec") {
-    /* Màn Công việc mới (25-cong-viec.js) mở thẳng chi tiết + lịch sử, bất
-       kể bộ lọc đang chọn. Mô-đun ấy hỏng thì lui về danh sách cũ. */
-    if (typeof window.moCongViec === "function" && await window.moCongViec(lk.id)) return;
-    doiMan("cv-danh-sach");
-    try { await loadCongViec(); } catch { /* vòng làm mới sẽ thử lại */ }
-    const dong = $(`#cv-ds [data-cv="${CSS.escape(lk.id)}"]`);
-    if (!dong) { toast("Việc này không nằm trong bộ lọc đang chọn ở màn Công việc."); return; }
-    dong.scrollIntoView({ behavior: "smooth", block: "center" });
-    dong.classList.add("is-chuong");
-    setTimeout(() => dong.classList.remove("is-chuong"), 2400);
-  }
+  if (!lk) return false;
+  const chay = async () => {
+    if (lk.loai === "hoi_thoai") {
+      state.openConv = lk.id;
+      state.mobileViewingChat = true;
+      state.cuonToiChiTiet = true;
+      if (doiMan("hoithoai") === false) return false;
+      return true;
+    }
+    if (lk.loai === "don_hang") {
+      if (doiMan("donhang") === false) return false;
+      if (typeof dhTaiChiTiet === "function") await dhTaiChiTiet(lk.id, true);
+      return true;
+    }
+    if (lk.loai === "cong_viec") {
+      if (typeof window.moCongViec === "function") return await window.moCongViec(lk.id);
+      if (doiMan("cv-danh-sach") === false) return false;
+      return true;
+    }
+    if (lk.loai === "khach_hang") {
+      if (lk.id && typeof openCustomer === "function") {
+        openCustomer(lk.id);
+        return state.view === "khachhang";
+      }
+      return doiMan("khachhang") !== false;
+    }
+    if (lk.loai === "tai_khoan_kenh") {
+      return doiMan("cc-ket-noi") !== false;
+    }
+    return false;
+  };
+  return typeof _chayDieuHuongGop === "function" ? await _chayDieuHuongGop(chay) : await chay();
 }
 
 $("#chuongNut")?.addEventListener("click", (e) => {
@@ -221,8 +293,13 @@ $("#chuongLoc")?.addEventListener("click", (e) => {
   const nut = e.target.closest("[data-chuong-loc]");
   if (!nut || nut.dataset.chuongLoc === chuong.loc) return;
   chuong.loc = nut.dataset.chuongLoc;
+  chuong.ds = [];
+  chuong.conNua = false;
+  chuong.loiThem = "";
+  const ds = $("#chuongDs");
+  if (ds) ds.scrollTop = 0;
   veLocChuong();
-  taiDanhSachChuong();
+  taiDanhSachChuong(false);
 });
 
 $("#chuongThem")?.addEventListener("click", () => taiDanhSachChuong(true));
@@ -247,7 +324,7 @@ $("#chuongDs")?.addEventListener("click", async (e) => {
     } catch (err) { console.warn("Không đánh dấu đã đọc được", err); }
   }
   moDongChuong(false);
-  await diToiLienKet(t.lien_ket);
+  await diToiLienKet(t.lien_ket, t);
 });
 
 /* Bấm ra ngoài hoặc Esc thì đóng — khung nổi che mất nội dung bên dưới. */

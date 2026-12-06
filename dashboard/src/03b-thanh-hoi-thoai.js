@@ -24,116 +24,131 @@
 /* Các hành động xử lý. `id` giữ đúng id nút cũ: trình nghe ở dưới và các
  * test nút chết tìm theo id viết đủ. */
 const HANH_DONG_HT = {
-  tiepQuan: { id: "btn-take", nhan: "Tiếp quản", lop: "btn--primary",
-              goi_y: "Nhận hội thoại về mình và dừng AI tự động trả lời" },
-  giao: { id: "btn-giao", nhan: "Chuyển nhân viên…", lop: "",
-          goi_y: "Giao hội thoại cho nhân viên khác cùng kênh" },
-  ketThuc: { id: "btn-release", nhan: "Kết thúc tiếp quản", lop: "",
-             goi_y: "Ngừng tiếp quản và trả hội thoại về chế độ AI gợi ý" },
-  tuTraLoi: { id: "btn-chedo", nhan: "Để agent tự trả lời", lop: "", che_do: "auto",
-              goi_y: "AI tự gửi câu trả lời cho khách, không chờ duyệt" },
-  duyetTruoc: { id: "btn-chedo", nhan: "Duyệt trước khi gửi", lop: "", che_do: "assist",
-                goi_y: "AI soạn sẵn câu trả lời và chờ bạn duyệt trước khi gửi" },
-  giaiQuyet: { id: "btn-giai-quyet", nhan: "Đã giải quyết", lop: "btn--go",
-               goi_y: "Đánh dấu hoàn tất và đóng hội thoại" },
-  moLai: { id: "btn-mo-lai", nhan: "Mở lại", lop: "",
-           goi_y: "Mở lại hội thoại đã giải quyết để tiếp tục xử lý" },
+  tiepQuan: {
+    id: "btn-take", nhan: "Tiếp quản", lop: "btn--primary",
+    goi_y: "Chủ động nhận hội thoại về mình và dừng AI tự động trả lời"
+  },
+  tiepQuanCho: {
+    id: "btn-take", nhan: "Tiếp quản", lop: "btn--primary",
+    goi_y: "Nhận xử lý hội thoại đang chờ nhân viên"
+  },
+  phanCong: {
+    id: "btn-giao", nhan: "Phân công nhân viên", lop: "",
+    goi_y: "Giao hội thoại cho nhân viên phụ trách cùng kênh"
+  },
+  giao: {
+    id: "btn-giao", nhan: "Chuyển nhân viên", lop: "",
+    goi_y: "Chuyển hội thoại cho nhân viên khác cùng kênh"
+  },
+  ketThuc: {
+    id: "btn-release", nhan: "Trả về AI", lop: "",
+    goi_y: "Ngừng tiếp quản và trả quyền xử lý về AI Agent (chế độ gợi ý)"
+  },
+  tuTraLoi: {
+    id: "btn-chedo", nhan: "Để agent tự trả lời", lop: "", che_do: "auto",
+    goi_y: "AI tự gửi câu trả lời cho khách, không chờ duyệt"
+  },
+  duyetTruoc: {
+    id: "btn-chedo", nhan: "Duyệt trước khi gửi", lop: "", che_do: "assist",
+    goi_y: "AI soạn sẵn câu trả lời và chờ bạn duyệt trước khi gửi"
+  },
+  giaiQuyet: {
+    id: "btn-giai-quyet", nhan: "Đã giải quyết", lop: "btn--primary",
+    goi_y: "Đánh dấu hoàn tất và đóng hội thoại"
+  },
+  moLai: {
+    id: "btn-mo-lai", nhan: "Mở lại", lop: "btn--primary",
+    goi_y: "Mở lại hội thoại đã giải quyết để tiếp tục xử lý"
+  },
 };
 
-/* Hội thoại này, với người này, được làm gì — và việc nào là việc CHÍNH.
+/* Hội thoại này, với người này, được làm gì — và việc nào là việc CHÍNH (BA-HT-01).
  *
  * Hàm THUẦN (không đọc `state`, không đụng DOM) để test chạy thật được bằng
- * node trên từng ô của bảng trạng thái × quyền. Luật nút trước đây nằm rải
- * trong một chuỗi template, mỗi nút một điều kiện riêng, và chỉ test được
- * bằng regex — đúng kiểu xanh giả với mã đã bị tắt.
+ * node trên từng ô của bảng trạng thái × quyền × cấu hình AI × nhóm.
  *
- * `ng` = { toiId, quyen: Set, giaoDuoc: bool (máy chủ nói giao người khác
- * được) }. Trả { chinh, them: [...], giu } — `giu` là dòng chữ "X đang giữ"
- * khi không có nút nào để bấm, để người xem biết VÌ SAO không có nút.
+ * `ng` = { toiId, quyen: Set, giaoDuoc: bool, aiBat?: bool }.
+ * Trả { chinh, them: [...], giu }.
  *
  * Máy chủ vẫn chặn từng việc (`hoi_thoai.nhan`, luật can_assign/can_release).
- * Ẩn nút ở đây là để màn hình không mời một 403 — không phải lớp chặn. */
+ * Ẩn nút ở đây là để màn hình không mời một 403 hoặc thao tác vô nghĩa (như
+ * "Trả về AI" trong hội thoại nhóm hoặc khi AI đã tắt). */
 function hanhDongXuLy(c, ng) {
   const co = (q) => !!(ng && ng.quyen && ng.quyen.has(q));
   const kq = { chinh: null, them: [], giu: "" };
   const nguoiGiu = c.mode === "human" && c.assigned_to ? String(c.assigned_to) : "";
   const laCuaToi = !!nguoiGiu && nguoiGiu === String((ng && ng.toiId) || "");
   const nguoiKhacGiu = !!nguoiGiu && !laCuaToi;
-  if (nguoiKhacGiu) kq.giu = `${c.assigned_to_ten || "Đồng nghiệp"} đang giữ`;
+  if (nguoiKhacGiu) kq.giu = `${c.assigned_to_ten || "Đồng nghiệp"} đang tiếp quản`;
   // Mọi hành động xử lý đều đòi `hoi_thoai.nhan` ở máy chủ.
   if (!co("hoi_thoai.nhan")) return kq;
+  // Hội thoại đã đóng (`closed`, khác `resolved`): Backend không cho tiếp quản hay mở lại.
+  if (c.state === "closed" || c.status === "closed") return kq;
   const quanLy = co("hoi_thoai.xem_tat_ca");
+  const giaoDuoc = !!(ng && ng.giaoDuoc);
+  // AI chỉ hợp lệ khi không phải hội thoại nhóm, công tắc toàn cục bật và AI của kênh bật.
+  const coAi = !laNhom(c) && !(ng && ng.aiBat === false) && c.account_agent_bat !== false;
   const ds = [];
   if (c.state === "resolved") {
     ds.push(HANH_DONG_HT.moLai);
   } else if (laCuaToi) {
     ds.push(HANH_DONG_HT.giaiQuyet);
-    if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao);
-    ds.push(HANH_DONG_HT.ketThuc);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.giao);
+    if (coAi) ds.push(HANH_DONG_HT.ketThuc);
   } else if (nguoiKhacGiu) {
-    // Hội thoại đồng nghiệp đang nói dở: chỉ người quản lý được can thiệp.
-    // "Tiếp quản" KHÔNG hiện — giành việc là dùng "Chuyển nhân viên…".
-    if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao);
-    if (quanLy) ds.push(HANH_DONG_HT.ketThuc, HANH_DONG_HT.giaiQuyet);
-  } else {
-    // AI đang xử lý, hoặc đã chuyển người mà chưa ai nhận.
+    // Hội thoại đồng nghiệp đang tiếp quản: chỉ người có quyền quản lý kênh/toàn bộ mới can thiệp.
+    if (giaoDuoc) ds.push(HANH_DONG_HT.giao);
+    if (quanLy && coAi) ds.push(HANH_DONG_HT.ketThuc);
+    if (quanLy) ds.push(HANH_DONG_HT.giaiQuyet);
+  } else if (c.status === "escalated" || c.mode === "human") {
+    // Chờ nhân viên tiếp quản (chưa ai nhận).
+    ds.push(HANH_DONG_HT.tiepQuanCho);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong);
+  } else if (c.mode === "assist" || c.status === "assist") {
+    // AI gợi ý – Chờ duyệt: giữ nghiệp vụ hiện tại (tiếp quản; bản nháp duyệt trực tiếp trên tin).
     ds.push(HANH_DONG_HT.tiepQuan);
-    const taken = c.mode === "human" || c.status === "escalated";
-    // Không mời "Để agent tự trả lời" khi đang chờ người (phải tiếp quản
-    // rồi kết thúc trước), và không bao giờ trong NHÓM — AI không nói ở đó.
-    if (!taken && !laNhom(c)) {
-      ds.push(c.mode === "auto" ? HANH_DONG_HT.duyetTruoc : HANH_DONG_HT.tuTraLoi);
-    }
-    if (ng.giaoDuoc) ds.push(HANH_DONG_HT.giao);
-    // Trả hội thoại agent đã chuyển người về cho AI là quyết định của quản
-    // lý — nhân viên thường bấm thì máy chủ trả 403 (xem can_release).
-    if (c.mode === "human" && quanLy) ds.push(HANH_DONG_HT.ketThuc);
+    if (coAi) ds.push(HANH_DONG_HT.tuTraLoi);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong);
     ds.push(HANH_DONG_HT.giaiQuyet);
+  } else {
+    // AI đang phụ trách: nhân viên chủ động tiếp quản hoặc phân công nhân viên (nếu có quyền).
+    ds.push(HANH_DONG_HT.tiepQuan);
+    if (giaoDuoc) ds.push(HANH_DONG_HT.phanCong);
   }
   kq.chinh = ds[0] || null;
   kq.them = ds.slice(1);
   return kq;
 }
 
-function _nutHanhDong(a, trongMenu) {
-  const lop = trongMenu ? "hd-them__muc" : `btn btn--sm ${a.lop}`;
+function _nutHanhDong(a, trongMenu, dangTai) {
+  const lopChinh = a.lop || "btn--primary";
+  const lop = trongMenu ? "hd-them__muc" : `btn btn--sm ${lopChinh}`;
   const noiDung = trongMenu
     ? `<span class="hd-them__ten">${esc(a.nhan)}</span>${a.goi_y ? `<span class="hd-them__goiy">${esc(a.goi_y)}</span>` : ""}`
     : esc(a.nhan);
   return `<button type="button" class="${lop}" id="${a.id}" title="${esc(a.goi_y)}"
-    ${a.che_do ? `data-chedo="${a.che_do}"` : ""} ${trongMenu ? 'role="menuitem"' : ""}>${noiDung}</button>`;
+    ${a.che_do ? `data-chedo="${a.che_do}"` : ""} ${trongMenu ? 'role="menuitem"' : ""}
+    ${dangTai ? "disabled" : ""}>${noiDung}</button>`;
 }
 
-/* Split button: nút hành động chính + mũi tên mở menu thao tác bổ sung.
- * Menu là <details>: mở/đóng không cần JS, và trạng thái mở nhớ trong
- * `state.moHanhDong` vì panel dựng lại mỗi 6 giây — không nhớ là menu tự
- * sập ngay dưới ngón tay người đang chọn. */
+/* Split button (Phương án A — BA-HT-01): nút hành động chính + mũi tên dropdown
+ * liền mạch; không hiển thị dropdown khi không có hành động phụ hợp lệ.
+ * Trạng thái hội thoại đã chuyển xuống ngay dưới tên khách hàng trong `veThanhThongTin`. */
 function veHanhDongXuLy(c, hd) {
   const mo = state.moHanhDong === String(c.id);
-  const toiId = (typeof state !== "undefined" && state.toiId) ? String(state.toiId) : "";
-  const laCuaToi = c.mode === "human" && c.assigned_to && String(c.assigned_to) === toiId;
-  const trangThaiTag = hd.giu
-    ? `<span class="tag tag--assist">${esc(hd.giu)}</span>`
-    : c.state === "resolved"
-      ? `<span class="tag tag--plain">Đã giải quyết</span>`
-      : laCuaToi
-        ? `<span class="tag tag--auto">Bạn đang tiếp quản · AI đã tắt</span>`
-        : (c.status === "escalated" || c.mode === "human")
-          ? `<span class="tag tag--halt">Chờ nhân viên tiếp quản</span>`
-          : c.mode === "assist"
-            ? `<span class="tag tag--assist">AI gợi ý</span>`
-            : `<span class="tag tag--plain">AI đang xử lý</span>`;
+  const dangTai = state.dangXuLyHT === String(c.id);
   const iconMui = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-  const chinhHtml = hd.chinh ? _nutHanhDong(hd.chinh, false) : "";
-  const themHtml = hd.them.length ? `<details class="hd-them" data-hd-them="${esc(c.id)}" ${mo ? "open" : ""}>
-      <summary class="btn btn--sm ${hd.chinh ? `${hd.chinh.lop || ""} hd-split__mui` : "btn--ghost"}" aria-label="Hành động khác" title="Hành động khác">${iconMui}</summary>
-      <div class="hd-them__menu" role="menu">${hd.them.map((a) => _nutHanhDong(a, true)).join("")}</div>
+  const chinhHtml = hd.chinh ? _nutHanhDong(hd.chinh, false, dangTai) : "";
+  const lopChinh = hd.chinh ? (hd.chinh.lop || "btn--primary") : "btn--ghost";
+  const themHtml = hd.them.length ? `<details class="hd-them" data-hd-them="${esc(c.id)}" ${mo && !dangTai ? "open" : ""}>
+      <summary class="btn btn--sm ${lopChinh} hd-split__mui" aria-label="Hành động khác" title="Hành động khác" ${dangTai ? 'aria-disabled="true"' : ""}>${iconMui}</summary>
+      <div class="hd-them__menu" role="menu">${hd.them.map((a) => _nutHanhDong(a, true, dangTai)).join("")}</div>
     </details>` : "";
+  if (!chinhHtml && !themHtml) return "";
   const nhomNut = (hd.chinh && hd.them.length)
-    ? `<span class="hd-split" role="group" aria-label="Nhóm thao tác xử lý">${chinhHtml}${themHtml}</span>`
+    ? `<span class="hd-split${dangTai ? " is-loading" : ""}" role="group" aria-label="Nhóm thao tác xử lý">${chinhHtml}${themHtml}</span>`
     : `${chinhHtml}${themHtml}`;
-  return `<span class="hd" aria-label="Hành động xử lý">
-    ${trangThaiTag}
+  return `<span class="hd${dangTai ? " is-loading" : ""}" aria-label="Hành động xử lý">
     ${nhomNut}
   </span>`;
 }
@@ -142,23 +157,26 @@ const ICON_C360 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`;
 
-/* Đầu khung chi tiết. Nhãn hội thoại nằm NGAY DƯỚI tên (mục 6.3) — cùng
- * một khối với tên, không phải một hàng riêng kéo dài cả khung.
- *
- * Customer 360 không hiện cho NHÓM (mục 9.7): nhóm không phải một khách
- * hàng, và máy chủ trả 404 cho hồ sơ của nhóm. Dấu "Nhóm" cũng KHÔNG lặp ở
- * đây (UX-09-01) — lý do ở `nhomBadge` (03-hoi-thoai.js). */
+/* Đầu khung chi tiết. Trạng thái (chấm màu đồng bộ Compact Inbox) nằm ngay bên
+ * phải tên khách hàng trên cùng một hàng; hàng dưới giữ nguyên nhãn và + Việc.
+ * Customer 360 không hiện cho NHÓM (mục 9.7). Dấu "Nhóm" không lặp ở đây (UX-09-01). */
 function veThanhThongTin(c, hd) {
+  const tt = typeof trangThaiChamHT === "function" ? trangThaiChamHT(c, state && state.toiId) : null;
+  const trangThaiHtml = tt
+    ? `<span class="convo__tt" role="status"><span class="conv-dot conv-dot--${tt.lop}" aria-hidden="true"></span><span class="convo__tt-ten">${esc(tt.ten)}</span></span>`
+    : "";
+  const ten = c.customer_name || "Khách";
   return `<div class="convo__title">
       <button type="button" class="btn btn--sm btn--ghost convo__back-btn" id="btn-convo-back"
         title="Quay lại danh sách hội thoại" aria-label="Quay lại danh sách hội thoại">← Quay lại</button>
       <div class="convo__danh">
         <div class="convo__ten">
-          <span class="convo__name">${esc(c.customer_name || "Khách")}</span>
+          <span class="convo__name" title="${esc(ten)}">${esc(ten)}</span>
+          ${trangThaiHtml}
         </div>
         <div class="nhanbar">${nhanHoiThoaiHtml(c)}
           ${state.toiQuyen && state.toiQuyen.has("cong_viec.sua")
-            ? `<button type="button" class="btn btn--sm btn--ghost" id="btn-tao-viec-ht"
+      ? `<button type="button" class="btn btn--sm btn--ghost" id="btn-tao-viec-ht"
                 title="Tạo công việc gắn với hội thoại và khách này">+ Việc</button>` : ""}</div>
       </div>
       <span class="convo__spacer"></span>
@@ -188,31 +206,45 @@ document.addEventListener("click", (ev) => {
 /* ---------------- Trình nghe hành động xử lý ----------------
  * Ủy quyền ở document: panel dựng lại mỗi lần làm mới, gắn vào từng nút là
  * gắn lại mãi. `state.convDangMo` là hội thoại đang vẽ (03-hoi-thoai.js). */
+function _datDangXuLyHT(id, bat) {
+  state.dangXuLyHT = bat ? String(id) : null;
+  const hd = $("#convdetail .hd");
+  if (!hd) return;
+  hd.classList.toggle("is-loading", !!bat);
+  hd.querySelector(".hd-split")?.classList.toggle("is-loading", !!bat);
+  hd.querySelectorAll("button").forEach((b) => { b.disabled = !!bat; });
+}
+
 async function _goiHanhDong(duong, than, xong) {
   const c = state.convDangMo;
-  if (!c) return;
+  if (!c || state.dangXuLyHT) return;
   state.moHanhDong = null;
+  _datDangXuLyHT(c.id, true);
+  let xongApi = false;
   try {
     const r = await api(`/inbox/conversations/${c.id}/${duong}`, {
       method: "POST",
       body: than ? JSON.stringify({ expected_version: c.version || 1, ...than }) : undefined,
     });
+    xongApi = true;
+    _datDangXuLyHT(c.id, false);
     xong(r);
     refresh();
   } catch (e) { toast(e.message, true); }
+  finally { if (!xongApi) _datDangXuLyHT(c.id, false); }
 }
 
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("#btn-take")) {
     _goiHanhDong("takeover", { reason: "Nhân viên nhận xử lý" },
-      () => toast("Bạn đang giữ hội thoại này. AI đã dừng gửi."));
+      () => toast("Bạn đang tiếp quản hội thoại này. AI đã dừng trả lời."));
   } else if (ev.target.closest("#btn-release")) {
-    _goiHanhDong("release", { reason: "Nhân viên kết thúc tiếp quản" }, (r) => {
+    _goiHanhDong("release", { reason: "Nhân viên trả hội thoại về AI" }, (r) => {
       /* `ghi_chu` = đã bật agent trong CSDL nhưng CHƯA giành lại quyền từ
        * Meta (Messenger) — agent bật mà câm. Phải hiện thành lỗi, không
        * được nuốt sau một toast xanh. */
       if (r && r.ghi_chu) toast(r.ghi_chu, true);
-      else toast("Đã chuyển về chế độ gợi ý.");
+      else toast("Đã trả hội thoại về AI (chế độ gợi ý).");
     });
   } else if (ev.target.closest("#btn-chedo")) {
     /* Trả hội thoại VỀ cho agent, hoặc bắt duyệt trước khi gửi. Không có

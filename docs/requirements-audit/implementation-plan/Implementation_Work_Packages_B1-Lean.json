@@ -1,0 +1,2974 @@
+{
+  "document_metadata": {
+    "document_id": "IP-KN05.2-B1-LEAN-001",
+    "title": "KN-05.2 Implementation Work Packages — B1-Lean Plan",
+    "version": "v1.0_PROPOSED_FOR_EXECUTION",
+    "generated_date": "2026-12-06",
+    "approved_architecture": "ADR-KN05.2-001 (B1 refined -> B1-Lean implementation profile)",
+    "baseline_reference": "RB-KN05.2-001 v2.0_DRAFT (OWNER_APPROVED_PENDING_SOURCE_VERIFICATION — OI-05 đề cương vẫn SOURCE_NOT_AVAILABLE, không cản trở lập kế hoạch kỹ thuật)",
+    "first_recommended_wp": "WP-PE-01 (song song khả thi với WP-CM-01b và WP-CM-02 vì cả 3 đều không có dependency đầu vào)"
+  },
+  "effort_summary": {
+    "estimation_basis": "Bottom-up PERT theo từng Work Package (O/M/P) trên cơ sở mã nguồn hiện có và 2.592 dòng gate0_commerce; KHÔNG lấy trực tiếp con số ước lượng sơ bộ 270-330h của báo cáo tối ưu trước; KHÔNG tính trùng lợi ích tái sử dụng; KHÔNG khấu trừ gộp thêm phần BA-AI.",
+    "sa035_b1_mandatory_baseline_hours": 613.4,
+    "b1_lean_active_wp_count": 22,
+    "b1_lean_mandatory_totals": {
+      "O": 258,
+      "M": 371,
+      "P": 550,
+      "Expected": 382.0,
+      "delta_vs_sa035_hours": -231.4,
+      "delta_vs_sa035_pct": -37.7
+    },
+    "separated_effort_categories": {
+      "kn052_implementation_hours": 218.8,
+      "testing_and_hardening_hours": 147.7,
+      "thesis_evaluation_hours": 15.5,
+      "thesis_report_writing_hours_separate": "60 – 90h (ước lượng riêng cho viết Chương 3–6, đồ thị thực nghiệm, hoàn thiện phụ lục và slide bảo vệ; KHÔNG cộng vào tổng kỹ thuật 382.0h)",
+      "external_dependency_uncertainty_hours_separate": "15 – 35h biến thiên (đồng bộ hợp đồng tích hợp INT-01..03 với thành viên còn lại, kiểm chứng live sandbox GHN/GHTK, duyệt chi phí chạy LLM API eval, tuyển người thử thật cho QR-14)"
+    },
+    "by_wave": {
+      "wave_1_to_2026_12_26": {
+        "wp_count": 15,
+        "O": 186,
+        "M": 267,
+        "Expected": 274.5,
+        "P": 393,
+        "wp_ids": [
+          "WP-PE-01",
+          "WP-CM-01b",
+          "WP-PE-02",
+          "WP-CM-02",
+          "WP-PE-04",
+          "WP-PE-03",
+          "WP-PE-06",
+          "WP-CM-07",
+          "WP-CM-09",
+          "WP-PE-07a",
+          "WP-CM-08",
+          "WP-B-01",
+          "WP-CM-04",
+          "WP-CM-05",
+          "WP-CM-10"
+        ]
+      },
+      "wave_2_2026_12_27_to_2027_01_05": {
+        "wp_count": 7,
+        "O": 72,
+        "M": 104,
+        "Expected": 107.5,
+        "P": 157,
+        "wp_ids": [
+          "WP-CD-01",
+          "WP-CM-06",
+          "WP-CM-01a",
+          "WP-CD-02",
+          "WP-PE-08",
+          "WP-B-02",
+          "WP-EV-01"
+        ]
+      },
+      "wave_3_2027_01_06_to_2027_01_11": "Đóng băng mã nguồn, hồi quy cuối, hoàn tất báo cáo khóa luận & diễn tập bảo vệ (11/01/2027)."
+    },
+    "schedule_capacity_reality_check": {
+      "current_date": "2026-12-06",
+      "course_end_date": "2026-12-26 (20 ngày dương lịch)",
+      "thesis_defense_date": "2027-01-11 (36 ngày dương lịch)",
+      "single_dev_realistic_tech_capacity_wave1": "120 – 160h (tương đương 6–8h lập trình hữu dụng/ngày, đã chừa thời gian học tập/viết báo cáo song song)",
+      "single_dev_realistic_tech_capacity_total": "200 – 260h kỹ thuật + 60 – 90h viết báo cáo trong 36 ngày",
+      "schedule_gap_warning": "Tổng Expected toàn bộ AD-03 là 382.0h (Wave 1 = 274.5h, Wave 2 = 107.5h) — VƯỢT năng lực 1 người thuần túy (120–160h cho Wave 1 và 200–260h toàn kỳ), trong khi mức Optimistic (O=258h; Wave 1 O=186h) tiệm cận ngưỡng khả thi khi tăng tốc bằng AI coding assistant có kiểm thử tự động. KHÔNG tự ý loại bỏ yêu cầu Must; trình bày rõ 3 phương án giảm tải để chủ dự án quyết định."
+    }
+  },
+  "coverage_verification": {
+    "kn052_must_total": 113,
+    "kn052_must_covered": 113,
+    "wont_code_enforced_total": 6,
+    "wont_code_enforced_covered": 6,
+    "sa035_b_wps_accounted_total": 37,
+    "sa035_disposition_counts": {
+      "MODIFY": 12,
+      "REUSE": 1,
+      "MERGE": 8,
+      "KEEP": 5,
+      "REMOVE": 1,
+      "DEFER_OPTIONAL": 10
+    }
+  },
+  "milestones": [
+    {
+      "milestone_id": "M1",
+      "name": "Nền tảng Thin App cskh_commerce, Khóa Desk & Chốt an toàn (D-03, D-04, RBAC/Won't)",
+      "target_window": "06/12/2026 – 10/12/2026",
+      "wave": "Wave 1",
+      "wp_ids": [
+        "WP-PE-01",
+        "WP-CM-01b",
+        "WP-PE-02",
+        "WP-CM-02"
+      ],
+      "exit_gate": "cskh_commerce cài đặt idempotent, chặn ghi Desk/REST ngoài role, khóa cạnh tranh Item/Item Price, vá xong D-03/D-04, test bảo mật 6 Won't + KB-17 + guardrail BR-GC-06 PASS."
+    },
+    {
+      "milestone_id": "M2",
+      "name": "Lõi Giao dịch Nguyên tử (Kho/SRE/Stock Hold + Promotion/Voucher + SO RPC) & Adapter v2",
+      "target_window": "10/12/2026 – 14/12/2026",
+      "wave": "Wave 1",
+      "wp_ids": [
+        "WP-PE-04",
+        "WP-PE-03",
+        "WP-PE-06"
+      ],
+      "exit_gate": "Toàn bộ 7 RPC nguyên tử + Policy CRUD + fuzz test >= 100 ca 0đ drift (PG0-06) + ERPNext Adapter v2 (Native REST + Thin RPC, 0 fallback catalog.json) PASS."
+    },
+    {
+      "milestone_id": "M3",
+      "name": "Lát cắt dọc 1: Quản trị Sản phẩm, Giá, Khuyến mãi & Tự động đồng bộ Product-to-RAG (E2E-01)",
+      "target_window": "14/12/2026 – 17/12/2026",
+      "wave": "Wave 1",
+      "wp_ids": [
+        "WP-CM-07",
+        "WP-CM-09"
+      ],
+      "exit_gate": "Nghiệm thu độc lập luồng SP mới/cập nhật -> đặt giá -> tạo KM/Voucher -> tự lập chỉ mục RAG tách giá/tồn (RB-F03/F04) trên Dashboard CSKH."
+    },
+    {
+      "milestone_id": "M4",
+      "name": "Lát cắt dọc 2: Kho 3 chỉ số, Quote Token, Đơn hàng nguyên tử, Đối soát & Cắt ghi PG Kho (E2E-02, 03, 04, 07, 10, 11)",
+      "target_window": "15/12/2026 – 21/12/2026",
+      "wave": "Wave 1",
+      "wp_ids": [
+        "WP-PE-07a",
+        "WP-CM-08",
+        "WP-B-01"
+      ],
+      "exit_gate": "Nghiệm thu độc lập trọn luồng Báo giá -> Xác nhận/Duyệt -> Sửa/Đổi voucher/Hủy -> Kiểm kê Stock Hold -> Đối soát timeout; 0 ghi PG ton_kho (INV-20)."
+    },
+    {
+      "milestone_id": "M5",
+      "name": "Lát cắt dọc 3: Customer 360 (PG0-03), Vận chuyển 1:N (PG0-05) & Toàn bộ AI Business Tools (E2E-05, 06, 12, 13)",
+      "target_window": "19/12/2026 – 26/12/2026 (Mốc kết thúc học phần)",
+      "wave": "Wave 1",
+      "wp_ids": [
+        "WP-CM-04",
+        "WP-CM-05",
+        "WP-CM-10"
+      ],
+      "exit_gate": "Demo hoàn chỉnh E2E thương mại + CSKH + AI 3 cấp ủy quyền (TC-17-007 PASS) + KH-25 xuyên kênh + shipments 1:N (BUG-17-04 đã gỡ) đúng mốc 26/12/2026."
+    },
+    {
+      "milestone_id": "M6",
+      "name": "Đổi trả RMA, Hardening D-02, Bảo mật KD-05/06/07, Migration Demo, E2E/NFR & Thực nghiệm E1/E2/E3",
+      "target_window": "27/12/2026 – 05/01/2027 (06/01 – 11/01: Đóng băng mã, Báo cáo & Bảo vệ)",
+      "wave": "Wave 2",
+      "wp_ids": [
+        "WP-CD-01",
+        "WP-CM-06",
+        "WP-CM-01a",
+        "WP-CD-02",
+        "WP-PE-08",
+        "WP-B-02",
+        "WP-EV-01"
+      ],
+      "exit_gate": "13/13 E2E PASS, 9/9 PG0-01..09 đóng, 4/4 D-02/03/04/07 đã vá, NFR QR-11..16 đã đo, thực nghiệm E1/E2/E3 + 6-layer ablation hoàn tất cho Chương 5 khóa luận."
+    }
+  ],
+  "sa035_to_b1_lean_disposition": [
+    {
+      "sa035_wp_id": "WP-PE-01",
+      "sa035_expected_h": 24.7,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-PE-01",
+      "rationale": "Thay build Docker Frappe custom bằng script cài đặt idempotent (tái sử dụng install_gate0_prototype.py & guards.py); thêm khóa hook cho Item/Item Price."
+    },
+    {
+      "sa035_wp_id": "WP-PE-02",
+      "sa035_expected_h": 24.8,
+      "ip01_action": "REUSE",
+      "target_b1_lean_wp": "WP-PE-02",
+      "rationale": "Tái sử dụng bảng khóa/idempotency/promotion & Property Setter precision=6 đã PASS ở Gate 0; bổ sung Custom Fields SP-10 & cột C360 merge."
+    },
+    {
+      "sa035_wp_id": "WP-PE-04a",
+      "sa035_expected_h": 23.0,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-PE-04",
+      "rationale": "Gộp với WP-PE-04b vì locks.py (390L) và toàn bộ RPC kho/kiểm kê/Stock Hold đã có sẵn & PASS Gate 0."
+    },
+    {
+      "sa035_wp_id": "WP-PE-04b",
+      "sa035_expected_h": 15.7,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-PE-04",
+      "rationale": "Gộp vào WP-PE-04 vì deliver_order_atomic và return_goods_atomic đã có sẵn & PASS GATE0-04/05."
+    },
+    {
+      "sa035_wp_id": "WP-PE-03",
+      "sa035_expected_h": 31.3,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-PE-03",
+      "rationale": "Gộp với WP-PE-05 vì confirm/amend/cancel và pricing.py đã chạy thống nhất trong gate0_commerce (PASS GATE0-01/02/03)."
+    },
+    {
+      "sa035_wp_id": "WP-PE-05",
+      "sa035_expected_h": 25.0,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-PE-03",
+      "rationale": "Gộp vào WP-PE-03; giữ trọn Promotion Engine, Voucher Usage, Policy CRUD RPC và fuzz test PG0-06."
+    },
+    {
+      "sa035_wp_id": "WP-PE-06",
+      "sa035_expected_h": 29.3,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-PE-06",
+      "rationale": "Ưu tiên ERPNext Native REST (tái sử dụng erpnext.py 697L) cho Đọc/CRUD đơn giản + client gọi Thin RPC."
+    },
+    {
+      "sa035_wp_id": "WP-PE-07a",
+      "sa035_expected_h": 25.0,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-PE-07a",
+      "rationale": "Bổ sung Business Services dùng chung, quote_token (TI-F04), bảng commerce_commands & đối soát voucher (PG0-07) + vá D-07."
+    },
+    {
+      "sa035_wp_id": "WP-PE-07b",
+      "sa035_expected_h": 18.7,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-CM-04 & WP-CM-09",
+      "rationale": "Tách gọn: ánh xạ C360 <-> ERP Customer 1:N gộp vào WP-CM-04; ERP Item drift poller gộp vào WP-CM-09 (0 mất yêu cầu)."
+    },
+    {
+      "sa035_wp_id": "WP-PE-08",
+      "sa035_expected_h": 30.8,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-PE-08",
+      "rationale": "Áp dụng TB-M06 (môi trường demo sạch + script 5 chế độ + restore drill trên kiemthu) và tái sử dụng harness Gate 0."
+    },
+    {
+      "sa035_wp_id": "WP-B-01",
+      "sa035_expected_h": 18.7,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-B-01",
+      "rationale": "Tập trung cắt đường ghi PG ton_kho (INV-20) và gỡ catalog.json runtime sớm ngay sau M4."
+    },
+    {
+      "sa035_wp_id": "WP-B-02",
+      "sa035_expected_h": 16.7,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-B-02",
+      "rationale": "Gộp WP-CM-11a vào WP-B-02 để chạy một đợt nghiệm thu E2E-01..13 + hồi quy + Playwright + NFR OI-04c."
+    },
+    {
+      "sa035_wp_id": "WP-CM-01a",
+      "sa035_expected_h": 18.7,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-01a",
+      "rationale": "Củng cố bảng outbox_jobs sẵn có (vá D-02 fencing + SKIP LOCKED) thay cho bảng domain_outbox mới."
+    },
+    {
+      "sa035_wp_id": "WP-CM-01b",
+      "sa035_expected_h": 12.7,
+      "ip01_action": "KEEP",
+      "target_b1_lean_wp": "WP-CM-01b",
+      "rationale": "Giữ nguyên vá khẩn cấp D-03 (PDPL xóa ho_so_khach) và D-04 (GHTK timeout) ngay Đợt 1."
+    },
+    {
+      "sa035_wp_id": "WP-CM-02",
+      "sa035_expected_h": 18.7,
+      "ip01_action": "KEEP",
+      "target_b1_lean_wp": "WP-CM-02",
+      "rationale": "Giữ nguyên mở rộng RBAC fail-closed, 3 cấp ủy quyền AI, guardrail BR-GC-06/BR-CROSS-06 và test bảo vệ 6 Won't + KB-17."
+    },
+    {
+      "sa035_wp_id": "WP-CM-03",
+      "sa035_expected_h": 22.8,
+      "ip01_action": "REMOVE",
+      "target_b1_lean_wp": "WP-CM-01a & WP-PE-07a",
+      "rationale": "Bỏ xây mới hệ thống domain_outbox thứ hai theo RB-F05 §14.4 & TB-T02: tin nhắn/sự kiện dùng outbox_jobs (WP-CM-01a), lệnh thương mại dùng commerce_commands (WP-PE-07a). 0 mất yêu cầu."
+    },
+    {
+      "sa035_wp_id": "WP-CM-04",
+      "sa035_expected_h": 26.7,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-CM-04",
+      "rationale": "Gộp ánh xạ contact_erp_links 1:N từ WP-PE-07b; tái sử dụng ~75% C360 hiện có + bổ sung PG0-03 merge voucher check."
+    },
+    {
+      "sa035_wp_id": "WP-CM-05",
+      "sa035_expected_h": 31.2,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-05",
+      "rationale": "Tái sử dụng nền KN-05.1 (1.588L); nâng cấp shipments 1:N, sửa BUG-17-04, thêm UI FM-11 và test live GHN/GHTK (PG0-05)."
+    },
+    {
+      "sa035_wp_id": "WP-CM-06",
+      "sa035_expected_h": 26.7,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-06",
+      "rationale": "Giữ chặt phạm vi Must RMA (DH-15/16/17, VC-22/23, TK-10) theo RB-F05 §14.2; không kéo DH-18/20 Should vào Must."
+    },
+    {
+      "sa035_wp_id": "WP-CM-07",
+      "sa035_expected_h": 29.0,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-07",
+      "rationale": "Gom UI Must của SP + Giá + Khuyến mãi/Voucher (FM-05/06/07) thành 1 lát cắt dọc gọn dùng CSS hiện có."
+    },
+    {
+      "sa035_wp_id": "WP-CM-08",
+      "sa035_expected_h": 31.0,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-08",
+      "rationale": "Tái sử dụng trực tiếp 05b-kho.js (816L) & 05-don-kho.js (802L) cho Kho 3 chỉ số + Đơn hàng 8 trục (chuyển KM sang WP-CM-07, Vận đơn sang WP-CM-05)."
+    },
+    {
+      "sa035_wp_id": "WP-CM-09",
+      "sa035_expected_h": 22.8,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-09",
+      "rationale": "Chỉ viết producer SP->RAG + drift poller (từ WP-PE-07b) đổ vào pipeline tri thức dùng chung, không tạo pipeline thứ 2; giữ đủ RB-F03/F04."
+    },
+    {
+      "sa035_wp_id": "WP-CM-10",
+      "sa035_expected_h": 29.0,
+      "ip01_action": "MODIFY",
+      "target_b1_lean_wp": "WP-CM-10",
+      "rationale": "Nối tools.py (2.307L) vào Business Services dùng chung, bổ sung OI-04b và xuất trace vào dau_vet_ai.py (không làm trùng AI Trace)."
+    },
+    {
+      "sa035_wp_id": "WP-CM-11a",
+      "sa035_expected_h": 18.7,
+      "ip01_action": "MERGE",
+      "target_b1_lean_wp": "WP-B-02",
+      "rationale": "Gộp vào WP-B-02 để chạy thống nhất cập nhật test hồi quy, 13 E2E, Playwright và NFR OI-04c."
+    },
+    {
+      "sa035_wp_id": "WP-CD-01",
+      "sa035_expected_h": 12.7,
+      "ip01_action": "KEEP",
+      "target_b1_lean_wp": "WP-CD-01",
+      "rationale": "Giữ nguyên bắt buộc theo KD-05 (effective_from/to, superseded_at, audience_scope); thống nhất hợp đồng bảng documents."
+    },
+    {
+      "sa035_wp_id": "WP-CD-02",
+      "sa035_expected_h": 12.3,
+      "ip01_action": "KEEP",
+      "target_b1_lean_wp": "WP-CD-02",
+      "rationale": "Giữ nguyên bắt buộc theo KD-05/06/07; mở rộng thêm đủ 6 ca kiểm thử OI-04b."
+    },
+    {
+      "sa035_wp_id": "WP-EV-01",
+      "sa035_expected_h": 16.7,
+      "ip01_action": "KEEP",
+      "target_b1_lean_wp": "WP-EV-01",
+      "rationale": "Giữ nguyên bắt buộc theo KD-08 (thực nghiệm đối chứng E1/E2/E3 + ablation 6 lớp lưới CH1-CH3)."
+    },
+    {
+      "sa035_wp_id": "WP-CM-12",
+      "sa035_expected_h": 24.7,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_SHOULD",
+      "rationale": "Phạm vi Should (SP-06/11/13/19, GC-04/15) — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-CM-13",
+      "sa035_expected_h": 26.7,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_SHOULD",
+      "rationale": "Phạm vi Should (GC-20/21, DH-13/14/18/20/27) — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-CM-14",
+      "sa035_expected_h": 24.7,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_SHOULD",
+      "rationale": "Phạm vi Should (TK-05/14..17/20/22, VC-18/32) — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-CM-15",
+      "sa035_expected_h": 23.0,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_SHOULD",
+      "rationale": "Phạm vi Should (KH-05/15/16/21/22/23/29) — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-PE-09",
+      "sa035_expected_h": 25.0,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_SHOULD",
+      "rationale": "Phạm vi Should phía ERPNext (lô/HSD FEFO, Excel import) — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-CM-16",
+      "sa035_expected_h": 31.0,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_COULD",
+      "rationale": "Phạm vi Could — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-PE-10",
+      "sa035_expected_h": 22.7,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "BACKLOG_COULD",
+      "rationale": "Phạm vi Could phía ERPNext — chưa chọn triển khai."
+    },
+    {
+      "sa035_wp_id": "WP-KB-01R",
+      "sa035_expected_h": 21.0,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "OPTIONAL_KB_EXTRA (#1)",
+      "rationale": "Chốt giữ ngoài AD-03 theo OI-02 (ưu tiên mở rộng 1); năng lực nền Product-to-RAG đã bảo toàn tại WP-CM-09."
+    },
+    {
+      "sa035_wp_id": "WP-KB-02R",
+      "sa035_expected_h": 10.3,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "OPTIONAL_KB_EXTRA (#2)",
+      "rationale": "Chốt giữ ngoài AD-03 theo OI-02 (ưu tiên mở rộng 2)."
+    },
+    {
+      "sa035_wp_id": "WP-KB-03",
+      "sa035_expected_h": 12.7,
+      "ip01_action": "DEFER_OPTIONAL",
+      "target_b1_lean_wp": "OPTIONAL_KB_EXTRA (#3)",
+      "rationale": "Chốt giữ ngoài AD-03 theo OI-02 (ưu tiên mở rộng 3)."
+    }
+  ],
+  "work_packages": [
+    {
+      "wp_id": "WP-PE-01",
+      "sa035_origin_ids": [
+        "WP-PE-01"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Khởi tạo Thin Custom App cskh_commerce, Script cài đặt Idempotent & Khóa ERPNext Desk (OPS-01, PG0-01)",
+      "scope_group": "1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "milestone": "M1",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Path (Đề xuất làm đầu tiên)",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Chuyển đổi khung app gate0_commerce thành cskh_commerce chính thức cài đặt bằng script idempotent trên stack ERPNext chuẩn; khóa cứng ghi trực tiếp ERPNext Desk/Data Import (OPS-01) và bổ sung khóa cạnh tranh ở hook cho thao tác ghi Item.disabled và Item Price qua Native REST API.",
+      "requirement_ids": [
+        "SP-04",
+        "SP-05",
+        "SP-07",
+        "GC-02",
+        "GC-03",
+        "TK-04",
+        "TK-06",
+        "DH-04",
+        "DH-08",
+        "DH-09"
+      ],
+      "km_kb_defect_refs": [
+        "PG0-01",
+        "OPS-01",
+        "DA-06",
+        "INV-15"
+      ],
+      "e2e_refs": [
+        "E2E-02",
+        "E2E-11"
+      ],
+      "reusable_assets": [
+        "docs/requirements-audit/technical-solution/gate0/prototype/gate0_commerce/gate0_commerce/guards.py (141L — đã chặn 47/47 vector)",
+        "docs/requirements-audit/technical-solution/gate0/prototype/gate0_commerce/gate0_commerce/hooks.py (40L)",
+        "docs/requirements-audit/technical-solution/gate0/install_gate0_prototype.py (240L — đã cài & bootstrap thành công)"
+      ],
+      "new_work_required": [
+        "Đóng gói repo app cskh_commerce (đổi prefix gate0_ -> cskh_, bỏ phụ thuộc bảng test) và viết script cài đặt/khởi tạo idempotent lặp lại được (không build Docker image Frappe custom nặng nề).",
+        "Mở rộng hooks.py & guards.py: khóa ghi Desk/Data Import/Bulk Edit trên Item, Item Price, Stock Entry, Stock Reconciliation, Sales Order, Delivery Note, SRE, Promotion Policy, Coupon Usage; đồng thời gắn khóa cạnh tranh shared lock khi API Role cập nhật Item.disabled (SP-07) hoặc Item Price (GC-02/03) qua Native REST.",
+        "Tạo Custom DocPerm cho toàn bộ role không phải API Role/System Manager và tài liệu quy trình break-glass DA-06 kèm audit/đối soát."
+      ],
+      "impacted_files": [
+        "erpnext_app/cskh_commerce/cskh_commerce/hooks.py (mới, nâng từ gate0_commerce)",
+        "erpnext_app/cskh_commerce/cskh_commerce/guards.py (mới, nâng từ gate0_commerce)",
+        "scripts/cai_dat_cskh_commerce.py (mới, nâng từ install_gate0_prototype.py)"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "App cskh_commerce cài đặt sạch bằng 1 lệnh trên site kiểm thử/staging.",
+        "Bộ kiểm thử bảo mật xác nhận chặn ghi Desk/REST/Data Import ngoài API Role + kiểm thử đồng thời sửa giá/tắt bán SKU qua REST không gây race với xác nhận đơn."
+      ],
+      "acceptance_criteria": "Script cài đặt chạy lại 2 lần idempotent; 100% vector ghi ngoài RPC/API Role bị chặn (PG0-01); sửa Item.disabled và Item Price qua API Role có khóa cạnh tranh an toàn (GATE0-08 invariant); ghi audit rõ khi break-glass DA-06.",
+      "current_status": "PROTOTYPE_READY_FOR_PROMOTION (GATE0-06A PASS 47/47 ở mức prototype; chưa đóng gói app production & chưa test Desk UI/Data Import)",
+      "effort": {
+        "O": 8,
+        "M": 12,
+        "P": 18,
+        "Expected": 12.3,
+        "breakdown": {
+          "implementation": 7.3,
+          "testing_hardening": 5.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "07/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "Kiểm chứng tích hợp theo Acceptance Criteria"
+        ],
+        "e2e_scenarios": [
+          "E2E-02",
+          "E2E-11"
+        ],
+        "invariants_and_gates": [
+          "PG0-01",
+          "OPS-01",
+          "DA-06",
+          "INV-15"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-01b",
+      "sa035_origin_ids": [
+        "WP-CM-01b"
+      ],
+      "ip01_action": "KEEP",
+      "title": "Vá 2 lỗi gốc an toàn: PDPL xóa nguyên tử ho_so_khach (D-03), GHTK Timeout (D-04) & Phạm vi contacts.py",
+      "scope_group": "1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "milestone": "M1",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Safety",
+      "moscow_scope": "AD-03 Minimum (Must + Defect Fix)",
+      "objective": "Xử lý dứt điểm 2 lỗi gốc độc lập kiến trúc (D-03 PDPL không xóa AI Memory và D-04 GHTK timeout chuyển rejected gây tạo vận đơn trùng) cùng rà phạm vi account_memberships trên contacts trước khi phát triển C360 và Shipping.",
+      "requirement_ids": [
+        "KH-31",
+        "KH-32",
+        "KH-33",
+        "VC-16"
+      ],
+      "km_kb_defect_refs": [
+        "D-03",
+        "D-04",
+        "PG0-05",
+        "PG0-09",
+        "INV-12",
+        "INV-16"
+      ],
+      "e2e_refs": [
+        "E2E-10",
+        "E2E-12"
+      ],
+      "reusable_assets": [
+        "agent/shipping/service.py (1.588L — đã có trạng thái unknown_timeout cho GHN từ 0050)",
+        "agent/shipping/ghtk.py (396L)",
+        "Luồng xóa/ẩn danh PDPL hiện hành & tests/test_kn05_1_van_chuyen.py"
+      ],
+      "new_work_required": [
+        "Vá D-03: xóa nguyên tử toàn bộ bản ghi ho_so_khach (và ẩn danh contact_addresses) trong cùng transaction với quy trình xóa/ẩn danh PDPL (KH-32).",
+        "Vá D-04: sửa xử lý timeout API tạo vận đơn GHTK sang trạng thái unknown_timeout cần đối soát thay vì rejected.",
+        "Rà soát và bổ sung test canh phạm vi account_memberships cho truy vấn contacts/KH-33."
+      ],
+      "impacted_files": [
+        "agent/shipping/service.py",
+        "agent/shipping/ghtk.py",
+        "agent/shipping/doi_soat.py",
+        "agent/core/yeu_cau_chu_the.py",
+        "agent/api/pdpd_api.py",
+        "agent/core/ho_so_khach.py",
+        "agent/api/contacts.py",
+        "tests/test_pdpl_xoa_tri_nho.py (mới)",
+        "tests/test_kn05_1_van_chuyen.py"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "Bản vá D-03 & D-04 kèm regression test chạy trên kiemthu chứng minh 0 dòng ho_so_khach còn sót sau xóa PDPL và GHTK timeout chuyển unknown_timeout."
+      ],
+      "acceptance_criteria": "Sau lệnh xóa PDPL: SELECT COUNT(*) FROM ho_so_khach WHERE contact_id = X trả về 0; GHTK timeout không chuyển rejected và khóa tạo vận đơn thứ hai song song; không rò rỉ contacts ngoài account_memberships.",
+      "current_status": "OPEN_NOT_FIXED_YET (D-03 và D-04 đã xác nhận trong mã nguồn)",
+      "effort": {
+        "O": 8,
+        "M": 12,
+        "P": 18,
+        "Expected": 12.3,
+        "breakdown": {
+          "implementation": 7.3,
+          "testing_hardening": 5.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "08/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_pdpl_xoa_tri_nho.py (mới)",
+          "tests/test_kn05_1_van_chuyen.py"
+        ],
+        "e2e_scenarios": [
+          "E2E-10",
+          "E2E-12"
+        ],
+        "invariants_and_gates": [
+          "D-03",
+          "D-04",
+          "PG0-05",
+          "PG0-09",
+          "INV-12",
+          "INV-16"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-PE-02",
+      "sa035_origin_ids": [
+        "WP-PE-02"
+      ],
+      "ip01_action": "REUSE",
+      "title": "Schema cskh_commerce, Custom Fields Tư vấn Sản phẩm (SP-10), Property Setter precision=6 (TD-01) & Sổ cái Voucher",
+      "scope_group": "1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "milestone": "M1",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Path",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Tái sử dụng schema bảng khóa/idempotency/promotion/stock-hold từ gate0_commerce, bổ sung Custom Fields tư vấn mỹ phẩm trên ERPNext Item (SP-10), Property Setter precision=6 cục bộ (TD-01), kho WH_MAIN/WH_DAMAGED và khóa liên kết contact_id cho sổ cái voucher (PG0-03).",
+      "requirement_ids": [
+        "SP-03",
+        "SP-10",
+        "GC-02",
+        "GC-03",
+        "GC-08",
+        "GC-11",
+        "GC-12",
+        "GC-13",
+        "GC-14"
+      ],
+      "km_kb_defect_refs": [
+        "TD-01",
+        "PG0-03",
+        "PG0-06",
+        "KB-07"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-03",
+        "E2E-04"
+      ],
+      "reusable_assets": [
+        "gate0_commerce/locks.py::ensure_gate0_tables (đã kiểm chứng trên MariaDB)",
+        "gate0_commerce/api.py::bootstrap_schema",
+        "install_gate0_prototype.py (Property Setter precision=6 cho SOI/DNI)"
+      ],
+      "new_work_required": [
+        "Chuyển đổi bảng/DocType sang tên chuẩn cskh_commerce (CSKH Promotion Policy, CSKH Coupon Usage, CSKH Idempotency Key, CSKH Order Lock, CSKH Stock Discrepancy Event, CSKH Stock Hold).",
+        "Khai báo đầy đủ Custom Fields tư vấn sản phẩm có cấu trúc trên Item (loại da, thành phần, công dụng, cách dùng, lưu ý/chống chỉ định, FAQ) và 5 Custom Fields custom_shipping_* trên Sales Order.",
+        "Bổ sung cột/chỉ mục cskh_contact_id (và merged_from_contact_ids) trên CSKH Coupon Usage phục vụ kiểm tra giới hạn lượt/khách sau merge C360 (PG0-03).",
+        "Bật Stock Settings (enable_stock_reservation=1, allow_partial_reservation=0) và khởi tạo kho WH_MAIN, WH_DAMAGED."
+      ],
+      "impacted_files": [
+        "erpnext_app/cskh_commerce/cskh_commerce/schema.py (mới, tách từ locks.py/install)",
+        "scripts/cai_dat_cskh_commerce.py (tạo ở WP-PE-01, mở rộng schema ở WP-PE-02)",
+        "tests/test_cskh_commerce_schema.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-01"
+      ],
+      "deliverables": [
+        "Schema cskh_commerce + Custom Fields Item/SO + Property Setter precision=6 hoàn chỉnh và idempotent trên site ERPNext."
+      ],
+      "acceptance_criteria": "Chạy bootstrap 2 lần không lỗi; Property Setter precision=6 chỉ gắn cục bộ lên 5 trường đơn giá SOI/DNI (TD-01); Item có đủ Custom Fields tư vấn; Stock Settings khóa allow_partial_reservation=0.",
+      "current_status": "PROTOTYPE_READY_FOR_PROMOTION (lõi bảng & precision=6 đã chạy ở Gate 0; cần thêm Custom Fields SP-10 & cột C360 merge)",
+      "effort": {
+        "O": 7,
+        "M": 10,
+        "P": 15,
+        "Expected": 10.3,
+        "breakdown": {
+          "implementation": 6.8,
+          "testing_hardening": 3.5,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "09/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_cskh_commerce_schema.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-03",
+          "E2E-04"
+        ],
+        "invariants_and_gates": [
+          "TD-01",
+          "PG0-03",
+          "PG0-06",
+          "KB-07"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-02",
+      "sa035_origin_ids": [
+        "WP-CM-02"
+      ],
+      "ip01_action": "KEEP",
+      "title": "Mở rộng RBAC Fail-Closed (quyen.py), Ủy quyền AI 3 cấp (uy_quyen.py) & Guardrail Chặn hứa giảm giá / 6 Won't + KB-17",
+      "scope_group": "1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "milestone": "M1",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Security",
+      "moscow_scope": "AD-03 Minimum (Must + Security Blocks)",
+      "objective": "Mở rộng danh mục quyền fail-closed cho các module thương mại/RMA mới, mở khóa hành động AI theo 3 cấp ủy quyền Backend kèm tiền điều kiện cứng, bổ sung rào chắn mã chặn AI hứa miệng giảm giá (BR-GC-06) / báo thành công giả (BR-CROSS-06) và kiểm thử bảo mật chặn tuyệt đối 6 Won't CODE_ENFORCED_BLOCK + KB-17.",
+      "requirement_ids": [
+        "SP-20",
+        "GC-23",
+        "TK-23",
+        "DH-28",
+        "KH-30",
+        "VC-33",
+        "KH-33"
+      ],
+      "km_kb_defect_refs": [
+        "KB-17",
+        "BR-GC-06",
+        "BR-CROSS-06",
+        "OPEN-08",
+        "OPEN-09",
+        "CR-KN05.2-01..05",
+        "CR-KN05.2-11"
+      ],
+      "e2e_refs": [
+        "E2E-13"
+      ],
+      "reusable_assets": [
+        "agent/core/quyen.py (47 quyền fail-closed + test kiem_moi_route_co_quyen)",
+        "agent/core/uy_quyen.py, agent/api/uy_quyen_ai.py & dashboard/src/28-uy-quyen-ai.js (khung 3 cấp ủy quyền sẵn có)",
+        "agent/core/agent.py::LOP_LUOI (6 lớp lưới bảo vệ tất định)"
+      ],
+      "new_work_required": [
+        "Bổ sung quyền RBAC đề xuất (đối chiếu nhóm quyền hiện có trong quyen.py) cho Sản phẩm, Giá bán, Khuyến mãi, Đổi trả và Vận chuyển; giữ nguyên QUYEN_DA_GO.",
+        "Cập nhật uy_quyen.py: mở cấu hình ho_tro=True cho sua_don, huy_don, tao_van_don, huy_van_don, doi_tra (chỉ tiếp nhận RMA), gắn tiền điều kiện cứng OPEN-08/OPEN-09 ở Backend.",
+        "Bổ sung luật tất định trong agent.py chặn AI hứa miệng giảm giá ngoài chính sách (BR-GC-06) và chặn khẳng định giao dịch thành công khi chưa có kết quả commit (BR-CROSS-06).",
+        "Viết bộ test bảo mật tự động xác minh AI có 0 tool ghi SP/KM/Kho/Hoàn tiền/Gộp C360/Cấu hình hãng/Tri thức (SP-20, GC-23, TK-23, DH-28, KH-30, VC-33, KB-17) trong khi nhân viên có quyền vẫn thao tác bình thường."
+      ],
+      "impacted_files": [
+        "agent/core/quyen.py",
+        "agent/core/uy_quyen.py",
+        "agent/core/agent.py",
+        "tests/test_bao_mat_wont_va_giam_gia.py (mới)"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "Danh mục quyền RBAC cập nhật (0 route hở quyền), khung 3 cấp ủy quyền sẵn sàng cho AI Tools, guardrail BR-GC-06/BR-CROSS-06 và bộ test bảo mật Won't PASS 100%."
+      ],
+      "acceptance_criteria": "100% route mới khai báo Depends(can_quyen(...)); test bảo mật 6 Won't + KB-17 PASS; test chặn AI hứa miệng giảm giá & báo thành công giả PASS; không làm giảm bất kỳ lớp nào trong 6 lớp LOP_LUOI.",
+      "current_status": "PARTIAL_BASE_EXISTS (47 quyền & 6 lớp lưới đã có; thiếu quyền thương mại, guardrail giảm giá & mở khóa 5 action ủy quyền)",
+      "effort": {
+        "O": 11,
+        "M": 16,
+        "P": 24,
+        "Expected": 16.5,
+        "breakdown": {
+          "implementation": 10.0,
+          "testing_hardening": 6.5,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "10/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_bao_mat_wont_va_giam_gia.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-13"
+        ],
+        "invariants_and_gates": [
+          "KB-17",
+          "BR-GC-06",
+          "BR-CROSS-06",
+          "OPEN-08",
+          "OPEN-09",
+          "CR-KN05.2-01..05",
+          "CR-KN05.2-11"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-PE-04",
+      "sa035_origin_ids": [
+        "WP-PE-04a",
+        "WP-PE-04b"
+      ],
+      "ip01_action": "MERGE",
+      "title": "Promote Lõi Kho, Giữ hàng, Bàn giao, Nhập hoàn & Kiểm kê Stock Hold từ gate0_commerce",
+      "scope_group": "3. Tồn kho và giữ hàng",
+      "milestone": "M2",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Path",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Gộp WP-PE-04a và WP-PE-04b để tái sử dụng trực tiếp toàn bộ lõi locks.py (390L) và các RPC kho đã PASS Gate 0 (nhập kho, kiểm kê + Stock Hold bền vững sau 409, gỡ hold có kiểm soát, xuất bàn giao 100% đơn, nhập hàng hoàn tách kho tốt/hỏng, đọc tồn khả dụng, đối soát Bin/SLE/SRE).",
+      "requirement_ids": [
+        "TK-04",
+        "TK-06",
+        "TK-07",
+        "TK-09",
+        "TK-10",
+        "TK-12",
+        "TK-13",
+        "DH-17",
+        "VC-20",
+        "VC-23"
+      ],
+      "km_kb_defect_refs": [
+        "OPEN-04",
+        "OPEN-06",
+        "TI-F05",
+        "TI-F06",
+        "INV-04",
+        "INV-09",
+        "INV-10",
+        "INV-11",
+        "INV-14"
+      ],
+      "e2e_refs": [
+        "E2E-04",
+        "E2E-06",
+        "E2E-08",
+        "E2E-09",
+        "E2E-11"
+      ],
+      "reusable_assets": [
+        "gate0_commerce/locks.py (390L — tabBin FOR UPDATE sắp xếp SKU tăng dần + deadlock retry)",
+        "gate0_commerce/api.py (post_stock_entry_atomic, reconcile_stock_controlled, release_stock_hold_controlled, deliver_order_atomic, return_goods_atomic, get_sellable_stock, reconcile_bin_vs_sle_sre)",
+        "Bộ kịch bản kiểm thử Gate 0: run_gate0_03_04_05.py, run_gate0_06.py, run_gate0_07_08_09.py"
+      ],
+      "new_work_required": [
+        "Chuyển sang module chuẩn cskh_commerce/locks.py và cskh_commerce/inventory_rpc.py; dọn bỏ mã mô phỏng fault-injection dành riêng cho test Gate 0.",
+        "Kiểm chứng trên production app: giữ orig_rate trên Return DN (TD-01), chặn nhập vượt lượng giao khi đua 2 kho (TI-F05), Stock Hold bền vững sau HTTP 409 (TI-F06), chặn giao 1 phần (OPEN-06).",
+        "Chạy bộ test concurrency/idempotency mục tiêu trên cskh_commerce chính thức."
+      ],
+      "impacted_files": [
+        "erpnext_app/cskh_commerce/cskh_commerce/locks.py (nâng từ gate0_commerce)",
+        "erpnext_app/cskh_commerce/cskh_commerce/inventory_rpc.py (tách gọn từ api.py)",
+        "tests/test_cskh_commerce_inventory.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-02"
+      ],
+      "deliverables": [
+        "Toàn bộ RPC kho nguyên tử chạy sạch trên cskh_commerce với 0 lệch Bin/SLE/SRE."
+      ],
+      "acceptance_criteria": "Tất cả bất biến INV-04, INV-09, INV-10, INV-11, INV-13, INV-14 PASS trên app cskh_commerce chính thức (0 oversell, 0 xuất/nhập trùng, 0 hàng hỏng vào WH_MAIN, Stock Hold tồn tại sau 409).",
+      "current_status": "PROTOTYPE_VERIFIED_SCOPED (GATE0-04/05/06B/09 PASS; chưa promote sang app chính thức)",
+      "effort": {
+        "O": 9,
+        "M": 13,
+        "P": 19,
+        "Expected": 13.3,
+        "breakdown": {
+          "implementation": 6.8,
+          "testing_hardening": 6.5,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "11/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_cskh_commerce_inventory.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-04",
+          "E2E-06",
+          "E2E-08",
+          "E2E-09",
+          "E2E-11"
+        ],
+        "invariants_and_gates": [
+          "OPEN-04",
+          "OPEN-06",
+          "TI-F05",
+          "TI-F06",
+          "INV-04",
+          "INV-09",
+          "INV-10",
+          "INV-11",
+          "INV-14"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-PE-03",
+      "sa035_origin_ids": [
+        "WP-PE-03",
+        "WP-PE-05"
+      ],
+      "ip01_action": "MERGE",
+      "title": "Promote Promotion Engine, Voucher Usage & RPC Xác nhận/Sửa/Hủy Đơn nguyên tử từ gate0_commerce (PG0-06)",
+      "scope_group": "4. Đơn hàng và giao dịch thương mại",
+      "milestone": "M2",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Path",
+      "moscow_scope": "AD-03 Minimum (Must + 4 KM Must)",
+      "objective": "Gộp WP-PE-03 và WP-PE-05 để tái sử dụng trực tiếp pricing.py (431L) và cụm RPC xác nhận/sửa 3 nhánh/hủy đơn/đối soát idempotency đã PASS Gate 0; bổ sung CRUD CSKH Promotion Policy (KM-01..04), kiểm tra voucher theo nhóm C360 đã merge (PG0-03) và fuzz test >= 100 tổ hợp tiền tệ nguyên VND (PG0-06).",
+      "requirement_ids": [
+        "GC-07",
+        "GC-08",
+        "GC-09",
+        "GC-10",
+        "GC-11",
+        "GC-12",
+        "GC-13",
+        "GC-14",
+        "GC-16",
+        "GC-17",
+        "GC-22",
+        "TK-07",
+        "TK-08",
+        "DH-04",
+        "DH-05",
+        "DH-06",
+        "DH-07",
+        "DH-08",
+        "DH-09",
+        "DH-11"
+      ],
+      "km_kb_defect_refs": [
+        "KM-01",
+        "KM-02",
+        "KM-03",
+        "KM-04",
+        "OPEN-01",
+        "OPEN-02",
+        "OPEN-03",
+        "OPEN-09",
+        "DA-02",
+        "TD-01",
+        "PG0-03",
+        "PG0-06",
+        "INV-01",
+        "INV-05",
+        "INV-06",
+        "INV-07"
+      ],
+      "e2e_refs": [
+        "E2E-02",
+        "E2E-03",
+        "E2E-04",
+        "E2E-07"
+      ],
+      "reusable_assets": [
+        "gate0_commerce/pricing.py (431L — ROUND_HALF_UP, Largest Remainder, precision=6, tie-break OPEN-01/DA-02)",
+        "gate0_commerce/api.py (quote_order, confirm_sales_order_atomic, amend_sales_order_atomic 3 nhánh, cancel_sales_order_atomic, lookup_idempotency)"
+      ],
+      "new_work_required": [
+        "Chuyển sang cskh_commerce/pricing.py và cskh_commerce/order_rpc.py; bổ sung RPC CRUD/bật-tắt CSKH Promotion Policy + Voucher có khóa lock_policies (chặn giảm tổng lượt < lượt đã dùng, giữ quy ước 0=unlimited, cấm clamp che lệch).",
+        "Bổ sung kiểm tra lượt dùng voucher mỗi khách theo danh sách contact_id sau merge/unmerge C360 (PG0-03) và kiểm tra giữ cùng voucher khi sửa đơn không tự đếm trùng.",
+        "Viết fuzz/property test >= 100 tổ hợp giá/SL lẻ/KM % có trần/KM cố định/KM theo SKU/trả 1 phần xác minh lệch 0đ giữa SO/SOI/DN (PG0-06)."
+      ],
+      "impacted_files": [
+        "erpnext_app/cskh_commerce/cskh_commerce/pricing.py (nâng từ gate0_commerce)",
+        "erpnext_app/cskh_commerce/cskh_commerce/order_rpc.py (tách gọn từ api.py)",
+        "erpnext_app/cskh_commerce/cskh_commerce/promo_rpc.py (mới)",
+        "tests/test_cskh_commerce_pricing_fuzz.py (mới — PG0-06)"
+      ],
+      "dependencies": [
+        "WP-PE-02",
+        "WP-PE-04"
+      ],
+      "deliverables": [
+        "Thin cskh_commerce hoàn chỉnh toàn bộ lõi báo giá, khuyến mãi/voucher và xác nhận/sửa/hủy đơn nguyên tử kèm bộ fuzz test >= 100 ca PASS 0đ drift."
+      ],
+      "acceptance_criteria": "100% bất biến INV-01, INV-04, INV-05, INV-06, INV-07, INV-13 PASS; fuzz test >= 100 tổ hợp đạt 0đ lệch (PG0-06); đổi voucher pre-handoff nguyên tử; sửa đơn lỗi bảo toàn đơn cũ 100%; hủy đơn hoàn SRE & 1 lượt voucher.",
+      "current_status": "PROTOTYPE_VERIFIED_SCOPED (GATE0-01/02/03/08 PASS; chưa có Policy CRUD RPC & fuzz test >= 100 ca)",
+      "effort": {
+        "O": 12,
+        "M": 17,
+        "P": 25,
+        "Expected": 17.5,
+        "breakdown": {
+          "implementation": 9.5,
+          "testing_hardening": 8.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "13/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_cskh_commerce_pricing_fuzz.py (mới — PG0-06)"
+        ],
+        "e2e_scenarios": [
+          "E2E-02",
+          "E2E-03",
+          "E2E-04",
+          "E2E-07"
+        ],
+        "invariants_and_gates": [
+          "KM-01",
+          "KM-02",
+          "KM-03",
+          "KM-04",
+          "OPEN-01",
+          "OPEN-02",
+          "OPEN-03",
+          "OPEN-09",
+          "DA-02",
+          "TD-01",
+          "PG0-03",
+          "PG0-06",
+          "INV-01",
+          "INV-05",
+          "INV-06",
+          "INV-07"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-PE-06",
+      "sa035_origin_ids": [
+        "WP-PE-06"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "ERPNext Adapter v2 (agent/erp/erpnext.py & cong.py): Native REST cho Đọc/CRUD đơn giản + Client Thin RPC",
+      "scope_group": "1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "milestone": "M2",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Path",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Nâng cấp adapter ERPNext sẵn có (697L) theo nguyên tắc B1-Lean: dùng Native REST API có kiểm soát role cho Đọc/CRUD sản phẩm, danh mục, ảnh, giá bán, đọc tồn/SLE/SRE/đơn; dùng client gọi các RPC nguyên tử của cskh_commerce cho giao dịch; gỡ cache giá 900s và ngừng dùng catalog.json làm nguồn runtime.",
+      "requirement_ids": [
+        "SP-01",
+        "SP-02",
+        "SP-03",
+        "SP-04",
+        "SP-05",
+        "SP-07",
+        "SP-08",
+        "SP-09",
+        "SP-10",
+        "GC-01",
+        "GC-02",
+        "GC-03",
+        "TK-01",
+        "TK-02",
+        "TK-03",
+        "TK-11",
+        "DH-03"
+      ],
+      "km_kb_defect_refs": [
+        "DO-01",
+        "DS-02",
+        "DS-08",
+        "INV-18"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-02",
+        "E2E-10"
+      ],
+      "reusable_assets": [
+        "agent/erp/erpnext.py (697L — đã có danh_sach_san_pham, gia, ton_kho, bao_dam_khach, doc_don, dong_bo_van_don, suc_khoe)",
+        "agent/erp/cong.py (418L — giao diện cổng ERP)",
+        "agent/api/erp.py (108L)"
+      ],
+      "new_work_required": [
+        "Mở rộng erpnext.py với ERPNext Native REST (HTTP async httpx, timeout rõ, fail-closed không fallback catalog.json): CRUD Item + Custom Fields tư vấn, Item Group, upload File ảnh, CRUD Item Price (có kiểm tra khóa qua hook), đọc đủ 3 chỉ số Bin/SRE/Stock Hold (không loại im lặng SKU chưa có giá/Bin), đọc lịch sử SLE.",
+        "Bổ sung client methods gọi các RPC cskh_commerce (quote, confirm, amend, cancel, deliver, return, stock_entry, stocktake, hold_release, promo_crud, lookup_idempotency) truyền đầy đủ idempotency_key và request_hash.",
+        "Gỡ cache giá 900s trên đường báo giá/chốt đơn (INV-18) và chuẩn hóa ánh xạ mã lỗi ERPNext/cskh_commerce sang lỗi nghiệp vụ CSKH."
+      ],
+      "impacted_files": [
+        "agent/erp/erpnext.py",
+        "agent/erp/cong.py",
+        "agent/api/erp.py",
+        "tests/test_erpnext_adapter_v2.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-04",
+        "WP-PE-03"
+      ],
+      "deliverables": [
+        "Adapter erpnext.py v2 hoàn chỉnh cả kênh Native REST lẫn Thin RPC, kèm bộ contract/integration test trên site kiểm thử."
+      ],
+      "acceptance_criteria": "Đọc danh sách sản phẩm không bỏ sót SKU thiếu Bin/giá; lỗi ERPNext trả lỗi fail-closed (0 fallback catalog.json, 0 giá 0đ giả); mọi RPC truyền canonical payload hash & idempotency key chính xác.",
+      "current_status": "PARTIAL_READ_ONLY (đã có 697L đọc/tạo đơn cơ bản; thiếu CRUD SP/Giá/Ảnh và client cskh_commerce RPC)",
+      "effort": {
+        "O": 14,
+        "M": 20,
+        "P": 29,
+        "Expected": 20.5,
+        "breakdown": {
+          "implementation": 14.0,
+          "testing_hardening": 6.5,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "14/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_erpnext_adapter_v2.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-02",
+          "E2E-10"
+        ],
+        "invariants_and_gates": [
+          "DO-01",
+          "DS-02",
+          "DS-08",
+          "INV-18"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-07",
+      "sa035_origin_ids": [
+        "WP-CM-07"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Dashboard & API — Quản trị Sản phẩm, Danh mục, Ảnh, Tư vấn, Giá bán & Khuyến mãi/Voucher (Must gọn)",
+      "scope_group": "2. Sản phẩm, giá bán và khuyến mãi",
+      "milestone": "M3",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Vertical Slice 1",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Hoàn thành toàn trình giao diện và API quản trị Sản phẩm (FM-05), Giá bán (FM-06) và Khuyến mãi/Voucher (FM-07) trên Dashboard CSKH theo đúng phạm vi Must (tái sử dụng CSS/component sẵn có, không làm trước UI Should/Could).",
+      "requirement_ids": [
+        "SP-01",
+        "SP-02",
+        "SP-03",
+        "SP-04",
+        "SP-05",
+        "SP-07",
+        "SP-08",
+        "SP-09",
+        "SP-10",
+        "GC-01",
+        "GC-02",
+        "GC-03",
+        "GC-07",
+        "GC-08",
+        "GC-09",
+        "GC-10",
+        "GC-11",
+        "GC-12",
+        "GC-13",
+        "GC-14",
+        "GC-16",
+        "GC-17"
+      ],
+      "km_kb_defect_refs": [
+        "KM-01",
+        "KM-02",
+        "KM-03",
+        "KM-04",
+        "DEC-KN05.2-UI-01",
+        "RB-F03",
+        "RB-F05"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-02",
+        "E2E-03"
+      ],
+      "reusable_assets": [
+        "dashboard/app.css (.panel, .split, .bang, .bang-cuon, .tabbar, modal chuẩn — giữ nguyên theme/tokens)",
+        "dashboard/src/05b-kho.js & 01-nen.js (helper $, api, esc, toast, vnd0)",
+        "scripts/dong_goi_dashboard.py & tests/test_nut_chet.py"
+      ],
+      "new_work_required": [
+        "Backend FastAPI routes (fail-closed RBAC) cho SP (danh sách, tìm/lọc gồm lọc thương hiệu có sẵn cho phép trống theo RB-F05, chi tiết gồm trạng thái Index Readiness, thêm/sửa/ngừng-mở bán tách khỏi lỗi embedding theo RB-F03, danh mục, tải ảnh, hồ sơ tư vấn SP-10), Giá bán (xem/đặt/đổi nguyên VND) và Khuyến mãi/Voucher (CRUD chính sách KM-01..04, bật/tắt, mã voucher, xem lượt dùng).",
+        "Frontend JS trong dashboard/src/ (1 module gọn cho Sản phẩm & Giá, 1 module gọn cho Khuyến mãi & Voucher, đóng gói lại dashboard/app.js và kiểm tra test_nut_chet.py + Playwright desktop/mobile)."
+      ],
+      "impacted_files": [
+        "agent/api/san_pham_gia_km.py (mới)",
+        "dashboard/src/29-san-pham-gia.js (mới)",
+        "dashboard/src/30-khuyen-mai.js (mới)",
+        "dashboard/index.html & dashboard/app.js (sinh bằng scripts.dong_goi_dashboard)",
+        "tests/test_api_san_pham_gia_km.py (mới)"
+      ],
+      "dependencies": [
+        "WP-CM-02",
+        "WP-PE-06"
+      ],
+      "deliverables": [
+        "Nghiệm thu được trọn vẹn luồng quản trị SP -> Giá -> Khuyến mãi/Voucher trên Dashboard CSKH (không cần mở ERPNext Desk)."
+      ],
+      "acceptance_criteria": "Tạo/sửa/ngừng bán/mở bán SP (không bị chặn bởi lỗi RAG), tải ảnh, nhập hồ sơ tư vấn, đặt giá nguyên VND, tạo KM/Voucher KM-01..04 hoạt động đầy đủ qua Dashboard; 0 nút chết, 0 lỗi console, giữ nguyên design system.",
+      "current_status": "MISSING_UI_AND_WRITE_API",
+      "effort": {
+        "O": 18,
+        "M": 25,
+        "P": 36,
+        "Expected": 25.7,
+        "breakdown": {
+          "implementation": 19.2,
+          "testing_hardening": 6.5,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "16/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_api_san_pham_gia_km.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-02",
+          "E2E-03"
+        ],
+        "invariants_and_gates": [
+          "KM-01",
+          "KM-02",
+          "KM-03",
+          "KM-04",
+          "DEC-KN05.2-UI-01",
+          "RB-F03",
+          "RB-F05"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-09",
+      "sa035_origin_ids": [
+        "WP-CM-09",
+        "WP-PE-07b"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Adapter Đồng bộ Hồ sơ Tư vấn Sản phẩm -> RAG (SP-10/15/18, RB-F03/F04) dùng chung Pipeline Tri thức",
+      "scope_group": "2. Sản phẩm, giá bán và khuyến mãi",
+      "milestone": "M3",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P1 - Vertical Slice 1",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Xây dựng producer/reconciler đồng bộ hồ sơ tư vấn sản phẩm ERPNext vào chính pipeline RAG chung (pgvector) mà không tạo Knowledge Pipeline thứ hai; tách giá/tồn khỏi nội dung nhúng (KD-01/02), tuân thủ 4 trạng thái độc lập RB-F03 và đảm bảo theo dõi trạng thái + retry tối thiểu Product-to-RAG (RB-F04). Hấp thụ phần ERP Item drift poller từ WP-PE-07b.",
+      "requirement_ids": [
+        "SP-10",
+        "SP-15",
+        "SP-18"
+      ],
+      "km_kb_defect_refs": [
+        "KB-07",
+        "KB-08",
+        "KB-09 (base)",
+        "KB-10 (base)",
+        "KD-01",
+        "KD-02",
+        "DS-06",
+        "RB-F03",
+        "RB-F04",
+        "INV-17"
+      ],
+      "e2e_refs": [
+        "E2E-01"
+      ],
+      "reusable_assets": [
+        "agent/api/tri_thuc_api.py (375L) & bảng documents/document_versions (0048 đã có index_status, index_error)",
+        "scripts/sinh_tai_lieu_san_pham.py (mẫu cấu trúc văn bản tư vấn — bỏ giá/tồn tĩnh)"
+      ],
+      "new_work_required": [
+        "Viết producer chuyển đổi Custom Fields tư vấn từ ERPNext Item thành tài liệu source_type='erpnext_product_advisory' kèm source_version & content_hash, đẩy qua cơ chế hàng đợi outbox_jobs (không tạo pipeline/bảng KB thứ hai).",
+        "Bảo đảm đổi giá hoặc tồn kho gây 0 lượt re-embed; lỗi embedding giữ nguyên Business/Commercial Readiness, ghi trạng thái Failed & xếp hàng retry (RB-F03/F04).",
+        "Bổ sung tác vụ đối soát định kỳ phát hiện drift ERPNext Item (vô hiệu hóa watermark khi cập nhật/ngừng bán mà không buộc xóa lịch sử tri thức hợp lệ) và gỡ tài liệu mẫu nhúng giá/tồn tĩnh."
+      ],
+      "impacted_files": [
+        "agent/tri_thuc/dong_bo_san_pham.py (mới)",
+        "agent/api/san_pham_gia_km.py (tạo ở WP-CM-07, phát sự kiện đồng bộ khi lưu hồ sơ tư vấn)",
+        "tests/test_dong_bo_tri_thuc_san_pham.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-06",
+        "WP-CM-07"
+      ],
+      "deliverables": [
+        "Luồng SP mới/cập nhật -> tự động cập nhật RAG theo phiên bản & content_hash kèm trạng thái và retry tối thiểu; hợp đồng tích hợp sẵn sàng nối với BA-AI-01/02."
+      ],
+      "acceptance_criteria": "Tạo/sửa hồ sơ tư vấn SP tự lập chỉ mục vào RAG mà không chứa giá/tồn; đổi giá/tồn = 0 re-embed; sự kiện cũ hơn source_version bị bỏ qua; lỗi embedding không chặn bán hàng và retry thành công; điểm tích hợp tương thích hợp đồng bảng documents dùng chung.",
+      "current_status": "MISSING_AUTO_INDEXER (mới có CLI thủ công; BUG-16-01 đã sửa sẵn trong dau_vet_ai.py chỉ chờ UAT)",
+      "effort": {
+        "O": 9,
+        "M": 13,
+        "P": 20,
+        "Expected": 13.5,
+        "breakdown": {
+          "implementation": 8.5,
+          "testing_hardening": 5.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "17/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_dong_bo_tri_thuc_san_pham.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01"
+        ],
+        "invariants_and_gates": [
+          "KB-07",
+          "KB-08",
+          "KB-09 (base)",
+          "KB-10 (base)",
+          "KD-01",
+          "KD-02",
+          "DS-06",
+          "RB-F03",
+          "RB-F04",
+          "INV-17"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-PE-07a",
+      "sa035_origin_ids": [
+        "WP-PE-07a",
+        "WP-CM-03"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Business Services Đơn hàng, Quote Token (TI-F04), Durable Command (commerce_commands) & Đối soát (D-07, PG0-04/07)",
+      "scope_group": "4. Đơn hàng và giao dịch thương mại",
+      "milestone": "M4",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Path",
+      "moscow_scope": "AD-03 Minimum (Must + Defect D-07)",
+      "objective": "Xây dựng tầng Business Services dùng chung cho cả Dashboard và AI Agent: báo giá sống + quote_snapshots (TTL 30p DA-03, claim nguyên tử, bằng chứng xác nhận từ tin nhắn thật PG0-04), tách Order Request (cho_duyet 0 giữ hàng/voucher) khỏi Commercial Order qua bảng commerce_commands (Durable Command + Reconciliation worker, không giữ PG TX qua HTTP, NOT_FOUND != rollback), xử lý D-07 và job đối soát voucher (PG0-07).",
+      "requirement_ids": [
+        "GC-16",
+        "GC-22",
+        "TK-07",
+        "TK-08",
+        "TK-09",
+        "TK-12",
+        "TK-13",
+        "DH-01",
+        "DH-02",
+        "DH-03",
+        "DH-04",
+        "DH-05",
+        "DH-06",
+        "DH-07",
+        "DH-08",
+        "DH-09",
+        "DH-10",
+        "DH-11",
+        "DH-12",
+        "DH-29"
+      ],
+      "km_kb_defect_refs": [
+        "D-07",
+        "TI-F01",
+        "TI-F04",
+        "DA-03",
+        "DA-04",
+        "PG0-04",
+        "PG0-07",
+        "INV-01..09",
+        "INV-12",
+        "INV-13",
+        "INV-18"
+      ],
+      "e2e_refs": [
+        "E2E-02",
+        "E2E-03",
+        "E2E-04",
+        "E2E-06",
+        "E2E-07",
+        "E2E-10"
+      ],
+      "reusable_assets": [
+        "agent/api/don_kho.py (1.419L), agent/core/thao_tac_don.py & agent/api/thanh_toan.py (luồng thanh toán thủ công DH-12 & thao tác đơn cơ bản)",
+        "Logic đối soát & quote_token đã chứng minh tại run_gate0_07_08_09.py",
+        "outbox_jobs (gửi thông báo kết quả đơn DH-29 idempotent)"
+      ],
+      "new_work_required": [
+        "Migration tạo bảng quote_snapshots, commerce_commands, order_erp_revisions và các cột tách 8 trục trạng thái trên Order Projection (TB-02).",
+        "Triển khai Business Services: tao_bao_gia_song (không giữ hàng/voucher), gan_bang_chung_xac_nhan_khach (từ message_id thật trong hội thoại PG0-04), tao_order_request_cho_duyet (0 trừ kho PG), duyet_va_xac_nhan_don (live re-check + claim nguyên tử quote_token + Durable Command -> confirm_sales_order_atomic), sua_don_truoc_ban_giao, huy_don_truoc_ban_giao, ban_giao_xuat_kho (handoff_pending_stock_out guard).",
+        "Triển khai worker đối soát commerce_commands (không mở PG TX qua HTTP, lease/retry cùng key, stale revision 409, manual_required), job đối soát voucher định kỳ (PG0-07, không clamp) và vá D-07 chuyển đổi trạng thái an toàn.",
+        "Phát thông báo kết quả xử lý đơn DH-29 qua outbox_jobs chỉ sau commit xác thực (không báo thành công giả, tách biệt hoàn toàn với BA-AI-06)."
+      ],
+      "impacted_files": [
+        "agent/migrations/versions/007x_don_hang_quote_va_commerce_commands.sql (mới — sau 0073)",
+        "agent/commerce/service.py (mới — Business Services dùng chung)",
+        "agent/commerce/reconcile_worker.py (mới — thay day_don.py/vong_dong_bo.py)",
+        "agent/core/thao_tac_don.py",
+        "agent/api/don_kho.py",
+        "agent/api/thanh_toan.py",
+        "tests/test_commerce_durable_command_va_quote.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-06",
+        "WP-CM-02"
+      ],
+      "deliverables": [
+        "Tầng Business Services thương mại dùng chung + Durable Command + Quote Token gắn tin nhắn thật + Worker đối soát hoàn chỉnh."
+      ],
+      "acceptance_criteria": "Báo giá & cho_duyet giữ 0 hàng/0 voucher; duyệt đơn kiểm tra sống giá/KM/tồn; AI boolean trần bị từ chối; timeout không báo thành công giả & đối soát khôi phục đúng 1 SO; stale revision trả 409; không mở PG TX trong lúc gọi HTTP.",
+      "current_status": "PROTOTYPE_SCOPED_HARNESS_ONLY (GATE0-07/08 PASS trên harness test; chưa triển khai vào FastAPI production)",
+      "effort": {
+        "O": 18,
+        "M": 26,
+        "P": 38,
+        "Expected": 26.7,
+        "breakdown": {
+          "implementation": 17.7,
+          "testing_hardening": 9.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "18/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_commerce_durable_command_va_quote.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-02",
+          "E2E-03",
+          "E2E-04",
+          "E2E-06",
+          "E2E-07",
+          "E2E-10"
+        ],
+        "invariants_and_gates": [
+          "D-07",
+          "TI-F01",
+          "TI-F04",
+          "DA-03",
+          "DA-04",
+          "PG0-04",
+          "PG0-07",
+          "INV-01..09",
+          "INV-12",
+          "INV-13",
+          "INV-18"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-08",
+      "sa035_origin_ids": [
+        "WP-CM-08"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Dashboard CSKH — Kho 3 chỉ số + Kiểm kê Stock Hold (FM-08) & Đơn hàng 8 trục + Sửa/Hủy/Duyệt (FM-09)",
+      "scope_group": "3. Tồn kho và giữ hàng",
+      "milestone": "M4",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Vertical Slice 2",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Nâng cấp trực tiếp 2 màn hình sẵn có (05b-kho.js và 05-don-kho.js) thay vì viết mới từ đầu: chuyển màn Kho sang 3 chỉ số sống từ ERPNext (actual/reserved/available + cờ/cảnh báo CSKH Stock Hold + nhập kho + kiểm kê + sổ SLE) và nâng cấp màn Đơn hàng hiển thị 8 trục trạng thái độc lập, tạo/sửa/hủy/duyệt đơn kèm tái báo giá, lịch sử thay đổi và thanh toán thủ công.",
+      "requirement_ids": [
+        "TK-01",
+        "TK-02",
+        "TK-03",
+        "TK-04",
+        "TK-06",
+        "TK-11",
+        "DH-01",
+        "DH-02",
+        "DH-03",
+        "DH-04",
+        "DH-05",
+        "DH-06",
+        "DH-07",
+        "DH-08",
+        "DH-09",
+        "DH-10",
+        "DH-11",
+        "DH-12"
+      ],
+      "km_kb_defect_refs": [
+        "DEC-KN05.2-UI-01",
+        "OPEN-04",
+        "TB-01",
+        "TB-02"
+      ],
+      "e2e_refs": [
+        "E2E-02",
+        "E2E-03",
+        "E2E-06",
+        "E2E-07",
+        "E2E-11"
+      ],
+      "reusable_assets": [
+        "dashboard/src/05-don-kho.js (802L), 05a-don-chi-tiet.js & 05c-don-tao.js (danh sách/lọc/chi tiết/tạo đơn thủ công BA-DH-01)",
+        "dashboard/src/05b-kho.js (816L — khung giao diện Kho)",
+        "dashboard/app.css (component chuẩn sẵn có)"
+      ],
+      "new_work_required": [
+        "Cập nhật 05b-kho.js: đọc 3 chỉ số tồn từ ERPNext (bỏ PG ton_kho), lọc còn hàng/hết khả dụng/đang Stock Hold, form Nhập kho (TK-04) & Kiểm kê (TK-06) hiển thị rõ cảnh báo khi counted < reserved cùng danh sách đơn ảnh hưởng và nút gỡ hold có kiểm soát, bảng lịch sử SLE (TK-11).",
+        "Cập nhật 05-don-kho.js: tách hiển thị 8 trục trạng thái, luồng Nhân viên tạo đơn / duyệt cho_duyet (xử lý 409 khi giá/tồn đổi) / sửa thông tin giao hàng & dòng hàng & đổi voucher pre-handoff / hủy đơn kèm lý do / xem timeline order_erp_revisions / ghi nhận thanh toán thủ công (tách biệt trạng thái giao hàng) / hiển thị cờ pending_reconcile & manual_required.",
+        "Đóng gói dashboard/app.js + kiểm tra test_dong_goi_dashboard.py, test_nut_chet.py và Playwright desktop/mobile."
+      ],
+      "impacted_files": [
+        "dashboard/src/05b-kho.js",
+        "dashboard/src/05-don-kho.js",
+        "dashboard/src/05a-don-chi-tiet.js",
+        "dashboard/src/05c-don-tao.js",
+        "dashboard/index.html & dashboard/app.js",
+        "tests/test_ui_kho_don_b1_lean.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-07a",
+        "WP-CM-07"
+      ],
+      "deliverables": [
+        "Hai màn hình Kho & Đơn hàng hoàn chỉnh chạy trên ERPNext/cskh_commerce, bảo toàn giao diện hiện hành."
+      ],
+      "acceptance_criteria": "Nhân viên thao tác đủ nhập kho, kiểm kê thiếu bật Stock Hold, tạo/duyệt/sửa/đổi voucher/hủy đơn và ghi thanh toán trên Dashboard CSKH; không có bất kỳ lời gọi ghi vào PG ton_kho nào; Playwright desktop/mobile light/dark 0 lỗi console.",
+      "current_status": "PARTIAL_LEGACY_PG_UI (05b-kho.js đang đọc/ghi PG ton_kho; 05-don-kho.js thiếu 8 trục & sửa/đổi voucher)",
+      "effort": {
+        "O": 16,
+        "M": 22,
+        "P": 32,
+        "Expected": 22.7,
+        "breakdown": {
+          "implementation": 16.7,
+          "testing_hardening": 6.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "20/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_ui_kho_don_b1_lean.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-02",
+          "E2E-03",
+          "E2E-06",
+          "E2E-07",
+          "E2E-11"
+        ],
+        "invariants_and_gates": [
+          "DEC-KN05.2-UI-01",
+          "OPEN-04",
+          "TB-01",
+          "TB-02"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-B-01",
+      "sa035_origin_ids": [
+        "WP-B-01"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Cắt bỏ đường ghi Kho PostgreSQL cũ (INV-20), Gỡ catalog.json Runtime & Kiểm chứng Single SoR",
+      "scope_group": "3. Tồn kho và giữ hàng",
+      "milestone": "M4",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Critical Invariant",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Bảo đảm tuyệt đối Single Source of Truth sau cutover: cắt bỏ mọi đường ghi vào bảng PG ton_kho/kho_bien_dong (giữ bảng chỉ đọc bảo toàn lịch sử & checksum migration), ngừng đọc data/catalog.json làm master runtime và viết test tĩnh + runtime canh INV-20.",
+      "requirement_ids": [
+        "TK-01",
+        "TK-04",
+        "TK-06",
+        "TK-07",
+        "TK-08",
+        "TK-09",
+        "TK-10"
+      ],
+      "km_kb_defect_refs": [
+        "DO-01",
+        "DS-08",
+        "TB-M02",
+        "INV-20",
+        "PG0-08"
+      ],
+      "e2e_refs": [
+        "E2E-02",
+        "E2E-06",
+        "E2E-11"
+      ],
+      "reusable_assets": [
+        "agent/core/kho.py (972L — rà và khóa/gỡ toàn bộ đường ghi PG)",
+        "agent/erp/day_don.py & vong_dong_bo.py (dừng ghi đè trạng thái giao từ Delivery Note & thay bằng commerce_commands)"
+      ],
+      "new_work_required": [
+        "Gỡ/vô hiệu hóa toàn bộ lời gọi ghi vào ton_kho và kho_bien_dong trong agent/core/kho.py, agent/api/don_kho.py, agent/core/tools.py và agent/shipping/service.py (không drop bảng CSDL cũ).",
+        "Ngừng dùng data/catalog.json trong luồng runtime sản phẩm/giá/tồn (chỉ giữ file .example nếu cần cho kiểm thử tĩnh).",
+        "Bổ sung test tự động (cả static grep & runtime DB trigger/assertion trên kiemthu) xác nhận 0 câu INSERT/UPDATE vào ton_kho/kho_bien_dong trong mọi luồng nghiệp vụ."
+      ],
+      "impacted_files": [
+        "agent/core/kho.py",
+        "agent/erp/day_don.py",
+        "agent/erp/vong_dong_bo.py",
+        "tests/test_single_sor_khong_ghi_kho_pg.py (mới — INV-20)"
+      ],
+      "dependencies": [
+        "WP-PE-07a",
+        "WP-CM-08"
+      ],
+      "deliverables": [
+        "Hệ thống chạy 100% Single SoR trên ERPNext + cskh_commerce, 0 ghi PG ton_kho, bảng cũ được bảo toàn chỉ đọc."
+      ],
+      "acceptance_criteria": "Chạy trọn chuỗi tạo/duyệt/sửa/hủy/bàn giao/hoàn hàng trên kiemthu ghi nhận 0 thay đổi dòng ở bảng ton_kho & kho_bien_dong; dừng Delivery Note ghi đè trạng thái vận chuyển.",
+      "current_status": "NOT_STARTED (PG ton_kho vẫn đang chạy song song ở AS-IS)",
+      "effort": {
+        "O": 7,
+        "M": 10,
+        "P": 15,
+        "Expected": 10.3,
+        "breakdown": {
+          "implementation": 5.3,
+          "testing_hardening": 5.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "21/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_single_sor_khong_ghi_kho_pg.py (mới — INV-20)"
+        ],
+        "e2e_scenarios": [
+          "E2E-02",
+          "E2E-06",
+          "E2E-11"
+        ],
+        "invariants_and_gates": [
+          "DO-01",
+          "DS-08",
+          "TB-M02",
+          "INV-20",
+          "PG0-08"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-04",
+      "sa035_origin_ids": [
+        "WP-CM-04",
+        "WP-PE-07b"
+      ],
+      "ip01_action": "MERGE",
+      "title": "Customer 360 (KH-06/07), contact_erp_links 1:N, AI Memory UI (KH-26) & Merge/Unmerge kiểm soát Voucher (PG0-03)",
+      "scope_group": "5. Customer 360 và vận chuyển",
+      "milestone": "M5",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P1 - Vertical Slice 3",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Hoàn thiện phần còn thiếu của Customer 360 (trên nền ~75% đã có) và gộp phần ánh xạ nhiều ERP Customer ID từ WP-PE-07b: CRUD trường cơ bản (KH-06), sổ nhiều địa chỉ (KH-07), quản trị sửa/xóa từng mẩu AI Memory (KH-26), bảng contact_erp_links 1:N và kiểm soát chống vượt lượt voucher khi gộp/hoàn tác hồ sơ (PG0-03).",
+      "requirement_ids": [
+        "KH-01",
+        "KH-02",
+        "KH-03",
+        "KH-04",
+        "KH-06",
+        "KH-07",
+        "KH-08",
+        "KH-09",
+        "KH-10",
+        "KH-11",
+        "KH-12",
+        "KH-13",
+        "KH-14",
+        "KH-19",
+        "KH-20",
+        "KH-26"
+      ],
+      "km_kb_defect_refs": [
+        "DO-02",
+        "PG0-03",
+        "CR-KN05.2-12c",
+        "INV-05",
+        "INV-16",
+        "INV-19"
+      ],
+      "e2e_refs": [
+        "E2E-12"
+      ],
+      "reusable_assets": [
+        "Hệ thống Customer 360 hiện hành (contacts, contact_points, contact_merges, nhan, ghi_chu, ho_so_khach, PDPL)",
+        "agent/erp/erpnext.py::bao_dam_khach & an_danh_khach"
+      ],
+      "new_work_required": [
+        "Migration tạo bảng contact_addresses (nhiều địa chỉ, duy nhất 1 mặc định/khách) và contact_erp_links 1:N.",
+        "API & UI sửa trường cơ bản contacts (KH-06, cảnh báo trùng SĐT), CRUD sổ địa chỉ (KH-07), xem/sửa/xóa từng mẩu ho_so_khach trên FM-03 (KH-26) và hiển thị đủ lịch sử đơn qua contact_erp_links 1:N (KH-20).",
+        "Nâng cấp merge/unmerge (KH-12/13) chuyển dịch đầy đủ contact_addresses, contact_erp_links, ho_so_khach, đơn hàng và đồng bộ kiểm tra sổ cái CSKH Coupon Usage ngăn lợi dụng merge/unmerge để vượt giới hạn lượt voucher mỗi khách (PG0-03)."
+      ],
+      "impacted_files": [
+        "agent/migrations/versions/007x_c360_dia_chi_va_erp_links.sql (mới — sau 0073)",
+        "agent/api/contacts.py",
+        "agent/core/ho_so_khach.py",
+        "dashboard/src/04-khach-hang.js",
+        "dashboard/src/04b-khach-chi-tiet.js & dashboard/app.js",
+        "tests/test_c360_merge_voucher_va_dia_chi.py (mới — PG0-03)"
+      ],
+      "dependencies": [
+        "WP-CM-01b",
+        "WP-CM-02",
+        "WP-PE-03",
+        "WP-PE-06"
+      ],
+      "deliverables": [
+        "Customer 360 hoàn thiện đủ 24 Must nhóm KH (trừ phần AI tools ở WP-CM-10) + test tích hợp merge/unmerge chống vượt lượt voucher PASS."
+      ],
+      "acceptance_criteria": "CRUD trường cơ bản & nhiều địa chỉ hoạt động, tối đa 1 địa chỉ mặc định; nhân viên sửa/xóa được từng mẩu AI Memory; merge/unmerge bảo toàn đủ dữ liệu con và không cho phép vượt giới hạn voucher per-customer (PG0-03).",
+      "current_status": "PARTIAL_75_PERCENT_EXISTS (thiếu KH-06, KH-07, UI sửa Memory, contact_erp_links 1:N và kiểm soát voucher khi merge)",
+      "effort": {
+        "O": 15,
+        "M": 22,
+        "P": 32,
+        "Expected": 22.5,
+        "breakdown": {
+          "implementation": 15.0,
+          "testing_hardening": 7.5,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "22/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_c360_merge_voucher_va_dia_chi.py (mới — PG0-03)"
+        ],
+        "e2e_scenarios": [
+          "E2E-12"
+        ],
+        "invariants_and_gates": [
+          "DO-02",
+          "PG0-03",
+          "CR-KN05.2-12c",
+          "INV-05",
+          "INV-16",
+          "INV-19"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-05",
+      "sa035_origin_ids": [
+        "WP-CM-05"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Vận chuyển shipments 1:N, Hủy vận đơn tách Hủy đơn (sửa BUG-17-04), Tính phí/Tra cứu, FM-11 & Live GHN/GHTK (PG0-05)",
+      "scope_group": "5. Customer 360 và vận chuyển",
+      "milestone": "M5",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Vertical Slice 3",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Nâng cấp tầng vận chuyển sẵn có (KN-05.1) đạt chuẩn KN-05.2: tách bảng shipments 1:N (partial UNIQUE), sửa BUG-17-04 tách tuyệt đối hủy vận đơn khỏi hủy đơn, khẳng định thẩm quyền trạng thái GHN/GHTK (DS-07), nối bàn giao -> deliver_order_atomic, bổ sung tính phí/hủy vận đơn/tra cứu chủ động/đối soát GHTK, giao diện FM-11 và thông báo khách qua Outbox (VC-29/30).",
+      "requirement_ids": [
+        "VC-01",
+        "VC-02",
+        "VC-03",
+        "VC-04",
+        "VC-05",
+        "VC-07",
+        "VC-08",
+        "VC-09",
+        "VC-10",
+        "VC-11",
+        "VC-12",
+        "VC-13",
+        "VC-14",
+        "VC-15",
+        "VC-16",
+        "VC-17",
+        "VC-20",
+        "VC-21",
+        "VC-22",
+        "VC-24",
+        "VC-29",
+        "VC-30"
+      ],
+      "km_kb_defect_refs": [
+        "DS-07",
+        "OPEN-06",
+        "OPEN-09",
+        "BUG-17-04",
+        "PG0-05",
+        "CR-KN05.2-08",
+        "INV-08",
+        "INV-09",
+        "INV-12",
+        "INV-13"
+      ],
+      "e2e_refs": [
+        "E2E-05",
+        "E2E-06",
+        "E2E-08",
+        "E2E-10"
+      ],
+      "reusable_assets": [
+        "agent/shipping/service.py (1.588L), ghn.py (755L), ghtk.py (396L)",
+        "Migration 0050 (đối soát tạo vận đơn GHN) & tests/test_kn05_1_van_chuyen.py",
+        "deliver_order_atomic trong cskh_commerce (WP-PE-04)"
+      ],
+      "new_work_required": [
+        "Migration tạo bảng shipments 1:N + shipment_events (di chuyển dữ liệu từ shipping_waybill_requests, partial UNIQUE cho trạng thái active/creating/unknown_timeout để cho phép hủy và tạo vận đơn thay thế).",
+        "Gỡ bỏ logic BUG-17-04 (webhook CANCELLED chỉ đổi trạng thái vận đơn, không hủy đơn/không giải phóng SRE/không hoàn voucher); dừng Delivery Note ERPNext ghi đè trạng thái giao.",
+        "Bổ sung tính phí vận chuyển GHN/GHTK (VC-10), hủy vận đơn qua API hãng (VC-12), chủ động tra cứu trạng thái (VC-15), worker đối soát GHTK song song GHN (VC-16), nối sự kiện lấy hàng/bàn giao -> deliver_order_atomic (VC-20) và phát thông báo VC-29/30 qua outbox_jobs (tách biệt BA-AI-06).",
+        "Bổ sung màn hình danh sách/tìm kiếm/chi tiết vận đơn FM-11 trên Dashboard CSKH (VC-07..09) và kiểm thử hợp đồng/sandbox live GHN & GHTK (PG0-05)."
+      ],
+      "impacted_files": [
+        "agent/migrations/versions/007x_shipments_1n.sql (mới — sau 0073)",
+        "agent/shipping/service.py",
+        "agent/shipping/doi_soat.py",
+        "agent/shipping/ghn.py & agent/shipping/ghtk.py",
+        "dashboard/src/31-van-chuyen.js (mới) & dashboard/app.js",
+        "tests/test_shipments_1n_va_huy_van_don.py (mới)",
+        "tests/test_bug17_04_huy_don_van_don_ton_kho.py (cập nhật theo CR-KN05.2-08)"
+      ],
+      "dependencies": [
+        "WP-CM-01b",
+        "WP-CM-02",
+        "WP-PE-07a"
+      ],
+      "deliverables": [
+        "Luồng vận chuyển 1:N hoàn chỉnh (tạo -> hủy -> tạo lại thay thế -> bàn giao xuất kho 1 lần -> giao/hoàn -> thông báo khách) và màn hình FM-11."
+      ],
+      "acceptance_criteria": "Tạo/hủy vận đơn giữ nguyên tồn kho/SRE/voucher (INV-08); hủy vận đơn cũ cho tạo vận đơn thay thế; webhook lấy hàng xuất kho đúng 1 Delivery Note (INV-09); GHN & GHTK timeout đều đối soát không tạo trùng (INV-12/13); live/sandbox contract test PASS (PG0-05).",
+      "current_status": "PARTIAL_65_PERCENT_EXISTS (KN-05.1 xong nền tảng; dính BUG-17-04, khóa 1:1 và thiếu hủy/tính phí/tra cứu/đối soát GHTK/UI FM-11)",
+      "effort": {
+        "O": 18,
+        "M": 26,
+        "P": 38,
+        "Expected": 26.7,
+        "breakdown": {
+          "implementation": 17.7,
+          "testing_hardening": 9.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "24/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_shipments_1n_va_huy_van_don.py (mới)",
+          "tests/test_bug17_04_huy_don_van_don_ton_kho.py (cập nhật theo CR-KN05.2-08)"
+        ],
+        "e2e_scenarios": [
+          "E2E-05",
+          "E2E-06",
+          "E2E-08",
+          "E2E-10"
+        ],
+        "invariants_and_gates": [
+          "DS-07",
+          "OPEN-06",
+          "OPEN-09",
+          "BUG-17-04",
+          "PG0-05",
+          "CR-KN05.2-08",
+          "INV-08",
+          "INV-09",
+          "INV-12",
+          "INV-13"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-10",
+      "sa035_origin_ids": [
+        "WP-CM-10"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Refactor & Mở rộng AI Business Tools (tools.py) gắn Business Services, 3 cấp Ủy quyền, KH-25 (OI-04b) & Contract AI Trace",
+      "scope_group": "7. Dashboard và AI Business Tools",
+      "milestone": "M5",
+      "wave": "Wave 1 (06/12 - 26/12)",
+      "priority": "P0 - Core Thesis Value",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Đấu nối toàn bộ AI Business Tools (tools.py) vào Business Services dùng chung với Dashboard: tra cứu SP/giá/KM/tồn/phí ship sống, tạo đơn gắn quote_token (bỏ boolean LLM trần), sửa/hủy đơn & tạo/hủy vận đơn theo 3 cấp ủy quyền Backend (gỡ BLOCKED TC-17-007!), tiếp nhận RMA, tra cứu C360/lịch sử mua xuyên kênh theo OI-04b và xuất cấu trúc trace chuẩn vào dau_vet_ai.py (không viết trùng AI Trace của BA-AI-05).",
+      "requirement_ids": [
+        "SP-16",
+        "SP-17",
+        "SP-18",
+        "GC-18",
+        "GC-19",
+        "TK-21",
+        "DH-22",
+        "DH-23",
+        "DH-24",
+        "DH-25",
+        "DH-26",
+        "KH-24",
+        "KH-25",
+        "KH-27",
+        "KH-28",
+        "VC-26",
+        "VC-27",
+        "VC-28",
+        "VC-31"
+      ],
+      "km_kb_defect_refs": [
+        "OPEN-08",
+        "OPEN-09",
+        "OI-04b",
+        "TI-F04",
+        "TC-17-007",
+        "CR-KN05.2-02..06",
+        "INV-01..08",
+        "INV-16",
+        "INV-18"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-02",
+        "E2E-03",
+        "E2E-05",
+        "E2E-07",
+        "E2E-09",
+        "E2E-12",
+        "E2E-13"
+      ],
+      "reusable_assets": [
+        "agent/core/tools.py (2.307L — đã có 11 tool nền, cấu trúc dispatcher & kiểm tra quyền)",
+        "agent/core/dau_vet_ai.py (511L — điểm gắn hợp đồng AI Trace với BA-AI-05)",
+        "Business Services từ WP-PE-07a, WP-CM-04, WP-CM-05"
+      ],
+      "new_work_required": [
+        "Chuyển các tool đọc (SP/giá/tồn/KM/phí ship) sang gọi live Business Services (gỡ đọc PG ton_kho và catalog.json).",
+        "Nâng cấp tao_don_hang nhận quote_token (từ chối boolean xác nhận tự truyền từ LLM, PG0-04); triển khai de_xuat_sua_don (DH-24, gỡ TC-17-007), xin_huy_don (DH-25 gọi cancel_sales_order_atomic), tao_van_don (VC-27 kiểm tra cứng OPEN-08), huy_van_don (VC-31 pre-handoff) theo 3 cấp ủy quyền; nối xin_doi_tra (DH-26) vào RMA.",
+        "Nâng cấp tra_cuu_ho_so/tra_cuu_don_hang/tra_cuu_van_chuyen theo OI-04b (Backend tự suy cskh_contact_id sau merge, không tin contact_id LLM, không tự Handover kênh chưa liên kết khi tư vấn thường) và bổ sung tool cap_nhat_thong_tin_khach (KH-28 có whitelist & kiểm tra định dạng).",
+        "Chuẩn hóa payload trace (RAG + Tool outputs + tx_result + auth_decision) truyền vào dau_vet_ai.py theo hợp đồng tích hợp BA-AI-05."
+      ],
+      "impacted_files": [
+        "agent/core/tools.py",
+        "agent/core/agent.py",
+        "tests/test_ai_tools_b1_lean.py (mới)",
+        "tests/test_uy_quyen_ai.py (cập nhật bỏ trừ kho lúc cho_duyet)"
+      ],
+      "dependencies": [
+        "WP-CM-02",
+        "WP-CM-09",
+        "WP-PE-07a",
+        "WP-CM-04",
+        "WP-CM-05"
+      ],
+      "deliverables": [
+        "Toàn bộ 19 yêu cầu AI Must hoạt động đồng nhất qua Business Services dùng chung và sẵn sàng cho đánh giá E1/E2/E3."
+      ],
+      "acceptance_criteria": "AI thực hiện đầy đủ tư vấn + báo giá + đặt/sửa/hủy đơn + tạo/hủy vận đơn (theo 3 cấp ủy quyền & OPEN-08/09) + tiếp nhận RMA + tra cứu KH-25 đúng 6 kịch bản OI-04b; TC-17-007 chuyển từ BLOCKED sang PASS; 0 tool trái Won't.",
+      "current_status": "PARTIAL_LEGACY_TOOLS (tools.py đang trừ kho PG ở cho_duyet, tin boolean LLM, khóa conversation_id và thiếu 5 action)",
+      "effort": {
+        "O": 16,
+        "M": 23,
+        "P": 34,
+        "Expected": 23.7,
+        "breakdown": {
+          "implementation": 15.7,
+          "testing_hardening": 8.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "26/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_ai_tools_b1_lean.py (mới)",
+          "tests/test_uy_quyen_ai.py (cập nhật bỏ trừ kho lúc cho_duyet)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-02",
+          "E2E-03",
+          "E2E-05",
+          "E2E-07",
+          "E2E-09",
+          "E2E-12",
+          "E2E-13"
+        ],
+        "invariants_and_gates": [
+          "OPEN-08",
+          "OPEN-09",
+          "OI-04b",
+          "TI-F04",
+          "TC-17-007",
+          "CR-KN05.2-02..06",
+          "INV-01..08",
+          "INV-16",
+          "INV-18"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CD-01",
+      "sa035_origin_ids": [
+        "WP-CD-01"
+      ],
+      "ip01_action": "KEEP",
+      "title": "Kiểm soát Thời hạn Hiệu lực (effective_from/to, superseded_at) & Phạm vi Truy xuất (audience_scope) theo KD-05",
+      "scope_group": "2. Sản phẩm, giá bán và khuyến mãi",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P1 - Confirmed Design Work",
+      "moscow_scope": "AD-03 Minimum (Confirmed Design)",
+      "objective": "Hoàn thiện phần bắt buộc theo KD-05 (KB-11, KB-12) trên bảng documents/document_versions và agent/core/rag.py để AI tuyệt đối không truy xuất tài liệu hết hiệu lực, đã bị thay thế hoặc thuộc phạm vi internal_only. Chốt điểm giao tiếp hợp đồng INT-01 trước khi thực thi migration.",
+      "requirement_ids": [
+        "SP-16"
+      ],
+      "km_kb_defect_refs": [
+        "KB-11",
+        "KB-12",
+        "KD-05",
+        "INV-17",
+        "PG0-09"
+      ],
+      "e2e_refs": [
+        "E2E-01"
+      ],
+      "reusable_assets": [
+        "agent/api/tri_thuc_api.py, agent/core/rag.py & dashboard/src/07-noi-dung.js (đã có published/ready gate & account_id isolation)",
+        "Migration 0048 (documents/document_versions)"
+      ],
+      "new_work_required": [
+        "Bổ sung migration (sau 0073_nguon_mac_dinh_don_hang.sql, chốt tên cột & thứ tự theo hợp đồng INT-01) cho documents.audience_scope ('customer_facing'/'internal_only') và document_versions.effective_from, effective_to, superseded_at.",
+        "Thêm bộ lọc cứng trong agent/core/rag.py theo ngày hiện hành Asia/Ho_Chi_Minh và audience_scope='customer_facing' cho hội thoại khách hàng.",
+        "Bổ sung 3 trường nhập tối giản trên API tri_thuc_api.py và màn dashboard/src/07-noi-dung.js."
+      ],
+      "impacted_files": [
+        "agent/migrations/versions/007x_kb_hieu_luc_va_pham_vi.sql (mới — sau 0073, chốt số theo INT-01)",
+        "agent/api/tri_thuc_api.py",
+        "agent/core/rag.py",
+        "dashboard/src/07-noi-dung.js & dashboard/app.js",
+        "tests/test_kb_hieu_luc_pham_vi.py (mới)"
+      ],
+      "dependencies": [
+        "WP-CM-02",
+        "WP-CM-09"
+      ],
+      "deliverables": [
+        "Bộ lọc cứng hiệu lực ngày + superseded_at + audience_scope trong RAG kèm test biên ngày Asia/Ho_Chi_Minh."
+      ],
+      "acceptance_criteria": "Tài liệu internal_only không bao giờ xuất hiện trong truy vấn khách; tài liệu chưa tới effective_from, quá effective_to (Asia/Ho_Chi_Minh) hoặc có superseded_at bị loại 100%.",
+      "current_status": "PARTIAL_PUBLISHED_GATE_ONLY (thiếu effective_from/to, superseded_at, audience_scope)",
+      "effort": {
+        "O": 7,
+        "M": 10,
+        "P": 16,
+        "Expected": 10.5,
+        "breakdown": {
+          "implementation": 6.5,
+          "testing_hardening": 4.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "28/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_kb_hieu_luc_pham_vi.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01"
+        ],
+        "invariants_and_gates": [
+          "KB-11",
+          "KB-12",
+          "KD-05",
+          "INV-17",
+          "PG0-09"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-06",
+      "sa035_origin_ids": [
+        "WP-CM-06"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Quản lý Đổi trả RMA (FM-10: DH-15/16/17, VC-22/23, TK-10) — Đúng phạm vi Must (RB-F05)",
+      "scope_group": "6. Đổi trả và hậu mãi",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P1 - Post-Sale Must",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Triển khai vòng đời RMA độc lập trên PostgreSQL (return_requests/return_items) cho đúng phạm vi Must (tiếp nhận, phê duyệt, kiểm hàng hoàn phân kho WH_MAIN/WH_DAMAGED gọi return_goods_atomic) mà không kéo UI/API trả 1 phần (DH-18 Should) hay hoàn tiền thủ công đầy đủ (DH-20 Should) vào Must.",
+      "requirement_ids": [
+        "DH-15",
+        "DH-16",
+        "DH-17",
+        "TK-10",
+        "VC-22",
+        "VC-23"
+      ],
+      "km_kb_defect_refs": [
+        "DO-04",
+        "DA-05",
+        "TD-01",
+        "TI-F05",
+        "RB-F05",
+        "INV-10",
+        "INV-11"
+      ],
+      "e2e_refs": [
+        "E2E-08",
+        "E2E-09"
+      ],
+      "reusable_assets": [
+        "return_goods_atomic trên cskh_commerce (WP-PE-04 — đã PASS GATE0-05)",
+        "Luồng nhận trạng thái vận đơn hoàn (WP-CM-05)"
+      ],
+      "new_work_required": [
+        "Migration tạo bảng return_requests & return_items tách biệt trạng thái với đơn gốc; ghi cờ nghĩa vụ hoàn tiền cần xử lý (không đánh dấu đã hoàn khi chưa có bằng chứng, RB-F05 §14.2).",
+        "API & UI màn Quản lý đổi trả FM-10 gọn nhẹ: tạo/xem RMA (kể cả từ AI DH-26), phê duyệt/từ chối (doi_tra.duyet), biên bản kiểm hàng hoàn tách lượng đạt/hỏng (cho cả RMA và vận đơn hoàn VC-22/23) gọi return_goods_atomic.",
+        "Đóng gói dashboard/app.js và test toàn trình E2E-08, E2E-09."
+      ],
+      "impacted_files": [
+        "agent/migrations/versions/007x_doi_tra_rma.sql (mới — sau 0073)",
+        "agent/api/doi_tra_api.py (mới)",
+        "dashboard/src/32-doi-tra.js (mới) & dashboard/app.js",
+        "tests/test_doi_tra_rma_va_hang_hoan.py (mới)"
+      ],
+      "dependencies": [
+        "WP-PE-04",
+        "WP-CM-02",
+        "WP-CM-05",
+        "WP-CM-10"
+      ],
+      "deliverables": [
+        "Vòng đời RMA Must & kiểm hàng hoàn phân kho tốt/hỏng hoạt động xuyên suốt PG <-> ERPNext Return DN."
+      ],
+      "acceptance_criteria": "Tạo -> duyệt -> kiểm hàng -> nhập hoàn tách kho WH_MAIN/WH_DAMAGED hoạt động; hàng hỏng không bao giờ cộng vào tồn bán được (INV-11); không nhập trùng hay vượt lượng giao (INV-10); Return DN không tự đánh dấu đã hoàn tiền.",
+      "current_status": "MISSING_RMA_MODULE (mới có cờ thô trên orders và nhập hoàn vào PG ton_kho cũ)",
+      "effort": {
+        "O": 12,
+        "M": 17,
+        "P": 25,
+        "Expected": 17.5,
+        "breakdown": {
+          "implementation": 11.5,
+          "testing_hardening": 6.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "29/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_doi_tra_rma_va_hang_hoan.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-08",
+          "E2E-09"
+        ],
+        "invariants_and_gates": [
+          "DO-04",
+          "DA-05",
+          "TD-01",
+          "TI-F05",
+          "RB-F05",
+          "INV-10",
+          "INV-11"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CM-01a",
+      "sa035_origin_ids": [
+        "WP-CM-01a"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Hardening Outbox (D-02: tách HTTP ngoài DB TX, Lease/Fencing Token, SKIP LOCKED) & Kiểm thử Multi-Worker (PG0-02)",
+      "scope_group": "8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P1 - Production Hardening",
+      "moscow_scope": "AD-03 Minimum (Must + Defect D-02)",
+      "objective": "Vá dứt điểm lỗi gốc D-02 trên bảng outbox_jobs hiện có (thay vì xây thêm bảng domain_outbox mới từ WP-CM-03): tách lời gọi HTTP gửi kênh ra ngoài DB transaction, thêm lease/fencing token + FOR UPDATE SKIP LOCKED và kiểm chứng bằng bài test multi-worker song song thật (PG0-02, QR-15).",
+      "requirement_ids": [
+        "DH-29",
+        "VC-29",
+        "VC-30"
+      ],
+      "km_kb_defect_refs": [
+        "D-02",
+        "DS-04",
+        "PG0-02",
+        "QR-15",
+        "DEC-03",
+        "INV-13"
+      ],
+      "e2e_refs": [
+        "E2E-10"
+      ],
+      "reusable_assets": [
+        "agent/omnichannel/outbox hiện hành & bảng outbox_jobs",
+        "agent/omnichannel/xu_ly_tin_vao.py (kiểm tra mốc thời gian lô AI bị thay thế)"
+      ],
+      "new_work_required": [
+        "Migration bổ sung lease_owner, lease_until, fencing_token trên outbox_jobs.",
+        "Refactor worker claim bằng SELECT ... FOR UPDATE SKIP LOCKED, đóng DB TX trước khi gọi HTTP gửi tin nhắn/sự kiện, cập nhật kết quả kèm kiểm tra fencing_token chống stale worker.",
+        "Viết bài test fault-injection đa tiến trình (tối thiểu 2 worker song song, crash giữa lease, timeout) chứng minh 0 gửi trùng tin nhắn/sự kiện và đáp ứng QR-15."
+      ],
+      "impacted_files": [
+        "agent/migrations/versions/007x_outbox_fencing_d02.sql (mới — sau 0073)",
+        "agent/omnichannel/outbox.py",
+        "agent/api/outbox.py",
+        "agent/omnichannel/xu_ly_tin_vao.py",
+        "tests/test_outbox_multi_worker_d02.py (mới — PG0-02)"
+      ],
+      "dependencies": [
+        "WP-PE-07a"
+      ],
+      "deliverables": [
+        "Outbox dùng chung đã vá D-02 + báo cáo test multi-worker fault injection PASS."
+      ],
+      "acceptance_criteria": "2 worker song song claim cùng batch không gửi trùng bất kỳ tin nhắn nào; stale worker sau hết lease bị chặn ghi đè kết quả; 0 DB transaction mở trong lúc gọi HTTP; PASS kịch bản QR-15.",
+      "current_status": "OPEN_NOT_FIXED_YET (D-02 còn mở trong mã nguồn)",
+      "effort": {
+        "O": 10,
+        "M": 15,
+        "P": 23,
+        "Expected": 15.5,
+        "breakdown": {
+          "implementation": 9.5,
+          "testing_hardening": 6.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "30/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_outbox_multi_worker_d02.py (mới — PG0-02)"
+        ],
+        "e2e_scenarios": [
+          "E2E-10"
+        ],
+        "invariants_and_gates": [
+          "D-02",
+          "DS-04",
+          "PG0-02",
+          "QR-15",
+          "DEC-03",
+          "INV-13"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-CD-02",
+      "sa035_origin_ids": [
+        "WP-CD-02"
+      ],
+      "ip01_action": "KEEP",
+      "title": "Kiểm thử Bảo mật Tự động: Cô lập Dữ liệu/Memory (6 ca OI-04b), KD-05/06/07 & Chống Indirect Prompt Injection (PG0-09)",
+      "scope_group": "8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P1 - Confirmed Design Work",
+      "moscow_scope": "AD-03 Minimum (Confirmed Design)",
+      "objective": "Xây dựng và chạy bộ kiểm thử bảo mật xác định (0 chi phí LLM) nghiệm thu toàn bộ quyết định KD-05/06/07, 6 kịch bản bắt buộc của KH-25/OI-04b, vá D-03 PDPL và chống indirect prompt injection nhúng trong tài liệu KB/mô tả sản phẩm.",
+      "requirement_ids": [
+        "SP-16",
+        "KH-24",
+        "KH-25",
+        "KH-26",
+        "KH-32",
+        "KH-33"
+      ],
+      "km_kb_defect_refs": [
+        "KB-11",
+        "KB-12",
+        "KD-05",
+        "KD-06",
+        "KD-07",
+        "OI-04b",
+        "PG0-09",
+        "INV-16",
+        "INV-17"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-12",
+        "E2E-13"
+      ],
+      "reusable_assets": [
+        "tests/test_tra_cuu_don_that.py & tests/test_knowledge_lifecycle.py",
+        "WP-CD-01, WP-CM-01b (D-03), WP-CM-02, WP-CM-10"
+      ],
+      "new_work_required": [
+        "Viết bộ pytest tests/test_rag_security_isolation_kd.py kiểm chứng đủ 6 bất biến KD + 6 kịch bản OI-04b (khách liên kết nhiều kênh, kênh chưa liên kết vẫn tư vấn thường không tự Handover, 2 khách trùng tên, SĐT chưa xác minh, LLM giả mạo contact_id, merge/unmerge đổi phạm vi).",
+        "Kiểm chứng 0 PII/ho_so_khach trong shared chunks và chặn 100% mẫu indirect prompt injection nhúng trong tài liệu KB và hồ sơ sản phẩm."
+      ],
+      "impacted_files": [
+        "tests/test_rag_security_isolation_kd.py (mới)"
+      ],
+      "dependencies": [
+        "WP-CD-01",
+        "WP-CM-01b",
+        "WP-CM-02",
+        "WP-CM-10"
+      ],
+      "deliverables": [
+        "Bộ kiểm thử bảo mật & cách ly tự động PASS 100% trên CI (0 chi phí API LLM)."
+      ],
+      "acceptance_criteria": "100% các ca internal_only, hết hiệu lực, 0 re-embed đổi giá/tồn, 6 ca OI-04b, PDPL 0 dòng ho_so_khach và indirect prompt injection PASS tuyệt đối.",
+      "current_status": "NOT_STARTED",
+      "effort": {
+        "O": 8,
+        "M": 12,
+        "P": 18,
+        "Expected": 12.3,
+        "breakdown": {
+          "implementation": 3.3,
+          "testing_hardening": 9.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "31/12/2026",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_rag_security_isolation_kd.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-12",
+          "E2E-13"
+        ],
+        "invariants_and_gates": [
+          "KB-11",
+          "KB-12",
+          "KD-05",
+          "KD-06",
+          "KD-07",
+          "OI-04b",
+          "PG0-09",
+          "INV-16",
+          "INV-17"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-PE-08",
+      "sa035_origin_ids": [
+        "WP-PE-08"
+      ],
+      "ip01_action": "MODIFY",
+      "title": "Script Migration Idempotent (5 chế độ), Môi trường Demo sạch (TB-M06) & Diễn tập Backup/Restore (PG0-08)",
+      "scope_group": "8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P1 - Cutover Readiness",
+      "moscow_scope": "AD-03 Minimum (Must)",
+      "objective": "Xây dựng bộ script migration/seed gọn nhẹ chuẩn TB-04 (đủ 5 chế độ inspect/dry-run/apply/resume/verify, chạy lại không trùng, bảo toàn mã đơn/C360 ID/lịch sử giá/vận đơn/bảng cũ) ưu tiên môi trường nghiên cứu/demo sạch theo TB-M06 và diễn tập backup/restore trên bản sao kiemthu (PG0-08).",
+      "requirement_ids": [
+        "SP-01",
+        "SP-04",
+        "TK-01",
+        "TK-11",
+        "DH-01",
+        "DH-11",
+        "KH-03",
+        "VC-07"
+      ],
+      "km_kb_defect_refs": [
+        "TB-M01..M06",
+        "PG0-08",
+        "INV-19",
+        "INV-20"
+      ],
+      "e2e_refs": [
+        "E2E-06",
+        "E2E-12"
+      ],
+      "reusable_assets": [
+        "scripts/ & cấu hình docker-compose + dữ liệu mẫu BLANICA",
+        "Bộ kiểm chứng Bin vs SLE/SRE từ gate0_commerce"
+      ],
+      "new_work_required": [
+        "Viết CLI scripts/migrate_b1_lean.py hỗ trợ 5 cờ inspect, dry-run, apply, resume, verify (không cộng tồn 2 nguồn, không drop bảng cũ).",
+        "Chuẩn bị bộ dữ liệu demo sạch (mỹ phẩm BLANICA, giá nguyên VND, KM-01..04, tồn kho chuẩn, hồ sơ C360 mẫu) phục vụ kiểm thử, thực nghiệm và demo bảo vệ.",
+        "Thực hiện 1 lượt backup PG+MariaDB, diễn tập restore trên bản sao kiemthu và ghi biên bản verify (PG0-08)."
+      ],
+      "impacted_files": [
+        "scripts/migrate_b1_lean.py (mới)",
+        "tests/test_migrate_b1_lean_idempotent.py (mới)"
+      ],
+      "dependencies": [
+        "WP-B-01",
+        "WP-CM-04",
+        "WP-CM-05",
+        "WP-CM-06"
+      ],
+      "deliverables": [
+        "Script migration 5 chế độ idempotent + bộ dữ liệu demo sạch + bằng chứng diễn tập backup/restore trên kiemthu."
+      ],
+      "acceptance_criteria": "Chạy apply 2 lần liên tiếp tạo 0 bản ghi trùng; verify xác nhận bảo toàn mã đơn/C360 ID/vận đơn/bảng cũ và 0 ghi vào PG ton_kho; restore drill thành công không lỗi dữ liệu.",
+      "current_status": "NOT_STARTED",
+      "effort": {
+        "O": 9,
+        "M": 13,
+        "P": 20,
+        "Expected": 13.5,
+        "breakdown": {
+          "implementation": 6.5,
+          "testing_hardening": 7.0,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "02/01/2027",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_migrate_b1_lean_idempotent.py (mới)"
+        ],
+        "e2e_scenarios": [
+          "E2E-06",
+          "E2E-12"
+        ],
+        "invariants_and_gates": [
+          "TB-M01..M06",
+          "PG0-08",
+          "INV-19",
+          "INV-20"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-B-02",
+      "sa035_origin_ids": [
+        "WP-B-02",
+        "WP-CM-11a"
+      ],
+      "ip01_action": "MERGE",
+      "title": "Nghiệm thu Toàn trình E2E-01..13, Hồi quy Test Suite, Playwright UI & Benchmark NFR (QR-11/12/14/15/16)",
+      "scope_group": "8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P0 - Final Acceptance Gate",
+      "moscow_scope": "AD-03 Minimum (Must + NFR Verification)",
+      "objective": "Gộp WP-CM-11a và WP-B-02 thành giai đoạn nghiệm thu tích hợp thống nhất: cập nhật bộ test hồi quy CSKH cũ (phản ánh CR đã duyệt), chạy đủ 13 kịch bản E2E-01..13, kiểm chứng Playwright desktop/mobile light/dark, hoàn tất UAT BUG-16-01 và thực hiện đo kiểm mục tiêu NFR OI-04c (QR-11, 12, 14, 15, 16).",
+      "requirement_ids": [
+        "DH-01",
+        "DH-08",
+        "TK-07",
+        "TK-09",
+        "VC-20"
+      ],
+      "km_kb_defect_refs": [
+        "OI-04c",
+        "QR-11",
+        "QR-12",
+        "QR-14",
+        "QR-15",
+        "QR-16",
+        "BUG-16-01",
+        "PG0-01..09"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-02",
+        "E2E-03",
+        "E2E-04",
+        "E2E-05",
+        "E2E-06",
+        "E2E-07",
+        "E2E-08",
+        "E2E-09",
+        "E2E-10",
+        "E2E-11",
+        "E2E-12",
+        "E2E-13"
+      ],
+      "reusable_assets": [
+        "Toàn bộ test suite pytest hiện có (415+ tests)",
+        "Kịch bản nghiệm thu docs/nghiem-thu.md (22/22) & Playwright trên kiemthu"
+      ],
+      "new_work_required": [
+        "Cập nhật các test cũ xung đột với CR đã duyệt (test trừ kho lúc cho_duyet, test_bug17_04, test_trang_thai_giao_tu_erp) mà không làm yếu assertion.",
+        "Triển khai và chạy đủ 13 kịch bản tích hợp E2E-01..13 + Playwright kiểm tra desktop/mobile, light/dark, 0 lỗi console + UAT BUG-16-01.",
+        "Xây dựng kịch bản đo và chạy benchmark thực tế (ghi rõ commit, phần cứng, mẫu) cho QR-11 (P95 <= 10s tách 6 thành phần), QR-12 (P95 <= 2s), QR-15 (fault injection), QR-16 (tải 1/5/10/20 hội thoại đồng thời) và chuẩn bị phiếu đo QR-14 (usability >= 90% có người thử thật)."
+      ],
+      "impacted_files": [
+        "tests/test_e2e_kn052_toan_trinh.py (mới — E2E-01..13)",
+        "scripts/do_hieu_nang_nfr.py (mới — QR-11/12/15/16)",
+        "tests/test_hoan_thien_luong.py & tests/test_kho.py (cập nhật theo CR)"
+      ],
+      "dependencies": [
+        "WP-CM-01a",
+        "WP-CD-02",
+        "WP-PE-08"
+      ],
+      "deliverables": [
+        "Báo cáo nghiệm thu 13/13 E2E + 100% regression pytest + Playwright + báo cáo đo kiểm NFR thực tế (không bịa số liệu)."
+      ],
+      "acceptance_criteria": "13/13 E2E PASS; toàn bộ pytest hồi quy + ruff/mypy sạch; Playwright 0 lỗi console/vỡ bố cục; mọi điều kiện PG0-01..09 có bằng chứng đóng; báo cáo đo thực tế QR-11/12/14/15/16 minh bạch.",
+      "current_status": "NOT_STARTED",
+      "effort": {
+        "O": 16,
+        "M": 22,
+        "P": 32,
+        "Expected": 22.7,
+        "breakdown": {
+          "implementation": 4.0,
+          "testing_hardening": 18.7,
+          "evaluation": 0.0
+        }
+      },
+      "target_date": "04/01/2027",
+      "required_tests": {
+        "test_suites": [
+          "tests/test_e2e_kn052_toan_trinh.py (mới — E2E-01..13)",
+          "tests/test_hoan_thien_luong.py & tests/test_kho.py (cập nhật theo CR)"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-02",
+          "E2E-03",
+          "E2E-04",
+          "E2E-05",
+          "E2E-06",
+          "E2E-07",
+          "E2E-08",
+          "E2E-09",
+          "E2E-10",
+          "E2E-11",
+          "E2E-12",
+          "E2E-13"
+        ],
+        "invariants_and_gates": [
+          "OI-04c",
+          "QR-11",
+          "QR-12",
+          "QR-14",
+          "QR-15",
+          "QR-16",
+          "BUG-16-01",
+          "PG0-01..09"
+        ]
+      }
+    },
+    {
+      "wp_id": "WP-EV-01",
+      "sa035_origin_ids": [
+        "WP-EV-01"
+      ],
+      "ip01_action": "KEEP",
+      "title": "Thực nghiệm Khóa luận Đối chứng E1 / E2 / E3 (KD-08) & Ablation 6 Lớp Lưới Bảo vệ (CH1–CH3)",
+      "scope_group": "8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "milestone": "M6",
+      "wave": "Wave 2 (27/12 - 05/01)",
+      "priority": "P0 - Core Thesis Deliverable",
+      "moscow_scope": "AD-03 Minimum (Thesis Evaluation)",
+      "objective": "Hoàn thiện bộ khung đo thực nghiệm đối chứng E1 (LLM+Tools) / E2 (LLM+Tools+RAG) / E3 (LLM+Tools+RAG+Memory) cùng ablation 6 lớp lưới bảo vệ (CH1–CH3) trên cùng mô hình/dataset/guardrails, hỗ trợ chạy --kho trên CI và chạy lượt đo thật (sau khi chủ dự án duyệt chi phí API) để sinh dữ liệu Chương 5 khóa luận.",
+      "requirement_ids": [
+        "SP-16",
+        "KH-27"
+      ],
+      "km_kb_defect_refs": [
+        "KD-08",
+        "DEC-MVP-20",
+        "DEC-MVP-21",
+        "E1",
+        "E2",
+        "E3",
+        "CH1-CH3"
+      ],
+      "e2e_refs": [
+        "E2E-01",
+        "E2E-12",
+        "E2E-13"
+      ],
+      "reusable_assets": [
+        "scripts/eval.py (432L — đã có --lap, --tat-luoi, --chi-prompt, meta fingerprinting)",
+        "scripts/eval_nhieu_luot.py (291L — đã có --kho)",
+        "scripts/sinh_thuc_nghiem.py (597L — Wilson 95% CI) & scripts/do_phu_kho.py (142L)",
+        "data/eval/golden.example.jsonl (56 câu) & kich_ban.example.jsonl (12 kịch bản / 43 lượt)"
+      ],
+      "new_work_required": [
+        "Bổ sung cờ cấu hình --cau-hinh E1|E2|E3, chế độ --kho và phép đo Recall@k / MRR vào scripts/eval.py & scripts/eval_nhieu_luot.py (tận dụng cấu trúc trace từ dau_vet_ai.py / BA-AI-05).",
+        "Sinh bộ dữ liệu đánh giá chính thức data/eval/golden.jsonl và data/eval/kich_ban.jsonl gắn sản phẩm/tri thức sau cutover.",
+        "Chạy thực nghiệm đối chứng có lặp trên cùng git commit (chỉ chạy lệnh gọi API LLM tốn phí sau khi hỏi & được chủ dự án duyệt) và sinh lại docs/thuc-nghiem.md bằng scripts.sinh_thuc_nghiem --ghi."
+      ],
+      "impacted_files": [
+        "scripts/eval.py",
+        "scripts/eval_nhieu_luot.py",
+        "scripts/sinh_bo_cau_vang.py",
+        "scripts/sinh_thuc_nghiem.py",
+        "data/eval/golden.jsonl & data/eval/kich_ban.jsonl (sinh từ dữ liệu demo sạch)"
+      ],
+      "dependencies": [
+        "WP-CM-10",
+        "WP-CD-02",
+        "WP-PE-08"
+      ],
+      "deliverables": [
+        "Khung thực nghiệm E1/E2/E3 + kết quả chạy thực nghiệm tái lập (kèm Wilson 95% CI, Recall@k, MRR, chi phí, độ trễ) phục vụ trực tiếp Chương 5 khóa luận."
+      ],
+      "acceptance_criteria": "Chế độ --kho PASS trên CI 0 tốn phí; thực nghiệm thật giữ cố định cùng mô hình/dataset/guardrails giữa E1/E2/E3 và ghi đủ metadata commit/hash; tuyệt đối không bịa số liệu.",
+      "current_status": "PARTIAL_HARNESS_NO_RUNS (chưa có cờ E1/E2/E3, chưa có Recall@k/MRR, 0 tệp kết quả ket-qua-*.json)",
+      "effort": {
+        "O": 10,
+        "M": 15,
+        "P": 23,
+        "Expected": 15.5,
+        "breakdown": {
+          "implementation": 0.0,
+          "testing_hardening": 0.0,
+          "evaluation": 15.5
+        }
+      },
+      "target_date": "05/01/2027",
+      "required_tests": {
+        "test_suites": [
+          "Kiểm chứng tích hợp theo Acceptance Criteria"
+        ],
+        "e2e_scenarios": [
+          "E2E-01",
+          "E2E-12",
+          "E2E-13"
+        ],
+        "invariants_and_gates": [
+          "KD-08",
+          "DEC-MVP-20",
+          "DEC-MVP-21",
+          "E1",
+          "E2",
+          "E3",
+          "CH1-CH3"
+        ]
+      }
+    }
+  ],
+  "integration_contracts_external": [
+    {
+      "contract_id": "INT-01",
+      "area": "Cải tiến nguồn tri thức, lưu trữ tài liệu & Knowledge Pipeline dùng chung",
+      "kn052_wps": [
+        "WP-CM-09",
+        "WP-CD-01",
+        "WP-CD-02"
+      ],
+      "dependency_and_contract": "Chốt hợp đồng dùng chung 1 cặp bảng documents/document_versions/chunks (pgvector) mà không xây Knowledge Pipeline thứ hai và không tự thiết kế lại schema của đầu mối nguồn tri thức/lưu trữ. KN-05.2 chỉ đăng ký producer source_type='erpnext_product_advisory' (kèm source_version, content_hash) và điểm phụ thuộc bộ lọc hiệu lực/phạm vi KD-05 (effective_from/to, superseded_at, audience_scope). Dữ liệu thương mại sống (giá/tồn/KM/đơn) tuyệt đối không đọc từ kho tài liệu."
+    },
+    {
+      "contract_id": "INT-02",
+      "area": "AI Trace, Grounding & Confidence Score thống nhất (messages.dau_vet_ai)",
+      "kn052_wps": [
+        "WP-CM-10",
+        "WP-EV-01"
+      ],
+      "dependency_and_contract": "Chốt hợp đồng payload JSON trên messages.dau_vet_ai (agent/core/dau_vet_ai.py) mà không xây AI Trace thứ hai hay thay đổi cách chấm Grounding/Confidence Score. KN-05.2 cung cấp đầy đủ đầu ra có cấu trúc của 4 nguồn căn cứ: (a) RAG chunks đã lọc KD-05, (b) Business Tools inputs/outputs sống, (c) kết quả giao dịch thương mại (command_id, so_name, sync_status), và (d) quyết định ủy quyền 3 cấp + 6 lớp lưới bảo vệ."
+    },
+    {
+      "contract_id": "INT-03",
+      "area": "Tách biệt Tin nhắn tự động vs Thông báo nghiệp vụ giao dịch bắt buộc",
+      "kn052_wps": [
+        "WP-CM-01a",
+        "WP-PE-07a",
+        "WP-CM-05"
+      ],
+      "dependency_and_contract": "Chốt ranh giới rõ ràng, không triển khai trùng Tin nhắn tự động: các thông báo giao dịch bắt buộc của KN-05.2 (DH-29 kết quả đơn, VC-29 mã vận đơn, VC-30 mốc giao hàng) đi trực tiếp qua outbox_jobs idempotent theo sự kiện giao dịch xác thực (kèm chốt BR-CROSS-06 và kiểm tra cửa sổ kênh) — độc lập, không bị tắt nhầm hoặc gửi trùng với kịch bản Tin nhắn tự động hội thoại."
+    }
+  ],
+  "checklist_update_proposal_ip04": [
+    {
+      "wp_id": "WP-PE-01",
+      "title": "Khởi tạo Thin Custom App cskh_commerce, Script cài đặt Idempotent & Khóa ERPNext Desk (OPS-01, PG0-01)",
+      "scope": "AD-03 Minimum (Must) | 1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "priority": "P0 - Critical Path (Đề xuất làm đầu tiên)",
+      "dependencies": [],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "12.3h (O=8, M=12, P=18)",
+      "acceptance_outcome": "Script cài đặt chạy lại 2 lần idempotent; 100% vector ghi ngoài RPC/API Role bị chặn (PG0-01); sửa Item.disabled và Item Price qua API Role có khóa cạnh tranh an toàn (GATE0-08 invariant); ghi audit rõ khi break-glass DA-06.",
+      "proposed_milestone": "M1 — Wave 1 (06/12 - 26/12) (mục tiêu 07/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-01b",
+      "title": "Vá 2 lỗi gốc an toàn: PDPL xóa nguyên tử ho_so_khach (D-03), GHTK Timeout (D-04) & Phạm vi contacts.py",
+      "scope": "AD-03 Minimum (Must + Defect Fix) | 1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "priority": "P0 - Critical Safety",
+      "dependencies": [],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "12.3h (O=8, M=12, P=18)",
+      "acceptance_outcome": "Sau lệnh xóa PDPL: SELECT COUNT(*) FROM ho_so_khach WHERE contact_id = X trả về 0; GHTK timeout không chuyển rejected và khóa tạo vận đơn thứ hai song song; không rò rỉ contacts ngoài account_memberships.",
+      "proposed_milestone": "M1 — Wave 1 (06/12 - 26/12) (mục tiêu 08/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-PE-02",
+      "title": "Schema cskh_commerce, Custom Fields Tư vấn Sản phẩm (SP-10), Property Setter precision=6 (TD-01) & Sổ cái Voucher",
+      "scope": "AD-03 Minimum (Must) | 1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "priority": "P0 - Critical Path",
+      "dependencies": [
+        "WP-PE-01"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "10.3h (O=7, M=10, P=15)",
+      "acceptance_outcome": "Chạy bootstrap 2 lần không lỗi; Property Setter precision=6 chỉ gắn cục bộ lên 5 trường đơn giá SOI/DNI (TD-01); Item có đủ Custom Fields tư vấn; Stock Settings khóa allow_partial_reservation=0.",
+      "proposed_milestone": "M1 — Wave 1 (06/12 - 26/12) (mục tiêu 09/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-02",
+      "title": "Mở rộng RBAC Fail-Closed (quyen.py), Ủy quyền AI 3 cấp (uy_quyen.py) & Guardrail Chặn hứa giảm giá / 6 Won't + KB-17",
+      "scope": "AD-03 Minimum (Must + Security Blocks) | 1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "priority": "P0 - Critical Security",
+      "dependencies": [],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "16.5h (O=11, M=16, P=24)",
+      "acceptance_outcome": "100% route mới khai báo Depends(can_quyen(...)); test bảo mật 6 Won't + KB-17 PASS; test chặn AI hứa miệng giảm giá & báo thành công giả PASS; không làm giảm bất kỳ lớp nào trong 6 lớp LOP_LUOI.",
+      "proposed_milestone": "M1 — Wave 1 (06/12 - 26/12) (mục tiêu 10/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-PE-04",
+      "title": "Promote Lõi Kho, Giữ hàng, Bàn giao, Nhập hoàn & Kiểm kê Stock Hold từ gate0_commerce",
+      "scope": "AD-03 Minimum (Must) | 3. Tồn kho và giữ hàng",
+      "priority": "P0 - Critical Path",
+      "dependencies": [
+        "WP-PE-02"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "13.3h (O=9, M=13, P=19)",
+      "acceptance_outcome": "Tất cả bất biến INV-04, INV-09, INV-10, INV-11, INV-13, INV-14 PASS trên app cskh_commerce chính thức (0 oversell, 0 xuất/nhập trùng, 0 hàng hỏng vào WH_MAIN, Stock Hold tồn tại sau 409).",
+      "proposed_milestone": "M2 — Wave 1 (06/12 - 26/12) (mục tiêu 11/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-PE-03",
+      "title": "Promote Promotion Engine, Voucher Usage & RPC Xác nhận/Sửa/Hủy Đơn nguyên tử từ gate0_commerce (PG0-06)",
+      "scope": "AD-03 Minimum (Must + 4 KM Must) | 4. Đơn hàng và giao dịch thương mại",
+      "priority": "P0 - Critical Path",
+      "dependencies": [
+        "WP-PE-02",
+        "WP-PE-04"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "17.5h (O=12, M=17, P=25)",
+      "acceptance_outcome": "100% bất biến INV-01, INV-04, INV-05, INV-06, INV-07, INV-13 PASS; fuzz test >= 100 tổ hợp đạt 0đ lệch (PG0-06); đổi voucher pre-handoff nguyên tử; sửa đơn lỗi bảo toàn đơn cũ 100%; hủy đơn hoàn SRE & 1 lượt voucher.",
+      "proposed_milestone": "M2 — Wave 1 (06/12 - 26/12) (mục tiêu 13/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-PE-06",
+      "title": "ERPNext Adapter v2 (agent/erp/erpnext.py & cong.py): Native REST cho Đọc/CRUD đơn giản + Client Thin RPC",
+      "scope": "AD-03 Minimum (Must) | 1. Nền tảng tích hợp ERPNext & Thin Custom App",
+      "priority": "P0 - Critical Path",
+      "dependencies": [
+        "WP-PE-04",
+        "WP-PE-03"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "20.5h (O=14, M=20, P=29)",
+      "acceptance_outcome": "Đọc danh sách sản phẩm không bỏ sót SKU thiếu Bin/giá; lỗi ERPNext trả lỗi fail-closed (0 fallback catalog.json, 0 giá 0đ giả); mọi RPC truyền canonical payload hash & idempotency key chính xác.",
+      "proposed_milestone": "M2 — Wave 1 (06/12 - 26/12) (mục tiêu 14/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-07",
+      "title": "Dashboard & API — Quản trị Sản phẩm, Danh mục, Ảnh, Tư vấn, Giá bán & Khuyến mãi/Voucher (Must gọn)",
+      "scope": "AD-03 Minimum (Must) | 2. Sản phẩm, giá bán và khuyến mãi",
+      "priority": "P0 - Vertical Slice 1",
+      "dependencies": [
+        "WP-CM-02",
+        "WP-PE-06"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "25.7h (O=18, M=25, P=36)",
+      "acceptance_outcome": "Tạo/sửa/ngừng bán/mở bán SP (không bị chặn bởi lỗi RAG), tải ảnh, nhập hồ sơ tư vấn, đặt giá nguyên VND, tạo KM/Voucher KM-01..04 hoạt động đầy đủ qua Dashboard; 0 nút chết, 0 lỗi console, giữ nguyên design system.",
+      "proposed_milestone": "M3 — Wave 1 (06/12 - 26/12) (mục tiêu 16/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-09",
+      "title": "Adapter Đồng bộ Hồ sơ Tư vấn Sản phẩm -> RAG (SP-10/15/18, RB-F03/F04) dùng chung Pipeline Tri thức",
+      "scope": "AD-03 Minimum (Must) | 2. Sản phẩm, giá bán và khuyến mãi",
+      "priority": "P1 - Vertical Slice 1",
+      "dependencies": [
+        "WP-PE-06",
+        "WP-CM-07"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "13.5h (O=9, M=13, P=20)",
+      "acceptance_outcome": "Tạo/sửa hồ sơ tư vấn SP tự lập chỉ mục vào RAG mà không chứa giá/tồn; đổi giá/tồn = 0 re-embed; sự kiện cũ hơn source_version bị bỏ qua; lỗi embedding không chặn bán hàng và retry thành công; điểm tích hợp tương thích hợp đồng bảng documents dùng chung.",
+      "proposed_milestone": "M3 — Wave 1 (06/12 - 26/12) (mục tiêu 17/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-PE-07a",
+      "title": "Business Services Đơn hàng, Quote Token (TI-F04), Durable Command (commerce_commands) & Đối soát (D-07, PG0-04/07)",
+      "scope": "AD-03 Minimum (Must + Defect D-07) | 4. Đơn hàng và giao dịch thương mại",
+      "priority": "P0 - Critical Path",
+      "dependencies": [
+        "WP-PE-06",
+        "WP-CM-02"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "26.7h (O=18, M=26, P=38)",
+      "acceptance_outcome": "Báo giá & cho_duyet giữ 0 hàng/0 voucher; duyệt đơn kiểm tra sống giá/KM/tồn; AI boolean trần bị từ chối; timeout không báo thành công giả & đối soát khôi phục đúng 1 SO; stale revision trả 409; không mở PG TX trong lúc gọi HTTP.",
+      "proposed_milestone": "M4 — Wave 1 (06/12 - 26/12) (mục tiêu 18/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-08",
+      "title": "Dashboard CSKH — Kho 3 chỉ số + Kiểm kê Stock Hold (FM-08) & Đơn hàng 8 trục + Sửa/Hủy/Duyệt (FM-09)",
+      "scope": "AD-03 Minimum (Must) | 3. Tồn kho và giữ hàng",
+      "priority": "P0 - Vertical Slice 2",
+      "dependencies": [
+        "WP-PE-07a",
+        "WP-CM-07"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "22.7h (O=16, M=22, P=32)",
+      "acceptance_outcome": "Nhân viên thao tác đủ nhập kho, kiểm kê thiếu bật Stock Hold, tạo/duyệt/sửa/đổi voucher/hủy đơn và ghi thanh toán trên Dashboard CSKH; không có bất kỳ lời gọi ghi vào PG ton_kho nào; Playwright desktop/mobile light/dark 0 lỗi console.",
+      "proposed_milestone": "M4 — Wave 1 (06/12 - 26/12) (mục tiêu 20/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-B-01",
+      "title": "Cắt bỏ đường ghi Kho PostgreSQL cũ (INV-20), Gỡ catalog.json Runtime & Kiểm chứng Single SoR",
+      "scope": "AD-03 Minimum (Must) | 3. Tồn kho và giữ hàng",
+      "priority": "P0 - Critical Invariant",
+      "dependencies": [
+        "WP-PE-07a",
+        "WP-CM-08"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "10.3h (O=7, M=10, P=15)",
+      "acceptance_outcome": "Chạy trọn chuỗi tạo/duyệt/sửa/hủy/bàn giao/hoàn hàng trên kiemthu ghi nhận 0 thay đổi dòng ở bảng ton_kho & kho_bien_dong; dừng Delivery Note ghi đè trạng thái vận chuyển.",
+      "proposed_milestone": "M4 — Wave 1 (06/12 - 26/12) (mục tiêu 21/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-04",
+      "title": "Customer 360 (KH-06/07), contact_erp_links 1:N, AI Memory UI (KH-26) & Merge/Unmerge kiểm soát Voucher (PG0-03)",
+      "scope": "AD-03 Minimum (Must) | 5. Customer 360 và vận chuyển",
+      "priority": "P1 - Vertical Slice 3",
+      "dependencies": [
+        "WP-CM-01b",
+        "WP-CM-02",
+        "WP-PE-03",
+        "WP-PE-06"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "22.5h (O=15, M=22, P=32)",
+      "acceptance_outcome": "CRUD trường cơ bản & nhiều địa chỉ hoạt động, tối đa 1 địa chỉ mặc định; nhân viên sửa/xóa được từng mẩu AI Memory; merge/unmerge bảo toàn đủ dữ liệu con và không cho phép vượt giới hạn voucher per-customer (PG0-03).",
+      "proposed_milestone": "M5 — Wave 1 (06/12 - 26/12) (mục tiêu 22/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-05",
+      "title": "Vận chuyển shipments 1:N, Hủy vận đơn tách Hủy đơn (sửa BUG-17-04), Tính phí/Tra cứu, FM-11 & Live GHN/GHTK (PG0-05)",
+      "scope": "AD-03 Minimum (Must) | 5. Customer 360 và vận chuyển",
+      "priority": "P0 - Vertical Slice 3",
+      "dependencies": [
+        "WP-CM-01b",
+        "WP-CM-02",
+        "WP-PE-07a"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "26.7h (O=18, M=26, P=38)",
+      "acceptance_outcome": "Tạo/hủy vận đơn giữ nguyên tồn kho/SRE/voucher (INV-08); hủy vận đơn cũ cho tạo vận đơn thay thế; webhook lấy hàng xuất kho đúng 1 Delivery Note (INV-09); GHN & GHTK timeout đều đối soát không tạo trùng (INV-12/13); live/sandbox contract test PASS (PG0-05).",
+      "proposed_milestone": "M5 — Wave 1 (06/12 - 26/12) (mục tiêu 24/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-10",
+      "title": "Refactor & Mở rộng AI Business Tools (tools.py) gắn Business Services, 3 cấp Ủy quyền, KH-25 (OI-04b) & Contract AI Trace",
+      "scope": "AD-03 Minimum (Must) | 7. Dashboard và AI Business Tools",
+      "priority": "P0 - Core Thesis Value",
+      "dependencies": [
+        "WP-CM-02",
+        "WP-CM-09",
+        "WP-PE-07a",
+        "WP-CM-04",
+        "WP-CM-05"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "23.7h (O=16, M=23, P=34)",
+      "acceptance_outcome": "AI thực hiện đầy đủ tư vấn + báo giá + đặt/sửa/hủy đơn + tạo/hủy vận đơn (theo 3 cấp ủy quyền & OPEN-08/09) + tiếp nhận RMA + tra cứu KH-25 đúng 6 kịch bản OI-04b; TC-17-007 chuyển từ BLOCKED sang PASS; 0 tool trái Won't.",
+      "proposed_milestone": "M5 — Wave 1 (06/12 - 26/12) (mục tiêu 26/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CD-01",
+      "title": "Kiểm soát Thời hạn Hiệu lực (effective_from/to, superseded_at) & Phạm vi Truy xuất (audience_scope) theo KD-05",
+      "scope": "AD-03 Minimum (Confirmed Design) | 2. Sản phẩm, giá bán và khuyến mãi",
+      "priority": "P1 - Confirmed Design Work",
+      "dependencies": [
+        "WP-CM-02",
+        "WP-CM-09"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "10.5h (O=7, M=10, P=16)",
+      "acceptance_outcome": "Tài liệu internal_only không bao giờ xuất hiện trong truy vấn khách; tài liệu chưa tới effective_from, quá effective_to (Asia/Ho_Chi_Minh) hoặc có superseded_at bị loại 100%.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 28/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-06",
+      "title": "Quản lý Đổi trả RMA (FM-10: DH-15/16/17, VC-22/23, TK-10) — Đúng phạm vi Must (RB-F05)",
+      "scope": "AD-03 Minimum (Must) | 6. Đổi trả và hậu mãi",
+      "priority": "P1 - Post-Sale Must",
+      "dependencies": [
+        "WP-PE-04",
+        "WP-CM-02",
+        "WP-CM-05",
+        "WP-CM-10"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "17.5h (O=12, M=17, P=25)",
+      "acceptance_outcome": "Tạo -> duyệt -> kiểm hàng -> nhập hoàn tách kho WH_MAIN/WH_DAMAGED hoạt động; hàng hỏng không bao giờ cộng vào tồn bán được (INV-11); không nhập trùng hay vượt lượng giao (INV-10); Return DN không tự đánh dấu đã hoàn tiền.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 29/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CM-01a",
+      "title": "Hardening Outbox (D-02: tách HTTP ngoài DB TX, Lease/Fencing Token, SKIP LOCKED) & Kiểm thử Multi-Worker (PG0-02)",
+      "scope": "AD-03 Minimum (Must + Defect D-02) | 8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "priority": "P1 - Production Hardening",
+      "dependencies": [
+        "WP-PE-07a"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "15.5h (O=10, M=15, P=23)",
+      "acceptance_outcome": "2 worker song song claim cùng batch không gửi trùng bất kỳ tin nhắn nào; stale worker sau hết lease bị chặn ghi đè kết quả; 0 DB transaction mở trong lúc gọi HTTP; PASS kịch bản QR-15.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 30/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-CD-02",
+      "title": "Kiểm thử Bảo mật Tự động: Cô lập Dữ liệu/Memory (6 ca OI-04b), KD-05/06/07 & Chống Indirect Prompt Injection (PG0-09)",
+      "scope": "AD-03 Minimum (Confirmed Design) | 8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "priority": "P1 - Confirmed Design Work",
+      "dependencies": [
+        "WP-CD-01",
+        "WP-CM-01b",
+        "WP-CM-02",
+        "WP-CM-10"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "12.3h (O=8, M=12, P=18)",
+      "acceptance_outcome": "100% các ca internal_only, hết hiệu lực, 0 re-embed đổi giá/tồn, 6 ca OI-04b, PDPL 0 dòng ho_so_khach và indirect prompt injection PASS tuyệt đối.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 31/12/2026)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-PE-08",
+      "title": "Script Migration Idempotent (5 chế độ), Môi trường Demo sạch (TB-M06) & Diễn tập Backup/Restore (PG0-08)",
+      "scope": "AD-03 Minimum (Must) | 8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "priority": "P1 - Cutover Readiness",
+      "dependencies": [
+        "WP-B-01",
+        "WP-CM-04",
+        "WP-CM-05",
+        "WP-CM-06"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "13.5h (O=9, M=13, P=20)",
+      "acceptance_outcome": "Chạy apply 2 lần liên tiếp tạo 0 bản ghi trùng; verify xác nhận bảo toàn mã đơn/C360 ID/vận đơn/bảng cũ và 0 ghi vào PG ton_kho; restore drill thành công không lỗi dữ liệu.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 02/01/2027)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-B-02",
+      "title": "Nghiệm thu Toàn trình E2E-01..13, Hồi quy Test Suite, Playwright UI & Benchmark NFR (QR-11/12/14/15/16)",
+      "scope": "AD-03 Minimum (Must + NFR Verification) | 8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "priority": "P0 - Final Acceptance Gate",
+      "dependencies": [
+        "WP-CM-01a",
+        "WP-CD-02",
+        "WP-PE-08"
+      ],
+      "status": "Chưa bắt đầu (Chờ duyệt kế hoạch)",
+      "remaining_effort_hours": "22.7h (O=16, M=22, P=32)",
+      "acceptance_outcome": "13/13 E2E PASS; toàn bộ pytest hồi quy + ruff/mypy sạch; Playwright 0 lỗi console/vỡ bố cục; mọi điều kiện PG0-01..09 có bằng chứng đóng; báo cáo đo thực tế QR-11/12/14/15/16 minh bạch.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 04/01/2027)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    },
+    {
+      "wp_id": "WP-EV-01",
+      "title": "Thực nghiệm Khóa luận Đối chứng E1 / E2 / E3 (KD-08) & Ablation 6 Lớp Lưới Bảo vệ (CH1–CH3)",
+      "scope": "AD-03 Minimum (Thesis Evaluation) | 8. Tích hợp, kiểm thử, migration và thực nghiệm khóa luận",
+      "priority": "P0 - Core Thesis Deliverable",
+      "dependencies": [
+        "WP-CM-10",
+        "WP-CD-02",
+        "WP-PE-08"
+      ],
+      "status": "Đã có nền / Prototype (Chờ triển khai production)",
+      "remaining_effort_hours": "15.5h (O=10, M=15, P=23)",
+      "acceptance_outcome": "Chế độ --kho PASS trên CI 0 tốn phí; thực nghiệm thật giữ cố định cùng mô hình/dataset/guardrails giữa E1/E2/E3 và ghi đủ metadata commit/hash; tuyệt đối không bịa số liệu.",
+      "proposed_milestone": "M6 — Wave 2 (27/12 - 05/01) (mục tiêu 05/01/2027)",
+      "assignee": "TBD (chờ chủ dự án phê duyệt & phân công; không tự phân công thành viên còn lại)"
+    }
+  ]
+}

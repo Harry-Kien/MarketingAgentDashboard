@@ -412,6 +412,8 @@ function _noiDungChiTietHT(c, laCuaToi) {
         <div class="ctt__dong"><b>Ưu tiên</b><span>${esc(UU_TIEN_NHAN[c.priority] || c.priority || "thường")}</span>${doiUuTien}</div>
       </section>
 
+      ${typeof veMucDonHangHT === "function" ? veMucDonHangHT(c) : ""}
+
       <!-- 2. Thông tin hội thoại -->
       <section class="convo-drawer__sec">
         <h4 class="ctt__dau convo-drawer__sec-title">Thông tin hội thoại</h4>
@@ -474,6 +476,113 @@ async function taiLichSuPhanCong(c) {
     }
   } else if (state.openConv === id) {
     loadThread(id);
+  }
+}
+
+/* Khu vực Đơn hàng trong panel bên phải Hội thoại (BA-DH-01.2):
+ * chỉ tải khi mở panel hoặc làm mới sau khi tạo đơn, không gọi mỗi 6 giây. */
+function _veDongDonHT(o, moChiTietDuoc) {
+  const tt = o.trang_thai || "";
+  const nhan = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[tt]) || tt || "—";
+  const tone = (typeof ORDER_TONE !== "undefined" && ORDER_TONE[tt]) || "plain";
+  const tien = typeof vnd === "function" ? vnd(o.tong_tien) : `${Number(o.tong_tien || 0).toLocaleString("vi-VN")}đ`;
+  const canhBaoErp = tt === "cho_dong_bo"
+    ? '<div class="ht-don__canh">Đã giữ tồn kho · đang chờ đồng bộ ERPNext</div>' : "";
+  const nutXem = moChiTietDuoc && o.id
+    ? `<button type="button" class="btn btn--sm btn--ghost" data-open-order="${esc(o.id)}">Chi tiết</button>` : "";
+  return `<div class="ht-don__item">
+    <div class="ht-don__hang">
+      <b class="ht-don__ma">${esc(o.ma_don || "Đơn mới")}</b>
+      <span class="tag tag--${esc(tone)}">${esc(nhan)}</span>
+    </div>
+    <div class="ht-don__phu">
+      <span>${esc(tien)}${o.created_at ? ` · ${esc(clock(o.created_at))}` : ""}</span>
+      ${nutXem}
+    </div>
+    ${canhBaoErp}
+  </div>`;
+}
+
+function _veDanhSachDonHTHtml(id) {
+  const bo = (state.donHT && state.donHT[id]) || {};
+  const xemDon = !!(state.toiQuyen && state.toiQuyen.has("don.doc"));
+  const coTao = typeof coQuyenTaoDonHT === "function" && coQuyenTaoDonHT();
+  const thieuKho = coTao && typeof coQuyenDocSanPhamHT === "function" && !coQuyenDocSanPhamHT();
+  const ghiChuQuyen = thieuKho
+    ? '<p class="hint ht-don__ghi-chu">Bạn đã có quyền tạo đơn (<code>don.tao</code>) nhưng cần thêm quyền xem sản phẩm &amp; tồn kho (<code>kho.doc</code>) để chọn sản phẩm từ danh mục.</p>' : "";
+  if (!xemDon) {
+    const theVua = bo.vuaTao ? _veDongDonHT(bo.vuaTao, false) : "";
+    return `${ghiChuQuyen}${theVua}<p class="hint ht-don__ghi-chu">Cần quyền xem đơn hàng để hiển thị toàn bộ danh sách đơn của hội thoại này.</p>`;
+  }
+  if (bo.dangTai && !Array.isArray(bo.items)) return `${ghiChuQuyen}<p class="hint">Đang tải đơn hàng…</p>`;
+  if (bo.loi) return `${ghiChuQuyen}<p class="ht-don__loi" role="alert">Không tải được đơn hàng: ${esc(bo.loi)}</p>`;
+  const ds = Array.isArray(bo.items) ? bo.items : [];
+  if (!ds.length) return `${ghiChuQuyen}<p class="hint">Chưa có đơn hàng nào trong hội thoại này.</p>`;
+  return `${ghiChuQuyen}<div class="ht-don__ds">${ds.map((o) => _veDongDonHT(o, true)).join("")}</div>`;
+}
+
+function veMucDonHangHT(c) {
+  if (typeof htHopLeTaoDon !== "function" || !htHopLeTaoDon(c)) return "";
+  const xemDon = !!(state.toiQuyen && state.toiQuyen.has("don.doc"));
+  const coTao = typeof coQuyenTaoDonHT === "function" && coQuyenTaoDonHT();
+  if (!xemDon && !coTao) return "";
+  const id = String(c.id);
+  state.donHT = state.donHT || {};
+  const bo = state.donHT[id];
+  if (xemDon && (!bo || (!bo.dangTai && !bo.daTai))) taiDonHoiThoai(id, false);
+  const soDon = bo && Array.isArray(bo.items) ? bo.items.length : null;
+  const nutTao = typeof hienNutTaoDonHT === "function" && hienNutTaoDonHT(c)
+    ? `<button type="button" class="btn btn--sm btn--primary" data-tao-don-ht="${esc(id)}">+ Tạo đơn</button>` : "";
+  return `<section class="convo-drawer__sec" id="convo-drawer-don-sec">
+    <div class="ht-don__dau">
+      <div class="ht-don__tieu">
+        <h4 class="ctt__dau convo-drawer__sec-title" style="margin:0">Đơn hàng</h4>
+        ${soDon !== null ? `<span class="convo-drawer__count" id="convo-drawer-don-count">${soDon} đơn</span>` : ""}
+      </div>
+      ${nutTao}
+    </div>
+    <div id="convo-drawer-don-list">${_veDanhSachDonHTHtml(id)}</div>
+  </section>`;
+}
+
+async function taiDonHoiThoai(cid, ep = false) {
+  const id = String(cid || "");
+  if (!id) return;
+  if (!(state.toiQuyen && state.toiQuyen.has("don.doc"))) {
+    // Nhân viên có `don.tao` nhưng không có `don.doc`: vẽ ngay đơn vừa tạo (`bo.vuaTao`)
+    // khi panel Chi tiết đang mở sẵn.
+    if (state.moChiTietHT === id) {
+      const ds = $("#convo-drawer-don-list");
+      if (ds) ds.innerHTML = _veDanhSachDonHTHtml(id);
+    }
+    return;
+  }
+  state.donHT = state.donHT || {};
+  const cu = state.donHT[id] || {};
+  if (cu.dangTai && !ep) return;
+  const lan = (cu.lan || 0) + 1;
+  state.donHT[id] = { ...cu, dangTai: true, loi: "", lan };
+  try {
+    const rows = await api(`/orders?conversation_id=${encodeURIComponent(id)}&limit=20`);
+    if (!state.donHT[id] || state.donHT[id].lan !== lan) return;
+    state.donHT[id] = { ...state.donHT[id], dangTai: false, daTai: true, loi: "", items: Array.isArray(rows) ? rows : [] };
+  } catch (e) {
+    if (!state.donHT[id] || state.donHT[id].lan !== lan) return;
+    state.donHT[id] = { ...state.donHT[id], dangTai: false, daTai: true, loi: e.message || "Lỗi tải danh sách đơn" };
+  }
+  if (state.moChiTietHT === id) {
+    const ds = $("#convo-drawer-don-list");
+    if (ds) ds.innerHTML = _veDanhSachDonHTHtml(id);
+    const items = state.donHT[id]?.items;
+    const dem = $("#convo-drawer-don-count");
+    if (dem && Array.isArray(items)) dem.textContent = `${items.length} đơn`;
+    else if (Array.isArray(items) && $("#convo-drawer-don-sec .ht-don__tieu")) {
+      const sp = document.createElement("span");
+      sp.id = "convo-drawer-don-count";
+      sp.className = "convo-drawer__count";
+      sp.textContent = `${items.length} đơn`;
+      $("#convo-drawer-don-sec .ht-don__tieu").appendChild(sp);
+    }
   }
 }
 
@@ -550,6 +659,9 @@ function moChiTietHT(id) {
       if (d) {
         d.addEventListener("animationend", () => d.classList.remove("is-animating"), { once: true });
       }
+      if (state.donHT && state.donHT[id] && state.donHT[id].daTai && !state.donHT[id].dangTai) {
+        taiDonHoiThoai(id, true);
+      }
       return;
     }
   }
@@ -578,6 +690,15 @@ document.addEventListener("click", (ev) => {
     dongChiTietHT();
     return;
   }
+  const nutMoDon = ev.target.closest("#convo-drawer-don-list [data-open-order]");
+  if (nutMoDon) {
+    const oid = nutMoDon.dataset.openOrder;
+    if (oid && typeof doiMan === "function") {
+      doiMan("donhang");
+      if (typeof dhTaiChiTiet === "function") dhTaiChiTiet(oid, true);
+    }
+    return;
+  }
   if (ev.target.closest("#btn-giao") && state.convDangMo) {
     state.moHanhDong = null;   // nút nằm trong menu "⋯" — đóng nó lại
     giaoHoiThoai(state.convDangMo);
@@ -601,27 +722,40 @@ document.addEventListener("keydown", (ev) => {
  * Kênh, người giữ (tôi / chưa ai nhận / một người), riêng hay nhóm, quá hạn
  * SLA. API đã nhận kênh và người giữ từ lâu mà màn hình không dùng: người
  * trực muốn xem "việc của tôi" phải cuộn cả danh sách. */
-state.convLoc = state.convLoc || { kenh: "", giu: "", loai: "", sla: false };
+state.convLoc = state.convLoc || {
+  kenh: "", giu: "", loai: "", sla: false, doc: "", nhanHoiThoai: [], nhanKhach: [],
+};
+
+function _locNhanMang(v) {
+  return Array.isArray(v) ? v.filter(Boolean).map(String) : [];
+}
 
 function chuoiLocHopThu() {
-  const l = state.convLoc;
+  const l = state.convLoc || {};
   let q = "";
-  if (l.kenh) q += `&account_id=${encodeURIComponent(l.kenh)}`;
+  if (l.kenh) q += `&channel=${encodeURIComponent(l.kenh)}`;
   if (l.giu === "chua_giao") q += "&chua_giao=true";
   else if (l.giu === "toi" && state.toiId) q += `&assignee_id=${encodeURIComponent(state.toiId)}`;
   else if (l.giu && l.giu !== "toi") q += `&assignee_id=${encodeURIComponent(l.giu)}`;
   if (l.loai) q += `&loai=${encodeURIComponent(l.loai)}`;
   if (l.sla) q += "&qua_han_sla=true";
+  if (l.doc === "chua_doc" || l.doc === "da_doc") q += `&trang_thai_doc=${encodeURIComponent(l.doc)}`;
+  _locNhanMang(l.nhanHoiThoai).forEach((id) => {
+    q += `&nhan_hoi_thoai_id=${encodeURIComponent(id)}`;
+  });
+  _locNhanMang(l.nhanKhach).forEach((id) => {
+    q += `&nhan_khach_id=${encodeURIComponent(id)}`;
+  });
   return q;
 }
 
 function dangLocHopThu() {
-  const l = state.convLoc;
-  return !!(l.kenh || l.giu || l.loai || l.sla);
+  const l = state.convLoc || {};
+  return !!(l.kenh || l.giu || l.loai || l.sla || l.doc
+    || _locNhanMang(l.nhanHoiThoai).length || _locNhanMang(l.nhanKhach).length);
 }
 
-/* Danh sách kênh và người cho hai ô chọn — nạp MỘT lần mỗi phiên trang.
- * Hỏng thì hai ô chỉ còn lựa chọn cố định; lần vào màn sau thử lại. */
+/* Danh sách nền tảng tiếp nhận cho ô Kênh tiếp nhận — nạp MỘT lần mỗi phiên trang. */
 async function napBoLocHopThu() {
   if (state.boLocDaNap || !$("#loc-kenh")) return;
   state.boLocDaNap = true;
@@ -631,14 +765,12 @@ async function napBoLocHopThu() {
     console.warn("Không nạp được bộ lọc hộp thư", e);
     return;
   }
-  $("#loc-kenh").innerHTML = '<option value="">Mọi kênh</option>' + (d.kenh || []).map((k) =>
-    `<option value="${esc(k.id)}">${esc(k.ten)} · ${esc(CHANNEL_LABEL[k.channel] || k.channel)}</option>`).join("");
-  $("#loc-giu").innerHTML = `<option value="">Mọi người giữ</option>
-    <option value="toi">Của tôi</option><option value="chua_giao">Chưa ai nhận</option>`
-    + (d.nguoi || []).filter((n) => String(n.id) !== String(state.toiId || "")).map((n) =>
-      `<option value="${esc(n.id)}">${esc(n.ten)}</option>`).join("");
+  const dsNt = Array.isArray(d.nen_tang)
+    ? d.nen_tang
+    : [...new Map((d.kenh || []).map((k) => [k.channel, { ma: k.channel, ten: tenKenhTiepNhan(k.channel) }])).values()];
+  $("#loc-kenh").innerHTML = '<option value="">Kênh tiếp nhận</option>' + dsNt.map((k) =>
+    `<option value="${esc(k.ma)}">${esc(k.ten)}</option>`).join("");
   $("#loc-kenh").value = state.convLoc.kenh;
-  $("#loc-giu").value = state.convLoc.giu;
 }
 
 /* Gắn TỪNG ô bằng id viết đủ: `tests/test_nut_chet.py` tìm "#loc-…" trong
@@ -650,12 +782,4 @@ function ganLoc(o, khoa) {
   });
 }
 ganLoc($("#loc-kenh"), "kenh");
-ganLoc($("#loc-giu"), "giu");
 ganLoc($("#loc-loai"), "loai");
-
-$("#loc-sla")?.addEventListener("click", (ev) => {
-  state.convLoc.sla = !state.convLoc.sla;
-  ev.currentTarget.classList.toggle("is-on", state.convLoc.sla);
-  ev.currentTarget.setAttribute("aria-pressed", state.convLoc.sla ? "true" : "false");
-  loadConversations();
-});

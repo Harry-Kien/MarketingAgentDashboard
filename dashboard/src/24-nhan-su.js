@@ -300,9 +300,8 @@ function nsvPill(ds, dau, lop) {
     `<span class="pill${lop ? " " + lop : ""}">${dau} ${esc(nsvNhanQuyen(x))}</span>`).join(" ");
 }
 
-function nsvDongLichSu(d) {
+function nsvTomTatLichSu(d) {
   const ct = d.chi_tiet || {};
-  const doiTuong = ct.ten || ct.ten_dang_nhap || ct.ten_moi || "";
   const truoc = ct.truoc || {};
   const sau = ct.sau || {};
   let them = "";
@@ -312,9 +311,15 @@ function nsvDongLichSu(d) {
     them = [nsvPill(ct.them, "+ vai trò", ""), nsvPill(ct.bot, "− vai trò", "pill--warn"),
             nsvPill(ct.quyen_them, "+", ""), nsvPill(ct.quyen_bot, "−", "pill--warn")]
       .filter(Boolean).join(" ");
+  } else if (d.loai === "auth.tao_nguoi_dung") {
+    const vai = Array.isArray(sau.vai_tro) ? sau.vai_tro : (Array.isArray(ct.them) ? ct.them : []);
+    them = '<span class="pill">Đã tạo tài khoản nhân viên</span>'
+      + (vai.length ? ` <span class="pill">Vai trò: ${esc(vai.join(", "))}</span>` : "")
+      + (sau.phai_doi_mat_khau ? ' <span class="pill">phải đổi mật khẩu lần đầu</span>' : "");
   } else if (d.loai === "nguoi_dung.sua") {
     them = ["ho_ten", "email"].filter((k) => truoc[k] !== sau[k]).map((k) =>
-      `<span class="pill">${k === "ho_ten" ? "Họ tên" : "Email"}: ${esc(truoc[k] || "—")} → ${esc(sau[k] || "—")}</span>`).join(" ");
+      k === "email" ? '<span class="pill">Đã cập nhật email</span>' :
+        `<span class="pill">Họ tên: ${esc(truoc[k] || "—")} → ${esc(sau[k] || "—")}</span>`).join(" ");
   } else if (d.loai === "auth.khoa_nguoi_dung") {
     them = `<span class="pill${sau.khoa ? " pill--warn" : ""}">${sau.khoa ? "Khoá" : "Mở khoá"}</span>`
       + (ct.de_lai_viec ? ` <span class="pill pill--warn">để lại ${ct.de_lai_viec.so_hoi_thoai} hội thoại, ${ct.de_lai_viec.so_cong_viec} việc</span>` : "")
@@ -327,7 +332,7 @@ function nsvDongLichSu(d) {
     them = `<span class="pill pill--warn">${ct.tu_sinh ? "hệ thống tạo mật khẩu tạm" : "quản trị tự đặt mật khẩu tạm"}</span>`
       + ` <span class="pill">đăng xuất ${ct.so_phien_thu_hoi || 0} phiên</span>`
       + ' <span class="pill">phải đổi ở lần đăng nhập tới</span>';
-  } else {
+  } else if (d.loai.startsWith("vai_tro.")) {
     if (truoc.ten && sau.ten && truoc.ten !== sau.ten) {
       them += `<span class="pill">Tên: ${esc(truoc.ten)} → ${esc(sau.ten)}</span> `;
     }
@@ -339,6 +344,13 @@ function nsvDongLichSu(d) {
       them += ` <span class="pill">${ct.so_nguoi_anh_huong} người đang mang</span>`;
     }
   }
+  return them;
+}
+
+function nsvDongLichSu(d) {
+  const ct = d.chi_tiet || {}, sau = ct.sau || {};
+  const doiTuong = ct.ten || ct.ten_dang_nhap || ct.ten_moi || "";
+  const them = nsvTomTatLichSu(d);
   return `<div class="row">
     <span class="row__flag row__flag--${(ct.bot || []).length || sau.khoa ? "assist" : "auto"}"></span>
     <div class="row__main">

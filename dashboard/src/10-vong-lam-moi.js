@@ -35,7 +35,6 @@ async function refresh() {
     if (state.view === "kho") await loadKho();
     if (state.view === "sohieu") {    // nhãn hiển thị: "Phân tích"
       if (!state.ptDaTai) await loadPhanTich();
-      await loadCost();
     }
     /* Màn có tab: nạp THEO TAB đang hiện, không theo màn — mỗi màn cài đặt
        gộp ba bốn màn cũ, nạp cả màn là kéo dữ liệu cho ba tab không ai nhìn.
@@ -43,9 +42,11 @@ async function refresh() {
        `tabDangHien(id)` cho các khối luôn ở lại dù có mô-đun gắn vào.
        Tab gộp nhiều nguồn thì mỗi nguồn kèm `coQuyen`: thiếu một quyền mà
        vẫn gọi là một 403 chặn mọi loader phía sau, mỗi 6 giây. */
-    if (dangMo("cv-ca-truc")) { await loadTinChet(); await loadVoChu(); await loadCaCuaToi(); await loadTongQuanCa(); }
+    if (dangMo("cv-ca-truc")) { await loadTongQuanCa(); }
     if (dangMo("cv-danh-sach")) await loadCongViec();
-    if (tabDangHien("cc-nhan")) await loadTruongKhach();
+    if (tabDangHien("cc-nhan")) {
+      if (coQuyen("khach.doc") || $("#truong-ds")) await loadTruongKhach();
+    }
     if (dangMo("cc-tu-dong")) { await loadMauNhanh(); await loadQuyTac(); }
     if (tabDangHien("cc-ket-noi") && coQuyen("kenh.doc")) {
       if (coQuyen("agent.doc")) await loadHoSoAgent();
@@ -75,7 +76,7 @@ async function refresh() {
       if (coQuyen("khach.pii")) { await loadPdpdPolicy(); await loadRetention(); }
       await loadCaiDatApi();
     }
-    if (dangMo("ht-nhat-ky")) await loadEvents();
+    if (tabDangHien("ht-nhat-ky") && typeof nkLamMoi === "function") await nkLamMoi();
   } catch (e) {
     toast("Không nối được máy chủ: " + e.message, true);
   }
@@ -116,13 +117,11 @@ function startInboxStream() {
   window.addEventListener("beforeunload", () => stream.close(), { once: true });
 }
 
-// Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên. Gọi refresh() ngay
-// khi chưa đăng nhập thì mọi request trả 401 và người dùng thấy một loạt
-// thông báo lỗi trước cả khi kịp nhìn thấy ô đăng nhập.
+// Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên và áp quyền menu (01b-dieu-huong.js).
 kiemPhien().then((co) => {
   if (!co) return;
-  // Một chỗ quyết định mục nào hiện (01b-dieu-huong.js QUYEN_MAN / QUYEN_TAB).
   apDungQuyenMenu();
+  window.khoiPhucUrl?.();
   refresh();
   startInboxStream();
   state.timer = setInterval(refresh, 6000);

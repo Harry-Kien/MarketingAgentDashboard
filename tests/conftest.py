@@ -374,3 +374,10 @@ def _xoa_bo_dem_gioi_han():
             gh = getattr(mod, ten, None)
             if gh is not None:
                 gh._dem.clear()
+
+
+def co_bat_trinh_duyet(*co_cu: str) -> bool:
+    """Thống nhất bật E2E Playwright bằng RUN_BROWSER_E2E=1, vẫn nhận cờ cũ nếu còn dùng."""
+    if os.getenv("RUN_BROWSER_E2E") == "1":
+        return True
+    return any(os.getenv(c) == "1" for c in co_cu)

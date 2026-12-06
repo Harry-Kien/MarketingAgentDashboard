@@ -23,7 +23,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from agent import db
-from .models import CreateWaybillResult, InternalShippingStatus
+from .models import (
+    CreateWaybillResult,
+    InternalShippingStatus,
+    TRANG_THAI_DA_LAY_HANG,
+)
 
 
 def _jsonb(gia_tri: Any) -> Any:
@@ -114,7 +118,9 @@ async def chot_luu_van_don_thanh_cong(
     Ghi nhận `ma_van_don` vào `orders` và cập nhật `shipping_waybill_requests`
     trong cùng một transaction ngắn, đồng thời bật cờ chờ đồng bộ ERPNext (DEV-02).
     """
-    st_giao = (trang_thai_noi_bo or InternalShippingStatus.DELIVERING).value
+    st_enum = trang_thai_noi_bo or InternalShippingStatus.READY_TO_PICK
+    st_giao = st_enum.value
+    da_lay_hang = st_enum in TRANG_THAI_DA_LAY_HANG
     now = datetime.now(timezone.utc)
     payload_json = _jsonb(du_lieu_phan_hoi or {})
 
@@ -126,20 +132,26 @@ async def chot_luu_van_don_thanh_cong(
                 SET ma_van_don = COALESCE(NULLIF(TRIM(ma_van_don), ''), $1),
                     don_vi_van_chuyen = COALESCE(NULLIF(TRIM(don_vi_van_chuyen), ''), $2),
                     trang_thai_giao_hang = COALESCE(NULLIF(TRIM(trang_thai_giao_hang), ''), $3),
+                    van_don_da_lay_hang = CASE
+                        WHEN van_don_da_lay_hang IS TRUE THEN TRUE
+                        ELSE $8 END,
                     phi_van_chuyen = COALESCE(NULLIF(phi_van_chuyen, 0), $4),
                     ngay_du_kien_giao = COALESCE(ngay_du_kien_giao, $5),
                     cap_nhat_van_chuyen_luc = COALESCE(cap_nhat_van_chuyen_luc, $6),
                     erp_van_chuyen_trang_thai = CASE
-                        WHEN erp_ma_don IS NOT NULL AND erp_van_chuyen_trang_thai <> 'synced'
+                        WHEN erp_ma_don IS NOT NULL
+                         AND erp_van_chuyen_trang_thai NOT IN ('synced', 'skipped_cancelled')
                             THEN 'pending'
                         WHEN erp_ma_don IS NOT NULL THEN erp_van_chuyen_trang_thai
                         ELSE 'not_required' END,
                     erp_van_chuyen_thu_lai_luc = CASE
-                        WHEN erp_ma_don IS NOT NULL AND erp_van_chuyen_trang_thai <> 'synced'
+                        WHEN erp_ma_don IS NOT NULL
+                         AND erp_van_chuyen_trang_thai NOT IN ('synced', 'skipped_cancelled')
                             THEN now()
                         ELSE erp_van_chuyen_thu_lai_luc END,
                     erp_van_chuyen_loi = CASE
-                        WHEN erp_ma_don IS NOT NULL AND erp_van_chuyen_trang_thai <> 'synced'
+                        WHEN erp_ma_don IS NOT NULL
+                         AND erp_van_chuyen_trang_thai NOT IN ('synced', 'skipped_cancelled')
                             THEN NULL
                         ELSE erp_van_chuyen_loi END,
                     updated_at = now()
@@ -158,6 +170,7 @@ async def chot_luu_van_don_thanh_cong(
                 ngay_du_kien_giao,
                 now,
                 order_id,
+                da_lay_hang,
             )
             if order is None:
                 hien = await conn.fetchrow(
@@ -296,6 +309,7 @@ async def doi_soat_mot_yeu_cau(
     *,
     actor: str = "reconcile_worker",
     provider: Any | None = None,
+    _da_dong_bo: bool = False,
 ) -> dict[str, Any]:
     """
     Thực thi một lượt đối soát cho `viec` đã được claim (`reconciling`).
@@ -370,7 +384,27 @@ async def doi_soat_mot_yeu_cau(
 
     # 2. Hỏi GHN qua `client_order_code` ổn định đã lưu.
     prov = provider or service.get_provider(provider_code)
-    lookup = await prov.tra_cuu_theo_ma_tham_chieu(client_order_code)
+    lookup = None
+    if provider is None:
+        from agent import cau_hinh_dong
+        from .models import ClientCodeLookupResult
+
+        try:
+            if not _da_dong_bo:
+                await service._dong_bo_cau_hinh_hang(provider_code)
+            else:
+                khoa_hang = service._KHOA_THEO_HANG.get(provider_code)
+                if khoa_hang:
+                    cau_hinh_dong.kiem_loi(khoa=khoa_hang)
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            lookup = ClientCodeLookupResult(
+                trang_thai="indeterminate",
+                client_order_code=client_order_code,
+                don_vi=provider_code,
+                loi=str(exc),
+            )
+    if lookup is None:
+        lookup = await prov.tra_cuu_theo_ma_tham_chieu(client_order_code)
 
     if lookup.trang_thai == "found" and lookup.ma_van_don:
         order_saved = await chot_luu_van_don_thanh_cong(
@@ -391,7 +425,7 @@ async def doi_soat_mot_yeu_cau(
             don_vi=provider_code,
             phi_van_chuyen=lookup.phi_van_chuyen,
             ngay_du_kien_giao=lookup.ngay_du_kien_giao,
-            trang_thai_noi_bo=lookup.trang_thai_noi_bo or InternalShippingStatus.DELIVERING,
+            trang_thai_noi_bo=lookup.trang_thai_noi_bo or InternalShippingStatus.READY_TO_PICK,
             client_order_code=client_order_code,
         )
         await service._dong_bo_erp_sau_luu(order_saved, sync_res)
@@ -434,12 +468,13 @@ async def doi_soat_mot_yeu_cau(
             "lookup_data": lookup.du_lieu_goc,
         })
 
+    ten_hang = provider_code.upper()
     if can_chuyen_thu_cong:
         if lookup.trang_thai == "not_found":
             ly_do = (
-                f"GHN báo không tìm thấy client_order_code '{client_order_code}' "
-                f"sau {so_lan} lần đối soát; chưa tự tạo lại vì GHN không bảo đảm "
-                "idempotency — cần nhân viên kiểm tra cổng GHN rồi xác nhận thủ công."
+                f"{ten_hang} báo không tìm thấy client_order_code '{client_order_code}' "
+                f"sau {so_lan} lần đối soát; chưa tự tạo lại vì {ten_hang} không bảo đảm "
+                f"idempotency — cần nhân viên kiểm tra cổng {ten_hang} rồi xác nhận thủ công."
             )
         elif lookup.trang_thai == "unsupported":
             ly_do = (
@@ -448,8 +483,8 @@ async def doi_soat_mot_yeu_cau(
             )
         else:
             ly_do = (
-                f"Không tra cứu được chắc chắn từ GHN sau {so_lan} lần đối soát; "
-                "cần nhân viên kiểm tra cổng GHN và xác nhận thủ công."
+                f"Không tra cứu được chắc chắn từ {ten_hang} sau {so_lan} lần đối soát; "
+                f"cần nhân viên kiểm tra cổng {ten_hang} và xác nhận thủ công."
             )
         await db.execute(
             """
@@ -503,7 +538,7 @@ async def doi_soat_mot_yeu_cau(
 
     tiep_theo = _tinh_doi_soat_tiep(so_lan)
     ly_do_tam = (
-        f"Đang chờ đối soát GHN lần {so_lan + 1}/{SO_LAN_DOI_SOAT_TOI_DA} "
+        f"Đang chờ đối soát {ten_hang} lần {so_lan + 1}/{SO_LAN_DOI_SOAT_TOI_DA} "
         f"(trạng thái tra cứu trước: {lookup.trang_thai})."
     )
     await db.execute(
@@ -549,13 +584,25 @@ async def doi_soat_mot_yeu_cau(
 
 async def quet_doi_soat_van_don(limit: int = 10) -> dict[str, int]:
     """Quét và đối soát tối đa `limit` yêu cầu tạo vận đơn đang chờ."""
+    from . import service
+
     dem = {"da_xu_ly": 0, "da_khoi_phuc": 0, "thu_lai": 0, "can_thu_cong": 0}
+    da_dong_bo_hang: set[str] = set()
     for _ in range(max(1, limit)):
         viec = await _nhan_viec_doi_soat()
         if viec is None:
             break
         dem["da_xu_ly"] += 1
-        kq = await doi_soat_mot_yeu_cau(viec, actor="reconcile_worker")
+        hang = str(viec.get("provider") or "ghn")
+        if hang not in da_dong_bo_hang and hang in service._KHOA_THEO_HANG:
+            try:
+                await service._dong_bo_cau_hinh_hang(hang)
+                da_dong_bo_hang.add(hang)
+            except Exception:  # noqa: BLE001 — doi_soat_mot_yeu_cau sẽ đọc lỗi qua kiem_loi
+                pass
+        kq = await doi_soat_mot_yeu_cau(
+            viec, actor="reconcile_worker", _da_dong_bo=(hang in da_dong_bo_hang)
+        )
         if kq.get("trang_thai") == "reconciled":
             dem["da_khoi_phuc"] += 1
         elif kq.get("trang_thai") == "manual_required":

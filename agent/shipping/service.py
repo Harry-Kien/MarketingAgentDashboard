@@ -3,12 +3,15 @@ Bộ điều phối nghiệp vụ vận chuyển: 4 chốt kiểm duyệt, xử 
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 from contextlib import suppress
+from contextvars import ContextVar
 import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from agent import db
 from agent.config import settings
@@ -42,11 +45,170 @@ def _jsonb(gia_tri: Any) -> Any:
 
 
 _PROVIDERS: dict[str, BaseShippingProvider] = {}
+HANG_THAT = ("ghn", "ghtk")
+NHAN_HANG_VAN_CHUYEN: dict[str, str] = {
+    "ghn": "Giao Hàng Nhanh (GHN)",
+    "ghtk": "Giao Hàng Tiết Kiệm (GHTK)",
+    "none": "Không sử dụng dịch vụ vận chuyển",
+}
+_VAN_TAY_XAC_NHAN: ContextVar[str] = ContextVar("shipping_van_tay_xac_nhan", default="")
+
+
+def hang_van_chuyen_hien_hanh() -> str:
+    """Giá trị SHIPPING_PROVIDER hiện hành (ưu tiên CSDL, dự phòng .env).
+
+    Chuẩn hoá rỗng / 'khong' / 'khong_dung' về 'none'. Giữ nguyên 'mock' nếu
+    chỉ cấu hình trong .env (phục vụ kiểm thử kỹ thuật), còn nghiệp vụ vận hành
+    luôn kiểm `in HANG_THAT`. Hỏng-đóng trả 'none' khi CSDL lỗi đọc/giải mã.
+    """
+    from agent import cau_hinh_dong
+
+    if cau_hinh_dong.loi_doc("SHIPPING_PROVIDER"):
+        return "none"
+    raw = (cau_hinh_dong.lay("SHIPPING_PROVIDER") or "").strip().lower()
+    if raw in ("", "none", "khong", "khong_dung"):
+        return "none"
+    return raw
+
+
+def hang_van_chuyen_dang_su_dung() -> str | None:
+    """Hãng vận chuyển thật đang được kích hoạt sử dụng (`ghn` / `ghtk`), hoặc None."""
+    hang = hang_van_chuyen_hien_hanh()
+    return hang if hang in HANG_THAT else None
+
+
+def moi_truong_hang(hang: str) -> str | None:
+    """Xác định môi trường (`production` / `sandbox` / None) từ URL chính thức của hãng."""
+    from agent import cau_hinh_dong
+
+    ma = (hang or "").strip().lower()
+    if ma == "ghn":
+        host = (urlsplit(cau_hinh_dong.lay("GHN_API_URL") or "").hostname or "").lower()
+        if host == "dev-online-gateway.ghn.vn" or (
+            host.endswith(".ghn.vn")
+            and any(tu in host for tu in ("dev-online", "sandbox", "staging"))
+        ):
+            return "sandbox"
+        if host in {"online-gateway.ghn.vn", "fe-online-gateway.ghn.vn"}:
+            return "production"
+        return None
+    if ma == "ghtk":
+        host = (urlsplit(cau_hinh_dong.lay("GHTK_API_URL") or "").hostname or "").lower()
+        if host in {"services-staging.ghtklab.com", "khachhang-staging.ghtklab.com"} or (
+            host.endswith((".ghtklab.com", ".giaohangtietkiem.vn", ".ghtk.vn"))
+            and any(tu in host for tu in ("staging", "sandbox"))
+        ):
+            return "sandbox"
+        if host in {"services.giaohangtietkiem.vn", "services.ghtk.vn"}:
+            return "production"
+        return None
+    return None
+
+
+def tom_tat_tai_khoan_hang(hang: str) -> str:
+    """Tóm tắt KHÔNG bí mật của tài khoản/kho đang cấu hình để hiển thị khi xác nhận tạo vận đơn."""
+    from agent import cau_hinh_dong
+
+    ma = (hang or "").strip().lower()
+    if ma == "ghn":
+        shop = (cau_hinh_dong.lay("GHN_SHOP_ID") or "").strip()
+        return f"Shop ID {shop}" if shop else ""
+    if ma == "ghtk":
+        phan = []
+        kho_id = (cau_hinh_dong.lay("GHTK_KHO_ID") or "").strip()
+        doi_tac = (cau_hinh_dong.lay("GHTK_MA_DOI_TAC") or "").strip()
+        if kho_id:
+            phan.append(f"Mã kho {kho_id}")
+        elif cau_hinh_dong.lay("GHTK_LAY_TEN"):
+            phan.append(f"Kho lấy hàng: {cau_hinh_dong.lay('GHTK_LAY_TEN').strip()[:40]}")
+        if doi_tac:
+            phan.append(f"Đối tác {doi_tac}")
+        return " · ".join(phan)
+    return ""
+
+
+def van_tay_van_hanh(hang: str | None = None) -> str:
+    """Vân tay cấu hình vận hành (hãng + URL + tài khoản + băm token) để chống lệch khi xác nhận."""
+    from agent import cau_hinh_dong
+
+    ma = (hang if hang is not None else hang_van_chuyen_hien_hanh()).strip().lower()
+    h = hashlib.sha256()
+    h.update(f"SHIPPING_PROVIDER={ma}\n".encode())
+    for k in sorted(_KHOA_THEO_HANG.get(ma, ())):
+        h.update(f"{k}={cau_hinh_dong.lay(k)}\n".encode())
+    return h.hexdigest()[:16]
+
+
+async def thong_tin_van_hanh_van_chuyen(*, dong_bo: bool = True) -> dict[str, Any]:
+    """Trạng thái vận hành vận chuyển dùng chung cho Dashboard Đơn hàng, Backend và AI sau này."""
+    from agent import cau_hinh_dong, ket_noi_tich_hop as kn
+
+    loi_csdl = None
+    if dong_bo:
+        try:
+            await cau_hinh_dong.dong_bo(nhom="van_chuyen")
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            loi_csdl = str(exc)
+
+    if loi_csdl or cau_hinh_dong.loi_doc("SHIPPING_PROVIDER"):
+        ly_do = loi_csdl or str(cau_hinh_dong.loi_doc("SHIPPING_PROVIDER"))
+        return {
+            "hang": "none",
+            "hang_goc": "none",
+            "ten_hang": NHAN_HANG_VAN_CHUYEN["none"],
+            "that": False,
+            "san_sang": False,
+            "ly_do_chua_san_sang": f"Lỗi đọc/giải mã cấu hình vận chuyển: {ly_do}",
+            "moi_truong": None,
+            "van_tay_van_hanh": "",
+            "tai_khoan_tom_tat": "",
+            "nguon": cau_hinh_dong.nguon("SHIPPING_PROVIDER"),
+        }
+
+    hang_goc = hang_van_chuyen_hien_hanh()
+    hang_dung = hang_goc if hang_goc in HANG_THAT else None
+    hang_hien = hang_dung or "none"
+    san_sang = False
+    ly_do_chua: str | None = None
+    mt = moi_truong_hang(hang_dung) if hang_dung else None
+
+    if hang_dung is None:
+        ly_do_chua = (
+            "Hiện đang ngừng sử dụng dịch vụ vận chuyển. Kích hoạt GHN hoặc GHTK "
+            "trong Kết nối & Tích hợp → Tích hợp hệ thống ngoài trước khi tạo vận đơn."
+        )
+    else:
+        loi_hang = kn.loi_csdl_dich_vu(hang_dung)
+        thieu_hang = kn.thieu(hang_dung)
+        if loi_hang:
+            ly_do_chua = loi_hang[0]
+        elif thieu_hang:
+            ly_do_chua = f"{NHAN_HANG_VAN_CHUYEN[hang_dung]} thiếu cấu hình: {', '.join(thieu_hang)}."
+        else:
+            san_sang = True
+
+    return {
+        "hang": hang_hien,
+        "hang_goc": hang_goc,
+        "ten_hang": NHAN_HANG_VAN_CHUYEN.get(hang_hien, hang_hien.upper()),
+        "that": hang_dung is not None,
+        "san_sang": san_sang,
+        "ly_do_chua_san_sang": ly_do_chua,
+        "moi_truong": mt,
+        "van_tay_van_hanh": van_tay_van_hanh(hang_dung) if hang_dung else "",
+        "tai_khoan_tom_tat": tom_tat_tai_khoan_hang(hang_dung) if hang_dung else "",
+        "nguon": cau_hinh_dong.nguon("SHIPPING_PROVIDER"),
+    }
 
 
 def get_provider(name: str | None = None) -> BaseShippingProvider:
     global _PROVIDERS
-    key = ((settings.shipping_provider if name is None else name) or "").strip().lower()
+    if name is None:
+        from agent import cau_hinh_dong
+
+        key = (cau_hinh_dong.lay("SHIPPING_PROVIDER") or "").strip().lower()
+    else:
+        key = (name or "").strip().lower()
     if key not in {"ghn", "ghtk", "mock"}:
         raise ValueError("Chưa chọn hãng vận chuyển hợp lệ (ghn/ghtk); mock chỉ dùng diễn tập.")
     if key not in _PROVIDERS:
@@ -133,13 +295,107 @@ _KHOA_THEO_HANG: dict[str, tuple[str, ...]] = {
 
 
 async def _dong_bo_cau_hinh_hang(ma_hang: str) -> None:
-    """Đồng bộ cấu hình của đúng hãng vận chuyển từ CSDL ở đầu thao tác (KN-08)."""
-    khoa = _KHOA_THEO_HANG.get((ma_hang or "").strip().lower())
-    if not khoa:
-        return
+    """Đồng bộ cấu hình của đúng hãng vận chuyển + SHIPPING_PROVIDER từ CSDL ở đầu thao tác (KN-08 / KN-05.1)."""
     from agent import cau_hinh_dong
 
-    await cau_hinh_dong.dong_bo(khoa=khoa)
+    khoa = _KHOA_THEO_HANG.get((ma_hang or "").strip().lower())
+    if not khoa:
+        await cau_hinh_dong.dong_bo(khoa=("SHIPPING_PROVIDER",))
+        return
+    await cau_hinh_dong.dong_bo(khoa=("SHIPPING_PROVIDER",) + khoa)
+
+
+async def tao_van_don_van_hanh(
+    ma_don: str,
+    *,
+    hang_yeu_cau: str = "",
+    van_tay_xac_nhan: str = "",
+) -> CreateWaybillResult:
+    """Điểm gọi chuẩn hoá để tạo vận đơn theo hãng vận hành đang thiết lập (KN-05.1 mục 10).
+
+    Dùng chung cho: nhân viên tạo vận đơn thủ công, AI Agent tự tạo vận đơn sau này,
+    thực thi đề xuất đã phê duyệt và điều phối backend theo sự kiện đơn hàng.
+    Tuyệt đối không fallback sang Mock hoặc hãng khác, không cho truyền hãng khác vượt cấu hình.
+    """
+    from agent import cau_hinh_dong
+
+    try:
+        await cau_hinh_dong.dong_bo(nhom="van_chuyen")
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        return CreateWaybillResult(
+            ok=False,
+            thong_tin_them={"ma_loi": "loi_cau_hinh_csdl"},
+            loi=str(exc),
+        )
+
+    hang_dung = hang_van_chuyen_dang_su_dung()
+    if hang_dung is None:
+        hang_goc = hang_van_chuyen_hien_hanh()
+        return CreateWaybillResult(
+            ok=False,
+            thong_tin_them={"ma_loi": "chua_su_dung_van_chuyen", "hang_hien_hanh": hang_goc},
+            loi=(
+                f"Chưa kích hoạt hãng vận chuyển thật (SHIPPING_PROVIDER đang là '{hang_goc}'). "
+                "Vào Kết nối & Tích hợp → Tích hợp hệ thống ngoài để cấu hình và chọn Sử dụng GHN hoặc GHTK."
+            ),
+        )
+
+    req_hang = (hang_yeu_cau or "").strip().lower()
+    if req_hang and req_hang != hang_dung:
+        return CreateWaybillResult(
+            ok=False,
+            don_vi=hang_dung,
+            thong_tin_them={
+                "ma_loi": "sai_hang_van_chuyen",
+                "hang_hien_hanh": hang_dung,
+                "ten_hang_hien_hanh": NHAN_HANG_VAN_CHUYEN[hang_dung],
+            },
+            loi=(
+                f"Không thể tạo vận đơn bằng hãng '{req_hang}' vì hệ thống đang cấu hình sử dụng "
+                f"{NHAN_HANG_VAN_CHUYEN[hang_dung]} (SHIPPING_PROVIDER='{hang_dung}')."
+            ),
+        )
+
+    vt_xn = (van_tay_xac_nhan or "").strip()
+    vt_hien = van_tay_van_hanh(hang_dung)
+    if vt_xn and vt_xn != vt_hien:
+        return CreateWaybillResult(
+            ok=False,
+            don_vi=hang_dung,
+            thong_tin_them={
+                "ma_loi": "cau_hinh_van_chuyen_da_doi",
+                "hang_hien_hanh": hang_dung,
+                "ten_hang_hien_hanh": NHAN_HANG_VAN_CHUYEN[hang_dung],
+                "van_tay_van_hanh": vt_hien,
+                "tai_khoan_tom_tat": tom_tat_tai_khoan_hang(hang_dung),
+            },
+            loi=(
+                "Cấu hình đơn vị vận chuyển hoặc tài khoản vừa thay đổi sau khi mở xác nhận. "
+                f"Hệ thống hiện sử dụng {NHAN_HANG_VAN_CHUYEN[hang_dung]} — vui lòng xác nhận lại trước khi tạo vận đơn."
+            ),
+        )
+
+    tok = _VAN_TAY_XAC_NHAN.set(vt_xn or vt_hien)
+    try:
+        async with db.pool().acquire() as conn:
+            if not await conn.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don
+            ):
+                return CreateWaybillResult(
+                    ok=False,
+                    khong_ro_ket_qua=True,
+                    don_vi=hang_dung,
+                    thong_tin_them={"ma_loi": "dang_tao_van_don"},
+                    loi="Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.",
+                )
+            try:
+                return await tao_van_don_cho_don(ma_don, hang_dung)
+            finally:
+                await conn.execute(
+                    "SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don
+                )
+    finally:
+        _VAN_TAY_XAC_NHAN.reset(tok)
 
 
 async def _dong_bo_erp_sau_luu(
@@ -193,11 +449,17 @@ async def tao_van_don_cho_don(
       3. Chốt 3: Kho còn hàng & đã trừ kho thành công.
       4. Chốt 4: Chống tạo trùng (Đơn chưa có mã vận đơn).
     """
+    from agent import cau_hinh_dong
+
+    if provider_name is None:
+        try:
+            await cau_hinh_dong.dong_bo(khoa=("SHIPPING_PROVIDER",))
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            return CreateWaybillResult(ok=False, loi=str(exc))
     try:
         provider = get_provider(provider_name)
     except ValueError as exc:
         return CreateWaybillResult(ok=False, loi=str(exc))
-    from agent import cau_hinh_dong
 
     try:
         await _dong_bo_cau_hinh_hang(provider.code)
@@ -448,26 +710,54 @@ async def tao_van_don_cho_don(
                         loi=ly_do,
                     )
                 else:
-                    # Chỉ `not_sent` hoặc `rejected` mới được claim gửi tạo mới,
-                    # luôn giữ nguyên `client_order_code` ban đầu.
-                    await conn.execute(
-                        """
-                        UPDATE shipping_waybill_requests
-                        SET trang_thai = 'sending',
-                            provider = $2,
-                            so_lan_gui = so_lan_gui + 1,
-                            khoa_luc = now(),
-                            khoa_boi = $3,
-                            gui_luc = now(),
-                            ly_do_chan = NULL,
-                            loi_cuoi = NULL,
-                            updated_at = now()
-                        WHERE id = $1
-                        """,
-                        req_row["id"],
-                        provider.code,
-                        claim_token,
-                    )
+                    # Kiểm tra lần cuối trước khi claim `'sending'` nếu có vân tay xác nhận:
+                    # chống race khi cấu hình đổi ngay giữa lúc nhân viên xác nhận và lúc lock đơn.
+                    vt_xn = _VAN_TAY_XAC_NHAN.get()
+                    if vt_xn:
+                        hang_dang_dung = hang_van_chuyen_dang_su_dung()
+                        if hang_dang_dung != provider.code or van_tay_van_hanh(provider.code) != vt_xn:
+                            khoa_bo_qua = CreateWaybillResult(
+                                ok=False,
+                                don_vi=hang_dang_dung or "",
+                                thong_tin_them={
+                                    "ma_loi": "cau_hinh_van_chuyen_da_doi",
+                                    "hang_hien_hanh": hang_dang_dung or "none",
+                                    "ten_hang_hien_hanh": NHAN_HANG_VAN_CHUYEN.get(
+                                        hang_dang_dung or "none", ""
+                                    ),
+                                    "van_tay_van_hanh": (
+                                        van_tay_van_hanh(hang_dang_dung) if hang_dang_dung else ""
+                                    ),
+                                    "tai_khoan_tom_tat": (
+                                        tom_tat_tai_khoan_hang(hang_dang_dung) if hang_dang_dung else ""
+                                    ),
+                                },
+                                loi=(
+                                    "Cấu hình đơn vị vận chuyển vừa thay đổi trong lúc chuẩn bị tạo vận đơn. "
+                                    "Vui lòng tải lại và xác nhận đúng hãng hiện hành."
+                                ),
+                            )
+                    if khoa_bo_qua is None:
+                        # Chỉ `not_sent` hoặc `rejected` mới được claim gửi tạo mới,
+                        # luôn giữ nguyên `client_order_code` ban đầu.
+                        await conn.execute(
+                            """
+                            UPDATE shipping_waybill_requests
+                            SET trang_thai = 'sending',
+                                provider = $2,
+                                so_lan_gui = so_lan_gui + 1,
+                                khoa_luc = now(),
+                                khoa_boi = $3,
+                                gui_luc = now(),
+                                ly_do_chan = NULL,
+                                loi_cuoi = NULL,
+                                updated_at = now()
+                            WHERE id = $1
+                            """,
+                            req_row["id"],
+                            provider.code,
+                            claim_token,
+                        )
 
     if recover_existing is not None:
         ma_vd_san = str(recover_existing["ma_van_don"]).strip()
@@ -614,7 +904,7 @@ async def tao_van_don_cho_don(
                     """,
                     order["id"],
                     result.ma_van_don,
-                    int(result.phi_van_chuyen or 0),
+                    result.phi_van_chuyen or 0,
                     ly_do_db,
                     f"{type(db_exc).__name__}: {db_exc}"[:500],
                     claim_token,
@@ -778,14 +1068,20 @@ async def tra_cuu_van_don(ma_tra_cuu: str) -> TrackingResult:
     )
     if not order:
         # Thử tra trực tiếp sang hãng nếu là mã vận đơn rời
+        from agent import cau_hinh_dong
+
+        try:
+            await cau_hinh_dong.dong_bo(khoa=("SHIPPING_PROVIDER",))
+        except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+            return TrackingResult(ok=False, ma_van_don=ma_sach, don_vi="",
+                                  trang_thai_noi_bo=InternalShippingStatus.DELIVERING,
+                                  trang_thai_goc="loi_cau_hinh_csdl", loi=str(exc))
         try:
             provider = get_provider()
         except ValueError as exc:
             return TrackingResult(ok=False, ma_van_don=ma_sach, don_vi="",
                                   trang_thai_noi_bo=InternalShippingStatus.DELIVERING,
                                   trang_thai_goc="khong_tra_duoc", loi=str(exc))
-        from agent import cau_hinh_dong
-
         try:
             await _dong_bo_cau_hinh_hang(provider.code)
         except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
@@ -879,7 +1175,7 @@ def kiem_bi_mat_webhook(headers: dict[str, Any], query_token: str = "") -> tuple
     Repo này đã giải đúng bài đó ở `agent/api/native_webhooks.py`: danh sách
     token rỗng thì TỪ CHỐI, không phải chấp nhận tất cả. Cùng nguyên tắc.
     """
-    bi_mat = str(settings.shipping_webhook_secret or "").strip()
+    bi_mat = (settings.shipping_webhook_secret or "").strip()
     if not bi_mat:
         return False, (
             "SHIPPING_WEBHOOK_SECRET chưa cấu hình. Từ chối mọi webhook vận "
@@ -970,7 +1266,7 @@ async def xu_ly_webhook_van_chuyen(
     if st_noi_bo is None:
         st_don = str(order.get("trang_thai") or order.get("status") or "").strip().lower()
         co_van_don = bool(str(event.ma_van_don or order.get("ma_van_don") or "").strip())
-        co_ma_trang_thai = bool(str(event.trang_thai_goc or "").strip())
+        co_ma_trang_thai = bool((event.trang_thai_goc or "").strip())
         la_loi_ky_thuat_hoac_ket_thuc = (
             st_don in ("da_giao", "da_huy")
             or not co_van_don

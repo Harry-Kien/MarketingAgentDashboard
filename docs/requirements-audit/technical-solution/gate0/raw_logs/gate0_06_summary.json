@@ -1,0 +1,180 @@
+{
+  "results": [
+    {
+      "test_id": "GATE0-06A",
+      "scenario_id": "GATE0-06",
+      "requirement_refs": [
+        "TI-F03",
+        "OPS-01",
+        "TK-01",
+        "TK-04",
+        "TK-05"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "Tài khoản gate0-staff (Desk Lockdown), gate0-service (RPC only), poc-api-bot (full role Frappe) và 1 SO đã confirm.",
+      "expected": "100% đường ghi trực tiếp ngoài RPC (REST, Desk savedocs, frappe.client, whitelisted methods, update_after_submit) bị từ chối trước khi đổi dữ liệu.",
+      "actual": "Đã chặn 47/47 vector trên 3 mức tài khoản; dữ liệu DB (Bin/SO/SRE) không bị thay đổi.",
+      "iterations": {
+        "vectors_tested": 47,
+        "accounts_tested": 3
+      },
+      "assertions": [
+        {
+          "name": "all_direct_write_vectors_blocked",
+          "passed": true,
+          "total_vectors": 47,
+          "blocked_count": 47
+        },
+        {
+          "name": "zero_business_data_mutation",
+          "passed": true,
+          "before_actual": 5.0,
+          "after_actual": 5.0,
+          "so_status": "To Deliver and Bill"
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_06_part_a.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Chưa kiểm thử trực tiếp qua trình duyệt ERPNext Desk UI, CSV Data Import và các background RQ jobs custom tương lai; Administrator break-glass cần quy trình vận hành ngoài phần mềm.",
+      "details": {
+        "write_path_audit": {
+          "sandbox_tested_blocked": [
+            "REST POST Sales Order / Stock Entry / SRE / Delivery Note / Stock Reconciliation",
+            "REST PUT Sales Order update_after_submit & frappe.client.set_value",
+            "frappe.client.cancel on Sales Order",
+            "frappe.desk.form.save.savedocs Submit Stock Entry",
+            "whitelisted update_child_qty_rate / create_stock_reservation_entries / cancel_stock_reservation_entries / close_or_unclose_sales_orders / update_status / make_delivery_note",
+            "Unauthorized staff user calling gate0_commerce RPC",
+            "Item Price negative price_list_rate hook"
+          ],
+          "source_inspected": [
+            "sales_order.py, stock_reservation_entry.py, stock_entry.py, delivery_note.py, stock_reconciliation.py, accounts_controller.py (@frappe.whitelist scan)",
+            "make_sales_return & update_delivery_note_status overridden in hooks.py",
+            "Repost Item Valuation background job (avoided by disallowing backdated stock entries)"
+          ],
+          "not_yet_live_tested": [
+            "Live browser ERPNext Desk UI click test (verified via Custom DocPerm + Desk savedocs endpoint)",
+            "Live CSV upload through Data Import DocType (blocked by hooks + DocPerm, not UI-tested)",
+            "Scheduled RQ worker job creating stock entries outside RPC"
+          ]
+        }
+      }
+    },
+    {
+      "test_id": "GATE0-06B",
+      "scenario_id": "GATE0-06",
+      "requirement_refs": [
+        "TI-F03",
+        "TK-01",
+        "TK-04",
+        "TK-05",
+        "TK-08"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "20 SKU mới (actual=1) cho B1; 10 cặp SKU cho B2; 5 SKU chưa có Bin cho B3; 10 SKU cho B6; 10 SKU cho B7.",
+      "expected": "B1: 0/20 dual-commit, 0/20 SRE=1&SLE=0, 0/20 Bin!=SLE, 20/20 có đúng 1 bên thắng hợp lệ; B2..B7 đạt 100% bất biến.",
+      "actual": "B1 (20 vòng): confirm_wins=8, issue_wins=12, both_committed=0, both_rejected=0, sre1_sle0=0, bin_drifts=0, deadlock_retries=0, timeouts=0; B2=5/5 & 5/5; B3=5/5; B4=True; B5=True; B6=10/10; B7=10/10; reconcile_drifts=0.",
+      "iterations": {
+        "b1_rounds": 20,
+        "b2_rounds": 10,
+        "b3_rounds": 5,
+        "b6_rounds": 10,
+        "b7_rounds": 10,
+        "b1_confirm_wins": 8,
+        "b1_issue_wins": 12,
+        "b1_both_committed": 0,
+        "b1_both_rejected": 0,
+        "deadlock_retries": 0,
+        "timeouts": 0
+      },
+      "assertions": [
+        {
+          "name": "B1_confirm_vs_material_issue_20r",
+          "passed": true,
+          "rounds": 20,
+          "confirm_wins": 8,
+          "issue_wins": 12,
+          "both_committed": 0,
+          "both_rejected": 0,
+          "sre1_sle0_anomalies": 0,
+          "bin_sle_drifts": 0,
+          "neg_stock_anomalies": 0,
+          "deadlock_retries": 0,
+          "timeouts": 0
+        },
+        {
+          "name": "B2_multi_sku_reverse_order",
+          "passed": true,
+          "sufficient_both_ok": "5/5",
+          "scarce_one_win_zero_partial": "5/5"
+        },
+        {
+          "name": "B3_concurrent_bin_creation",
+          "passed": true,
+          "passed_rounds": "5/5"
+        },
+        {
+          "name": "B4_independent_non_contending",
+          "passed": true,
+          "both_succeeded": true
+        },
+        {
+          "name": "B5_deadlock_rollback_and_retry",
+          "passed": true,
+          "res": {
+            "ok": true,
+            "recovered_on_attempt": 1,
+            "temp_count_before_rollback": 1,
+            "deadlock_retries": 1
+          },
+          "calls": 2,
+          "after_cnt": 0
+        },
+        {
+          "name": "B6_material_receipt_vs_confirm_10r",
+          "passed": true,
+          "passed_rounds": "10/10"
+        },
+        {
+          "name": "B7_stock_reconciliation_vs_confirm_10r",
+          "passed": true,
+          "passed_rounds": "10/10"
+        },
+        {
+          "name": "reconcile_bin_vs_sle_sre_zero_drifts",
+          "passed": true,
+          "checked_bins": 67,
+          "drifts": 0
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_06_part_b.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Số vòng sandbox hữu hạn (20 vòng B1 + 35 vòng B2..B7); chưa kiểm chứng tải cực đại nhiều gunicorn worker / nhiều container đồng thời trên production.",
+      "details": {}
+    }
+  ]
+}

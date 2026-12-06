@@ -49,6 +49,7 @@ from agent.api.thong_bao_noi_bo import router as thong_bao_noi_bo_router
 from agent.api.ho_so_agent import router as ho_so_agent_router
 from agent.api.nhat_ky_api import router as nhat_ky_router
 from agent.api.erp import router as erp_router
+from agent.api.san_pham_gia_km import router as san_pham_gia_km_router
 from agent.api.routing_admin import router as routing_admin_router
 from agent.api.retention import router as retention_router
 from agent.api.inbox import router as inbox_router
@@ -893,6 +894,7 @@ app.include_router(cong_viec_router)
 app.include_router(thong_bao_noi_bo_router)
 app.include_router(ho_so_agent_router)
 app.include_router(erp_router)
+app.include_router(san_pham_gia_km_router)
 app.include_router(routing_admin_router)
 app.include_router(retention_router)
 app.include_router(inbox_router)

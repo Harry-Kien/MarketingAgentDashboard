@@ -1,0 +1,75 @@
+{
+  "isolation_evidence": {
+    "url": "http://127.0.0.1:8081",
+    "port": 8081,
+    "site": "poc.kiemthu.local",
+    "docker_project": "erpnext-kiemthu",
+    "site_db_name": "_ae2fa0072ef05831",
+    "site_db_host": "db",
+    "frontend_port_bindings": [
+      "127.0.0.1:8081->8080/tcp"
+    ],
+    "backend_volumes": [
+      "erpnext-kiemthu-logs",
+      "erpnext-kiemthu-sites"
+    ],
+    "backend_networks": [
+      "erpnext-kiemthu-net"
+    ],
+    "companies": [
+      "POC Cosmetics Co"
+    ]
+  },
+  "seed_summary": {
+    "site": "poc.kiemthu.local",
+    "frappe_version": "15.118.0",
+    "erpnext_version": "15.120.0",
+    "installed_apps": [
+      "frappe",
+      "erpnext"
+    ],
+    "company": "POC Cosmetics Co",
+    "db_name": "_ae2fa0072ef05831",
+    "counts": {
+      "Item": 8,
+      "Item Group": 8,
+      "Brand": 2,
+      "Item Price": 12,
+      "Warehouse": 7,
+      "Bin": 6,
+      "Batch": 2,
+      "Stock Entry": 2,
+      "Customer": 5,
+      "Contact": 6,
+      "Address": 3,
+      "Pricing Rule": 4,
+      "Coupon Code": 5,
+      "Sales Order": 2,
+      "Custom Field (Sales Order)": 5
+    },
+    "pricing_rule_names": {
+      "POC-PR-AUTO-PCT10": "PRLE-0001",
+      "POC-PR-AUTO-AMT50K": "PRLE-0002",
+      "POC-PR-SKU-MIN": "PRLE-0003",
+      "POC-PR-COUPON-PCT20": "PRLE-0004"
+    },
+    "api_bot_user": "poc-api-bot@kiemthu.local",
+    "api_bot_role": "POC CSKH API"
+  },
+  "http_checks": {
+    "ping": {
+      "status": 200,
+      "body": {
+        "message": "pong"
+      }
+    },
+    "auth_admin": {
+      "status": 200,
+      "user": "Administrator"
+    },
+    "auth_bot": {
+      "status": 200,
+      "user": "poc-api-bot@kiemthu.local"
+    }
+  }
+}

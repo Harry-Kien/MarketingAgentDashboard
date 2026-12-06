@@ -189,7 +189,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 5.6 | Nhà cung cấp AI, khoá, model chỉnh ở Cấu hình cơ bản và có hiệu lực ngay | Đạt | `test_ket_noi_tich_hop::test_model_chat_tren_dashboard_co_hieu_luc`<br>`test_ket_noi_tich_hop::test_kiem_ai_dung_model_chat_va_endpoint_vua_go` |
 | 5.7 | Phòng thử mô phỏng công cụ ghi (không gọi thật); công cụ ghi đã cho phép chỉ gọi thật ở chế độ Tự động | Đạt | `test_thu_nghiem_mcp::test_ghi_trong_sandbox_khong_goi_that`<br>`test_thu_nghiem_mcp::test_ghi_da_cho_phep_thi_goi_that` |
 
-Test canh nêu tên: **15**; các tệp test ấy (6 tệp) có tổng **89** hàm test.
+Test canh nêu tên: **15**; các tệp test ấy (6 tệp) có tổng **98** hàm test.
 
 **Nơi hiện thực**
 
@@ -285,7 +285,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 8.13 (bảng 8.10–8.11) | Cấu hình VietQR không hiện trên giao diện (mã giữ nguyên) | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con` |
 | 8.14 (bảng 8.10–8.11) | CSAT tạm hoãn, mặc định tắt | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **94** hàm test.
+Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **105** hàm test.
 
 **Nơi hiện thực**
 
@@ -385,14 +385,14 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 2 — Phân 
 
 Test canh nêu tên: **22**; các tệp test ấy (4 tệp) có tổng **54** hàm test.
 
-**Danh mục quyền đọc từ `agent/core/quyen.py`:** 47 quyền trong 11 nhóm chức năng; 2 tên đã gỡ, không bao giờ dùng lại.
+**Danh mục quyền đọc từ `agent/core/quyen.py`:** 60 quyền trong 11 nhóm chức năng; 2 tên đã gỡ, không bao giờ dùng lại.
 
 | Nhóm | Số quyền | Quyền |
 |---|---|---|
 | Hội thoại | 5 | `hoi_thoai.doc`, `hoi_thoai.xem_tat_ca`, `hoi_thoai.tra_loi`, `hoi_thoai.nhan`, `hoi_thoai.ghi_chu` |
 | Khách hàng | 7 | `khach.doc`, `khach.xem_tat_ca`, `khach.sua`, `khach.giao`, `khach.gop`, `khach.pii`, `khach.xoa` |
-| Đơn hàng | 3 | `don.doc`, `don.tao`, `don.sua` |
-| Kho | 3 | `kho.doc`, `kho.sua`, `catalog.duyet` |
+| Đơn hàng | 11 | `don.doc`, `don.tao`, `don.sua`, `don.duyet`, `van_chuyen.doc`, `van_chuyen.tao`, `van_chuyen.huy`, `van_chuyen.ban_giao`, `doi_tra.doc`, `doi_tra.tao`, `doi_tra.duyet` |
+| Kho | 8 | `kho.doc`, `kho.sua`, `kho.mo_khoa`, `san_pham.sua`, `gia_ban.sua`, `khuyen_mai.doc`, `khuyen_mai.sua`, `catalog.duyet` |
 | Công việc | 4 | `cong_viec.doc`, `cong_viec.xem_tat_ca`, `cong_viec.sua`, `cong_viec.giao` |
 | Phân tích | 1 | `bao_cao.doc` |
 | Cấu hình chung | 8 | `tra_loi_nhanh.sua`, `dinh_tuyen.doc`, `dinh_tuyen.sua`, `kenh.doc`, `kenh.sua`, `kenh.noi`, `tich_hop.doc`, `tich_hop.sua` |
@@ -573,7 +573,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba m�
 
 Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **39** hàm test.
 
-**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 9 hành động, 3 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
+**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 11 hành động, 3 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
 
 | Hành động | Có đường thi hành | Mức mặc định | Đặt mức được |
 |---|---|---|---|
@@ -581,10 +581,12 @@ Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **39** h�
 | Huỷ đơn hàng | có | Có phê duyệt | có |
 | Chuyển nhân viên theo quy tắc | có | Tự động | không |
 | Sửa đơn đã xác nhận | không | Có phê duyệt | không |
+| Tạo vận đơn | không | Có phê duyệt | không |
+| Yêu cầu huỷ vận đơn | không | Có phê duyệt | không |
+| Tiếp nhận yêu cầu đổi trả | không | Tự động | không |
 | Hoàn tiền | không | Có phê duyệt | không |
 | Giảm giá ngoài chính sách | không | Có phê duyệt | không |
 | Đổi / trả hàng ngoài chính sách | không | Có phê duyệt | không |
-| Tạo vận đơn | không | Tự động | không |
 | Tạo công việc | không | Tự động | không |
 
 **Nơi hiện thực**
@@ -743,7 +745,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **303** — **287** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **304** — **288** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **70** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -812,7 +814,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **410+** tệp test, **4200+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **410+** tệp test, **4300+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -820,10 +822,10 @@ Toàn repo: **410+** tệp test, **4200+** hàm test (đếm `def test_` bằng 
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 1 | 22 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 100 |
-| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 89 |
+| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 98 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 28 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 4 | 52 |
-| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 94 |
+| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 105 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 60 |
 | 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
@@ -836,7 +838,7 @@ Toàn repo: **410+** tệp test, **4200+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 59 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 666 |
+| Phi chức năng (Phần B) | 40 | 675 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

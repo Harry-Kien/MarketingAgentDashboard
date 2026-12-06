@@ -462,7 +462,9 @@ class Settings(BaseSettings):
     # nếu không nói kho nào — adapter NÉM ngay lúc dựng nếu thiếu, chứ không
     # lặng lẽ cộng tồn của mọi kho lại thành một con số trông rất hợp lý.
     erp_ma_kho: str = ""
+    erp_ma_kho_hong: str = ""
     erp_pricelist: str = ""
+    erp_company: str = ""
 
     # Đẩy đơn agent chốt sang ERP. MẶC ĐỊNH TẮT, theo đúng khuôn
     # `shipping_provider="mock"` ở trên: bật lên tạo dữ liệu KHÔNG XOÁ ĐƯỢC

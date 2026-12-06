@@ -165,7 +165,9 @@ NHOM_HANH_DONG: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "auto_routing.%", "auto_resolve.%", "binh_luan.%", "staff.%", "chatwoot.%")),
     ("don_hang", "Đơn hàng & vận chuyển", (
         "order.%", "shipping.%", "thanh_toan.%", "erp.don_%", "erp.keo_%")),
-    ("kho", "Kho hàng", ("kho.%", "erp.anh_xa_%", "erp.thieu_ho_so")),
+    ("kho", "Kho hàng", (
+        "kho.%", "san_pham.%", "gia_ban.%", "khuyen_mai.%",
+        "erp.anh_xa_%", "erp.thieu_ho_so")),
     ("cong_viec", "Công việc", ("cong_viec.%",)),
     ("du_lieu_ca_nhan", "Dữ liệu cá nhân", ("pdpd.%", "bvdlcn.%", "contact.retention%")),
     ("khach_hang", "Khách hàng & nhãn", (
@@ -378,7 +380,7 @@ def _thong_tin_tai_khoan(
         str(r["kenh_tai_khoan_id"])
         if r.get("kenh_tai_khoan_id")
         else (
-            str(sach["account_id"]).strip()
+            sach["account_id"].strip()
             if isinstance(sach.get("account_id"), str) and sach["account_id"].strip()
             else (
                 str(r["ref_id"])
@@ -600,7 +602,7 @@ def ket_qua(kind: str, sach: dict[str, Any]) -> str:
                 break
     if sach.get("luoi"):
         phan.append(f"lưới: {sach['luoi']}")
-    return " · ".join(str(p) for p in phan)[:300]
+    return " · ".join(phan)[:300]
 
 
 # =====================================================================
@@ -630,7 +632,7 @@ def _sql_pham_vi(xem: nhat_ky_lien_ket.NguoiXem | None, ts: list[Any]) -> str:
     uid_val: UUID | None = None
     if xem.id:
         try:
-            uid_val = UUID(str(xem.id))
+            uid_val = UUID(xem.id)
         except ValueError:
             uid_val = None
     _uid_param: list[str] = []
@@ -660,7 +662,10 @@ def _sql_pham_vi(xem: nhat_ky_lien_ket.NguoiXem | None, ts: list[Any]) -> str:
 
     co_don = "don.doc" in q or "don.sua" in q
     quyen_don = "TRUE" if co_don else "FALSE"
-    quyen_kho = "TRUE" if ("kho.doc" in q or "kho.sua" in q) else "FALSE"
+    quyen_kho = "TRUE" if (q & {
+        "kho.doc", "kho.sua", "san_pham.sua", "gia_ban.sua",
+        "khuyen_mai.doc", "khuyen_mai.sua",
+    }) else "FALSE"
     quyen_khach = "TRUE" if ("khach.doc" in q or "khach.xem_tat_ca" in q) else "FALSE"
     if "khach.doc" in q and "khach.xem_tat_ca" not in q:
         quyen_khach = neu_gan_kenh_phai_thuoc
@@ -745,7 +750,7 @@ async def tim(*, tu: datetime | None = None, den: datetime | None = None,
     thuật lặp liền nhau thành một bản ghi có `gom.so_lan`, `gom.tu..den`.
     `nguoi`: người đang xem — quyết liên kết đối tượng nào mở được.
     """
-    limit = max(1, min(int(limit), TOI_DA_TRANG))
+    limit = max(1, min(limit, TOI_DA_TRANG))
     dk: list[str] = []
     ts: list[Any] = []
 
@@ -793,7 +798,7 @@ async def tim(*, tu: datetime | None = None, den: datetime | None = None,
     async def lay_tho(con_tro: int | None, so: int) -> list[dict[str, Any]]:
         dk2, ts2 = list(dk), list(ts)
         if con_tro is not None:
-            ts2.append(int(con_tro))
+            ts2.append(con_tro)
             dk2.append(f"x.id < ${len(ts2)}")
         ts2.append(so)
         return await db.fetch(
@@ -894,13 +899,13 @@ async def mot(event_id: int, *, nguoi: dict | None = None,
     """Một bản ghi + chuỗi sự cố/giải trình trỏ về nó (đều là dòng mới)."""
     mat_na = che_du_lieu.MatNa()
     xem = await nhat_ky_lien_ket.nguoi_xem(nguoi)
-    ts: list[Any] = [int(event_id)]
+    ts: list[Any] = [event_id]
     pv_sql = f" AND {_sql_pham_vi(xem, ts)}" if theo_pham_vi else ""
     rows = await db.fetch(f"SELECT * FROM ({_SQL_GOC}) x WHERE x.id = $1{pv_sql}", *ts)
     if not rows:
         return None
     goc = ban_ghi(rows[0], mat_na=mat_na, xem=xem)
-    ts_l: list[Any] = [int(event_id)]
+    ts_l: list[Any] = [event_id]
     pv_lien = f" AND {_sql_pham_vi(xem, ts_l)}" if theo_pham_vi else ""
     lien = await db.fetch(
         f"SELECT * FROM ({_SQL_GOC}) x WHERE x.id IN ("
@@ -1050,7 +1055,7 @@ async def de_xuat(*, hoi_thoai_id: UUID | None = None, trang_thai: str | None = 
     đơn, huỷ đơn…) sau này thêm `nguon` mới với CÙNG các trường — đề xuất
     gì, ai/AI đề xuất, ai quyết, lúc nào, trạng thái, lượt AI nào.
     """
-    limit = max(1, min(int(limit), TOI_DA_TRANG))
+    limit = max(1, min(limit, TOI_DA_TRANG))
     xem = await nhat_ky_lien_ket.nguoi_xem(nguoi) if theo_pham_vi else None
     if theo_pham_vi and (xem is None or not (xem.co("hoi_thoai.doc") or xem.co("ai.duyet"))):
         return {"items": [], "next_cursor": None}
@@ -1214,7 +1219,7 @@ async def _ghi(kind: str, actor: str, ref_id: UUID | None, detail: dict[str, Any
 
 async def _dong_goc(event_id: int, *, nguoi: dict | None = None,
                     theo_pham_vi: bool = False) -> dict[str, Any]:
-    ts: list[Any] = [int(event_id)]
+    ts: list[Any] = [event_id]
     pv_sql = ""
     if theo_pham_vi:
         xem = await nhat_ky_lien_ket.nguoi_xem(nguoi)
@@ -1233,10 +1238,10 @@ async def ghi_su_co(event_id: int, *, ghi_chu: str, boi: str,
         raise KhongHopLe("không đánh dấu sự cố lên chính một dòng sự cố/giải trình")
     da = await db.fetchrow(
         "SELECT id FROM events WHERE kind = 'su_co.danh_dau' AND detail ? 'su_kien_goc' "
-        "AND detail ->> 'su_kien_goc' = $1::bigint::text LIMIT 1", int(event_id))
+        "AND detail ->> 'su_kien_goc' = $1::bigint::text LIMIT 1", event_id)
     if da:
         raise KhongHopLe(f"sự kiện này đã được đánh dấu sự cố (#{da['id']})")
-    detail = {"su_kien_goc": int(event_id), "kind_goc": goc["kind"],
+    detail = {"su_kien_goc": event_id, "kind_goc": goc["kind"],
               "ghi_chu": ghi_chu[:2000],
               "hoi_thoai_id": str(goc["hoi_thoai_id"]) if goc.get("hoi_thoai_id") else None}
     d_goc = _doc_json(goc.get("detail"))
@@ -1248,7 +1253,7 @@ async def ghi_su_co(event_id: int, *, ghi_chu: str, boi: str,
 
 async def _su_co(su_co_id: int, *, nguoi: dict | None = None,
                  theo_pham_vi: bool = False) -> dict[str, Any]:
-    ts: list[Any] = [int(su_co_id)]
+    ts: list[Any] = [su_co_id]
     pv_sql = ""
     if theo_pham_vi:
         xem = await nhat_ky_lien_ket.nguoi_xem(nguoi)
@@ -1261,7 +1266,7 @@ async def _su_co(su_co_id: int, *, nguoi: dict | None = None,
     r = rows[0]
     dong = await db.fetchrow(
         "SELECT id FROM events WHERE kind = 'su_co.ket_thuc' AND detail ->> 'su_co_id' = $1::bigint::text "
-        "LIMIT 1", int(su_co_id))
+        "LIMIT 1", su_co_id)
     if dong:
         raise KhongHopLe("sự cố đã kết thúc — ghi giải trình nếu cần bổ sung")
     return r
@@ -1275,7 +1280,7 @@ async def ghi_buoc_can_thiep(su_co_id: int, *, loai: str, ghi_chu: str, boi: str
     d = _doc_json(sc["detail"])
     d = d if isinstance(d, dict) else {}
     return await _ghi("su_co.can_thiep", boi, sc.get("ref_id"), {
-        "su_co_id": int(su_co_id), "su_kien_goc": d.get("su_kien_goc"),
+        "su_co_id": su_co_id, "su_kien_goc": d.get("su_kien_goc"),
         "loai": loai, "nhan": BUOC_CAN_THIEP[loai], "ghi_chu": ghi_chu[:2000]})
 
 
@@ -1285,7 +1290,7 @@ async def ghi_ket_thuc_su_co(su_co_id: int, *, ket_qua: str, ghi_chu: str, boi: 
     d = _doc_json(sc["detail"])
     d = d if isinstance(d, dict) else {}
     return await _ghi("su_co.ket_thuc", boi, sc.get("ref_id"), {
-        "su_co_id": int(su_co_id), "su_kien_goc": d.get("su_kien_goc"),
+        "su_co_id": su_co_id, "su_kien_goc": d.get("su_kien_goc"),
         "ket_qua": ket_qua[:500], "ghi_chu": ghi_chu[:2000]})
 
 
@@ -1294,4 +1299,4 @@ async def ghi_giai_trinh(event_id: int, *, ghi_chu: str, boi: str,
     """Đính chính / giải trình cho một dòng — dòng mới, dòng cũ giữ nguyên."""
     goc = await _dong_goc(event_id, nguoi=nguoi, theo_pham_vi=theo_pham_vi)
     return await _ghi("nhat_ky.giai_trinh", boi, goc.get("hoi_thoai_id"), {
-        "su_kien_goc": int(event_id), "kind_goc": goc["kind"], "ghi_chu": ghi_chu[:2000]})
+        "su_kien_goc": event_id, "kind_goc": goc["kind"], "ghi_chu": ghi_chu[:2000]})

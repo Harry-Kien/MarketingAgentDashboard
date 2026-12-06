@@ -1,0 +1,404 @@
+{
+  "attempts": [
+    {
+      "vector": "REST POST Sales Order",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Entry (Material Issue)",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Reservation Entry",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Delivery Note",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Reconciliation",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST PUT Sales Order update_after_submit",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "frappe.client.set_value on Sales Order",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "frappe.client.cancel on Sales Order",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted update_child_qty_rate",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted create_stock_reservation_entries",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted cancel_stock_reservation_entries",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted close_or_unclose_sales_orders",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted sales_order.update_status",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted make_delivery_note",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "Desk frappe.desk.form.save.savedocs Submit Stock Entry",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Sales Order",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Entry (Material Issue)",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Reservation Entry",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Delivery Note",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Reconciliation",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST PUT Sales Order update_after_submit",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "frappe.client.set_value on Sales Order",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "frappe.client.cancel on Sales Order",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted update_child_qty_rate",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted create_stock_reservation_entries",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted cancel_stock_reservation_entries",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted close_or_unclose_sales_orders",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted sales_order.update_status",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted make_delivery_note",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "Desk frappe.desk.form.save.savedocs Submit Stock Entry",
+      "actor": "gate0-service",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Sales Order",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Entry (Material Issue)",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Reservation Entry",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Delivery Note",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST POST Stock Reconciliation",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "REST PUT Sales Order update_after_submit",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "frappe.client.set_value on Sales Order",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "frappe.client.cancel on Sales Order",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted update_child_qty_rate",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted create_stock_reservation_entries",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted cancel_stock_reservation_entries",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted close_or_unclose_sales_orders",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted sales_order.update_status",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "whitelisted make_delivery_note",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "Desk frappe.desk.form.save.savedocs Submit Stock Entry",
+      "actor": "poc-api-bot(privileged)",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "gate0-staff calling RPC gate0_commerce",
+      "actor": "gate0-staff",
+      "http_status": 403,
+      "blocked": true,
+      "exc_type": "PermissionError"
+    },
+    {
+      "vector": "Negative Item Price rejected by hook",
+      "actor": "Administrator",
+      "http_status": 417,
+      "blocked": true,
+      "exc_type": "ValidationError"
+    }
+  ],
+  "before_sku": {
+    "bin_count": 1,
+    "bin": {
+      "name": "j91a4obumn",
+      "actual_qty": 5.0,
+      "reserved_qty": 1.0,
+      "reserved_stock": 1.0
+    },
+    "latest_sle_qty": 5.0,
+    "sle_count": 1,
+    "active_sre_sum": 1.0,
+    "sres": [
+      {
+        "name": "MAT-SRE-2026-00224",
+        "voucher_no": "SAL-ORD-2026-00607",
+        "status": "Reserved",
+        "docstatus": 1,
+        "voucher_qty": 1.0,
+        "reserved_qty": 1.0,
+        "delivered_qty": 0.0
+      }
+    ],
+    "hold": null,
+    "discrepancy_events": []
+  },
+  "after_sku": {
+    "bin_count": 1,
+    "bin": {
+      "name": "j91a4obumn",
+      "actual_qty": 5.0,
+      "reserved_qty": 1.0,
+      "reserved_stock": 1.0
+    },
+    "latest_sle_qty": 5.0,
+    "sle_count": 1,
+    "active_sre_sum": 1.0,
+    "sres": [
+      {
+        "name": "MAT-SRE-2026-00224",
+        "voucher_no": "SAL-ORD-2026-00607",
+        "status": "Reserved",
+        "docstatus": 1,
+        "voucher_qty": 1.0,
+        "reserved_qty": 1.0,
+        "delivered_qty": 0.0
+      }
+    ],
+    "hold": null,
+    "discrepancy_events": []
+  },
+  "write_path_audit": {
+    "sandbox_tested_blocked": [
+      "REST POST Sales Order / Stock Entry / SRE / Delivery Note / Stock Reconciliation",
+      "REST PUT Sales Order update_after_submit & frappe.client.set_value",
+      "frappe.client.cancel on Sales Order",
+      "frappe.desk.form.save.savedocs Submit Stock Entry",
+      "whitelisted update_child_qty_rate / create_stock_reservation_entries / cancel_stock_reservation_entries / close_or_unclose_sales_orders / update_status / make_delivery_note",
+      "Unauthorized staff user calling gate0_commerce RPC",
+      "Item Price negative price_list_rate hook"
+    ],
+    "source_inspected": [
+      "sales_order.py, stock_reservation_entry.py, stock_entry.py, delivery_note.py, stock_reconciliation.py, accounts_controller.py (@frappe.whitelist scan)",
+      "make_sales_return & update_delivery_note_status overridden in hooks.py",
+      "Repost Item Valuation background job (avoided by disallowing backdated stock entries)"
+    ],
+    "not_yet_live_tested": [
+      "Live browser ERPNext Desk UI click test (verified via Custom DocPerm + Desk savedocs endpoint)",
+      "Live CSV upload through Data Import DocType (blocked by hooks + DocPerm, not UI-tested)",
+      "Scheduled RQ worker job creating stock entries outside RPC"
+    ]
+  }
+}

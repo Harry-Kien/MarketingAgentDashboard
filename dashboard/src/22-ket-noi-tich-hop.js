@@ -223,44 +223,49 @@ function knttKhoiUrlNenTang(urls) {
   </div>`).join("")}</div>`;
 }
 
-/* Tổng quan chế độ đang dùng trong nghiệp vụ (KN-03) — đọc từ cấu hình thực tế của Backend. */
+/* Tổng quan chế độ đang dùng trong nghiệp vụ (KN-03 / KN-05.1) — đọc từ Backend. */
 function knttTongQuanVanHanh(vh) {
   if (!vh || !vh.erp || !vh.van_chuyen) return "";
   const erp = vh.erp;
   const vc = vh.van_chuyen;
   const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong tệp <code>.env</code> (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
     + '<span class="sla-tip__y">Kiểm tra kết nối thành công hoặc thất bại không tự đổi nguồn dữ liệu ERP.</span>';
-  const vcTip = `<span class="sla-tip__y">Xác định bởi <code>SHIPPING_PROVIDER</code> trong tệp <code>.env</code> (${esc(vc.ma)}).</span>`
-    + '<span class="sla-tip__y"><b>Mô phỏng (Mock)</b> chạy cục bộ, không gọi hãng; khác với <b>Thử nghiệm (Sandbox)</b> và <b>Thực tế (Production)</b> của máy chủ hãng.</span>'
-    + (vc.cho_chon_hang_theo_don
-      ? '<span class="sla-tip__y">API tạo vận đơn cho phép chỉ định hãng riêng (GHN/GHTK) theo từng đơn; nút tạo vận đơn trên Dashboard hiện dùng hãng mặc định này.</span>'
+  const vcNguon = vc.nguon === "csdl" ? "Đã lưu cấu hình trong CSDL"
+    : (vc.nguon === "env" ? "Đang đọc cấu hình dự phòng (.env)" : "Chưa kích hoạt hãng nào");
+  const vcTip = `<span class="sla-tip__y">${esc(vcNguon)}. Chỉ sử dụng một hãng vận chuyển tại một thời điểm cho các vận đơn tạo mới (GHN, GHTK hoặc Không sử dụng).</span>`
+    + '<span class="sla-tip__y">Vận hành thực tế sử dụng máy chủ Production chính thức. Chuyển đổi hoặc ngừng sử dụng không xóa thông tin kết nối và vẫn bảo toàn vận đơn cũ để tra cứu, nhận webhook và đối soát.</span>'
+    + (vc.la_mo_phong
+      ? '<span class="sla-tip__y">Tệp <code>.env</code> dự phòng đang đặt <code>mock</code> (dành cho kiểm thử kỹ thuật) — trên giao diện vận hành được coi là chưa sử dụng dịch vụ vận chuyển.</span>'
       : "");
-  const vcMt = vc.moi_truong
-    ? ` <span class="knh-tt knh-tt--${vc.moi_truong.ma === "sandbox" ? "canh-bao" : "mt-that"}">${esc(vc.moi_truong.nhan)}</span>`
-    : "";
+  const vcMt = vc.moi_truong && vc.moi_truong.ma === "sandbox"
+    ? ` <span class="knh-tt knh-tt--canh-bao">${esc(vc.moi_truong.nhan)}</span>`
+    : (vc.dang_dung && vc.moi_truong
+      ? ` <span class="knh-tt knh-tt--mt-that">${esc(vc.moi_truong.nhan)}</span>`
+      : "");
   return `<div class="kntt-tongquan">
     <div class="kntt-tongquan__muc">
       <span class="kntt-tongquan__nhan">Nguồn dữ liệu ERP ${knttTip("Giải thích Nguồn dữ liệu ERP", erpTip)}</span>
       <span class="kntt-tongquan__gt"><b>${esc(erp.nhan)}</b></span>
     </div>
     <div class="kntt-tongquan__muc">
-      <span class="kntt-tongquan__nhan">Vận chuyển mặc định ${knttTip("Giải thích Vận chuyển mặc định", vcTip)}</span>
+      <span class="kntt-tongquan__nhan">Đơn vị vận chuyển ${knttTip("Giải thích Đơn vị vận chuyển", vcTip)}</span>
       <span class="kntt-tongquan__gt"><b>${esc(vc.nhan)}</b>${vcMt}</span>
     </div>
   </div>`;
 }
 
-/* Một dịch vụ = một bảng gập. Đầu bảng tách rõ hai chiều độc lập (KN-03):
+/* Một dịch vụ = một bảng gập. Đầu bảng tách rõ hai chiều độc lập (KN-03 / KN-05.1):
  * Kết nối (đã cấu hình / kiểm tra / lỗi / cần kiểm tra lại) và Sử dụng
- * (được chọn dùng trong nghiệp vụ hay không), kèm Môi trường khi Backend xác
- * định được từ URL hãng. Webhook là chi tiết kỹ thuật trong "Chi tiết nâng cao". */
+ * (được kích hoạt dùng trong nghiệp vụ hay không). Webhook nằm trong "Chi tiết nâng cao". */
 function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
   const laNenTang = nhom === "nen_tang" || KNTT_MA_NEN_TANG.has(dv.ma);
+  const laVanChuyen = dv.ma === "ghn" || dv.ma === "ghtk";
   const mo = (laNenTang ? knttNtMo : knttDvMo) === dv.ma;
   const wh = dv.webhook;
   const kn = dv.ket_noi || (dv.kiem_duoc ? { ma: dv.trang_thai, nhan: dv.nhan_trang_thai } : null);
   const sd = dv.su_dung || null;
   const mt = dv.moi_truong || null;
+  const canProd = Boolean(laVanChuyen && sd && sd.can_chuyen_production);
   const cotTrangThai = [
     kn ? `<span class="knh-dv__cot knh-dv__cot--ket-noi">
       <span class="knh-dv__nhan">${laNenTang ? "Cấu hình" : "Kết nối"}</span>
@@ -271,9 +276,9 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       <span class="knh-dv__nhan">Sử dụng</span>
       <span class="knh-tt ${sd.dang_dung ? "knh-tt--su-dung" : "knh-tt--tam_ngat"}">${esc(sd.nhan)}</span>
     </span>` : "",
-    mt ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
+    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
       <span class="knh-dv__nhan">Môi trường</span>
-      <span class="knh-tt ${mt.ma === "sandbox" ? "knh-tt--canh-bao" : "knh-tt--mt-that"}">${esc(mt.nhan)}</span>
+      <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
   ].filter(Boolean).join("");
   const webhook = wh ? `
@@ -292,10 +297,28 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
    * bỏ câu ghi chú lặp lại "có hiệu lực ngay" vì đã đưa vào dấu hỏi (?). */
   const canhBao = (dv.ghi_chu || []).filter((g) => !/hiệu lực ngay/i.test(g));
   const nhanKiem = KNTT_NHAN_KIEM[dv.ma] || "Kiểm tra kết nối";
+  const nhanLuu = canProd ? "Lưu cấu hình Production" : "Lưu cấu hình";
+  let nutSuDung = "";
+  if (laVanChuyen && sd) {
+    if (sd.dang_dung) {
+      nutSuDung = `<button type="button" class="btn btn--sm btn--ghost" data-kntt-vc-dung="none">Ngừng sử dụng</button>`;
+    } else {
+      const lyDo = sd.ly_do_chua_duoc_su_dung || "Cần hoàn tất cấu hình Production và kiểm tra kết nối thành công trước khi sử dụng.";
+      nutSuDung = `<button type="button" class="btn btn--sm btn--go" data-kntt-vc-dung="${esc(dv.ma)}"${
+        sd.co_the_su_dung ? "" : ` disabled title="${esc(lyDo)}"`
+      }>Sử dụng</button>`;
+    }
+  }
   const tipCuoi = KNTT_TIP_KIEM[dv.ma]
-    || ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> chạy bằng giá trị đang nhập (ô trống dùng giá trị hiện hành) và không tự lưu.</span>'
-      + '<span class="sla-tip__y"><b>Lưu thay đổi</b> chỉ lưu các ô bạn vừa sửa vào CSDL và tự đồng bộ cho các tiến trình ở lượt nghiệp vụ tiếp theo.</span>');
-  return `<section class="kntt-the knh-dv${mo ? " is-mo" : ""}" data-kntt-dv="${esc(dv.ma)}">
+    || (laVanChuyen
+      ? ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> kiểm tra trực tiếp trên máy chủ <b>Production</b> chính thức và không tự lưu hay tự kích hoạt.</span>'
+        + '<span class="sla-tip__y"><b>Lưu cấu hình</b> lưu mã hóa vào CSDL và đồng bộ cho mọi tiến trình.</span>'
+        + '<span class="sla-tip__y"><b>Sử dụng / Ngừng sử dụng</b> chỉ mở sau khi kiểm tra kết nối thành công trên Production; chuyển hãng chỉ áp dụng cho vận đơn mới.</span>'
+        + (sd && !sd.dang_dung && !sd.co_the_su_dung && sd.ly_do_chua_duoc_su_dung
+          ? `<span class="sla-tip__y"><b>Chưa thể kích hoạt:</b> ${esc(sd.ly_do_chua_duoc_su_dung)}</span>` : ""))
+      : ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> chạy bằng giá trị đang nhập (ô trống dùng giá trị hiện hành) và không tự lưu.</span>'
+        + '<span class="sla-tip__y"><b>Lưu thay đổi</b> chỉ lưu các ô bạn vừa sửa vào CSDL và tự đồng bộ cho các tiến trình ở lượt nghiệp vụ tiếp theo.</span>'));
+  return `<section class="kntt-the knh-dv${mo ? " is-mo" : ""}${canProd ? " is-can-prod" : ""}" data-kntt-dv="${esc(dv.ma)}">
     <button type="button" class="knh-dv__dau" data-knh-dv-mo="${esc(dv.ma)}" aria-expanded="${mo ? "true" : "false"}"
       aria-controls="knh-dv-${esc(dv.ma)}">
       <span class="knh-dv__ten"><b>${esc(dv.ten)}</b><small>${esc(dv.mo_ta)}</small></span>
@@ -311,8 +334,9 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       <div class="kntt-cuoi">
         <div class="rowbtns">
           ${dv.kiem_duoc ? `<button type="button" class="btn btn--sm" data-kntt-kiem="${esc(dv.ma)}">${esc(nhanKiem)}</button>` : ""}
-          <button type="button" class="btn btn--sm btn--primary" data-kntt-luu="${esc(dv.ma)}">Lưu thay đổi</button>
-          ${knttTip(`Giải thích ${nhanKiem} và Lưu thay đổi`, tipCuoi)}
+          <button type="button" class="btn btn--sm btn--primary" data-kntt-luu="${esc(dv.ma)}">${esc(laVanChuyen ? nhanLuu : "Lưu thay đổi")}</button>
+          ${nutSuDung}
+          ${knttTip(`Giải thích ${nhanKiem} và thao tác cấu hình`, tipCuoi)}
         </div>
         <span class="row__sub kntt-kq" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
       </div>
@@ -379,11 +403,23 @@ async function knttXuLyLoiTacDong(err, thuLaiFn) {
     });
     return true;
   }
+  if (maLoi === "chan_doi_cau_hinh_van_chuyen" || maLoi === "chan_xoa_khi_dang_su_dung") {
+    await hoiHop({
+      tieu_de: "Không thể thay đổi cấu hình vận chuyển lúc này",
+      canh_bao: {
+        tieu_de: "Bảo toàn vận đơn hiện có",
+        muc: [err.message],
+      },
+      nut: "Đã hiểu",
+      an_huy: true,
+    });
+    return true;
+  }
   if (maLoi === "can_xac_nhan_anh_huong") {
     const ok = await hoiHop({
-      tieu_de: "Xác nhận thay đổi cấu hình nền tảng",
+      tieu_de: "Xác nhận thay đổi cấu hình",
       canh_bao: {
-        tieu_de: `Ảnh hưởng tới ${soTk} tài khoản hiện có`,
+        tieu_de: `Ảnh hưởng tới ${soTk} đối tượng đang hoạt động`,
         muc: [err.message],
       },
       nut: "Xác nhận tiếp tục",
@@ -395,17 +431,56 @@ async function knttXuLyLoiTacDong(err, thuLaiFn) {
   return false;
 }
 
+async function knttDatSuDungVanChuyen(hang, napLai, xacNhan = false) {
+  try {
+    const r = await api("/ket-noi/van-chuyen/su-dung", {
+      method: "PUT",
+      body: JSON.stringify({ hang, xac_nhan: xacNhan }),
+    });
+    toast(hang === "none"
+      ? "Đã ngừng sử dụng dịch vụ vận chuyển (thông tin kết nối và vận đơn cũ được giữ nguyên)."
+      : `Đã kích hoạt sử dụng ${r.nhan} trên môi trường Production.`);
+    await napLai();
+  } catch (err) {
+    if (err && err.ma === 409 && err.chi_tiet && err.chi_tiet.ma_loi === "can_xac_nhan_van_chuyen") {
+      const loai = err.chi_tiet.loai || "";
+      const tieuDe = loai === "ngung_su_dung"
+        ? "Ngừng sử dụng dịch vụ vận chuyển?"
+        : (loai === "chuyen_hang" ? "Chuyển đơn vị vận chuyển?" : "Kích hoạt vận chuyển Production?");
+      const nut = loai === "ngung_su_dung"
+        ? "Xác nhận ngừng sử dụng"
+        : (loai === "chuyen_hang" ? "Xác nhận chuyển hãng" : "Xác nhận sử dụng");
+      const ok = await hoiHop({
+        tieu_de: tieuDe,
+        canh_bao: loai === "ngung_su_dung"
+          ? null
+          : { tieu_de: "Cảnh báo môi trường Production", muc: [err.message] },
+        anh_huong: loai === "ngung_su_dung" ? [err.message] : null,
+        nut,
+        nguy_hiem: loai !== "ngung_su_dung",
+      });
+      if (ok) await knttDatSuDungVanChuyen(hang, napLai, true);
+      return;
+    }
+    toast(err.message, true);
+  }
+}
+
 async function knttLuu(the, ma, napLai, xacNhan = false) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   const gia_tri = knttGom(the, true);
-  if (!Object.keys(gia_tri).length) {
+  const laVanChuyen = ma === "ghn" || ma === "ghtk";
+  const canProd = Boolean(laVanChuyen && the.classList && the.classList.contains("is-can-prod"));
+  if (!Object.keys(gia_tri).length && !canProd) {
     toast("Chưa đổi ô nào — nhập giá trị rồi bấm Lưu.", true);
     return;
   }
   try {
+    const payload = { gia_tri, xac_nhan_anh_huong: xacNhan };
+    if (laVanChuyen) payload.ap_dung_production = true;
     const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(ma)}`, {
       method: "PUT",
-      body: JSON.stringify({ gia_tri, xac_nhan_anh_huong: xacNhan }),
+      body: JSON.stringify(payload),
     });
     if (r.hong.length) {
       const tb = `Lưu được ${r.da_luu.length}, hỏng ${r.hong.length}: ` + r.hong.map((h) => h.loi).join("; ");
@@ -431,8 +506,10 @@ async function knttKiem(the, ma, napLai) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   if (kq) kq.textContent = "đang kiểm…";
   try {
+    const body = { gia_tri: knttGom(the, true) };
+    if (ma === "ghn" || ma === "ghtk") body.ap_dung_production = true;
     const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(ma)}/kiem-tra`, {
-      method: "POST", body: JSON.stringify({ gia_tri: knttGom(the, true) }),
+      method: "POST", body: JSON.stringify(body),
     });
     const ghi = r.dung_gia_tri_luu ? "" : " (kiểm bằng giá trị CHƯA LƯU — kết quả không ghi vào trạng thái)";
     const tb = (r.ok ? "✓ " : "✗ ") + r.chi_tiet + ghi;
@@ -505,6 +582,14 @@ function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
         if (!sua) input.value = "";
         (sua ? input : wrap.querySelector("[data-kntt-sua-bi-mat]")).focus();
         return;
+      }
+      if (b.dataset.knttVcDung) {
+        b.disabled = true;
+        try {
+          return await knttDatSuDungVanChuyen(b.dataset.knttVcDung, napLai, false);
+        } finally {
+          b.disabled = false;
+        }
       }
       if (b.dataset.knttLuu) return await knttLuu(the, b.dataset.knttLuu, napLai);
       if (b.dataset.knttLuuEnv) {
@@ -601,7 +686,7 @@ async function ganKetNoiTichHop(goc) {
       <h2 class="panel__head kntt-dau-panel">
         <span class="kntt-dau-panel__trai">Tích hợp hệ thống ngoài
           ${knttTip("Giải thích Tích hợp hệ thống ngoài",
-            '<span class="sla-tip__y"><b>Kết nối</b> phản ánh tình trạng cấu hình và kết quả kiểm tra gần nhất; <b>Sử dụng</b> phản ánh dịch vụ đang được chọn trong <code>.env</code> — hai trạng thái này độc lập nhau.</span>'
+            '<span class="sla-tip__y"><b>Kết nối</b> phản ánh tình trạng cấu hình và kết quả kiểm tra gần nhất; <b>Sử dụng</b> phản ánh dịch vụ đang được kích hoạt trong nghiệp vụ — hai trạng thái này độc lập nhau.</span>'
             + '<span class="sla-tip__y">Bấm vào từng dịch vụ để mở cấu hình. Bí mật được mã hóa trong CSDL và không hiển thị lại đầy đủ.</span>')}
           ${d.vault_san_sang ? "" : '<span class="tag tag--halt">Vault chưa cấu hình — chỉ xem được</span>'}
         </span>

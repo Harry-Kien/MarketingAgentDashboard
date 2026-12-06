@@ -78,7 +78,7 @@ async def sua_chinh_sach(body: ChinhSachIn,
         hd = uy_quyen.DANH_MUC.get(ma)
         if hd is None:
             loi.append(f"Không có hành động {ma!r}")
-        elif not (hd.ho_tro and hd.cau_hinh_duoc):
+        elif not uy_quyen.cho_phep_doi_muc(hd):
             loi.append(f"«{hd.ten}» không đổi được mức")
         elif m.muc not in uy_quyen.MUC:
             loi.append(f"Mức không hợp lệ cho «{hd.ten}»: {m.muc!r}")
@@ -123,6 +123,14 @@ async def _thi_hanh(dx: dict, nguoi: dict) -> tuple[bool, dict, str | None, Any]
     hanh_dong = dx["hanh_dong"]
     ts = dx.get("tham_so") or {}
     cid = dx["conversation_id"]
+    hd = uy_quyen.DANH_MUC.get(hanh_dong)
+    if hanh_dong != "sua_don" and (hd is None or not hd.ho_tro):
+        return (
+            False,
+            {},
+            "Dịch vụ nghiệp vụ tương ứng chưa được triển khai — chặn thực thi an toàn.",
+            None,
+        )
     if hanh_dong == "sua_don":
         thu_cong = {"can_xu_ly_thu_cong": True, "da_sua": False}
         try:

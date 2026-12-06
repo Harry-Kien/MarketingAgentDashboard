@@ -132,6 +132,14 @@
         </svg>
         <span>Đơn hàng</span><b id="c-donhang" class="rail__count"></b>
       </button>
+      <button type="button" class="rail__item" data-view="sanpham">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />
+          <line x1="7" y1="7" x2="7.01" y2="7" />
+        </svg>
+        <span>Sản phẩm</span><b class="rail__count"></b>
+      </button>
       <button type="button" class="rail__item" data-view="kho">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round">
@@ -561,6 +569,26 @@
           </section>
           <aside class="cvx-ngan dh-ngan" id="orderDetail" hidden aria-label="Chi tiết đơn hàng"></aside>
         </div>
+      </section>
+
+      <!-- ============ SẢN PHẨM & KHUYẾN MÃI (WP-CM-07) ============ -->
+      <section class="view" data-view="sanpham">
+        <div class="tabbar" role="tablist" aria-label="Sản phẩm và khuyến mãi">
+          <button type="button" role="tab" class="tabbar__nut" data-tab="sp-danh-sach" aria-controls="sp-danh-sach"
+            aria-selected="false">Sản phẩm</button>
+          <button type="button" role="tab" class="tabbar__nut" data-tab="sp-khuyen-mai" aria-controls="sp-khuyen-mai"
+            aria-selected="false">Khuyến mãi</button>
+        </div>
+        <section class="tabpanel" id="sp-danh-sach" data-gan="sp-danh-sach" role="tabpanel" hidden>
+          <div class="tab__goc">
+            <p class="empty">Đang tải danh sách sản phẩm…</p>
+          </div>
+        </section>
+        <section class="tabpanel" id="sp-khuyen-mai" data-gan="sp-khuyen-mai" role="tabpanel" hidden>
+          <div class="tab__goc">
+            <p class="empty">Đang tải chương trình khuyến mãi…</p>
+          </div>
+        </section>
       </section>
 
       <!-- ============ KHO ============ -->

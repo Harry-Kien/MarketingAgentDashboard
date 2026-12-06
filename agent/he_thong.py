@@ -37,6 +37,7 @@ từng dịch vụ, cho biết cái nào sống, và mở được bằng một 
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 import httpx
 
@@ -45,7 +46,7 @@ from agent.config import settings
 
 # `can_dang_nhap`: mở ra là gặp màn hình đăng nhập của chính nó, không phải
 # lỗi. Ghi rõ để người vận hành không tưởng là hỏng.
-DICH_VU = [
+DICH_VU: list[dict[str, Any]] = [
     {
         "ma": "dashboard",
         "ten": "Trạm điều độ",
@@ -67,7 +68,7 @@ DICH_VU = [
 ]
 
 
-def muc_erp() -> dict:
+def muc_erp() -> dict[str, Any]:
     """Mục Kho/ERP, dựng theo cấu hình thay vì gõ cứng.
 
     VÌ SAO KHÔNG NẰM THẲNG TRONG `DICH_VU`

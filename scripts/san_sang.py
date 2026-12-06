@@ -692,14 +692,15 @@ def doc_van_chuyen(provider: str, co_token: bool, co_shop_id: bool,
 
 
 def kiem_van_chuyen() -> dict:
-    # Đọc qua cau_hinh_dong, không đọc thẳng settings: token điền trên
-    # dashboard nằm trong CSDL, và đọc .env thì mục này báo CHẶN "thiếu
-    # token" cho một cửa hàng đã cấu hình đúng — đỏ giả, rồi người ta thôi
-    # đọc bảng. `kiem_khoa_api` chạy trước đã nạp CSDL; không nạp được thì
-    # `lay` tự lui về .env.
+    # Đọc qua cau_hinh_dong (CSDL ưu tiên, .env dự phòng): kể cả SHIPPING_PROVIDER,
+    # GHN_API_URL và GHTK_API_URL đều có thể cấu hình trên dashboard từ KN-05.1.
     from agent import cau_hinh_dong
 
-    p = (getattr(settings, "shipping_provider", "") or "").strip().lower()
+    p = (
+        cau_hinh_dong.lay("SHIPPING_PROVIDER")
+        or getattr(settings, "shipping_provider", "")
+        or ""
+    ).strip().lower()
     if p == "ghtk":
         from agent.shipping.ghtk import KHOA_LAY_HANG
 
@@ -707,14 +708,15 @@ def kiem_van_chuyen() -> dict:
             cau_hinh_dong.lay(k) for k in KHOA_LAY_HANG)
         return doc_van_chuyen(
             provider=p, co_token=bool(cau_hinh_dong.lay("GHTK_TOKEN")),
-            co_shop_id=co_kho, url=getattr(settings, "ghtk_api_url", "") or "",
+            co_shop_id=co_kho,
+            url=cau_hinh_dong.lay("GHTK_API_URL") or getattr(settings, "ghtk_api_url", "") or "",
             ten_token="GHTK_TOKEN", ten_shop="GHTK_KHO_ID (hoặc đủ GHTK_LAY_*)",
         )
     return doc_van_chuyen(
         provider=p,
         co_token=bool(cau_hinh_dong.lay("GHN_TOKEN")),
         co_shop_id=bool(cau_hinh_dong.lay("GHN_SHOP_ID")),
-        url=getattr(settings, "ghn_api_url", "") or "",
+        url=cau_hinh_dong.lay("GHN_API_URL") or getattr(settings, "ghn_api_url", "") or "",
     )
 
 

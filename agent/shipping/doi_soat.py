@@ -468,12 +468,13 @@ async def doi_soat_mot_yeu_cau(
             "lookup_data": lookup.du_lieu_goc,
         })
 
+    ten_hang = provider_code.upper()
     if can_chuyen_thu_cong:
         if lookup.trang_thai == "not_found":
             ly_do = (
-                f"GHN báo không tìm thấy client_order_code '{client_order_code}' "
-                f"sau {so_lan} lần đối soát; chưa tự tạo lại vì GHN không bảo đảm "
-                "idempotency — cần nhân viên kiểm tra cổng GHN rồi xác nhận thủ công."
+                f"{ten_hang} báo không tìm thấy client_order_code '{client_order_code}' "
+                f"sau {so_lan} lần đối soát; chưa tự tạo lại vì {ten_hang} không bảo đảm "
+                f"idempotency — cần nhân viên kiểm tra cổng {ten_hang} rồi xác nhận thủ công."
             )
         elif lookup.trang_thai == "unsupported":
             ly_do = (
@@ -482,8 +483,8 @@ async def doi_soat_mot_yeu_cau(
             )
         else:
             ly_do = (
-                f"Không tra cứu được chắc chắn từ GHN sau {so_lan} lần đối soát; "
-                "cần nhân viên kiểm tra cổng GHN và xác nhận thủ công."
+                f"Không tra cứu được chắc chắn từ {ten_hang} sau {so_lan} lần đối soát; "
+                f"cần nhân viên kiểm tra cổng {ten_hang} và xác nhận thủ công."
             )
         await db.execute(
             """
@@ -537,7 +538,7 @@ async def doi_soat_mot_yeu_cau(
 
     tiep_theo = _tinh_doi_soat_tiep(so_lan)
     ly_do_tam = (
-        f"Đang chờ đối soát GHN lần {so_lan + 1}/{SO_LAN_DOI_SOAT_TOI_DA} "
+        f"Đang chờ đối soát {ten_hang} lần {so_lan + 1}/{SO_LAN_DOI_SOAT_TOI_DA} "
         f"(trạng thái tra cứu trước: {lookup.trang_thai})."
     )
     await db.execute(
@@ -586,21 +587,21 @@ async def quet_doi_soat_van_don(limit: int = 10) -> dict[str, int]:
     from . import service
 
     dem = {"da_xu_ly": 0, "da_khoi_phuc": 0, "thu_lai": 0, "can_thu_cong": 0}
-    da_dong_bo_luot = False
+    da_dong_bo_hang: set[str] = set()
     for _ in range(max(1, limit)):
         viec = await _nhan_viec_doi_soat()
         if viec is None:
             break
         dem["da_xu_ly"] += 1
         hang = str(viec.get("provider") or "ghn")
-        if not da_dong_bo_luot and hang in service._KHOA_THEO_HANG:
+        if hang not in da_dong_bo_hang and hang in service._KHOA_THEO_HANG:
             try:
                 await service._dong_bo_cau_hinh_hang(hang)
+                da_dong_bo_hang.add(hang)
             except Exception:  # noqa: BLE001 — doi_soat_mot_yeu_cau sẽ đọc lỗi qua kiem_loi
                 pass
-            da_dong_bo_luot = True
         kq = await doi_soat_mot_yeu_cau(
-            viec, actor="reconcile_worker", _da_dong_bo=da_dong_bo_luot
+            viec, actor="reconcile_worker", _da_dong_bo=(hang in da_dong_bo_hang)
         )
         if kq.get("trang_thai") == "reconciled":
             dem["da_khoi_phuc"] += 1

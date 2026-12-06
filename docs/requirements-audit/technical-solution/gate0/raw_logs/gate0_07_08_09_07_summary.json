@@ -1,0 +1,139 @@
+{
+  "results": [
+    {
+      "test_id": "GATE0-07",
+      "scenario_id": "GATE0-07",
+      "requirement_refs": [
+        "TI-F01",
+        "DS-08",
+        "BR-CROSS-06",
+        "IT-02"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "PostgreSQL `kiemthu` (commerce_commands + order_projections), DropResponseProxy TCP cục bộ và ERPNext `gate0_commerce`.",
+      "expected": "Đạt toàn bộ 9 ca fault injection: drop-response khôi phục 1 SO, in-flight NOT_FOUND không suy thành rollback và không tạo SO thứ 2, rollback trước commit -> rejected, crash sau dispatch/commit khôi phục từ PG, lease 2 worker loại trừ lẫn nhau, 409 mismatch, stale revision, manual_required.",
+      "actual": "Đạt 8/8 ca fault injection end-to-end PG + MariaDB; in-flight NOT_FOUND retry đúng key nhận idempotent_replay=True với tổng SO=1.",
+      "iterations": {
+        "fault_injection_cases": 9
+      },
+      "assertions": [
+        {
+          "name": "case1_drop_response_after_commit_reconciled",
+          "passed": true,
+          "proxy_seen_200": true,
+          "dropped_exc": "RemoteProtocolError",
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "COMMITTED",
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00786"
+          },
+          "erp_so_count": 1,
+          "erp_usage_count": 1,
+          "pg_projection_so": "SAL-ORD-2026-00786",
+          "pg_sync_status": "synced"
+        },
+        {
+          "name": "case2_inflight_not_found_does_not_rollback_or_duplicate",
+          "passed": true,
+          "lookup_during_inflight": "NOT_FOUND",
+          "retried_same_key": true,
+          "worker_got_replay": true,
+          "final_status": "succeeded",
+          "orig_so": "SAL-ORD-2026-00787",
+          "worker_so": "SAL-ORD-2026-00787",
+          "erp_so_count": 1,
+          "erp_usage_count": 1
+        },
+        {
+          "name": "case3_erp_rollback_before_commit_and_definite_rejection",
+          "passed": true,
+          "3a_first_500_status": 500,
+          "3a_so_after_500": 0,
+          "3a_reconcile": {
+            "claimed": true,
+            "lookup_status": "NOT_FOUND",
+            "retried_same_key": true,
+            "idempotent_replay": false,
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00788"
+          },
+          "3a_final_so_count": 1,
+          "3b_reconcile": {
+            "claimed": true,
+            "lookup_status": "NOT_FOUND",
+            "retried_same_key": true,
+            "final_status": "rejected",
+            "error_code": "INSUFFICIENT_STOCK"
+          },
+          "3b_final_so_count": 0
+        },
+        {
+          "name": "case4_crash_after_dispatch_recovers_from_pg_canonical_payload",
+          "passed": true,
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "NOT_FOUND",
+            "retried_same_key": true,
+            "idempotent_replay": false,
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00789"
+          },
+          "erp_so_count": 1
+        },
+        {
+          "name": "case5_crash_after_erp_commit_before_pg_update",
+          "passed": true,
+          "reconcile": {
+            "claimed": true,
+            "lookup_status": "COMMITTED",
+            "final_status": "succeeded",
+            "erp_doc_name": "SAL-ORD-2026-00790"
+          },
+          "erp_so_count": 1,
+          "pg_so": "SAL-ORD-2026-00790",
+          "pg_sync": "synced"
+        },
+        {
+          "name": "case6_two_workers_lease_exclusivity",
+          "passed": true,
+          "worker_a_claimed": true,
+          "worker_b_claimed": false,
+          "winners": 1
+        },
+        {
+          "name": "case7_8_same_key_replay_and_diff_payload_409_both_tiers",
+          "passed": true,
+          "pg_replay_ok": true,
+          "pg_409": true,
+          "erp_409": true
+        },
+        {
+          "name": "case9_stale_revision_blocked_and_manual_required_path",
+          "passed": true,
+          "stale_status": 409,
+          "stale_code": "STALE_ORDER_REVISION",
+          "attempt1_status": "pending_reconcile",
+          "attempt2_status": "manual_required",
+          "pg_manual_sync": "manual_required"
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_07.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Lease worker được kiểm chứng bằng 2 coroutine trên 1 tiến trình Python kết nối PG thật; chưa kiểm chứng crash SIGKILL quy mô nhiều pod FastAPI song song.",
+      "details": {}
+    }
+  ]
+}

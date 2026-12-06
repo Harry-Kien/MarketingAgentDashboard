@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import (APIRouter, Depends, Header, HTTPException, Query, Response)
 from fastapi.responses import FileResponse
@@ -113,7 +113,7 @@ async def list_orders(
     if conversation_id is not None:
         args.append(conversation_id)
         sql += f" AND o.conversation_id = ${len(args)}"
-    sql += f" ORDER BY o.created_at DESC LIMIT {int(limit)}"
+    sql += f" ORDER BY o.created_at DESC LIMIT {limit}"
     rows = await db.fetch(sql, *args)
     return [
         {
@@ -517,7 +517,7 @@ async def list_orders_bang(
         {_SQL_SELECT_DON_CO_BAN}
         WHERE {where_sql}
         ORDER BY o.created_at DESC, o.id DESC
-        LIMIT {int(page_size)} OFFSET {int(offset)}
+        LIMIT {page_size} OFFSET {offset}
         """,
         *args,
     )
@@ -916,17 +916,26 @@ async def da_thu_tien(order_id: str, body: DaThuTienIn,
 
 
 @router.get("/van-chuyen/cau-hinh")
-async def van_chuyen_cau_hinh(_quyen: dict = Depends(can_quyen("don.doc"))) -> dict:
-    """Màn Đơn hàng hỏi: đã nối hãng thật chưa — để biết có hiện nút tạo vận đơn."""
-    from agent.config import settings
+async def van_chuyen_cau_hinh(
+    chi_tiet: bool = False,
+    _quyen: dict = Depends(can_quyen("don.doc")),
+) -> dict:
+    """Màn Đơn hàng hỏi: hãng nào đang được sử dụng — đồng bộ động từ CSDL (KN-05.1)."""
+    from agent import cau_hinh_dong
+    from agent.shipping import service
 
-    hang = (settings.shipping_provider or "mock").strip().lower()
+    await cau_hinh_dong.dong_bo(nhom="van_chuyen", nem_loi=False)
+    if chi_tiet:
+        return await service.thong_tin_van_hanh_van_chuyen(dong_bo=False)
+    hang = service.hang_van_chuyen_hien_hanh()
     return {"hang": hang, "that": hang in HANG_THAT}
 
 
 class VanDonIn(BaseModel):
-    # Trống = hãng mặc định (SHIPPING_PROVIDER).
+    # Giữ tương thích ngược, nhưng KHÔNG cho phép truyền hãng khác hãng đang sử dụng.
     hang: str = Field("", max_length=10)
+    # Vân tay cấu hình hãng + tài khoản tại thời điểm nhân viên mở hộp thoại xác nhận (KN-05.1).
+    van_tay_van_hanh: str = Field("", max_length=32)
 
 
 @router.post("/orders/{order_id}/van-don")
@@ -935,39 +944,97 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
     """
     Tạo vận đơn GHN/GHTK cho một đơn đã chốt — nút "Tạo vận đơn" trên màn
     Đơn hàng. Bốn chốt (trạng thái, đủ thông tin, đã giữ hàng, chống trùng)
-    nằm trong `shipping.service.tao_van_don_cho_don`; hàm ấy có từ lâu nhưng
-    trước 29.10.2026 không nối vào đâu cả.
+    nằm trong `shipping.service.tao_van_don_cho_don`.
 
-    TỪ CHỐI hãng giả lập: vận đơn giả vẫn nhắn khách "đã bàn giao cho hãng,
-    mã vận đơn …" — một mã không tra được ở đâu, cho một kiện chưa rời kệ.
-
-    Khoá theo mã đơn trong lúc gọi hãng: bấm hai lần (hai tab, mạng chậm)
-    không được tạo hai vận đơn — chốt "chưa có mã vận đơn" chỉ đọc, hai lời
-    gọi cùng lúc đều thấy chưa có.
+    KN-05.1:
+    - Đồng bộ SHIPPING_PROVIDER và cấu hình hãng từ CSDL trước khi tạo.
+    - Bắt buộc dùng đúng hãng đang được quản trị viên thiết lập (`ghn` / `ghtk`);
+      từ chối nếu đang ngừng sử dụng (`none` / `mock`) hoặc `body.hang` khác hãng đang dùng.
+    - Kiểm tra `van_tay_van_hanh` nếu người dùng xác nhận qua hộp thoại để không âm
+      thầm tạo bằng hãng/tài khoản khác sau khi cấu hình vừa thay đổi.
+    - Giữ khoá advisory lock theo mã đơn để chống tạo trùng đồng thời.
     """
-    from agent.config import settings
+    from agent import cau_hinh_dong
     from agent.shipping import service
 
-    hang = ((body.hang if body else "") or settings.shipping_provider or "mock").strip().lower()
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
-    if hang not in HANG_THAT:
+    try:
+        await cau_hinh_dong.dong_bo(nhom="van_chuyen")
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+    hang_hien_hanh = service.hang_van_chuyen_hien_hanh()
+    if hang_hien_hanh not in HANG_THAT:
         raise HTTPException(
-            409, f"Chưa nối hãng vận chuyển thật (đang là '{hang}'). Đặt SHIPPING_PROVIDER="
-                 "ghn hoặc ghtk cùng khoá API của hãng trong .env rồi khởi động lại.")
+            409,
+            f"Chưa kích hoạt hãng vận chuyển thật (SHIPPING_PROVIDER đang là '{hang_hien_hanh}'). "
+            "Vào Kết nối & Tích hợp → Tích hợp hệ thống ngoài để cấu hình và chọn Sử dụng GHN hoặc GHTK.",
+        )
+
+    hang_yeu_cau = (body.hang if body else "").strip().lower()
+    if hang_yeu_cau and hang_yeu_cau != hang_hien_hanh:
+        tt_moi = await service.thong_tin_van_hanh_van_chuyen(dong_bo=False)
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "sai_hang_van_chuyen",
+                "hang_hien_hanh": hang_hien_hanh,
+                "cau_hinh_moi": tt_moi,
+                "thong_diep": (
+                    f"Không thể tạo vận đơn bằng hãng '{hang_yeu_cau}' vì hệ thống đang sử dụng "
+                    f"{tt_moi['ten_hang']} (SHIPPING_PROVIDER='{hang_hien_hanh}')."
+                ),
+            },
+        )
+
+    vt_yeu_cau = (body.van_tay_van_hanh if body else "").strip()
+    vt_hien = service.van_tay_van_hanh(hang_hien_hanh)
+    if vt_yeu_cau and vt_yeu_cau != vt_hien:
+        tt_moi = await service.thong_tin_van_hanh_van_chuyen(dong_bo=False)
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "cau_hinh_van_chuyen_da_doi",
+                "cau_hinh_moi": tt_moi,
+                "thong_diep": (
+                    "Cấu hình đơn vị vận chuyển hoặc tài khoản vừa thay đổi sau khi bạn mở hộp thoại xác nhận. "
+                    f"Hiện hệ thống đang sử dụng {tt_moi['ten_hang']}"
+                    + (f" ({tt_moi['tai_khoan_tom_tat']})" if tt_moi.get("tai_khoan_tom_tat") else "")
+                    + " — vui lòng xác nhận lại trước khi tạo vận đơn."
+                ),
+            },
+        )
+
+    hang = hang_hien_hanh
     don = await db.fetchrow("SELECT ma_don FROM orders WHERE id=$1", oid)
     if don is None:
         raise HTTPException(404, "Không có đơn này")
     ma_don = don["ma_don"]
-    async with db.pool().acquire() as conn:
-        if not await conn.fetchval(
-                "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don):
-            raise HTTPException(409, "Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.")
-        try:
-            kq = await service.tao_van_don_cho_don(ma_don, hang)
-        finally:
-            await conn.execute("SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don)
+    tok_vt = service._VAN_TAY_XAC_NHAN.set(vt_yeu_cau)
+    try:
+        async with db.pool().acquire() as conn:
+            if not await conn.fetchval(
+                    "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don):
+                raise HTTPException(409, "Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.")
+            try:
+                kq = await service.tao_van_don_cho_don(ma_don, hang)
+            finally:
+                await conn.execute("SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don)
+    finally:
+        service._VAN_TAY_XAC_NHAN.reset(tok_vt)
     if not kq.ok:
+        ma_loi = (kq.thong_tin_them or {}).get("ma_loi")
+        if ma_loi == "cau_hinh_van_chuyen_da_doi":
+            tt_moi = await service.thong_tin_van_hanh_van_chuyen(dong_bo=False)
+            raise HTTPException(
+                409,
+                {
+                    "ma_loi": "cau_hinh_van_chuyen_da_doi",
+                    "cau_hinh_moi": tt_moi,
+                    "thong_diep": kq.loi or "Cấu hình đơn vị vận chuyển vừa thay đổi — vui lòng xác nhận lại.",
+                },
+            )
         if kq.khong_ro_ket_qua:
             st_yeu_cau = (kq.thong_tin_them or {}).get("trang_thai_yeu_cau") or "unknown_timeout"
             ref_code = kq.client_order_code or (kq.thong_tin_them or {}).get("client_order_code") or ma_don
@@ -1186,12 +1253,12 @@ async def kho_tong_quan(_quyen: dict = Depends(can_quyen("kho.doc"))) -> dict:
                     g = await _cong.gia(ma)
                 except Exception:  # noqa: BLE001 — ERP sập không được làm mất bảng
                     return ma, None
-                return ma, (int(g.gia_ban) if g and g.gia_ban else None)
+                return ma, (g.gia_ban if g and g.gia_ban else None)
 
             for ma, g in await _asyncio.gather(*(_hoi_gia(m) for m in thieu_gia)):
                 gia_erp[ma] = g
 
-    ra = []
+    ra: list[dict[str, Any]] = []
     for t in ton:
         sp = danh_muc.get(t["ma"], {})
         # None = CHƯA TRA ĐƯỢC, khác hẳn 0. Gộp hai thứ là nói dối một cách

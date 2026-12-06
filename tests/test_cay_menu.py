@@ -24,10 +24,11 @@ CSS = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
 SRC = ROOT / "dashboard" / "src"
 
 SAU_MAN = [("hoithoai", "Hội thoại"), ("khachhang", "Khách hàng"), ("donhang", "Đơn hàng"),
-           ("kho", "Kho"), ("congviec", "Công việc"), ("sohieu", "Phân tích")]
+           ("sanpham", "Sản phẩm"), ("kho", "Kho"), ("congviec", "Công việc"), ("sohieu", "Phân tích")]
 CAI_DAT = [("cauhinhchung", "Cấu hình chung"), ("cauhinhai", "Cấu hình AI Agent"),
            ("nhansu", "Nhân sự &amp; Phân quyền"), ("hethong", "Hệ thống &amp; Nhật ký")]
 TAB = {
+    "sanpham": ["sp-danh-sach", "sp-khuyen-mai"],
     "congviec": ["cv-ca-truc", "cv-danh-sach"],
     "cauhinhchung": ["cc-nhan", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
     "cauhinhai": ["ai-co-ban", "ai-tri-thuc", "ai-ky-nang", "ai-chinh-sach", "ai-phong-thu"],

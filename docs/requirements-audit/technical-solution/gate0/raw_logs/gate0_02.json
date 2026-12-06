@@ -1,0 +1,369 @@
+{
+  "subtests": {
+    "branch1_shipping_info_amend": {
+      "status": 200,
+      "rev": 2,
+      "same_so": true,
+      "passed": true
+    },
+    "increase_qty_sufficient_stock": {
+      "status": 200,
+      "branch": "update_child_qty_rate_wrapped",
+      "sre": 3.0,
+      "passed": true
+    },
+    "decrease_qty_releases_sre": {
+      "status": 200,
+      "sre": 2.0,
+      "passed": true
+    },
+    "add_remove_sku_and_tif02_amend_discount": {
+      "s2_sre_after_add": 1.0,
+      "s2_sre_after_remove": 0,
+      "new_so": "SAL-ORD-2026-00724-1",
+      "erp_grand_total": 290000.0,
+      "passed": true
+    },
+    "increase_over_stock_rollback_preserves_old_so": {
+      "status": 417,
+      "code": "INSUFFICIENT_STOCK",
+      "active_so": "SAL-ORD-2026-00724-1",
+      "sre": 3.0,
+      "passed": true
+    },
+    "amend_falls_below_promo_min_amt": {
+      "status": 409,
+      "code": "PROMO_MIN_ORDER_NOT_MET",
+      "passed": true
+    },
+    "keep_same_voucher_no_self_double_count": {
+      "status": 200,
+      "new_so": "SAL-ORD-2026-00724-2",
+      "erp_grand_total": 370000.0,
+      "pol_v1_used_count": 1,
+      "pol_v1_active": 1,
+      "passed": true
+    },
+    "fault_injection_after_old_cancel_preserves_old_so": {
+      "status": 500,
+      "code": "INJECTED_FAULT_AFTER_OLD_SO_CANCEL",
+      "old_so_docstatus": 1,
+      "lock_active_so": "SAL-ORD-2026-00724-2",
+      "lock_revision": 7,
+      "pol_v1_used": 1,
+      "pol_v2_used": 0,
+      "sku1_sre": 3.0,
+      "passed": true
+    },
+    "switch_voucher_before_handoff_atomic": {
+      "status": 200,
+      "new_so": "SAL-ORD-2026-00724-3",
+      "erp_grand_total": 280000.0,
+      "pol_v1_used": 0,
+      "pol_v2_used": 1,
+      "revision": 8,
+      "passed": true
+    },
+    "stale_revision_blocked": {
+      "status": 409,
+      "code": "STALE_ORDER_REVISION",
+      "passed": true
+    },
+    "amend_after_handoff_blocked": {
+      "deliver_ok": true,
+      "post_amend_status": 409,
+      "post_amend_code": "ALREADY_HANDED_OFF",
+      "passed": true
+    }
+  },
+  "final_order": {
+    "order_lock": {
+      "cskh_order_id": "GATE0-02-ORD-G12-72105",
+      "active_sales_order": "SAL-ORD-2026-00724-3",
+      "current_revision": 9,
+      "status": "HANDED_OFF",
+      "delivery_note": "MAT-DN-2026-00013",
+      "updated_at": "2026-12-05 12:01:55"
+    },
+    "sales_orders": [
+      {
+        "name": "SAL-ORD-2026-00724",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "amended_from": null,
+        "total": 280000.0,
+        "net_total": 280000.0,
+        "discount_amount": 0.0,
+        "grand_total": 280000.0,
+        "per_delivered": 0.0,
+        "gate0_promo_code": "",
+        "gate0_promo_discount_vnd": 0
+      },
+      {
+        "name": "SAL-ORD-2026-00724-1",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "amended_from": "SAL-ORD-2026-00724",
+        "total": 290000.0,
+        "net_total": 290000.0,
+        "discount_amount": 0.0,
+        "grand_total": 290000.0,
+        "per_delivered": 0.0,
+        "gate0_promo_code": "GATE0-02-POL1-G12-72105",
+        "gate0_promo_discount_vnd": 10000
+      },
+      {
+        "name": "SAL-ORD-2026-00724-2",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "amended_from": "SAL-ORD-2026-00724-1",
+        "total": 370000.0,
+        "net_total": 370000.0,
+        "discount_amount": 0.0,
+        "grand_total": 370000.0,
+        "per_delivered": 0.0,
+        "gate0_promo_code": "GATE0-02-POL1-G12-72105",
+        "gate0_promo_discount_vnd": 10000
+      },
+      {
+        "name": "SAL-ORD-2026-00724-3",
+        "docstatus": 1,
+        "status": "To Bill",
+        "amended_from": "SAL-ORD-2026-00724-2",
+        "total": 280000.0,
+        "net_total": 280000.0,
+        "discount_amount": 0.0,
+        "grand_total": 280000.0,
+        "per_delivered": 100.0,
+        "gate0_promo_code": "GATE0-02-POL2-G12-72105",
+        "gate0_promo_discount_vnd": 20000
+      }
+    ],
+    "sales_order_items": [
+      {
+        "parent": "SAL-ORD-2026-00724",
+        "name": "otr319o4sc",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "qty": 2.0,
+        "price_list_rate": 100000.0,
+        "discount_amount": 0.0,
+        "rate": 100000.0,
+        "amount": 200000.0,
+        "net_amount": 200000.0,
+        "distributed_discount_amount": 0.0,
+        "gate0_line_discount_vnd": 0,
+        "gate0_net_line_total_vnd": 200000
+      },
+      {
+        "parent": "SAL-ORD-2026-00724",
+        "name": "ou8acprp2m",
+        "item_code": "GATE0-02-S2-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "qty": 1.0,
+        "price_list_rate": 0.0,
+        "discount_amount": 0.0,
+        "rate": 80000.0,
+        "amount": 80000.0,
+        "net_amount": 80000.0,
+        "distributed_discount_amount": 0.0,
+        "gate0_line_discount_vnd": 0,
+        "gate0_net_line_total_vnd": 0
+      },
+      {
+        "parent": "SAL-ORD-2026-00724-1",
+        "name": "ougi4f3v0a",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "qty": 3.0,
+        "price_list_rate": 100000.0,
+        "discount_amount": 3333.333333,
+        "rate": 96666.666667,
+        "amount": 290000.0,
+        "net_amount": 290000.0,
+        "distributed_discount_amount": 0.0,
+        "gate0_line_discount_vnd": 10000,
+        "gate0_net_line_total_vnd": 290000
+      },
+      {
+        "parent": "SAL-ORD-2026-00724-2",
+        "name": "out37cgg06",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "qty": 3.0,
+        "price_list_rate": 100000.0,
+        "discount_amount": 3333.333333,
+        "rate": 96666.666667,
+        "amount": 290000.0,
+        "net_amount": 290000.0,
+        "distributed_discount_amount": 0.0,
+        "gate0_line_discount_vnd": 10000,
+        "gate0_net_line_total_vnd": 290000
+      },
+      {
+        "parent": "SAL-ORD-2026-00724-2",
+        "name": "outnc8385g",
+        "item_code": "GATE0-02-S2-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "qty": 1.0,
+        "price_list_rate": 80000.0,
+        "discount_amount": 0.0,
+        "rate": 80000.0,
+        "amount": 80000.0,
+        "net_amount": 80000.0,
+        "distributed_discount_amount": 0.0,
+        "gate0_line_discount_vnd": 0,
+        "gate0_net_line_total_vnd": 80000
+      },
+      {
+        "parent": "SAL-ORD-2026-00724-3",
+        "name": "ovhe91ct3h",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "qty": 3.0,
+        "price_list_rate": 100000.0,
+        "discount_amount": 6666.666667,
+        "rate": 93333.333333,
+        "amount": 280000.0,
+        "net_amount": 280000.0,
+        "distributed_discount_amount": 0.0,
+        "gate0_line_discount_vnd": 20000,
+        "gate0_net_line_total_vnd": 280000
+      }
+    ],
+    "sres": [
+      {
+        "name": "MAT-SRE-2026-00366",
+        "voucher_no": "SAL-ORD-2026-00724",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 2.0,
+        "reserved_qty": 2.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00367",
+        "voucher_no": "SAL-ORD-2026-00724",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 3.0,
+        "reserved_qty": 3.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00368",
+        "voucher_no": "SAL-ORD-2026-00724",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 2.0,
+        "reserved_qty": 2.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00369",
+        "voucher_no": "SAL-ORD-2026-00724",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 2.0,
+        "reserved_qty": 2.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00370",
+        "voucher_no": "SAL-ORD-2026-00724",
+        "item_code": "GATE0-02-S2-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 1.0,
+        "reserved_qty": 1.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00371",
+        "voucher_no": "SAL-ORD-2026-00724-1",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 3.0,
+        "reserved_qty": 3.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00372",
+        "voucher_no": "SAL-ORD-2026-00724-2",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 3.0,
+        "reserved_qty": 3.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00373",
+        "voucher_no": "SAL-ORD-2026-00724-2",
+        "item_code": "GATE0-02-S2-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 2,
+        "status": "Cancelled",
+        "voucher_qty": 1.0,
+        "reserved_qty": 1.0,
+        "delivered_qty": 0.0
+      },
+      {
+        "name": "MAT-SRE-2026-00374",
+        "voucher_no": "SAL-ORD-2026-00724-3",
+        "item_code": "GATE0-02-S1-G12-72105",
+        "warehouse": "POC-WH-MAIN - POC",
+        "docstatus": 1,
+        "status": "Delivered",
+        "voucher_qty": 3.0,
+        "reserved_qty": 3.0,
+        "delivered_qty": 3.0
+      }
+    ],
+    "delivery_notes": [
+      {
+        "name": "MAT-DN-2026-00013",
+        "docstatus": 1,
+        "is_return": 0,
+        "return_against": null,
+        "grand_total": 280000.0
+      }
+    ],
+    "return_delivery_notes": [],
+    "coupon_usages": [
+      {
+        "id": 52,
+        "policy_code": "GATE0-02-POL1-G12-72105",
+        "cskh_contact_id": "c02-G12-72105",
+        "sales_order": "SAL-ORD-2026-00724-1",
+        "status": "released"
+      },
+      {
+        "id": 53,
+        "policy_code": "GATE0-02-POL1-G12-72105",
+        "cskh_contact_id": "c02-G12-72105",
+        "sales_order": "SAL-ORD-2026-00724-2",
+        "status": "released"
+      },
+      {
+        "id": 54,
+        "policy_code": "GATE0-02-POL2-G12-72105",
+        "cskh_contact_id": "c02-G12-72105",
+        "sales_order": "SAL-ORD-2026-00724-3",
+        "status": "active"
+      }
+    ]
+  }
+}

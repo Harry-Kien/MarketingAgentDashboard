@@ -259,6 +259,7 @@ class PostgresContactRepository:
                 FROM contacts contact
                 LEFT JOIN nguoi_dung chu ON chu.id = contact.owner_user_id
                 WHERE contact.id = $1
+                  AND contact.status <> 'deleted'
                   -- Mở thẳng id một nhóm cũng 404: Customer 360 của một
                   -- NHÓM là hồ sơ khách không có người thật nào đứng sau.
                   AND {sql_khong_phai_nhom("contact")}
@@ -619,7 +620,7 @@ class PostgresContactRepository:
         async with self._pool_provider().acquire() as connection:
             return bool(
                 await connection.fetchval(
-                    """
+                    f"""
                     SELECT count(point.id) > 0
                        AND bool_and(membership.role IN ('owner', 'manager'))
                     FROM contact_merges merge_row
@@ -629,6 +630,7 @@ class PostgresContactRepository:
                       ON membership.account_id = point.channel_account_id
                      AND membership.user_id = $2
                     WHERE merge_row.id = $1 AND merge_row.status = 'active'
+                      AND {sql_khong_phai_diem_phong_thu("point")}
                     """,
                     merge_id,
                     user_id,
@@ -642,19 +644,35 @@ class PostgresContactRepository:
         user_id: UUID,
         is_admin: bool,
     ) -> bool:
-        if is_admin:
-            return True
         async with self._pool_provider().acquire() as connection:
+            if is_admin:
+                return bool(
+                    await connection.fetchval(
+                        f"""
+                        SELECT 1 FROM contacts contact
+                        WHERE contact.id = $1
+                          AND contact.status <> 'deleted'
+                          AND {sql_khong_phai_nhom("contact")}
+                          AND {sql_khong_phai_khach_phong_thu("contact")}
+                        """,
+                        contact_id,
+                    )
+                )
             return bool(
                 await connection.fetchval(
                     f"""
                     SELECT count(point.id) > 0
                        AND bool_and(membership.role IN ('owner', 'manager'))
-                    FROM contact_points point
+                    FROM contacts contact
+                    JOIN contact_points point
+                      ON point.contact_id = contact.id
                     LEFT JOIN account_memberships membership
                       ON membership.account_id = point.channel_account_id
                      AND membership.user_id = $2
-                    WHERE point.contact_id = $1
+                    WHERE contact.id = $1
+                      AND contact.status <> 'deleted'
+                      AND {sql_khong_phai_nhom("contact")}
+                      AND {sql_khong_phai_khach_phong_thu("contact")}
                       AND {sql_khong_phai_diem_phong_thu("point")}
                     """,
                     contact_id,
@@ -839,23 +857,43 @@ def _scope(user: Mapping[str, Any]) -> tuple[UUID, bool]:
     return UUID(str(user["id"])), "khach.xem_tat_ca" in user.get("quyen", ())
 
 
-async def _chan_neu_khong_thay(repository: PostgresContactRepository,
-                               contact_id: UUID, user: dict) -> None:
+async def _chan_neu_khong_thay(
+    repository: PostgresContactRepository,
+    contact_id: UUID,
+    user: dict,
+    *,
+    muc: str = "tat",
+    doi_quyen_sua: bool = False,
+) -> dict[str, Any]:
     """
-    404 nếu khách nằm ngoài phạm vi kênh của người này — cùng mệnh đề với
-    `contact_detail`. Người xem-tất-cả không bị lọc kênh (khách chưa có danh
-    tính kênh nào, ví dụ nhập tay, vẫn sửa được), nhưng luôn chặn khách chỉ
-    thuộc Phòng thử và kiểm khách tồn tại trước khi trả lịch sử/thao tác.
+    Chốt phạm vi kênh (`account_memberships`) và tầm nhìn phụ trách (`muc`) cho Customer 360.
+
+    - Ngoài phạm vi kênh hoặc ở mức `an` với khách của người khác -> 404 (không tiết lộ sự tồn tại).
+    - Khi `doi_quyen_sua=True` ở mức `an_noi_dung` / `chi_doc` với khách do nhân viên khác phụ trách -> 403.
     """
     user_id, is_admin = _scope(user)
     if is_admin:
         if hasattr(repository, "_pool_provider"):
             async with repository._pool_provider().acquire() as conn:
                 await _khach_ton_tai(conn, contact_id)
-        return
-    if await repository.get_visible(contact_id=contact_id, user_id=user_id,
-                                    is_admin=False) is None:
+        return {"id": contact_id, "can_view_pii": True, "owner_user_id": None}
+    contact = await repository.get_visible(
+        contact_id=contact_id, user_id=user_id, is_admin=False
+    )
+    if contact is None:
         raise HTTPException(404, "Không tìm thấy contact")
+    if (
+        muc == "an"
+        and contact.get("owner_user_id")
+        and str(contact["owner_user_id"]) != str(user_id)
+    ):
+        raise HTTPException(404, "Không tìm thấy contact")
+    if doi_quyen_sua and not pham_vi.duoc_tra_loi(user, contact, muc=muc):
+        raise HTTPException(
+            403,
+            "Khách đang do nhân viên khác phụ trách — bạn không có quyền chỉnh sửa hồ sơ này.",
+        )
+    return contact
 
 
 def _raise_identity(exc: IdentityError) -> None:
@@ -902,6 +940,7 @@ async def list_contacts(
         if not pham_vi.duoc_xem_noi_dung(user, row, muc=muc):
             cong_khai["phone"] = _mask_phone(cong_khai.get("phone"))
             cong_khai["email"] = _mask_email(cong_khai.get("email"))
+            cong_khai["profile"] = {}
             cong_khai["pii_masked"] = True
             cong_khai["an_noi_dung"] = True
         ra.append(cong_khai)
@@ -953,6 +992,7 @@ async def contact_detail(
     if not pham_vi.duoc_xem_noi_dung(user, contact, muc=muc):
         cong_khai["phone"] = _mask_phone(cong_khai.get("phone"))
         cong_khai["email"] = _mask_email(cong_khai.get("email"))
+        cong_khai["profile"] = {}
         cong_khai["pii_masked"] = True
         cong_khai["an_noi_dung"] = True
         cong_khai["ai_memory"] = []
@@ -1065,6 +1105,7 @@ async def gan_nhan_khach(
     body: NhanKhachIn,
     user: dict = Depends(can_quyen("khach.sua")),
     repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
     """
     Gắn nhãn khách (chỉ ở Customer 360 — nhãn khách đi theo HỒ SƠ, không theo
@@ -1075,7 +1116,9 @@ async def gan_nhan_khach(
     nhãn là việc của người chăm khách hằng ngày, cùng tầm với trường thông
     tin khách — đòi vai trò quản lý là nhân viên không gắn được nhãn nào.
     """
-    await _chan_neu_khong_thay(repository, contact_id, user)
+    await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             await _khach_ton_tai(conn, contact_id)
@@ -1098,8 +1141,11 @@ async def go_nhan_khach(
     nhan_id: UUID,
     user: dict = Depends(can_quyen("khach.sua")),
     repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> None:
-    await _chan_neu_khong_thay(repository, contact_id, user)
+    await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             await _khach_ton_tai(conn, contact_id)
@@ -1179,6 +1225,7 @@ class ChuSoHuuIn(BaseModel):
 async def _khach_ton_tai(conn, contact_id: UUID) -> None:
     co = await conn.fetchval(
         "SELECT 1 FROM contacts WHERE id = $1 AND status <> 'deleted' "
+        f"AND {sql_khong_phai_nhom('contacts')} "
         f"AND {sql_khong_phai_khach_phong_thu('contacts')}",
         contact_id)
     if not co:
@@ -1202,6 +1249,7 @@ async def giao_khach(
     contact_id: UUID,
     body: ChuSoHuuIn,
     user: dict = Depends(can_quyen("khach.giao")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
 ) -> dict[str, Any]:
     """
     Giao khách cho một nhân viên.
@@ -1211,6 +1259,7 @@ async def giao_khach(
     vào, mà chủ thì không gửi được tin. Nó không hỏng — nó chỉ im, và triệu
     chứng duy nhất là một khách hàng thôi nhắn lại.
     """
+    await _chan_neu_khong_thay(repository, contact_id, user)
     async with db.pool().acquire() as connection:
         async with connection.transaction():
             await _khach_ton_tai(connection, contact_id)
@@ -1263,6 +1312,7 @@ async def thu_hoi_khach(
     contact_id: UUID,
     ly_do: str = Query(min_length=3, max_length=500),
     user: dict = Depends(can_quyen("khach.giao")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
 ) -> dict[str, Any]:
     """
     Thu hồi: khách quay về trạng thái của chung.
@@ -1271,6 +1321,7 @@ async def thu_hoi_khach(
     không ghi thì khoảng trống giữa hai lần giao trở nên vô hình, và "từ lúc
     nào khách này không còn ai phụ trách" là câu hỏi không trả lời được.
     """
+    await _chan_neu_khong_thay(repository, contact_id, user)
     async with db.pool().acquire() as connection:
         async with connection.transaction():
             await _khach_ton_tai(connection, contact_id)
@@ -1293,6 +1344,7 @@ class GiaoHangLoatIn(BaseModel):
 async def giao_khach_hang_loat(
     body: GiaoHangLoatIn,
     user: dict = Depends(can_quyen("khach.giao")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
 ) -> dict[str, Any]:
     """
     Giao (hoặc thu hồi) NHIỀU khách cho một người trong MỘT giao dịch.
@@ -1306,6 +1358,8 @@ async def giao_khach_hang_loat(
     và không bị khoá — kiểm MỘT lần cho cả lượt, không phải mỗi khách một lần.
     """
     ids = list(dict.fromkeys(body.contact_ids))     # bỏ trùng, giữ thứ tự
+    for cid in ids:
+        await _chan_neu_khong_thay(repository, cid, user)
     ly_do = body.ly_do.strip()
     ten_nhan = None
     async with db.pool().acquire() as connection:
@@ -1367,11 +1421,12 @@ async def lich_su_chu_so_huu(
     contact_id: UUID,
     _q: dict = Depends(can_quyen("khach.doc")),
     repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
-    # Cùng chốt kênh với `contact_detail`: lịch sử giao khách nói ai phụ
-    # trách khách nào, kèm lý do — không thấy khách thì không thấy lịch sử.
+    # Cùng chốt kênh & tầm nhìn với `contact_detail`: lịch sử giao khách nói ai
+    # phụ trách khách nào, kèm lý do — không thấy khách thì không thấy lịch sử.
     # 404, không 403: 403 xác nhận khách tồn tại.
-    await _chan_neu_khong_thay(repository, contact_id, _q)
+    await _chan_neu_khong_thay(repository, contact_id, _q, muc=muc)
     ds = await db.fetch(
         "SELECT ls.id, ls.owner_user_id, ls.ly_do, ls.luc, "
         "       chu.ho_ten AS owner_ho_ten, "
@@ -1402,10 +1457,13 @@ async def lich_su_khach_tong_hop(
     contact_id: UUID,
     user: dict = Depends(can_quyen("khach.doc")),
     repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
     """Dòng thời gian tổng hợp từ dữ liệu thật: phân công, hợp nhất/hoàn tác và sự kiện cập nhật."""
-    await _chan_neu_khong_thay(repository, contact_id, user)
+    contact = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
     user_id, is_admin = _scope(user)
+    xem_noi_dung = pham_vi.duoc_xem_noi_dung(user, contact, muc=muc)
+    xem_pii = bool(contact.get("can_view_pii")) or is_admin
     co_gop = "khach.gop" in (user.get("quyen") or ())
     su_kien: list[dict[str, Any]] = []
 
@@ -1427,7 +1485,7 @@ async def lich_su_khach_tong_hop(
                 if r["owner_ho_ten"]
                 else "Thu hồi về chưa phân công"
             )
-            if r["ly_do"]:
+            if xem_noi_dung and r["ly_do"]:
                 mo_ta += f" · {r['ly_do']}"
             su_kien.append({
                 "id": f"pc:{r['id']}",
@@ -1438,90 +1496,93 @@ async def lich_su_khach_tong_hop(
                 "luc": r["luc"].isoformat(),
             })
 
-        # 2. Lịch sử hợp nhất & hoàn tác
-        merges = await conn.fetch(
-            "SELECT m.id, m.source_contact_id, m.target_contact_id, m.reason, m.status, "
-            "       m.created_at, m.reverted_at, m.revert_reason, "
-            "       src.display_name AS source_name, dst.display_name AS target_name, "
-            "       COALESCE(ai.ho_ten, ai.ten_dang_nhap) AS actor_ten, "
-            "       COALESCE(rv.ho_ten, rv.ten_dang_nhap) AS revert_ten "
-            "FROM contact_merges m "
-            "LEFT JOIN contacts src ON src.id = m.source_contact_id "
-            "LEFT JOIN contacts dst ON dst.id = m.target_contact_id "
-            "LEFT JOIN nguoi_dung ai ON ai.id = m.actor_id "
-            "LEFT JOIN nguoi_dung rv ON rv.id = m.reverted_by "
-            "WHERE m.source_contact_id = $1 OR m.target_contact_id = $1 "
-            "ORDER BY m.created_at DESC LIMIT 30",
-            contact_id,
-        )
-        for m in merges:
-            can_undo = False
-            if co_gop and m["status"] == "active":
-                can_undo = await repository.can_manage_merge(
-                    merge_id=m["id"], user_id=user_id, is_admin=is_admin,
-                )
-            su_kien.append({
-                "id": f"mg:{m['id']}",
-                "loai": "hop_nhat",
-                "tieu_de": "Hợp nhất khách hàng",
-                "mo_ta": f"Gộp «{m['source_name'] or 'Khách'}» vào «{m['target_name'] or 'Khách'}» · {m['reason']}",
-                "nguoi_thuc_hien": m["actor_ten"] or "Hệ thống",
-                "luc": m["created_at"].isoformat(),
-                "merge_id": str(m["id"]),
-                "merge_status": m["status"],
-                "can_undo": can_undo,
-            })
-            if m["status"] == "reverted" and m["reverted_at"]:
+        if xem_noi_dung:
+            # 2. Lịch sử hợp nhất & hoàn tác
+            merges = await conn.fetch(
+                "SELECT m.id, m.source_contact_id, m.target_contact_id, m.reason, m.status, "
+                "       m.created_at, m.reverted_at, m.revert_reason, "
+                "       src.display_name AS source_name, dst.display_name AS target_name, "
+                "       COALESCE(ai.ho_ten, ai.ten_dang_nhap) AS actor_ten, "
+                "       COALESCE(rv.ho_ten, rv.ten_dang_nhap) AS revert_ten "
+                "FROM contact_merges m "
+                "LEFT JOIN contacts src ON src.id = m.source_contact_id "
+                "LEFT JOIN contacts dst ON dst.id = m.target_contact_id "
+                "LEFT JOIN nguoi_dung ai ON ai.id = m.actor_id "
+                "LEFT JOIN nguoi_dung rv ON rv.id = m.reverted_by "
+                "WHERE m.source_contact_id = $1 OR m.target_contact_id = $1 "
+                "ORDER BY m.created_at DESC LIMIT 30",
+                contact_id,
+            )
+            for m in merges:
+                can_undo = False
+                if co_gop and m["status"] == "active":
+                    can_undo = await repository.can_manage_merge(
+                        merge_id=m["id"], user_id=user_id, is_admin=is_admin,
+                    )
                 su_kien.append({
-                    "id": f"rv:{m['id']}",
+                    "id": f"mg:{m['id']}",
                     "loai": "hop_nhat",
-                    "tieu_de": "Hoàn tác hợp nhất",
-                    "mo_ta": f"Tách lại «{m['source_name'] or 'Khách'}» và «{m['target_name'] or 'Khách'}»"
-                    + (f" · {m['revert_reason']}" if m["revert_reason"] else ""),
-                    "nguoi_thuc_hien": m["revert_ten"] or "Hệ thống",
-                    "luc": m["reverted_at"].isoformat(),
+                    "tieu_de": "Hợp nhất khách hàng",
+                    "mo_ta": f"Gộp «{m['source_name'] or 'Khách'}» vào «{m['target_name'] or 'Khách'}» · {m['reason']}",
+                    "nguoi_thuc_hien": m["actor_ten"] or "Hệ thống",
+                    "luc": m["created_at"].isoformat(),
+                    "merge_id": str(m["id"]),
+                    "merge_status": m["status"],
+                    "can_undo": can_undo,
                 })
+                if m["status"] == "reverted" and m["reverted_at"]:
+                    su_kien.append({
+                        "id": f"rv:{m['id']}",
+                        "loai": "hop_nhat",
+                        "tieu_de": "Hoàn tác hợp nhất",
+                        "mo_ta": f"Tách lại «{m['source_name'] or 'Khách'}» và «{m['target_name'] or 'Khách'}»"
+                        + (f" · {m['revert_reason']}" if m["revert_reason"] else ""),
+                        "nguoi_thuc_hien": m["revert_ten"] or "Hệ thống",
+                        "luc": m["reverted_at"].isoformat(),
+                    })
 
-        # 3. Sự kiện cập nhật hồ sơ từ bảng events hiện có
-        evs = await conn.fetch(
-            "SELECT id, kind, actor, detail, created_at "
-            "FROM events "
-            "WHERE ref_id = $1 "
-            "  AND kind = ANY($2::text[]) "
-            "ORDER BY created_at DESC, id DESC LIMIT 50",
-            contact_id,
-            list(_NHAN_SU_KIEN_KHACH),
-        )
-        for ev in evs:
-            detail = ev["detail"] or {}
-            if isinstance(detail, str):
-                import json as _json
-                try:
-                    detail = _json.loads(detail)
-                except ValueError:
-                    detail = {}
-            kind = ev["kind"]
-            mo_ta = ""
-            if kind == "khach.truong":
-                ds_tr = detail.get("truong") or []
-                mo_ta = f"Cập nhật các trường: {', '.join(str(x) for x in ds_tr)}" if ds_tr else "Cập nhật trường thông tin"
-            elif kind == "contact.note_added":
-                vis = "Quản lý" if detail.get("visibility") == "manager" else "Cả đội"
-                mo_ta = f"Phạm vi xem: {vis}"
-            elif kind == "contact.consent_changed":
-                tt_map = {"granted": "Đồng ý", "denied": "Từ chối", "withdrawn": "Rút lại"}
-                tt = tt_map.get(str(detail.get("status") or ""), str(detail.get("status") or ""))
-                mo_ta = f"Mục đích «{detail.get('purpose') or '?'}» → {tt}"
-            elif kind in ("nhan.gan_khach", "nhan.go_khach"):
-                mo_ta = f"Nhãn «{detail.get('ten') or detail.get('nhan_id') or '?'}»"
-            su_kien.append({
-                "id": f"ev:{ev['id']}",
-                "loai": "cap_nhat",
-                "tieu_de": _NHAN_SU_KIEN_KHACH[kind],
-                "mo_ta": mo_ta,
-                "nguoi_thuc_hien": ev["actor"] or "Hệ thống",
-                "luc": ev["created_at"].isoformat(),
-            })
+            # 3. Sự kiện cập nhật hồ sơ từ bảng events hiện có
+            evs = await conn.fetch(
+                "SELECT id, kind, actor, detail, created_at "
+                "FROM events "
+                "WHERE ref_id = $1 "
+                "  AND kind = ANY($2::text[]) "
+                "ORDER BY created_at DESC, id DESC LIMIT 50",
+                contact_id,
+                list(_NHAN_SU_KIEN_KHACH),
+            )
+            for ev in evs:
+                detail = ev["detail"] or {}
+                if isinstance(detail, str):
+                    import json as _json
+                    try:
+                        detail = _json.loads(detail)
+                    except ValueError:
+                        detail = {}
+                kind = ev["kind"]
+                if kind == "contact.note_added" and detail.get("visibility") == "manager" and not xem_pii:
+                    continue
+                mo_ta = ""
+                if kind == "khach.truong":
+                    ds_tr = detail.get("truong") or []
+                    mo_ta = f"Cập nhật các trường: {', '.join(str(x) for x in ds_tr)}" if ds_tr else "Cập nhật trường thông tin"
+                elif kind == "contact.note_added":
+                    vis = "Quản lý" if detail.get("visibility") == "manager" else "Cả đội"
+                    mo_ta = f"Phạm vi xem: {vis}"
+                elif kind == "contact.consent_changed":
+                    tt_map = {"granted": "Đồng ý", "denied": "Từ chối", "withdrawn": "Rút lại"}
+                    tt = tt_map.get(str(detail.get("status") or ""), str(detail.get("status") or ""))
+                    mo_ta = f"Mục đích «{detail.get('purpose') or '?'}» → {tt}"
+                elif kind in ("nhan.gan_khach", "nhan.go_khach"):
+                    mo_ta = f"Nhãn «{detail.get('ten') or detail.get('nhan_id') or '?'}»"
+                su_kien.append({
+                    "id": f"ev:{ev['id']}",
+                    "loai": "cap_nhat",
+                    "tieu_de": _NHAN_SU_KIEN_KHACH[kind],
+                    "mo_ta": mo_ta,
+                    "nguoi_thuc_hien": ev["actor"] or "Hệ thống",
+                    "luc": ev["created_at"].isoformat(),
+                })
 
     su_kien.sort(key=lambda x: x["luc"], reverse=True)
     return {"su_kien": su_kien[:100]}
@@ -1716,6 +1777,7 @@ async def dat_truong_khach(
     body: HoSoIn,
     user: dict = Depends(can_quyen("khach.sua")),
     repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
     """
     Ghi giá trị các trường tuỳ biến cho một khách.
@@ -1728,7 +1790,9 @@ async def dat_truong_khach(
     A sửa được hồ sơ khách kênh B chỉ bằng id — và đọc lại toàn bộ `profile`
     trong câu trả lời.
     """
-    await _chan_neu_khong_thay(repository, contact_id, user)
+    await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
     dinh_nghia = await _danh_sach_truong()
     try:
         sach = truong_khach.kiem_ho_so(dinh_nghia, body.gia_tri)
@@ -1839,18 +1903,34 @@ async def khach_vo_chu(
     nhau là con số nói một đằng, danh sách hiện một nẻo — rồi người ta thôi
     tin cả hai, và thôi nhìn cả hai.
     """
+    user_id, is_admin = _scope(_q)
     # Nhóm Zalo không có "chủ" theo nghĩa khách hàng — đếm nó là phình hàng
     # chờ bằng những dòng không ai giao được.
     dieu_kien = ("owner_user_id IS NULL AND status = 'active' AND "
                  + sql_khong_phai_nhom("contacts") + " AND "
                  + sql_khong_phai_khach_phong_thu("contacts"))
-    tong = await db.fetchrow_chac(
-        f"SELECT count(*) AS so, min(first_seen) AS lau_nhat "  # noqa: S608
-        f"FROM contacts WHERE {dieu_kien}")
-    ds = await db.fetch(
-        f"SELECT id, display_name, first_seen, last_seen "      # noqa: S608
-        f"FROM contacts WHERE {dieu_kien} "
-        f"ORDER BY first_seen LIMIT $1", limit)
+    if is_admin:
+        tong = await db.fetchrow_chac(
+            f"SELECT count(*) AS so, min(first_seen) AS lau_nhat "  # noqa: S608
+            f"FROM contacts WHERE {dieu_kien}")
+        ds = await db.fetch(
+            f"SELECT id, display_name, first_seen, last_seen "      # noqa: S608
+            f"FROM contacts WHERE {dieu_kien} "
+            f"ORDER BY first_seen LIMIT $1", limit)
+    else:
+        loc_kenh = (
+            " AND EXISTS (SELECT 1 FROM contact_points pt "
+            "JOIN account_memberships am ON am.account_id = pt.channel_account_id "
+            "AND am.user_id = $1 WHERE pt.contact_id = contacts.id AND "
+            + sql_khong_phai_diem_phong_thu("pt") + ")"
+        )
+        tong = await db.fetchrow_chac(
+            f"SELECT count(*) AS so, min(first_seen) AS lau_nhat "  # noqa: S608
+            f"FROM contacts WHERE {dieu_kien}{loc_kenh}", user_id)
+        ds = await db.fetch(
+            f"SELECT id, display_name, first_seen, last_seen "      # noqa: S608
+            f"FROM contacts WHERE {dieu_kien}{loc_kenh} "
+            f"ORDER BY first_seen LIMIT $2", user_id, limit)
     for d in ds:
         d["id"] = str(d["id"])
         for k in ("first_seen", "last_seen"):

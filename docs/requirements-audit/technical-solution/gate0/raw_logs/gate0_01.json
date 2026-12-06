@@ -1,0 +1,89 @@
+{
+  "subtests": {
+    "tif02_case1_100kx3_minus_10k_and_cod": {
+      "so_grand_total": 290000.0,
+      "soi_price_list_rate": 100000.0,
+      "soi_net_amount": 290000.0,
+      "dn_grand_total": 290000.0,
+      "quote_goods_net": 290000,
+      "quote_ship_final": 15000,
+      "quote_grand_with_ship": 305000,
+      "quote_cod": 255000,
+      "passed": true
+    },
+    "tif02_case2_multi_sku_no_leak": {
+      "so_grand_total": 340000.0,
+      "sku_a_net": 290000.0,
+      "sku_b_net": 50000.0,
+      "sku_b_discount": 0.0,
+      "passed": true
+    },
+    "tif02_case3_order_disc_largest_remainder": {
+      "so_grand_total": 340000.0,
+      "sku_a_net": 291429.0,
+      "sku_b_net": 48571.0,
+      "passed": true
+    },
+    "tif02_case4_percent_with_cap": {
+      "so_grand_total": 275000.0,
+      "promo_discount": 25000,
+      "passed": true
+    },
+    "open01_auto_promo_max_benefit_tiebreak": {
+      "chosen": "GATE0-AUTO-B-G12-72004",
+      "discount": 12000,
+      "passed": true
+    },
+    "insufficient_stock_full_rollback": {
+      "http_status": 417,
+      "error_code": "INSUFFICIENT_STOCK",
+      "so_count": 0,
+      "sre_sum": 0,
+      "policy_used": 0,
+      "usage_active": 0,
+      "passed": true
+    },
+    "voucher_total_limit_race_20r": {
+      "passed_rounds": "20/20",
+      "overcommits": 0,
+      "passed": true
+    },
+    "voucher_per_customer_race_20r": {
+      "passed_rounds": "20/20",
+      "overcommits": 0,
+      "passed": true
+    },
+    "stock_qty_1_race_20r": {
+      "passed_rounds": "20/20",
+      "oversells": 0,
+      "passed": true
+    },
+    "combined_stock_and_voucher_race": {
+      "wins_a": 1,
+      "wins_b": 1,
+      "used_count": 2,
+      "active_sre": 2.0,
+      "passed": true
+    },
+    "sufficient_stock_and_unlimited_voucher_both_succeed": {
+      "both_ok": true,
+      "active_sre": 4.0,
+      "unlimited_used_count": 2,
+      "passed": true
+    },
+    "idempotency_concurrent_same_key_and_409_mismatch": {
+      "so_count": 1,
+      "same_so_returned": true,
+      "replays": 1,
+      "mismatch_status": 409,
+      "mismatch_code": "IDEMPOTENCY_PAYLOAD_MISMATCH",
+      "passed": true
+    },
+    "two_diff_keys_same_cskh_order_id_blocked": {
+      "wins": 1,
+      "blocked_409": 1,
+      "so_count": 1,
+      "passed": true
+    }
+  }
+}

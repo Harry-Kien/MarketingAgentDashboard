@@ -82,6 +82,10 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "ngan_sach.cham_tran": ("Chi phí AI chạm trần ngân sách", _N),
     "bao_mat.injection": ("Chặn tin có dấu hiệu chèn lệnh vào AI", _N),
     "bao_mat.mcp_injection": ("Chặn dữ liệu MCP có dấu hiệu chèn lệnh", _N),
+    "bao_mat.chan_bao_thanh_cong_gia": ("Chặn AI tự báo thành công giao dịch chưa thực thi", _N),
+    "bao_mat.chan_cong_cu_cam": ("Chặn AI gọi công cụ bị cấm theo chính sách", _N),
+    "bao_mat.chan_hua_giam_gia": ("Chặn AI tự hứa hẹn giảm giá ngoài báo giá chuẩn", _N),
+    "bao_mat.chan_tham_so_gia_uu_dai": ("Chặn AI truyền đơn giá hoặc chiết khấu giả vào công cụ", _N),
     "anh.queue_that_bai": ("Không xếp được ảnh khách vào hàng xử lý", _K),
     "anh_khach.tai_that_bai": ("Không tải được ảnh khách gửi", _V),
 
@@ -209,6 +213,25 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "erp.ngat_mach": ("ERP lỗi liên tiếp — tạm ngừng gọi", _K),
     "erp.keo_trang_thai_loi": ("Không kéo được trạng thái đơn từ ERP", _K),
     "erp.vong_dong_bo_loi": ("Lỗi vòng đồng bộ ERP", _K),
+    "erp.dong_bo_cau_hinh_loi": ("Lỗi đồng bộ cấu hình ERP từ cơ sở dữ liệu", _V),
+    "van_chuyen.doi_su_dung": ("Đổi trạng thái sử dụng hãng vận chuyển", _N),
+    "oauth.meta.cau_hinh_doi_giua_phien": ("Cấu hình Meta thay đổi giữa phiên kết nối OAuth", _V),
+    "oauth.meta.loi_cau_hinh": ("Lỗi cấu hình khi kết nối Meta OAuth", _V),
+    "zalo_oa.oauth_cau_hinh_doi_giua_phien": ("Cấu hình Zalo OA thay đổi giữa phiên kết nối OAuth", _V),
+    "zalo_oa.oauth_loi_cau_hinh": ("Lỗi cấu hình khi kết nối Zalo OA OAuth", _V),
+
+    # ---------------------------------------- sản phẩm, giá bán & khuyến mãi
+    "san_pham.tao": ("Tạo sản phẩm mới trên ERP", _N),
+    "san_pham.cap_nhat": ("Cập nhật thông tin sản phẩm", _N),
+    "san_pham.doi_trang_thai": ("Đổi trạng thái kinh doanh sản phẩm", _N),
+    "san_pham.tai_anh": ("Tải ảnh đại diện sản phẩm", _N),
+    "san_pham.danh_muc_tao": ("Tạo danh mục sản phẩm", _N),
+    "san_pham.danh_muc_sua": ("Cập nhật danh mục sản phẩm", _N),
+    "gia_ban.cap_nhat": ("Cập nhật giá bán sản phẩm", _N),
+    "gia_ban.cap_nhat_loi": ("Cập nhật giá bán sản phẩm gặp lỗi", _N),
+    "khuyen_mai.tao": ("Tạo chương trình khuyến mãi", _N),
+    "khuyen_mai.cap_nhat": ("Cập nhật chương trình khuyến mãi", _N),
+    "khuyen_mai.doi_trang_thai": ("Đổi trạng thái chương trình khuyến mãi", _N),
 
     # ------------------------------------------------------------ công việc
     "cong_viec.tao": ("Tạo công việc", _N),
@@ -417,6 +440,8 @@ TIEN_TO: dict[str, str] = {
     "oauth": "Kết nối", "meta": "Meta", "media": "Tệp khách gửi", "su_co": "Sự cố",
     "nhat_ky": "Nhật ký", "backup": "Sao lưu", "canh_gac": "Sức khoẻ hệ thống",
     "poll": "Kéo tin", "webchat": "Webchat",
+    "san_pham": "Sản phẩm", "gia_ban": "Giá bán", "khuyen_mai": "Khuyến mãi",
+    "bao_mat": "Bảo mật AI", "van_chuyen": "Vận chuyển",
 }
 
 

@@ -1,0 +1,96 @@
+{
+  "subtests": {
+    "case1_drop_response_after_commit_reconciled": {
+      "proxy_seen_200": true,
+      "dropped_exc": "RemoteProtocolError",
+      "reconcile": {
+        "claimed": true,
+        "lookup_status": "COMMITTED",
+        "final_status": "succeeded",
+        "erp_doc_name": "SAL-ORD-2026-00786"
+      },
+      "erp_so_count": 1,
+      "erp_usage_count": 1,
+      "pg_projection_so": "SAL-ORD-2026-00786",
+      "pg_sync_status": "synced",
+      "passed": true
+    },
+    "case2_inflight_not_found_does_not_rollback_or_duplicate": {
+      "lookup_during_inflight": "NOT_FOUND",
+      "retried_same_key": true,
+      "worker_got_replay": true,
+      "final_status": "succeeded",
+      "orig_so": "SAL-ORD-2026-00787",
+      "worker_so": "SAL-ORD-2026-00787",
+      "erp_so_count": 1,
+      "erp_usage_count": 1,
+      "passed": true
+    },
+    "case3_erp_rollback_before_commit_and_definite_rejection": {
+      "3a_first_500_status": 500,
+      "3a_so_after_500": 0,
+      "3a_reconcile": {
+        "claimed": true,
+        "lookup_status": "NOT_FOUND",
+        "retried_same_key": true,
+        "idempotent_replay": false,
+        "final_status": "succeeded",
+        "erp_doc_name": "SAL-ORD-2026-00788"
+      },
+      "3a_final_so_count": 1,
+      "3b_reconcile": {
+        "claimed": true,
+        "lookup_status": "NOT_FOUND",
+        "retried_same_key": true,
+        "final_status": "rejected",
+        "error_code": "INSUFFICIENT_STOCK"
+      },
+      "3b_final_so_count": 0,
+      "passed": true
+    },
+    "case4_crash_after_dispatch_recovers_from_pg_canonical_payload": {
+      "reconcile": {
+        "claimed": true,
+        "lookup_status": "NOT_FOUND",
+        "retried_same_key": true,
+        "idempotent_replay": false,
+        "final_status": "succeeded",
+        "erp_doc_name": "SAL-ORD-2026-00789"
+      },
+      "erp_so_count": 1,
+      "passed": true
+    },
+    "case5_crash_after_erp_commit_before_pg_update": {
+      "reconcile": {
+        "claimed": true,
+        "lookup_status": "COMMITTED",
+        "final_status": "succeeded",
+        "erp_doc_name": "SAL-ORD-2026-00790"
+      },
+      "erp_so_count": 1,
+      "pg_so": "SAL-ORD-2026-00790",
+      "pg_sync": "synced",
+      "passed": true
+    },
+    "case6_two_workers_lease_exclusivity": {
+      "worker_a_claimed": true,
+      "worker_b_claimed": false,
+      "winners": 1,
+      "passed": true
+    },
+    "case7_8_same_key_replay_and_diff_payload_409_both_tiers": {
+      "pg_replay_ok": true,
+      "pg_409": true,
+      "erp_409": true,
+      "passed": true
+    },
+    "case9_stale_revision_blocked_and_manual_required_path": {
+      "stale_status": 409,
+      "stale_code": "STALE_ORDER_REVISION",
+      "attempt1_status": "pending_reconcile",
+      "attempt2_status": "manual_required",
+      "pg_manual_sync": "manual_required",
+      "passed": true
+    }
+  }
+}

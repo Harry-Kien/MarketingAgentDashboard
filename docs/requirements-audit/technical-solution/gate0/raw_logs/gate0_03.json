@@ -1,0 +1,49 @@
+{
+  "subtests": {
+    "cancel_waybill_mock_leaves_sre_and_voucher_intact": {
+      "shipment_id": 1,
+      "shipment_status": "cancelled",
+      "sre": 2.0,
+      "pol_used": 1,
+      "passed": true
+    },
+    "cancel_releases_sre_refunds_voucher_once_and_repeat_safe": {
+      "cancel_ok": true,
+      "same_key_replay": true,
+      "diff_key_status": 409,
+      "diff_key_code": "ALREADY_CANCELLED",
+      "sre_after": 0,
+      "pol_used_after": 0,
+      "pol_released": 1,
+      "passed": true
+    },
+    "concurrent_cancel_diff_keys_refunds_once": {
+      "results": [
+        {
+          "st": 409,
+          "ok": false,
+          "code": "ALREADY_CANCELLED"
+        },
+        {
+          "st": 200,
+          "ok": true,
+          "code": null
+        }
+      ],
+      "sre": 0,
+      "pol_used": 0,
+      "passed": true
+    },
+    "cancel_vs_handoff_race_10r": {
+      "passed_rounds": "10/10",
+      "cancel_wins": 6,
+      "handoff_wins": 4,
+      "passed": true
+    },
+    "block_cancel_after_handoff": {
+      "status": 409,
+      "code": "ALREADY_HANDED_OFF",
+      "passed": true
+    }
+  }
+}

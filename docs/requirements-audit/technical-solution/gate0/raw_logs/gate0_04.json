@@ -1,0 +1,75 @@
+{
+  "subtests": {
+    "confirm_and_waybill_do_not_reduce_actual_qty": {
+      "after_confirm_actual": 10.0,
+      "after_confirm_sre": 2.0,
+      "after_waybill_actual": 10.0,
+      "after_waybill_sre": 2.0,
+      "passed": true
+    },
+    "partial_shipment_rejected_open06": {
+      "status": 422,
+      "code": "PARTIAL_SHIPMENT_NOT_SUPPORTED",
+      "passed": true
+    },
+    "concurrent_same_key_handoff_and_409_mismatch": {
+      "dn_count": 1,
+      "same_dn": true,
+      "replays": 1,
+      "actual_after": 8.0,
+      "sle_after": 8.0,
+      "sre_after": 0,
+      "mismatch_status": 409,
+      "mismatch_code": "IDEMPOTENCY_PAYLOAD_MISMATCH",
+      "passed": true
+    },
+    "two_diff_keys_handoff_single_dn": {
+      "results": [
+        {
+          "st": 409,
+          "ok": false,
+          "code": "ALREADY_HANDED_OFF"
+        },
+        {
+          "st": 200,
+          "ok": true,
+          "code": null
+        }
+      ],
+      "dn_count": 1,
+      "actual_after": 6.0,
+      "passed": true
+    },
+    "handoff_vs_amend_race_consistent": {
+      "out": {
+        "amend": {
+          "st": 409,
+          "ok": false,
+          "code": "ALREADY_HANDED_OFF"
+        },
+        "handoff": {
+          "st": 200,
+          "ok": true,
+          "code": null
+        }
+      },
+      "lock": {
+        "cskh_order_id": "GATE0-04-O3-G345-72139",
+        "active_sales_order": "SAL-ORD-2026-00740",
+        "current_revision": 2,
+        "status": "HANDED_OFF",
+        "delivery_note": "MAT-DN-2026-00021",
+        "updated_at": "2026-12-05 12:02:34"
+      },
+      "passed": true
+    },
+    "erp_error_after_handoff_evidence_preserves_pending_and_reconciles": {
+      "first_attempt_status": 503,
+      "pg_status_preserved": "handoff_pending_stock_out",
+      "cskh_cancel_blocked": true,
+      "reconcile_retry_ok": true,
+      "final_dn_count": 1,
+      "passed": true
+    }
+  }
+}

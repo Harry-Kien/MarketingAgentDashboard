@@ -53,7 +53,9 @@ def _noi_model() -> tuple[str, str]:
 def sinh(bay_gio: datetime | None = None) -> str:
     t = (bay_gio or datetime.now(VN)).astimezone(VN)
     ten_model, noi_model = _noi_model()
-    van_chuyen = (settings.shipping_provider or "").strip().lower()
+    from agent import cau_hinh_dong
+
+    van_chuyen = (cau_hinh_dong.lay("SHIPPING_PROVIDER") or "").strip().lower()
     hang = {"ghn": "Giao Hàng Nhanh", "ghtk": "Giao Hàng Tiết Kiệm"}.get(van_chuyen)
     erp = (settings.erp_loai or "").strip().lower()
     dong = [

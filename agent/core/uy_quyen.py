@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -99,17 +100,23 @@ class HanhDong:
     ma: str
     ten: str
     mo_ta: str
-    # Hệ thống có đường THI HÀNH và KIỂM LẠI lúc thi hành không. False =
-    # "Chưa hỗ trợ — chuyển nhân viên": hiện trong danh sách cho trung thực,
-    # nhưng không đặt mức được.
+    # Hệ thống đã có Business Service/RPC thực thi và kiểm lại lúc thi hành chưa.
+    # False = "Chưa kích hoạt dịch vụ — chuyển nhân viên": mức hiệu lực luôn về
+    # `khong_su_dung` để chặn thực thi an toàn cho tới WP triển khai tương ứng.
     ho_tro: bool
     mac_dinh: str
     cau_hinh_duoc: bool = True
+    # Tách biệt trạng thái cấu hình quyền với khả năng hệ thống hỗ trợ (`ho_tro`):
+    # True cho phép quản trị lưu trước mức ủy quyền 3 cấp cho 6 hành động nghiệp vụ,
+    # nhưng chừng nào `ho_tro=False` thì thực thi thực tế vẫn bị khoá cứng.
+    cho_phep_cau_hinh_muc: bool = False
     # Quyền NGHIỆP VỤ người duyệt phải có thêm, ngoài `ai.duyet`: duyệt
     # không được là đường vòng để làm qua AI việc mình không được làm tay.
     quyen_thi_hanh: str | None = None
     co_nguong: bool = False
     ghi_chu: str = ""
+    wp_phu_thuoc: str = ""
+    tien_dieu_kien: tuple[str, ...] = ()
 
 
 DANH_MUC: dict[str, HanhDong] = {
@@ -117,16 +124,29 @@ DANH_MUC: dict[str, HanhDong] = {
         "tao_don", "Tạo đơn hàng",
         "Lên đơn từ thông tin khách đã xác nhận: giá lấy từ danh mục, tồn kho "
         "đọc sống, địa chỉ đã kiểm.",
-        ho_tro=True, mac_dinh="tu_dong", quyen_thi_hanh="don.sua", co_nguong=True,
+        ho_tro=True, mac_dinh="tu_dong", cho_phep_cau_hinh_muc=True,
+        quyen_thi_hanh="don.sua", co_nguong=True,
         ghi_chu="Ở mức Tự động, đơn từ ngưỡng giá trị trở lên vẫn chờ duyệt "
-                "(đơn nằm ở trạng thái Chờ duyệt, đã giữ hàng)."),
+                "(đơn nằm ở trạng thái Chờ duyệt, đã giữ hàng).",
+        tien_dieu_kien=(
+            "khach_da_xac_nhan",
+            "du_thong_tin_nhan_hang",
+            "gia_tu_danh_muc",
+            "du_ton_kho_song",
+        )),
     "huy_don": HanhDong(
         "huy_don", "Huỷ đơn hàng",
         "Huỷ đơn khách xin huỷ và trả hàng về kho. Không huỷ được đơn đã giao.",
-        ho_tro=True, mac_dinh="co_phe_duyet", quyen_thi_hanh="don.sua",
+        ho_tro=True, mac_dinh="co_phe_duyet", cho_phep_cau_hinh_muc=True,
+        quyen_thi_hanh="don.sua",
         ghi_chu="Ở mức Không sử dụng, AI chỉ ghi nhận yêu cầu lên đơn rồi chuyển "
                 "nhân viên. Huỷ ở đây KHÔNG huỷ bên ERP hay hãng vận chuyển — "
-                "kết quả thi hành nói rõ phần cần huỷ tay."),
+                "kết quả thi hành nói rõ phần cần huỷ tay.",
+        tien_dieu_kien=(
+            "thuoc_khach_hien_tai",
+            "khach_da_xac_nhan",
+            "open09_chua_ban_giao_van_chuyen",
+        )),
     "chuyen_nhan_vien": HanhDong(
         "chuyen_nhan_vien", "Chuyển nhân viên theo quy tắc",
         "Chuyển hội thoại cho người khi vượt thẩm quyền, thiếu căn cứ, hoặc "
@@ -137,9 +157,60 @@ DANH_MUC: dict[str, HanhDong] = {
     "sua_don": HanhDong(
         "sua_don", "Sửa đơn đã xác nhận",
         "Đổi sản phẩm, số lượng, giá trị hay thông tin giao hàng quan trọng.",
-        ho_tro=False, mac_dinh="co_phe_duyet", quyen_thi_hanh="don.sua",
+        ho_tro=False, mac_dinh="co_phe_duyet", cho_phep_cau_hinh_muc=True,
+        quyen_thi_hanh="don.sua",
         ghi_chu="AI chỉ đề xuất sửa số lượng để nhân viên duyệt. Chưa có API sửa "
-                "Sales Order tương thích; sau duyệt vẫn cần xử lý thủ công."),
+                "Sales Order tương thích; sau duyệt vẫn cần xử lý thủ công.",
+        wp_phu_thuoc="WP-PE-03, WP-PE-07a, WP-CM-10",
+        tien_dieu_kien=(
+            "thuoc_khach_hien_tai",
+            "khach_da_xac_nhan",
+            "open09_chua_ban_giao_van_chuyen",
+            "khong_co_van_don_hoat_dong",
+        )),
+    "tao_van_don": HanhDong(
+        "tao_van_don", "Tạo vận đơn", "Gửi đơn sang hãng vận chuyển.",
+        ho_tro=False, mac_dinh="co_phe_duyet", cho_phep_cau_hinh_muc=True,
+        quyen_thi_hanh="van_chuyen.tao",
+        ghi_chu="AI chưa có công cụ này — nhân viên tạo ở màn Đơn hàng. "
+                "Khi kích hoạt phải thoả trọn bộ tiền điều kiện cứng OPEN-08.",
+        wp_phu_thuoc="WP-CM-05, WP-CM-10",
+        tien_dieu_kien=(
+            "thuoc_khach_hien_tai",
+            "open08_don_da_xac_nhan",
+            "open08_du_giu_hang",
+            "open08_dia_chi_hop_le",
+            "open08_khong_trung_van_don",
+            "open08_khong_unknown_timeout",
+        )),
+    "huy_van_don": HanhDong(
+        "huy_van_don", "Yêu cầu huỷ vận đơn",
+        "Gửi yêu cầu huỷ vận đơn khi kiện hàng chưa bàn giao cho bưu tá lấy hàng.",
+        ho_tro=False, mac_dinh="co_phe_duyet", cho_phep_cau_hinh_muc=True,
+        quyen_thi_hanh="van_chuyen.huy",
+        ghi_chu="Chưa triển khai dịch vụ huỷ vận đơn cho AI; sau điểm bàn giao "
+                "vận chuyển luôn chặn cứng theo OPEN-09.",
+        wp_phu_thuoc="WP-CM-05, WP-CM-10",
+        tien_dieu_kien=(
+            "thuoc_khach_hien_tai",
+            "khach_da_xac_nhan",
+            "co_van_don_hoat_dong",
+            "open09_chua_ban_giao_van_chuyen",
+        )),
+    "tiep_nhan_doi_tra": HanhDong(
+        "tiep_nhan_doi_tra", "Tiếp nhận yêu cầu đổi trả",
+        "Ghi nhận hồ sơ yêu cầu đổi trả có cấu trúc từ đơn đã giao để nhân viên thẩm định.",
+        ho_tro=False, mac_dinh="tu_dong", cho_phep_cau_hinh_muc=True,
+        quyen_thi_hanh="doi_tra.tao",
+        ghi_chu="AI chỉ tiếp nhận thông tin yêu cầu đổi trả, tuyệt đối không tự "
+                "phê duyệt đổi trả hay hoàn tiền. Hiện dùng công cụ xin_doi_tra "
+                "chuyển nhân viên cho tới khi triển khai dịch vụ RMA.",
+        wp_phu_thuoc="WP-CM-06, WP-CM-10",
+        tien_dieu_kien=(
+            "thuoc_khach_hien_tai",
+            "don_da_giao",
+            "chi_tiep_nhan_khong_duyet_rma_hoan_tien",
+        )),
     "hoan_tien": HanhDong(
         "hoan_tien", "Hoàn tiền", "Trả lại tiền khách đã thanh toán.",
         ho_tro=False, mac_dinh="co_phe_duyet",
@@ -152,16 +223,22 @@ DANH_MUC: dict[str, HanhDong] = {
         "doi_tra", "Đổi / trả hàng ngoài chính sách", "Duyệt đổi mẫu hoặc nhận trả hàng.",
         ho_tro=False, mac_dinh="co_phe_duyet",
         ghi_chu="AI chỉ ghi nhận yêu cầu lên đơn (xin_doi_tra) rồi chuyển nhân viên."),
-    "tao_van_don": HanhDong(
-        "tao_van_don", "Tạo vận đơn", "Gửi đơn sang hãng vận chuyển.",
-        ho_tro=False, mac_dinh="tu_dong",
-        ghi_chu="AI chưa có công cụ này — nhân viên tạo ở màn Đơn hàng."),
     "tao_cong_viec": HanhDong(
         "tao_cong_viec", "Tạo công việc", "Giao một việc cho nhân viên.",
         ho_tro=False, mac_dinh="tu_dong",
         ghi_chu="AI không tự tạo việc rời; việc xử lý đơn chỉ sinh kèm khi AI "
                 "chuyển một yêu cầu huỷ cho nhân viên."),
 }
+
+# Sáu hành động thương mại thuộc khung ủy quyền 3 cấp (WP-CM-02).
+HANH_DONG_6_NGHIEP_VU: tuple[str, ...] = (
+    "tao_don",
+    "sua_don",
+    "huy_don",
+    "tao_van_don",
+    "huy_van_don",
+    "tiep_nhan_doi_tra",
+)
 
 # Công cụ AI -> hành động nó gây ra. Công cụ nào thay đổi dữ liệu nghiệp vụ
 # mà KHÔNG có ở đây và cũng không ở hai tập dưới thì bị coi là hành động lạ.
@@ -229,6 +306,35 @@ async def doc_chinh_sach() -> dict[str, dict]:
     return bang
 
 
+def cho_phep_doi_muc(hd: HanhDong) -> bool:
+    """Cho phép quản trị cấu hình mức 3 cấp trên nền tảng (tách khỏi cờ `ho_tro`)."""
+    return hd.cau_hinh_duoc and (hd.ho_tro or hd.cho_phep_cau_hinh_muc)
+
+
+def dich_vu_san_sang(ma: str) -> bool:
+    """Business Service/RPC đã sẵn sàng để cho phép thực thi hay chưa."""
+    hd = DANH_MUC.get(ma)
+    return bool(hd and hd.ho_tro)
+
+
+def muc_cau_hinh_hop_le(hd: HanhDong, muc: str | None) -> str:
+    """Mức cấu hình được lưu (hoặc mặc định), tách biệt với khả năng thực thi thực tế."""
+    if not hd.ho_tro and not hd.cho_phep_cau_hinh_muc:
+        return "khong_su_dung"
+    if not hd.cau_hinh_duoc:
+        return hd.mac_dinh
+    return muc if muc in MUC else hd.mac_dinh
+
+
+async def muc_cau_hinh_cua(ma: str) -> str:
+    """Mức cấu hình 3 cấp đã lưu cho hành động (kể cả hành động chờ Business Service)."""
+    hd = DANH_MUC.get(ma)
+    if hd is None:
+        return MUC_HANH_DONG_LA
+    dong = (await doc_chinh_sach()).get(ma)
+    return muc_cau_hinh_hop_le(hd, dong.get("muc") if dong else None)
+
+
 def muc_hop_le(hd: HanhDong, muc: str | None) -> str:
     """Mức hiệu lực của một hành động trong danh mục, từ giá trị đã lưu."""
     if not hd.ho_tro:
@@ -252,7 +358,7 @@ async def nguong_tao_don() -> int:
     dong = (await doc_chinh_sach()).get("tao_don")
     if dong and dong.get("nguong_vnd") is not None:
         return int(dong["nguong_vnd"])
-    return int(settings.nguong_tu_chot_vnd)
+    return settings.nguong_tu_chot_vnd
 
 
 async def han_gio() -> int:
@@ -279,19 +385,35 @@ async def mo_ta_chinh_sach() -> dict[str, Any]:
     for hd in DANH_MUC.values():
         dong = bang.get(hd.ma) or {}
         muc = muc_hop_le(hd, dong.get("muc"))
+        muc_ch = muc_cau_hinh_hop_le(hd, dong.get("muc"))
         ten_cc = cong_cu_cua_hd.get(hd.ma) if hd.ho_tro and hd.cau_hinh_duoc else None
         cong_cu_bat = None if ten_cc is None else (not await kho_ky_nang.dang_tat(ten_cc))
+        if hd.ho_tro and not hd.cau_hinh_duoc:
+            trang_thai_thuc_thi = "luon_bat"
+        elif hd.ho_tro and hd.cau_hinh_duoc:
+            trang_thai_thuc_thi = "san_sang_co_dieu_kien"
+        elif not hd.ho_tro and hd.cho_phep_cau_hinh_muc:
+            trang_thai_thuc_thi = "cho_dich_vu_nghiep_vu"
+        else:
+            trang_thai_thuc_thi = "cam_cung"
         ds.append({
             "ma": hd.ma, "ten": hd.ten, "mo_ta": hd.mo_ta, "ghi_chu": hd.ghi_chu,
-            "ho_tro": hd.ho_tro, "cau_hinh_duoc": hd.ho_tro and hd.cau_hinh_duoc,
+            "ho_tro": hd.ho_tro,
+            "dich_vu_san_sang": hd.ho_tro,
+            "cau_hinh_duoc": hd.ho_tro and hd.cau_hinh_duoc,
+            "cho_phep_cau_hinh_muc": cho_phep_doi_muc(hd),
             "ho_tro_de_xuat": hd.ho_tro or hd.ma == "sua_don",
             "muc": muc, "nhan_muc": NHAN_MUC[muc],
-            "mac_dinh": hd.mac_dinh if hd.ho_tro else "khong_su_dung",
-            "da_doi": bool(dong) and hd.ho_tro and hd.cau_hinh_duoc,
+            "muc_cau_hinh": muc_ch, "nhan_muc_cau_hinh": NHAN_MUC[muc_ch],
+            "trang_thai_thuc_thi": trang_thai_thuc_thi,
+            "wp_phu_thuoc": hd.wp_phu_thuoc or None,
+            "tien_dieu_kien": list(hd.tien_dieu_kien),
+            "mac_dinh": hd.mac_dinh if (hd.ho_tro or hd.cho_phep_cau_hinh_muc) else "khong_su_dung",
+            "da_doi": bool(dong) and cho_phep_doi_muc(hd),
             "quyen_thi_hanh": hd.quyen_thi_hanh,
             "co_nguong": hd.co_nguong,
             "nguong_vnd": (await nguong_tao_don()) if hd.co_nguong else None,
-            "nguong_mac_dinh": int(settings.nguong_tu_chot_vnd) if hd.co_nguong else None,
+            "nguong_mac_dinh": settings.nguong_tu_chot_vnd if hd.co_nguong else None,
             "cong_cu": ten_cc,
             "cong_cu_bat": cong_cu_bat,
             "sua_boi": dong.get("sua_boi"),
@@ -311,11 +433,17 @@ async def mo_ta_chinh_sach() -> dict[str, Any]:
 
 async def luu_chinh_sach(ma: str, muc: str, *, nguong_vnd: int | None = None,
                          boi: str = "staff") -> dict:
-    """Ghi mức của MỘT hành động. Ném ValueError khi không hợp lệ."""
+    """
+    Ghi mức cấu hình của MỘT hành động. Ném ValueError khi không hợp lệ.
+
+    Lưu ý an toàn: cho phép lưu trước mức cấu hình 3 cấp đối với 6 hành động thương
+    mại (`cho_phep_cau_hinh_muc=True`), nhưng `muc_cua(ma)` vẫn trả `khong_su_dung`
+    chừng nào `ho_tro=False` nên cấu hình trước không bao giờ mở khoá thực thi sớm.
+    """
     hd = DANH_MUC.get(ma)
     if hd is None:
         raise ValueError(f"Không có hành động {ma!r} trong danh mục.")
-    if not hd.ho_tro:
+    if not hd.ho_tro and not hd.cho_phep_cau_hinh_muc:
         raise ValueError(f"«{hd.ten}» chưa được hệ thống hỗ trợ — AI luôn chuyển nhân viên.")
     if not hd.cau_hinh_duoc:
         raise ValueError(f"«{hd.ten}» không đổi được: {hd.ghi_chu}")
@@ -337,22 +465,30 @@ async def luu_chinh_sach(ma: str, muc: str, *, nguong_vnd: int | None = None,
     xoa_dem()
     await db.log_event(
         "ai.uy_quyen.sua", actor=boi, hanh_dong=ma,
-        muc_truoc=truoc.get("muc") or muc_hop_le(hd, None), muc_sau=muc,
+        muc_truoc=truoc.get("muc") or muc_cau_hinh_hop_le(hd, None), muc_sau=muc,
+        muc_hieu_luc_sau=muc_hop_le(hd, muc),
+        dich_vu_san_sang=hd.ho_tro,
         nguong_truoc=truoc.get("nguong_vnd"), nguong_sau=nguong_vnd)
-    return {"ma": ma, "muc": muc, "nguong_vnd": nguong_vnd}
+    return {
+        "ma": ma,
+        "muc": muc_hop_le(hd, muc),
+        "muc_cau_hinh": muc,
+        "dich_vu_san_sang": hd.ho_tro,
+        "nguong_vnd": nguong_vnd,
+    }
 
 
 async def luu_han_gio(gio: int, *, boi: str = "staff") -> int:
-    if not 1 <= int(gio) <= HAN_TOI_DA_GIO:
+    if not 1 <= gio <= HAN_TOI_DA_GIO:
         raise ValueError(f"Hạn chờ duyệt phải từ 1 tới {HAN_TOI_DA_GIO} giờ.")
     await db.execute(
         """
         INSERT INTO cau_hinh_agent (khoa, gia_tri, sua_boi) VALUES ($1, $2::jsonb, $3)
         ON CONFLICT (khoa) DO UPDATE SET gia_tri = EXCLUDED.gia_tri,
             sua_boi = EXCLUDED.sua_boi, sua_luc = now()
-        """, KHOA_HAN, int(gio), boi[:100])
-    await db.log_event("ai.uy_quyen.sua_han", actor=boi, han_gio=int(gio))
-    return int(gio)
+        """, KHOA_HAN, gio, boi[:100])
+    await db.log_event("ai.uy_quyen.sua_han", actor=boi, han_gio=gio)
+    return gio
 
 
 # ---------------------------------------------------------------------------
@@ -454,10 +590,13 @@ async def chan_chuyen_nguoi(ten_cong_cu: str, ly_do: str, conversation_id: Any, 
                             hanh_dong: str | None = None,
                             muc_uy_quyen: str | None = None) -> dict:
     """Kết quả công cụ khi chính sách KHÔNG cho AI làm — chuyển người thật."""
+    from agent.core import thu_nghiem
+
     cid = _uuid(conversation_id)
-    await db.log_event("ai.hanh_dong.chan", actor="agent", ref_id=cid,
-                       cong_cu=ten_cong_cu, hanh_dong=hanh_dong, muc_uy_quyen=muc_uy_quyen,
-                       conversation_id=str(cid) if cid else None, ly_do=ly_do[:300])
+    if not thu_nghiem.dang_thu.get():
+        await db.log_event("ai.hanh_dong.chan", actor="agent", ref_id=cid,
+                           cong_cu=ten_cong_cu, hanh_dong=hanh_dong, muc_uy_quyen=muc_uy_quyen,
+                           conversation_id=str(cid) if cid else None, ly_do=ly_do[:300])
     return {
         "bi_chan": True,
         "ly_do": ly_do,
@@ -918,3 +1057,269 @@ async def liet_ke(conversation_id: UUID, *, nguoi: dict | None = None) -> list[d
             ),
         })
     return ra
+
+
+# ---------------------------------------------------------------------------
+#  Tiền điều kiện nghiệp vụ cứng (OPEN-08, OPEN-09, BR-CROSS-01) & Chặn 6 Won't + KB-17
+# ---------------------------------------------------------------------------
+
+# Các trạng thái vận chuyển tính là ĐÃ BÀN GIAO cho hãng vận chuyển (OPEN-09):
+# sau mốc này tuyệt đối chặn tự động / đề xuất sửa đơn, huỷ đơn, huỷ vận đơn.
+TRANG_THAI_VAN_CHUYEN_DA_BAN_GIAO = frozenset({
+    "picked", "picked_up", "in_transit", "delivering", "out_for_delivery",
+    "delivery_failed", "delivered", "returning", "returned",
+    "da_lay_hang", "dang_giao", "giao_that_bai", "da_giao", "dang_hoan", "da_hoan",
+})
+
+TRANG_THAI_DON_KHONG_SUA_HUY = frozenset({
+    "dang_giao", "da_giao", "da_huy", "completed", "cancelled", "closed",
+})
+
+HANH_DONG_CAN_SO_HUU_DON = frozenset({
+    "sua_don", "huy_don", "tao_van_don", "huy_van_don", "tiep_nhan_doi_tra",
+})
+
+
+@dataclass(frozen=True)
+class KetQuaTienDieuKien:
+    hanh_dong: str
+    hop_le: bool
+    vi_pham: tuple[str, ...] = ()
+    ly_do: str = ""
+
+
+@dataclass(frozen=True)
+class QuyetDinhThucThi:
+    """
+    Kết quả tách 3 tầng cho một hành động AI:
+      1. `muc_cau_hinh`: trạng thái cấu hình quyền 3 cấp quản trị đã lưu.
+      2. `dich_vu_san_sang`: khả năng hệ thống hỗ trợ (`ho_tro` — Business Service/RPC).
+      3. `duoc_thuc_thi_tu_dong` / `duoc_tao_de_xuat`: kết quả thực thi thực tế sau khi
+         áp chế độ toàn cục + `muc_hieu_luc` + `tien_dieu_kien` cứng (OPEN-08, OPEN-09).
+    """
+    hanh_dong: str
+    muc_cau_hinh: str
+    dich_vu_san_sang: bool
+    muc_hieu_luc: str
+    che_do: str
+    tien_dieu_kien: KetQuaTienDieuKien
+    duoc_thuc_thi_tu_dong: bool
+    duoc_tao_de_xuat: bool
+    bi_chan_an_toan: bool
+    ly_do_chan: str = ""
+
+
+def _da_qua_diem_ban_giao_open09(bc: Mapping[str, Any]) -> bool:
+    """Kiểm tra mốc bàn giao vận chuyển theo OPEN-09 (hỏng-đóng khi cờ mập mờ)."""
+    if bool(bc.get("da_ban_giao_van_chuyen")) or bool(bc.get("van_don_da_lay_hang")):
+        return True
+    if bc.get("delivery_note_docstatus") == 1 or bool(bc.get("da_xuat_kho")):
+        return True
+    tt_vc = str(bc.get("trang_thai_van_chuyen") or bc.get("trang_thai_giao_hang") or "").strip().lower()
+    if tt_vc in TRANG_THAI_VAN_CHUYEN_DA_BAN_GIAO:
+        return True
+    tt_don = str(bc.get("trang_thai_don") or bc.get("trang_thai") or "").strip().lower()
+    return tt_don in TRANG_THAI_DON_KHONG_SUA_HUY
+
+
+def kiem_tra_tien_dieu_kien_cung(
+    hanh_dong: str,
+    bang_chung: Mapping[str, Any] | None = None,
+) -> KetQuaTienDieuKien:
+    """
+    Kiểm tra tiền điều kiện nghiệp vụ cứng ở Backend.
+
+    Cấu hình ủy quyền (`tu_dong` hay `co_phe_duyet`) KHÔNG BAO GIỜ được vượt qua
+    Business Rules (`OPEN-08`, `OPEN-09`, `BR-CROSS-01`, xác nhận của khách hàng).
+    Thiếu bằng chứng bắt buộc = từ chối (fail-closed).
+    """
+    hd = DANH_MUC.get(hanh_dong)
+    if hd is None:
+        return KetQuaTienDieuKien(
+            hanh_dong=hanh_dong,
+            hop_le=False,
+            vi_pham=("hanh_dong_la",),
+            ly_do="Hành động không nằm trong danh mục ủy quyền.",
+        )
+    if hanh_dong == "chuyen_nhan_vien":
+        return KetQuaTienDieuKien(hanh_dong=hanh_dong, hop_le=True)
+    if not hd.ho_tro and not hd.cho_phep_cau_hinh_muc:
+        return KetQuaTienDieuKien(
+            hanh_dong=hanh_dong,
+            hop_le=False,
+            vi_pham=("hanh_dong_bi_cam_cung",),
+            ly_do=f"«{hd.ten}» bị cấm thực thi tự động trên AI.",
+        )
+    if bang_chung is None:
+        return KetQuaTienDieuKien(
+            hanh_dong=hanh_dong,
+            hop_le=False,
+            vi_pham=("thieu_bang_chung_nghiep_vu",),
+            ly_do="Thiếu bằng chứng nghiệp vụ bắt buộc để kiểm tra điều kiện thực thi.",
+        )
+
+    loi: list[str] = []
+    if hanh_dong in HANH_DONG_CAN_SO_HUU_DON and bang_chung.get("thuoc_khach_hien_tai") is not True:
+        loi.append("khong_thuoc_pham_vi_khach")
+
+    if hanh_dong == "tao_don":
+        if bang_chung.get("khach_da_xac_nhan") is not True:
+            loi.append("chua_co_xac_nhan_khach")
+        if bang_chung.get("du_thong_tin_nhan_hang") is not True:
+            loi.append("thieu_thong_tin_nhan_hang")
+        if bang_chung.get("gia_tu_danh_muc") is not True or bool(bang_chung.get("co_giam_gia_tuy_y")):
+            loi.append("gia_khong_tu_nguon_tham_quyen")
+        if bang_chung.get("du_ton_kho_song") is not True:
+            loi.append("khong_du_ton_kho_song")
+
+    elif hanh_dong == "sua_don":
+        if bang_chung.get("khach_da_xac_nhan") is not True:
+            loi.append("chua_co_xac_nhan_khach")
+        if _da_qua_diem_ban_giao_open09(bang_chung):
+            loi.append("open09_da_ban_giao_hoac_da_xuat_kho")
+        if bool(bang_chung.get("co_van_don_hoat_dong")) or str(bang_chung.get("ma_van_don") or "").strip():
+            loi.append("da_co_van_don_hoat_dong")
+        if bool(bang_chung.get("co_van_don_unknown_timeout")) or str(bang_chung.get("trang_thai_don") or "") == "cho_dong_bo":
+            loi.append("dang_cho_doi_soat_giao_dich")
+
+    elif hanh_dong == "huy_don":
+        if bang_chung.get("khach_da_xac_nhan") is not True:
+            loi.append("chua_co_xac_nhan_khach")
+        if _da_qua_diem_ban_giao_open09(bang_chung):
+            loi.append("open09_da_ban_giao_hoac_da_xuat_kho")
+        if bool(bang_chung.get("co_van_don_unknown_timeout")):
+            loi.append("open09_van_don_unknown_timeout")
+        if bool(bang_chung.get("co_van_don_hoat_dong")):
+            loi.append("can_huy_van_don_truoc_khi_huy_don")
+
+    elif hanh_dong == "tao_van_don":
+        # OPEN-08: 5 điều kiện cứng trước khi cho phép tạo vận đơn.
+        tt_don = str(bang_chung.get("trang_thai_don") or bang_chung.get("trang_thai") or "").strip().lower()
+        don_xac_nhan = (
+            bang_chung.get("don_da_xac_nhan") is True
+            or tt_don in ("da_chot", "confirmed", "sales_order_submitted")
+        )
+        if not don_xac_nhan:
+            loi.append("open08_don_chua_xac_nhan")
+        if "erp_docstatus" in bang_chung and bang_chung.get("erp_docstatus") != 1:
+            loi.append("open08_sales_order_chua_submit")
+        if bang_chung.get("du_giu_hang") is not True:
+            loi.append("open08_chua_giu_du_hang")
+        if bang_chung.get("dia_chi_hop_le") is not True:
+            loi.append("open08_dia_chi_khong_hop_le")
+        so_vd = bang_chung.get("so_van_don_hoat_dong", 0)
+        if bool(bang_chung.get("co_van_don_hoat_dong")) or (isinstance(so_vd, int) and so_vd > 0):
+            loi.append("open08_da_co_van_don_hoat_dong")
+        if bool(bang_chung.get("co_van_don_unknown_timeout")):
+            loi.append("open08_dang_co_unknown_timeout")
+
+    elif hanh_dong == "huy_van_don":
+        if bang_chung.get("khach_da_xac_nhan") is not True:
+            loi.append("chua_co_xac_nhan_khach")
+        if bang_chung.get("co_van_don_hoat_dong") is not True:
+            loi.append("khong_co_van_don_hoat_dong")
+        if _da_qua_diem_ban_giao_open09(bang_chung):
+            loi.append("open09_da_ban_giao_hoac_da_xuat_kho")
+        if bool(bang_chung.get("co_van_don_unknown_timeout")):
+            loi.append("open09_van_don_unknown_timeout")
+
+    elif hanh_dong == "tiep_nhan_doi_tra":
+        tt_don = str(bang_chung.get("trang_thai_don") or bang_chung.get("trang_thai") or "").strip().lower()
+        da_giao = bang_chung.get("don_da_giao") is True or tt_don in ("da_giao", "delivered", "completed")
+        if not da_giao:
+            loi.append("don_chua_giao_khong_the_doi_tra")
+        if not str(bang_chung.get("ly_do") or "").strip() and bang_chung.get("co_ly_do_doi_tra") is not True:
+            loi.append("thieu_ly_do_doi_tra")
+        if bool(bang_chung.get("yeu_cau_tu_duyet_rma")) or bool(bang_chung.get("yeu_cau_tu_hoan_tien")):
+            loi.append("cam_tu_duyet_doi_tra_hoac_hoan_tien")
+
+    if loi:
+        return KetQuaTienDieuKien(
+            hanh_dong=hanh_dong,
+            hop_le=False,
+            vi_pham=tuple(loi),
+            ly_do="Không thoả tiền điều kiện nghiệp vụ cứng: " + ", ".join(loi),
+        )
+    return KetQuaTienDieuKien(hanh_dong=hanh_dong, hop_le=True)
+
+
+async def quyet_dinh_kem_dieu_kien(
+    hanh_dong: str,
+    conversation_id: Any,
+    bang_chung: Mapping[str, Any] | None = None,
+) -> QuyetDinhThucThi:
+    """
+    Hợp nhất 3 tầng kiểm soát ủy quyền AI (cấu hình 3 cấp + cờ dịch vụ sẵn sàng +
+    tiền điều kiện cứng OPEN-08/OPEN-09/phạm vi dữ liệu).
+    """
+    hd = DANH_MUC.get(hanh_dong)
+    dich_vu = bool(hd and hd.ho_tro)
+    muc_ch = await muc_cau_hinh_cua(hanh_dong)
+    muc_hl = await muc_cua(hanh_dong)
+    che_do, ly_do_cd = await che_do_hieu_luc(conversation_id)
+    kq_dk = kiem_tra_tien_dieu_kien_cung(hanh_dong, bang_chung)
+
+    if hd is None:
+        return QuyetDinhThucThi(
+            hanh_dong=hanh_dong, muc_cau_hinh="khong_su_dung", dich_vu_san_sang=False,
+            muc_hieu_luc="khong_su_dung", che_do=che_do, tien_dieu_kien=kq_dk,
+            duoc_thuc_thi_tu_dong=False, duoc_tao_de_xuat=False, bi_chan_an_toan=True,
+            ly_do_chan="Hành động lạ ngoài danh mục — chặn hỏng-đóng.",
+        )
+    if not dich_vu:
+        # Kể cả quản trị đã đặt `muc_cau_hinh = "tu_dong"`, khi Business Service
+        # chưa triển khai (`ho_tro=False`) thì thực thi thực tế luôn bị chặn cứng.
+        co_de_xuat_thu_cong = (
+            hanh_dong == "sua_don"
+            and muc_ch != "khong_su_dung"
+            and kq_dk.hop_le
+        )
+        phu_thuoc = f" ({hd.wp_phu_thuoc})" if hd.wp_phu_thuoc else ""
+        return QuyetDinhThucThi(
+            hanh_dong=hanh_dong, muc_cau_hinh=muc_ch, dich_vu_san_sang=False,
+            muc_hieu_luc="khong_su_dung", che_do=che_do, tien_dieu_kien=kq_dk,
+            duoc_thuc_thi_tu_dong=False, duoc_tao_de_xuat=co_de_xuat_thu_cong,
+            bi_chan_an_toan=True,
+            ly_do_chan=(
+                kq_dk.ly_do if not kq_dk.hop_le
+                else f"Dịch vụ nghiệp vụ cho «{hd.ten}» chưa kích hoạt{phu_thuoc} — chặn thực thi tự động."
+            ),
+        )
+    if muc_hl == "khong_su_dung":
+        return QuyetDinhThucThi(
+            hanh_dong=hanh_dong, muc_cau_hinh=muc_ch, dich_vu_san_sang=True,
+            muc_hieu_luc=muc_hl, che_do=che_do, tien_dieu_kien=kq_dk,
+            duoc_thuc_thi_tu_dong=False, duoc_tao_de_xuat=False, bi_chan_an_toan=True,
+            ly_do_chan=f"Chính sách ủy quyền đặt «{hd.ten}» ở mức Không sử dụng.",
+        )
+    if not kq_dk.hop_le:
+        return QuyetDinhThucThi(
+            hanh_dong=hanh_dong, muc_cau_hinh=muc_ch, dich_vu_san_sang=True,
+            muc_hieu_luc=muc_hl, che_do=che_do, tien_dieu_kien=kq_dk,
+            duoc_thuc_thi_tu_dong=False, duoc_tao_de_xuat=False, bi_chan_an_toan=True,
+            ly_do_chan=kq_dk.ly_do,
+        )
+    if che_do == "goi_y" or muc_hl == "co_phe_duyet":
+        return QuyetDinhThucThi(
+            hanh_dong=hanh_dong, muc_cau_hinh=muc_ch, dich_vu_san_sang=True,
+            muc_hieu_luc=muc_hl, che_do=che_do, tien_dieu_kien=kq_dk,
+            duoc_thuc_thi_tu_dong=False, duoc_tao_de_xuat=True, bi_chan_an_toan=False,
+            ly_do_chan=ly_do_cd if che_do == "goi_y" else f"Chính sách «{hd.ten}» yêu cầu phê duyệt.",
+        )
+    return QuyetDinhThucThi(
+        hanh_dong=hanh_dong, muc_cau_hinh=muc_ch, dich_vu_san_sang=True,
+        muc_hieu_luc=muc_hl, che_do=che_do, tien_dieu_kien=kq_dk,
+        duoc_thuc_thi_tu_dong=True, duoc_tao_de_xuat=False, bi_chan_an_toan=False,
+    )
+
+
+# ---------------------------------------------------------------------------
+#  Rào chắn mã nguồn cho 6 Won't CODE_ENFORCED_BLOCK + KB-17 (Mục 3.3)
+#  Tái sử dụng nguồn sự thật duy nhất từ `kiem_soat_giao_dich` (giữ tính thuần).
+# ---------------------------------------------------------------------------
+from agent.core.kiem_soat_giao_dich import (  # noqa: E402,F401
+    DANH_MUC_CAM_AI,
+    QuyTacCamAI,
+    ViPhamCamAI,
+    kiem_tra_cong_cu_bi_cam_cung,
+)

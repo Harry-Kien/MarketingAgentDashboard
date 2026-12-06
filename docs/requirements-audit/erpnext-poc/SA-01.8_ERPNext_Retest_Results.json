@@ -1,0 +1,1861 @@
+{
+  "metadata": {
+    "report_id": "SA-01.8.1",
+    "date": "2026-12-05",
+    "erpnext_version": "15.120.0",
+    "frappe_version": "15.118.0",
+    "mariadb_isolation": "REPEATABLE-READ",
+    "poc_stack": "erpnext-kiemthu",
+    "poc_url": "http://127.0.0.1:8081",
+    "poc_site": "poc.kiemthu.local",
+    "poc_db": "_ae2fa0072ef05831",
+    "core_erpnext_modified": false,
+    "core_frappe_modified": false,
+    "sa017_files_preserved": true,
+    "architecture_decision_made": false
+  },
+  "poc_app_meta": {
+    "app_name": "poc_tx_ext",
+    "files_created": [
+      "pyproject.toml",
+      "poc_tx_ext/__init__.py",
+      "poc_tx_ext/hooks.py",
+      "poc_tx_ext/api.py"
+    ],
+    "hooks_added": 0,
+    "whitelisted_methods": [
+      "poc_tx_ext.api.atomic_confirm_sales_order",
+      "poc_tx_ext.api.stateless_quote"
+    ],
+    "api_non_comment_loc": 204,
+    "core_erpnext_modified": false,
+    "core_frappe_modified": false
+  },
+  "source_proofs": {
+    "update_child_qty_rate_sre_lines": "erpnext/controllers/accounts_controller.py:4291-4303",
+    "update_child_qty_rate_totals_line": "erpnext/controllers/accounts_controller.py:4221",
+    "bin_lost_update_lines": "erpnext/stock/stock_balance.py:261-275 (`bin.db_update()` full-row overwrite); erpnext/stock/utils.py:215-222 (`get_bin` without `FOR UPDATE`)",
+    "stock_ledger_sre_check_lines": "erpnext/stock/stock_ledger.py:503-517 (`get_reserved_stock` without `FOR UPDATE`), :1201 (`diff = qty + actual - reserved_stock`), :1751 (`update_bin`)",
+    "sre_create_for_update_lines": "erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py:515-552 (`get_available_qty_to_reserve` HAS `.for_update()` on `tabSRE`), :1000-1046 (`msgprint + continue`, no throw)",
+    "item_on_trash_lines": "erpnext/stock/doctype/item/item.py:568-570 (deletes `tabBin` and `tabItem Price`)",
+    "captured_files": [
+      "logs/08_retest_source_deep.json",
+      "logs/09b_bin_lost_update_source.json"
+    ],
+    "has_bin_source_proof": true,
+    "has_update_items_source_proof": true
+  },
+  "retests": {
+    "RETEST-01": {
+      "retest_id": "RETEST-01",
+      "skus": [
+        "POC-RT01-A-51411",
+        "POC-RT01-B-51411"
+      ],
+      "case_1a_initial_submit": {
+        "so": {
+          "name": "SAL-ORD-2026-00281",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 700000.0,
+          "discount_amount": 0.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 700000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "erbt6h77oe",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 2.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 2.0
+            }
+          ]
+        },
+        "all_sres_for_so": [
+          {
+            "name": "MAT-SRE-2026-00136",
+            "item_code": "POC-RT01-A-51411",
+            "voucher_detail_no": "erbt6h77oe",
+            "voucher_qty": 2.0,
+            "reserved_qty": 2.0,
+            "delivered_qty": 0.0,
+            "status": "Reserved",
+            "docstatus": 1
+          }
+        ],
+        "bins": {
+          "POC-RT01-A-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 2.0,
+            "reserved_stock": 2.0,
+            "projected_qty": 8.0
+          },
+          "POC-RT01-B-51411": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        }
+      },
+      "case_1b_inc_2_to_4_and_add_b": {
+        "http_status": 200,
+        "msg": "Stock Reservation Entries Cancelled",
+        "snapshot": {
+          "so": {
+            "name": "SAL-ORD-2026-00281",
+            "docstatus": 1,
+            "status": "To Deliver and Bill",
+            "total": 1650000.0,
+            "discount_amount": 0.0,
+            "additional_discount_percentage": 0.0,
+            "grand_total": 1650000.0,
+            "coupon_code": null,
+            "items": [
+              {
+                "name": "erbt6h77oe",
+                "item_code": "POC-RT01-A-51411",
+                "qty": 4.0,
+                "price_list_rate": 350000.0,
+                "rate": 350000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 4.0
+              },
+              {
+                "name": "eriq5a5dus",
+                "item_code": "POC-RT01-B-51411",
+                "qty": 1.0,
+                "price_list_rate": 0.0,
+                "rate": 250000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 1.0
+              }
+            ]
+          },
+          "all_sres_for_so": [
+            {
+              "name": "MAT-SRE-2026-00136",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 2.0,
+              "reserved_qty": 2.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00137",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 4.0,
+              "reserved_qty": 4.0,
+              "delivered_qty": 0.0,
+              "status": "Reserved",
+              "docstatus": 1
+            },
+            {
+              "name": "MAT-SRE-2026-00138",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Reserved",
+              "docstatus": 1
+            }
+          ],
+          "bins": {
+            "POC-RT01-A-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 4.0,
+              "reserved_stock": 4.0,
+              "projected_qty": 6.0
+            },
+            "POC-RT01-B-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 9.0
+            }
+          }
+        }
+      },
+      "case_1c_dec_4_to_1": {
+        "http_status": 200,
+        "msg": "Stock Reservation Entries Cancelled",
+        "snapshot": {
+          "so": {
+            "name": "SAL-ORD-2026-00281",
+            "docstatus": 1,
+            "status": "To Deliver and Bill",
+            "total": 600000.0,
+            "discount_amount": 0.0,
+            "additional_discount_percentage": 0.0,
+            "grand_total": 600000.0,
+            "coupon_code": null,
+            "items": [
+              {
+                "name": "erbt6h77oe",
+                "item_code": "POC-RT01-A-51411",
+                "qty": 1.0,
+                "price_list_rate": 350000.0,
+                "rate": 350000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 1.0
+              },
+              {
+                "name": "eriq5a5dus",
+                "item_code": "POC-RT01-B-51411",
+                "qty": 1.0,
+                "price_list_rate": 0.0,
+                "rate": 250000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 1.0
+              }
+            ]
+          },
+          "all_sres_for_so": [
+            {
+              "name": "MAT-SRE-2026-00136",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 2.0,
+              "reserved_qty": 2.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00137",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 4.0,
+              "reserved_qty": 4.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00138",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00139",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Reserved",
+              "docstatus": 1
+            },
+            {
+              "name": "MAT-SRE-2026-00140",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Reserved",
+              "docstatus": 1
+            }
+          ],
+          "bins": {
+            "POC-RT01-A-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 9.0
+            },
+            "POC-RT01-B-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 9.0
+            }
+          }
+        }
+      },
+      "case_1d_remove_sku_b": {
+        "http_status": 200,
+        "msg": "Stock Reservation Entries Cancelled",
+        "snapshot": {
+          "so": {
+            "name": "SAL-ORD-2026-00281",
+            "docstatus": 1,
+            "status": "To Deliver and Bill",
+            "total": 350000.0,
+            "discount_amount": 0.0,
+            "additional_discount_percentage": 0.0,
+            "grand_total": 350000.0,
+            "coupon_code": null,
+            "items": [
+              {
+                "name": "erbt6h77oe",
+                "item_code": "POC-RT01-A-51411",
+                "qty": 1.0,
+                "price_list_rate": 350000.0,
+                "rate": 350000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 1.0
+              }
+            ]
+          },
+          "all_sres_for_so": [
+            {
+              "name": "MAT-SRE-2026-00136",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 2.0,
+              "reserved_qty": 2.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00137",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 4.0,
+              "reserved_qty": 4.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00138",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00139",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00140",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00141",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Reserved",
+              "docstatus": 1
+            }
+          ],
+          "bins": {
+            "POC-RT01-A-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 9.0
+            },
+            "POC-RT01-B-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 10.0
+            }
+          }
+        }
+      },
+      "case_1e1_over_stock_partial_off": {
+        "http_status": 200,
+        "msg": "Stock Reservation Entries Cancelled",
+        "snapshot": {
+          "so": {
+            "name": "SAL-ORD-2026-00281",
+            "docstatus": 1,
+            "status": "To Deliver and Bill",
+            "total": 8750000.0,
+            "discount_amount": 0.0,
+            "additional_discount_percentage": 0.0,
+            "grand_total": 8750000.0,
+            "coupon_code": null,
+            "items": [
+              {
+                "name": "erbt6h77oe",
+                "item_code": "POC-RT01-A-51411",
+                "qty": 25.0,
+                "price_list_rate": 350000.0,
+                "rate": 350000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 0.0
+              }
+            ]
+          },
+          "all_sres_for_so": [
+            {
+              "name": "MAT-SRE-2026-00136",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 2.0,
+              "reserved_qty": 2.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00137",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 4.0,
+              "reserved_qty": 4.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00138",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00139",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00140",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00141",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            }
+          ],
+          "bins": {
+            "POC-RT01-A-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 25.0,
+              "reserved_stock": 0.0,
+              "projected_qty": -15.0
+            },
+            "POC-RT01-B-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 10.0
+            }
+          }
+        }
+      },
+      "case_1e2_over_stock_partial_on": {
+        "http_status": 200,
+        "msg": "{}",
+        "snapshot": {
+          "so": {
+            "name": "SAL-ORD-2026-00281",
+            "docstatus": 1,
+            "status": "To Deliver and Bill",
+            "total": 7000000.0,
+            "discount_amount": 0.0,
+            "additional_discount_percentage": 0.0,
+            "grand_total": 7000000.0,
+            "coupon_code": null,
+            "items": [
+              {
+                "name": "erbt6h77oe",
+                "item_code": "POC-RT01-A-51411",
+                "qty": 20.0,
+                "price_list_rate": 350000.0,
+                "rate": 350000.0,
+                "discount_amount": 0.0,
+                "discount_percentage": 0.0,
+                "reserve_stock": 1,
+                "stock_reserved_qty": 0.0
+              }
+            ]
+          },
+          "all_sres_for_so": [
+            {
+              "name": "MAT-SRE-2026-00136",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 2.0,
+              "reserved_qty": 2.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00137",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 4.0,
+              "reserved_qty": 4.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00138",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00139",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00140",
+              "item_code": "POC-RT01-B-51411",
+              "voucher_detail_no": "eriq5a5dus",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            },
+            {
+              "name": "MAT-SRE-2026-00141",
+              "item_code": "POC-RT01-A-51411",
+              "voucher_detail_no": "erbt6h77oe",
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0,
+              "status": "Cancelled",
+              "docstatus": 2
+            }
+          ],
+          "bins": {
+            "POC-RT01-A-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 20.0,
+              "reserved_stock": 0.0,
+              "projected_qty": -10.0
+            },
+            "POC-RT01-B-51411": {
+              "actual_qty": 10.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 10.0
+            }
+          }
+        }
+      },
+      "case_1f1_auto_tx_rule_below_min_amt": {
+        "before": {
+          "name": "SAL-ORD-2026-00282",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 700000.0,
+          "discount_amount": 50000.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 650000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "etagq8vkgp",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 2.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 2.0
+            }
+          ]
+        },
+        "http_status": 200,
+        "after": {
+          "name": "SAL-ORD-2026-00282",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 350000.0,
+          "discount_amount": 50000.0,
+          "additional_discount_percentage": 0.0,
+          "grand_total": 300000.0,
+          "coupon_code": null,
+          "items": [
+            {
+              "name": "etagq8vkgp",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 1.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 1.0
+            }
+          ]
+        }
+      },
+      "case_1f2_coupon_pct_recalc_on_qty_inc": {
+        "before": {
+          "name": "SAL-ORD-2026-00283",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 350000.0,
+          "discount_amount": 70000.0,
+          "additional_discount_percentage": 20.0,
+          "grand_total": 280000.0,
+          "coupon_code": "POC-VOUCHER-LIMIT5",
+          "items": [
+            {
+              "name": "etrhd5e6o3",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 1.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 1.0
+            }
+          ]
+        },
+        "http_status": 200,
+        "after": {
+          "name": "SAL-ORD-2026-00283",
+          "docstatus": 1,
+          "status": "To Deliver and Bill",
+          "total": 700000.0,
+          "discount_amount": 140000.0,
+          "additional_discount_percentage": 20.0,
+          "grand_total": 560000.0,
+          "coupon_code": "POC-VOUCHER-LIMIT5",
+          "items": [
+            {
+              "name": "etrhd5e6o3",
+              "item_code": "POC-RT01-A-51411",
+              "qty": 2.0,
+              "price_list_rate": 350000.0,
+              "rate": 350000.0,
+              "discount_amount": 0.0,
+              "discount_percentage": 0.0,
+              "reserve_stock": 1,
+              "stock_reserved_qty": 2.0
+            }
+          ]
+        }
+      }
+    },
+    "RETEST-02": {
+      "rounds": 20,
+      "summary": {
+        "both_so_submitted": 20,
+        "sre_overreserved_gt_1": 0,
+        "sre_exact_one": 20,
+        "bin_reserved_qty_mismatch_t0": 20,
+        "bin_reserved_stock_mismatch_t0": 20,
+        "bin_reserved_qty_mismatch_after_2s_sql": 20,
+        "bin_reserved_stock_mismatch_after_2s_sql": 20,
+        "bin_actual_vs_sle_mismatch_after_2s_sql": 0,
+        "rq_state": {
+          "short": {
+            "queued": 0,
+            "started": 0,
+            "failed": 0
+          },
+          "default": {
+            "queued": 0,
+            "started": 0,
+            "failed": 0
+          },
+          "long": {
+            "queued": 0,
+            "started": 0,
+            "failed": 0
+          },
+          "repost_item_valuation_pending": 0
+        }
+      },
+      "sample_round_1": {
+        "round": 1,
+        "sku": "POC-RT02-51521-R01",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00285",
+          "http_status": 200,
+          "ms": 267.6,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00286",
+          "http_status": 200,
+          "ms": 265.8,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:45.324680+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00146",
+              "voucher_no": "SAL-ORD-2026-00286",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "772394ed33",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00059",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": {
+          "read_at_utc": "2026-12-05T06:18:46.530053+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00146",
+              "voucher_no": "SAL-ORD-2026-00286",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "772394ed33",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00059",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        }
+      },
+      "full_log_ref": "logs/09_retest_02_03.json"
+    },
+    "RETEST-03": {
+      "group_a_reserve_then_issue": {
+        "sku": "POC-RT03-51521-GRPA",
+        "pre": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "so_name": "SAL-ORD-2026-00325",
+        "so_submit_http": 200,
+        "after_so": {
+          "read_at_utc": "2026-12-05T06:19:12.953615+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00166",
+              "voucher_no": "SAL-ORD-2026-00325",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "8ef1596dfa",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00079",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "se_name": "MAT-STE-2026-00080",
+        "se_create_http": 200,
+        "se_submit_http": 417,
+        "se_submit_msg": "<strong>1.0</strong> units of <a href=\"/app/Form/Item/POC-RT03-51521-GRPA\" style=\"font-weight: bold;\">Item POC-RT03-51521-GRPA: Fresh POC-RT03-51521-GRPA</a> needed in <a href=\"/app/Form/Warehouse/POC-WH-MAIN%20-%20POC\" style=\"font-weight: bold;\">Warehouse POC-WH-MAIN - POC</a> t",
+        "after_se": {
+          "read_at_utc": "2026-12-05T06:19:13.751833+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00166",
+              "voucher_no": "SAL-ORD-2026-00325",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "8ef1596dfa",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00079",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "sql_check": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00079",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:12.234406"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        }
+      },
+      "group_b_issue_then_submit_so": {
+        "sku": "POC-RT03-51521-GRPB",
+        "pre": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "se_name": "MAT-STE-2026-00082",
+        "se_submit_http": 200,
+        "after_se": {
+          "read_at_utc": "2026-12-05T06:19:15.153069+00:00",
+          "bin": {
+            "actual_qty": 0.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [],
+          "total_sre_reserved_qty": 0,
+          "sle_count": 2,
+          "latest_sle": {
+            "name": "84d845e564",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00082",
+            "actual_qty": -1.0,
+            "qty_after_transaction": 0.0
+          },
+          "sle_qty_after": 0.0
+        },
+        "so_name": "SAL-ORD-2026-00326",
+        "so_submit_http": 200,
+        "so_submit_server_msgs": null,
+        "after_so": {
+          "read_at_utc": "2026-12-05T06:19:16.024506+00:00",
+          "bin": {
+            "actual_qty": 0.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": -1.0
+          },
+          "active_sres": [],
+          "total_sre_reserved_qty": 0,
+          "sle_count": 2,
+          "latest_sle": {
+            "name": "84d845e564",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00082",
+            "actual_qty": -1.0,
+            "qty_after_transaction": 0.0
+          },
+          "sle_qty_after": 0.0
+        },
+        "sql_check": {
+          "sql_bin": {
+            "actual_qty": 0.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": -1.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00082",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:15.068301"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00081",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:14.692229"
+            }
+          ],
+          "sql_sre_sum": 0.0,
+          "sql_so_undelivered_sum": 1.0
+        }
+      },
+      "group_c_concurrent": {
+        "rounds": 20,
+        "summary": {
+          "both_committed": 20,
+          "se_blocked": 0,
+          "so_blocked": 0,
+          "sre_active_while_sle_zero": 20,
+          "bin_actual_ne_sle_t0": 20,
+          "bin_actual_ne_sle_after_2s_sql": 20,
+          "bin_reserved_stock_ne_sre_after_2s_sql": 0,
+          "rq_state": {
+            "short": {
+              "queued": 0,
+              "started": 0,
+              "failed": 0
+            },
+            "default": {
+              "queued": 0,
+              "started": 0,
+              "failed": 0
+            },
+            "long": {
+              "queued": 0,
+              "started": 0,
+              "failed": 0
+            },
+            "repost_item_valuation_pending": 0
+          }
+        },
+        "sample_round_1": {
+          "round": 1,
+          "sku": "POC-RT03-51521-C01",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 208.5,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 148.4,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:17.359464+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00167",
+                "voucher_no": "SAL-ORD-2026-00327",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "d0e2db8c13",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00084",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        "full_log_ref": "logs/09_retest_02_03.json"
+      }
+    },
+    "RETEST-04": {
+      "retest_id": "RETEST-04",
+      "cases": {
+        "1_all_skus_sufficient": {
+          "http": 200,
+          "resp": {
+            "status": "CONFIRMED",
+            "sales_order": "SAL-ORD-2026-00408",
+            "docstatus": 1,
+            "grand_total": 950000.0,
+            "coupon_code": null,
+            "reserved_by_row": {
+              "ku5f8diagg": 1.0,
+              "ku5gqgce0b": 2.0
+            }
+          },
+          "so_docstatus": 1,
+          "sre_ok": [
+            {
+              "name": "MAT-SRE-2026-00187",
+              "voucher_no": "SAL-ORD-2026-00408",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 2.0,
+              "reserved_qty": 2.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "sre_part": [
+            {
+              "name": "MAT-SRE-2026-00188",
+              "voucher_no": "SAL-ORD-2026-00408",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "bin_ok": {
+            "actual_qty": 10.0,
+            "reserved_qty": 2.0,
+            "reserved_stock": 2.0,
+            "projected_qty": 8.0
+          },
+          "bin_part": {
+            "actual_qty": 2.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 1.0
+          }
+        },
+        "2_one_sku_oos_rollback": {
+          "http": 417,
+          "err": "Row #2: Stock not available to reserve for the Item <strong>POC-RT04-OOS-52027</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong>.",
+          "so_docstatus_after": 0,
+          "sre_ok_after": [],
+          "sre_oos_after": [],
+          "bin_ok_before": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          },
+          "bin_ok_after": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        },
+        "3_multi_sku_partial_only_rollback": {
+          "http": 417,
+          "err": "Row #2: Only <strong>2.0 Nos</strong> available to reserve for the Item <strong>POC-RT04-PART-52027</strong>",
+          "so_docstatus_after": 0,
+          "sre_ok_after": [],
+          "sre_part_after": [],
+          "bin_ok_unchanged": true,
+          "bin_part_unchanged": true
+        },
+        "4_valid_voucher_insufficient_stock_rollback": {
+          "http": 417,
+          "err": "Row #2: Stock not available to reserve for the Item <strong>POC-RT04-OOS-52027</strong> in Warehouse <strong>POC-WH-MAIN - POC</strong>.",
+          "so_docstatus_after": 0,
+          "sre_ok_after": [],
+          "coupon_used_after": 0,
+          "bin_ok_after": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        },
+        "5_exhausted_voucher_sufficient_stock_rollback": {
+          "http": 417,
+          "err": "Sorry, this coupon code is no longer valid",
+          "so_docstatus_after": 0,
+          "sre_ok_after": [],
+          "bin_ok_after": {
+            "actual_qty": 10.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 10.0
+          }
+        },
+        "6a0_control_naive_lock_stale_repeatable_read_5rounds": {
+          "rounds": 5,
+          "one_succeeded_exact": 5,
+          "both_succeeded_overcommit": 0,
+          "bin_mismatch_rounds": 0,
+          "note": "Chứng minh nếu đặt SELECT FOR UPDATE SAU khi Frappe đã mở consistent-read snapshot (REPEATABLE READ), Tx đến sau vẫn đọc snapshot cũ."
+        },
+        "6a_concurrent_2_atomic_confirms_with_bin_lock_20rounds": {
+          "rounds": 20,
+          "one_succeeded_exact": 20,
+          "both_succeeded_overcommit": 0,
+          "both_failed": 0,
+          "bin_mismatch_rounds": 0,
+          "exceptions": {
+            "Row #1: Stock not available to reserve for the Item <strong>": 20
+          }
+        },
+        "6b_atomic_confirm_vs_unlocked_material_issue_10rounds": {
+          "rounds": 10,
+          "both_committed_inconsistent": 10,
+          "se_blocked": 0,
+          "so_blocked": 0,
+          "bin_actual_ne_sle_rounds": 0,
+          "finding": "Kiểm chứng thực tế liệu SELECT FOR UPDATE chỉ ở một đường ghi có đủ bảo vệ khi đường ghi khác (Material Issue chuẩn) không cùng khóa hay không."
+        }
+      }
+    },
+    "RETEST-05": {
+      "retest_id": "RETEST-05",
+      "case_5a_max2_2_concurrent_20rounds": {
+        "rounds": 20,
+        "total_valid_requests": 40,
+        "valid_succeeded": 20,
+        "valid_failed_false_reject": 20,
+        "overcommit_rounds": 0,
+        "exceptions": {
+          "TimestampMismatchError": 20
+        },
+        "sample_rounds": [
+          {
+            "round": 1,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 2,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 3,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 4,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 5,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError"
+            ]
+          }
+        ]
+      },
+      "case_5b_max10_5_concurrent_10rounds": {
+        "rounds": 10,
+        "total_valid_requests": 50,
+        "valid_succeeded": 10,
+        "valid_failed_false_reject": 40,
+        "overcommit_rounds": 0,
+        "exceptions": {
+          "TimestampMismatchError": 40
+        },
+        "sample_rounds": [
+          {
+            "round": 1,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 2,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 3,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 4,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError"
+            ]
+          },
+          {
+            "round": 5,
+            "committed": 1,
+            "coupon_used": 1,
+            "excs": [
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError",
+              "TimestampMismatchError"
+            ]
+          }
+        ]
+      },
+      "case_5c_same_customer_repeated": {
+        "5c1_concurrent_same_po": {
+          "responses": [
+            {
+              "http": 200,
+              "name": "SAL-ORD-2026-00550",
+              "exc": ""
+            },
+            {
+              "http": 200,
+              "name": "SAL-ORD-2026-00549",
+              "exc": ""
+            }
+          ],
+          "created_count": 2
+        },
+        "5c2_sequential_same_customer_2_orders": {
+          "submit1_http": 200,
+          "submit2_http": 200,
+          "coupon_used": 2
+        }
+      },
+      "case_5d_exhausted_mid_confirm": {
+        "concurrent_10rounds": {
+          "committed_total": 10,
+          "overcommit_rounds": 0,
+          "exceptions": {
+            "TimestampMismatchError": 10
+          }
+        },
+        "sequential_after_exhausted": {
+          "submit1_http": 200,
+          "submit2_http": 417,
+          "exc": "CouponExhaustedValidationError",
+          "msg": "Sorry, this coupon code is no longer valid"
+        }
+      },
+      "case_5e_retry_after_timestamp_mismatch": {
+        "max_use_2_with_retry": {
+          "rounds": 10,
+          "max_use": 2,
+          "total_requests": 20,
+          "committed_total": 20,
+          "failed_total": 0,
+          "overcommit_rounds": 0,
+          "retries_triggered": 10,
+          "final_exceptions": {}
+        },
+        "max_use_1_with_retry": {
+          "rounds": 10,
+          "max_use": 1,
+          "total_requests": 20,
+          "committed_total": 10,
+          "failed_total": 10,
+          "overcommit_rounds": 0,
+          "retries_triggered": 10,
+          "final_exceptions": {
+            "CouponExhaustedValidationError": 10
+          }
+        }
+      }
+    },
+    "RETEST-06": {
+      "retest_id": "RETEST-06",
+      "so_count_delta": 0,
+      "quotation_count_delta": 0,
+      "coupon_used_after_quotes": 0,
+      "case_6_1_in_memory_so_native_rules": {
+        "http": 200,
+        "result": {
+          "doctype": "Sales Order",
+          "is_saved_in_db": false,
+          "ignore_pricing_rule": 0,
+          "coupon_code": "POC-VOUCHER-LIMIT5",
+          "coupon_valid": true,
+          "coupon_error": null,
+          "total": 630000.0,
+          "additional_discount_percentage": 20.0,
+          "discount_amount": 126000.0,
+          "grand_total": 504000.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-SERUM-30ML",
+              "qty": 2.0,
+              "price_list_rate": 350000.0,
+              "discount_percentage": 10.0,
+              "discount_amount": 35000.0,
+              "rate": 315000.0,
+              "amount": 630000.0,
+              "pricing_rules": "[\n \"PRLE-0001\"\n]"
+            }
+          ]
+        }
+      },
+      "case_6_2_in_memory_quotation_expired_coupon": {
+        "http": 200,
+        "result": {
+          "doctype": "Quotation",
+          "is_saved_in_db": false,
+          "ignore_pricing_rule": 0,
+          "coupon_code": "POC-VOUCHER-EXPIRED",
+          "coupon_valid": false,
+          "coupon_error": "Sorry, this coupon code's validity has expired",
+          "total": 630000.0,
+          "additional_discount_percentage": 0.0,
+          "discount_amount": 0.0,
+          "grand_total": 630000.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-SERUM-30ML",
+              "qty": 2.0,
+              "price_list_rate": 350000.0,
+              "discount_percentage": 10.0,
+              "discount_amount": 35000.0,
+              "rate": 315000.0,
+              "amount": 630000.0,
+              "pricing_rules": "[\n \"PRLE-0001\"\n]"
+            }
+          ]
+        }
+      },
+      "case_6_3_in_memory_so_ignore_pr_custom_cap": {
+        "http": 200,
+        "result": {
+          "doctype": "Sales Order",
+          "is_saved_in_db": false,
+          "ignore_pricing_rule": 1,
+          "coupon_code": null,
+          "coupon_valid": null,
+          "coupon_error": null,
+          "total": 700000.0,
+          "additional_discount_percentage": 0.0,
+          "discount_amount": 100000.0,
+          "grand_total": 600000.0,
+          "items": [
+            {
+              "item_code": "POC-SKU-SERUM-30ML",
+              "qty": 2.0,
+              "price_list_rate": 350000.0,
+              "discount_percentage": 0.0,
+              "discount_amount": 0.0,
+              "rate": 350000.0,
+              "amount": 700000.0,
+              "pricing_rules": null
+            }
+          ]
+        }
+      },
+      "case_6_4_persist_so_with_ignore_pricing_rule": {
+        "http": 200,
+        "item_rate": 350000.0,
+        "item_disc_pct": 0.0,
+        "total": 700000.0,
+        "discount_amount": 100000.0,
+        "grand_total": 600000.0
+      }
+    },
+    "RETEST-07": {
+      "retest_id": "RETEST-07",
+      "cases": {
+        "1_clean_no_links": {
+          "sku": "POC-RT07-CLEAN-51411",
+          "delete_http": 202,
+          "msg": "{'data': 'ok'}"
+        },
+        "2_item_price_only": {
+          "sku": "POC-RT07-PRICE-51411",
+          "delete_http": 202,
+          "msg": "{'data': 'ok'}",
+          "item_prices_remaining": 0
+        },
+        "3_pricing_rule_only": {
+          "sku": "POC-RT07-PRULE-51411",
+          "pricing_rule": "PRLE-0005",
+          "delete_http": 417,
+          "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-PRULE-51411\">POC-RT07-PRULE-51411</a> is linked with Pricing Rule <a href=\"http://127.0.0.1/app/pricing-rule/PRLE-0005\">PRLE-0005</a> "
+        },
+        "4a_so_draft_only_no_sle": {
+          "sku": "POC-RT07-SODRAFT-51411",
+          "sales_order": "SAL-ORD-2026-00284",
+          "so_docstatus": 0,
+          "delete_http": 417,
+          "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-SODRAFT-51411\">POC-RT07-SODRAFT-51411</a> is linked with Sales Order <a href=\"http://127.0.0.1/app/sales-order/SAL-ORD-2026-00284\">SAL-ORD-2026-00284</a> "
+        },
+        "4b_so_submitted_only_no_sle": {
+          "sku": "POC-RT07-SOSUB-51411",
+          "sales_order": "SAL-ORD-2026-00284",
+          "so_docstatus": 1,
+          "delete_http": 417,
+          "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-SOSUB-51411\">POC-RT07-SOSUB-51411</a> is linked with Sales Order <a href=\"http://127.0.0.1/app/sales-order/SAL-ORD-2026-00284\">SAL-ORD-2026-00284</a> "
+        },
+        "5_sle_only_no_pr_no_so": {
+          "sku": "POC-RT07-SLE-51411",
+          "sle_count": 1,
+          "delete_http": 417,
+          "msg": "Cannot delete or cancel because Item <a href=\"http://127.0.0.1/app/item/POC-RT07-SLE-51411\">POC-RT07-SLE-51411</a> is linked with Stock Entry <a href=\"http://127.0.0.1/app/stock-entry/MAT-STE-2026-00058\">MAT-STE-2026-00058</a> "
+        }
+      }
+    }
+  },
+  "gate_revisions": [
+    {
+      "gate_id": "GATE-01",
+      "title": "Quản trị nghiệp vụ qua API (DEC-KN05.2-UI-01)",
+      "sa017_native": "PARTIAL",
+      "sa017_configured": "PARTIAL",
+      "sa018_native": "PARTIAL",
+      "sa018_configured": "PARTIAL",
+      "sa018_with_poc_wrapper": "PARTIAL (cải thiện ở báo giá in-memory & chốt đơn nguyên tử, vẫn thiếu khóa toàn cục đường ghi kho, kiểm kê khi có SRE, unmerge khách hàng)",
+      "changed": false
+    },
+    {
+      "gate_id": "GATE-02",
+      "title": "Tính giá và khuyến mãi trước chốt đơn",
+      "sa017_native": "FAIL",
+      "sa017_configured": "FAIL",
+      "sa018_native": "FAIL",
+      "sa018_configured": "FAIL",
+      "sa018_with_poc_wrapper": "PARTIAL (RETEST-06 chứng minh báo giá in-memory + `ignore_pricing_rule=1` chạy không lưu DB; vẫn cần viết luật nghiệp vụ trần giảm tối đa, không cộng dồn, giới hạn mỗi khách, recheck giá)",
+      "changed": true
+    },
+    {
+      "gate_id": "GATE-03",
+      "title": "Giới hạn voucher đồng thời & theo khách hàng",
+      "sa017_native": "FAIL",
+      "sa017_configured": "FAIL",
+      "sa018_native": "PARTIAL (tổng lượt không overcommit: 0/60 vòng không retry + 0/20 vòng có retry = 0/80; nhưng lỗi giả TimestampMismatchError 50-80% khi nhiều lượt và KHÔNG có giới hạn mỗi khách)",
+      "sa018_configured": "PARTIAL (retry backoff 5E xử lý xong lỗi giả 20/20 max=2 & 10/10 max=1; vẫn FAIL giới hạn mỗi khách 5C2)",
+      "sa018_with_poc_wrapper": "PARTIAL (khóa `tabCoupon Code FOR UPDATE` hoặc retry giải quyết tổng lượt; vẫn bắt buộc tự xây giới hạn lượt mỗi khách)",
+      "changed": true
+    },
+    {
+      "gate_id": "GATE-04",
+      "title": "Giữ hàng đúng thời điểm và đủ số lượng",
+      "sa017_native": "FAIL",
+      "sa017_configured": "FAIL",
+      "sa018_native": "FAIL",
+      "sa018_configured": "FAIL",
+      "sa018_with_poc_wrapper": "PASS_SANDBOX_SCOPED (RETEST-04 Case 1–5: rollback nguyên tử 100% SO/SRE/Bin/Coupon.used trong 1 transaction Frappe khi thiếu/hết tồn — chỉ trong phạm vi PoC sandbox, chưa production-ready)",
+      "changed": true
+    },
+    {
+      "gate_id": "GATE-05",
+      "title": "Chống bán vượt tồn khả dụng (bao gồm tranh chấp đồng thời)",
+      "sa017_native": "FAIL",
+      "sa017_configured": "FAIL",
+      "sa018_native": "FAIL (RETEST-02: 20/20 2 SO cùng chốt + 20/20 `tabBin` lost-update; RETEST-03A tuần tự chặn 417 nhưng 03C đồng thời 20/20 race + `Bin!=SLE`)",
+      "sa018_configured": "FAIL",
+      "sa018_with_poc_wrapper": "PARTIAL (RETEST-04 6a: 20/20 đúng 1 đơn & 0 lệch Bin khi mọi yêu cầu đi qua wrapper; NHƯNG 6b: 10/10 vẫn commit cả 2 khi đua với `Material Issue` chuẩn không khóa!)",
+      "changed": true
+    },
+    {
+      "gate_id": "GATE-06",
+      "title": "Sửa, hủy đơn nhất quán",
+      "sa017_native": "PARTIAL (từng kết luận sai rằng `update_child_qty_rate` không tự cập nhật SRE)",
+      "sa017_configured": "PARTIAL",
+      "sa018_native": "PARTIAL (RETEST-01 xác nhận `update_child_qty_rate` TỰ ĐỘNG hủy/tạo lại SRE khi đủ tồn; nhưng rớt về SRE=0 nếu tăng vượt tồn, không re-reserve sau đó, không tính lại Transaction `min_amt`, chặn sửa địa chỉ link/SĐT/coupon)",
+      "sa018_configured": "PARTIAL",
+      "sa018_with_poc_wrapper": "PARTIAL (vẫn cần wrapper kiểm tra tồn 100% trước/sau sửa, tính lại KM `min_amt`, kiểm tra vận đơn & `allow_on_submit` địa chỉ/SĐT)",
+      "changed": true
+    },
+    {
+      "gate_id": "GATE-07",
+      "title": "Tính nhất quán giao dịch (SO + Giữ hàng + Voucher + Xuất/Trả)",
+      "sa017_native": "FAIL",
+      "sa017_configured": "FAIL",
+      "sa018_native": "FAIL",
+      "sa018_configured": "FAIL",
+      "sa018_with_poc_wrapper": "PARTIAL (trong 1 DB MariaDB: RETEST-04 Case 4 & 5 chứng minh rollback đồng bộ SO+SRE+Bin+Coupon.used; NHƯNG giữa PostgreSQL CSKH <-> MariaDB ERPNext vẫn không có 2PC và đường ghi kho không khóa 6b vẫn phá vỡ nhất quán)",
+      "changed": true
+    },
+    {
+      "gate_id": "GATE-08",
+      "title": "Timeout, retry và chống trùng lặp giao dịch",
+      "sa017_native": "PARTIAL",
+      "sa017_configured": "PARTIAL",
+      "sa018_native": "PARTIAL (RETEST-05 5C1 bổ sung bằng chứng mới: `validate_po()` không chặn được 2 POST đồng thời trùng `po_no` trên cùng khách -> tạo 2 SO `200 OK`)",
+      "sa018_configured": "PARTIAL",
+      "sa018_with_poc_wrapper": "PARTIAL (bắt buộc thêm DB `UNIQUE` index `custom_idempotency_key` + job đối soát sau timeout)",
+      "changed": true
+    }
+  ],
+  "capability_matrix_summary": {
+    "counts_161_reqs": {
+      "business_fit": {
+        "NATIVE": 40,
+        "CUSTOMIZATION": 9,
+        "CONFIGURATION": 11,
+        "OUT_OF_SCOPE": 9,
+        "CSKH_RESPONSIBILITY": 65,
+        "CUSTOM_DEVELOPMENT": 27
+      },
+      "evidence_coverage": {
+        "PARTIAL": 47,
+        "DIRECT": 38,
+        "DOC_ONLY": 36,
+        "INDIRECT": 23,
+        "SOURCE_ONLY": 6,
+        "NOT_TESTED": 11
+      },
+      "evidence_level": {
+        "SANDBOX_PARTIAL": 70,
+        "SANDBOX_VERIFIED": 38,
+        "DOC_EVIDENCE": 36,
+        "SOURCE_VERIFIED": 6,
+        "UNVERIFIED": 11
+      },
+      "verification_status": {
+        "PARTIALLY_VERIFIED_SANDBOX": 43,
+        "VERIFIED_END_TO_END_SANDBOX": 38,
+        "NOT_IN_ERPNEXT_SCOPE": 36,
+        "ERPNEXT_API_ONLY_CSKH_UNVERIFIED": 27,
+        "SOURCE_VERIFIED_ONLY": 6,
+        "UNVERIFIED": 11
+      }
+    },
+    "counts_10_kms": {
+      "business_fit": {
+        "CUSTOM_DEVELOPMENT": 5,
+        "NATIVE": 1,
+        "UNVERIFIED": 3,
+        "OUT_OF_SCOPE": 1
+      },
+      "evidence_coverage": {
+        "DIRECT": 4,
+        "SOURCE_ONLY": 5,
+        "DOC_ONLY": 1
+      },
+      "evidence_level": {
+        "SANDBOX_VERIFIED": 4,
+        "SOURCE_VERIFIED": 5,
+        "DOC_EVIDENCE": 1
+      },
+      "verification_status": {
+        "VERIFIED_END_TO_END_SANDBOX": 4,
+        "SOURCE_VERIFIED_ONLY": 5,
+        "NOT_IN_ERPNEXT_SCOPE": 1
+      }
+    },
+    "mandated_17_revisions": {
+      "SP-06": {
+        "sa017_business_fit": "NATIVE",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "NATIVE",
+        "sa018_evidence_level": "SANDBOX_VERIFIED",
+        "sa018_coverage": "DIRECT",
+        "sa018_verification_status": "VERIFIED_END_TO_END_SANDBOX",
+        "reason": "Sửa lỗi suy luận SA-01.7 (`POC-SP-04` dùng SKU dính `Pricing Rule`); RETEST-07 đã cô lập và chứng minh độc lập cả 5 loại liên kết."
+      },
+      "SP-11": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CONFIGURATION",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "PARTIALLY_VERIFIED_SANDBOX",
+        "reason": "Hạ từ `CUSTOM_DEVELOPMENT` xuống `CONFIGURATION` và bỏ giả định tự suy diễn ngoài baseline về import gộp SKU+giá+tồn+tư vấn; giữ coverage `PARTIAL` vì PoC chỉ chạy `.csv` chưa chạy `.xlsx`."
+      },
+      "SP-15": {
+        "sa017_business_fit": "NOT_APPLICABLE",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CSKH_RESPONSIBILITY",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "INDIRECT",
+        "sa018_verification_status": "ERPNEXT_API_ONLY_CSKH_UNVERIFIED",
+        "reason": "Gỡ nhãn `SANDBOX_VERIFIED` của SA-01.7; không đánh đồng API đọc `Item` với việc đã kiểm chứng AI tiếp nhận sản phẩm mới."
+      },
+      "SP-17": {
+        "sa017_business_fit": "NOT_APPLICABLE",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CSKH_RESPONSIBILITY",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "INDIRECT",
+        "sa018_verification_status": "ERPNEXT_API_ONLY_CSKH_UNVERIFIED",
+        "reason": "Gỡ nhãn `SANDBOX_VERIFIED` của SA-01.7; phục vụ file HTTP cục bộ không phải bằng chứng kiểm chứng AI gửi ảnh đa kênh."
+      },
+      "GC-03": {
+        "sa017_business_fit": "NATIVE",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOMIZATION",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "PARTIALLY_VERIFIED_SANDBOX",
+        "reason": "Nâng từ `NATIVE` lên `CUSTOMIZATION` đồng nhất với `GC-02` vì `Item Price` chuẩn không chặn giá âm (`BR-GC-01`) và cần kiểm soát chồng lấn ngày hiệu lực."
+      },
+      "GC-14": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa018_evidence_level": "SANDBOX_VERIFIED",
+        "sa018_coverage": "DIRECT",
+        "sa018_verification_status": "VERIFIED_END_TO_END_SANDBOX",
+        "reason": "Tách rõ 3 kết luận độc lập: tổng giới hạn không overcommit (0/80 vòng), optimistic lock xử lý được bằng retry (`5E`) hoặc khóa wrapper, còn thiếu hụt thật sự là giới hạn mỗi khách (`5C2`)."
+      },
+      "GC-16": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa018_evidence_level": "SANDBOX_VERIFIED",
+        "sa018_coverage": "DIRECT",
+        "sa018_verification_status": "VERIFIED_END_TO_END_SANDBOX",
+        "reason": "Hiệu chỉnh từ 'phải viết mới toàn bộ Pricing Engine' sang 'có thể tận dụng hàm tính chuẩn qua wrapper in-memory + `ignore_pricing_rule=1`, bổ sung riêng các luật nghiệp vụ còn thiếu'."
+      },
+      "TK-01": {
+        "sa017_business_fit": "NATIVE",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "NATIVE",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "PARTIALLY_VERIFIED_SANDBOX",
+        "reason": "Hạ từ `SANDBOX_VERIFIED`/`DIRECT` xuống `SANDBOX_PARTIAL`/`PARTIAL` để phản ánh rủi ro `tabBin` lost-update dưới ghi đồng thời và chưa kiểm chứng giao diện danh sách hợp nhất Dashboard."
+      },
+      "TK-12": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa018_evidence_level": "SANDBOX_VERIFIED",
+        "sa018_coverage": "DIRECT",
+        "sa018_verification_status": "VERIFIED_END_TO_END_SANDBOX",
+        "reason": "Cập nhật bằng chứng 4 lớp (RETEST-02/03/04 + mã nguồn `bin.db_update()`), đính chính lỗi diễn giải về `Material Issue` tuần tự (có chặn `417`), và chứng minh giới hạn của khóa đơn lẻ khi đường ghi khác không khóa (`6b`: 10/10)."
+      },
+      "DH-06": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa018_evidence_level": "SANDBOX_VERIFIED",
+        "sa018_coverage": "DIRECT",
+        "sa018_verification_status": "VERIFIED_END_TO_END_SANDBOX",
+        "reason": "Sửa sai sót văn bản SA-01.7 (`POC-DH-02` từng khẳng định sai rằng `update_child_qty_rate` không tự cập nhật SRE); xác định đúng 3 giới hạn thực sự (vượt tồn mất sạch SRE, không tự re-reserve khi đã về 0, không tính lại Transaction rule `min_amt`)."
+      },
+      "DH-20": {
+        "sa017_business_fit": "CONFIGURATION",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CONFIGURATION",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "PARTIALLY_VERIFIED_SANDBOX",
+        "reason": "Hạ từ `SANDBOX_VERIFIED` xuống `SANDBOX_PARTIAL`/`PARTIAL` vì `Credit Note` không đồng nghĩa với bằng chứng đã chi tiền hoàn."
+      },
+      "KH-04": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CSKH_RESPONSIBILITY",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "INDIRECT",
+        "sa018_verification_status": "ERPNEXT_API_ONLY_CSKH_UNVERIFIED",
+        "reason": "Chuyển từ `CUSTOM_DEVELOPMENT` (`SANDBOX_VERIFIED`) sang `CSKH_RESPONSIBILITY` (`SANDBOX_PARTIAL`/`INDIRECT`); loại bỏ giả định sai của SA-01.7 về ép unique `mobile_no`."
+      },
+      "KH-22": {
+        "sa017_business_fit": "NATIVE",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "PARTIALLY_VERIFIED_SANDBOX",
+        "reason": "Hiệu chỉnh từ `NATIVE`/`SANDBOX_VERIFIED` sang `CUSTOM_DEVELOPMENT`/`SANDBOX_PARTIAL`/`PARTIAL`; chấm dứt việc coi tổng `Sales Order` submitted là tổng tiền khách đã thanh toán."
+      },
+      "KH-32": {
+        "sa017_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CUSTOM_DEVELOPMENT",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "PARTIALLY_VERIFIED_SANDBOX",
+        "reason": "Hạ từ `SANDBOX_VERIFIED` xuống `SANDBOX_PARTIAL`/`PARTIAL` vì mới kiểm chứng một phần trên `Customer`."
+      },
+      "VC-11": {
+        "sa017_business_fit": "CUSTOMIZATION",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CSKH_RESPONSIBILITY",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "ERPNEXT_API_ONLY_CSKH_UNVERIFIED",
+        "reason": "Gỡ nhãn `SANDBOX_VERIFIED` của SA-01.7; tách rõ việc ghi 5 Custom Field trên ERPNext khỏi việc kiểm chứng tạo vận đơn GHN/GHTK thật."
+      },
+      "VC-12": {
+        "sa017_business_fit": "CUSTOMIZATION",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CSKH_RESPONSIBILITY",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "ERPNEXT_API_ONLY_CSKH_UNVERIFIED",
+        "reason": "Gỡ nhãn `SANDBOX_VERIFIED` của SA-01.7; không đánh đồng việc cập nhật Custom Field trên SO với việc hủy vận đơn thật trên hãng."
+      },
+      "VC-14": {
+        "sa017_business_fit": "CUSTOMIZATION",
+        "sa017_verification": "SANDBOX_VERIFIED",
+        "sa018_business_fit": "CSKH_RESPONSIBILITY",
+        "sa018_evidence_level": "SANDBOX_PARTIAL",
+        "sa018_coverage": "PARTIAL",
+        "sa018_verification_status": "ERPNEXT_API_ONLY_CSKH_UNVERIFIED",
+        "reason": "Gỡ nhãn `SANDBOX_VERIFIED` của SA-01.7; sự kiện giả lập không thay thế bằng chứng webhook thật từ GHN/GHTK."
+      }
+    },
+    "ai_and_carrier_sandbox_verified_count": 0
+  }
+}

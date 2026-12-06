@@ -121,12 +121,14 @@ DICH_VU: dict[str, DichVu] = {d.ma: d for d in (
 
 
 DICH_VU_LICH_SU_KET_NOI: frozenset[str] = (
-    frozenset(DICH_VU) | {c.value for c in Channel} | {"kenh"}
+    frozenset(DICH_VU) | {c.value for c in Channel} | {"kenh", "van_chuyen"}
 )
 
 
 def dich_vu_ket_noi_cua_khoa(khoa: str) -> str | None:
     """Khoá thuộc dịch vụ Kết nối & Tích hợp nào; khoá nghiệp vụ (SLA, CSAT...) trả None."""
+    if khoa == "SHIPPING_PROVIDER":
+        return "van_chuyen"
     for d in DICH_VU.values():
         if khoa in d.khoa:
             return d.ma

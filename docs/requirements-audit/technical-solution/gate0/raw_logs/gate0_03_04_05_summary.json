@@ -1,0 +1,318 @@
+{
+  "results": [
+    {
+      "test_id": "GATE0-03",
+      "scenario_id": "GATE0-03",
+      "requirement_refs": [
+        "OPEN-09",
+        "DH-13",
+        "TK-05",
+        "BR-VC-09",
+        "BR-CROSS-03"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "SKU tồn 10, voucher dùng chung, bảng mock_shipments trên PG `kiemthu`.",
+      "expected": "Hủy giải phóng đủ SRE, hoàn voucher đúng 1 lần (kể cả lặp tuần tự/đồng thời/khác key), chặn hủy sau bàn giao, đua hủy vs bàn giao 10/10 nhất quán, hủy vận đơn mock giữ nguyên SRE & voucher.",
+      "actual": "Đạt 5/5 kiểm thử hủy đơn; đua hủy vs bàn giao: 10/10 (cancel=6, handoff=4).",
+      "iterations": {
+        "cancel_vs_handoff_race": 10
+      },
+      "assertions": [
+        {
+          "name": "cancel_waybill_mock_leaves_sre_and_voucher_intact",
+          "passed": true,
+          "shipment_id": 1,
+          "shipment_status": "cancelled",
+          "sre": 2.0,
+          "pol_used": 1
+        },
+        {
+          "name": "cancel_releases_sre_refunds_voucher_once_and_repeat_safe",
+          "passed": true,
+          "cancel_ok": true,
+          "same_key_replay": true,
+          "diff_key_status": 409,
+          "diff_key_code": "ALREADY_CANCELLED",
+          "sre_after": 0,
+          "pol_used_after": 0,
+          "pol_released": 1
+        },
+        {
+          "name": "concurrent_cancel_diff_keys_refunds_once",
+          "passed": true,
+          "results": [
+            {
+              "st": 409,
+              "ok": false,
+              "code": "ALREADY_CANCELLED"
+            },
+            {
+              "st": 200,
+              "ok": true,
+              "code": null
+            }
+          ],
+          "sre": 0,
+          "pol_used": 0
+        },
+        {
+          "name": "cancel_vs_handoff_race_10r",
+          "passed": true,
+          "passed_rounds": "10/10",
+          "cancel_wins": 6,
+          "handoff_wins": 4
+        },
+        {
+          "name": "block_cancel_after_handoff",
+          "passed": true,
+          "status": 409,
+          "code": "ALREADY_HANDED_OFF"
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_03.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Hủy vận đơn mới dùng mock bảng PG `mock_shipments`, chưa tích hợp live webhook GHN/GHTK thật.",
+      "details": {}
+    },
+    {
+      "test_id": "GATE0-04",
+      "scenario_id": "GATE0-04",
+      "requirement_refs": [
+        "OPEN-06",
+        "OPEN-08",
+        "TK-06",
+        "TK-07",
+        "DH-15",
+        "VC-12"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "SKU tồn 10, 4 đơn xác nhận & bảng mock_orders/mock_shipments trên PG `kiemthu`.",
+      "expected": "Confirm/tạo vận đơn không trừ actual_qty; chặn partial shipment; bàn giao cùng key/khác key chỉ tạo 1 DN; khác payload trả 409; đua sửa đơn nhất quán; lỗi ERPNext bảo toàn handoff_pending_stock_out rồi đối soát thành công.",
+      "actual": "Đạt 6/6 kiểm thử bàn giao; mọi ca tạo đúng 1 DN, actual_qty == SLE và SRE chuyển Delivered.",
+      "iterations": {
+        "handoff_cases": 6
+      },
+      "assertions": [
+        {
+          "name": "confirm_and_waybill_do_not_reduce_actual_qty",
+          "passed": true,
+          "after_confirm_actual": 10.0,
+          "after_confirm_sre": 2.0,
+          "after_waybill_actual": 10.0,
+          "after_waybill_sre": 2.0
+        },
+        {
+          "name": "partial_shipment_rejected_open06",
+          "passed": true,
+          "status": 422,
+          "code": "PARTIAL_SHIPMENT_NOT_SUPPORTED"
+        },
+        {
+          "name": "concurrent_same_key_handoff_and_409_mismatch",
+          "passed": true,
+          "dn_count": 1,
+          "same_dn": true,
+          "replays": 1,
+          "actual_after": 8.0,
+          "sle_after": 8.0,
+          "sre_after": 0,
+          "mismatch_status": 409,
+          "mismatch_code": "IDEMPOTENCY_PAYLOAD_MISMATCH"
+        },
+        {
+          "name": "two_diff_keys_handoff_single_dn",
+          "passed": true,
+          "results": [
+            {
+              "st": 409,
+              "ok": false,
+              "code": "ALREADY_HANDED_OFF"
+            },
+            {
+              "st": 200,
+              "ok": true,
+              "code": null
+            }
+          ],
+          "dn_count": 1,
+          "actual_after": 6.0
+        },
+        {
+          "name": "handoff_vs_amend_race_consistent",
+          "passed": true,
+          "out": {
+            "amend": {
+              "st": 409,
+              "ok": false,
+              "code": "ALREADY_HANDED_OFF"
+            },
+            "handoff": {
+              "st": 200,
+              "ok": true,
+              "code": null
+            }
+          },
+          "lock": {
+            "cskh_order_id": "GATE0-04-O3-G345-72139",
+            "active_sales_order": "SAL-ORD-2026-00740",
+            "current_revision": 2,
+            "status": "HANDED_OFF",
+            "delivery_note": "MAT-DN-2026-00021",
+            "updated_at": "2026-12-05 12:02:34"
+          }
+        },
+        {
+          "name": "erp_error_after_handoff_evidence_preserves_pending_and_reconciles",
+          "passed": true,
+          "first_attempt_status": 503,
+          "pg_status_preserved": "handoff_pending_stock_out",
+          "cskh_cancel_blocked": true,
+          "reconcile_retry_ok": true,
+          "final_dn_count": 1
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_04.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Chưa nhận webhook `picked` live từ máy chủ GHN/GHTK thật.",
+      "details": {}
+    },
+    {
+      "test_id": "GATE0-05",
+      "scenario_id": "GATE0-05",
+      "requirement_refs": [
+        "TI-F05",
+        "TI-F02",
+        "OPEN-07",
+        "DH-18",
+        "TK-10",
+        "VC-23"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "3 đơn đã bàn giao (2 sp trộn tốt/hỏng, 1 sp đua 2 kho khác nhau, 3 sp có KM 10k) + PG `kiemthu` payment_transactions.",
+      "expected": "Tách kho tốt/hỏng chính xác trong 1 request; trùng key nhập 1 lần; khác payload 409; 2 key đua về 2 kho không vượt lượng giao; trả 1 phần khớp 96,667+193,333=290,000đ; hoàn tiền PG 1 lần & không vượt thực thu.",
+      "actual": "Đạt 3/4 kiểm thử đổi trả & hoàn tiền; trả 1 phần khớp tuyệt đối 290,000đ, tổng hoàn PG=290,000đ (2 bút toán).",
+      "iterations": {
+        "return_and_refund_cases": 4
+      },
+      "assertions": [
+        {
+          "name": "single_mixed_return_good_and_damaged_plus_dup_and_409",
+          "passed": true,
+          "main_delta": 1.0,
+          "damaged_delta": 1.0,
+          "return_dn_count": 1,
+          "replays": 1,
+          "mismatch_status": 409,
+          "mismatch_code": "IDEMPOTENCY_PAYLOAD_MISMATCH"
+        },
+        {
+          "name": "two_diff_keys_racing_different_warehouses_cannot_over_return",
+          "passed": true,
+          "results": [
+            {
+              "st": 422,
+              "ok": false,
+              "code": "OVER_RETURN_QTY",
+              "wh": "POC-WH-MAIN - POC"
+            },
+            {
+              "st": 200,
+              "ok": true,
+              "code": null,
+              "wh": "POC-WH-DAMAGED - POC"
+            }
+          ],
+          "total_delta": 1.0,
+          "return_dn_count": 1
+        },
+        {
+          "name": "partial_return_open07_and_tif02_case6",
+          "passed": false,
+          "r1_refund": null,
+          "r1_dn_total": null,
+          "r2_refund": null,
+          "r2_dn_total": null,
+          "sum_refund": 0,
+          "over_return_status": 417,
+          "over_return_code": null
+        },
+        {
+          "name": "operational_refund_idempotent_and_capped_tif02_case7",
+          "passed": true,
+          "dup_results": [
+            {
+              "ok": true,
+              "idempotent_replay": false,
+              "tx_id": 1,
+              "amount_vnd": 96667
+            },
+            {
+              "ok": true,
+              "idempotent_replay": true,
+              "tx_id": 1,
+              "amount_vnd": 96667
+            }
+          ],
+          "cap_results": [
+            {
+              "ok": false,
+              "http_status": 422,
+              "error_code": "OVER_REFUND_EXCEEDS_PAID",
+              "paid_total": 290000,
+              "already_refunded": 290000,
+              "requested": 193333
+            },
+            {
+              "ok": true,
+              "idempotent_replay": false,
+              "tx_id": 3,
+              "amount_vnd": 193333
+            }
+          ],
+          "pg_refund_row_count": 2,
+          "pg_total_refunded_vnd": 290000
+        }
+      ],
+      "result": "FAIL",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_05.json"
+      ],
+      "failure_reason": "Thất bại: ['partial_return_open07_and_tif02_case6']",
+      "remaining_risk": "Hoàn tiền thực tế qua cổng ngân hàng/chuyển khoản vẫn do nhân viên xác nhận bằng chứng từ thủ công theo DO-04.",
+      "details": {}
+    }
+  ]
+}

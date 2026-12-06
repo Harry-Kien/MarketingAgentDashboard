@@ -340,6 +340,19 @@ async def main():
                 "thong_bao_ai": cd.lay("THONG_BAO_AI"),
             }), flush=True)
 
+        elif cmd == "shipping_provider_check":
+            await cd.dong_bo(nhom="van_chuyen", nem_loi=False)
+            print(json.dumps({
+                "pid": os.getpid(),
+                "hien_hanh": shipping_service.hang_van_chuyen_hien_hanh(),
+                "dang_su_dung": shipping_service.hang_van_chuyen_dang_su_dung(),
+                "nguon": cd.nguon("SHIPPING_PROVIDER"),
+                "van_tay": shipping_service.van_tay_van_hanh(),
+                "tai_khoan": shipping_service.tom_tat_tai_khoan_hang(
+                    shipping_service.hang_van_chuyen_dang_su_dung() or ""
+                ),
+            }), flush=True)
+
         elif cmd == "platform_check":
             if req.get("seed_legacy_cache"):
                 ch_registry._ADAPTERS["messenger"] = object()  # type: ignore[assignment]
@@ -909,5 +922,50 @@ def test_09_da_tien_trinh_dong_bo_cau_hinh_nen_tang_kn02_2(db_kn08):
         })
         for tag, info in mask["masking"].items():
             assert info["leaked"] is False and info["masked"] is True, (tag, info)
+    finally:
+        worker.dong()
+
+
+def test_10_da_tien_trinh_dong_bo_shipping_provider_kn05_1(db_kn08):
+    """Test 10 (KN-05.1): Tiến trình API đổi SHIPPING_PROVIDER (ghn -> ghtk -> none);
+    tiến trình Worker tự đồng bộ tức thì và 'none' KHÔNG fallback về .env ('ghn')."""
+    a1 = _chay_tien_trinh_ngan(db_kn08, _API_WRITER, json.dumps({
+        "op": "dat_nhom",
+        "cap": {
+            "SHIPPING_PROVIDER": "ghn",
+            "GHN_API_URL": "https://online-gateway.ghn.vn/shiip/public-api/v2",
+            "GHN_TOKEN": "ghn-prod-kn051-1111",
+            "GHN_SHOP_ID": "555111",
+            "GHTK_API_URL": "https://services.giaohangtietkiem.vn",
+            "GHTK_TOKEN": "ghtk-prod-kn051-2222",
+            "GHTK_KHO_ID": "KHO-KN051",
+        },
+    }))
+    worker = _TienTrinhWorker(db_kn08, _WORKER_DA_NGHIEP_VU)
+    try:
+        b1 = worker.gui({"cmd": "shipping_provider_check"})
+        assert b1["pid"] != a1["pid"]
+        assert b1["dang_su_dung"] == "ghn" and b1["nguon"] == "csdl"
+        assert "555111" in b1["tai_khoan"]
+
+        # Tiến trình API chuyển sang GHTK
+        _chay_tien_trinh_ngan(db_kn08, _API_WRITER, json.dumps({
+            "op": "dat_nhom",
+            "cap": {"SHIPPING_PROVIDER": "ghtk"},
+        }))
+        b2 = worker.gui({"cmd": "shipping_provider_check"})
+        assert b2["pid"] == b1["pid"]
+        assert b2["dang_su_dung"] == "ghtk" and b2["van_tay"] != b1["van_tay"]
+        assert "KHO-KN051" in b2["tai_khoan"]
+
+        # Tiến trình API ngừng sử dụng ('none') — dù settings.shipping_provider=.env là 'ghn'
+        _chay_tien_trinh_ngan(db_kn08, _API_WRITER, json.dumps({
+            "op": "dat_nhom",
+            "cap": {"SHIPPING_PROVIDER": "none"},
+        }))
+        b3 = worker.gui({"cmd": "shipping_provider_check"})
+        assert b3["pid"] == b1["pid"]
+        assert b3["hien_hanh"] == "none" and b3["dang_su_dung"] is None
+        assert b3["nguon"] == "csdl"
     finally:
         worker.dong()

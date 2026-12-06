@@ -1,0 +1,127 @@
+{
+  "results": [
+    {
+      "test_id": "GATE0-02",
+      "scenario_id": "GATE0-02",
+      "requirement_refs": [
+        "TI-F02",
+        "OPEN-03",
+        "OPEN-09",
+        "DH-11",
+        "KM-01",
+        "TK-04"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "1 đơn GATE0 với 2 SKU (tồn 5 mỗi SKU) và 2 voucher (VC1 giới hạn 1 lượt/tổng & 1/khách, VC2 giảm 20k).",
+      "expected": "Đạt toàn bộ 11 nhóm kiểm thử sửa đơn: tăng/giảm/thêm/bỏ SKU, vượt tồn rollback, rớt min_amt, giữ voucher không đếm trùng, fault injection sau cancel bảo toàn đơn cũ, đổi voucher, stale revision và chặn sau bàn giao.",
+      "actual": "Đạt 11/11 kiểm thử sửa đơn; fault injection bảo toàn old_so docstatus=1 & SRE=3; đổi voucher VC1(used=0)->VC2(used=1) & grand_total=280,000đ chính xác.",
+      "iterations": {
+        "amend_steps": 11
+      },
+      "assertions": [
+        {
+          "name": "branch1_shipping_info_amend",
+          "passed": true,
+          "status": 200,
+          "rev": 2,
+          "same_so": true
+        },
+        {
+          "name": "increase_qty_sufficient_stock",
+          "passed": true,
+          "status": 200,
+          "branch": "update_child_qty_rate_wrapped",
+          "sre": 3.0
+        },
+        {
+          "name": "decrease_qty_releases_sre",
+          "passed": true,
+          "status": 200,
+          "sre": 2.0
+        },
+        {
+          "name": "add_remove_sku_and_tif02_amend_discount",
+          "passed": true,
+          "s2_sre_after_add": 1.0,
+          "s2_sre_after_remove": 0,
+          "new_so": "SAL-ORD-2026-00724-1",
+          "erp_grand_total": 290000.0
+        },
+        {
+          "name": "increase_over_stock_rollback_preserves_old_so",
+          "passed": true,
+          "status": 417,
+          "code": "INSUFFICIENT_STOCK",
+          "active_so": "SAL-ORD-2026-00724-1",
+          "sre": 3.0
+        },
+        {
+          "name": "amend_falls_below_promo_min_amt",
+          "passed": true,
+          "status": 409,
+          "code": "PROMO_MIN_ORDER_NOT_MET"
+        },
+        {
+          "name": "keep_same_voucher_no_self_double_count",
+          "passed": true,
+          "status": 200,
+          "new_so": "SAL-ORD-2026-00724-2",
+          "erp_grand_total": 370000.0,
+          "pol_v1_used_count": 1,
+          "pol_v1_active": 1
+        },
+        {
+          "name": "fault_injection_after_old_cancel_preserves_old_so",
+          "passed": true,
+          "status": 500,
+          "code": "INJECTED_FAULT_AFTER_OLD_SO_CANCEL",
+          "old_so_docstatus": 1,
+          "lock_active_so": "SAL-ORD-2026-00724-2",
+          "lock_revision": 7,
+          "pol_v1_used": 1,
+          "pol_v2_used": 0,
+          "sku1_sre": 3.0
+        },
+        {
+          "name": "switch_voucher_before_handoff_atomic",
+          "passed": true,
+          "status": 200,
+          "new_so": "SAL-ORD-2026-00724-3",
+          "erp_grand_total": 280000.0,
+          "pol_v1_used": 0,
+          "pol_v2_used": 1,
+          "revision": 8
+        },
+        {
+          "name": "stale_revision_blocked",
+          "passed": true,
+          "status": 409,
+          "code": "STALE_ORDER_REVISION"
+        },
+        {
+          "name": "amend_after_handoff_blocked",
+          "passed": true,
+          "deliver_ok": true,
+          "post_amend_status": 409,
+          "post_amend_code": "ALREADY_HANDED_OFF"
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_02.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Ràng buộc hủy vận đơn GHN/GHTK trước sửa đơn mới kiểm chứng bằng mock trạng thái, chưa gọi API hủy vận đơn live của hãng.",
+      "details": {}
+    }
+  ]
+}

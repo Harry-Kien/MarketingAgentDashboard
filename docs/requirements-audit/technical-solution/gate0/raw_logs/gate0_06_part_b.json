@@ -1,0 +1,497 @@
+{
+  "sub_results": {
+    "B1_confirm_vs_material_issue_20r": {
+      "rounds": 20,
+      "confirm_wins": 8,
+      "issue_wins": 12,
+      "both_committed": 0,
+      "both_rejected": 0,
+      "sre1_sle0_anomalies": 0,
+      "bin_sle_drifts": 0,
+      "neg_stock_anomalies": 0,
+      "deadlock_retries": 0,
+      "timeouts": 0,
+      "passed": true
+    },
+    "B2_multi_sku_reverse_order": {
+      "sufficient_both_ok": "5/5",
+      "scarce_one_win_zero_partial": "5/5",
+      "passed": true
+    },
+    "B3_concurrent_bin_creation": {
+      "passed_rounds": "5/5",
+      "passed": true
+    },
+    "B4_independent_non_contending": {
+      "both_succeeded": true,
+      "passed": true
+    },
+    "B5_deadlock_rollback_and_retry": {
+      "res": {
+        "ok": true,
+        "recovered_on_attempt": 1,
+        "temp_count_before_rollback": 1,
+        "deadlock_retries": 1
+      },
+      "calls": 2,
+      "after_cnt": 0,
+      "passed": true
+    },
+    "B6_material_receipt_vs_confirm_10r": {
+      "passed_rounds": "10/10",
+      "passed": true
+    },
+    "B7_stock_reconciliation_vs_confirm_10r": {
+      "passed_rounds": "10/10",
+      "passed": true
+    }
+  },
+  "b1_rounds": [
+    {
+      "round": 1,
+      "sku": "GATE0-06B1-G06-71527-R01",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 180.7
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 181.8
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 2,
+      "sku": "GATE0-06B1-G06-71527-R02",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 159.8
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 157.5
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 3,
+      "sku": "GATE0-06B1-G06-71527-R03",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 100.5
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 101.8
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 4,
+      "sku": "GATE0-06B1-G06-71527-R04",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 190.2
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 191.0
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 5,
+      "sku": "GATE0-06B1-G06-71527-R05",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 171.4
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 171.9
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 6,
+      "sku": "GATE0-06B1-G06-71527-R06",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 236.9
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 237.5
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 7,
+      "sku": "GATE0-06B1-G06-71527-R07",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 97.7
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 98.6
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 8,
+      "sku": "GATE0-06B1-G06-71527-R08",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 96.6
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 97.5
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 9,
+      "sku": "GATE0-06B1-G06-71527-R09",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 151.2
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 151.9
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 10,
+      "sku": "GATE0-06B1-G06-71527-R10",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 320.6
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 321.3
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 11,
+      "sku": "GATE0-06B1-G06-71527-R11",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 162.1
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 162.0
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 12,
+      "sku": "GATE0-06B1-G06-71527-R12",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 94.4
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 95.5
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 13,
+      "sku": "GATE0-06B1-G06-71527-R13",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 174.7
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 173.4
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 14,
+      "sku": "GATE0-06B1-G06-71527-R14",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 175.7
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 176.7
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 15,
+      "sku": "GATE0-06B1-G06-71527-R15",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 107.4
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 108.1
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 16,
+      "sku": "GATE0-06B1-G06-71527-R16",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 109.5
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 110.6
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 17,
+      "sku": "GATE0-06B1-G06-71527-R17",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 237.0
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 237.6
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 18,
+      "sku": "GATE0-06B1-G06-71527-R18",
+      "confirm": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 170.5
+      },
+      "issue": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_UNRESERVED_STOCK",
+        "retries": 0,
+        "ms": 167.9
+      },
+      "post_actual": 1.0,
+      "post_sle": 1.0,
+      "post_bin_reserved": 1.0,
+      "post_active_sre": 1.0
+    },
+    {
+      "round": 19,
+      "sku": "GATE0-06B1-G06-71527-R19",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 117.0
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 117.5
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    },
+    {
+      "round": 20,
+      "sku": "GATE0-06B1-G06-71527-R20",
+      "confirm": {
+        "status": 417,
+        "ok": false,
+        "code": "INSUFFICIENT_STOCK",
+        "retries": 0,
+        "ms": 112.9
+      },
+      "issue": {
+        "status": 200,
+        "ok": true,
+        "code": null,
+        "retries": 0,
+        "ms": 115.0
+      },
+      "post_actual": 0.0,
+      "post_sle": 0.0,
+      "post_bin_reserved": 0.0,
+      "post_active_sre": 0
+    }
+  ],
+  "reconcile_job": {
+    "ok": true,
+    "checked_bins": 67,
+    "bin_drifts": [],
+    "policy_drifts": []
+  }
+}

@@ -957,14 +957,14 @@ def test_kn03_phan_biet_ket_noi_va_su_dung_erpnext(kho, so_kiem, monkeypatch):
 
 
 def test_kn03_van_chuyen_mac_dinh_mock_va_moi_truong(kho, so_kiem, monkeypatch):
-    """KN-03: phân biệt Mock / Sandbox / Production, hãng mặc định vs không mặc định (có thể chọn theo đơn)."""
+    """KN-03 / KN-05.1: phân biệt Kết nối vs Sử dụng, ẩn Mock khỏi vận hành, không chọn hãng theo từng đơn."""
     _mock_tong_quan_deps(monkeypatch)
     asyncio.run(cd.dat("GHN_TOKEN", "g" * 20, sua_boi="qt"))
     asyncio.run(cd.dat("GHN_SHOP_ID", "9988", sua_boi="qt"))
     monkeypatch.setattr(kn.settings, "ghtk_token", "")
     monkeypatch.setattr(kn.settings, "ghtk_kho_id", "")
 
-    # 1) GHN kết nối thành công nhưng SHIPPING_PROVIDER=mock, GHN trỏ sandbox
+    # 1) GHN kết nối thành công trên sandbox nhưng SHIPPING_PROVIDER=mock (.env) -> giao diện vận hành báo Không sử dụng
     monkeypatch.setattr(kn.settings, "shipping_provider", "mock")
     monkeypatch.setattr(kn.settings, "ghn_api_url", "https://dev-online-gateway.ghn.vn/shiip/public-api/v2")
     monkeypatch.setattr(kn.settings, "ghtk_api_url", "https://services.giaohangtietkiem.vn")
@@ -974,20 +974,21 @@ def test_kn03_van_chuyen_mac_dinh_mock_va_moi_truong(kho, so_kiem, monkeypatch):
     }
     c = _app("cau_hinh.sua")
     d1 = c.get("/api/ket-noi").json()
-    assert d1["van_hanh"]["van_chuyen"]["ma"] == "mock"
+    assert d1["van_hanh"]["van_chuyen"]["ma"] == "none"
     assert d1["van_hanh"]["van_chuyen"]["la_mo_phong"] is True
-    assert "Mô phỏng" in d1["van_hanh"]["van_chuyen"]["nhan"]
-    assert d1["van_hanh"]["van_chuyen"]["cho_chon_hang_theo_don"] is True
+    assert d1["van_hanh"]["van_chuyen"]["nhan"] == "Không sử dụng dịch vụ vận chuyển"
+    assert d1["van_hanh"]["van_chuyen"]["cho_chon_hang_theo_don"] is False
     ghn1 = next(x for x in d1["dich_vu"] if x["ma"] == "ghn")
     ghtk1 = next(x for x in d1["dich_vu"] if x["ma"] == "ghtk")
     assert ghn1["ket_noi"]["ma"] == "thanh_cong"
-    assert ghn1["su_dung"]["ma"] == "khong_mac_dinh" and ghn1["su_dung"]["nhan"] == "Không mặc định"
-    assert ghn1["su_dung"]["cho_chon_theo_don"] is True
+    assert ghn1["su_dung"]["ma"] == "khong_su_dung" and ghn1["su_dung"]["nhan"] == "Không sử dụng"
+    assert ghn1["su_dung"]["co_the_su_dung"] is False, "Sandbox không được kích hoạt vận hành"
+    assert ghn1["su_dung"]["cho_chon_theo_don"] is False
     assert ghn1["moi_truong"] == {"ma": "sandbox", "nhan": "Thử nghiệm (Sandbox)"}
     assert ghtk1["ket_noi"]["ma"] == "chua_cau_hinh"
     assert ghtk1["moi_truong"] == {"ma": "production", "nhan": "Thực tế (Production)"}
 
-    # 2) GHN đổi sang production URL -> dấu vân tay đổi => 'Cần kiểm tra lại', và đặt GHN mặc định
+    # 2) GHN đổi sang production URL -> dấu vân tay đổi => 'Cần kiểm tra lại', và đặt GHN đang sử dụng
     monkeypatch.setattr(kn.settings, "shipping_provider", "ghn")
     monkeypatch.setattr(kn.settings, "ghn_api_url", "https://online-gateway.ghn.vn/shiip/public-api/v2")
     d2 = c.get("/api/ket-noi").json()
@@ -996,7 +997,7 @@ def test_kn03_van_chuyen_mac_dinh_mock_va_moi_truong(kho, so_kiem, monkeypatch):
     assert d2["van_hanh"]["van_chuyen"]["moi_truong"] == {"ma": "production", "nhan": "Thực tế (Production)"}
     assert ghn2["trang_thai"] == kn.CHUA_KIEM_TRA
     assert ghn2["ket_noi"]["ma"] == "can_kiem_tra_lai" and ghn2["ket_noi"]["nhan"] == "Cần kiểm tra lại"
-    assert ghn2["su_dung"]["ma"] == "mac_dinh" and ghn2["su_dung"]["dang_dung"] is True
+    assert ghn2["su_dung"]["ma"] == "dang_su_dung" and ghn2["su_dung"]["dang_dung"] is True
     assert ghn2["moi_truong"] == {"ma": "production", "nhan": "Thực tế (Production)"}
 
     # 3) URL proxy lạ -> không tự suy diễn môi trường (None)
@@ -1082,20 +1083,22 @@ def test_kn03_giao_dien_hien_thi_doc_lap_ket_noi_va_su_dung(kho, so_kiem, monkey
     out = json.loads(r.stdout)
 
     assert "Nguồn dữ liệu ERP" in out["tq"] and "Dữ liệu nội bộ" in out["tq"]
-    assert "Vận chuyển mặc định" in out["tq"] and "Giao Hàng Nhanh (GHN)" in out["tq"]
+    assert "Đơn vị vận chuyển" in out["tq"] and "Giao Hàng Nhanh (GHN)" in out["tq"]
     assert "Thử nghiệm (Sandbox)" in out["tq"] and 'data-sla-tip' in out["tq"]
     # ERPNext: Kết nối thành công + Không được chọn, không tự vẽ Môi trường
     assert "Kết nối thành công" in out["cards"]["erpnext"]
     assert "Không được chọn" in out["cards"]["erpnext"]
     assert "knh-dv__cot--moi-truong" not in out["cards"]["erpnext"]
-    # GHN: Kết nối thất bại + Hãng mặc định + Thử nghiệm (Sandbox)
+    # GHN: Kết nối thất bại + Đang sử dụng + cảnh báo Sandbox, không có ô chọn GHN_API_URL
     assert "Kết nối thất bại" in out["cards"]["ghn"]
-    assert "Hãng mặc định" in out["cards"]["ghn"]
+    assert "Đang sử dụng" in out["cards"]["ghn"]
+    assert "Ngừng sử dụng" in out["cards"]["ghn"]
     assert "Thử nghiệm (Sandbox)" in out["cards"]["ghn"]
-    # GHTK: Không mặc định (không gọi là Không sử dụng) + Thực tế (Production)
-    assert "Không mặc định" in out["cards"]["ghtk"]
-    assert "Không sử dụng" not in out["cards"]["ghtk"]
-    assert "Thực tế (Production)" in out["cards"]["ghtk"]
+    assert 'data-kntt-khoa="GHN_API_URL"' not in out["cards"]["ghn"]
+    # GHTK: Không sử dụng + nút Sử dụng (disabled vì chưa cấu hình), không có ô chọn GHTK_API_URL
+    assert "Không sử dụng" in out["cards"]["ghtk"]
+    assert 'data-kntt-vc-dung="ghtk"' in out["cards"]["ghtk"]
+    assert 'data-kntt-khoa="GHTK_API_URL"' not in out["cards"]["ghtk"]
 
 
 # ------------------------------------------------------------------ KN-02.1: hoàn thiện cấu hình động

@@ -59,7 +59,7 @@ def _actor(user: dict) -> str:
 # ------------------------------------------------------------------ kiểm
 
 def _hh(khoa: str, ghi_de: dict[str, str]) -> str:
-    v = str(ghi_de.get(khoa) or "").strip()
+    v = (ghi_de.get(khoa) or "").strip()
     if v:
         if cau_hinh_dong.DANH_MUC[khoa].bi_mat and cau_hinh_dong.la_chuoi_che(v):
             raise HTTPException(422, f"{cau_hinh_dong.DANH_MUC[khoa].nhan}: không dùng chuỗi che bí mật")
@@ -81,7 +81,7 @@ def _kiem_url_ghi_de(khoa: str, gia_tri: str) -> str | None:
 def _loi_csdl_chua_ghi_de(cac_khoa: tuple[str, ...], ghi_de: dict[str, str]) -> str | None:
     """Nếu trường cần dùng không được người dùng nhập ghi đè mà lỗi đọc/giải mã CSDL, báo lỗi thay vì fallback .env."""
     for k in cac_khoa:
-        if not k or str(ghi_de.get(k) or "").strip():
+        if not k or (ghi_de.get(k) or "").strip():
             continue
         loi = cau_hinh_dong.loi_doc(k)
         if loi:
@@ -280,9 +280,34 @@ _NHAN_ERP = {
     "odoo": "Odoo",
 }
 _NHAN_VAN_CHUYEN = {
-    "mock": "Mô phỏng (Mock)",
+    "none": "Không sử dụng dịch vụ vận chuyển",
+    "mock": "Không sử dụng dịch vụ vận chuyển",
     "ghn": "Giao Hàng Nhanh (GHN)",
     "ghtk": "Giao Hàng Tiết Kiệm (GHTK)",
+}
+_URL_PRODUCTION_VAN_CHUYEN: dict[str, str] = {
+    "ghn": cau_hinh_dong.GHN_API_URL_PRODUCTION,
+    "ghtk": cau_hinh_dong.GHTK_API_URL_PRODUCTION,
+}
+_KHOA_URL_VAN_CHUYEN: dict[str, str] = {
+    "ghn": "GHN_API_URL",
+    "ghtk": "GHTK_API_URL",
+}
+_KHOA_AN_VAN_HANH: dict[str, frozenset[str]] = {
+    "ghn": frozenset({"GHN_API_URL"}),
+    "ghtk": frozenset({"GHTK_API_URL"}),
+}
+_KHOA_DINH_DANH_VAN_CHUYEN: dict[str, frozenset[str]] = {
+    "ghn": frozenset({"GHN_API_URL", "GHN_SHOP_ID"}),
+    "ghtk": frozenset({"GHTK_API_URL", "GHTK_MA_DOI_TAC"}),
+}
+_KHOA_TOKEN_VAN_CHUYEN: dict[str, str] = {
+    "ghn": "GHN_TOKEN",
+    "ghtk": "GHTK_TOKEN",
+}
+_KHOA_BAT_BUOC_VAN_CHUYEN: dict[str, frozenset[str]] = {
+    "ghn": frozenset({"GHN_API_URL", "GHN_TOKEN", "GHN_SHOP_ID"}),
+    "ghtk": frozenset({"GHTK_API_URL", "GHTK_TOKEN"}),
 }
 
 
@@ -291,46 +316,40 @@ def _moi_truong_dich_vu(ma: str) -> dict[str, str] | None:
 
     Không suy diễn môi trường cho ERPNext (máy chủ tự host) hoặc URL proxy lạ.
     """
-    if ma == "ghn":
-        host = (urlsplit(cau_hinh_dong.lay("GHN_API_URL") or "").hostname or "").lower()
-        if host == "dev-online-gateway.ghn.vn" or (
-            host.endswith(".ghn.vn")
-            and any(tu in host for tu in ("dev-online", "sandbox", "staging"))
-        ):
-            return {"ma": "sandbox", "nhan": "Thử nghiệm (Sandbox)"}
-        if host in {"online-gateway.ghn.vn", "fe-online-gateway.ghn.vn"}:
-            return {"ma": "production", "nhan": "Thực tế (Production)"}
-        return None
-    if ma == "ghtk":
-        host = (urlsplit(cau_hinh_dong.lay("GHTK_API_URL") or "").hostname or "").lower()
-        if host in {"services-staging.ghtklab.com", "khachhang-staging.ghtklab.com"} or (
-            host.endswith((".ghtklab.com", ".giaohangtietkiem.vn", ".ghtk.vn"))
-            and any(tu in host for tu in ("staging", "sandbox"))
-        ):
-            return {"ma": "sandbox", "nhan": "Thử nghiệm (Sandbox)"}
-        if host in {"services.giaohangtietkiem.vn", "services.ghtk.vn"}:
-            return {"ma": "production", "nhan": "Thực tế (Production)"}
-        return None
+    from agent.shipping import service as shipping_service
+
+    mt = shipping_service.moi_truong_hang(ma)
+    if mt == "sandbox":
+        return {"ma": "sandbox", "nhan": "Thử nghiệm (Sandbox)"}
+    if mt == "production":
+        return {"ma": "production", "nhan": "Thực tế (Production)"}
     return None
 
 
 def _che_do_van_hanh() -> dict[str, Any]:
-    """Chế độ đang được cấu hình sử dụng trong nghiệp vụ (.env — chỉ đọc)."""
+    """Chế độ vận hành hiện hành: ERP từ `.env` (KN-05.2), vận chuyển động từ CSDL/`.env` (KN-05.1)."""
+    from agent.shipping import service as shipping_service
+
     erp_ma = (settings.erp_loai or "tep").strip().lower()
-    vc_ma = (settings.shipping_provider or "mock").strip().lower()
+    vc_goc = shipping_service.hang_van_chuyen_hien_hanh()
+    vc_dung = shipping_service.hang_van_chuyen_dang_su_dung()
+    vc_ma = vc_dung or "none"
     return {
         "erp": {
             "ma": erp_ma,
             "nhan": _NHAN_ERP.get(erp_ma, f"Khác ({erp_ma})"),
-            "ghi_don": bool(settings.erp_ghi_don),
+            "ghi_don": settings.erp_ghi_don,
         },
         "van_chuyen": {
             "ma": vc_ma,
+            "ma_goc": vc_goc,
             "nhan": _NHAN_VAN_CHUYEN.get(vc_ma, f"Khác ({vc_ma})"),
-            "la_mo_phong": vc_ma == "mock",
-            # API POST /api/orders/{id}/van-don hỗ trợ chỉ định body.hang (ghn/ghtk) theo từng đơn.
-            "cho_chon_hang_theo_don": True,
-            "moi_truong": _moi_truong_dich_vu(vc_ma) if vc_ma in ("ghn", "ghtk") else None,
+            "dang_dung": vc_dung is not None,
+            "nguon": cau_hinh_dong.nguon("SHIPPING_PROVIDER"),
+            "loi_csdl": cau_hinh_dong.loi_doc("SHIPPING_PROVIDER"),
+            "la_mo_phong": vc_goc == "mock",
+            "cho_chon_hang_theo_don": False,
+            "moi_truong": _moi_truong_dich_vu(vc_dung) if vc_dung else None,
         },
     }
 
@@ -386,7 +405,13 @@ def _trang_thai_ket_noi(
     return {"ma": tt, "nhan": nhan, "can_kiem_tra_lai": False}
 
 
-def _trang_thai_su_dung(ma: str) -> dict[str, Any] | None:
+def _trang_thai_su_dung(
+    ma: str,
+    *,
+    tt: str = "",
+    loi_csdl: list[str] | None = None,
+    thieu_ds: list[str] | None = None,
+) -> dict[str, Any] | None:
     """Trạng thái được chọn sử dụng trong nghiệp vụ — ĐỘC LẬP với kết quả kiểm tra kết nối."""
     if ma == "erpnext":
         erp_ma = (settings.erp_loai or "tep").strip().lower()
@@ -412,23 +437,43 @@ def _trang_thai_su_dung(ma: str) -> dict[str, Any] | None:
             ),
         }
     if ma in ("ghn", "ghtk"):
-        vc_ma = (settings.shipping_provider or "mock").strip().lower()
-        if vc_ma == ma:
-            return {
-                "ma": "mac_dinh",
-                "nhan": "Hãng mặc định",
-                "dang_dung": True,
-                "cho_chon_theo_don": True,
-                "giai_thich": f"SHIPPING_PROVIDER đang là '{ma}' — vận đơn tạo mới dùng {ma.upper()} mặc định.",
-            }
+        from agent.shipping import service as shipping_service
+
+        vc_dung = shipping_service.hang_van_chuyen_dang_su_dung()
+        dang_dung = vc_dung == ma
+        mt = _moi_truong_dich_vu(ma)
+        la_prod = mt is not None and mt["ma"] == "production"
+        ly_do_chua: str | None = None
+        if loi_csdl:
+            ly_do_chua = loi_csdl[0]
+        elif thieu_ds:
+            ly_do_chua = f"Còn thiếu thông tin kết nối: {', '.join(thieu_ds)}."
+        elif not la_prod:
+            ly_do_chua = (
+                "Cấu hình hiện đang trỏ môi trường thử nghiệm (Sandbox/Staging). "
+                "Cần lưu cấu hình Production và kiểm tra kết nối thành công trước khi kích hoạt."
+            )
+        elif tt != kn.THANH_CONG:
+            ly_do_chua = (
+                "Cần bấm Kiểm tra kết nối thành công với cấu hình Production hiện hành trước khi sử dụng."
+            )
+        co_the_su_dung = ly_do_chua is None
         return {
-            "ma": "khong_mac_dinh",
-            "nhan": "Không mặc định",
-            "dang_dung": False,
-            "cho_chon_theo_don": True,
+            "ma": "dang_su_dung" if dang_dung else "khong_su_dung",
+            "nhan": "Đang sử dụng" if dang_dung else "Không sử dụng",
+            "dang_dung": dang_dung,
+            "cho_chon_theo_don": False,
+            "co_the_su_dung": co_the_su_dung,
+            "ly_do_chua_duoc_su_dung": ly_do_chua,
+            "can_chuyen_production": not la_prod,
+            "endpoint_production": _URL_PRODUCTION_VAN_CHUYEN[ma],
             "giai_thich": (
-                f"SHIPPING_PROVIDER đang là '{vc_ma}' ({_NHAN_VAN_CHUYEN.get(vc_ma, vc_ma)}). "
-                f"{ma.upper()} không phải hãng mặc định, nhưng API vẫn cho phép chọn hãng riêng theo từng đơn."
+                f"Đang sử dụng {ma.upper()} để tạo vận đơn mới (môi trường Production)."
+                if dang_dung
+                else (
+                    f"{ma.upper()} hiện không được sử dụng để tạo vận đơn mới "
+                    f"(hệ thống đang chọn: {_NHAN_VAN_CHUYEN.get(vc_dung or 'none', 'Không sử dụng')})."
+                )
             ),
         }
     return None
@@ -447,17 +492,24 @@ def _ghi_chu(ma: str, *, tt: str = "", loi_csdl: list[str] | None = None) -> lis
             ra.append("ERPNext đang được chọn làm nguồn dữ liệu ERP nhưng kết nối hiện chưa sẵn sàng "
                       "— cần kiểm tra lại thông tin kết nối để tránh gián đoạn tra giá/tồn kho.")
     if ma in ("ghn", "ghtk"):
-        hang = (settings.shipping_provider or "mock").strip().lower()
-        if hang != ma:
-            ra.append(f"SHIPPING_PROVIDER trong .env đang là '{hang}': vận đơn mặc định chưa tạo qua "
-                      f"{ma.upper()} (API vẫn cho phép chỉ định hãng riêng theo từng đơn). Đổi hãng mặc định "
-                      "ở .env rồi khởi động lại — có chủ ý không đổi trên dashboard vì vận đơn thật không xoá được.")
-        elif tt in (kn.LOI, kn.CHUA_CAU_HINH):
-            ra.append(f"{ma.upper()} đang là hãng vận chuyển mặc định nhưng kết nối hiện chưa sẵn sàng "
-                      "— cần kiểm tra lại thông tin kết nối trước khi tạo vận đơn.")
+        from agent.shipping import service as shipping_service
+
+        vc_dung = shipping_service.hang_van_chuyen_dang_su_dung()
         mt = _moi_truong_dich_vu(ma)
+        if vc_dung == ma and tt in (kn.LOI, kn.CHUA_CAU_HINH):
+            ra.append(f"{ma.upper()} đang được sử dụng nhưng kết nối hiện chưa sẵn sàng "
+                      "— cần kiểm tra lại thông tin kết nối (hệ thống không tự chuyển sang hãng khác).")
         if mt and mt["ma"] == "sandbox":
-            ra.append("Đang trỏ máy chủ THỬ NGHIỆM (Sandbox) của hãng — token thật của cửa hàng sẽ báo lỗi.")
+            ra.append(
+                f"Cấu hình cũ đang trỏ môi trường thử nghiệm (Sandbox/Staging) nên chưa thể kích hoạt vận hành. "
+                f"Nhập thông tin Production, bấm Lưu cấu hình Production và Kiểm tra kết nối thành công "
+                f"với máy chủ chính thức ({urlsplit(_URL_PRODUCTION_VAN_CHUYEN[ma]).hostname}) trước khi bấm Sử dụng."
+            )
+        elif mt is None:
+            ra.append(
+                f"Máy chủ API hiện tại không khớp endpoint Production chính thức "
+                f"({urlsplit(_URL_PRODUCTION_VAN_CHUYEN[ma]).hostname}) — hãy lưu cấu hình Production và kiểm tra lại."
+            )
     if ma == "dia_chi_cong_khai":
         u = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip()
         if u and not u.lower().startswith("https://"):
@@ -668,6 +720,138 @@ async def _kiem_tac_dong_nen_tang(
     return "thiet_lap_lan_dau"
 
 
+async def _dem_don_van_chuyen_csdl(ma: str) -> tuple[int, int]:
+    """Đếm `(dang_doi_soat, dang_giao)` cho hãng vận chuyển trong PostgreSQL (KN-05.1 mục 7)."""
+    if ma not in ("ghn", "ghtk") or getattr(db, "_pool", None) is None:
+        return 0, 0
+    row_ds = await db.fetchrow(
+        """
+        SELECT COUNT(*) AS dem
+        FROM shipping_waybill_requests
+        WHERE provider = $1
+          AND trang_thai IN ('sending', 'unknown_timeout', 'reconciling', 'manual_required')
+        """,
+        ma,
+    )
+    row_dg = await db.fetchrow(
+        """
+        SELECT COUNT(*) AS dem
+        FROM orders
+        WHERE LOWER(COALESCE(don_vi_van_chuyen, '')) = $1
+          AND NULLIF(TRIM(ma_van_don), '') IS NOT NULL
+          AND trang_thai NOT IN ('da_giao', 'da_huy')
+          AND LOWER(COALESCE(trang_thai_giao_hang, '')) NOT IN ('delivered', 'returned', 'cancelled')
+        """,
+        ma,
+    )
+    return int((row_ds or {}).get("dem") or 0), int((row_dg or {}).get("dem") or 0)
+
+
+async def _kiem_tac_dong_van_chuyen(
+    ma: str,
+    thay_doi: dict[str, str],
+    *,
+    la_xoa: bool = False,
+    xac_nhan: bool = False,
+) -> str:
+    """Kiểm soát thay đổi cấu hình GHN/GHTK để bảo toàn vận đơn lịch sử & yêu cầu đối soát (KN-05.1 mục 7)."""
+    if ma not in ("ghn", "ghtk") or not thay_doi:
+        return "khong_ap_dung"
+
+    from agent.shipping import service as shipping_service
+
+    ten_hang = _NHAN_VAN_CHUYEN.get(ma, ma.upper())
+    dang_dung = shipping_service.hang_van_chuyen_dang_su_dung() == ma
+    dang_doi_soat, dang_giao = await _dem_don_van_chuyen_csdl(ma)
+
+    # Xác định các khoá thật sự thay đổi giá trị hiện hành.
+    thuc_su_doi: dict[str, tuple[str, str]] = {}
+    for k, v_moi in thay_doi.items():
+        cu = (cau_hinh_dong.lay(k) or "").strip()
+        moi = (cau_hinh_dong._tu_env(k) or "").strip() if la_xoa else (v_moi or "").strip()
+        if moi != cu:
+            thuc_su_doi[k] = (cu, moi)
+    if not thuc_su_doi:
+        return "khong_doi"
+
+    # 1. Xoá trường bắt buộc (hoặc làm rơi URL khỏi Production) khi hãng ĐANG sử dụng -> CHẶN CỨNG.
+    if la_xoa and dang_dung:
+        for k, (_, moi) in thuc_su_doi.items():
+            if k in _KHOA_BAT_BUOC_VAN_CHUYEN[ma]:
+                bi_thieu = not moi
+                bi_roi_sandbox = (
+                    k == _KHOA_URL_VAN_CHUYEN[ma]
+                    and moi != _URL_PRODUCTION_VAN_CHUYEN[ma]
+                )
+                if bi_thieu or bi_roi_sandbox:
+                    raise HTTPException(
+                        409,
+                        {
+                            "ma_loi": "chan_xoa_khi_dang_su_dung",
+                            "thong_diep": (
+                                f"Không thể khôi phục/xóa {k} khi {ten_hang} đang được sử dụng "
+                                "vì sẽ làm thiếu thông tin kết nối hoặc rơi khỏi môi trường Production. "
+                                "Hãy bấm Ngừng sử dụng trước rồi mới thay đổi cấu hình này."
+                            ),
+                        },
+                    )
+
+    # 2. Đang có yêu cầu tạo vận đơn đang gửi hoặc chờ đối soát -> CHẶN CỨNG mọi thay đổi URL/tài khoản/token.
+    khoa_nhay_cam = _KHOA_DINH_DANH_VAN_CHUYEN[ma] | {_KHOA_TOKEN_VAN_CHUYEN[ma]}
+    doi_nhay_cam = [k for k in thuc_su_doi if k in khoa_nhay_cam]
+    if dang_doi_soat > 0 and doi_nhay_cam:
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "chan_doi_cau_hinh_van_chuyen",
+                "so_yeu_cau_doi_soat": dang_doi_soat,
+                "thong_diep": (
+                    f"Không thể thay đổi {', '.join(doi_nhay_cam)} của {ten_hang} khi đang có "
+                    f"{dang_doi_soat} yêu cầu tạo vận đơn đang gửi hoặc chờ đối soát. "
+                    "Hãy hoàn tất đối soát (hoặc xác nhận thủ công) trước để tránh lệch môi trường/tài khoản."
+                ),
+            },
+        )
+
+    # 3. Đổi môi trường (API URL) hoặc định danh tài khoản/Shop ID khi còn vận đơn đang giao -> CHẶN CỨNG.
+    doi_dinh_danh = [
+        k for k, (cu, _) in thuc_su_doi.items()
+        if k in _KHOA_DINH_DANH_VAN_CHUYEN[ma] and cu
+    ]
+    if dang_giao > 0 and doi_dinh_danh:
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "chan_doi_cau_hinh_van_chuyen",
+                "so_don_dang_giao": dang_giao,
+                "thong_diep": (
+                    f"Không thể thay đổi {', '.join(doi_dinh_danh)} của {ten_hang} khi còn "
+                    f"{dang_giao} vận đơn đang giao chưa kết thúc. Hệ thống không lưu token/môi trường "
+                    "riêng theo từng đơn và chưa hỗ trợ nhiều tài khoản song song trên cùng một hãng; "
+                    "hãy hoàn tất các vận đơn đang giao trước để không làm hỏng tra cứu và đối soát."
+                ),
+            },
+        )
+
+    # 4. Xoay/xóa token khi còn vận đơn đang giao (cùng Shop ID & môi trường) -> yêu cầu xác nhận tường minh.
+    khoa_tok = _KHOA_TOKEN_VAN_CHUYEN[ma]
+    if dang_giao > 0 and khoa_tok in thuc_su_doi and thuc_su_doi[khoa_tok][0] and not xac_nhan:
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "can_xac_nhan_anh_huong",
+                "so_tai_khoan_anh_huong": dang_giao,
+                "thong_diep": (
+                    f"Đang thay đổi {khoa_tok} khi còn {dang_giao} vận đơn {ten_hang} đang giao. "
+                    "Chỉ tiếp tục nếu đây là token mới của CÙNG tài khoản/cửa hàng để không gián đoạn "
+                    "tra cứu vận đơn cũ. Xác nhận tiếp tục?"
+                ),
+            },
+        )
+
+    return "doi_cau_hinh_van_chuyen"
+
+
 def _kiem_cong_khai(ma: str, kiem: dict | None) -> dict | None:
     if not kiem:
         return None
@@ -690,14 +874,17 @@ def the_dich_vu(
 ) -> dict[str, Any]:
     d = kn.lay_dich_vu(ma)
     loi_csdl = kn.loi_csdl_dich_vu(ma)
+    thieu_ds = [] if loi_csdl else kn.thieu(ma)
     tt = kn.trang_thai(ma, kiem.get(ma)) if d.kiem_duoc else ""
     kiem_ck = _kiem_cong_khai(ma, kiem.get(ma))
+    an_truong = _KHOA_AN_VAN_HANH.get(ma, frozenset())
+    truong_hien = [t for t in kn.mo_ta_truong(ma) if t["khoa"] not in an_truong]
     the: dict[str, Any] = {
         "ma": d.ma, "ten": d.ten, "mo_ta": d.mo_ta, "kiem_duoc": d.kiem_duoc,
-        "truong": kn.mo_ta_truong(ma), "thieu": [] if loi_csdl else kn.thieu(ma),
+        "truong": truong_hien, "thieu": thieu_ds,
         "trang_thai": tt, "nhan_trang_thai": kn.NHAN_TRANG_THAI.get(tt, ""),
         "ket_noi": _trang_thai_ket_noi(tt, kiem_ck, co_loi_csdl=bool(loi_csdl), ma=ma) if d.kiem_duoc else None,
-        "su_dung": _trang_thai_su_dung(ma),
+        "su_dung": _trang_thai_su_dung(ma, tt=tt, loi_csdl=loi_csdl, thieu_ds=thieu_ds),
         "moi_truong": _moi_truong_dich_vu(ma),
         "kiem": kiem_ck, "ghi_chu": _ghi_chu(ma, tt=tt, loi_csdl=loi_csdl), "webhook": None,
     }
@@ -853,11 +1040,11 @@ async def plugin_kenh() -> list[dict[str, Any]]:
         if wh:
             # Đường nội bộ (sidecar) chỉ hiện ĐƯỜNG DẪN: ghép với tên miền công
             # khai là mời người ta đi dán nó vào một chỗ không cần.
-            wh = {**wh, "url": wh["duong"] if wh.get("noi_bo") else kn.url_cong_khai(wh["duong"]),
-                  "thong_ke": tk_dv.get(wh["so"], {})}
+            url_wh = str(wh["duong"]) if wh.get("noi_bo") else kn.url_cong_khai(wh["duong"])
+            wh = {**wh, "url": url_wh, "thong_ke": tk_dv.get(wh["so"], {})}
             if wh["theo_tai_khoan"]:
                 for t in theo_kenh.get(kenh, []):
-                    t["url_webhook"] = wh["url"].replace("{id}", t["id"])
+                    t["url_webhook"] = url_wh.replace("{id}", t["id"])
         ra.append({
             "ma": kenh, "ten": mo_ta["ten"], "cach_noi": mo_ta["cach_noi"], "ke_thua": la_cu,
             "kha_nang": [{"ma": k, "nhan": KHA_NANG[k], "co": bool(lop.KHA_NANG_KENH.get(k))}
@@ -980,6 +1167,146 @@ async def cau_hinh_ai(_: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str,
 class LuuIn(BaseModel):
     gia_tri: dict[str, str] = Field(default_factory=dict)
     xac_nhan_anh_huong: bool = False
+    # Dashboard vận hành GHN/GHTK gửi cờ này để lưu kèm endpoint Production chính thức
+    # mà không tự động sửa cấu hình Sandbox cũ lúc nâng cấp (KN-05.1 mục 5).
+    ap_dung_production: bool = False
+
+
+class SuDungVanChuyenIn(BaseModel):
+    hang: Literal["ghn", "ghtk", "none"]
+    xac_nhan: bool = False
+
+
+@router.put("/van-chuyen/su-dung")
+async def dat_su_dung_van_chuyen(
+    body: SuDungVanChuyenIn,
+    user: dict = Depends(can_quyen("cau_hinh.sua")),
+) -> dict[str, Any]:
+    """Sử dụng, chuyển đổi hoặc ngừng sử dụng đơn vị vận chuyển từ Dashboard (KN-05.1)."""
+    from agent.shipping import service as shipping_service
+
+    try:
+        await cau_hinh_dong.dong_bo(nhom="van_chuyen")
+    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+    if not cau_hinh_dong.vault_san_sang():
+        raise HTTPException(503, "Vault chưa cấu hình (thiếu CREDENTIAL_MASTER_KEYS) nên không thể lưu cấu hình.")
+
+    hien_dung = shipping_service.hang_van_chuyen_dang_su_dung()
+    muc_tieu = body.hang
+    actor = _actor(user)
+
+    if muc_tieu == "none":
+        if hien_dung is not None and not body.xac_nhan:
+            dang_doi_soat, dang_giao = await _dem_don_van_chuyen_csdl(hien_dung)
+            ghi_cu = (
+                f" Hiện có {dang_giao} vận đơn đang giao và {dang_doi_soat} yêu cầu chờ đối soát của "
+                f"{_NHAN_VAN_CHUYEN[hien_dung]} — các vận đơn này vẫn giữ nguyên để tra cứu, nhận webhook và đối soát."
+                if (dang_giao or dang_doi_soat)
+                else ""
+            )
+            raise HTTPException(
+                409,
+                {
+                    "ma_loi": "can_xac_nhan_van_chuyen",
+                    "loai": "ngung_su_dung",
+                    "hang_hien_tai": hien_dung,
+                    "hang_muc_tieu": "none",
+                    "thong_diep": (
+                        f"Ngừng sử dụng {_NHAN_VAN_CHUYEN[hien_dung]}? Hệ thống sẽ không cho phép tạo vận đơn mới "
+                        "(và không tự fallback về .env), nhưng giữ nguyên toàn bộ thông tin kết nối và vận đơn đã tạo."
+                        + ghi_cu
+                    ),
+                },
+            )
+        await cau_hinh_dong.dat("SHIPPING_PROVIDER", "none", sua_boi=actor)
+        await db.log_event(
+            "van_chuyen.doi_su_dung", actor=actor, truoc=hien_dung or "none", sau="none"
+        )
+        return {
+            "ok": True,
+            "hang": "none",
+            "nhan": _NHAN_VAN_CHUYEN["none"],
+            "truoc": hien_dung or "none",
+            "nguon": cau_hinh_dong.nguon("SHIPPING_PROVIDER"),
+        }
+
+    # Kích hoạt hoặc chuyển đổi sang GHN / GHTK — mọi điều kiện kiểm bắt buộc ở Backend.
+    loi_csdl = kn.loi_csdl_dich_vu(muc_tieu)
+    if loi_csdl:
+        raise HTTPException(422, f"Không thể kích hoạt {_NHAN_VAN_CHUYEN[muc_tieu]}: {loi_csdl[0]}")
+    thieu = kn.thieu(muc_tieu)
+    if thieu:
+        raise HTTPException(
+            422,
+            f"Không thể kích hoạt {_NHAN_VAN_CHUYEN[muc_tieu]} vì còn thiếu cấu hình: {', '.join(thieu)}.",
+        )
+    mt = _moi_truong_dich_vu(muc_tieu)
+    if not mt or mt["ma"] != "production":
+        raise HTTPException(
+            422,
+            f"Không thể kích hoạt {_NHAN_VAN_CHUYEN[muc_tieu]} khi đang dùng cấu hình thử nghiệm (Sandbox/Staging). "
+            "Hãy lưu thông tin kết nối Production và bấm Kiểm tra kết nối thành công trước khi kích hoạt.",
+        )
+    kiem = (await kn.doc_ket_qua_kiem()).get(muc_tieu)
+    if kn.trang_thai(muc_tieu, kiem) != kn.THANH_CONG:
+        raise HTTPException(
+            422,
+            f"Chưa thể kích hoạt {_NHAN_VAN_CHUYEN[muc_tieu]}: cần bấm Kiểm tra kết nối thành công "
+            "với cấu hình Production hiện hành trước khi sử dụng.",
+        )
+
+    if hien_dung != muc_tieu and not body.xac_nhan:
+        if hien_dung is not None:
+            dang_doi_soat, dang_giao = await _dem_don_van_chuyen_csdl(hien_dung)
+            chi_tiet_cu = (
+                f" Các vận đơn cũ của {_NHAN_VAN_CHUYEN[hien_dung]} "
+                f"({dang_giao} đang giao, {dang_doi_soat} chờ đối soát) vẫn giữ nguyên và quản lý theo {hien_dung.upper()}."
+                if (dang_giao or dang_doi_soat)
+                else f" Các vận đơn lịch sử của {_NHAN_VAN_CHUYEN[hien_dung]} vẫn được bảo toàn theo {hien_dung.upper()}."
+            )
+            raise HTTPException(
+                409,
+                {
+                    "ma_loi": "can_xac_nhan_van_chuyen",
+                    "loai": "chuyen_hang",
+                    "hang_hien_tai": hien_dung,
+                    "hang_muc_tieu": muc_tieu,
+                    "thong_diep": (
+                        f"Chuyển đơn vị vận chuyển từ {_NHAN_VAN_CHUYEN[hien_dung]} sang "
+                        f"{_NHAN_VAN_CHUYEN[muc_tieu]} (môi trường Production)? Mọi vận đơn tạo mới sẽ dùng "
+                        f"{muc_tieu.upper()} và có thể phát sinh giao dịch, cước vận chuyển thật."
+                        + chi_tiet_cu
+                    ),
+                },
+            )
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "can_xac_nhan_van_chuyen",
+                "loai": "kich_hoat",
+                "hang_hien_tai": "none",
+                "hang_muc_tieu": muc_tieu,
+                "thong_diep": (
+                    f"Kích hoạt sử dụng {_NHAN_VAN_CHUYEN[muc_tieu]} trên môi trường Production? "
+                    f"Các vận đơn tạo mới từ hệ thống sẽ đẩy thẳng sang {muc_tieu.upper()} và có thể "
+                    "phát sinh đơn giao hàng, cước vận chuyển thật."
+                ),
+            },
+        )
+
+    await cau_hinh_dong.dat("SHIPPING_PROVIDER", muc_tieu, sua_boi=actor)
+    await db.log_event(
+        "van_chuyen.doi_su_dung", actor=actor, truoc=hien_dung or "none", sau=muc_tieu
+    )
+    return {
+        "ok": True,
+        "hang": muc_tieu,
+        "nhan": _NHAN_VAN_CHUYEN[muc_tieu],
+        "truoc": hien_dung or "none",
+        "nguon": cau_hinh_dong.nguon("SHIPPING_PROVIDER"),
+    }
 
 
 @router.put("/dich-vu/{ma}")
@@ -997,18 +1324,30 @@ async def luu_dich_vu(ma: str, body: LuuIn,
     hop_le: dict[str, str] = {}
     hong: list[dict[str, str]] = []
     for khoa, v in body.gia_tri.items():
-        if not str(v or "").strip():
+        if not (v or "").strip():
             continue          # ô trống = giữ giá trị đang lưu
         try:
             hop_le[khoa] = cau_hinh_dong.kiem_gia_tri(khoa, v)
         except cau_hinh_dong.KhoaKhongHopLe as exc:
             hong.append({"khoa": khoa, "loi": str(exc)})
+    # Khi Dashboard lưu cấu hình vận hành GHN/GHTK (không còn ô chọn Sandbox/Staging),
+    # tự động áp dụng endpoint Production chính thức nếu cấu hình hiện tại chưa ở Production.
+    if body.ap_dung_production and ma in _URL_PRODUCTION_VAN_CHUYEN and not hong:
+        khoa_url = _KHOA_URL_VAN_CHUYEN[ma]
+        url_prod = _URL_PRODUCTION_VAN_CHUYEN[ma]
+        if khoa_url not in hop_le and (cau_hinh_dong.lay(khoa_url) or "").strip() != url_prod:
+            hop_le[khoa_url] = url_prod
     da_luu: list[str] = []
     loai_thay_doi = "khong_ap_dung"
     if hop_le:
-        loai_thay_doi = await _kiem_tac_dong_nen_tang(
-            ma, hop_le, la_xoa=False, xac_nhan=body.xac_nhan_anh_huong,
-        )
+        if ma in DICH_VU_NEN_TANG:
+            loai_thay_doi = await _kiem_tac_dong_nen_tang(
+                ma, hop_le, la_xoa=False, xac_nhan=body.xac_nhan_anh_huong,
+            )
+        elif ma in ("ghn", "ghtk"):
+            loai_thay_doi = await _kiem_tac_dong_van_chuyen(
+                ma, hop_le, la_xoa=False, xac_nhan=body.xac_nhan_anh_huong,
+            )
         try:
             da_luu = await cau_hinh_dong.dat_nhom(hop_le, sua_boi=_actor(user))
         except cau_hinh_dong.VaultChuaSanSang as exc:
@@ -1024,15 +1363,21 @@ async def xoa_truong(ma: str, khoa: str,
     if d is None or khoa not in d.khoa:
         raise HTTPException(404, "không có trường này")
     await cau_hinh_dong.dong_bo(nem_loi=False)
-    await _kiem_tac_dong_nen_tang(
-        ma, {khoa: ""}, la_xoa=True, xac_nhan=xac_nhan_anh_huong,
-    )
+    if ma in DICH_VU_NEN_TANG:
+        await _kiem_tac_dong_nen_tang(
+            ma, {khoa: ""}, la_xoa=True, xac_nhan=xac_nhan_anh_huong,
+        )
+    elif ma in ("ghn", "ghtk"):
+        await _kiem_tac_dong_van_chuyen(
+            ma, {khoa: ""}, la_xoa=True, xac_nhan=xac_nhan_anh_huong,
+        )
     await cau_hinh_dong.xoa(khoa, sua_boi=_actor(user))
     return {"da_xoa": khoa, "nguon_moi": cau_hinh_dong.nguon(khoa)}
 
 
 class KiemIn(BaseModel):
     gia_tri: dict[str, str] = Field(default_factory=dict)
+    ap_dung_production: bool = False
 
 
 @router.post("/dich-vu/{ma}/kiem-tra")
@@ -1045,12 +1390,17 @@ async def kiem_tra(ma: str, body: KiemIn,
     if la:
         raise HTTPException(422, f"trường không thuộc {d.ten}: {', '.join(la)}")
     await cau_hinh_dong.dong_bo(nem_loi=False)
-    ok, chi_tiet, ms = await kiem_dich_vu(ma, body.gia_tri)
+    ghi_de_kiem = dict(body.gia_tri)
+    if body.ap_dung_production and ma in _URL_PRODUCTION_VAN_CHUYEN:
+        khoa_url = _KHOA_URL_VAN_CHUYEN[ma]
+        if not (ghi_de_kiem.get(khoa_url) or "").strip():
+            ghi_de_kiem[khoa_url] = _URL_PRODUCTION_VAN_CHUYEN[ma]
+    ok, chi_tiet, ms = await kiem_dich_vu(ma, ghi_de_kiem)
     # Chỉ đóng dấu trạng thái khi lần kiểm chạy ĐÚNG bộ giá trị đang lưu.
     # Dán một khoá khác vào ô rồi thấy xanh, mà màn hình ghi xanh cho khoá
-    # đang lưu, là nói dối.
-    dung_gia_tri_luu = all(not str(v or "").strip() or str(v).strip() == cau_hinh_dong.lay(k)
-                           for k, v in body.gia_tri.items())
+    # đang lưu, là nói dối (kể cả khi thử Production lúc CSDL vẫn đang Sandbox).
+    dung_gia_tri_luu = all(not (v or "").strip() or v.strip() == cau_hinh_dong.lay(k)
+                           for k, v in ghi_de_kiem.items())
     da_ghi = False
     if dung_gia_tri_luu:
         try:

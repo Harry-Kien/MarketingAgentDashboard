@@ -456,7 +456,7 @@ async def kiem_tra_bang_chung_thu_cong(dx: dict, *, ma_tham_chieu: str = "") -> 
         bang_chung["erp_ma_don"] = don["erp_ma_don"]
         bang_chung["erp_truoc_modified"] = str(truoc_erp.get("modified") or "")
         bang_chung["erp_sau"] = {k: erp_hien.get(k) for k in ("name", "docstatus", "status", "modified")}
-        bang_chung["thay_doi_erp"] = bool(erp_changed)
+        bang_chung["thay_doi_erp"] = erp_changed
     if ma_tham_chieu.strip():
         bang_chung["ma_tham_chieu"] = ma_tham_chieu.strip()[:120]
     return bang_chung

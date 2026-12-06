@@ -147,6 +147,10 @@ function dhVanChuyenCell(o, st) {
       + `<span class="dh-sub">${esc(o.van_don_client_order_code || o.ma_don)}</span></span>`;
   }
   if (!o.ma_van_don) {
+    if (o.trang_thai === "da_chot" && VAN_CHUYEN && !VAN_CHUYEN.that) {
+      return '<span class="dh-stack"><span class="dh-sub" style="margin-top:0">Chưa tạo vận đơn</span>'
+        + '<span class="dh-sub">Chưa kích hoạt vận chuyển</span></span>';
+    }
     return '<span class="dh-sub" style="margin-top:0">Chưa tạo vận đơn</span>';
   }
   const g = o.trang_thai_giao_hang || "";
@@ -172,7 +176,7 @@ function dhHanhDong(o) {
     } else if (st.cho_doi_soat_vd) {
       chinh = { attr: `data-odoisoat="${o.id}"`, nhan: "Kiểm tra GHN", lop: "btn--primary" };
     } else if (st.tao_van_don) {
-      chinh = { attr: `data-ovandon="${o.id}"`, nhan: "Tạo vận đơn", lop: "btn--go" };
+      chinh = { attr: `data-ovandon="${o.id}" data-omadon="${esc(o.ma_don)}"`, nhan: "Tạo vận đơn", lop: "btn--go" };
     } else if (st.con_mo) {
       chinh = {
         attr: `data-odathu="${o.id}" data-ma="${esc(o.ma_don)}" data-goi-y="${Number(o.tong_tien || 0) + Number(o.phi_van_chuyen || 0)}" data-da-thu="${st.da_thu}"`,
@@ -190,9 +194,9 @@ function dhHanhDong(o) {
     }
     if (st.tao_van_don && !(chinh && chinh.attr.includes("data-ovandon"))) {
       them.push({
-        attr: `data-ovandon="${o.id}"`,
+        attr: `data-ovandon="${o.id}" data-omadon="${esc(o.ma_don)}"`,
         nhan: "Tạo vận đơn",
-        goiY: `Đẩy vận đơn sang ${(VAN_CHUYEN?.hang || "hãng").toUpperCase()}`,
+        goiY: `Đẩy vận đơn sang ${VAN_CHUYEN?.ten_hang || (VAN_CHUYEN?.hang || "hãng").toUpperCase()}`,
       });
     }
     if (st.cho_doi_soat_vd) {
@@ -434,11 +438,52 @@ async function dhXuLyNut(btn) {
   }
 
   if (btn.dataset.ovandon) {
+    const oid = btn.dataset.ovandon;
+    const maDon = btn.dataset.omadon || "";
     btn.disabled = true;
     try {
-      const r = await api("/orders/" + btn.dataset.ovandon + "/van-don", { method: "POST", body: "{}" });
-      toast(r.da_co_san ? "Đơn đã có vận đơn " + r.ma_van_don + "."
-        : "Đã tạo vận đơn " + r.ma_van_don + " và nhắn mã cho khách.");
+      try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh" + "?chi_tiet=1"); }
+      catch { /* giữ cấu hình gần nhất nếu tạm mất kết nối */ }
+      if (!VAN_CHUYEN || !VAN_CHUYEN.that) {
+        toast((VAN_CHUYEN && VAN_CHUYEN.ly_do_chua_san_sang)
+          || "Hiện đang ngừng sử dụng dịch vụ vận chuyển. Kích hoạt GHN hoặc GHTK trong Kết nối & Tích hợp.", true);
+        return;
+      }
+      const guiTaoVanDon = async (ch, canhBaoDoi = "") => {
+        const tenHang = ch.ten_hang || String(ch.hang || "").toUpperCase();
+        const anhHuong = [
+          `Đơn vị vận chuyển: ${tenHang}.`,
+          ...(ch.tai_khoan_tom_tat ? [`Tài khoản / Kho: ${ch.tai_khoan_tom_tat}.`] : []),
+          "Vận đơn sẽ được tạo trực tiếp trên hãng đang thiết lập và tự động nhắn mã cho khách.",
+        ];
+        const ok = await hoiHop({
+          tieu_de: maDon ? `Xác nhận tạo vận đơn · ${maDon}` : "Xác nhận tạo vận đơn",
+          phu: "Hệ thống tạo vận đơn bằng đơn vị vận chuyển đang được quản trị viên thiết lập.",
+          canh_bao: canhBaoDoi ? { tieu_de: "Cấu hình vận chuyển vừa thay đổi", muc: [canhBaoDoi] } : null,
+          anh_huong: anhHuong,
+          nut: `Tạo vận đơn (${String(ch.hang || "").toUpperCase()})`,
+        });
+        if (!ok) return;
+        try {
+          const r = await api("/orders/" + oid + "/van-don", {
+            method: "POST",
+            body: JSON.stringify({ hang: ch.hang, van_tay_van_hanh: ch.van_tay_van_hanh || "" }),
+          });
+          toast(r.da_co_san ? "Đơn đã có vận đơn " + r.ma_van_don + "."
+            : "Đã tạo vận đơn " + r.ma_van_don + " và nhắn mã cho khách.");
+        } catch (err) {
+          const ct = err && err.chi_tiet;
+          if (err && err.ma === 409 && ct
+              && (ct.ma_loi === "cau_hinh_van_chuyen_da_doi" || ct.ma_loi === "sai_hang_van_chuyen")
+              && ct.cau_hinh_moi && ct.cau_hinh_moi.that) {
+            VAN_CHUYEN = ct.cau_hinh_moi;
+            await guiTaoVanDon(ct.cau_hinh_moi, err.message);
+            return;
+          }
+          throw err;
+        }
+      };
+      await guiTaoVanDon(VAN_CHUYEN);
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; await loadOrders(); }
     return;
@@ -685,10 +730,8 @@ async function loadOrders() {
   const request = ++dhState.listRequest;
   $("#orders")?.setAttribute("aria-busy", "true");
   try {
-    if (VAN_CHUYEN === null) {
-      try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh"); }
-      catch { VAN_CHUYEN = { that: false }; }
-    }
+    try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh" + "?chi_tiet=1"); }
+    catch { VAN_CHUYEN = { hang: "none", ten_hang: "Không sử dụng dịch vụ vận chuyển", that: false }; }
     const p = new URLSearchParams({
       status: dhState.status || "all",
       q: dhState.q || "",

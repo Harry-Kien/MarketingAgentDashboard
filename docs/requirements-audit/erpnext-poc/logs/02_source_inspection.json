@@ -1,0 +1,4457 @@
+{
+  "frappe_version": "15.118.0",
+  "erpnext_version": "15.120.0",
+  "files_index": {
+    "erpnext/stock/doctype/item/item.py": {
+      "exists": true,
+      "total_lines": 1531,
+      "whitelisted_methods": [
+        {
+          "func": "get_item_details",
+          "decorator_line": 1415,
+          "def_line": 1416,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_uom_conv_factor",
+          "decorator_line": 1427,
+          "def_line": 1428,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_item_attribute",
+          "decorator_line": 1473,
+          "def_line": 1474,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_asset_naming_series",
+          "decorator_line": 1520,
+          "def_line": 1521,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/stock/doctype/item_price/item_price.py": {
+      "exists": true,
+      "total_lines": 157,
+      "whitelisted_methods": []
+    },
+    "erpnext/stock/get_item_details.py": {
+      "exists": true,
+      "total_lines": 1681,
+      "whitelisted_methods": [
+        {
+          "func": "get_item_details",
+          "decorator_line": 40,
+          "def_line": 41,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_item_tax_info",
+          "decorator_line": 660,
+          "def_line": 661,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_item_tax_template",
+          "decorator_line": 703,
+          "def_line": 704,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_item_tax_map",
+          "decorator_line": 804,
+          "def_line": 805,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "calculate_service_end_date",
+          "decorator_line": 819,
+          "def_line": 820,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_batch_based_item_price",
+          "decorator_line": 1160,
+          "def_line": 1161,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_pos_profile",
+          "decorator_line": 1340,
+          "def_line": 1341,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_conversion_factor",
+          "decorator_line": 1376,
+          "def_line": 1377,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_projected_qty",
+          "decorator_line": 1407,
+          "def_line": 1408,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_bin_details",
+          "decorator_line": 1416,
+          "def_line": 1417,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_batch_qty",
+          "decorator_line": 1457,
+          "def_line": 1458,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "apply_price_list",
+          "decorator_line": 1465,
+          "def_line": 1466,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_default_bom",
+          "decorator_line": 1573,
+          "def_line": 1574,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_valuation_rate",
+          "decorator_line": 1591,
+          "def_line": 1592,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_serial_no",
+          "decorator_line": 1633,
+          "def_line": 1634,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_blanket_order_details",
+          "decorator_line": 1646,
+          "def_line": 1647,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/accounts/doctype/pricing_rule/pricing_rule.py": {
+      "exists": true,
+      "total_lines": 746,
+      "whitelisted_methods": [
+        {
+          "func": "apply_pricing_rule",
+          "decorator_line": 340,
+          "def_line": 341,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "remove_pricing_rule_for_item",
+          "decorator_line": 637,
+          "def_line": 638,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "remove_pricing_rules",
+          "decorator_line": 685,
+          "def_line": 686,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_pricing_rule",
+          "decorator_line": 722,
+          "def_line": 723,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_item_uoms",
+          "decorator_line": 733,
+          "def_line": 735,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/accounts/doctype/pricing_rule/utils.py": {
+      "exists": true,
+      "total_lines": 772,
+      "whitelisted_methods": []
+    },
+    "erpnext/accounts/doctype/coupon_code/coupon_code.py": {
+      "exists": true,
+      "total_lines": 47,
+      "whitelisted_methods": []
+    },
+    "erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py": {
+      "exists": true,
+      "total_lines": 1222,
+      "whitelisted_methods": [
+        {
+          "func": "get_stock_reservation_entries_for_voucher",
+          "decorator_line": 1149,
+          "def_line": 1150,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/stock/doctype/bin/bin.py": {
+      "exists": true,
+      "total_lines": 321,
+      "whitelisted_methods": [
+        {
+          "func": "recalculate_qty",
+          "decorator_line": 38,
+          "def_line": 39,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/selling/doctype/sales_order/sales_order.py": {
+      "exists": true,
+      "total_lines": 1933,
+      "whitelisted_methods": [
+        {
+          "func": "create_stock_reservation_entries",
+          "decorator_line": 755,
+          "def_line": 756,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "cancel_stock_reservation_entries",
+          "decorator_line": 775,
+          "def_line": 776,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "close_or_unclose_sales_orders",
+          "decorator_line": 819,
+          "def_line": 820,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_material_request",
+          "decorator_line": 854,
+          "def_line": 855,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_project",
+          "decorator_line": 932,
+          "def_line": 933,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_delivery_note",
+          "decorator_line": 959,
+          "def_line": 960,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_sales_invoice",
+          "decorator_line": 1124,
+          "def_line": 1125,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_maintenance_schedule",
+          "decorator_line": 1276,
+          "def_line": 1277,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_maintenance_visit",
+          "decorator_line": 1302,
+          "def_line": 1303,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_events",
+          "decorator_line": 1329,
+          "def_line": 1330,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_purchase_order_for_default_supplier",
+          "decorator_line": 1366,
+          "def_line": 1367,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_purchase_order",
+          "decorator_line": 1518,
+          "def_line": 1519,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_work_orders",
+          "decorator_line": 1665,
+          "def_line": 1666,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "update_status",
+          "decorator_line": 1699,
+          "def_line": 1700,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_raw_material_request",
+          "decorator_line": 1707,
+          "def_line": 1708,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_inter_company_purchase_order",
+          "decorator_line": 1767,
+          "def_line": 1768,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "create_pick_list",
+          "decorator_line": 1774,
+          "def_line": 1775,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_work_order_items",
+          "decorator_line": 1875,
+          "def_line": 1876,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_stock_reservation_status",
+          "decorator_line": 1931,
+          "def_line": 1932,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/controllers/accounts_controller.py": {
+      "exists": true,
+      "total_lines": 4365,
+      "whitelisted_methods": [
+        {
+          "func": "apply_shipping_rule",
+          "decorator_line": 1528,
+          "def_line": 1529,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "set_advances",
+          "decorator_line": 1549,
+          "def_line": 1550,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "repost_accounting_entries",
+          "decorator_line": 3052,
+          "def_line": 3053,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_tax_rate",
+          "decorator_line": 3168,
+          "def_line": 3169,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_default_taxes_and_charges",
+          "decorator_line": 3173,
+          "def_line": 3174,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_taxes_and_charges",
+          "decorator_line": 3191,
+          "def_line": 3192,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_payment_terms",
+          "decorator_line": 3602,
+          "def_line": 3603,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_payment_term_details",
+          "decorator_line": 3619,
+          "def_line": 3620,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "update_child_qty_rate",
+          "decorator_line": 3904,
+          "def_line": 3905,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/stock/doctype/delivery_note/delivery_note.py": {
+      "exists": true,
+      "total_lines": 1449,
+      "whitelisted_methods": [
+        {
+          "func": "make_sales_invoice",
+          "decorator_line": 925,
+          "def_line": 926,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_delivery_trip",
+          "decorator_line": 1060,
+          "def_line": 1061,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_installation_note",
+          "decorator_line": 1093,
+          "def_line": 1094,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_packing_slip",
+          "decorator_line": 1121,
+          "def_line": 1122,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_shipment",
+          "decorator_line": 1176,
+          "def_line": 1177,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_sales_return",
+          "decorator_line": 1257,
+          "def_line": 1258,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "update_delivery_note_status",
+          "decorator_line": 1264,
+          "def_line": 1265,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_inter_company_purchase_receipt",
+          "decorator_line": 1270,
+          "def_line": 1271,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/controllers/sales_and_purchase_return.py": {
+      "exists": true,
+      "total_lines": 1239,
+      "whitelisted_methods": [
+        {
+          "func": "get_payment_data",
+          "decorator_line": 1222,
+          "def_line": 1223,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/stock/doctype/stock_entry/stock_entry.py": {
+      "exists": true,
+      "total_lines": 4304,
+      "whitelisted_methods": [
+        {
+          "func": "get_stock_and_rate",
+          "decorator_line": 1365,
+          "def_line": 1366,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_item_details",
+          "decorator_line": 2251,
+          "def_line": 2252,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "set_items_for_stock_in",
+          "decorator_line": 2368,
+          "def_line": 2369,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_items",
+          "decorator_line": 2577,
+          "def_line": 2578,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "move_sample_to_retention_warehouse",
+          "decorator_line": 3666,
+          "def_line": 3667,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_stock_in_entry",
+          "decorator_line": 3726,
+          "def_line": 3727,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_work_order_details",
+          "decorator_line": 3777,
+          "def_line": 3778,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_uom_details",
+          "decorator_line": 3901,
+          "def_line": 3902,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_expired_batch_items",
+          "decorator_line": 3918,
+          "def_line": 3919,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_warehouse_details",
+          "decorator_line": 3960,
+          "def_line": 3961,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "validate_sample_quantity",
+          "decorator_line": 3982,
+          "def_line": 3983,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_items_from_subcontract_order",
+          "decorator_line": 4051,
+          "def_line": 4052,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/stock/doctype/stock_reconciliation/stock_reconciliation.py": {
+      "exists": true,
+      "total_lines": 1408,
+      "whitelisted_methods": [
+        {
+          "func": "get_items",
+          "decorator_line": 1115,
+          "def_line": 1116,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_stock_balance_for",
+          "decorator_line": 1303,
+          "def_line": 1304,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_difference_account",
+          "decorator_line": 1399,
+          "def_line": 1400,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "erpnext/stock/stock_ledger.py": {
+      "exists": true,
+      "total_lines": 2597,
+      "whitelisted_methods": []
+    },
+    "erpnext/selling/doctype/customer/customer.py": {
+      "exists": true,
+      "total_lines": 864,
+      "whitelisted_methods": [
+        {
+          "func": "get_customer_group_details",
+          "decorator_line": 172,
+          "def_line": 173,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_quotation",
+          "decorator_line": 437,
+          "def_line": 438,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "make_opportunity",
+          "decorator_line": 466,
+          "def_line": 467,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_loyalty_programs",
+          "decorator_line": 523,
+          "def_line": 524,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "send_emails",
+          "decorator_line": 625,
+          "def_line": 626,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_customer_primary",
+          "decorator_line": 831,
+          "def_line": 833,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "frappe/contacts/doctype/address/address.py": {
+      "exists": true,
+      "total_lines": 312,
+      "whitelisted_methods": [
+        {
+          "func": "get_default_address",
+          "decorator_line": 143,
+          "def_line": 144,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_address_display",
+          "decorator_line": 164,
+          "def_line": 165,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "address_query",
+          "decorator_line": 265,
+          "def_line": 267,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "frappe/contacts/doctype/contact/contact.py": {
+      "exists": true,
+      "total_lines": 515,
+      "whitelisted_methods": [
+        {
+          "func": "download_vcard",
+          "decorator_line": 223,
+          "def_line": 224,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "download_vcards",
+          "decorator_line": 237,
+          "def_line": 238,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "invite_user",
+          "decorator_line": 291,
+          "def_line": 292,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_contact_details",
+          "decorator_line": 313,
+          "def_line": 314,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "contact_query",
+          "decorator_line": 341,
+          "def_line": 343,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "address_query",
+          "decorator_line": 382,
+          "def_line": 383,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "frappe/model/document.py": {
+      "exists": true,
+      "total_lines": 1806,
+      "whitelisted_methods": [
+        {
+          "func": "submit",
+          "decorator_line": 1100,
+          "def_line": 1101,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "cancel",
+          "decorator_line": 1105,
+          "def_line": 1106,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "rename",
+          "decorator_line": 1110,
+          "def_line": 1111,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "add_comment",
+          "decorator_line": 1458,
+          "def_line": 1459,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "unlock_document",
+          "decorator_line": 1798,
+          "def_line": 1799,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "frappe/model/rename_doc.py": {
+      "exists": true,
+      "total_lines": 703,
+      "whitelisted_methods": [
+        {
+          "func": "update_document_title",
+          "decorator_line": 21,
+          "def_line": 22,
+          "decorator": "@frappe.whitelist(methods=[\"POST\"])"
+        }
+      ]
+    },
+    "frappe/database/database.py": {
+      "exists": true,
+      "total_lines": 1585,
+      "whitelisted_methods": []
+    },
+    "frappe/api/v1.py": {
+      "exists": true,
+      "total_lines": 152,
+      "whitelisted_methods": []
+    },
+    "frappe/api/v2.py": {
+      "exists": true,
+      "total_lines": 218,
+      "whitelisted_methods": []
+    },
+    "frappe/client.py": {
+      "exists": true,
+      "total_lines": 550,
+      "whitelisted_methods": [
+        {
+          "func": "get_list",
+          "decorator_line": 27,
+          "def_line": 28,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_count",
+          "decorator_line": 81,
+          "def_line": 82,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get",
+          "decorator_line": 97,
+          "def_line": 98,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_value",
+          "decorator_line": 125,
+          "def_line": 126,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_single_value",
+          "decorator_line": 182,
+          "def_line": 183,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "set_value",
+          "decorator_line": 190,
+          "def_line": 191,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "insert",
+          "decorator_line": 227,
+          "def_line": 228,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "insert_many",
+          "decorator_line": 238,
+          "def_line": 239,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "save",
+          "decorator_line": 252,
+          "def_line": 253,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "rename_doc",
+          "decorator_line": 266,
+          "def_line": 267,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "submit",
+          "decorator_line": 277,
+          "def_line": 278,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "cancel",
+          "decorator_line": 291,
+          "def_line": 292,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "delete",
+          "decorator_line": 303,
+          "def_line": 304,
+          "decorator": "@frappe.whitelist(methods=[\"DELETE\", \"POST\"])"
+        },
+        {
+          "func": "bulk_update",
+          "decorator_line": 312,
+          "def_line": 313,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "has_permission",
+          "decorator_line": 331,
+          "def_line": 332,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_doc_permissions",
+          "decorator_line": 342,
+          "def_line": 343,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_password",
+          "decorator_line": 353,
+          "def_line": 354,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_js",
+          "decorator_line": 365,
+          "def_line": 367,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "get_time_zone",
+          "decorator_line": 389,
+          "def_line": 390,
+          "decorator": "@frappe.whitelist(allow_guest=True)"
+        },
+        {
+          "func": "attach_file",
+          "decorator_line": 395,
+          "def_line": 396,
+          "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+        },
+        {
+          "func": "is_document_amended",
+          "decorator_line": 441,
+          "def_line": 442,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "validate_link",
+          "decorator_line": 452,
+          "def_line": 453,
+          "decorator": "@frappe.whitelist()"
+        }
+      ]
+    },
+    "frappe/handler.py": {
+      "exists": true,
+      "total_lines": 377,
+      "whitelisted_methods": [
+        {
+          "func": "logout",
+          "decorator_line": 117,
+          "def_line": 118,
+          "decorator": "@frappe.whitelist(allow_guest=True)"
+        },
+        {
+          "func": "web_logout",
+          "decorator_line": 123,
+          "def_line": 124,
+          "decorator": "@frappe.whitelist(allow_guest=True)"
+        },
+        {
+          "func": "uploadfile",
+          "decorator_line": 132,
+          "def_line": 133,
+          "decorator": "@frappe.whitelist()"
+        },
+        {
+          "func": "upload_file",
+          "decorator_line": 174,
+          "def_line": 175,
+          "decorator": "@frappe.whitelist(allow_guest=True)"
+        },
+        {
+          "func": "download_file",
+          "decorator_line": 285,
+          "def_line": 286,
+          "decorator": "@frappe.whitelist(allow_guest=True)"
+        }
+      ]
+    }
+  },
+  "functions_info": {
+    "get_item_details": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 40,
+      "end_line": 150,
+      "signature": "(args, doc=None, for_validate=False, overwrite_warehouse=True)",
+      "is_whitelisted": true,
+      "snippet": "@frappe.whitelist()\ndef get_item_details(args, doc=None, for_validate=False, overwrite_warehouse=True):\n\t\"\"\"\n\targs = {\n\t        \"item_code\": \"\",\n\t        \"warehouse\": None,\n\t        \"customer\": \"\",\n\t        \"conversion_rate\": 1.0,\n\t        \"selling_price_list\": None,\n\t        \"price_list_currency\": None,\n\t        \"plc_conversion_rate\": 1.0,\n\t        \"doctype\": \"\",\n\t        \"name\": \"\",\n\t        \"supplier\": None,\n\t        \"transaction_date\": None,\n\t        \"conversion_rate\": 1.0,\n\t        \"buying_price_list\": None,\n\t        \"is_subcontracted\": 0/1,\n\t        \"ignore_pricing_rule\": 0/1\n\t        \"project\": \"\"\n\t        \"set_warehouse\": \"\"\n\t}\n\t\"\"\"\n\n\targs = process_args(args)\n\tfor_validate = process_string_args(for_validate)\n\toverwrite_warehouse = process_string_args(overwrite_warehouse)\n\titem = frappe.get_cached_doc(\"Item\", args.item_code)\n\titem.check_permission()\n\tvalidate_item_details(args, item)\n\n\tif isinstance(doc, str):\n\t\tdoc = json.loads(doc)\n\n\tif doc:\n\t\targs[\"transaction_date\"] = doc.get(\"transaction_date\") or doc.get(\"posting_date\")\n\n\t\tif doc.get(\"doctype\") == \"Purchase Invoice\":\n\t\t\targs[\"bill_date\"] = doc.get(\"bill_date\")\n\n\tout = get_basic_details(args, item, overwrite_warehouse)\n\n\tget_item_tax_template(args, item, out)\n\tout[\"item_tax_rate\"] = get_item_tax_map(\n\t\targs.company,\n"
+    },
+    "get_item_price": {
+      "file": "erpnext/erpnext/stock/get_item_details.py",
+      "start_line": 1115,
+      "end_line": 1157,
+      "signature": "(args, item_code, ignore_party=False, force_batch_no=False) -> list[dict]",
+      "is_whitelisted": false,
+      "snippet": "def get_item_price(args, item_code, ignore_party=False, force_batch_no=False) -> list[dict]:\n\t\"\"\"\n\tGet name, price_list_rate from Item Price based on conditions\n\t        Check if the desired qty is within the increment of the packing list.\n\t:param args: dict (or frappe._dict) with mandatory fields price_list, uom\n\t        optional fields transaction_date, customer, supplier\n\t:param item_code: str, Item Doctype field item_code\n\t\"\"\"\n\n\tip = frappe.qb.DocType(\"Item Price\")\n\tquery = (\n\t\tfrappe.qb.from_(ip)\n\t\t.select(ip.name, ip.price_list_rate, ip.uom)\n\t\t.where(\n\t\t\t(ip.item_code == item_code)\n\t\t\t& (ip.price_list == args.get(\"price_list\"))\n\t\t\t& (IfNull(ip.uom, \"\").isin([\"\", args.get(\"uom\")]))\n\t\t)\n\t\t.orderby(ip.valid_from, order=frappe.qb.desc)\n\t\t.orderby(IfNull(ip.batch_no, \"\"), order=frappe.qb.desc)\n\t\t.orderby(ip.uom, order=frappe.qb.desc)\n\t)\n\n\tif force_batch_no:\n\t\tquery = query.where(ip.batch_no == args.get(\"batch_no\"))\n\telse:\n\t\tquery = query.where(IfNull(ip.batch_no, \"\").isin([\"\", args.get(\"batch_no\")]))\n\n\tif not ignore_party:\n\t\tif args.get(\"customer\"):\n\t\t\tquery = query.where(ip.customer == args.get(\"customer\"))\n\t\telif args.get(\"supplier\"):\n\t\t\tquery = query.where(ip.supplier == args.get(\"supplier\"))\n\t\telse:\n\t\t\tquery = query.where((IfNull(ip.customer, \"\") == \"\") & (IfNull(ip.supplier, \"\") == \"\"))\n\n\tif args.get(\"transaction_date\"):\n\t\tquery = query.where(\n\t\t\t(IfNull(ip.valid_from, \"2000-01-01\") <= args[\"transaction_date\"])\n\t\t\t& (IfNull(ip.valid_upto, \"2500-12-31\") >= args[\"transaction_date\"])\n\t\t)\n\n\treturn query.run()\n"
+    },
+    "get_price_list_rate_for": {
+      "file": "erpnext/erpnext/stock/get_item_details.py",
+      "start_line": 1180,
+      "end_line": 1228,
+      "signature": "(args, item_code)",
+      "is_whitelisted": false,
+      "snippet": "def get_price_list_rate_for(args, item_code):\n\t\"\"\"\n\t:param customer: link to Customer DocType\n\t:param supplier: link to Supplier DocType\n\t:param price_list: str (Standard Buying or Standard Selling)\n\t:param item_code: str, Item Doctype field item_code\n\t:param qty: Desired Qty\n\t:param transaction_date: Date of the price\n\t\"\"\"\n\titem_price_args = {\n\t\t\"item_code\": item_code,\n\t\t\"price_list\": args.get(\"price_list\"),\n\t\t\"customer\": args.get(\"customer\"),\n\t\t\"supplier\": args.get(\"supplier\"),\n\t\t\"uom\": args.get(\"uom\"),\n\t\t\"transaction_date\": args.get(\"transaction_date\"),\n\t\t\"batch_no\": args.get(\"batch_no\"),\n\t}\n\n\titem_price_data = 0\n\tprice_list_rate = get_item_price(item_price_args, item_code)\n\tif price_list_rate:\n\t\tdesired_qty = args.get(\"qty\")\n\t\tif desired_qty and check_packing_list(price_list_rate[0][0], desired_qty, item_code):\n\t\t\titem_price_data = price_list_rate\n\telse:\n\t\tfor field in [\"customer\", \"supplier\"]:\n\t\t\tdel item_price_args[field]\n\n\t\tgeneral_price_list_rate = get_item_price(\n\t\t\titem_price_args, item_code, ignore_party=args.get(\"ignore_party\")\n\t\t)\n\n\t\tif not general_price_list_rate and args.get(\"uom\") != args.get(\"stock_uom\"):\n\t\t\titem_price_args[\"uom\"] = args.get(\"stock_uom\")\n\t\t\tgeneral_price_list_rate = get_item_price(\n\t\t\t\titem_price_args, item_code, ignore_party=args.get(\"ignore_party\")\n\t\t\t)\n\n\t\tif general_price_list_rate:\n\t\t\titem_price_data = general_price_list_rate\n\n\tif item_price_data:\n\t\tif item_price_data[0][2] == args.get(\"uom\"):\n\t\t\treturn item_price_data[0][1]\n"
+    },
+    "apply_pricing_rule": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 340,
+      "end_line": 395,
+      "signature": "(args, doc=None)",
+      "is_whitelisted": true,
+      "snippet": "@frappe.whitelist()\ndef apply_pricing_rule(args, doc=None):\n\t\"\"\"\n\targs = {\n\t        \"items\": [{\"doctype\": \"\", \"name\": \"\", \"item_code\": \"\", \"brand\": \"\", \"item_group\": \"\"}, ...],\n\t        \"customer\": \"something\",\n\t        \"customer_group\": \"something\",\n\t        \"territory\": \"something\",\n\t        \"supplier\": \"something\",\n\t        \"supplier_group\": \"something\",\n\t        \"currency\": \"something\",\n\t        \"conversion_rate\": \"something\",\n\t        \"price_list\": \"something\",\n\t        \"plc_conversion_rate\": \"something\",\n\t        \"company\": \"something\",\n\t        \"transaction_date\": \"something\",\n\t        \"campaign\": \"something\",\n\t        \"sales_partner\": \"something\",\n\t        \"ignore_pricing_rule\": \"something\"\n\t}\n\t\"\"\"\n\n\tif isinstance(args, str):\n\t\targs = json.loads(args)\n\n\targs = frappe._dict(args)\n\n\tset_transaction_type(args)\n\n\t# list of dictionaries\n\tout = []\n\n\tif args.get(\"doctype\") == \"Material Request\":\n\t\treturn out\n\n\titem_list = args.get(\"items\")\n\targs.pop(\"items\")\n\n\titem_code_list = tuple(item.get(\"item_code\") for item in item_list)\n\tquery_items = frappe.get_all(\n\t\t\"Item\",\n\t\tfields=[\"item_code\", \"has_serial_no\"],\n\t\tfilters=[[\"item_code\", \"in\", item_code_list]],\n\t\tas_list=1,\n\t)\n"
+    },
+    "apply_pricing_rule_on_transaction": {
+      "file": "erpnext/erpnext/accounts/doctype/pricing_rule/utils.py",
+      "start_line": 557,
+      "end_line": 626,
+      "signature": "(doc)",
+      "is_whitelisted": false,
+      "snippet": "def apply_pricing_rule_on_transaction(doc):\n\tconditions = \"apply_on = 'Transaction'\"\n\n\tvalues = {}\n\tconditions = get_other_conditions(conditions, values, doc)\n\n\tpricing_rules = frappe.db.sql(\n\t\tf\"\"\" Select `tabPricing Rule`.* from `tabPricing Rule`\n\t\twhere  {conditions} and `tabPricing Rule`.disable = 0\n\t\"\"\",\n\t\tvalues,\n\t\tas_dict=1,\n\t)\n\n\tif pricing_rules:\n\t\tpricing_rules = filter_pricing_rules_for_qty_amount(doc.total_qty, doc.total, pricing_rules)\n\t\tpricing_rules = filter_pricing_rule_based_on_condition(pricing_rules, doc)\n\n\t\tif not pricing_rules:\n\t\t\tremove_free_item(doc)\n\n\t\tfor d in pricing_rules:\n\t\t\tif d.price_or_product_discount == \"Price\":\n\t\t\t\tif d.apply_discount_on:\n\t\t\t\t\tdoc.set(\"apply_discount_on\", d.apply_discount_on)\n\t\t\t\t# Variable to track whether the condition has been met\n\t\t\t\tcondition_met = False\n\n\t\t\t\tfor field in [\"additional_discount_percentage\", \"discount_amount\"]:\n\t\t\t\t\tpr_field = \"discount_percentage\" if field == \"additional_discount_percentage\" else field\n\n\t\t\t\t\tif not d.get(pr_field):\n\t\t\t\t\t\tcontinue\n\n\t\t\t\t\tif d.validate_applied_rule and (doc.get(field) or 0) < d.get(pr_field):\n\t\t\t\t\t\tfrappe.msgprint(_(\"User has not applied rule on the invoice {0}\").format(doc.name))\n\t\t\t\t\telse:\n\t\t\t\t\t\tif not d.coupon_code_based:\n\t\t\t\t\t\t\tdoc.set(field, d.get(pr_field))\n\t\t\t\t\t\telif doc.get(\"coupon_code\"):\n\t\t\t\t\t\t\t# coupon code based pricing rule\n\t\t\t\t\t\t\tcoupon_code_pricing_rule = frappe.db.get_value(\n\t\t\t\t\t\t\t\t\"Coupon Code\", doc.get(\"coupon_code\"), \"pricing_rule\"\n\t\t\t\t\t\t\t)\n\t\t\t\t\t\t\tif coupon_code_pricing_rule == d.name:\n"
+    },
+    "validate_coupon_code": {
+      "file": "erpnext/erpnext/accounts/doctype/pricing_rule/utils.py",
+      "start_line": 746,
+      "end_line": 753,
+      "signature": "(coupon_name)",
+      "is_whitelisted": false,
+      "snippet": "def validate_coupon_code(coupon_name):\n\tcoupon = frappe.get_doc(\"Coupon Code\", coupon_name)\n\tif coupon.valid_from and coupon.valid_from > getdate(today()):\n\t\tfrappe.throw(_(\"Sorry, this coupon code's validity has not started\"))\n\telif coupon.valid_upto and coupon.valid_upto < getdate(today()):\n\t\tfrappe.throw(_(\"Sorry, this coupon code's validity has expired\"))\n\telif coupon.maximum_use and coupon.used >= coupon.maximum_use:\n\t\tfrappe.throw(_(\"Sorry, this coupon code is no longer valid\"))\n"
+    },
+    "update_coupon_code_count": {
+      "file": "erpnext/erpnext/accounts/doctype/pricing_rule/utils.py",
+      "start_line": 756,
+      "end_line": 772,
+      "signature": "(coupon_name, transaction_type)",
+      "is_whitelisted": false,
+      "snippet": "def update_coupon_code_count(coupon_name, transaction_type):\n\tcoupon = frappe.get_doc(\"Coupon Code\", coupon_name)\n\tif coupon:\n\t\tif transaction_type == \"used\":\n\t\t\tif coupon.used < coupon.maximum_use:\n\t\t\t\tcoupon.used = coupon.used + 1\n\t\t\t\tcoupon.save(ignore_permissions=True)\n\t\t\telse:\n\t\t\t\tfrappe.throw(\n\t\t\t\t\t_(\"{0} Coupon used are {1}. Allowed quantity is exhausted\").format(\n\t\t\t\t\t\tcoupon.coupon_code, coupon.used\n\t\t\t\t\t)\n\t\t\t\t)\n\t\telif transaction_type == \"cancelled\":\n\t\t\tif coupon.used > 0:\n\t\t\t\tcoupon.used = coupon.used - 1\n\t\t\t\tcoupon.save(ignore_permissions=True)\n"
+    },
+    "CouponCode.validate": {
+      "file": "erpnext/erpnext/accounts/doctype/coupon_code/coupon_code.py",
+      "start_line": 43,
+      "end_line": 47,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef validate(self):\n\t\tif self.coupon_type == \"Gift Card\":\n\t\t\tself.maximum_use = 1\n\t\t\tif not self.customer:\n\t\t\t\tfrappe.throw(_(\"Please select the customer.\"))\n"
+    },
+    "SRE.validate": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py",
+      "start_line": 53,
+      "end_line": 61,
+      "signature": "(self) -> None",
+      "is_whitelisted": false,
+      "snippet": "\tdef validate(self) -> None:\n\t\tfrom erpnext.stock.utils import validate_disabled_warehouse, validate_warehouse_company\n\n\t\tself.validate_amended_doc()\n\t\tself.validate_mandatory()\n\t\tself.validate_group_warehouse()\n\t\tvalidate_disabled_warehouse(self.warehouse)\n\t\tvalidate_warehouse_company(self.warehouse, self.company)\n\t\tself.validate_uom_is_integer()\n"
+    },
+    "SRE.on_submit": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py",
+      "start_line": 69,
+      "end_line": 73,
+      "signature": "(self) -> None",
+      "is_whitelisted": false,
+      "snippet": "\tdef on_submit(self) -> None:\n\t\tself.update_reserved_qty_in_voucher()\n\t\tself.update_reserved_qty_in_pick_list()\n\t\tself.update_status()\n\t\tself.update_reserved_stock_in_bin()\n"
+    },
+    "SRE.on_cancel": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py",
+      "start_line": 86,
+      "end_line": 90,
+      "signature": "(self) -> None",
+      "is_whitelisted": false,
+      "snippet": "\tdef on_cancel(self) -> None:\n\t\tself.update_reserved_qty_in_voucher()\n\t\tself.update_reserved_qty_in_pick_list()\n\t\tself.update_status()\n\t\tself.update_reserved_stock_in_bin()\n"
+    },
+    "SRE.validate_stock_reservation_entry": {
+      "missing": true
+    },
+    "get_available_qty_to_reserve": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py",
+      "start_line": 515,
+      "end_line": 552,
+      "signature": "(item_code: str, warehouse: str, batch_no: str | None = None, ignore_sre=None) -> float",
+      "is_whitelisted": false,
+      "snippet": "def get_available_qty_to_reserve(\n\titem_code: str, warehouse: str, batch_no: str | None = None, ignore_sre=None\n) -> float:\n\t\"\"\"Returns `Available Qty to Reserve (Actual Qty - Reserved Qty)` for Item, Warehouse and Batch combination.\"\"\"\n\n\tfrom erpnext.stock.doctype.batch.batch import get_batch_qty\n\n\tif batch_no:\n\t\treturn get_batch_qty(\n\t\t\titem_code=item_code, warehouse=warehouse, batch_no=batch_no, ignore_voucher_nos=[ignore_sre]\n\t\t)\n\n\tavailable_qty = get_stock_balance(item_code, warehouse)\n\n\tif available_qty:\n\t\tsre = frappe.qb.DocType(\"Stock Reservation Entry\")\n\t\tquery = (\n\t\t\tfrappe.qb.from_(sre)\n\t\t\t.select(Sum(sre.reserved_qty - sre.delivered_qty))\n\t\t\t.where(\n\t\t\t\t(sre.docstatus == 1)\n\t\t\t\t& (sre.item_code == item_code)\n\t\t\t\t& (sre.warehouse == warehouse)\n\t\t\t\t& (sre.reserved_qty >= sre.delivered_qty)\n\t\t\t\t& (sre.status.notin([\"Delivered\", \"Cancelled\"]))\n\t\t\t)\n\t\t\t.for_update()\n\t\t)\n\n\t\tif ignore_sre:\n\t\t\tquery = query.where(sre.name != ignore_sre)\n\n\t\treserved_qty = query.run()[0][0] or 0.0\n\n\t\tif reserved_qty:\n\t\t\treturn available_qty - reserved_qty\n\n\treturn available_qty\n"
+    },
+    "create_stock_reservation_entries_for_so_items": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py",
+      "start_line": 893,
+      "end_line": 1097,
+      "signature": "(sales_order: object, items_details: list[dict] | None = None, from_voucher_type: Literal['Pick List', 'Purchase Receipt'] = None, notify=True) -> None",
+      "is_whitelisted": false,
+      "snippet": "def create_stock_reservation_entries_for_so_items(\n\tsales_order: object,\n\titems_details: list[dict] | None = None,\n\tfrom_voucher_type: Literal[\"Pick List\", \"Purchase Receipt\"] = None,\n\tnotify=True,\n) -> None:\n\t\"\"\"Creates Stock Reservation Entries for Sales Order Items.\"\"\"\n\n\tfrom erpnext.selling.doctype.sales_order.sales_order import get_unreserved_qty\n\n\tif not from_voucher_type and (\n\t\tsales_order.get(\"_action\") == \"submit\"\n\t\tand sales_order.set_warehouse\n\t\tand cint(frappe.get_cached_value(\"Warehouse\", sales_order.set_warehouse, \"is_group\"))\n\t):\n\t\treturn frappe.msgprint(\n\t\t\t_(\"Stock cannot be reserved in the group warehouse {0}.\").format(\n\t\t\t\tfrappe.bold(sales_order.set_warehouse)\n\t\t\t)\n\t\t)\n\n\tvalidate_stock_reservation_settings(sales_order)\n\n\tallow_partial_reservation = frappe.db.get_single_value(\"Stock Settings\", \"allow_partial_reservation\")\n\n\titems = []\n\tif items_details:\n\t\tfor item in items_details:\n\t\t\tso_item = frappe.get_doc(\"Sales Order Item\", item.get(\"sales_order_item\"))\n\t\t\tso_item.warehouse = item.get(\"warehouse\")\n\t\t\tso_item.qty_to_reserve = (\n\t\t\t\tflt(item.get(\"qty_to_reserve\"))\n\t\t\t\tif from_voucher_type in [\"Pick List\", \"Purchase Receipt\"]\n\t\t\t\telse (\n\t\t\t\t\tflt(item.get(\"qty_to_reserve\"))\n\t\t\t\t\t* (flt(item.get(\"conversion_factor\")) or flt(so_item.conversion_factor) or 1)\n\t\t\t\t)\n\t\t\t)\n\t\t\tso_item.from_voucher_no = item.get(\"from_voucher_no\")\n\t\t\tso_item.from_voucher_detail_no = item.get(\"from_voucher_detail_no\")\n\t\t\tso_item.serial_and_batch_bundle = item.get(\"serial_and_batch_bundle\")\n\n\t\t\titems.append(so_item)\n\n\tsre_count = 0\n"
+    },
+    "cancel_stock_reservation_entries": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py",
+      "start_line": 1100,
+      "end_line": 1146,
+      "signature": "(voucher_type: str | None = None, voucher_no: str | None = None, voucher_detail_no: str | None = None, from_voucher_type: Literal['Pick List', 'Purchase Receipt'] = None, from_voucher_no: str | None = None, from_voucher_detail_no: str | None = None, sre_list: list | None = None, notify: bool = True) -> None",
+      "is_whitelisted": false,
+      "snippet": "def cancel_stock_reservation_entries(\n\tvoucher_type: str | None = None,\n\tvoucher_no: str | None = None,\n\tvoucher_detail_no: str | None = None,\n\tfrom_voucher_type: Literal[\"Pick List\", \"Purchase Receipt\"] = None,\n\tfrom_voucher_no: str | None = None,\n\tfrom_voucher_detail_no: str | None = None,\n\tsre_list: list | None = None,\n\tnotify: bool = True,\n) -> None:\n\t\"\"\"Cancel Stock Reservation Entries.\"\"\"\n\n\tif not sre_list:\n\t\tsre_list = {}\n\n\t\tif voucher_type and voucher_no:\n\t\t\tsre_list = _get_stock_reservation_entries_for_voucher(\n\t\t\t\tvoucher_type, voucher_no, voucher_detail_no, fields=[\"name\"]\n\t\t\t)\n\t\telif from_voucher_type and from_voucher_no:\n\t\t\tsre = frappe.qb.DocType(\"Stock Reservation Entry\")\n\t\t\tquery = (\n\t\t\t\tfrappe.qb.from_(sre)\n\t\t\t\t.select(sre.name)\n\t\t\t\t.where(\n\t\t\t\t\t(sre.docstatus == 1)\n\t\t\t\t\t& (sre.from_voucher_type == from_voucher_type)\n\t\t\t\t\t& (sre.from_voucher_no == from_voucher_no)\n\t\t\t\t\t& (sre.status.notin([\"Delivered\", \"Cancelled\"]))\n\t\t\t\t)\n\t\t\t\t.orderby(sre.creation)\n\t\t\t)\n\n\t\t\tif from_voucher_detail_no:\n\t\t\t\tquery = query.where(sre.from_voucher_detail_no == from_voucher_detail_no)\n\n\t\t\tsre_list = query.run(as_dict=True)\n\n\t\tsre_list = [d.name for d in sre_list]\n\n\tif sre_list:\n\t\tfor sre in sre_list:\n\t\t\tfrappe.get_doc(\"Stock Reservation Entry\", sre).cancel()\n\n\t\tif notify:\n"
+    },
+    "Bin.update_reserved_qty": {
+      "missing": true
+    },
+    "Bin.update_reserved_stock": {
+      "file": "erpnext/erpnext/stock/doctype/bin/bin.py",
+      "start_line": 226,
+      "end_line": 235,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef update_reserved_stock(self):\n\t\t\"\"\"Update `Reserved Stock` on change in Reserved Qty of Stock Reservation Entry\"\"\"\n\n\t\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import (\n\t\t\tget_sre_reserved_qty_for_item_and_warehouse,\n\t\t)\n\n\t\treserved_stock = get_sre_reserved_qty_for_item_and_warehouse(self.item_code, self.warehouse)\n\n\t\tself.db_set(\"reserved_stock\", flt(reserved_stock), update_modified=True)\n"
+    },
+    "SalesOrder.on_submit": {
+      "file": "erpnext/erpnext/selling/doctype/sales_order/sales_order.py",
+      "start_line": 431,
+      "end_line": 451,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef on_submit(self):\n\t\tsuper().update_prevdoc_status()\n\t\tself.check_credit_limit()\n\t\tself.update_reserved_qty()\n\n\t\tfrappe.get_doc(\"Authorization Control\").validate_approving_authority(\n\t\t\tself.doctype, self.company, self.base_grand_total, self\n\t\t)\n\t\tself.update_project()\n\t\tself.update_prevdoc_status(\"submit\")\n\n\t\tself.update_blanket_order()\n\n\t\tupdate_linked_doc(self.doctype, self.name, self.inter_company_order_reference)\n\t\tif self.coupon_code:\n\t\t\tfrom erpnext.accounts.doctype.pricing_rule.utils import update_coupon_code_count\n\n\t\t\tupdate_coupon_code_count(self.coupon_code, \"used\")\n\n\t\tif self.get(\"reserve_stock\"):\n\t\t\tself.create_stock_reservation_entries()\n"
+    },
+    "SalesOrder.on_cancel": {
+      "file": "erpnext/erpnext/selling/doctype/sales_order/sales_order.py",
+      "start_line": 453,
+      "end_line": 482,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef on_cancel(self):\n\t\tself.ignore_linked_doctypes = (\n\t\t\t\"GL Entry\",\n\t\t\t\"Stock Ledger Entry\",\n\t\t\t\"Payment Ledger Entry\",\n\t\t\t\"Advance Payment Ledger Entry\",\n\t\t\t\"Unreconcile Payment\",\n\t\t\t\"Unreconcile Payment Entries\",\n\t\t)\n\t\tsuper().on_cancel()\n\t\tsuper().update_prevdoc_status()\n\t\t# Cannot cancel closed SO\n\t\tif self.status == \"Closed\":\n\t\t\tfrappe.throw(_(\"Closed order cannot be cancelled. Unclose to cancel.\"))\n\n\t\tself.check_nextdoc_docstatus()\n\t\tself.update_reserved_qty()\n\t\tself.update_project()\n\t\tself.update_prevdoc_status(\"cancel\")\n\n\t\tself.db_set(\"status\", \"Cancelled\")\n\n\t\tself.update_blanket_order()\n\t\tself.cancel_stock_reservation_entries()\n\n\t\tunlink_inter_company_doc(self.doctype, self.name, self.inter_company_order_reference)\n\t\tif self.coupon_code:\n\t\t\tfrom erpnext.accounts.doctype.pricing_rule.utils import update_coupon_code_count\n\n\t\t\tupdate_coupon_code_count(self.coupon_code, \"cancelled\")\n"
+    },
+    "SalesOrder.create_stock_reservation_entries": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 755,
+      "end_line": 773,
+      "signature": "(self, items_details: list[dict] | None = None, from_voucher_type: Literal['Pick List', 'Purchase Receipt'] = None, notify=True) -> None",
+      "is_whitelisted": true,
+      "snippet": "\t@frappe.whitelist()\n\tdef create_stock_reservation_entries(\n\t\tself,\n\t\titems_details: list[dict] | None = None,\n\t\tfrom_voucher_type: Literal[\"Pick List\", \"Purchase Receipt\"] = None,\n\t\tnotify=True,\n\t) -> None:\n\t\t\"\"\"Creates Stock Reservation Entries for Sales Order Items.\"\"\"\n\n\t\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import (\n\t\t\tcreate_stock_reservation_entries_for_so_items as create_stock_reservation_entries,\n\t\t)\n\n\t\tcreate_stock_reservation_entries(\n\t\t\tsales_order=self,\n\t\t\titems_details=items_details,\n\t\t\tfrom_voucher_type=from_voucher_type,\n\t\t\tnotify=notify,\n\t\t)\n"
+    },
+    "SalesOrder.cancel_stock_reservation_entries": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 775,
+      "end_line": 785,
+      "signature": "(self, sre_list=None, notify=True) -> None",
+      "is_whitelisted": true,
+      "snippet": "\t@frappe.whitelist()\n\tdef cancel_stock_reservation_entries(self, sre_list=None, notify=True) -> None:\n\t\t\"\"\"Cancel Stock Reservation Entries for Sales Order Items.\"\"\"\n\n\t\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import (\n\t\t\tcancel_stock_reservation_entries,\n\t\t)\n\n\t\tcancel_stock_reservation_entries(\n\t\t\tvoucher_type=self.doctype, voucher_no=self.name, sre_list=sre_list, notify=notify\n\t\t)\n"
+    },
+    "make_delivery_note": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 959,
+      "end_line": 1114,
+      "signature": "(source_name, target_doc=None, kwargs=None)",
+      "is_whitelisted": true,
+      "snippet": "@frappe.whitelist()\ndef make_delivery_note(source_name, target_doc=None, kwargs=None):\n\tfrom erpnext.stock.doctype.packed_item.packed_item import make_packing_list\n\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import (\n\t\tget_sre_details_for_voucher,\n\t\tget_sre_reserved_qty_details_for_voucher,\n\t\tget_ssb_bundle_for_voucher,\n\t)\n\n\tif not kwargs:\n\t\tkwargs = {\n\t\t\t\"for_reserved_stock\": frappe.flags.args and frappe.flags.args.for_reserved_stock,\n\t\t\t\"skip_item_mapping\": frappe.flags.args and frappe.flags.args.skip_item_mapping,\n\t\t}\n\n\tkwargs = frappe._dict(kwargs)\n\n\tsre_details = {}\n\tif kwargs.for_reserved_stock:\n\t\tsre_details = get_sre_reserved_qty_details_for_voucher(\"Sales Order\", source_name)\n\n\tmapper = {\n\t\t\"Sales Order\": {\"doctype\": \"Delivery Note\", \"validation\": {\"docstatus\": [\"=\", 1]}},\n\t\t\"Sales Taxes and Charges\": {\"doctype\": \"Sales Taxes and Charges\", \"reset_value\": True},\n\t\t\"Sales Team\": {\"doctype\": \"Sales Team\", \"add_if_empty\": True},\n\t}\n\n\t# 0 qty is accepted, as the qty is uncertain for some items\n\thas_unit_price_items = frappe.db.get_value(\"Sales Order\", source_name, \"has_unit_price_items\")\n\n\tdef is_unit_price_row(source):\n\t\treturn has_unit_price_items and source.qty == 0\n\n\tdef select_item(d):\n\t\tfiltered_items = kwargs.get(\"filtered_children\", [])\n\t\tchild_filter = d.name in filtered_items if filtered_items else True\n\t\treturn child_filter\n\n\tdef set_missing_values(source, target):\n\t\tif kwargs.get(\"ignore_pricing_rule\"):\n\t\t\t# Skip pricing rule when the dn is creating from the pick list\n\t\t\ttarget.ignore_pricing_rule = 1\n\n\t\ttarget.run_method(\"set_missing_values\")\n\t\ttarget.run_method(\"set_po_nos\")\n"
+    },
+    "make_sales_invoice": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 1124,
+      "end_line": 1273,
+      "signature": "(source_name: str, target_doc: str | dict | frappe.model.document.Document | None = None, args: str | dict | None = None, ignore_permissions: bool = False)",
+      "is_whitelisted": true,
+      "snippet": "@frappe.whitelist()\ndef make_sales_invoice(\n\tsource_name: str,\n\ttarget_doc: str | dict | Document | None = None,\n\targs: str | dict | None = None,\n\tignore_permissions: bool = False,\n):\n\tif args is None:\n\t\targs = {}\n\tif isinstance(args, str):\n\t\targs = json.loads(args)\n\n\t# 0 qty is accepted, as the qty is uncertain for some items\n\thas_unit_price_items = frappe.db.get_value(\"Sales Order\", source_name, \"has_unit_price_items\")\n\tbilled_qty_by_item = None\n\tpending_qty_by_item = {}\n\n\tdef is_unit_price_row(source):\n\t\treturn has_unit_price_items and source.qty == 0\n\n\tdef get_billed_qty_by_item():\n\t\tnonlocal billed_qty_by_item\n\n\t\tif billed_qty_by_item is None:\n\t\t\tinvoice_item = frappe.qb.DocType(\"Sales Invoice Item\")\n\t\t\tsales_order_item = frappe.qb.DocType(\"Sales Order Item\")\n\t\t\trows = (\n\t\t\t\tfrappe.qb.from_(invoice_item)\n\t\t\t\t.inner_join(sales_order_item)\n\t\t\t\t.on(invoice_item.so_detail == sales_order_item.name)\n\t\t\t\t.select(invoice_item.so_detail, Sum(invoice_item.qty).as_(\"qty\"))\n\t\t\t\t.where((invoice_item.docstatus == 1) & (sales_order_item.parent == source_name))\n\t\t\t\t.groupby(invoice_item.so_detail)\n\t\t\t).run(as_dict=True)\n\t\t\tbilled_qty_by_item = {row.so_detail: flt(row.qty) for row in rows}\n\n\t\treturn billed_qty_by_item\n\n\tdef get_pending_qty(source):\n\t\tif source.name not in pending_qty_by_item:\n\t\t\tbillable_qty = get_qty_net_of_returns(source)\n\t\t\tif source.qty and source.billed_amt:\n\t\t\t\tbillable_qty -= get_billed_qty_by_item().get(source.name, 0)\n\n\t\t\tpending_qty_by_item[source.name] = max(flt(billable_qty, source.precision(\"qty\")), 0)\n"
+    },
+    "update_child_qty_rate": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 3904,
+      "end_line": 4302,
+      "signature": "(parent_doctype: str, trans_items: str, parent_doctype_name: str, child_docname: str = 'items')",
+      "is_whitelisted": true,
+      "snippet": "@frappe.whitelist()\ndef update_child_qty_rate(\n\tparent_doctype: str, trans_items: str, parent_doctype_name: str, child_docname: str = \"items\"\n):\n\tfrom erpnext.buying.doctype.supplier_quotation.supplier_quotation import get_purchased_items\n\tfrom erpnext.selling.doctype.quotation.quotation import get_ordered_items\n\n\tdef check_doc_permissions(doc, perm_type=\"create\"):\n\t\ttry:\n\t\t\tdoc.check_permission(perm_type)\n\t\texcept frappe.PermissionError:\n\t\t\tactions = {\"create\": \"add\", \"write\": \"update\"}\n\n\t\t\tfrappe.throw(\n\t\t\t\t_(\"You do not have permissions to {} items in a {}.\").format(\n\t\t\t\t\tactions[perm_type], parent_doctype\n\t\t\t\t),\n\t\t\t\ttitle=_(\"Insufficient Permissions\"),\n\t\t\t)\n\n\tdef validate_workflow_conditions(doc):\n\t\tworkflow = get_workflow_name(doc.doctype)\n\t\tif not workflow:\n\t\t\treturn\n\n\t\tworkflow_doc = frappe.get_doc(\"Workflow\", workflow)\n\t\tcurrent_state = doc.get(workflow_doc.workflow_state_field)\n\t\troles = frappe.get_roles()\n\n\t\tallowed = any(\n\t\t\tstate.state == current_state and (not state.allow_edit or state.allow_edit in roles)\n\t\t\tfor state in workflow_doc.states\n\t\t)\n\n\t\tif not allowed:\n\t\t\tfrappe.throw(\n\t\t\t\t_(\"You are not allowed to update as per the conditions set in {} Workflow.\").format(\n\t\t\t\t\tget_link_to_form(\"Workflow\", workflow)\n\t\t\t\t),\n\t\t\t\ttitle=_(\"Insufficient Permissions\"),\n\t\t\t)\n\n\tdef get_new_child_item(item_row):\n\t\tchild_doctype = parent_doctype + \" Item\"\n\t\treturn set_order_defaults(parent_doctype, parent_doctype_name, child_doctype, child_docname, item_row)\n"
+    },
+    "DeliveryNote.on_submit": {
+      "file": "erpnext/erpnext/stock/doctype/delivery_note/delivery_note.py",
+      "start_line": 474,
+      "end_line": 510,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef on_submit(self):\n\t\tself.validate_packed_qty()\n\t\tself.update_pick_list_status()\n\n\t\t# Check for Approving Authority\n\t\tfrappe.get_doc(\"Authorization Control\").validate_approving_authority(\n\t\t\tself.doctype, self.company, self.base_grand_total, self\n\t\t)\n\n\t\t# update delivered qty in sales order\n\t\tself.update_prevdoc_status()\n\t\tself.update_billing_status()\n\n\t\tif not self.is_return:\n\t\t\tself.check_credit_limit()\n\t\telif self.issue_credit_note:\n\t\t\tself.make_return_invoice()\n\n\t\tfor table_name in [\"items\", \"packed_items\"]:\n\t\t\tif not self.get(table_name):\n\t\t\t\tcontinue\n\n\t\t\tself.make_bundle_for_sales_purchase_return(table_name)\n\t\t\tself.make_bundle_using_old_serial_batch_fields(table_name)\n\n\t\tself.validate_standalone_serial_nos_customer()\n\n\t\tif not self.is_return:\n\t\t\tself.validate_reserved_stock()\n\n\t\tself.update_stock_reservation_entries()\n\n\t\t# Updating stock ledger should always be called after updating prevdoc status,\n\t\t# because updating reserved qty in bin depends upon updated delivered qty in SO\n\t\tself.update_stock_ledger()\n\t\tself.make_gl_entries()\n\t\tself.repost_future_sle_and_gle()\n"
+    },
+    "make_sales_return": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 1257,
+      "end_line": 1261,
+      "signature": "(source_name, target_doc=None)",
+      "is_whitelisted": true,
+      "snippet": "@frappe.whitelist()\ndef make_sales_return(source_name, target_doc=None):\n\tfrom erpnext.controllers.sales_and_purchase_return import make_return_doc\n\n\treturn make_return_doc(\"Delivery Note\", source_name, target_doc)\n"
+    },
+    "validate_return": {
+      "file": "erpnext/erpnext/controllers/sales_and_purchase_return.py",
+      "start_line": 21,
+      "end_line": 28,
+      "signature": "(doc)",
+      "is_whitelisted": false,
+      "snippet": "def validate_return(doc):\n\tif not doc.meta.get_field(\"is_return\") or not doc.is_return:\n\t\treturn\n\n\tif doc.return_against:\n\t\tvalidate_return_against(doc)\n\n\t\tvalidate_returned_items(doc)\n"
+    },
+    "StockReconciliation.validate": {
+      "file": "erpnext/erpnext/stock/doctype/stock_reconciliation/stock_reconciliation.py",
+      "start_line": 64,
+      "end_line": 89,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef validate(self):\n\t\tself.validate_items_exist()\n\t\tif not self.expense_account:\n\t\t\tself.expense_account = frappe.get_cached_value(\n\t\t\t\t\"Company\", self.company, \"stock_adjustment_account\"\n\t\t\t)\n\t\tif not self.cost_center:\n\t\t\tself.cost_center = frappe.get_cached_value(\"Company\", self.company, \"cost_center\")\n\t\tself.validate_posting_time()\n\t\tself.set_current_serial_and_batch_bundle()\n\t\tself.set_new_serial_and_batch_bundle()\n\t\tself.validate_duplicate_serial_and_batch_bundle(\"items\")\n\t\tself.remove_items_with_no_change()\n\t\tself.validate_data()\n\t\tself.change_row_indexes()\n\t\tself.validate_expense_account()\n\t\tself.validate_customer_provided_item()\n\t\tself.set_zero_value_for_customer_provided_items()\n\t\tself.clean_serial_nos()\n\t\tself.set_total_qty_and_amount()\n\t\tself.validate_putaway_capacity()\n\t\tself.validate_inventory_dimension()\n\t\tself.validate_uom_is_integer(\"stock_uom\", \"qty\")\n\n\t\tif self._action == \"submit\":\n\t\t\tself.validate_reserved_stock()\n"
+    },
+    "Customer.after_rename": {
+      "file": "erpnext/erpnext/selling/doctype/customer/customer.py",
+      "start_line": 397,
+      "end_line": 399,
+      "signature": "(self, olddn, newdn, merge=False)",
+      "is_whitelisted": false,
+      "snippet": "\tdef after_rename(self, olddn, newdn, merge=False):\n\t\tif frappe.defaults.get_global_default(\"cust_master_name\") == \"Customer Name\":\n\t\t\tself.db_set(\"customer_name\", newdn)\n"
+    },
+    "rename_doc": {
+      "file": "frappe/frappe/model/rename_doc.py",
+      "start_line": 108,
+      "end_line": 221,
+      "signature": "(doctype: str | None = None, old: str | None = None, new: str | None = None, force: bool = False, merge: bool = False, ignore_permissions: bool = False, ignore_if_exists: bool = False, show_alert: bool = True, rebuild_search: bool = True, doc: frappe.model.document.Document | None = None, validate: bool = True) -> str",
+      "is_whitelisted": false,
+      "snippet": "def rename_doc(\n\tdoctype: str | None = None,\n\told: str | None = None,\n\tnew: str | None = None,\n\tforce: bool = False,\n\tmerge: bool = False,\n\tignore_permissions: bool = False,\n\tignore_if_exists: bool = False,\n\tshow_alert: bool = True,\n\trebuild_search: bool = True,\n\tdoc: Document | None = None,\n\tvalidate: bool = True,\n) -> str:\n\t\"\"\"Rename a doc(dt, old) to doc(dt, new) and update all linked fields of type \"Link\".\n\n\tdoc: Document object to be renamed.\n\tnew: New name for the record. If None, and doctype is specified, new name may be automatically generated via before_rename hooks.\n\tdoctype: DocType of the document. Not required if doc is passed.\n\told: Current name of the document. Not required if doc is passed.\n\tforce: Allow even if document is not allowed to be renamed.\n\tmerge: Merge with existing document of new name.\n\tignore_permissions: Ignore user permissions while renaming.\n\tignore_if_exists: Don't raise exception if document with new name already exists. This will quietely overwrite the existing document.\n\tshow_alert: Display alert if document is renamed successfully.\n\trebuild_search: Rebuild linked doctype search after renaming.\n\tvalidate: Validate before renaming. If False, it is assumed that the caller has already validated.\n\t\"\"\"\n\told_usage_style = doctype and old and new\n\tnew_usage_style = doc and new\n\n\tif not (new_usage_style or old_usage_style):\n\t\traise TypeError(\n\t\t\t\"{doctype, old, new} or {doc, new} are required arguments for frappe.model.rename_doc\"\n\t\t)\n\n\told = old or doc.name\n\tdoctype = doctype or doc.doctype\n\tforce = sbool(force)\n\tmerge = sbool(merge)\n\tmeta = frappe.get_meta(doctype)\n\n\tif validate:\n\t\told_doc = doc or frappe.get_doc(doctype, old)\n\t\tout = old_doc.run_method(\"before_rename\", old, new, merge) or {}\n\t\tnew = (out.get(\"new\") or new) if isinstance(out, dict) else (out or new)\n"
+    },
+    "Document.submit": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 1100,
+      "end_line": 1103,
+      "signature": "(self)",
+      "is_whitelisted": true,
+      "snippet": "\t@frappe.whitelist()\n\tdef submit(self):\n\t\t\"\"\"Submit the document. Sets `docstatus` = 1, then saves.\"\"\"\n\t\treturn self._submit()\n"
+    },
+    "Document.cancel": {
+      "file": "frappe/frappe/utils/typing_validations.py",
+      "start_line": 1105,
+      "end_line": 1108,
+      "signature": "(self)",
+      "is_whitelisted": true,
+      "snippet": "\t@frappe.whitelist()\n\tdef cancel(self):\n\t\t\"\"\"Cancel the document. Sets `docstatus` = 2, then saves.\"\"\"\n\t\treturn self._cancel()\n"
+    },
+    "Document.validate_update_after_submit": {
+      "file": "frappe/frappe/model/document.py",
+      "start_line": 932,
+      "end_line": 944,
+      "signature": "(self)",
+      "is_whitelisted": false,
+      "snippet": "\tdef validate_update_after_submit(self):\n\t\tif self.flags.ignore_validate_update_after_submit:\n\t\t\treturn\n\n\t\tself._validate_update_after_submit()\n\t\tfor d in self.get_all_children():\n\t\t\tif d.is_new() and self.meta.get_field(d.parentfield).allow_on_submit:\n\t\t\t\t# in case of a new row, don't validate allow on submit, if table is allow on submit\n\t\t\t\tcontinue\n\n\t\t\td._validate_update_after_submit()\n\n\t\t# TODO check only allowed values are updated\n"
+    }
+  },
+  "code_checks": {
+    "pricing_rule_max_discount_fields": [
+      "price_or_product_discount",
+      "is_cumulative",
+      "coupon_code_based",
+      "max_qty",
+      "max_amt",
+      "product_discount_scheme_section",
+      "price_discount_scheme_section",
+      "rate_or_discount",
+      "apply_discount_on",
+      "discount_amount",
+      "discount_percentage",
+      "apply_multiple_pricing_rules",
+      "apply_discount_on_rate",
+      "priority_section",
+      "has_priority",
+      "priority"
+    ],
+    "coupon_code_fields": [
+      "coupon_name",
+      "coupon_type",
+      "customer",
+      "coupon_code",
+      "pricing_rule",
+      "valid_from",
+      "valid_upto",
+      "maximum_use",
+      "used",
+      "description",
+      "amended_from"
+    ],
+    "coupon_for_update_locks": [
+      {
+        "line": 752,
+        "text": "\telif coupon.maximum_use and coupon.used >= coupon.maximum_use:"
+      },
+      {
+        "line": 756,
+        "text": "def update_coupon_code_count(coupon_name, transaction_type):"
+      },
+      {
+        "line": 759,
+        "text": "\t\tif transaction_type == \"used\":"
+      },
+      {
+        "line": 760,
+        "text": "\t\t\tif coupon.used < coupon.maximum_use:"
+      },
+      {
+        "line": 761,
+        "text": "\t\t\t\tcoupon.used = coupon.used + 1"
+      },
+      {
+        "line": 765,
+        "text": "\t\t\t\t\t_(\"{0} Coupon used are {1}. Allowed quantity is exhausted\").format("
+      },
+      {
+        "line": 766,
+        "text": "\t\t\t\t\t\tcoupon.coupon_code, coupon.used"
+      },
+      {
+        "line": 770,
+        "text": "\t\t\tif coupon.used > 0:"
+      },
+      {
+        "line": 771,
+        "text": "\t\t\t\tcoupon.used = coupon.used - 1"
+      }
+    ],
+    "sre_for_update_locks": [
+      {
+        "line": 73,
+        "text": "\t\tself.update_reserved_stock_in_bin()"
+      },
+      {
+        "line": 83,
+        "text": "\t\tself.update_reserved_stock_in_bin()"
+      },
+      {
+        "line": 90,
+        "text": "\t\tself.update_reserved_stock_in_bin()"
+      },
+      {
+        "line": 218,
+        "text": "\t\t\tallow_partial_reservation = frappe.db.get_single_value("
+      },
+      {
+        "line": 219,
+        "text": "\t\t\t\t\"Stock Settings\", \"allow_partial_reservation\""
+      },
+      {
+        "line": 278,
+        "text": "\t\t\t\t\tavailable_qty_to_reserve = get_available_qty_to_reserve("
+      },
+      {
+        "line": 282,
+        "text": "\t\t\t\t\tif available_qty_to_reserve <= 0:"
+      },
+      {
+        "line": 293,
+        "text": "\t\t\t\t\tif entry.qty > available_qty_to_reserve:"
+      },
+      {
+        "line": 294,
+        "text": "\t\t\t\t\t\tif allow_partial_reservation:"
+      },
+      {
+        "line": 295,
+        "text": "\t\t\t\t\t\t\tentry.qty = available_qty_to_reserve"
+      },
+      {
+        "line": 303,
+        "text": "\t\t\t\t\t\t\t\tfrappe.bold(available_qty_to_reserve),"
+      },
+      {
+        "line": 382,
+        "text": "\tdef update_reserved_stock_in_bin(self) -> None:"
+      },
+      {
+        "line": 387,
+        "text": "\t\tbin_doc.update_reserved_stock()"
+      },
+      {
+        "line": 433,
+        "text": "\t\t\tget_available_qty_to_reserve(self.item_code, self.warehouse, ignore_sre=self.name),"
+      },
+      {
+        "line": 515,
+        "text": "def get_available_qty_to_reserve("
+      },
+      {
+        "line": 541,
+        "text": "\t\t\t.for_update()"
+      },
+      {
+        "line": 882,
+        "text": "def has_reserved_stock(voucher_type: str, voucher_no: str, voucher_detail_no: str | None = None) -> bool:"
+      },
+      {
+        "line": 916,
+        "text": "\tallow_partial_reservation = frappe.db.get_single_value(\"Stock Settings\", \"allow_partial_reservation\")"
+      },
+      {
+        "line": 997,
+        "text": "\t\tavailable_qty_to_reserve = get_available_qty_to_reserve(item.item_code, item.warehouse)"
+      },
+      {
+        "line": 1000,
+        "text": "\t\tif available_qty_to_reserve <= 0:"
+      }
+    ],
+    "so_coupon_hooks": [
+      {
+        "line": 96,
+        "text": "\t\tcoupon_code: DF.Link | None"
+      },
+      {
+        "line": 144,
+        "text": "\t\treserve_stock: DF.Check"
+      },
+      {
+        "line": 230,
+        "text": "\t\tif self.coupon_code:"
+      },
+      {
+        "line": 231,
+        "text": "\t\t\tfrom erpnext.accounts.doctype.pricing_rule.utils import validate_coupon_code"
+      },
+      {
+        "line": 233,
+        "text": "\t\t\tvalidate_coupon_code(self.coupon_code)"
+      },
+      {
+        "line": 434,
+        "text": "\t\tself.update_reserved_qty()"
+      },
+      {
+        "line": 445,
+        "text": "\t\tif self.coupon_code:"
+      },
+      {
+        "line": 446,
+        "text": "\t\t\tfrom erpnext.accounts.doctype.pricing_rule.utils import update_coupon_code_count"
+      },
+      {
+        "line": 448,
+        "text": "\t\t\tupdate_coupon_code_count(self.coupon_code, \"used\")"
+      },
+      {
+        "line": 450,
+        "text": "\t\tif self.get(\"reserve_stock\"):"
+      },
+      {
+        "line": 469,
+        "text": "\t\tself.update_reserved_qty()"
+      },
+      {
+        "line": 479,
+        "text": "\t\tif self.coupon_code:"
+      },
+      {
+        "line": 480,
+        "text": "\t\t\tfrom erpnext.accounts.doctype.pricing_rule.utils import update_coupon_code_count"
+      },
+      {
+        "line": 482,
+        "text": "\t\t\tupdate_coupon_code_count(self.coupon_code, \"cancelled\")"
+      },
+      {
+        "line": 534,
+        "text": "\t\tself.update_reserved_qty()"
+      },
+      {
+        "line": 539,
+        "text": "\tdef update_reserved_qty(self, so_item_rows=None):"
+      },
+      {
+        "line": 737,
+        "text": "\t\t\tif item.reserve_stock and (not enable_stock_reservation or not cint(item.is_stock_item)):"
+      },
+      {
+        "line": 738,
+        "text": "\t\t\t\titem.reserve_stock = 0"
+      },
+      {
+        "line": 746,
+        "text": "\t\t\tif not item.get(\"reserve_stock\"):"
+      }
+    ],
+    "accounts_ctrl_coupon_hooks": [],
+    "so_allow_on_submit_fields": [
+      "title",
+      "delivery_date",
+      "po_no",
+      "custom_shipping_tracking_number",
+      "custom_shipping_carrier",
+      "custom_shipping_status",
+      "custom_shipping_synced_at",
+      "custom_shipping_reference",
+      "po_date",
+      "address_display",
+      "shipping_address",
+      "dispatch_address_name",
+      "dispatch_address",
+      "amount_eligible_for_commission",
+      "sales_team",
+      "subscription_section",
+      "from_date",
+      "to_date",
+      "update_auto_repeat_reference",
+      "letter_head",
+      "group_same_items",
+      "select_print_heading"
+    ],
+    "so_item_allow_on_submit_fields": [
+      "reserve_stock",
+      "delivery_date",
+      "supplier",
+      "actual_qty",
+      "company_total_stock",
+      "projected_qty",
+      "page_break",
+      "cost_center",
+      "project",
+      "subcontracted_qty"
+    ],
+    "stock_reconciliation_reservation_checks": [
+      {
+        "line": 89,
+        "text": "\t\t\tself.validate_reserved_stock()"
+      },
+      {
+        "line": 113,
+        "text": "\t\tself.validate_reserved_stock()"
+      },
+      {
+        "line": 694,
+        "text": "\tdef validate_reserved_stock(self) -> None:"
+      },
+      {
+        "line": 695,
+        "text": "\t\t\"\"\"Raises an exception if there is any reserved stock for the items in the Stock Reconciliation.\"\"\""
+      },
+      {
+        "line": 697,
+        "text": "\t\tfrom erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry import ("
+      },
+      {
+        "line": 698,
+        "text": "\t\t\tget_sre_reserved_qty_for_items_and_warehouses as get_sre_reserved_qty_details,"
+      },
+      {
+        "line": 706,
+        "text": "\t\tsre_reserved_qty_details = get_sre_reserved_qty_details(item_code_list, warehouse_list)"
+      },
+      {
+        "line": 708,
+        "text": "\t\tif sre_reserved_qty_details:"
+      },
+      {
+        "line": 710,
+        "text": "\t\t\tfor (item_code, warehouse), reserved_qty in sre_reserved_qty_details.items():"
+      },
+      {
+        "line": 711,
+        "text": "\t\t\t\tdata.append([item_code, warehouse, reserved_qty])"
+      },
+      {
+        "line": 716,
+        "text": "\t\t\t\t\t\"{0} units are reserved for Item {1} in Warehouse {2}, please un-reserve the same to {3} the Stock Reconciliation.\""
+      },
+      {
+        "line": 726,
+        "text": "\t\t\t\t\t\"The stock has been reserved for the following Items and Warehouses, un-reserve the same to {0} the Stock Reconciliation: <br /><br /> {1}\""
+      },
+      {
+        "line": 731,
+        "text": "\t\t\t\ttitle=_(\"Stock Reservation\"),"
+      }
+    ],
+    "bin_projected_qty_formula": [
+      {
+        "line": 26,
+        "text": "\t\tprojected_qty: DF.Float"
+      },
+      {
+        "line": 27,
+        "text": "\t\treserved_qty: DF.Float"
+      },
+      {
+        "line": 28,
+        "text": "\t\treserved_qty_for_production: DF.Float"
+      },
+      {
+        "line": 29,
+        "text": "\t\treserved_qty_for_production_plan: DF.Float"
+      },
+      {
+        "line": 30,
+        "text": "\t\treserved_qty_for_sub_contract: DF.Float"
+      },
+      {
+        "line": 31,
+        "text": "\t\treserved_stock: DF.Float"
+      },
+      {
+        "line": 40,
+        "text": "\t\tfrom erpnext.manufacturing.doctype.work_order.work_order import get_reserved_qty_for_production"
+      },
+      {
+        "line": 45,
+        "text": "\t\t\tget_reserved_qty,"
+      },
+      {
+        "line": 52,
+        "text": "\t\tself.reserved_qty = get_reserved_qty(self.item_code, self.warehouse)"
+      },
+      {
+        "line": 53,
+        "text": "\t\tself.reserved_qty_for_production = get_reserved_qty_for_production(self.item_code, self.warehouse)"
+      },
+      {
+        "line": 55,
+        "text": "\t\tself.update_reserved_qty_for_sub_contracting(update_qty=False)"
+      },
+      {
+        "line": 56,
+        "text": "\t\tself.update_reserved_qty_for_production_plan(skip_project_qty_update=True, update_qty=False)"
+      },
+      {
+        "line": 57,
+        "text": "\t\tself.set_projected_qty()"
+      },
+      {
+        "line": 63,
+        "text": "\t\tself.set_projected_qty()"
+      },
+      {
+        "line": 65,
+        "text": "\tdef set_projected_qty(self):"
+      },
+      {
+        "line": 66,
+        "text": "\t\tself.projected_qty = ("
+      },
+      {
+        "line": 71,
+        "text": "\t\t\t- flt(self.reserved_qty)"
+      },
+      {
+        "line": 72,
+        "text": "\t\t\t- flt(self.reserved_qty_for_production)"
+      },
+      {
+        "line": 73,
+        "text": "\t\t\t- flt(self.reserved_qty_for_sub_contract)"
+      },
+      {
+        "line": 74,
+        "text": "\t\t\t- flt(self.reserved_qty_for_production_plan)"
+      }
+    ],
+    "frappe_api_v1_routes": [
+      {
+        "line": 11,
+        "text": "def document_list(doctype: str):"
+      },
+      {
+        "line": 34,
+        "text": "def handle_rpc_call(method: str):"
+      },
+      {
+        "line": 37,
+        "text": "\tmethod = method.split(\"/\")[0]  # for backward compatiblity"
+      },
+      {
+        "line": 39,
+        "text": "\tfrappe.form_dict.cmd = method"
+      },
+      {
+        "line": 43,
+        "text": "def create_doc(doctype: str):"
+      },
+      {
+        "line": 49,
+        "text": "def update_doc(doctype: str, name: str):"
+      },
+      {
+        "line": 66,
+        "text": "def delete_doc(doctype: str, name: str):"
+      },
+      {
+        "line": 73,
+        "text": "def read_doc(doctype: str, name: str):"
+      },
+      {
+        "line": 75,
+        "text": "\tif \"run_method\" in frappe.form_dict:"
+      },
+      {
+        "line": 76,
+        "text": "\t\treturn execute_doc_method(doctype, name)"
+      },
+      {
+        "line": 91,
+        "text": "def get_values_for_link_and_dynamic_link_fields(doc_dict):"
+      },
+      {
+        "line": 106,
+        "text": "def get_values_for_table_and_multiselect_fields(doc_dict):"
+      },
+      {
+        "line": 115,
+        "text": "def execute_doc_method(doctype: str, name: str, method: str | None = None):"
+      },
+      {
+        "line": 116,
+        "text": "\tmethod = method or frappe.form_dict.pop(\"run_method\")"
+      },
+      {
+        "line": 118,
+        "text": "\tdoc.is_whitelisted(method)"
+      },
+      {
+        "line": 120,
+        "text": "\tif frappe.request.method == \"GET\":"
+      },
+      {
+        "line": 123,
+        "text": "\t\treturn doc.run_method(method, **frappe.form_dict)"
+      },
+      {
+        "line": 125,
+        "text": "\telif frappe.request.method == \"POST\":"
+      },
+      {
+        "line": 129,
+        "text": "\t\treturn doc.run_method(method, **frappe.form_dict)"
+      },
+      {
+        "line": 132,
+        "text": "def get_request_form_data():"
+      }
+    ],
+    "frappe_client_whitelisted": [
+      {
+        "func": "get_list",
+        "decorator_line": 27,
+        "def_line": 28,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_count",
+        "decorator_line": 81,
+        "def_line": 82,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get",
+        "decorator_line": 97,
+        "def_line": 98,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_value",
+        "decorator_line": 125,
+        "def_line": 126,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_single_value",
+        "decorator_line": 182,
+        "def_line": 183,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "set_value",
+        "decorator_line": 190,
+        "def_line": 191,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "insert",
+        "decorator_line": 227,
+        "def_line": 228,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "insert_many",
+        "decorator_line": 238,
+        "def_line": 239,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "save",
+        "decorator_line": 252,
+        "def_line": 253,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "rename_doc",
+        "decorator_line": 266,
+        "def_line": 267,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "submit",
+        "decorator_line": 277,
+        "def_line": 278,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "cancel",
+        "decorator_line": 291,
+        "def_line": 292,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "delete",
+        "decorator_line": 303,
+        "def_line": 304,
+        "decorator": "@frappe.whitelist(methods=[\"DELETE\", \"POST\"])"
+      },
+      {
+        "func": "bulk_update",
+        "decorator_line": 312,
+        "def_line": 313,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "has_permission",
+        "decorator_line": 331,
+        "def_line": 332,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_doc_permissions",
+        "decorator_line": 342,
+        "def_line": 343,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_password",
+        "decorator_line": 353,
+        "def_line": 354,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_js",
+        "decorator_line": 365,
+        "def_line": 367,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "get_time_zone",
+        "decorator_line": 389,
+        "def_line": 390,
+        "decorator": "@frappe.whitelist(allow_guest=True)"
+      },
+      {
+        "func": "attach_file",
+        "decorator_line": 395,
+        "def_line": 396,
+        "decorator": "@frappe.whitelist(methods=[\"POST\", \"PUT\"])"
+      },
+      {
+        "func": "is_document_amended",
+        "decorator_line": 441,
+        "def_line": 442,
+        "decorator": "@frappe.whitelist()"
+      },
+      {
+        "func": "validate_link",
+        "decorator_line": 452,
+        "def_line": 453,
+        "decorator": "@frappe.whitelist()"
+      }
+    ],
+    "track_changes_by_doctype": {
+      "Item": true,
+      "Item Price": true,
+      "Pricing Rule": false,
+      "Coupon Code": true,
+      "Sales Order": true,
+      "Delivery Note": true,
+      "Stock Entry": true,
+      "Stock Reconciliation": false,
+      "Customer": true,
+      "Contact": false,
+      "Address": false
+    },
+    "allow_rename_by_doctype": {
+      "Item": true,
+      "Customer": true,
+      "Contact": true,
+      "Address": true,
+      "Sales Order": false
+    }
+  },
+  "doctypes_meta": {
+    "Pricing Rule": {
+      "module": "Accounts",
+      "is_submittable": false,
+      "track_changes": false,
+      "allow_rename": true,
+      "fields": [
+        {
+          "fieldname": "naming_series",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "PRLE-.####"
+        },
+        {
+          "fieldname": "title",
+          "fieldtype": "Data",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "disable",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "apply_on",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Item Code\nItem Group\nBrand\nTransaction"
+        },
+        {
+          "fieldname": "price_or_product_discount",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Price\nProduct"
+        },
+        {
+          "fieldname": "warehouse",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Warehouse"
+        },
+        {
+          "fieldname": "items",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Pricing Rule Item Code"
+        },
+        {
+          "fieldname": "item_groups",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Pricing Rule Item Group"
+        },
+        {
+          "fieldname": "brands",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Pricing Rule Brand"
+        },
+        {
+          "fieldname": "mixed_conditions",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "is_cumulative",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "coupon_code_based",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "apply_rule_on_other",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nItem Code\nItem Group\nBrand"
+        },
+        {
+          "fieldname": "other_item_code",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Item"
+        },
+        {
+          "fieldname": "other_item_group",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Item Group"
+        },
+        {
+          "fieldname": "other_brand",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Brand"
+        },
+        {
+          "fieldname": "selling",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "buying",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "applicable_for",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nCustomer\nCustomer Group\nTerritory\nSales Partner\nCampaign\nSupplier\nSupplier Group"
+        },
+        {
+          "fieldname": "customer",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer"
+        },
+        {
+          "fieldname": "customer_group",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer Group"
+        },
+        {
+          "fieldname": "territory",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Territory"
+        },
+        {
+          "fieldname": "sales_partner",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Partner"
+        },
+        {
+          "fieldname": "campaign",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Campaign"
+        },
+        {
+          "fieldname": "supplier",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Supplier"
+        },
+        {
+          "fieldname": "supplier_group",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Supplier Group"
+        },
+        {
+          "fieldname": "min_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "max_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "min_amt",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "currency"
+        },
+        {
+          "fieldname": "max_amt",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "currency"
+        },
+        {
+          "fieldname": "same_item",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "free_item",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Item"
+        },
+        {
+          "fieldname": "free_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "free_item_rate",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "free_item_uom",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "UOM"
+        },
+        {
+          "fieldname": "round_free_qty",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "dont_enforce_free_item_qty",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "is_recursive",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "recurse_for",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "apply_recursion_over",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "valid_from",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "valid_upto",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "company",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Company"
+        },
+        {
+          "fieldname": "currency",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Currency"
+        },
+        {
+          "fieldname": "margin_type",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nPercentage\nAmount"
+        },
+        {
+          "fieldname": "margin_rate_or_amount",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "rate_or_discount",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nRate\nDiscount Percentage\nDiscount Amount"
+        },
+        {
+          "fieldname": "apply_discount_on",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Grand Total\nNet Total"
+        },
+        {
+          "fieldname": "rate",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "currency"
+        },
+        {
+          "fieldname": "discount_amount",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "currency"
+        },
+        {
+          "fieldname": "discount_percentage",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "for_price_list",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Price List"
+        },
+        {
+          "fieldname": "condition",
+          "fieldtype": "Code",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "PythonExpression"
+        },
+        {
+          "fieldname": "apply_multiple_pricing_rules",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "apply_discount_on_rate",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "threshold_percentage",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "validate_applied_rule",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "rule_description",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "has_priority",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "priority",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20"
+        },
+        {
+          "fieldname": "promotional_scheme_id",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "promotional_scheme",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Promotional Scheme"
+        }
+      ]
+    },
+    "Coupon Code": {
+      "module": "Accounts",
+      "is_submittable": false,
+      "track_changes": true,
+      "allow_rename": false,
+      "fields": [
+        {
+          "fieldname": "coupon_name",
+          "fieldtype": "Data",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "coupon_type",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Promotional\nGift Card"
+        },
+        {
+          "fieldname": "customer",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer"
+        },
+        {
+          "fieldname": "coupon_code",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "pricing_rule",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Pricing Rule"
+        },
+        {
+          "fieldname": "valid_from",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "valid_upto",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "maximum_use",
+          "fieldtype": "Int",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "used",
+          "fieldtype": "Int",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "description",
+          "fieldtype": "Text Editor",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "amended_from",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Coupon Code"
+        }
+      ]
+    },
+    "Stock Reservation Entry": {
+      "module": "Stock",
+      "is_submittable": true,
+      "track_changes": true,
+      "allow_rename": false,
+      "fields": [
+        {
+          "fieldname": "item_code",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Item"
+        },
+        {
+          "fieldname": "warehouse",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Warehouse"
+        },
+        {
+          "fieldname": "has_serial_no",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "has_batch_no",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "voucher_type",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "\nSales Order"
+        },
+        {
+          "fieldname": "voucher_no",
+          "fieldtype": "Dynamic Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "voucher_type"
+        },
+        {
+          "fieldname": "voucher_detail_no",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "from_voucher_type",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "\nPick List\nPurchase Receipt"
+        },
+        {
+          "fieldname": "from_voucher_no",
+          "fieldtype": "Dynamic Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "from_voucher_type"
+        },
+        {
+          "fieldname": "from_voucher_detail_no",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "stock_uom",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "UOM"
+        },
+        {
+          "fieldname": "available_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "voucher_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reserved_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "delivered_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reservation_based_on",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Qty\nSerial and Batch"
+        },
+        {
+          "fieldname": "sb_entries",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Serial and Batch Entry"
+        },
+        {
+          "fieldname": "company",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company"
+        },
+        {
+          "fieldname": "project",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Project"
+        },
+        {
+          "fieldname": "status",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Draft\nPartially Reserved\nReserved\nPartially Delivered\nDelivered\nCancelled"
+        },
+        {
+          "fieldname": "amended_from",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Stock Reservation Entry"
+        }
+      ]
+    },
+    "Bin": {
+      "module": "Stock",
+      "is_submittable": false,
+      "track_changes": false,
+      "allow_rename": false,
+      "fields": [
+        {
+          "fieldname": "item_code",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Item"
+        },
+        {
+          "fieldname": "warehouse",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Warehouse"
+        },
+        {
+          "fieldname": "actual_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "planned_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "indented_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "ordered_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "projected_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reserved_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reserved_qty_for_production",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reserved_qty_for_sub_contract",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reserved_qty_for_production_plan",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "reserved_stock",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "stock_uom",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "UOM"
+        },
+        {
+          "fieldname": "valuation_rate",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "stock_value",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        }
+      ]
+    },
+    "Sales Order": {
+      "module": "Selling",
+      "is_submittable": true,
+      "track_changes": true,
+      "allow_rename": false,
+      "fields": [
+        {
+          "fieldname": "title",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "naming_series",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "SAL-ORD-.YYYY.-"
+        },
+        {
+          "fieldname": "customer",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer"
+        },
+        {
+          "fieldname": "customer_name",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "tax_id",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "order_type",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nSales\nMaintenance\nShopping Cart"
+        },
+        {
+          "fieldname": "transaction_date",
+          "fieldtype": "Date",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "delivery_date",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "po_no",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "custom_shipping_tracking_number",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "custom_shipping_carrier",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "custom_shipping_status",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "custom_shipping_synced_at",
+          "fieldtype": "Datetime",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "custom_shipping_reference",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "po_date",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "company",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Company"
+        },
+        {
+          "fieldname": "skip_delivery_note",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "has_unit_price_items",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "amended_from",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Sales Order"
+        },
+        {
+          "fieldname": "cost_center",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Cost Center"
+        },
+        {
+          "fieldname": "project",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Project"
+        },
+        {
+          "fieldname": "currency",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Currency"
+        },
+        {
+          "fieldname": "conversion_rate",
+          "fieldtype": "Float",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "selling_price_list",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Price List"
+        },
+        {
+          "fieldname": "price_list_currency",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Currency"
+        },
+        {
+          "fieldname": "plc_conversion_rate",
+          "fieldtype": "Float",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "ignore_pricing_rule",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "scan_barcode",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Barcode"
+        },
+        {
+          "fieldname": "last_scanned_warehouse",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "set_warehouse",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Warehouse"
+        },
+        {
+          "fieldname": "reserve_stock",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "items",
+          "fieldtype": "Table",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Order Item"
+        },
+        {
+          "fieldname": "total_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "total_net_weight",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "base_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_net_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "net_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "tax_category",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Tax Category"
+        },
+        {
+          "fieldname": "taxes_and_charges",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Taxes and Charges Template"
+        },
+        {
+          "fieldname": "shipping_rule",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Shipping Rule"
+        },
+        {
+          "fieldname": "incoterm",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Incoterm"
+        },
+        {
+          "fieldname": "named_place",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "taxes",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Taxes and Charges"
+        },
+        {
+          "fieldname": "base_total_taxes_and_charges",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "total_taxes_and_charges",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "base_grand_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_rounding_adjustment",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_rounded_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_in_words",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "grand_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "rounding_adjustment",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "rounded_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "in_words",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "advance_paid",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "party_account_currency"
+        },
+        {
+          "fieldname": "disable_rounded_total",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "apply_discount_on",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nGrand Total\nNet Total"
+        },
+        {
+          "fieldname": "base_discount_amount",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "coupon_code",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Coupon Code"
+        },
+        {
+          "fieldname": "additional_discount_percentage",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "discount_amount",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "currency"
+        },
+        {
+          "fieldname": "other_charges_calculation",
+          "fieldtype": "Text Editor",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "packed_items",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Packed Item"
+        },
+        {
+          "fieldname": "pricing_rules",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Pricing Rule Detail"
+        },
+        {
+          "fieldname": "customer_address",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "address_display",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "customer_group",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer Group"
+        },
+        {
+          "fieldname": "territory",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Territory"
+        },
+        {
+          "fieldname": "contact_person",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Contact"
+        },
+        {
+          "fieldname": "contact_display",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "contact_phone",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Phone"
+        },
+        {
+          "fieldname": "contact_mobile",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Phone"
+        },
+        {
+          "fieldname": "contact_email",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Email"
+        },
+        {
+          "fieldname": "shipping_address_name",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "shipping_address",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "dispatch_address_name",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "dispatch_address",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "company_address",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "company_address_display",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "company_contact_person",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Contact"
+        },
+        {
+          "fieldname": "payment_terms_template",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Payment Terms Template"
+        },
+        {
+          "fieldname": "payment_schedule",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Payment Schedule"
+        },
+        {
+          "fieldname": "tc_name",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Terms and Conditions"
+        },
+        {
+          "fieldname": "terms",
+          "fieldtype": "Text Editor",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "status",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "\nDraft\nOn Hold\nTo Deliver and Bill\nTo Bill\nTo Deliver\nCompleted\nCancelled\nClosed"
+        },
+        {
+          "fieldname": "delivery_status",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Not Delivered\nFully Delivered\nPartly Delivered\nClosed\nNot Applicable"
+        },
+        {
+          "fieldname": "per_delivered",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "per_billed",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "per_picked",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "billing_status",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Not Billed\nFully Billed\nPartly Billed\nClosed"
+        },
+        {
+          "fieldname": "sales_partner",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Partner"
+        },
+        {
+          "fieldname": "amount_eligible_for_commission",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "commission_rate",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "total_commission",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "sales_team",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Sales Team"
+        },
+        {
+          "fieldname": "loyalty_points",
+          "fieldtype": "Int",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "loyalty_amount",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "from_date",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "to_date",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "auto_repeat",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Auto Repeat"
+        },
+        {
+          "fieldname": "letter_head",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Letter Head"
+        },
+        {
+          "fieldname": "group_same_items",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "select_print_heading",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Print Heading"
+        },
+        {
+          "fieldname": "language",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "is_internal_customer",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "ignore_default_payment_terms_template",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "represents_company",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company"
+        },
+        {
+          "fieldname": "source",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Lead Source"
+        },
+        {
+          "fieldname": "inter_company_order_reference",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Purchase Order"
+        },
+        {
+          "fieldname": "campaign",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Campaign"
+        },
+        {
+          "fieldname": "party_account_currency",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Currency"
+        }
+      ]
+    },
+    "Delivery Note": {
+      "module": "Stock",
+      "is_submittable": true,
+      "track_changes": true,
+      "allow_rename": false,
+      "fields": [
+        {
+          "fieldname": "title",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "naming_series",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "MAT-DN-.YYYY.-\nMAT-DN-RET-.YYYY.-"
+        },
+        {
+          "fieldname": "customer",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer"
+        },
+        {
+          "fieldname": "tax_id",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "customer_name",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "posting_date",
+          "fieldtype": "Date",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "posting_time",
+          "fieldtype": "Time",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "set_posting_time",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "company",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Company"
+        },
+        {
+          "fieldname": "amended_from",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Delivery Note"
+        },
+        {
+          "fieldname": "is_return",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "issue_credit_note",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "return_against",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Delivery Note"
+        },
+        {
+          "fieldname": "cost_center",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Cost Center"
+        },
+        {
+          "fieldname": "project",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Project"
+        },
+        {
+          "fieldname": "currency",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Currency"
+        },
+        {
+          "fieldname": "conversion_rate",
+          "fieldtype": "Float",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "selling_price_list",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Price List"
+        },
+        {
+          "fieldname": "price_list_currency",
+          "fieldtype": "Link",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Currency"
+        },
+        {
+          "fieldname": "plc_conversion_rate",
+          "fieldtype": "Float",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "ignore_pricing_rule",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "scan_barcode",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Barcode"
+        },
+        {
+          "fieldname": "last_scanned_warehouse",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "set_warehouse",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Warehouse"
+        },
+        {
+          "fieldname": "set_target_warehouse",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Warehouse"
+        },
+        {
+          "fieldname": "items",
+          "fieldtype": "Table",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Delivery Note Item"
+        },
+        {
+          "fieldname": "total_qty",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "total_net_weight",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "base_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_net_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "net_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "tax_category",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Tax Category"
+        },
+        {
+          "fieldname": "taxes_and_charges",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Taxes and Charges Template"
+        },
+        {
+          "fieldname": "shipping_rule",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Shipping Rule"
+        },
+        {
+          "fieldname": "incoterm",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Incoterm"
+        },
+        {
+          "fieldname": "named_place",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "taxes",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Taxes and Charges"
+        },
+        {
+          "fieldname": "base_total_taxes_and_charges",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "total_taxes_and_charges",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "base_grand_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_rounding_adjustment",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_rounded_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "base_in_words",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "grand_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "rounding_adjustment",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "rounded_total",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "currency"
+        },
+        {
+          "fieldname": "in_words",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "disable_rounded_total",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "apply_discount_on",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "\nGrand Total\nNet Total"
+        },
+        {
+          "fieldname": "base_discount_amount",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "additional_discount_percentage",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "discount_amount",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "currency"
+        },
+        {
+          "fieldname": "other_charges_calculation",
+          "fieldtype": "Text Editor",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "packed_items",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Packed Item"
+        },
+        {
+          "fieldname": "pricing_rules",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Pricing Rule Detail"
+        },
+        {
+          "fieldname": "customer_address",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "address_display",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "contact_person",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Contact"
+        },
+        {
+          "fieldname": "contact_display",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "contact_mobile",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Phone"
+        },
+        {
+          "fieldname": "contact_email",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Email"
+        },
+        {
+          "fieldname": "shipping_address_name",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "shipping_address",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "dispatch_address_name",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "dispatch_address",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "company_address",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Address"
+        },
+        {
+          "fieldname": "company_address_display",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "company_contact_person",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Contact"
+        },
+        {
+          "fieldname": "tc_name",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Terms and Conditions"
+        },
+        {
+          "fieldname": "terms",
+          "fieldtype": "Text Editor",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "per_billed",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "status",
+          "fieldtype": "Select",
+          "reqd": 1,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "\nDraft\nTo Bill\nPartially Billed\nCompleted\nReturn\nReturn Issued\nCancelled\nClosed"
+        },
+        {
+          "fieldname": "per_installed",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "installation_status",
+          "fieldtype": "Select",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "per_returned",
+          "fieldtype": "Percent",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "transporter",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Supplier"
+        },
+        {
+          "fieldname": "driver",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Driver"
+        },
+        {
+          "fieldname": "lr_no",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "vehicle_no",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "transporter_name",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "driver_name",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "lr_date",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "po_no",
+          "fieldtype": "Small Text",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "po_date",
+          "fieldtype": "Date",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "sales_partner",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Sales Partner"
+        },
+        {
+          "fieldname": "amount_eligible_for_commission",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "commission_rate",
+          "fieldtype": "Float",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "total_commission",
+          "fieldtype": "Currency",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Company:company:default_currency"
+        },
+        {
+          "fieldname": "sales_team",
+          "fieldtype": "Table",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Sales Team"
+        },
+        {
+          "fieldname": "auto_repeat",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Auto Repeat"
+        },
+        {
+          "fieldname": "letter_head",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Letter Head"
+        },
+        {
+          "fieldname": "print_without_amount",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "group_same_items",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "select_print_heading",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 1,
+          "read_only": 0,
+          "options": "Print Heading"
+        },
+        {
+          "fieldname": "language",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "is_internal_customer",
+          "fieldtype": "Check",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": null
+        },
+        {
+          "fieldname": "represents_company",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 1,
+          "options": "Company"
+        },
+        {
+          "fieldname": "inter_company_reference",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Purchase Receipt"
+        },
+        {
+          "fieldname": "customer_group",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Customer Group"
+        },
+        {
+          "fieldname": "territory",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Territory"
+        },
+        {
+          "fieldname": "source",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Lead Source"
+        },
+        {
+          "fieldname": "campaign",
+          "fieldtype": "Link",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": "Campaign"
+        },
+        {
+          "fieldname": "excise_page",
+          "fieldtype": "Data",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        },
+        {
+          "fieldname": "instructions",
+          "fieldtype": "Text",
+          "reqd": 0,
+          "allow_on_submit": 0,
+          "read_only": 0,
+          "options": null
+        }
+      ]
+    }
+  }
+}

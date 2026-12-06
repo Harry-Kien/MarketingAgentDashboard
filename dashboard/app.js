@@ -383,6 +383,8 @@ const MAN_CU = {
  * không mời người ta vào một màn toàn lỗi 403; chốt thật là `can_quyen`
  * ở máy chủ (agent/core/quyen.py), giấu ở đây không bảo vệ được gì. */
 const QUYEN_TAB = {
+  "sp-danh-sach": ["kho.doc"],
+  "sp-khuyen-mai": ["khuyen_mai.doc"],
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
   "cc-nhan": ["cau_hinh.doc"],
@@ -797,6 +799,10 @@ function _dongNganHoacQuayLai(baseHash) {
 function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
   if (truView !== "donhang" || !giuIds.order) {
     if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "sanpham") {
+    if (typeof window.spDongNganSanPham === "function") window.spDongNganSanPham();
+    if (typeof window.kmDongNganKhuyenMai === "function") window.kmDongNganKhuyenMai();
   }
   if (truView !== "congviec" || !giuIds.task) {
     if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });
@@ -4062,6 +4068,10 @@ function dhVanChuyenCell(o, st) {
       + `<span class="dh-sub">${esc(o.van_don_client_order_code || o.ma_don)}</span></span>`;
   }
   if (!o.ma_van_don) {
+    if (o.trang_thai === "da_chot" && VAN_CHUYEN && !VAN_CHUYEN.that) {
+      return '<span class="dh-stack"><span class="dh-sub" style="margin-top:0">Chưa tạo vận đơn</span>'
+        + '<span class="dh-sub">Chưa kích hoạt vận chuyển</span></span>';
+    }
     return '<span class="dh-sub" style="margin-top:0">Chưa tạo vận đơn</span>';
   }
   const g = o.trang_thai_giao_hang || "";
@@ -4087,7 +4097,7 @@ function dhHanhDong(o) {
     } else if (st.cho_doi_soat_vd) {
       chinh = { attr: `data-odoisoat="${o.id}"`, nhan: "Kiểm tra GHN", lop: "btn--primary" };
     } else if (st.tao_van_don) {
-      chinh = { attr: `data-ovandon="${o.id}"`, nhan: "Tạo vận đơn", lop: "btn--go" };
+      chinh = { attr: `data-ovandon="${o.id}" data-omadon="${esc(o.ma_don)}"`, nhan: "Tạo vận đơn", lop: "btn--go" };
     } else if (st.con_mo) {
       chinh = {
         attr: `data-odathu="${o.id}" data-ma="${esc(o.ma_don)}" data-goi-y="${Number(o.tong_tien || 0) + Number(o.phi_van_chuyen || 0)}" data-da-thu="${st.da_thu}"`,
@@ -4105,9 +4115,9 @@ function dhHanhDong(o) {
     }
     if (st.tao_van_don && !(chinh && chinh.attr.includes("data-ovandon"))) {
       them.push({
-        attr: `data-ovandon="${o.id}"`,
+        attr: `data-ovandon="${o.id}" data-omadon="${esc(o.ma_don)}"`,
         nhan: "Tạo vận đơn",
-        goiY: `Đẩy vận đơn sang ${(VAN_CHUYEN?.hang || "hãng").toUpperCase()}`,
+        goiY: `Đẩy vận đơn sang ${VAN_CHUYEN?.ten_hang || (VAN_CHUYEN?.hang || "hãng").toUpperCase()}`,
       });
     }
     if (st.cho_doi_soat_vd) {
@@ -4349,11 +4359,52 @@ async function dhXuLyNut(btn) {
   }
 
   if (btn.dataset.ovandon) {
+    const oid = btn.dataset.ovandon;
+    const maDon = btn.dataset.omadon || "";
     btn.disabled = true;
     try {
-      const r = await api("/orders/" + btn.dataset.ovandon + "/van-don", { method: "POST", body: "{}" });
-      toast(r.da_co_san ? "Đơn đã có vận đơn " + r.ma_van_don + "."
-        : "Đã tạo vận đơn " + r.ma_van_don + " và nhắn mã cho khách.");
+      try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh" + "?chi_tiet=1"); }
+      catch { /* giữ cấu hình gần nhất nếu tạm mất kết nối */ }
+      if (!VAN_CHUYEN || !VAN_CHUYEN.that) {
+        toast((VAN_CHUYEN && VAN_CHUYEN.ly_do_chua_san_sang)
+          || "Hiện đang ngừng sử dụng dịch vụ vận chuyển. Kích hoạt GHN hoặc GHTK trong Kết nối & Tích hợp.", true);
+        return;
+      }
+      const guiTaoVanDon = async (ch, canhBaoDoi = "") => {
+        const tenHang = ch.ten_hang || String(ch.hang || "").toUpperCase();
+        const anhHuong = [
+          `Đơn vị vận chuyển: ${tenHang}.`,
+          ...(ch.tai_khoan_tom_tat ? [`Tài khoản / Kho: ${ch.tai_khoan_tom_tat}.`] : []),
+          "Vận đơn sẽ được tạo trực tiếp trên hãng đang thiết lập và tự động nhắn mã cho khách.",
+        ];
+        const ok = await hoiHop({
+          tieu_de: maDon ? `Xác nhận tạo vận đơn · ${maDon}` : "Xác nhận tạo vận đơn",
+          phu: "Hệ thống tạo vận đơn bằng đơn vị vận chuyển đang được quản trị viên thiết lập.",
+          canh_bao: canhBaoDoi ? { tieu_de: "Cấu hình vận chuyển vừa thay đổi", muc: [canhBaoDoi] } : null,
+          anh_huong: anhHuong,
+          nut: `Tạo vận đơn (${String(ch.hang || "").toUpperCase()})`,
+        });
+        if (!ok) return;
+        try {
+          const r = await api("/orders/" + oid + "/van-don", {
+            method: "POST",
+            body: JSON.stringify({ hang: ch.hang, van_tay_van_hanh: ch.van_tay_van_hanh || "" }),
+          });
+          toast(r.da_co_san ? "Đơn đã có vận đơn " + r.ma_van_don + "."
+            : "Đã tạo vận đơn " + r.ma_van_don + " và nhắn mã cho khách.");
+        } catch (err) {
+          const ct = err && err.chi_tiet;
+          if (err && err.ma === 409 && ct
+              && (ct.ma_loi === "cau_hinh_van_chuyen_da_doi" || ct.ma_loi === "sai_hang_van_chuyen")
+              && ct.cau_hinh_moi && ct.cau_hinh_moi.that) {
+            VAN_CHUYEN = ct.cau_hinh_moi;
+            await guiTaoVanDon(ct.cau_hinh_moi, err.message);
+            return;
+          }
+          throw err;
+        }
+      };
+      await guiTaoVanDon(VAN_CHUYEN);
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; await loadOrders(); }
     return;
@@ -4600,10 +4651,8 @@ async function loadOrders() {
   const request = ++dhState.listRequest;
   $("#orders")?.setAttribute("aria-busy", "true");
   try {
-    if (VAN_CHUYEN === null) {
-      try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh"); }
-      catch { VAN_CHUYEN = { that: false }; }
-    }
+    try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh" + "?chi_tiet=1"); }
+    catch { VAN_CHUYEN = { hang: "none", ten_hang: "Không sử dụng dịch vụ vận chuyển", that: false }; }
     const p = new URLSearchParams({
       status: dhState.status || "all",
       q: dhState.q || "",
@@ -16708,44 +16757,49 @@ function knttKhoiUrlNenTang(urls) {
   </div>`).join("")}</div>`;
 }
 
-/* Tổng quan chế độ đang dùng trong nghiệp vụ (KN-03) — đọc từ cấu hình thực tế của Backend. */
+/* Tổng quan chế độ đang dùng trong nghiệp vụ (KN-03 / KN-05.1) — đọc từ Backend. */
 function knttTongQuanVanHanh(vh) {
   if (!vh || !vh.erp || !vh.van_chuyen) return "";
   const erp = vh.erp;
   const vc = vh.van_chuyen;
   const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong tệp <code>.env</code> (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
     + '<span class="sla-tip__y">Kiểm tra kết nối thành công hoặc thất bại không tự đổi nguồn dữ liệu ERP.</span>';
-  const vcTip = `<span class="sla-tip__y">Xác định bởi <code>SHIPPING_PROVIDER</code> trong tệp <code>.env</code> (${esc(vc.ma)}).</span>`
-    + '<span class="sla-tip__y"><b>Mô phỏng (Mock)</b> chạy cục bộ, không gọi hãng; khác với <b>Thử nghiệm (Sandbox)</b> và <b>Thực tế (Production)</b> của máy chủ hãng.</span>'
-    + (vc.cho_chon_hang_theo_don
-      ? '<span class="sla-tip__y">API tạo vận đơn cho phép chỉ định hãng riêng (GHN/GHTK) theo từng đơn; nút tạo vận đơn trên Dashboard hiện dùng hãng mặc định này.</span>'
+  const vcNguon = vc.nguon === "csdl" ? "Đã lưu cấu hình trong CSDL"
+    : (vc.nguon === "env" ? "Đang đọc cấu hình dự phòng (.env)" : "Chưa kích hoạt hãng nào");
+  const vcTip = `<span class="sla-tip__y">${esc(vcNguon)}. Chỉ sử dụng một hãng vận chuyển tại một thời điểm cho các vận đơn tạo mới (GHN, GHTK hoặc Không sử dụng).</span>`
+    + '<span class="sla-tip__y">Vận hành thực tế sử dụng máy chủ Production chính thức. Chuyển đổi hoặc ngừng sử dụng không xóa thông tin kết nối và vẫn bảo toàn vận đơn cũ để tra cứu, nhận webhook và đối soát.</span>'
+    + (vc.la_mo_phong
+      ? '<span class="sla-tip__y">Tệp <code>.env</code> dự phòng đang đặt <code>mock</code> (dành cho kiểm thử kỹ thuật) — trên giao diện vận hành được coi là chưa sử dụng dịch vụ vận chuyển.</span>'
       : "");
-  const vcMt = vc.moi_truong
-    ? ` <span class="knh-tt knh-tt--${vc.moi_truong.ma === "sandbox" ? "canh-bao" : "mt-that"}">${esc(vc.moi_truong.nhan)}</span>`
-    : "";
+  const vcMt = vc.moi_truong && vc.moi_truong.ma === "sandbox"
+    ? ` <span class="knh-tt knh-tt--canh-bao">${esc(vc.moi_truong.nhan)}</span>`
+    : (vc.dang_dung && vc.moi_truong
+      ? ` <span class="knh-tt knh-tt--mt-that">${esc(vc.moi_truong.nhan)}</span>`
+      : "");
   return `<div class="kntt-tongquan">
     <div class="kntt-tongquan__muc">
       <span class="kntt-tongquan__nhan">Nguồn dữ liệu ERP ${knttTip("Giải thích Nguồn dữ liệu ERP", erpTip)}</span>
       <span class="kntt-tongquan__gt"><b>${esc(erp.nhan)}</b></span>
     </div>
     <div class="kntt-tongquan__muc">
-      <span class="kntt-tongquan__nhan">Vận chuyển mặc định ${knttTip("Giải thích Vận chuyển mặc định", vcTip)}</span>
+      <span class="kntt-tongquan__nhan">Đơn vị vận chuyển ${knttTip("Giải thích Đơn vị vận chuyển", vcTip)}</span>
       <span class="kntt-tongquan__gt"><b>${esc(vc.nhan)}</b>${vcMt}</span>
     </div>
   </div>`;
 }
 
-/* Một dịch vụ = một bảng gập. Đầu bảng tách rõ hai chiều độc lập (KN-03):
+/* Một dịch vụ = một bảng gập. Đầu bảng tách rõ hai chiều độc lập (KN-03 / KN-05.1):
  * Kết nối (đã cấu hình / kiểm tra / lỗi / cần kiểm tra lại) và Sử dụng
- * (được chọn dùng trong nghiệp vụ hay không), kèm Môi trường khi Backend xác
- * định được từ URL hãng. Webhook là chi tiết kỹ thuật trong "Chi tiết nâng cao". */
+ * (được kích hoạt dùng trong nghiệp vụ hay không). Webhook nằm trong "Chi tiết nâng cao". */
 function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
   const laNenTang = nhom === "nen_tang" || KNTT_MA_NEN_TANG.has(dv.ma);
+  const laVanChuyen = dv.ma === "ghn" || dv.ma === "ghtk";
   const mo = (laNenTang ? knttNtMo : knttDvMo) === dv.ma;
   const wh = dv.webhook;
   const kn = dv.ket_noi || (dv.kiem_duoc ? { ma: dv.trang_thai, nhan: dv.nhan_trang_thai } : null);
   const sd = dv.su_dung || null;
   const mt = dv.moi_truong || null;
+  const canProd = Boolean(laVanChuyen && sd && sd.can_chuyen_production);
   const cotTrangThai = [
     kn ? `<span class="knh-dv__cot knh-dv__cot--ket-noi">
       <span class="knh-dv__nhan">${laNenTang ? "Cấu hình" : "Kết nối"}</span>
@@ -16756,9 +16810,9 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       <span class="knh-dv__nhan">Sử dụng</span>
       <span class="knh-tt ${sd.dang_dung ? "knh-tt--su-dung" : "knh-tt--tam_ngat"}">${esc(sd.nhan)}</span>
     </span>` : "",
-    mt ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
+    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
       <span class="knh-dv__nhan">Môi trường</span>
-      <span class="knh-tt ${mt.ma === "sandbox" ? "knh-tt--canh-bao" : "knh-tt--mt-that"}">${esc(mt.nhan)}</span>
+      <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
   ].filter(Boolean).join("");
   const webhook = wh ? `
@@ -16777,10 +16831,28 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
    * bỏ câu ghi chú lặp lại "có hiệu lực ngay" vì đã đưa vào dấu hỏi (?). */
   const canhBao = (dv.ghi_chu || []).filter((g) => !/hiệu lực ngay/i.test(g));
   const nhanKiem = KNTT_NHAN_KIEM[dv.ma] || "Kiểm tra kết nối";
+  const nhanLuu = canProd ? "Lưu cấu hình Production" : "Lưu cấu hình";
+  let nutSuDung = "";
+  if (laVanChuyen && sd) {
+    if (sd.dang_dung) {
+      nutSuDung = `<button type="button" class="btn btn--sm btn--ghost" data-kntt-vc-dung="none">Ngừng sử dụng</button>`;
+    } else {
+      const lyDo = sd.ly_do_chua_duoc_su_dung || "Cần hoàn tất cấu hình Production và kiểm tra kết nối thành công trước khi sử dụng.";
+      nutSuDung = `<button type="button" class="btn btn--sm btn--go" data-kntt-vc-dung="${esc(dv.ma)}"${
+        sd.co_the_su_dung ? "" : ` disabled title="${esc(lyDo)}"`
+      }>Sử dụng</button>`;
+    }
+  }
   const tipCuoi = KNTT_TIP_KIEM[dv.ma]
-    || ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> chạy bằng giá trị đang nhập (ô trống dùng giá trị hiện hành) và không tự lưu.</span>'
-      + '<span class="sla-tip__y"><b>Lưu thay đổi</b> chỉ lưu các ô bạn vừa sửa vào CSDL và tự đồng bộ cho các tiến trình ở lượt nghiệp vụ tiếp theo.</span>');
-  return `<section class="kntt-the knh-dv${mo ? " is-mo" : ""}" data-kntt-dv="${esc(dv.ma)}">
+    || (laVanChuyen
+      ? ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> kiểm tra trực tiếp trên máy chủ <b>Production</b> chính thức và không tự lưu hay tự kích hoạt.</span>'
+        + '<span class="sla-tip__y"><b>Lưu cấu hình</b> lưu mã hóa vào CSDL và đồng bộ cho mọi tiến trình.</span>'
+        + '<span class="sla-tip__y"><b>Sử dụng / Ngừng sử dụng</b> chỉ mở sau khi kiểm tra kết nối thành công trên Production; chuyển hãng chỉ áp dụng cho vận đơn mới.</span>'
+        + (sd && !sd.dang_dung && !sd.co_the_su_dung && sd.ly_do_chua_duoc_su_dung
+          ? `<span class="sla-tip__y"><b>Chưa thể kích hoạt:</b> ${esc(sd.ly_do_chua_duoc_su_dung)}</span>` : ""))
+      : ('<span class="sla-tip__y"><b>Kiểm tra kết nối</b> chạy bằng giá trị đang nhập (ô trống dùng giá trị hiện hành) và không tự lưu.</span>'
+        + '<span class="sla-tip__y"><b>Lưu thay đổi</b> chỉ lưu các ô bạn vừa sửa vào CSDL và tự đồng bộ cho các tiến trình ở lượt nghiệp vụ tiếp theo.</span>'));
+  return `<section class="kntt-the knh-dv${mo ? " is-mo" : ""}${canProd ? " is-can-prod" : ""}" data-kntt-dv="${esc(dv.ma)}">
     <button type="button" class="knh-dv__dau" data-knh-dv-mo="${esc(dv.ma)}" aria-expanded="${mo ? "true" : "false"}"
       aria-controls="knh-dv-${esc(dv.ma)}">
       <span class="knh-dv__ten"><b>${esc(dv.ten)}</b><small>${esc(dv.mo_ta)}</small></span>
@@ -16796,8 +16868,9 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       <div class="kntt-cuoi">
         <div class="rowbtns">
           ${dv.kiem_duoc ? `<button type="button" class="btn btn--sm" data-kntt-kiem="${esc(dv.ma)}">${esc(nhanKiem)}</button>` : ""}
-          <button type="button" class="btn btn--sm btn--primary" data-kntt-luu="${esc(dv.ma)}">Lưu thay đổi</button>
-          ${knttTip(`Giải thích ${nhanKiem} và Lưu thay đổi`, tipCuoi)}
+          <button type="button" class="btn btn--sm btn--primary" data-kntt-luu="${esc(dv.ma)}">${esc(laVanChuyen ? nhanLuu : "Lưu thay đổi")}</button>
+          ${nutSuDung}
+          ${knttTip(`Giải thích ${nhanKiem} và thao tác cấu hình`, tipCuoi)}
         </div>
         <span class="row__sub kntt-kq" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
       </div>
@@ -16864,11 +16937,23 @@ async function knttXuLyLoiTacDong(err, thuLaiFn) {
     });
     return true;
   }
+  if (maLoi === "chan_doi_cau_hinh_van_chuyen" || maLoi === "chan_xoa_khi_dang_su_dung") {
+    await hoiHop({
+      tieu_de: "Không thể thay đổi cấu hình vận chuyển lúc này",
+      canh_bao: {
+        tieu_de: "Bảo toàn vận đơn hiện có",
+        muc: [err.message],
+      },
+      nut: "Đã hiểu",
+      an_huy: true,
+    });
+    return true;
+  }
   if (maLoi === "can_xac_nhan_anh_huong") {
     const ok = await hoiHop({
-      tieu_de: "Xác nhận thay đổi cấu hình nền tảng",
+      tieu_de: "Xác nhận thay đổi cấu hình",
       canh_bao: {
-        tieu_de: `Ảnh hưởng tới ${soTk} tài khoản hiện có`,
+        tieu_de: `Ảnh hưởng tới ${soTk} đối tượng đang hoạt động`,
         muc: [err.message],
       },
       nut: "Xác nhận tiếp tục",
@@ -16880,17 +16965,56 @@ async function knttXuLyLoiTacDong(err, thuLaiFn) {
   return false;
 }
 
+async function knttDatSuDungVanChuyen(hang, napLai, xacNhan = false) {
+  try {
+    const r = await api("/ket-noi/van-chuyen/su-dung", {
+      method: "PUT",
+      body: JSON.stringify({ hang, xac_nhan: xacNhan }),
+    });
+    toast(hang === "none"
+      ? "Đã ngừng sử dụng dịch vụ vận chuyển (thông tin kết nối và vận đơn cũ được giữ nguyên)."
+      : `Đã kích hoạt sử dụng ${r.nhan} trên môi trường Production.`);
+    await napLai();
+  } catch (err) {
+    if (err && err.ma === 409 && err.chi_tiet && err.chi_tiet.ma_loi === "can_xac_nhan_van_chuyen") {
+      const loai = err.chi_tiet.loai || "";
+      const tieuDe = loai === "ngung_su_dung"
+        ? "Ngừng sử dụng dịch vụ vận chuyển?"
+        : (loai === "chuyen_hang" ? "Chuyển đơn vị vận chuyển?" : "Kích hoạt vận chuyển Production?");
+      const nut = loai === "ngung_su_dung"
+        ? "Xác nhận ngừng sử dụng"
+        : (loai === "chuyen_hang" ? "Xác nhận chuyển hãng" : "Xác nhận sử dụng");
+      const ok = await hoiHop({
+        tieu_de: tieuDe,
+        canh_bao: loai === "ngung_su_dung"
+          ? null
+          : { tieu_de: "Cảnh báo môi trường Production", muc: [err.message] },
+        anh_huong: loai === "ngung_su_dung" ? [err.message] : null,
+        nut,
+        nguy_hiem: loai !== "ngung_su_dung",
+      });
+      if (ok) await knttDatSuDungVanChuyen(hang, napLai, true);
+      return;
+    }
+    toast(err.message, true);
+  }
+}
+
 async function knttLuu(the, ma, napLai, xacNhan = false) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   const gia_tri = knttGom(the, true);
-  if (!Object.keys(gia_tri).length) {
+  const laVanChuyen = ma === "ghn" || ma === "ghtk";
+  const canProd = Boolean(laVanChuyen && the.classList && the.classList.contains("is-can-prod"));
+  if (!Object.keys(gia_tri).length && !canProd) {
     toast("Chưa đổi ô nào — nhập giá trị rồi bấm Lưu.", true);
     return;
   }
   try {
+    const payload = { gia_tri, xac_nhan_anh_huong: xacNhan };
+    if (laVanChuyen) payload.ap_dung_production = true;
     const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(ma)}`, {
       method: "PUT",
-      body: JSON.stringify({ gia_tri, xac_nhan_anh_huong: xacNhan }),
+      body: JSON.stringify(payload),
     });
     if (r.hong.length) {
       const tb = `Lưu được ${r.da_luu.length}, hỏng ${r.hong.length}: ` + r.hong.map((h) => h.loi).join("; ");
@@ -16916,8 +17040,10 @@ async function knttKiem(the, ma, napLai) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   if (kq) kq.textContent = "đang kiểm…";
   try {
+    const body = { gia_tri: knttGom(the, true) };
+    if (ma === "ghn" || ma === "ghtk") body.ap_dung_production = true;
     const r = await api(`/ket-noi/dich-vu/${encodeURIComponent(ma)}/kiem-tra`, {
-      method: "POST", body: JSON.stringify({ gia_tri: knttGom(the, true) }),
+      method: "POST", body: JSON.stringify(body),
     });
     const ghi = r.dung_gia_tri_luu ? "" : " (kiểm bằng giá trị CHƯA LƯU — kết quả không ghi vào trạng thái)";
     const tb = (r.ok ? "✓ " : "✗ ") + r.chi_tiet + ghi;
@@ -16990,6 +17116,14 @@ function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
         if (!sua) input.value = "";
         (sua ? input : wrap.querySelector("[data-kntt-sua-bi-mat]")).focus();
         return;
+      }
+      if (b.dataset.knttVcDung) {
+        b.disabled = true;
+        try {
+          return await knttDatSuDungVanChuyen(b.dataset.knttVcDung, napLai, false);
+        } finally {
+          b.disabled = false;
+        }
       }
       if (b.dataset.knttLuu) return await knttLuu(the, b.dataset.knttLuu, napLai);
       if (b.dataset.knttLuuEnv) {
@@ -17086,7 +17220,7 @@ async function ganKetNoiTichHop(goc) {
       <h2 class="panel__head kntt-dau-panel">
         <span class="kntt-dau-panel__trai">Tích hợp hệ thống ngoài
           ${knttTip("Giải thích Tích hợp hệ thống ngoài",
-            '<span class="sla-tip__y"><b>Kết nối</b> phản ánh tình trạng cấu hình và kết quả kiểm tra gần nhất; <b>Sử dụng</b> phản ánh dịch vụ đang được chọn trong <code>.env</code> — hai trạng thái này độc lập nhau.</span>'
+            '<span class="sla-tip__y"><b>Kết nối</b> phản ánh tình trạng cấu hình và kết quả kiểm tra gần nhất; <b>Sử dụng</b> phản ánh dịch vụ đang được kích hoạt trong nghiệp vụ — hai trạng thái này độc lập nhau.</span>'
             + '<span class="sla-tip__y">Bấm vào từng dịch vụ để mở cấu hình. Bí mật được mã hóa trong CSDL và không hiển thị lại đầy đủ.</span>')}
           ${d.vault_san_sang ? "" : '<span class="tag tag--halt">Vault chưa cấu hình — chỉ xem được</span>'}
         </span>
@@ -22198,6 +22332,16 @@ const DX_NHAN_MUC = {
 };
 
 function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
+  if (h.ho_tro === false || h.dich_vu_san_sang === false) {
+    return {
+      nhan: "Chưa kích hoạt dịch vụ — Chuyển nhân viên",
+      tone: "halt",
+      flag: "halt",
+      giaiThich: h.wp_phu_thuoc
+        ? `Dịch vụ nghiệp vụ đang chờ triển khai (${h.wp_phu_thuoc}); mức cấu hình được lưu tách biệt nhưng thực thi vẫn bị chặn an toàn.`
+        : "Dịch vụ nghiệp vụ chưa được triển khai; hệ thống luôn chuyển nhân viên.",
+    };
+  }
   if (h.cong_cu_bat === false) {
     return {
       nhan: "Công cụ đang tắt — Không tự thực hiện",
@@ -22242,19 +22386,29 @@ function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
       giaiThich: "Tạo đề xuất chờ nhân viên có thẩm quyền duyệt.",
     };
   }
+  const giaiThichTuDong = {
+    tao_don: "Tự chốt đơn dưới hạn mức khi đủ điều kiện; từ hạn mức trở lên vẫn chờ duyệt.",
+    huy_don: "Tự huỷ đơn khi đủ điều kiện trạng thái đơn/vận đơn; còn ERP hoặc hoàn tiền sẽ chuyển nhân viên.",
+    sua_don: "Chỉ thực thi khi đơn chưa bàn giao vận chuyển (OPEN-09) và khách đã xác nhận.",
+    tao_van_don: "Chỉ tạo vận đơn khi thoả trọn bộ tiền điều kiện cứng OPEN-08.",
+    huy_van_don: "Chỉ gửi yêu cầu huỷ vận đơn trước điểm bàn giao vận chuyển (OPEN-09).",
+    tiep_nhan_doi_tra: "Chỉ tiếp nhận hồ sơ đổi trả cho đơn đã giao; không tự duyệt đổi trả hay hoàn tiền.",
+  };
   return {
     nhan: "Tự động có điều kiện",
     tone: "auto",
     flag: "auto",
-    giaiThich: h.ma === "tao_don"
-      ? "Tự chốt đơn dưới hạn mức khi đủ điều kiện; từ hạn mức trở lên vẫn chờ duyệt."
-      : "Tự huỷ đơn khi đủ điều kiện trạng thái đơn/vận đơn; còn ERP hoặc hoàn tiền sẽ chuyển nhân viên.",
+    giaiThich: giaiThichTuDong[h.ma] || giaiThichTuDong.huy_don,
   };
 }
 
 const DX_DIEU_KIEN_NGAN = {
   tao_don: "Lên đơn từ giá danh mục và tồn kho sống khi khách đã xác nhận. Ở mức Tự động, đơn từ hạn mức trở lên vẫn chờ duyệt.",
   huy_don: "Huỷ đơn và trả kho với đơn chưa giao; không tự huỷ bên hệ thống kho/hãng vận chuyển. Ở mức Không sử dụng chỉ ghi nhận yêu cầu rồi chuyển nhân viên.",
+  sua_don: "Sửa đơn khi khách đã xác nhận, chưa có vận đơn hoạt động và chưa qua điểm bàn giao vận chuyển (OPEN-09).",
+  tao_van_don: "Tạo vận đơn khi đơn đã xác nhận, giữ đủ tồn kho, địa chỉ hợp lệ và không trùng vận đơn hay kẹt đối soát (OPEN-08).",
+  huy_van_don: "Yêu cầu huỷ vận đơn trước khi bưu tá lấy hàng (OPEN-09); sau bàn giao luôn chuyển nhân viên.",
+  tiep_nhan_doi_tra: "Tiếp nhận yêu cầu đổi trả cho đơn đã giao; tuyệt đối không tự duyệt đổi trả hoặc hoàn tiền.",
 };
 
 function dxTip(nhan, thanHtml) {
@@ -22269,9 +22423,10 @@ function dxHieuLucHtml(hl) {
 }
 
 function dxDongHanhDong(h, sua, aiBat, cheDo) {
-  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === h.muc ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
+  const mucChon = h.muc_cau_hinh || h.muc;
+  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === mucChon ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
   </select>`;
-  const hl = dxTinhQuyenHieuLuc(h, h.muc, aiBat, cheDo);
+  const hl = dxTinhQuyenHieuLuc(h, mucChon, aiBat, cheDo);
   const moTa = DX_DIEU_KIEN_NGAN[h.ma] || [h.mo_ta, h.ghi_chu].filter(Boolean).join(" ");
   const macDinh = DX_NHAN_MUC[h.mac_dinh] || h.mac_dinh;
   const boSung = [
@@ -22633,3 +22788,2964 @@ document.addEventListener("click", async (e) => {
     if (state.openConv) await loadThread(state.openConv);
   }
 });
+/* ---------------- WP-CM-07: Bộ lọc Popover, Phân loại lỗi ERPNext, Quản lý Modal & Danh mục ----------------
+ *
+ * Dùng chung cho `29a-san-pham-danh-sach.js` và `30-khuyen-mai.js`:
+ * - `window.spTaoFilterPopover`: Popover lọc nhiều điều kiện bằng checkbox (Tất cả / Đặt lại / Áp dụng).
+ * - `window.spVePhanTrang`: Thanh phân trang đồng nhất `.dh-pager`.
+ * - `window.spPhanTichLoiERP` & `window.spVeKhungLoiERP`: Phân biệt 6 nhóm lỗi tích hợp ERPNext (Mục 6.3).
+ * - `window.spMoModalLop` & `window.spDongModalLop`: Ngăn xếp Modal có focus trap và phím Escape theo thứ tự lớp.
+ * - `window.spMoModalDanhMuc`: Modal 2 cột quản lý danh mục sản phẩm (`Item Group`).
+ */
+
+(function () {
+  const _dsPopoverDangMo = new Set();
+  const _nganXepModal = [];
+
+  const SELECTOR_FOCUS = [
+    'a[href]:not([disabled])',
+    'button:not([disabled]):not([hidden])',
+    'input:not([disabled]):not([type="hidden"]):not([hidden])',
+    'select:not([disabled]):not([hidden])',
+    'textarea:not([disabled]):not([hidden])',
+    '[tabindex]:not([tabindex="-1"]):not([disabled])',
+  ].join(",");
+
+  document.addEventListener("mousedown", (e) => {
+    for (const pop of _dsPopoverDangMo) {
+      if (!pop.nutEl?.contains(e.target) && !pop.popEl?.contains(e.target)) {
+        pop.dong(false);
+      }
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (_dsPopoverDangMo.size > 0) {
+        e.stopPropagation();
+        for (const pop of [..._dsPopoverDangMo]) {
+          pop.dong(true);
+        }
+        return;
+      }
+      // Nhường hộp xác nhận chung `#congHoi` nếu đang mở trên cùng
+      const hopHoi = document.getElementById("congHoi");
+      if (hopHoi && !hopHoi.classList.contains("is-off")) return;
+
+      const dinh = _nganXepModal[_nganXepModal.length - 1];
+      if (!dinh || dinh.el.classList.contains("is-off")) return;
+      if (typeof dinh.truocKhiEscape === "function" && dinh.truocKhiEscape() === true) {
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      window.spDongModalLop(dinh.el, true);
+      return;
+    }
+
+    if (e.key === "Tab" && _nganXepModal.length > 0) {
+      const hopHoi = document.getElementById("congHoi");
+      if (hopHoi && !hopHoi.classList.contains("is-off")) return;
+      const dinh = _nganXepModal[_nganXepModal.length - 1];
+      if (!dinh || dinh.el.classList.contains("is-off")) return;
+      const ds = [...dinh.el.querySelectorAll(SELECTOR_FOCUS)].filter(
+        (pt) => pt.offsetParent !== null || pt === document.activeElement
+      );
+      if (!ds.length) return;
+      const dau = ds[0];
+      const cuoi = ds[ds.length - 1];
+      if (e.shiftKey && (document.activeElement === dau || !dinh.el.contains(document.activeElement))) {
+        e.preventDefault();
+        cuoi.focus();
+      } else if (!e.shiftKey && document.activeElement === cuoi) {
+        e.preventDefault();
+        dau.focus();
+      }
+    }
+  });
+
+  window.spMoModalLop = function spMoModalLop(el, { triggerEl = null, onClose = null, truocKhiEscape = null } = {}) {
+    if (!el) return;
+    const cuIdx = _nganXepModal.findIndex((m) => m.el === el);
+    const triggerGoc = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (cuIdx >= 0) _nganXepModal.splice(cuIdx, 1);
+    _nganXepModal.push({ el, triggerEl: triggerGoc, onClose, truocKhiEscape });
+    el.classList.remove("is-off");
+    setTimeout(() => {
+      if (el.classList.contains("is-off")) return;
+      const uuTien = el.querySelector("[data-sp-focus-dau]")
+        || el.querySelector('input:not([disabled]):not([type="hidden"]):not([type="checkbox"]), select:not([disabled]), textarea:not([disabled])')
+        || el.querySelector(SELECTOR_FOCUS);
+      uuTien?.focus();
+    }, 0);
+  };
+
+  window.spDongModalLop = function spDongModalLop(el, traFocus = false) {
+    if (!el) return;
+    el.classList.add("is-off");
+    const idx = _nganXepModal.findIndex((m) => m.el === el);
+    let muc = null;
+    if (idx >= 0) {
+      [muc] = _nganXepModal.splice(idx, 1);
+    }
+    if (muc && typeof muc.onClose === "function") {
+      muc.onClose();
+    }
+    if (traFocus && muc?.triggerEl && muc.triggerEl.isConnected) {
+      setTimeout(() => muc.triggerEl.focus(), 0);
+    }
+  };
+
+  /* ---------------- Phân tích & hiển thị chuẩn 6 nhóm lỗi tích hợp ERPNext (Mục 6.3) ---------------- */
+  window.spPhanTichLoiERP = function spPhanTichLoiERP(err) {
+    const ct = (err && typeof err.chi_tiet === "object" && err.chi_tiet) ? err.chi_tiet : {};
+    const msgGoc = String(ct.thong_diep || err?.message || "Đã xảy ra lỗi khi xử lý yêu cầu.").trim();
+    const vbThuong = msgGoc.toLowerCase();
+    let nhom = String(ct.nhom_loi_ui || "").trim();
+
+    if (!nhom) {
+      if (
+        vbThuong.includes("cskh_commerce") &&
+        (vbThuong.includes("chưa cài đặt") || vbThuong.includes("not installed") || vbThuong.includes("no module named"))
+      ) {
+        nhom = "thieu_custom_app";
+      } else if (
+        vbThuong.includes("trường không được phép trong truy vấn") ||
+        vbThuong.includes("field not permitted in query") ||
+        vbThuong.includes("unknown column")
+      ) {
+        nhom = "schema_chua_san_sang";
+      } else if (err?.ma === 403 || vbThuong.includes("thiếu quyền") || vbThuong.includes("permission")) {
+        nhom = "thieu_quyen_truy_cap";
+      } else if (err?.ma === 422 || err?.ma === 400) {
+        nhom = "du_lieu_khong_hop_le";
+      } else if (err?.ma === 504 || ct.ket_qua_chua_xac_dinh) {
+        nhom = "chua_xac_dinh_timeout";
+      } else if (vbThuong.includes("kết nối") || vbThuong.includes("connecterror") || err?.ma === 503) {
+        nhom = "mat_ket_noi";
+      } else {
+        nhom = "loi_he_thong";
+      }
+    }
+
+    const BANG_MAC_DINH = {
+      mat_ket_noi: {
+        tieuDe: "Chưa kết nối hoặc mất kết nối tới ERPNext",
+        huongDan: "Kiểm tra máy chủ ERPNext đang hoạt động và cấu hình địa chỉ kết nối hợp lệ.",
+        choPhepGhi: false,
+        muc: "do",
+      },
+      thieu_custom_app: {
+        tieuDe: "Môi trường ERPNext chưa cài đặt ứng dụng thương mại",
+        huongDan: "Máy chủ ERPNext hiện tại chưa cài ứng dụng cskh_commerce nên các thao tác thêm/sửa đã tạm khóa. Để nghiệm thu, vui lòng mở phiên Dashboard thử nghiệm kết nối tới ERPNext sandbox (cổng 8081).",
+        choPhepGhi: false,
+        muc: "vang",
+      },
+      schema_chua_san_sang: {
+        tieuDe: "Cấu trúc dữ liệu trên ERPNext chưa sẵn sàng",
+        huongDan: "Môi trường ERPNext đang kết nối thiếu bảng hoặc trường dữ liệu cần thiết; các thao tác ghi đã tạm khóa.",
+        choPhepGhi: false,
+        muc: "vang",
+      },
+      thieu_quyen_truy_cap: {
+        tieuDe: "Thiếu quyền truy cập tài nguyên ERPNext",
+        huongDan: "Tài khoản tích hợp hiện tại chưa được cấp đủ quyền thực hiện thao tác này.",
+        choPhepGhi: false,
+        muc: "do",
+      },
+      du_lieu_khong_hop_le: {
+        tieuDe: "Điều kiện lọc hoặc dữ liệu đầu vào chưa hợp lệ",
+        huongDan: "",
+        choPhepGhi: true,
+        muc: "do",
+      },
+      chua_xac_dinh_timeout: {
+        tieuDe: "Quá thời gian chờ phản hồi từ ERPNext",
+        huongDan: "Vui lòng đối soát trạng thái trước khi gửi lại để tránh tạo trùng dữ liệu.",
+        choPhepGhi: true,
+        muc: "vang",
+      },
+      xung_dot_trang_thai: {
+        tieuDe: "Dữ liệu vừa được cập nhật từ phiên khác",
+        huongDan: "Vui lòng tải lại dữ liệu mới nhất trước khi thực hiện lại.",
+        choPhepGhi: true,
+        muc: "vang",
+      },
+      loi_he_thong: {
+        tieuDe: "Máy chủ ERPNext gặp lỗi hệ thống khi xử lý",
+        huongDan: "Vui lòng thử tải lại sau ít giây hoặc kiểm tra nhật ký máy chủ ERPNext.",
+        choPhepGhi: true,
+        muc: "do",
+      },
+    };
+
+    const mau = BANG_MAC_DINH[nhom] || BANG_MAC_DINH.loi_he_thong;
+    return {
+      nhom,
+      tieuDe: String(ct.tieu_de_loi || mau.tieuDe),
+      thongDiep: msgGoc,
+      huongDan: String(ct.huong_dan !== undefined ? ct.huong_dan : mau.huongDan),
+      choPhepGhi: typeof ct.cho_phep_ghi === "boolean" ? ct.cho_phep_ghi : mau.choPhepGhi,
+      muc: mau.muc,
+    };
+  };
+
+  window.spVeKhungLoiERP = function spVeKhungLoiERP(thongTinLoi, nutThuLaiAttr) {
+    const lop = thongTinLoi.muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do";
+    return `
+      <div class="dh-empty">
+        <div class="sp-canh-bao ${lop} sp-loi-khung" role="alert">
+          <b>${esc(thongTinLoi.tieuDe)}</b>
+          <span>${esc(thongTinLoi.thongDiep)}</span>
+          ${thongTinLoi.huongDan ? `<span class="sp-loi-khung__phu">${esc(thongTinLoi.huongDan)}</span>` : ""}
+        </div>
+        <div><button type="button" class="btn btn--sm btn--primary" ${nutThuLaiAttr}="1">Thử tải lại</button></div>
+      </div>`;
+  };
+
+  /* ---------------- Filter Popover nhiều tiêu chí ---------------- */
+  window.spTaoFilterPopover = function spTaoFilterPopover({
+    nutEl,
+    popEl,
+    demEl,
+    layNhom,
+    layGiaTri,
+    onApply,
+  }) {
+    let nhap = {};
+    let dangMoPop = false;
+
+    function saoChep(nguon) {
+      const kq = {};
+      for (const [k, ds] of Object.entries(nguon || {})) {
+        if (Array.isArray(ds) && ds.length) kq[k] = [...ds];
+      }
+      return kq;
+    }
+
+    function capNhatHuyHieu(giaTri) {
+      if (!demEl) return;
+      let tong = 0;
+      for (const ds of Object.values(giaTri || {})) {
+        if (Array.isArray(ds)) tong += ds.length;
+      }
+      demEl.textContent = String(tong);
+      demEl.hidden = tong === 0;
+      nutEl?.classList.toggle("is-on", tong > 0);
+    }
+
+    function veNoiDung() {
+      const cacNhom = (typeof layNhom === "function" ? layNhom() : []) || [];
+      const htmlNhom = cacNhom.map((nh) => {
+        const tap = new Set(nhap[nh.key] || []);
+        const tatCa = tap.size === 0;
+        const dsMuc = (nh.options || []).map((opt) => {
+          const daChon = tap.has(String(opt.value));
+          return `<label class="sp-loc-muc">
+            <input type="checkbox" data-sp-loc-nhom="${esc(nh.key)}" data-sp-loc-val="${esc(opt.value)}"${daChon ? " checked" : ""}>
+            <span>${esc(opt.label)}</span>
+          </label>`;
+        }).join("");
+        return `<div class="sp-loc-nhom" role="group" aria-label="${esc(nh.label)}">
+          <div class="sp-loc-nhom__dau">
+            <span>${esc(nh.label)}</span>
+            <label class="sp-loc-nhom__tat-ca">
+              <input type="checkbox" data-sp-loc-all="${esc(nh.key)}"${tatCa ? " checked" : ""}>
+              <span>Tất cả</span>
+            </label>
+          </div>
+          <div class="sp-loc-ds">${dsMuc || '<span class="hint">Chưa có dữ liệu lựa chọn</span>'}</div>
+        </div>`;
+      }).join("");
+
+      popEl.innerHTML = `
+        <div class="sp-loc-than">${htmlNhom}</div>
+        <div class="nhan-loc__chan">
+          <button type="button" class="btn btn--sm btn--ghost" data-sp-loc-reset="1">Đặt lại</button>
+          <button type="button" class="btn btn--sm btn--primary" data-sp-loc-apply="1">Áp dụng</button>
+        </div>`;
+    }
+
+    const doiTuong = {
+      nutEl,
+      popEl,
+      dong(traFocus = false) {
+        if (!dangMoPop && popEl.hidden) return;
+        popEl.hidden = true;
+        dangMoPop = false;
+        _dsPopoverDangMo.delete(doiTuong);
+        nutEl?.setAttribute("aria-expanded", "false");
+        if (traFocus && nutEl) nutEl.focus();
+      },
+      capNhatHuyHieu,
+    };
+
+    function mo() {
+      for (const khac of [..._dsPopoverDangMo]) {
+        if (khac !== doiTuong) khac.dong(false);
+      }
+      nhap = saoChep(typeof layGiaTri === "function" ? layGiaTri() : {});
+      veNoiDung();
+      popEl.hidden = false;
+      dangMoPop = true;
+      _dsPopoverDangMo.add(doiTuong);
+      nutEl?.setAttribute("aria-expanded", "true");
+      const oDau = popEl.querySelector("input, button");
+      if (oDau) setTimeout(() => oDau.focus(), 0);
+    }
+
+    nutEl?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (dangMoPop) doiTuong.dong(false);
+      else mo();
+    });
+
+    popEl?.addEventListener("change", (e) => {
+      const oAll = e.target.closest("[data-sp-loc-all]");
+      if (oAll) {
+        const k = oAll.dataset.spLocAll;
+        if (oAll.checked) {
+          delete nhap[k];
+          veNoiDung();
+        } else {
+          oAll.checked = true;
+        }
+        return;
+      }
+      const oMuc = e.target.closest("[data-sp-loc-nhom]");
+      if (oMuc) {
+        const k = oMuc.dataset.spLocNhom;
+        const val = oMuc.dataset.spLocVal;
+        const tap = new Set(nhap[k] || []);
+        if (oMuc.checked) tap.add(val);
+        else tap.delete(val);
+        if (tap.size) nhap[k] = [...tap];
+        else delete nhap[k];
+        const allInput = popEl.querySelector(`[data-sp-loc-all="${CSS.escape(k)}"]`);
+        if (allInput) allInput.checked = tap.size === 0;
+      }
+    });
+
+    popEl?.addEventListener("click", (e) => {
+      if (e.target.closest("[data-sp-loc-reset]")) {
+        nhap = {};
+        capNhatHuyHieu({});
+        doiTuong.dong(true);
+        if (typeof onApply === "function") onApply({});
+        return;
+      }
+      if (e.target.closest("[data-sp-loc-apply]")) {
+        const kq = saoChep(nhap);
+        capNhatHuyHieu(kq);
+        doiTuong.dong(true);
+        if (typeof onApply === "function") onApply(kq);
+      }
+    });
+
+    capNhatHuyHieu(typeof layGiaTri === "function" ? layGiaTri() : {});
+    return doiTuong;
+  };
+
+  window.spVePhanTrang = function spVePhanTrang(el, { page, pageSize, total, attr }) {
+    if (!el) return;
+    if (!total || total <= 0) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const tu = (page - 1) * pageSize + 1;
+    const den = Math.min(total, page * pageSize);
+    el.hidden = false;
+    const nut = [];
+    if (totalPages > 1) {
+      nut.push(`<button type="button" class="btn btn--sm btn--ghost" ${attr}="${page - 1}"${page <= 1 ? " disabled" : ""}>← Trước</button>`);
+      const batDau = Math.max(1, page - 2);
+      const ketThuc = Math.min(totalPages, batDau + 4);
+      for (let p = batDau; p <= ketThuc; p += 1) {
+        nut.push(`<button type="button" class="btn btn--sm ${p === page ? "btn--primary" : "btn--ghost"}" ${attr}="${p}">${p}</button>`);
+      }
+      nut.push(`<button type="button" class="btn btn--sm btn--ghost" ${attr}="${page + 1}"${page >= totalPages ? " disabled" : ""}>Sau →</button>`);
+    }
+    el.innerHTML = `
+      <span class="dh-pager__info">Hiển thị <b>${num(tu)}–${num(den)}</b> / <b>${num(total)}</b> bản ghi</span>
+      <div class="dh-pager__btns">${nut.join("")}</div>`;
+  };
+
+  /* ---------------- Modal Quản lý cây Danh mục sản phẩm 2 cột (Mục 5) ---------------- */
+  let modalDmEl = null;
+  const dmState = {
+    cay: [],
+    phang: [],
+    thuGon: new Set(),
+    cheDo: "them",
+    dangSuaName: "",
+    parentMacDinh: "",
+    onUpdated: null,
+  };
+
+  const ICON_CHEVRON_MO = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+  const ICON_CHEVRON_DONG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+
+  function dmTapConChau(tenGoc) {
+    const kq = new Set([tenGoc]);
+    let thayDoi = true;
+    while (thayDoi) {
+      thayDoi = false;
+      for (const n of dmState.phang) {
+        const ten = String(n.name || "");
+        const cha = String(n.parent_item_group || "");
+        if (ten && cha && kq.has(cha) && !kq.has(ten)) {
+          kq.add(ten);
+          thayDoi = true;
+        }
+      }
+    }
+    return kq;
+  }
+
+  function dmVeCayNut(dsNut) {
+    if (!dsNut || !dsNut.length) {
+      return '<p class="empty">Chưa có danh mục nào.</p>';
+    }
+    const coSua = coQuyen("san_pham.sua");
+    return dsNut.map((nut) => {
+      const ten = String(nut.name || "");
+      const laNhom = Boolean(Number(nut.is_group || 0) === 1);
+      const con = Array.isArray(nut.children) ? nut.children : [];
+      const dangThu = dmState.thuGon.has(ten);
+      const dangChon = dmState.cheDo === "sua" && dmState.dangSuaName === ten;
+      const nutMo = con.length
+        ? `<button type="button" class="sp-dm-toggle" data-dm-toggle="${esc(ten)}" aria-expanded="${!dangThu}" title="${dangThu ? "Mở rộng danh mục con" : "Thu gọn danh mục con"}" aria-label="${dangThu ? "Mở rộng" : "Thu gọn"} ${esc(nut.item_group_name || ten)}">${dangThu ? ICON_CHEVRON_DONG : ICON_CHEVRON_MO}</button>`
+        : `<span class="sp-dm-toggle--trong" aria-hidden="true">•</span>`;
+      const nhanLoai = laNhom
+        ? '<span class="sp-dm-nhan-loai">Nhóm</span>'
+        : "";
+      const hanhDong = coSua
+        ? `<div class="sp-dm-hanh-dong">
+            ${laNhom ? `<button type="button" class="sp-dm-nut-nho" data-dm-them-con="${esc(ten)}" title="Thêm danh mục con">+ Con</button>` : ""}
+            ${nut.parent_item_group ? `<button type="button" class="sp-dm-nut-nho" data-dm-chon-sua="${esc(ten)}" title="Chỉnh sửa danh mục">Sửa</button>` : ""}
+          </div>`
+        : "";
+      return `<div>
+        <div class="sp-dm-dong${laNhom ? " is-nhom" : ""}${dangChon ? " is-on" : ""}">
+          <div class="sp-dm-nut-cha">
+            ${nutMo}
+            <span class="sp-dm-ten" title="${esc(nut.item_group_name || ten)}">${esc(nut.item_group_name || ten)}</span>
+            ${nhanLoai}
+          </div>
+          ${hanhDong}
+        </div>
+        ${con.length && !dangThu ? `<div class="sp-dm-con">${dmVeCayNut(con)}</div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  function dmVeForm(loiHienTai = "") {
+    if (!modalDmEl) return;
+    const cayBox = modalDmEl.querySelector(".sp-dm-cay");
+    const formBox = modalDmEl.querySelector(".sp-dm-form");
+    if (cayBox) cayBox.innerHTML = dmVeCayNut(dmState.cay);
+    if (!formBox) return;
+
+    if (!coQuyen("san_pham.sua")) {
+      formBox.innerHTML = `<p class="empty">Tài khoản hiện chỉ có quyền xem cây danh mục.</p>`;
+      return;
+    }
+
+    const nhomChaHopLe = dmState.phang.filter((n) => Number(n.is_group || 0) === 1);
+    const camChon = dmState.cheDo === "sua" && dmState.dangSuaName
+      ? dmTapConChau(dmState.dangSuaName)
+      : new Set();
+    const banGhiSua = dmState.cheDo === "sua"
+      ? dmState.phang.find((x) => x.name === dmState.dangSuaName)
+      : null;
+
+    const chaHienTai = banGhiSua
+      ? String(banGhiSua.parent_item_group || "")
+      : (dmState.parentMacDinh || (nhomChaHopLe[0] ? String(nhomChaHopLe[0].name) : ""));
+    const laNhomHienTai = banGhiSua ? Number(banGhiSua.is_group || 0) === 1 : false;
+    const coCon = banGhiSua
+      ? dmState.phang.some((x) => String(x.parent_item_group || "") === banGhiSua.name)
+      : false;
+
+    const optionsCha = nhomChaHopLe.map((n) => {
+      const val = String(n.name || "");
+      const biCam = camChon.has(val);
+      return `<option value="${esc(val)}"${val === chaHienTai ? " selected" : ""}${biCam ? " disabled" : ""}>${esc(n.item_group_name || val)}${biCam ? " (không hợp lệ)" : ""}</option>`;
+    }).join("");
+
+    formBox.innerHTML = `
+      <div class="sp-dm-form__dau">
+        <h3 class="sp-dm-form__tieu-de">${dmState.cheDo === "sua" ? `Chỉnh sửa: ${esc(dmState.dangSuaName)}` : "Thêm danh mục mới"}</h3>
+        ${dmState.cheDo === "sua" ? '<button type="button" class="btn btn--sm btn--ghost" data-dm-them-goc="1">+ Thêm mới</button>' : ""}
+      </div>
+      ${loiHienTai ? `<div class="sp-canh-bao sp-canh-bao--do" role="alert">${esc(loiHienTai)}</div>` : ""}
+      <label class="field">
+        <span>Tên danh mục ${dmState.cheDo === "them" ? "*" : ""}</span>
+        <input name="item_group_name" data-sp-focus-dau="1" value="${esc(banGhiSua ? (banGhiSua.item_group_name || banGhiSua.name) : "")}" ${dmState.cheDo === "sua" ? "disabled" : "required"} maxlength="140" placeholder="Ví dụ: Tinh chất phục hồi">
+      </label>
+      ${dmState.cheDo === "sua" ? '<p class="hint" style="margin:0">Tên danh mục là mã định danh gốc nên không đổi tên trực tiếp; bạn có thể chuyển danh mục cha hoặc đổi loại nhóm.</p>' : ""}
+      <label class="field">
+        <span>Thuộc danh mục cha *</span>
+        <select name="parent_item_group" required>${optionsCha}</select>
+      </label>
+      <label class="km-dk-check">
+        <input type="checkbox" name="is_group" value="1"${laNhomHienTai ? " checked" : ""}${coCon ? " disabled" : ""}>
+        <span>Là danh mục nhóm (chứa danh mục con)${coCon ? " — đang có mục con" : ""}</span>
+      </label>
+      <div class="sp-toolbar__phai" style="margin-top:auto;justify-content:flex-end">
+        <button type="submit" class="btn btn--sm btn--primary">${dmState.cheDo === "sua" ? "Lưu thay đổi" : "Tạo danh mục"}</button>
+      </div>`;
+  }
+
+  async function dmTaiCay() {
+    const kq = await api("/san-pham-quan-tri/danh-muc/cay");
+    dmState.phang = kq.item_groups || [];
+    dmState.cay = kq.tree || [];
+    if (!dmState.parentMacDinh && dmState.cay.length) {
+      dmState.parentMacDinh = String(dmState.cay[0].name || "");
+    }
+    dmVeForm("");
+  }
+
+  function dmDamBaoModal() {
+    if (modalDmEl) return modalDmEl;
+    const div = document.createElement("div");
+    div.id = "spModalDanhMuc";
+    div.className = "cong cong--hop sp-modal-hop sp-modal-hop--dm is-off";
+    div.setAttribute("role", "dialog");
+    div.setAttribute("aria-modal", "true");
+    div.setAttribute("aria-label", "Quản lý danh mục sản phẩm");
+    div.innerHTML = `
+      <form class="cong__form">
+        <div class="sp-modal__dau">
+          <div>
+            <h2 class="sp-modal__tieu-de">Quản lý danh mục sản phẩm</h2>
+            <p class="sp-modal__phu">Phân nhóm sản phẩm và phạm vi áp dụng chương trình khuyến mãi</p>
+          </div>
+          <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-dm-dong="1" aria-label="Đóng hộp thoại">✕</button>
+        </div>
+        <div class="sp-dm-bo">
+          <div class="sp-dm-cay"><p class="empty">Đang tải danh mục…</p></div>
+          <div class="sp-dm-form"></div>
+        </div>
+      </form>`;
+    document.body.append(div);
+    modalDmEl = div;
+
+    div.addEventListener("click", (e) => {
+      if (e.target === div || e.target.closest("[data-dm-dong]")) {
+        window.spDongModalLop(div, true);
+        return;
+      }
+      const btnToggle = e.target.closest("[data-dm-toggle]");
+      if (btnToggle) {
+        const ten = btnToggle.dataset.dmToggle;
+        if (dmState.thuGon.has(ten)) dmState.thuGon.delete(ten);
+        else dmState.thuGon.add(ten);
+        const cayBox = div.querySelector(".sp-dm-cay");
+        if (cayBox) cayBox.innerHTML = dmVeCayNut(dmState.cay);
+        return;
+      }
+      if (e.target.closest("[data-dm-them-goc]")) {
+        dmState.cheDo = "them";
+        dmState.dangSuaName = "";
+        dmVeForm("");
+        div.querySelector('input[name="item_group_name"]')?.focus();
+        return;
+      }
+      const btnThemCon = e.target.closest("[data-dm-them-con]");
+      if (btnThemCon) {
+        dmState.cheDo = "them";
+        dmState.dangSuaName = "";
+        dmState.parentMacDinh = btnThemCon.dataset.dmThemCon;
+        dmVeForm("");
+        div.querySelector('input[name="item_group_name"]')?.focus();
+        return;
+      }
+      const btnSua = e.target.closest("[data-dm-chon-sua]");
+      if (btnSua) {
+        dmState.cheDo = "sua";
+        dmState.dangSuaName = btnSua.dataset.dmChonSua;
+        dmVeForm("");
+      }
+    });
+
+    div.querySelector("form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const nutLuu = form.querySelector('button[type="submit"]');
+      const parentVal = form.querySelector('select[name="parent_item_group"]')?.value || "";
+      const cbGroup = form.querySelector('input[name="is_group"]');
+      const isGroupVal = Boolean(cbGroup && cbGroup.checked);
+      if (nutLuu) nutLuu.disabled = true;
+      try {
+        let tenVuaLuu = "";
+        if (dmState.cheDo === "them") {
+          const tenMoi = (form.querySelector('input[name="item_group_name"]')?.value || "").trim();
+          if (!tenMoi) {
+            dmVeForm("Vui lòng nhập tên danh mục.");
+            return;
+          }
+          const kq = await api("/san-pham-quan-tri/danh-muc", {
+            method: "POST",
+            body: JSON.stringify({
+              item_group_name: tenMoi,
+              parent_item_group: parentVal,
+              is_group: isGroupVal,
+            }),
+          });
+          dmState.phang = kq.item_groups || [];
+          dmState.cay = kq.tree || [];
+          tenVuaLuu = String(kq.category?.name || tenMoi);
+          toast(`Đã tạo danh mục "${tenMoi}".`);
+          dmVeForm("");
+        } else {
+          const kq = await api(`/san-pham-quan-tri/danh-muc/${encodeURIComponent(dmState.dangSuaName)}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              parent_item_group: parentVal,
+              is_group: isGroupVal,
+            }),
+          });
+          dmState.phang = kq.item_groups || [];
+          dmState.cay = kq.tree || [];
+          toast(`Đã cập nhật danh mục "${dmState.dangSuaName}".`);
+          dmVeForm("");
+        }
+        if (typeof dmState.onUpdated === "function") {
+          await dmState.onUpdated(dmState.phang, dmState.cay, tenVuaLuu);
+        }
+      } catch (err) {
+        const errBox = form.querySelector(".sp-canh-bao--do");
+        if (errBox) {
+          errBox.textContent = err.message || "Không thể lưu danh mục.";
+        } else {
+          const d = document.createElement("div");
+          d.className = "sp-canh-bao sp-canh-bao--do";
+          d.setAttribute("role", "alert");
+          d.textContent = err.message || "Không thể lưu danh mục.";
+          form.querySelector(".sp-dm-form")?.prepend(d);
+        }
+      } finally {
+        if (nutLuu) nutLuu.disabled = false;
+      }
+    });
+
+    return div;
+  }
+
+  window.spMoModalDanhMuc = async function spMoModalDanhMuc(onUpdated, triggerEl = null) {
+    const modal = dmDamBaoModal();
+    dmState.cheDo = "them";
+    dmState.dangSuaName = "";
+    dmState.onUpdated = onUpdated;
+    window.spMoModalLop(modal, { triggerEl });
+    try {
+      await dmTaiCay();
+    } catch (err) {
+      const cayBox = modal.querySelector(".sp-dm-cay");
+      if (cayBox) {
+        const pt = window.spPhanTichLoiERP(err);
+        cayBox.innerHTML = `<div class="sp-canh-bao ${pt.muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do"}" role="alert"><b>${esc(pt.tieuDe)}</b><span>${esc(pt.thongDiep)}</span></div>`;
+      }
+    }
+  };
+})();
+/* ---------------- WP-CM-07: Tab Danh sách Sản phẩm (`sp-danh-sach`) ---------------- */
+
+(function () {
+  const CHUA_GAN_TH = "__NONE__";
+
+  const NHAN_TT_THUONG_MAI = {
+    con_hang: { nhan: "Đủ điều kiện giao dịch", lop: "tag--chot" },
+    het_hang: { nhan: "Hết hàng", lop: "tag--huy" },
+    chua_co_gia: { nhan: "Chưa có giá bán", lop: "tag--duyet" },
+    chua_co_bin: { nhan: "Chưa có dữ liệu tồn kho", lop: "tag--plain" },
+    dang_khoa_kiem_ke: { nhan: "Đang khóa kiểm kê", lop: "tag--huy" },
+    ngung_ban: { nhan: "Ngừng bán", lop: "tag--plain" },
+  };
+
+  window.SP_NHAN_TT_THUONG_MAI = NHAN_TT_THUONG_MAI;
+
+  window.spVeGiaBan = function spVeGiaBan(sp) {
+    if (!sp.co_gia || sp.gia_ban_vnd == null) {
+      return '<span class="tag tag--duyet">Chưa có giá</span>';
+    }
+    return `<b>${esc(vnd0(sp.gia_ban_vnd))}</b>`;
+  };
+
+  window.spVeTonKhaDung = function spVeTonKhaDung(sp) {
+    if (sp.hold_active) {
+      const phu = sp.co_bin && sp.ton_kha_dung != null
+        ? `<span class="dh-sub">Khả dụng: ${esc(num(sp.ton_kha_dung))} ${esc(sp.stock_uom || "")}</span>`
+        : "";
+      return `<span class="dh-stack"><span class="tag tag--huy">Đang khóa kiểm kê</span>${phu}</span>`;
+    }
+    if (!sp.co_bin || sp.ton_kha_dung == null) {
+      return '<span class="tag tag--plain">Chưa có dữ liệu tồn kho</span>';
+    }
+    if (Number(sp.ton_kha_dung) <= 0) {
+      return `<span class="dh-stack"><span class="tag tag--huy">Hết hàng</span><span class="dh-sub">0 ${esc(sp.stock_uom || "")}</span></span>`;
+    }
+    return `<span class="dh-stack"><span class="tag tag--chot">Có hàng · ${esc(num(sp.ton_kha_dung))}</span><span class="dh-sub">${esc(sp.stock_uom || "")}</span></span>`;
+  };
+
+  window.spVeTrangThaiKinhDoanh = function spVeTrangThaiKinhDoanh(sp) {
+    if (sp.trang_thai_kinh_doanh === "ngung_ban") {
+      return '<span class="tag tag--plain">Ngừng bán</span>';
+    }
+    if (sp.san_sang_ban) {
+      return `<span class="dh-stack"><span class="tag tag--auto">Đang bán</span><span class="dh-sub">Đủ điều kiện giao dịch</span></span>`;
+    }
+    const tt = NHAN_TT_THUONG_MAI[sp.trang_thai_thuong_mai] || { nhan: "Chưa đủ điều kiện giao dịch" };
+    return `<span class="dh-stack"><span class="tag tag--auto">Đang bán</span><span class="dh-sub">${esc(tt.nhan)}</span></span>`;
+  };
+
+  let dongModalSpHienTai = null;
+  window.spDongNganSanPham = function spDongNganSanPham() {
+    if (typeof dongModalSpHienTai === "function") dongModalSpHienTai(false);
+  };
+
+  window.GAN_TAB["sp-danh-sach"] = function ganTabSanPham(cho) {
+    const spState = {
+      q: "",
+      boLoc: {},
+      page: 1,
+      pageSize: 20,
+      items: [],
+      total: 0,
+      dangTai: false,
+      loiTai: null,
+      sanSangGhi: true,
+      lyDoKhoaGhi: "",
+      boChon: { item_groups: [], brands: [], uoms: [] },
+      daTaiBoChon: false,
+      reqSeq: 0,
+      timTimer: null,
+      modal: {
+        mo: false,
+        cheDo: "xem",
+        maDangMo: "",
+        duLieu: null,
+        canhBao: null,
+        uomTim: "",
+        uomDangMo: false,
+        tepAnhTam: null,
+        blobUrlTam: "",
+      },
+    };
+
+    cho.innerHTML = `
+      <div class="dh-bo">
+        <section class="panel dh-khung">
+          <h2 class="panel__head">Danh sách sản phẩm</h2>
+          <div class="dh-toolbar sp-toolbar">
+            <div class="sp-toolbar__trai">
+              <input type="search" class="cvx__tim dh-search" maxlength="120"
+                placeholder="Tìm theo mã SKU hoặc tên sản phẩm…" aria-label="Tìm theo mã SKU hoặc tên sản phẩm">
+              <div class="nk-loc-wrap">
+                <button type="button" class="btn btn--sm nhan-loc__nut sp-nut-loc-icon" aria-expanded="false"
+                  aria-label="Bộ lọc sản phẩm" title="Bộ lọc sản phẩm">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span class="nhan-loc__dem" hidden>0</span>
+                </button>
+                <div class="nhan-loc__khung nk-loc-pop sp-loc-pop" role="dialog" aria-label="Bộ lọc sản phẩm" hidden></div>
+              </div>
+            </div>
+            <div class="sp-toolbar__phai">
+              <button type="button" class="btn btn--sm" data-sp-mo-dm="1">Quản lý danh mục</button>
+              <button type="button" class="btn btn--sm btn--primary" data-sp-mo-them="1">+ Thêm sản phẩm</button>
+            </div>
+          </div>
+          <div class="dh-ds"><p class="empty">Đang tải danh sách sản phẩm…</p></div>
+          <div class="dh-pager" hidden></div>
+        </section>
+      </div>`;
+
+    const oTim = $(".dh-search", cho);
+    const nutLoc = $(".nhan-loc__nut", cho);
+    const popLoc = $(".sp-loc-pop", cho);
+    const demLoc = $(".nhan-loc__dem", cho);
+    const nutMoDm = $("[data-sp-mo-dm]", cho);
+    const nutMoThem = $("[data-sp-mo-them]", cho);
+    const dsEl = $(".dh-ds", cho);
+    const pagerEl = $(".dh-pager", cho);
+
+    function capNhatQuyenThanhCongCu() {
+      const coSuaSp = coQuyen("san_pham.sua");
+      for (const nut of [nutMoThem, nutMoDm]) {
+        if (!nut) continue;
+        nut.hidden = !coSuaSp;
+        nut.disabled = !spState.sanSangGhi;
+        if (!spState.sanSangGhi && spState.lyDoKhoaGhi) {
+          nut.title = spState.lyDoKhoaGhi;
+        } else {
+          nut.removeAttribute("title");
+        }
+      }
+    }
+
+    const popover = window.spTaoFilterPopover({
+      nutEl: nutLoc,
+      popEl: popLoc,
+      demEl: demLoc,
+      layGiaTri: () => spState.boLoc,
+      layNhom: () => {
+        const dsDm = (spState.boChon.item_groups || []).map((g) => ({
+          value: String(g.name || ""),
+          label: String(g.item_group_name || g.name || ""),
+        })).filter((x) => x.value);
+        const dsTh = [
+          { value: CHUA_GAN_TH, label: "Chưa gắn thương hiệu" },
+          ...(spState.boChon.brands || []).map((b) => ({
+            value: String(b.name || b.brand || ""),
+            label: String(b.brand || b.name || ""),
+          })).filter((x) => x.value),
+        ];
+        return [
+          {
+            key: "trang_thai_kinh_doanh",
+            label: "Trạng thái kinh doanh",
+            options: [
+              { value: "dang_ban", label: "Đang bán" },
+              { value: "ngung_ban", label: "Ngừng bán" },
+            ],
+          },
+          {
+            key: "tinh_trang_ton",
+            label: "Tình trạng tồn kho",
+            options: [
+              { value: "con_hang", label: "Có hàng" },
+              { value: "het_hang", label: "Hết hàng" },
+              { value: "chua_co_bin", label: "Chưa có dữ liệu tồn kho" },
+              { value: "dang_khoa_kiem_ke", label: "Đang khóa kiểm kê" },
+            ],
+          },
+          {
+            key: "tinh_trang_gia",
+            label: "Tình trạng giá bán",
+            options: [
+              { value: "co_gia", label: "Đã có giá bán" },
+              { value: "chua_co_gia", label: "Chưa có giá" },
+            ],
+          },
+          { key: "danh_muc", label: "Danh mục", options: dsDm },
+          { key: "thuong_hieu", label: "Thương hiệu", options: dsTh },
+        ];
+      },
+      onApply: (moi) => {
+        spState.boLoc = moi;
+        spState.page = 1;
+        taiDanhSachSanPham();
+      },
+    });
+
+    async function damBaoBoChon(batBuoc = false) {
+      if (spState.daTaiBoChon && !batBuoc) return;
+      const kq = await api("/san-pham-quan-tri/bo-chon");
+      spState.boChon = {
+        item_groups: kq.item_groups || [],
+        brands: kq.brands || [],
+        uoms: kq.uoms || [],
+      };
+      spState.daTaiBoChon = true;
+    }
+
+    function veBang() {
+      capNhatQuyenThanhCongCu();
+      if (spState.dangTai && !spState.items.length) {
+        dsEl.innerHTML = '<p class="empty">Đang tải danh sách sản phẩm…</p>';
+        pagerEl.hidden = true;
+        return;
+      }
+      if (spState.loiTai) {
+        dsEl.innerHTML = window.spVeKhungLoiERP(spState.loiTai, "data-sp-tai-lai");
+        pagerEl.hidden = true;
+        return;
+      }
+      if (!spState.items.length) {
+        dsEl.innerHTML = `<div class="dh-empty"><p class="empty">Không có sản phẩm nào khớp điều kiện tìm kiếm và bộ lọc hiện tại.</p></div>`;
+        pagerEl.hidden = true;
+        return;
+      }
+
+      const dongBang = spState.items.map((sp) => {
+        const dangMo = spState.modal.mo && spState.modal.maDangMo === sp.item_code;
+        const anh = sp.anh_url
+          ? `<img class="kho__anh" src="${esc(sp.anh_url)}" alt="${esc(sp.item_name)}" loading="lazy">`
+          : `<span class="kho__anh kho__anh--trong" aria-hidden="true">—</span>`;
+        const thText = sp.brand ? esc(sp.brand) : "Chưa gắn thương hiệu";
+        return `<tr class="${dangMo ? "is-on" : ""}">
+          <td>
+            <div class="kho-sp">
+              ${anh}
+              <div>
+                <b>${esc(sp.item_name)}</b>
+                <div class="dh-sub"><code class="sp-code">${esc(sp.item_code)}</code> · ${thText}</div>
+              </div>
+            </div>
+          </td>
+          <td>${esc(sp.item_group || "—")}</td>
+          <td class="bang__so">${window.spVeGiaBan(sp)}</td>
+          <td>${window.spVeTonKhaDung(sp)}</td>
+          <td>${window.spVeTrangThaiKinhDoanh(sp)}</td>
+          <td><button type="button" class="btn btn--sm btn--ghost" data-sp-xem-hang="${esc(sp.item_code)}">Xem chi tiết</button></td>
+        </tr>`;
+      }).join("");
+
+      const theMobile = spState.items.map((sp) => `
+        <article class="dh-card">
+          <div class="dh-card__top">
+            <div>
+              <b>${esc(sp.item_name)}</b>
+              <div class="dh-sub"><code class="sp-code">${esc(sp.item_code)}</code> · ${esc(sp.item_group || "—")}</div>
+            </div>
+            ${window.spVeTrangThaiKinhDoanh(sp)}
+          </div>
+          <div class="dh-card__mid">
+            <div><span class="hint">Giá bán:</span> ${window.spVeGiaBan(sp)}</div>
+            <div><span class="hint">Tồn khả dụng:</span> ${window.spVeTonKhaDung(sp)}</div>
+          </div>
+          <div class="dh-card__acts">
+            <button type="button" class="btn btn--sm btn--ghost" data-sp-xem-hang="${esc(sp.item_code)}">Xem chi tiết</button>
+          </div>
+        </article>`).join("");
+
+      dsEl.innerHTML = `
+        <div class="bang-cuon">
+          <table class="bang">
+            <thead>
+              <tr>
+                <th>Sản phẩm</th>
+                <th>Danh mục</th>
+                <th class="bang__so">Giá bán hiện hành</th>
+                <th>Tồn khả dụng</th>
+                <th>Trạng thái kinh doanh</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>${dongBang}</tbody>
+          </table>
+        </div>
+        <div class="dh-cards">${theMobile}</div>`;
+
+      window.spVePhanTrang(pagerEl, {
+        page: spState.page,
+        pageSize: spState.pageSize,
+        total: spState.total,
+        attr: "data-sp-page",
+      });
+    }
+
+    async function taiDanhSachSanPham() {
+      const seq = ++spState.reqSeq;
+      spState.dangTai = true;
+      spState.loiTai = null;
+      veBang();
+
+      const params = new URLSearchParams();
+      if (spState.q.trim()) params.set("q", spState.q.trim());
+      params.set("page", String(spState.page));
+      params.set("page_size", String(spState.pageSize));
+      for (const k of ["danh_muc", "thuong_hieu", "trang_thai_kinh_doanh", "tinh_trang_ton", "tinh_trang_gia"]) {
+        for (const v of (spState.boLoc[k] || [])) {
+          params.append(k, v);
+        }
+      }
+
+      try {
+        await damBaoBoChon(false);
+        const kq = await api(`/san-pham-quan-tri?${params.toString()}`);
+        if (seq !== spState.reqSeq) return;
+        spState.items = kq.items || [];
+        spState.total = Number(kq.total || 0);
+        spState.dangTai = false;
+        spState.sanSangGhi = true;
+        spState.lyDoKhoaGhi = "";
+        veBang();
+      } catch (err) {
+        if (seq !== spState.reqSeq) return;
+        const pt = window.spPhanTichLoiERP(err);
+        spState.dangTai = false;
+        spState.items = [];
+        spState.total = 0;
+        spState.loiTai = pt;
+        spState.sanSangGhi = pt.choPhepGhi;
+        spState.lyDoKhoaGhi = pt.choPhepGhi ? "" : `${pt.tieuDe}: ${pt.huongDan || pt.thongDiep}`;
+        veBang();
+      }
+    }
+
+    const boDieuKhienModal = window.spKhoiTaoModalSanPham({
+      spState,
+      damBaoBoChon,
+      veBang,
+      taiDanhSachSanPham,
+    });
+    dongModalSpHienTai = boDieuKhienModal.dongModal;
+
+    oTim?.addEventListener("input", () => {
+      clearTimeout(spState.timTimer);
+      spState.timTimer = setTimeout(() => {
+        spState.q = oTim.value || "";
+        spState.page = 1;
+        taiDanhSachSanPham();
+      }, 260);
+    });
+
+    cho.addEventListener("click", async (e) => {
+      const btnDm = e.target.closest("[data-sp-mo-dm]");
+      if (btnDm && !btnDm.disabled) {
+        await window.spMoModalDanhMuc(async (phang) => {
+          spState.boChon.item_groups = phang || [];
+          spState.daTaiBoChon = true;
+        }, btnDm);
+        return;
+      }
+      const btnThem = e.target.closest("[data-sp-mo-them]");
+      if (btnThem && !btnThem.disabled) {
+        await boDieuKhienModal.moThemMoi(btnThem);
+        return;
+      }
+      if (e.target.closest("[data-sp-tai-lai]")) {
+        taiDanhSachSanPham();
+        return;
+      }
+      const btnPage = e.target.closest("[data-sp-page]");
+      if (btnPage && !btnPage.disabled) {
+        spState.page = Math.max(1, Number(btnPage.dataset.spPage || 1));
+        taiDanhSachSanPham();
+        return;
+      }
+      const btnXem = e.target.closest("[data-sp-xem-hang]");
+      if (btnXem) {
+        await boDieuKhienModal.moXemSanPham(btnXem.dataset.spXemHang, null, btnXem);
+      }
+    });
+
+    cho.addEventListener("tab:hien", () => {
+      capNhatQuyenThanhCongCu();
+      popover.capNhatHuyHieu(spState.boLoc);
+      taiDanhSachSanPham();
+    });
+
+    capNhatQuyenThanhCongCu();
+    taiDanhSachSanPham();
+  };
+})();
+/* ---------------- WP-CM-07: Modal căn giữa Thêm / Xem / Sửa Sản phẩm & Giá bán (Mục 3) ---------------- */
+
+(function () {
+  const DUNG_LUONG_ANH_MAX = 5 * 1024 * 1024;
+  const DUOI_ANH_HOP_LE = /\.(jpe?g|png|webp)$/i;
+
+  window.spKhoiTaoModalSanPham = function spKhoiTaoModalSanPham({
+    spState,
+    damBaoBoChon,
+    veBang,
+    taiDanhSachSanPham,
+  }) {
+    let modalEl = document.getElementById("spModalSanPham");
+    if (!modalEl) {
+      modalEl = document.createElement("div");
+      modalEl.id = "spModalSanPham";
+      modalEl.className = "cong cong--hop sp-modal-hop is-off";
+      modalEl.setAttribute("role", "dialog");
+      modalEl.setAttribute("aria-modal", "true");
+      modalEl.setAttribute("aria-label", "Thông tin sản phẩm");
+      document.body.append(modalEl);
+    }
+
+    function giaiPhongBlobAnh() {
+      if (spState.modal.blobUrlTam) {
+        URL.revokeObjectURL(spState.modal.blobUrlTam);
+        spState.modal.blobUrlTam = "";
+      }
+      spState.modal.tepAnhTam = null;
+    }
+
+    function dongModal(traFocus = true) {
+      if (!spState.modal.mo && modalEl.classList.contains("is-off")) return;
+      giaiPhongBlobAnh();
+      spState.modal.mo = false;
+      spState.modal.maDangMo = "";
+      spState.modal.canhBao = null;
+      spState.modal.uomDangMo = false;
+      spState.modal.uomTim = "";
+      window.spDongModalLop(modalEl, traFocus);
+      modalEl.innerHTML = "";
+      veBang();
+    }
+
+    function dongPopUom(traFocus = false) {
+      spState.modal.uomDangMo = false;
+      const pop = modalEl.querySelector("[data-sp-uom-pop]");
+      const nut = modalEl.querySelector("[data-sp-uom-mo]");
+      if (pop) pop.hidden = true;
+      nut?.setAttribute("aria-expanded", "false");
+      if (traFocus && nut) nut.focus();
+    }
+
+    function veCanhBaoModal() {
+      const cb = spState.modal.canhBao;
+      if (!cb || !cb.chu) return "";
+      const lop = cb.muc === "do" ? "sp-canh-bao--do" : cb.muc === "xanh" ? "sp-canh-bao--xanh" : "sp-canh-bao--vang";
+      const nutDoiSoat = cb.canDoiSoat && spState.modal.maDangMo
+        ? `<div><button type="button" class="btn btn--sm btn--primary" data-sp-doi-soat="${esc(spState.modal.maDangMo)}">Kiểm tra lại trạng thái mới nhất</button></div>`
+        : "";
+      return `<div class="sp-canh-bao ${lop}" role="alert"><span>${esc(cb.chu)}</span>${nutDoiSoat}</div>`;
+    }
+
+    function taoOptionsDanhMucHtml(giaTriChon) {
+      const dsNhom = spState.boChon.item_groups || [];
+      return [
+        `<option value=""${!giaTriChon ? " selected" : ""} disabled>Chọn danh mục</option>`,
+        ...dsNhom.map((g) => {
+          const val = String(g.name || "");
+          const nhan = `${g.item_group_name || val}${Number(g.is_group || 0) === 1 ? " (nhóm)" : ""}`;
+          return `<option value="${esc(val)}"${val === giaTriChon ? " selected" : ""}>${esc(nhan)}</option>`;
+        }),
+      ].join("");
+    }
+
+    function veDanhSachUomHtml(uomDangChon) {
+      const tk = (spState.modal.uomTim || "").trim().toLowerCase();
+      const ds = (spState.boChon.uoms || []).filter((u) => {
+        const ma = String(u.name || "");
+        const ten = String(u.uom_name || ma);
+        return !tk || ma.toLowerCase().includes(tk) || ten.toLowerCase().includes(tk);
+      });
+      if (!ds.length) return '<span class="hint" style="padding:6px 8px">Không tìm thấy đơn vị tính phù hợp</span>';
+      return ds.slice(0, 120).map((u) => {
+        const val = String(u.name || "");
+        const nhan = String(u.uom_name || val);
+        const isOn = val === uomDangChon;
+        return `<button type="button" class="sp-uom-muc${isOn ? " is-on" : ""}" data-sp-uom-chon="${esc(val)}">
+          <span>${esc(nhan)}</span>${nhan !== val ? `<span class="hint">${esc(val)}</span>` : ""}
+        </button>`;
+      }).join("");
+    }
+
+    function capNhatPreviewAnhTrongDom() {
+      const hopXem = modalEl.querySelector("[data-sp-anh-preview]");
+      const tenEl = modalEl.querySelector("[data-sp-anh-ten]");
+      const nutBo = modalEl.querySelector("[data-sp-bo-anh]");
+      const nutChon = modalEl.querySelector("[data-sp-chon-anh]");
+      if (!hopXem) return;
+
+      const sp = spState.modal.duLieu || {};
+      const urlHien = spState.modal.blobUrlTam || sp.anh_url || "";
+      if (urlHien) {
+        hopXem.classList.add("co-anh");
+        hopXem.innerHTML = `<img src="${esc(urlHien)}" alt="${esc(sp.item_name || "Ảnh sản phẩm")}">`;
+      } else {
+        hopXem.classList.remove("co-anh");
+        hopXem.textContent = "Chưa có ảnh";
+      }
+      if (tenEl) {
+        tenEl.textContent = spState.modal.tepAnhTam
+          ? `Đã chọn: ${spState.modal.tepAnhTam.name}`
+          : "Định dạng JPG, PNG, WEBP · tối đa 5MB";
+      }
+      if (nutChon) nutChon.textContent = urlHien ? "Đổi hình ảnh" : "Tải ảnh lên";
+      if (nutBo) nutBo.hidden = !spState.modal.tepAnhTam;
+    }
+
+    function veModal(triggerEl = null) {
+      if (!spState.modal.mo) {
+        dongModal(false);
+        return;
+      }
+      const cheDo = spState.modal.cheDo;
+      const sp = spState.modal.duLieu || {};
+      const coSuaSp = coQuyen("san_pham.sua") && spState.sanSangGhi;
+      const coSuaGia = coQuyen("gia_ban.sua") && spState.sanSangGhi;
+
+      if (cheDo === "xem") {
+        const tt = window.SP_NHAN_TT_THUONG_MAI[sp.trang_thai_thuong_mai] || { nhan: sp.trang_thai_thuong_mai || "—", lop: "tag--plain" };
+        const anh = sp.anh_url
+          ? `<div class="sp-anh-xem co-anh"><img src="${esc(sp.anh_url)}" alt="${esc(sp.item_name)}"></div>`
+          : `<div class="sp-anh-xem">Chưa có ảnh</div>`;
+        const ngungBan = sp.trang_thai_kinh_doanh === "ngung_ban";
+
+        modalEl.innerHTML = `
+          <div class="cong__form">
+            <div class="sp-modal__dau">
+              <div>
+                <h2 class="sp-modal__tieu-de">${esc(sp.item_name || sp.item_code)}</h2>
+                <p class="sp-modal__phu">Mã SKU: <code class="sp-code">${esc(sp.item_code)}</code> · Kho ${esc(sp.warehouse || "—")}</p>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-sp-dong-modal="1" aria-label="Đóng hộp thoại">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              ${veCanhBaoModal()}
+              <div class="sp-anh-tai">
+                ${anh}
+                <div class="dh-stack">
+                  <div>${window.spVeTrangThaiKinhDoanh(sp)}</div>
+                  <div><span class="tag ${tt.lop}">${esc(tt.nhan)}</span></div>
+                </div>
+              </div>
+              <div class="sp-phan-nhom">
+                <dl class="sp-dl">
+                  <dt>Tên sản phẩm</dt><dd><b>${esc(sp.item_name || "—")}</b></dd>
+                  <dt>Mã SKU</dt><dd><code class="sp-code">${esc(sp.item_code)}</code></dd>
+                  <dt>Danh mục</dt><dd>${esc(sp.item_group || "—")}</dd>
+                  <dt>Thương hiệu</dt><dd>${sp.brand ? esc(sp.brand) : '<span class="hint" style="margin:0">Chưa gắn thương hiệu</span>'}</dd>
+                  <dt>Đơn vị tính</dt><dd>${esc(sp.stock_uom || "—")}</dd>
+                  <dt>Giá bán hiện hành</dt><dd>${window.spVeGiaBan(sp)}</dd>
+                  <dt>Tồn khả dụng</dt><dd>${window.spVeTonKhaDung(sp)}</dd>
+                  <dt>Mô tả cơ bản</dt><dd>${sp.description ? esc(sp.description) : '<span class="hint" style="margin:0">Chưa có mô tả</span>'}</dd>
+                </dl>
+              </div>
+            </div>
+            <div class="sp-modal__chan sp-modal__chan--hai-ben">
+              <div>${coQuyen("kho.doc") ? `<button type="button" class="btn btn--sm btn--ghost" data-sp-sang-kho="${esc(sp.item_code)}">Xem tồn kho chi tiết →</button>` : ""}</div>
+              <div class="sp-toolbar__phai">
+                ${coSuaSp ? `<button type="button" class="btn btn--sm ${ngungBan ? "btn--go" : "btn--halt"}" data-sp-doi-tt="${ngungBan ? "mo" : "ngung"}">${ngungBan ? "Mở bán lại" : "Ngừng bán"}</button>` : ""}
+                ${!coSuaSp && coSuaGia ? `<button type="button" class="btn btn--sm btn--primary" data-sp-gia-rieng="1">${sp.co_gia ? "Cập nhật giá bán" : "Thiết lập giá bán"}</button>` : ""}
+                ${coSuaSp ? `<button type="button" class="btn btn--sm btn--primary" data-sp-sua="1">Chỉnh sửa</button>` : ""}
+              </div>
+            </div>
+          </div>`;
+      } else if (cheDo === "gia_rieng") {
+        modalEl.innerHTML = `
+          <form class="cong__form sp-form-gia">
+            <div class="sp-modal__dau">
+              <div>
+                <h2 class="sp-modal__tieu-de">Cập nhật giá bán sản phẩm</h2>
+                <p class="sp-modal__phu"><code class="sp-code">${esc(sp.item_code)}</code> · ${esc(sp.item_name || "")}</p>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-sp-dong-modal="1" aria-label="Đóng hộp thoại">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              ${veCanhBaoModal()}
+              <label class="field">
+                <span>Giá bán lẻ (VND) *</span>
+                <input type="number" name="gia_ban_vnd" data-sp-focus-dau="1" min="0" step="1" required
+                  value="${sp.gia_ban_vnd != null ? esc(String(sp.gia_ban_vnd)) : ""}" placeholder="Ví dụ: 350000">
+              </label>
+              <p class="hint" style="margin:0">Giá bán được lưu theo số nguyên đồng Việt Nam và áp dụng ngay cho các báo giá mới.</p>
+            </div>
+            <div class="sp-modal__chan">
+              <button type="button" class="btn btn--sm btn--ghost" data-sp-quay-xem="${esc(sp.item_code)}">Xem chi tiết</button>
+              <button type="submit" class="btn btn--sm btn--primary">Lưu giá bán</button>
+            </div>
+          </form>`;
+      } else {
+        const laThem = cheDo === "them";
+        const dsNhomChon = spState.boChon.item_groups || [];
+        const dsBrandChon = spState.boChon.brands || [];
+        const dsUomChon = spState.boChon.uoms || [];
+
+        const uomHienTai = String(sp.stock_uom || "");
+        const uomObj = dsUomChon.find((u) => String(u.name || "") === uomHienTai);
+        const uomNhan = uomHienTai ? String(uomObj?.uom_name || uomHienTai) : "Chọn đơn vị tính";
+        const nhomMacDinh = sp.item_group || (dsNhomChon.find((g) => Number(g.is_group || 0) === 0)?.name) || "";
+
+        const optBrand = [
+          `<option value="">Chưa gắn thương hiệu</option>`,
+          ...dsBrandChon.map((b) => {
+            const val = String(b.name || b.brand || "");
+            return `<option value="${esc(val)}"${val === String(sp.brand || "") ? " selected" : ""}>${esc(b.brand || val)}</option>`;
+          }),
+        ].join("");
+
+        modalEl.innerHTML = `
+          <form class="cong__form sp-form-chinh">
+            <div class="sp-modal__dau">
+              <div>
+                <h2 class="sp-modal__tieu-de">${laThem ? "Thêm sản phẩm mới" : "Chỉnh sửa sản phẩm"}</h2>
+                ${!laThem ? `<p class="sp-modal__phu">Mã SKU: <code class="sp-code">${esc(sp.item_code)}</code></p>` : ""}
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-sp-dong-modal="1" aria-label="Đóng hộp thoại">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              ${veCanhBaoModal()}
+              <div class="sp-anh-tai">
+                <div class="sp-anh-xem" data-sp-anh-preview="1">Chưa có ảnh</div>
+                <div class="sp-anh-tai__noi">
+                  <div class="sp-anh-tai__nut-hang">
+                    <button type="button" class="btn btn--sm" data-sp-chon-anh="1">Tải ảnh lên</button>
+                    <button type="button" class="btn btn--sm btn--ghost" data-sp-bo-anh="1" hidden>Bỏ ảnh vừa chọn</button>
+                    <input type="file" name="anh_tep" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
+                  </div>
+                  <span class="sp-anh-tai__ten" data-sp-anh-ten="1">Định dạng JPG, PNG, WEBP · tối đa 5MB</span>
+                </div>
+              </div>
+
+              <label class="field">
+                <span>Tên sản phẩm *</span>
+                <input name="item_name" data-sp-focus-dau="1" value="${esc(sp.item_name || "")}" required maxlength="255" placeholder="Nhập tên sản phẩm hiển thị với khách hàng">
+              </label>
+
+              <div class="sp-luoi-2">
+                <label class="field">
+                  <span>Mã SKU *</span>
+                  <input name="item_code" value="${esc(sp.item_code || "")}" ${laThem ? "required" : "disabled"} maxlength="140" placeholder="Ví dụ: SRM-B5-30ML">
+                </label>
+                <div class="field sp-uom-boc">
+                  <span>Đơn vị tính *</span>
+                  <input type="hidden" name="stock_uom" value="${esc(uomHienTai)}">
+                  <button type="button" class="sp-uom-nut${uomHienTai ? "" : " is-placeholder"}" data-sp-uom-mo="1" aria-expanded="false" aria-haspopup="listbox">
+                    <span data-sp-uom-nhan="1">${esc(uomNhan)}</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+                  <div class="sp-uom-pop" data-sp-uom-pop="1" hidden>
+                    <input type="search" data-sp-uom-tim="1" value="${esc(spState.modal.uomTim)}" placeholder="Tìm nhanh đơn vị tính…">
+                    <div class="sp-uom-ds" role="listbox">${veDanhSachUomHtml(uomHienTai)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sp-luoi-2">
+                <label class="field">
+                  <span class="sp-nhan-hang">
+                    <span>Danh mục *</span>
+                    ${coSuaSp ? '<button type="button" class="sp-link-nhanh" data-sp-dm-tu-form="1">+ Quản lý danh mục</button>' : ""}
+                  </span>
+                  <select name="item_group" required>${taoOptionsDanhMucHtml(nhomMacDinh)}</select>
+                </label>
+                <label class="field">
+                  <span>Thương hiệu</span>
+                  <select name="brand">${optBrand}</select>
+                </label>
+              </div>
+
+              <div class="sp-phan-nhom">
+                <div class="sp-luoi-2">
+                  <label class="field">
+                    <span>Giá bán (VND)</span>
+                    <input type="number" name="gia_ban_vnd" min="0" step="1"
+                      value="${sp.gia_ban_vnd != null ? esc(String(sp.gia_ban_vnd)) : ""}"
+                      ${coSuaGia ? "" : "disabled"}
+                      placeholder="${coSuaGia ? "Để trống nếu chưa thiết lập giá" : "Tài khoản chưa có quyền sửa giá"}">
+                  </label>
+                  <label class="field">
+                    <span>Trạng thái kinh doanh</span>
+                    <select name="trang_thai_kinh_doanh">
+                      <option value="dang_ban"${sp.trang_thai_kinh_doanh !== "ngung_ban" ? " selected" : ""}>Đang bán</option>
+                      <option value="ngung_ban"${sp.trang_thai_kinh_doanh === "ngung_ban" ? " selected" : ""}>Ngừng bán</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field">
+                  <span>Mô tả cơ bản</span>
+                  <textarea name="description" rows="2" maxlength="5000" placeholder="Thông tin quy cách, dung tích hoặc ghi chú ngắn gọn…">${esc(sp.description || "")}</textarea>
+                </label>
+              </div>
+            </div>
+            <div class="sp-modal__chan">
+              ${!laThem ? `<button type="button" class="btn btn--sm btn--ghost" data-sp-quay-xem="${esc(sp.item_code)}">Hủy</button>` : `<button type="button" class="btn btn--sm btn--ghost" data-sp-dong-modal="1">Hủy</button>`}
+              <button type="submit" class="btn btn--sm btn--primary">${laThem ? "Tạo sản phẩm" : "Lưu thay đổi"}</button>
+            </div>
+          </form>`;
+        capNhatPreviewAnhTrongDom();
+      }
+
+      if (modalEl.classList.contains("is-off")) {
+        window.spMoModalLop(modalEl, {
+          triggerEl,
+          onClose: () => {
+            giaiPhongBlobAnh();
+            spState.modal.mo = false;
+            spState.modal.maDangMo = "";
+            spState.modal.uomDangMo = false;
+            veBang();
+          },
+          truocKhiEscape: () => {
+            if (spState.modal.uomDangMo) {
+              dongPopUom(true);
+              return true;
+            }
+            return false;
+          },
+        });
+      }
+    }
+
+    async function moXemSanPham(ma, canhBao = null, triggerEl = null) {
+      giaiPhongBlobAnh();
+      spState.modal.mo = true;
+      spState.modal.cheDo = "xem";
+      spState.modal.maDangMo = ma;
+      spState.modal.canhBao = canhBao;
+      modalEl.innerHTML = `<div class="cong__form"><div class="sp-modal__than"><p class="empty">Đang tải thông tin ${esc(ma)}…</p></div></div>`;
+      if (modalEl.classList.contains("is-off")) {
+        window.spMoModalLop(modalEl, { triggerEl, onClose: () => { spState.modal.mo = false; spState.modal.maDangMo = ""; veBang(); } });
+      }
+      veBang();
+      try {
+        await damBaoBoChon(false);
+        const kq = await api(`/san-pham-quan-tri/${encodeURIComponent(ma)}`);
+        spState.modal.duLieu = kq.san_pham;
+        veModal();
+      } catch (err) {
+        const pt = window.spPhanTichLoiERP(err);
+        modalEl.innerHTML = `
+          <div class="cong__form">
+            <div class="sp-modal__dau">
+              <h2 class="sp-modal__tieu-de">${esc(pt.tieuDe)}</h2>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-sp-dong-modal="1" aria-label="Đóng">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              <div class="sp-canh-bao ${pt.muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do"}" role="alert"><span>${esc(pt.thongDiep)}</span></div>
+            </div>
+          </div>`;
+      }
+    }
+
+    async function moThemMoi(triggerEl = null) {
+      try {
+        await damBaoBoChon(false);
+      } catch (err) {
+        const pt = window.spPhanTichLoiERP(err);
+        toast(pt.thongDiep, true);
+        return;
+      }
+      giaiPhongBlobAnh();
+      spState.modal = {
+        mo: true,
+        cheDo: "them",
+        maDangMo: "",
+        duLieu: { trang_thai_kinh_doanh: "dang_ban", stock_uom: "" },
+        canhBao: null,
+        uomTim: "",
+        uomDangMo: false,
+        tepAnhTam: null,
+        blobUrlTam: "",
+      };
+      veBang();
+      veModal(triggerEl);
+    }
+
+    async function taiAnhNeuCo(maSp) {
+      const tep = spState.modal.tepAnhTam;
+      if (!tep) return null;
+      const fd = new FormData();
+      fd.append("file", tep);
+      const res = await fetch(`/api/san-pham-quan-tri/${encodeURIComponent(maSp)}/anh`, {
+        method: "POST",
+        credentials: "same-origin",
+        body: fd,
+      });
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!res.ok) {
+        const ct = body && (body.detail || body);
+        const msg = typeof ct === "string" ? ct : (ct?.thong_diep || `Lỗi tải ảnh (${res.status})`);
+        throw new Error(msg);
+      }
+      return body?.san_pham || null;
+    }
+
+    function hienLoiTrenFormModal(form, thongDiep, muc = "do") {
+      let hop = form.querySelector(".sp-canh-bao");
+      if (!hop) {
+        hop = document.createElement("div");
+        form.querySelector(".sp-modal__than")?.prepend(hop);
+      }
+      hop.className = `sp-canh-bao ${muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do"}`;
+      hop.setAttribute("role", "alert");
+      hop.textContent = thongDiep;
+      hop.scrollIntoView({ block: "nearest" });
+    }
+
+    if (!modalEl._daGanSuKienSp) {
+      modalEl._daGanSuKienSp = true;
+
+      modalEl.addEventListener("mousedown", (e) => {
+        if (spState.modal.uomDangMo && !e.target.closest(".sp-uom-boc")) dongPopUom(false);
+      });
+
+      modalEl.addEventListener("click", async (e) => {
+        if (e.target === modalEl || e.target.closest("[data-sp-dong-modal]")) {
+          dongModal(true);
+          return;
+        }
+        const btnQuayXem = e.target.closest("[data-sp-quay-xem]");
+        if (btnQuayXem) {
+          await moXemSanPham(btnQuayXem.dataset.spQuayXem);
+          return;
+        }
+        if (e.target.closest("[data-sp-sua]")) {
+          giaiPhongBlobAnh();
+          spState.modal.cheDo = "sua";
+          spState.modal.canhBao = null;
+          spState.modal.uomDangMo = false;
+          spState.modal.uomTim = "";
+          veModal();
+          return;
+        }
+        if (e.target.closest("[data-sp-gia-rieng]")) {
+          spState.modal.cheDo = "gia_rieng";
+          spState.modal.canhBao = null;
+          veModal();
+          return;
+        }
+        if (e.target.closest("[data-sp-chon-anh]")) {
+          modalEl.querySelector('input[name="anh_tep"]')?.click();
+          return;
+        }
+        if (e.target.closest("[data-sp-bo-anh]")) {
+          giaiPhongBlobAnh();
+          const inp = modalEl.querySelector('input[name="anh_tep"]');
+          if (inp) inp.value = "";
+          capNhatPreviewAnhTrongDom();
+          return;
+        }
+        const btnDmForm = e.target.closest("[data-sp-dm-tu-form]");
+        if (btnDmForm) {
+          await window.spMoModalDanhMuc(async (phang, _cay, tenVuaTao) => {
+            spState.boChon.item_groups = phang || [];
+            spState.daTaiBoChon = true;
+            const selNhom = modalEl.querySelector('select[name="item_group"]');
+            if (selNhom) {
+              const dangChon = tenVuaTao || selNhom.value || "";
+              selNhom.innerHTML = taoOptionsDanhMucHtml(dangChon);
+              if (dangChon) selNhom.value = dangChon;
+            }
+          }, btnDmForm);
+          return;
+        }
+        const btnMoUom = e.target.closest("[data-sp-uom-mo]");
+        if (btnMoUom) {
+          const pop = modalEl.querySelector("[data-sp-uom-pop]");
+          if (!pop) return;
+          if (spState.modal.uomDangMo) {
+            dongPopUom(false);
+          } else {
+            spState.modal.uomDangMo = true;
+            pop.hidden = false;
+            btnMoUom.setAttribute("aria-expanded", "true");
+            const oTimUom = pop.querySelector("[data-sp-uom-tim]");
+            if (oTimUom) setTimeout(() => oTimUom.focus(), 0);
+          }
+          return;
+        }
+        const btnChonUom = e.target.closest("[data-sp-uom-chon]");
+        if (btnChonUom) {
+          const uomVal = btnChonUom.dataset.spUomChon || "";
+          const hid = modalEl.querySelector('input[name="stock_uom"]');
+          const nhanEl = modalEl.querySelector("[data-sp-uom-nhan]");
+          const nutMo = modalEl.querySelector("[data-sp-uom-mo]");
+          const uomObj = (spState.boChon.uoms || []).find((u) => String(u.name || "") === uomVal);
+          if (hid) hid.value = uomVal;
+          if (nhanEl) nhanEl.textContent = String(uomObj?.uom_name || uomVal || "Chọn đơn vị tính");
+          nutMo?.classList.toggle("is-placeholder", !uomVal);
+          const dsUomBox = modalEl.querySelector(".sp-uom-ds");
+          if (dsUomBox) dsUomBox.innerHTML = veDanhSachUomHtml(uomVal);
+          dongPopUom(true);
+          return;
+        }
+        const btnSangKho = e.target.closest("[data-sp-sang-kho]");
+        if (btnSangKho) {
+          const sku = btnSangKho.dataset.spSangKho;
+          dongModal(false);
+          if (typeof khoState !== "undefined") {
+            khoState.q = sku;
+            khoState.page = 1;
+            const oKho = $("#khoSearch");
+            if (oKho) oKho.value = sku;
+          }
+          doiMan("kho");
+          return;
+        }
+        const btnDoiSoat = e.target.closest("[data-sp-doi-soat]");
+        if (btnDoiSoat) {
+          const sku = btnDoiSoat.dataset.spDoiSoat;
+          await moXemSanPham(sku, { muc: "xanh", chu: "Đã cập nhật lại trạng thái mới nhất của sản phẩm." });
+          await taiDanhSachSanPham();
+          return;
+        }
+        const btnDoiTt = e.target.closest("[data-sp-doi-tt]");
+        if (btnDoiTt && spState.modal.duLieu) {
+          const sp = spState.modal.duLieu;
+          const sangNgung = btnDoiTt.dataset.spDoiTt === "ngung";
+          const xacNhan = await hoiHop({
+            tieu_de: sangNgung ? `Ngừng bán ${sp.item_code}?` : `Mở bán lại ${sp.item_code}?`,
+            phu: sp.item_name || "",
+            anh_huong: sangNgung
+              ? [
+                  "Sản phẩm chuyển sang trạng thái Ngừng bán.",
+                  "Các đơn hàng mới sẽ không thể chọn sản phẩm này cho tới khi mở bán lại.",
+                ]
+              : [
+                  "Sản phẩm chuyển sang trạng thái Đang bán.",
+                  "Sản phẩm cần có đủ giá bán và tồn kho khả dụng để lên đơn.",
+                ],
+            nut: sangNgung ? "Xác nhận ngừng bán" : "Xác nhận mở bán lại",
+            nguy_hiem: sangNgung,
+          });
+          if (!xacNhan) return;
+          try {
+            const kq = await api(`/san-pham-quan-tri/${encodeURIComponent(sp.item_code)}/trang-thai-ban`, {
+              method: "POST",
+              body: JSON.stringify({ ngung_ban: sangNgung }),
+            });
+            spState.modal.duLieu = kq.san_pham;
+            spState.modal.canhBao = null;
+            toast(sangNgung ? `Đã ngừng bán ${sp.item_code}.` : `Đã mở bán lại ${sp.item_code}.`);
+            veModal();
+            await taiDanhSachSanPham();
+          } catch (err) {
+            const ct = err.chi_tiet || {};
+            spState.modal.canhBao = {
+              muc: ct.ket_qua_chua_xac_dinh ? "vang" : "do",
+              chu: err.message || "Không đổi được trạng thái kinh doanh.",
+              canDoiSoat: Boolean(ct.ket_qua_chua_xac_dinh),
+            };
+            veModal();
+          }
+        }
+      });
+
+      modalEl.addEventListener("input", (e) => {
+        if (e.target.matches("[data-sp-uom-tim]")) {
+          spState.modal.uomTim = e.target.value || "";
+          const uomVal = modalEl.querySelector('input[name="stock_uom"]')?.value || "";
+          const dsBox = modalEl.querySelector(".sp-uom-ds");
+          if (dsBox) dsBox.innerHTML = veDanhSachUomHtml(uomVal);
+        }
+      });
+
+      modalEl.addEventListener("change", (e) => {
+        if (e.target.name === "anh_tep") {
+          const tep = e.target.files && e.target.files[0];
+          const form = e.target.closest("form");
+          if (!tep) return;
+          if (!DUOI_ANH_HOP_LE.test(tep.name || "")) {
+            e.target.value = "";
+            if (form) hienLoiTrenFormModal(form, "Chỉ hỗ trợ tệp hình ảnh định dạng JPG, PNG hoặc WEBP.");
+            return;
+          }
+          if (tep.size > DUNG_LUONG_ANH_MAX) {
+            e.target.value = "";
+            if (form) hienLoiTrenFormModal(form, "Dung lượng ảnh vượt quá mức tối đa 5MB.");
+            return;
+          }
+          if (spState.modal.blobUrlTam) URL.revokeObjectURL(spState.modal.blobUrlTam);
+          spState.modal.tepAnhTam = tep;
+          spState.modal.blobUrlTam = URL.createObjectURL(tep);
+          capNhatPreviewAnhTrongDom();
+        }
+      });
+
+      modalEl.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const nutSub = form.querySelector('button[type="submit"]');
+
+        if (form.classList.contains("sp-form-gia")) {
+          const sku = spState.modal.maDangMo;
+          const giaRaw = (form.querySelector('input[name="gia_ban_vnd"]')?.value || "").trim();
+          if (nutSub) nutSub.disabled = true;
+          try {
+            const kq = await api(`/san-pham-quan-tri/${encodeURIComponent(sku)}/gia`, {
+              method: "PUT",
+              body: JSON.stringify({ gia_ban_vnd: giaRaw }),
+            });
+            spState.modal.duLieu = kq.san_pham;
+            spState.modal.cheDo = "xem";
+            spState.modal.canhBao = null;
+            toast(`Đã cập nhật giá bán ${vnd0(kq.gia_ban_vnd)} cho ${sku}.`);
+            veModal();
+            await taiDanhSachSanPham();
+          } catch (err) {
+            const ct = err.chi_tiet || {};
+            if (ct.ket_qua_chua_xac_dinh) {
+              spState.modal.canhBao = { muc: "vang", chu: err.message, canDoiSoat: true };
+              veModal();
+              return;
+            }
+            hienLoiTrenFormModal(form, err.message || "Không lưu được giá bán.");
+          } finally {
+            if (nutSub && form.isConnected) nutSub.disabled = false;
+          }
+          return;
+        }
+
+        if (!form.classList.contains("sp-form-chinh")) return;
+        const laThem = spState.modal.cheDo === "them";
+        const coSuaGia = coQuyen("gia_ban.sua");
+        const sku = laThem
+          ? (form.querySelector('input[name="item_code"]')?.value || "").trim()
+          : spState.modal.maDangMo;
+        const tenSp = (form.querySelector('input[name="item_name"]')?.value || "").trim();
+        const nhomSp = (form.querySelector('select[name="item_group"]')?.value || "").trim();
+        const uomSp = (form.querySelector('input[name="stock_uom"]')?.value || "").trim();
+        const brandSp = (form.querySelector('select[name="brand"]')?.value || "").trim();
+        const moTaSp = (form.querySelector('textarea[name="description"]')?.value || "").trim();
+        const ttKd = form.querySelector('select[name="trang_thai_kinh_doanh"]')?.value || "dang_ban";
+        const ngungBan = ttKd === "ngung_ban";
+        const oGia = form.querySelector('input[name="gia_ban_vnd"]');
+        const giaChuoi = coSuaGia && oGia ? oGia.value.trim() : "";
+
+        if (!tenSp || !sku || !nhomSp || !uomSp) {
+          hienLoiTrenFormModal(form, "Vui lòng điền đầy đủ Tên sản phẩm, Mã SKU, Đơn vị tính và Danh mục.");
+          return;
+        }
+        if (giaChuoi !== "" && (!/^\d+$/.test(giaChuoi) || Number(giaChuoi) < 0)) {
+          hienLoiTrenFormModal(form, "Giá bán (VND) phải là số nguyên không âm.");
+          return;
+        }
+
+        if (nutSub) nutSub.disabled = true;
+        try {
+          let kq;
+          if (laThem) {
+            const payload = {
+              item_code: sku,
+              item_name: tenSp,
+              item_group: nhomSp,
+              stock_uom: uomSp,
+              brand: brandSp,
+              description: moTaSp,
+              ngung_ban: ngungBan,
+            };
+            if (coSuaGia && giaChuoi !== "") payload.gia_ban_vnd = Number(giaChuoi);
+            kq = await api("/san-pham-quan-tri", { method: "POST", body: JSON.stringify(payload) });
+          } else {
+            const spCu = spState.modal.duLieu || {};
+            const payload = {
+              item_name: tenSp,
+              item_group: nhomSp,
+              stock_uom: uomSp,
+              brand: brandSp,
+              description: moTaSp,
+              ngung_ban: ngungBan,
+              expected_modified: spCu.modified || null,
+            };
+            const giaCu = spCu.co_gia && spCu.gia_ban_vnd != null ? String(spCu.gia_ban_vnd) : "";
+            if (coSuaGia && giaChuoi !== "" && giaChuoi !== giaCu) {
+              payload.cap_nhat_gia = true;
+              payload.gia_ban_vnd = Number(giaChuoi);
+            }
+            kq = await api(`/san-pham-quan-tri/${encodeURIComponent(sku)}`, { method: "PUT", body: JSON.stringify(payload) });
+          }
+
+          const maDaLuu = kq.item_code || kq.san_pham?.item_code || sku;
+          if (kq.partial_success) {
+            giaiPhongBlobAnh();
+            spState.modal.maDangMo = maDaLuu;
+            spState.modal.duLieu = kq.san_pham || { item_code: maDaLuu, item_name: tenSp, gia_ban_vnd: giaChuoi ? Number(giaChuoi) : null };
+            spState.modal.cheDo = "gia_rieng";
+            spState.modal.canhBao = {
+              muc: "vang",
+              chu: kq.thong_diep || "Đã lưu thông tin sản phẩm nhưng bước lưu giá bán chưa hoàn tất. Bạn có thể lưu lại giá bán ngay bên dưới.",
+              canDoiSoat: Boolean(kq.loi_gia?.ket_qua_chua_xac_dinh),
+            };
+            veModal();
+            await taiDanhSachSanPham();
+            return;
+          }
+
+          let spSauCung = kq.san_pham;
+          let canhBaoAnh = null;
+          if (spState.modal.tepAnhTam) {
+            try {
+              const spCoAnh = await taiAnhNeuCo(maDaLuu);
+              if (spCoAnh) spSauCung = spCoAnh;
+              giaiPhongBlobAnh();
+            } catch (errAnh) {
+              canhBaoAnh = { muc: "vang", chu: `Đã lưu sản phẩm ${maDaLuu}, nhưng tải ảnh chưa thành công: ${errAnh.message}` };
+            }
+          }
+
+          spState.modal.maDangMo = maDaLuu;
+          spState.modal.duLieu = spSauCung;
+          spState.modal.cheDo = canhBaoAnh ? "sua" : "xem";
+          spState.modal.canhBao = canhBaoAnh;
+          toast(laThem ? `Đã tạo sản phẩm ${maDaLuu}.` : `Đã cập nhật sản phẩm ${maDaLuu}.`);
+          veModal();
+          await taiDanhSachSanPham();
+        } catch (err) {
+          const ct = err.chi_tiet || {};
+          if (ct.ket_qua_chua_xac_dinh) {
+            spState.modal.maDangMo = sku;
+            spState.modal.canhBao = { muc: "vang", chu: err.message, canDoiSoat: true };
+            hienLoiTrenFormModal(form, err.message, "vang");
+            return;
+          }
+          hienLoiTrenFormModal(form, err.message || "Không thể lưu thông tin sản phẩm.");
+        } finally {
+          if (nutSub && form.isConnected) nutSub.disabled = false;
+        }
+      });
+    }
+
+    return { dongModal, moXemSanPham, moThemMoi };
+  };
+})();
+/* ---------------- WP-CM-07: Tab Danh sách Chương trình Khuyến mãi (`sp-khuyen-mai`) ---------------- */
+
+(function () {
+  const NHAN_HIEU_LUC = {
+    dang_ap_dung: { nhan: "Đang áp dụng", lop: "tag--chot" },
+    chua_bat_dau: { nhan: "Chưa bắt đầu", lop: "tag--duyet" },
+    het_han: { nhan: "Hết hạn", lop: "tag--plain" },
+    het_luot: { nhan: "Hết lượt sử dụng", lop: "tag--huy" },
+    ngung_ap_dung: { nhan: "Tạm dừng", lop: "tag--plain" },
+    nhap: { nhan: "Bản nháp", lop: "tag--duyet" },
+  };
+
+  const NHAN_PHAM_VI = {
+    order: "Toàn đơn hàng",
+    item: "Sản phẩm được chọn",
+    category: "Danh mục được chọn",
+  };
+
+  window.KM_NHAN_PHAM_VI = NHAN_PHAM_VI;
+
+  window.kmSinhIdemKey = function kmSinhIdemKey(tienTo) {
+    return `${tienTo}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  };
+
+  window.kmSangDatetimeLocal = function kmSangDatetimeLocal(iso) {
+    if (!iso) return "";
+    const d = new Date(String(iso).replace(" ", "T"));
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16).replace(" ", "T");
+    const vn = new Date(d.getTime() + 7 * 3600 * 1000);
+    return vn.toISOString().slice(0, 16);
+  };
+
+  window.kmHienThiMocVn = function kmHienThiMocVn(iso) {
+    if (!iso) return "Không giới hạn";
+    const s = window.kmSangDatetimeLocal(iso);
+    const [ngay, gio] = (s || "").split("T");
+    const [y, m, d] = (ngay || "").split("-");
+    return d && m && y ? `${d}/${m}/${y} ${gio || ""}`.trim() : String(iso);
+  };
+
+  window.kmVeMucGiam = function kmVeMucGiam(p) {
+    if (p.discount_type === "percent") {
+      const tran = Number(p.max_discount_vnd || 0) > 0
+        ? `<span class="dh-sub">Tối đa ${esc(vnd0(p.max_discount_vnd))}</span>`
+        : '<span class="dh-sub">Không giới hạn mức trần</span>';
+      return `<span class="dh-stack"><b>Giảm ${esc(num(p.discount_value))}%</b>${tran}</span>`;
+    }
+    return `<span class="dh-stack"><b>Giảm ${esc(vnd0(p.discount_value))}</b><span class="dh-sub">Số tiền cố định</span></span>`;
+  };
+
+  window.kmVeHinhThuc = function kmVeHinhThuc(p) {
+    const pv = NHAN_PHAM_VI[p.discount_scope] || p.discount_scope;
+    if (p.policy_type === "voucher") {
+      return `<span class="dh-stack">
+        <span><span class="tag tag--duyet">Mã giảm giá</span> <code class="sp-code">${esc(p.voucher_code || "")}</code></span>
+        <span class="dh-sub">${esc(pv)}</span>
+      </span>`;
+    }
+    return `<span class="dh-stack">
+      <span><span class="tag tag--auto">Tự động áp dụng</span></span>
+      <span class="dh-sub">${esc(pv)}</span>
+    </span>`;
+  };
+
+  window.kmVeLuotDung = function kmVeLuotDung(p) {
+    const daDung = Number(p.used_count || 0);
+    const gioiHan = Number(p.max_total_uses || 0);
+    const moiKhach = Number(p.max_per_customer || 0);
+    const chinh = gioiHan > 0 ? `${num(daDung)} / ${num(gioiHan)}` : `${num(daDung)} lượt`;
+    const phu = moiKhach > 0 ? `Tối đa ${num(moiKhach)} lượt/khách` : "Không giới hạn lượt";
+    return `<span class="dh-stack"><b>${esc(chinh)}</b><span class="dh-sub">${esc(phu)}</span></span>`;
+  };
+
+  window.kmVeTrangThai = function kmVeTrangThai(p) {
+    const tt = NHAN_HIEU_LUC[p.trang_thai_hieu_luc] || { nhan: p.trang_thai_hieu_luc || "—", lop: "tag--plain" };
+    const phu = p.dang_bat ? "Đang bật" : (p.trang_thai_quan_tri === "draft" ? "Chưa phát hành" : "Đang tạm dừng");
+    return `<span class="dh-stack"><span class="tag ${tt.lop}">${esc(tt.nhan)}</span><span class="dh-sub">${esc(phu)}</span></span>`;
+  };
+
+  let dongModalKmHienTai = null;
+  window.kmDongNganKhuyenMai = function kmDongNganKhuyenMai() {
+    if (typeof dongModalKmHienTai === "function") dongModalKmHienTai(false);
+  };
+
+  window.GAN_TAB["sp-khuyen-mai"] = function ganTabKhuyenMai(cho) {
+    const kmState = {
+      q: "",
+      boLoc: {},
+      page: 1,
+      pageSize: 20,
+      policies: [],
+      total: 0,
+      dangTai: false,
+      loiTai: null,
+      sanSangGhi: true,
+      lyDoKhoaGhi: "",
+      boChon: { items: [], item_groups: [] },
+      daTaiBoChon: false,
+      reqSeq: 0,
+      timTimer: null,
+      modal: {
+        mo: false,
+        cheDo: "xem",
+        maDangMo: "",
+        duLieu: null,
+        idemKeyHienTai: "",
+        canhBao: null,
+        chonItems: new Set(),
+        chonGroups: new Set(),
+        tuKhoaDoiTuong: "",
+        moNangCao: false,
+        ketQuaBaoGia: null,
+      },
+    };
+
+    cho.innerHTML = `
+      <div class="dh-bo">
+        <section class="panel dh-khung">
+          <h2 class="panel__head">Chương trình khuyến mãi</h2>
+          <div class="dh-toolbar sp-toolbar">
+            <div class="sp-toolbar__trai">
+              <input type="search" class="cvx__tim dh-search" maxlength="120"
+                placeholder="Tìm theo tên chương trình hoặc mã giảm giá…" aria-label="Tìm chương trình khuyến mãi">
+              <div class="nk-loc-wrap">
+                <button type="button" class="btn btn--sm nhan-loc__nut sp-nut-loc-icon" aria-expanded="false"
+                  aria-label="Bộ lọc khuyến mãi" title="Bộ lọc khuyến mãi">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span class="nhan-loc__dem" hidden>0</span>
+                </button>
+                <div class="nhan-loc__khung nk-loc-pop sp-loc-pop" role="dialog" aria-label="Bộ lọc khuyến mãi" hidden></div>
+              </div>
+            </div>
+            <div class="sp-toolbar__phai">
+              <button type="button" class="btn btn--sm btn--primary" data-km-mo-tao="1">+ Tạo khuyến mãi</button>
+            </div>
+          </div>
+          <div class="dh-ds"><p class="empty">Đang tải chương trình khuyến mãi…</p></div>
+          <div class="dh-pager" hidden></div>
+        </section>
+      </div>`;
+
+    const oTim = $(".dh-search", cho);
+    const nutLoc = $(".nhan-loc__nut", cho);
+    const popLoc = $(".sp-loc-pop", cho);
+    const demLoc = $(".nhan-loc__dem", cho);
+    const nutMoTao = $("[data-km-mo-tao]", cho);
+    const dsEl = $(".dh-ds", cho);
+    const pagerEl = $(".dh-pager", cho);
+
+    function capNhatQuyenThanhCongCu() {
+      if (!nutMoTao) return;
+      nutMoTao.hidden = !coQuyen("khuyen_mai.sua");
+      nutMoTao.disabled = !kmState.sanSangGhi;
+      if (!kmState.sanSangGhi && kmState.lyDoKhoaGhi) {
+        nutMoTao.title = kmState.lyDoKhoaGhi;
+      } else {
+        nutMoTao.removeAttribute("title");
+      }
+    }
+
+    const popover = window.spTaoFilterPopover({
+      nutEl: nutLoc,
+      popEl: popLoc,
+      demEl: demLoc,
+      layGiaTri: () => kmState.boLoc,
+      layNhom: () => [
+        {
+          key: "trang_thai_hieu_luc",
+          label: "Trạng thái hiệu lực",
+          options: [
+            { value: "dang_ap_dung", label: "Đang áp dụng" },
+            { value: "chua_bat_dau", label: "Chưa bắt đầu" },
+            { value: "het_han", label: "Hết hạn" },
+            { value: "het_luot", label: "Hết lượt sử dụng" },
+            { value: "ngung_ap_dung", label: "Tạm dừng" },
+            { value: "nhap", label: "Bản nháp" },
+          ],
+        },
+        {
+          key: "policy_type",
+          label: "Hình thức áp dụng",
+          options: [
+            { value: "voucher", label: "Mã giảm giá" },
+            { value: "auto", label: "Tự động áp dụng" },
+          ],
+        },
+        {
+          key: "discount_type",
+          label: "Loại giảm giá",
+          options: [
+            { value: "percent", label: "Phần trăm" },
+            { value: "fixed", label: "Số tiền cố định" },
+          ],
+        },
+      ],
+      onApply: (moi) => {
+        kmState.boLoc = moi;
+        kmState.page = 1;
+        taiDanhSachKhuyenMai();
+      },
+    });
+
+    async function damBaoBoChon(batBuoc = false) {
+      if (kmState.daTaiBoChon && !batBuoc) return;
+      const kq = await api("/khuyen-mai-quan-tri/bo-chon");
+      kmState.boChon = { items: kq.items || [], item_groups: kq.item_groups || [] };
+      kmState.daTaiBoChon = true;
+    }
+
+    function veBang() {
+      capNhatQuyenThanhCongCu();
+      if (kmState.dangTai && !kmState.policies.length) {
+        dsEl.innerHTML = '<p class="empty">Đang tải chương trình khuyến mãi…</p>';
+        pagerEl.hidden = true;
+        return;
+      }
+      if (kmState.loiTai) {
+        dsEl.innerHTML = window.spVeKhungLoiERP(kmState.loiTai, "data-km-tai-lai");
+        pagerEl.hidden = true;
+        return;
+      }
+      if (!kmState.policies.length) {
+        dsEl.innerHTML = `<div class="dh-empty"><p class="empty">Chưa có chương trình khuyến mãi nào khớp điều kiện tìm kiếm hiện tại.</p></div>`;
+        pagerEl.hidden = true;
+        return;
+      }
+
+      const dongBang = kmState.policies.map((p) => {
+        const dangMo = kmState.modal.mo && kmState.modal.maDangMo === p.policy_code;
+        return `<tr class="${dangMo ? "is-on" : ""}">
+          <td>
+            <b>${esc(p.title || p.policy_code)}</b>
+            <div class="dh-sub"><code class="sp-code">${esc(p.policy_code)}</code></div>
+          </td>
+          <td>${window.kmVeHinhThuc(p)}</td>
+          <td>${window.kmVeMucGiam(p)}</td>
+          <td>
+            <span class="dh-stack">
+              <span>Từ: ${esc(window.kmHienThiMocVn(p.valid_from))}</span>
+              <span class="dh-sub">Đến: ${esc(window.kmHienThiMocVn(p.valid_upto))}</span>
+            </span>
+          </td>
+          <td>${window.kmVeLuotDung(p)}</td>
+          <td>${window.kmVeTrangThai(p)}</td>
+          <td><button type="button" class="btn btn--sm btn--ghost" data-km-xem-hang="${esc(p.policy_code)}">Xem chi tiết</button></td>
+        </tr>`;
+      }).join("");
+
+      const theMobile = kmState.policies.map((p) => `
+        <article class="dh-card">
+          <div class="dh-card__top">
+            <div>
+              <b>${esc(p.title || p.policy_code)}</b>
+              <div class="dh-sub"><code class="sp-code">${esc(p.policy_code)}</code></div>
+            </div>
+            ${window.kmVeTrangThai(p)}
+          </div>
+          <div class="dh-card__mid">
+            <div>${window.kmVeHinhThuc(p)}</div>
+            <div>${window.kmVeMucGiam(p)} · ${window.kmVeLuotDung(p)}</div>
+          </div>
+          <div class="dh-card__acts">
+            <button type="button" class="btn btn--sm btn--ghost" data-km-xem-hang="${esc(p.policy_code)}">Xem chi tiết</button>
+          </div>
+        </article>`).join("");
+
+      dsEl.innerHTML = `
+        <div class="bang-cuon">
+          <table class="bang">
+            <thead>
+              <tr>
+                <th>Tên chương trình</th>
+                <th>Hình thức áp dụng</th>
+                <th>Mức giảm</th>
+                <th>Thời gian hiệu lực</th>
+                <th>Lượt sử dụng</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>${dongBang}</tbody>
+          </table>
+        </div>
+        <div class="dh-cards">${theMobile}</div>`;
+
+      window.spVePhanTrang(pagerEl, {
+        page: kmState.page,
+        pageSize: kmState.pageSize,
+        total: kmState.total,
+        attr: "data-km-page",
+      });
+    }
+
+    async function taiDanhSachKhuyenMai() {
+      const seq = ++kmState.reqSeq;
+      kmState.dangTai = true;
+      kmState.loiTai = null;
+      veBang();
+
+      const params = new URLSearchParams();
+      if (kmState.q.trim()) params.set("q", kmState.q.trim());
+      params.set("page", String(kmState.page));
+      params.set("page_size", String(kmState.pageSize));
+      for (const k of ["trang_thai_hieu_luc", "policy_type", "discount_type"]) {
+        for (const v of (kmState.boLoc[k] || [])) {
+          params.append(k, v);
+        }
+      }
+
+      try {
+        const kq = await api(`/khuyen-mai-quan-tri?${params.toString()}`);
+        if (seq !== kmState.reqSeq) return;
+        kmState.policies = kq.policies || [];
+        kmState.total = Number(kq.total || 0);
+        kmState.dangTai = false;
+        kmState.sanSangGhi = true;
+        kmState.lyDoKhoaGhi = "";
+        veBang();
+      } catch (err) {
+        if (seq !== kmState.reqSeq) return;
+        const pt = window.spPhanTichLoiERP(err);
+        kmState.dangTai = false;
+        kmState.policies = [];
+        kmState.total = 0;
+        kmState.loiTai = pt;
+        kmState.sanSangGhi = pt.choPhepGhi;
+        kmState.lyDoKhoaGhi = pt.choPhepGhi ? "" : `${pt.tieuDe}: ${pt.huongDan || pt.thongDiep}`;
+        veBang();
+      }
+    }
+
+    const boDieuKhienModal = window.kmKhoiTaoModalKhuyenMai({
+      kmState,
+      damBaoBoChon,
+      veBang,
+      taiDanhSachKhuyenMai,
+    });
+    dongModalKmHienTai = boDieuKhienModal.dongModal;
+
+    oTim?.addEventListener("input", () => {
+      clearTimeout(kmState.timTimer);
+      kmState.timTimer = setTimeout(() => {
+        kmState.q = oTim.value || "";
+        kmState.page = 1;
+        taiDanhSachKhuyenMai();
+      }, 260);
+    });
+
+    cho.addEventListener("click", async (e) => {
+      const btnTao = e.target.closest("[data-km-mo-tao]");
+      if (btnTao && !btnTao.disabled) {
+        await boDieuKhienModal.moTaoMoi(btnTao);
+        return;
+      }
+      if (e.target.closest("[data-km-tai-lai]")) {
+        taiDanhSachKhuyenMai();
+        return;
+      }
+      const btnPage = e.target.closest("[data-km-page]");
+      if (btnPage && !btnPage.disabled) {
+        kmState.page = Math.max(1, Number(btnPage.dataset.kmPage || 1));
+        taiDanhSachKhuyenMai();
+        return;
+      }
+      const btnXem = e.target.closest("[data-km-xem-hang]");
+      if (btnXem) {
+        await boDieuKhienModal.moXemKhuyenMai(btnXem.dataset.kmXemHang, null, btnXem);
+      }
+    });
+
+    cho.addEventListener("tab:hien", () => {
+      capNhatQuyenThanhCongCu();
+      popover.capNhatHuyHieu(kmState.boLoc);
+      taiDanhSachKhuyenMai();
+    });
+
+    capNhatQuyenThanhCongCu();
+    taiDanhSachKhuyenMai();
+  };
+})();
+/* ---------------- WP-CM-07: Modal Khuyến mãi tinh gọn & Accordion Điều kiện nâng cao (Mục 4) ---------------- */
+
+(function () {
+  window.kmKhoiTaoModalKhuyenMai = function kmKhoiTaoModalKhuyenMai({
+    kmState,
+    damBaoBoChon,
+    veBang,
+    taiDanhSachKhuyenMai,
+  }) {
+    let modalEl = document.getElementById("kmModalKhuyenMai");
+    if (!modalEl) {
+      modalEl = document.createElement("div");
+      modalEl.id = "kmModalKhuyenMai";
+      modalEl.className = "cong cong--hop sp-modal-hop is-off";
+      modalEl.setAttribute("role", "dialog");
+      modalEl.setAttribute("aria-modal", "true");
+      modalEl.setAttribute("aria-label", "Chương trình khuyến mãi");
+      document.body.append(modalEl);
+    }
+
+    function dongModal(traFocus = true) {
+      if (!kmState.modal.mo && modalEl.classList.contains("is-off")) return;
+      kmState.modal.mo = false;
+      kmState.modal.maDangMo = "";
+      kmState.modal.canhBao = null;
+      kmState.modal.ketQuaBaoGia = null;
+      window.spDongModalLop(modalEl, traFocus);
+      modalEl.innerHTML = "";
+      veBang();
+    }
+
+    function veCanhBaoModal() {
+      const cb = kmState.modal.canhBao;
+      if (!cb || !cb.chu) return "";
+      const lop = cb.muc === "do" ? "sp-canh-bao--do" : cb.muc === "xanh" ? "sp-canh-bao--xanh" : "sp-canh-bao--vang";
+      const nutDoiSoat = cb.canDoiSoat && kmState.modal.idemKeyHienTai
+        ? `<div><button type="button" class="btn btn--sm btn--primary" data-km-doi-soat="${esc(kmState.modal.idemKeyHienTai)}">Kiểm tra lại kết quả lưu</button></div>`
+        : "";
+      return `<div class="sp-canh-bao ${lop}" role="alert"><span>${esc(cb.chu)}</span>${nutDoiSoat}</div>`;
+    }
+
+    function veBoChonDoiTuong(scope) {
+      if (scope !== "item" && scope !== "category") return "";
+      const laItem = scope === "item";
+      const tapChon = laItem ? kmState.modal.chonItems : kmState.modal.chonGroups;
+      const tk = (kmState.modal.tuKhoaDoiTuong || "").trim().toLowerCase();
+      const nguon = laItem
+        ? (kmState.boChon.items || []).map((it) => ({ val: String(it.item_code), nhan: `${it.item_code} — ${it.item_name || it.item_code}` }))
+        : (kmState.boChon.item_groups || []).map((g) => ({ val: String(g.name), nhan: `${g.item_group_name || g.name}${Number(g.is_group || 0) === 1 ? " (nhóm)" : ""}` }));
+
+      const dsLoc = nguon.filter((m) => !tk || m.nhan.toLowerCase().includes(tk)).slice(0, 80);
+      const tags = [...tapChon].map((v) => `
+        <span class="tag tag--plain">
+          <span>${esc(v)}</span>
+          <button type="button" class="btn btn--sm btn--ghost" data-km-go-muc="${esc(v)}" aria-label="Bỏ chọn ${esc(v)}">✕</button>
+        </span>`).join("");
+
+      const dsHtml = dsLoc.map((m) => `
+        <label class="sp-da-chon__muc">
+          <input type="checkbox" data-km-chon-muc="${esc(m.val)}"${tapChon.has(m.val) ? " checked" : ""}>
+          <span>${esc(m.nhan)}</span>
+        </label>`).join("");
+
+      return `
+        <div class="field">
+          <span>${laItem ? "Chọn sản phẩm áp dụng *" : "Chọn danh mục áp dụng *"} (${tapChon.size} đã chọn)</span>
+          <div class="sp-da-chon">
+            ${tags ? `<div class="sp-da-chon__tags">${tags}</div>` : '<span class="hint" style="margin:0">Chưa chọn đối tượng nào</span>'}
+            <input type="search" class="sp-da-chon__tim" value="${esc(kmState.modal.tuKhoaDoiTuong || "")}"
+              placeholder="${laItem ? "Tìm nhanh theo mã SKU hoặc tên sản phẩm…" : "Tìm nhanh theo tên danh mục…"}">
+            <div class="sp-da-chon__ds">${dsHtml || '<span class="hint" style="margin:0">Không có mục nào khớp từ khóa</span>'}</div>
+          </div>
+        </div>`;
+    }
+
+    function demSoDieuKienNangCao(form) {
+      if (!form) return 0;
+      const discountType = form.querySelector('select[name="discount_type"]')?.value || "percent";
+      let dem = 0;
+      for (const cb of form.querySelectorAll("[data-km-dk-check]")) {
+        if (!cb.checked) continue;
+        if (cb.dataset.kmDkCheck === "max_discount" && discountType !== "percent") continue;
+        dem += 1;
+      }
+      return dem;
+    }
+
+    function capNhatHuyHieuNangCao(form) {
+      if (!form) return;
+      const dem = demSoDieuKienNangCao(form);
+      const badgeEl = form.querySelector("[data-km-dem-nang-cao]");
+      if (!badgeEl) return;
+      if (dem > 0) {
+        badgeEl.className = "tag tag--auto";
+        badgeEl.textContent = `${dem} điều kiện đang áp dụng`;
+      } else {
+        badgeEl.className = "tag tag--plain";
+        badgeEl.textContent = "Tùy chọn";
+      }
+    }
+
+    function datTrangThaiMoNangCao(form, mo) {
+      kmState.modal.moNangCao = Boolean(mo);
+      const hop = form?.querySelector(".km-nang-cao");
+      const nut = form?.querySelector("[data-km-toggle-nang-cao]");
+      const than = form?.querySelector(".km-nang-cao__than");
+      if (!hop || !nut || !than) return;
+      hop.classList.toggle("is-open", kmState.modal.moNangCao);
+      nut.setAttribute("aria-expanded", String(kmState.modal.moNangCao));
+      than.hidden = !kmState.modal.moNangCao;
+    }
+
+    function capNhatTruongPhuThuocTrongForm(form) {
+      if (!form) return;
+      const policyType = form.querySelector('select[name="policy_type"]')?.value || "voucher";
+      const discountType = form.querySelector('select[name="discount_type"]')?.value || "percent";
+      const scope = form.querySelector('select[name="discount_scope"]')?.value || "order";
+
+      const oVoucherWrap = form.querySelector(".km-wrap-voucher");
+      if (oVoucherWrap) {
+        oVoucherWrap.hidden = policyType !== "voucher";
+        const inp = oVoucherWrap.querySelector("input");
+        if (inp) inp.required = policyType === "voucher";
+      }
+
+      const nhanGiaTri = form.querySelector("[data-km-nhan-gia-tri]");
+      const oGiaTri = form.querySelector('input[name="discount_value"]');
+      if (nhanGiaTri) nhanGiaTri.textContent = discountType === "percent" ? "Giá trị giảm (%) *" : "Giá trị giảm (VND) *";
+      if (oGiaTri) {
+        oGiaTri.placeholder = discountType === "percent" ? "Ví dụ: 10" : "Ví dụ: 50000";
+        oGiaTri.max = discountType === "percent" ? "100" : "";
+      }
+
+      const dongMax = form.querySelector(".km-dk-dong--max");
+      if (dongMax) dongMax.hidden = discountType !== "percent";
+
+      const doiTuongWrap = form.querySelector(".km-wrap-doi-tuong");
+      if (doiTuongWrap) {
+        const coDoiTuong = scope === "item" || scope === "category";
+        doiTuongWrap.hidden = !coDoiTuong;
+        doiTuongWrap.innerHTML = coDoiTuong ? veBoChonDoiTuong(scope) : "";
+      }
+
+      capNhatHuyHieuNangCao(form);
+    }
+
+    function veDongDieuKien({ ma, nhan, tenInput, giaTri, buoc = "1", goiY = "", an = false }) {
+      const soVal = Number(giaTri || 0);
+      const daBat = soVal > 0;
+      return `
+        <div class="km-dk-dong${ma === "max_discount" ? " km-dk-dong--max" : ""}"${an ? " hidden" : ""}>
+          <label class="km-dk-check">
+            <input type="checkbox" data-km-dk-check="${esc(ma)}"${daBat ? " checked" : ""}>
+            <span>${esc(nhan)}</span>
+          </label>
+          <div class="km-dk-nhap" data-km-dk-wrap="${esc(ma)}"${daBat ? "" : " hidden"}>
+            <input type="number" name="${esc(tenInput)}" min="1" step="${esc(buoc)}"
+              value="${daBat ? esc(String(soVal)) : ""}" placeholder="${esc(goiY)}">
+          </div>
+        </div>`;
+    }
+
+    function veModal(triggerEl = null) {
+      if (!kmState.modal.mo) {
+        dongModal(false);
+        return;
+      }
+      const cheDo = kmState.modal.cheDo;
+      const p = kmState.modal.duLieu || {};
+      const coSua = coQuyen("khuyen_mai.sua") && kmState.sanSangGhi;
+
+      if (cheDo === "xem") {
+        const dangBat = Boolean(p.dang_bat);
+        const doiTuongText = p.discount_scope === "item"
+          ? ((p.applicable_items || []).join(", ") || "—")
+          : p.discount_scope === "category"
+            ? ((p.applicable_categories || []).join(", ") || "—")
+            : "Tất cả sản phẩm hợp lệ trong đơn hàng";
+
+        const kqBg = kmState.modal.ketQuaBaoGia;
+        let htmlBg = "";
+        if (kqBg) {
+          const q = kqBg.quote || kqBg;
+          const promo = q.promotion_applied || q.applied_promotion || null;
+          htmlBg = `<div class="sp-canh-bao sp-canh-bao--xanh">
+            <b>Kết quả tính thử đơn hàng:</b>
+            <span>Tạm tính: <b>${esc(vnd0(q.subtotal_vnd ?? q.items_subtotal_vnd ?? 0))}</b> · Giảm giá: <b>${esc(vnd0(q.discount_vnd ?? q.total_discount_vnd ?? 0))}</b> · Khách thanh toán: <b>${esc(vnd0(q.grand_total_vnd ?? 0))}</b></span>
+            ${promo ? `<span class="dh-sub">Chương trình được áp dụng: <code class="sp-code">${esc(promo.policy_code || promo)}</code></span>` : `<span class="dh-sub">${esc(q.voucher_rejection_reason || "Giỏ hàng thử chưa thỏa điều kiện nhận ưu đãi này")}</span>`}
+          </div>`;
+        }
+
+        const dsSpThu = (kmState.boChon.items || []).slice(0, 60).map((it) =>
+          `<option value="${esc(it.item_code)}">${esc(it.item_code)} — ${esc(it.item_name || "")}</option>`
+        ).join("");
+
+        modalEl.innerHTML = `
+          <div class="cong__form">
+            <div class="sp-modal__dau">
+              <div>
+                <h2 class="sp-modal__tieu-de">${esc(p.title || p.policy_code)}</h2>
+                <p class="sp-modal__phu">Mã chương trình: <code class="sp-code">${esc(p.policy_code)}</code> · Đã dùng ${esc(num(p.used_count || 0))} lượt</p>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-km-dong-modal="1" aria-label="Đóng hộp thoại">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              ${veCanhBaoModal()}
+              <dl class="sp-dl">
+                <dt>Trạng thái</dt><dd>${window.kmVeTrangThai(p)}</dd>
+                <dt>Hình thức áp dụng</dt><dd>${window.kmVeHinhThuc(p)}</dd>
+                <dt>Mức giảm</dt><dd>${window.kmVeMucGiam(p)}</dd>
+                <dt>Phạm vi áp dụng</dt><dd>${esc(window.KM_NHAN_PHAM_VI[p.discount_scope] || p.discount_scope)}<div class="dh-sub">${esc(doiTuongText)}</div></dd>
+                <dt>Thời gian hiệu lực</dt><dd>Từ ${esc(window.kmHienThiMocVn(p.valid_from))} · Đến ${esc(window.kmHienThiMocVn(p.valid_upto))}</dd>
+                <dt>Đơn hàng tối thiểu</dt><dd>${Number(p.min_order_amount_vnd || 0) > 0 ? esc(vnd0(p.min_order_amount_vnd)) : "Không giới hạn"}</dd>
+                <dt>Số lượng tối thiểu</dt><dd>${Number(p.min_item_qty || 0) > 0 ? esc(num(p.min_item_qty)) : "Không giới hạn"}</dd>
+                <dt>Giới hạn lượt dùng</dt><dd>${window.kmVeLuotDung(p)}</dd>
+                <dt>Thứ tự ưu tiên</dt><dd>${esc(String(p.priority ?? 100))}</dd>
+              </dl>
+
+              <div class="sp-phan-nhom">
+                <h3 class="sp-phan-nhom__tieu-de">Thử tính mức giảm trên đơn hàng</h3>
+                <div class="sp-luoi-2">
+                  <label class="field">
+                    <span>Sản phẩm thử</span>
+                    <select class="km-thu-sku">${dsSpThu || '<option value="">Chưa có sản phẩm</option>'}</select>
+                  </label>
+                  <label class="field">
+                    <span>Số lượng mua</span>
+                    <input type="number" class="km-thu-qty" min="1" step="1" value="1">
+                  </label>
+                </div>
+                <div class="sp-toolbar__phai">
+                  <button type="button" class="btn btn--sm" data-km-thu-bao-gia="1">Tính thử mức giảm</button>
+                </div>
+                ${htmlBg}
+              </div>
+            </div>
+            <div class="sp-modal__chan">
+              ${coSua ? `<button type="button" class="btn btn--sm ${dangBat ? "btn--halt" : "btn--go"}" data-km-doi-tt="${dangBat ? "paused" : "active"}">${dangBat ? "Tạm dừng" : "Kích hoạt"}</button>` : ""}
+              ${coSua ? `<button type="button" class="btn btn--sm btn--primary" data-km-sua="1">Chỉnh sửa</button>` : ""}
+            </div>
+          </div>`;
+      } else {
+        const laTao = cheDo === "tao";
+        const daCoLuotDung = !laTao && Number(p.used_count || 0) > 0;
+        const loaiCs = p.policy_type || "voucher";
+        const loaiGiam = p.discount_type || "percent";
+        const phamVi = p.discount_scope || "order";
+        const ttQuanTri = p.trang_thai_quan_tri || p.status || "active";
+        const phuTrangThaiSua = !laTao && ttQuanTri !== "active"
+          ? ` · Đang ở trạng thái ${ttQuanTri === "draft" ? "Bản nháp" : "Tạm dừng"} (lưu thay đổi sẽ giữ nguyên trạng thái này)`
+          : "";
+
+        modalEl.innerHTML = `
+          <form class="cong__form km-form-chinh">
+            <div class="sp-modal__dau">
+              <div>
+                <h2 class="sp-modal__tieu-de">${laTao ? "Tạo chương trình khuyến mãi" : "Chỉnh sửa chương trình khuyến mãi"}</h2>
+                ${!laTao ? `<p class="sp-modal__phu">Mã chương trình: <code class="sp-code">${esc(p.policy_code)}</code>${esc(phuTrangThaiSua)}</p>` : ""}
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-km-dong-modal="1" aria-label="Đóng hộp thoại">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              ${veCanhBaoModal()}
+
+              <label class="field">
+                <span>Tên chương trình *</span>
+                <input name="title" data-sp-focus-dau="1" value="${esc(p.title || "")}" required maxlength="255" placeholder="Ví dụ: Ưu đãi chăm sóc da mùa hè">
+              </label>
+
+              <div class="sp-luoi-2">
+                <label class="field">
+                  <span>Hình thức áp dụng *</span>
+                  <select name="policy_type" ${daCoLuotDung && loaiCs === "voucher" ? "disabled" : ""}>
+                    <option value="voucher"${loaiCs === "voucher" ? " selected" : ""}>Mã giảm giá</option>
+                    <option value="auto"${loaiCs === "auto" ? " selected" : ""}>Tự động áp dụng</option>
+                  </select>
+                </label>
+                <label class="field km-wrap-voucher"${loaiCs !== "voucher" ? " hidden" : ""}>
+                  <span>Mã giảm giá *</span>
+                  <input name="voucher_code" value="${esc(p.voucher_code || "")}" ${loaiCs === "voucher" ? "required" : ""} ${daCoLuotDung && p.voucher_code ? "disabled" : ""} maxlength="41" placeholder="Ví dụ: BLANICA50K">
+                </label>
+              </div>
+
+              <div class="sp-luoi-2">
+                <label class="field">
+                  <span>Loại giảm giá *</span>
+                  <select name="discount_type">
+                    <option value="percent"${loaiGiam === "percent" ? " selected" : ""}>Phần trăm</option>
+                    <option value="fixed"${loaiGiam === "fixed" ? " selected" : ""}>Số tiền cố định</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span data-km-nhan-gia-tri="1">${loaiGiam === "percent" ? "Giá trị giảm (%) *" : "Giá trị giảm (VND) *"}</span>
+                  <input type="number" name="discount_value" min="1" ${loaiGiam === "percent" ? 'max="100"' : ""} step="any" required
+                    value="${p.discount_value != null ? esc(String(p.discount_value)) : ""}"
+                    placeholder="${loaiGiam === "percent" ? "Ví dụ: 10" : "Ví dụ: 50000"}">
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Phạm vi áp dụng *</span>
+                <select name="discount_scope">
+                  <option value="order"${phamVi === "order" ? " selected" : ""}>Toàn đơn hàng</option>
+                  <option value="item"${phamVi === "item" ? " selected" : ""}>Sản phẩm được chọn</option>
+                  <option value="category"${phamVi === "category" ? " selected" : ""}>Danh mục được chọn</option>
+                </select>
+              </label>
+
+              <div class="km-wrap-doi-tuong"${phamVi === "item" || phamVi === "category" ? "" : " hidden"}>
+                ${veBoChonDoiTuong(phamVi)}
+              </div>
+
+              <div class="sp-luoi-2">
+                <label class="field">
+                  <span>Thời điểm bắt đầu</span>
+                  <input type="datetime-local" name="valid_from" value="${esc(window.kmSangDatetimeLocal(p.valid_from))}">
+                </label>
+                <label class="field">
+                  <span>Thời điểm kết thúc</span>
+                  <input type="datetime-local" name="valid_upto" value="${esc(window.kmSangDatetimeLocal(p.valid_upto))}">
+                </label>
+              </div>
+
+              <div class="km-nang-cao${kmState.modal.moNangCao ? " is-open" : ""}">
+                <button type="button" class="km-nang-cao__nut" data-km-toggle-nang-cao="1" aria-expanded="${String(kmState.modal.moNangCao)}">
+                  <span class="km-nang-cao__trai">
+                    <svg class="km-nang-cao__mui" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    <span>Điều kiện nâng cao</span>
+                  </span>
+                  <span class="tag tag--plain" data-km-dem-nang-cao="1">Tùy chọn</span>
+                </button>
+                <div class="km-nang-cao__than"${kmState.modal.moNangCao ? "" : " hidden"}>
+                  ${veDongDieuKien({ ma: "min_order", nhan: "Giá trị đơn hàng tối thiểu (VND)", tenInput: "min_order_amount_vnd", giaTri: p.min_order_amount_vnd, goiY: "Ví dụ: 300000" })}
+                  ${veDongDieuKien({ ma: "min_qty", nhan: "Số lượng mua tối thiểu", tenInput: "min_item_qty", giaTri: p.min_item_qty, buoc: "any", goiY: "Ví dụ: 2" })}
+                  ${veDongDieuKien({ ma: "max_discount", nhan: "Mức giảm tối đa (VND)", tenInput: "max_discount_vnd", giaTri: p.max_discount_vnd, goiY: "Ví dụ: 50000", an: loaiGiam !== "percent" })}
+                  ${veDongDieuKien({ ma: "max_total", nhan: "Giới hạn tổng lượt sử dụng", tenInput: "max_total_uses", giaTri: p.max_total_uses, goiY: "Ví dụ: 100" })}
+                  ${veDongDieuKien({ ma: "max_cust", nhan: "Giới hạn lượt sử dụng mỗi khách hàng", tenInput: "max_per_customer", giaTri: p.max_per_customer, goiY: "Ví dụ: 1" })}
+
+                  <div class="km-ky-thuat sp-luoi-2">
+                    <label class="field">
+                      <span>Thứ tự ưu tiên <em class="hint">(số nhỏ ưu tiên trước)</em></span>
+                      <input type="number" name="priority" min="0" step="1" value="${esc(String(p.priority ?? 100))}">
+                    </label>
+                    <label class="field">
+                      <span>Mã chương trình <em class="hint">${laTao ? "(tự tạo nếu để trống)" : "(cố định)"}</em></span>
+                      <input name="policy_code" value="${esc(p.policy_code || "")}" ${laTao ? "" : "disabled"} maxlength="81" placeholder="Tự động tạo mã duy nhất">
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="sp-modal__chan">
+              ${!laTao ? `<button type="button" class="btn btn--sm btn--ghost" data-km-quay-xem="${esc(p.policy_code)}">Hủy</button>` : `<button type="button" class="btn btn--sm btn--ghost" data-km-dong-modal="1">Hủy</button>`}
+              <button type="submit" class="btn btn--sm btn--primary">${laTao ? "Tạo khuyến mãi" : "Lưu thay đổi"}</button>
+            </div>
+          </form>`;
+
+        capNhatHuyHieuNangCao(modalEl.querySelector(".km-form-chinh"));
+      }
+
+      if (modalEl.classList.contains("is-off")) {
+        window.spMoModalLop(modalEl, {
+          triggerEl,
+          onClose: () => {
+            kmState.modal.mo = false;
+            kmState.modal.maDangMo = "";
+            kmState.modal.ketQuaBaoGia = null;
+            veBang();
+          },
+        });
+      }
+    }
+
+    async function moXemKhuyenMai(policyCode, canhBao = null, triggerEl = null) {
+      kmState.modal.mo = true;
+      kmState.modal.cheDo = "xem";
+      kmState.modal.maDangMo = policyCode;
+      kmState.modal.canhBao = canhBao;
+      kmState.modal.ketQuaBaoGia = null;
+      modalEl.innerHTML = `<div class="cong__form"><div class="sp-modal__than"><p class="empty">Đang tải thông tin ${esc(policyCode)}…</p></div></div>`;
+      if (modalEl.classList.contains("is-off")) {
+        window.spMoModalLop(modalEl, { triggerEl, onClose: () => { kmState.modal.mo = false; kmState.modal.maDangMo = ""; veBang(); } });
+      }
+      veBang();
+      try {
+        await damBaoBoChon(false);
+        const kq = await api(`/khuyen-mai-quan-tri/${encodeURIComponent(policyCode)}`);
+        const pol = kq.policy;
+        kmState.modal.duLieu = pol;
+        kmState.modal.chonItems = new Set(pol.applicable_items || []);
+        kmState.modal.chonGroups = new Set(pol.applicable_categories || []);
+        veModal();
+      } catch (err) {
+        const pt = window.spPhanTichLoiERP(err);
+        modalEl.innerHTML = `
+          <div class="cong__form">
+            <div class="sp-modal__dau">
+              <h2 class="sp-modal__tieu-de">${esc(pt.tieuDe)}</h2>
+              <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-km-dong-modal="1" aria-label="Đóng">✕</button>
+            </div>
+            <div class="sp-modal__than">
+              <div class="sp-canh-bao ${pt.muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do"}" role="alert"><span>${esc(pt.thongDiep)}</span></div>
+            </div>
+          </div>`;
+      }
+    }
+
+    async function moTaoMoi(triggerEl = null) {
+      try {
+        await damBaoBoChon(false);
+      } catch (err) {
+        const pt = window.spPhanTichLoiERP(err);
+        toast(pt.thongDiep, true);
+        return;
+      }
+      kmState.modal = {
+        mo: true,
+        cheDo: "tao",
+        maDangMo: "",
+        duLieu: {
+          policy_type: "voucher",
+          discount_type: "percent",
+          discount_scope: "order",
+          max_discount_vnd: 0,
+          min_order_amount_vnd: 0,
+          min_item_qty: 0,
+          max_total_uses: 0,
+          max_per_customer: 0,
+          priority: 100,
+          status: "active",
+        },
+        idemKeyHienTai: window.kmSinhIdemKey("km-create"),
+        canhBao: null,
+        chonItems: new Set(),
+        chonGroups: new Set(),
+        tuKhoaDoiTuong: "",
+        moNangCao: false,
+        ketQuaBaoGia: null,
+      };
+      veBang();
+      veModal(triggerEl);
+    }
+
+    function polCoDieuKienNangCao(pol) {
+      return Boolean(
+        Number(pol?.min_order_amount_vnd || 0) > 0
+        || Number(pol?.min_item_qty || 0) > 0
+        || (pol?.discount_type === "percent" && Number(pol?.max_discount_vnd || 0) > 0)
+        || Number(pol?.max_total_uses || 0) > 0
+        || Number(pol?.max_per_customer || 0) > 0
+      );
+    }
+
+    if (!modalEl._daGanSuKienKm) {
+      modalEl._daGanSuKienKm = true;
+
+      modalEl.addEventListener("change", (e) => {
+        const form = e.target.closest(".km-form-chinh");
+        if (!form) return;
+        if (["policy_type", "discount_type", "discount_scope"].includes(e.target.name)) {
+          kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-form");
+          capNhatTruongPhuThuocTrongForm(form);
+          return;
+        }
+        const cbDk = e.target.closest("[data-km-dk-check]");
+        if (cbDk) {
+          const ma = cbDk.dataset.kmDkCheck;
+          const wrap = form.querySelector(`[data-km-dk-wrap="${CSS.escape(ma)}"]`);
+          if (wrap) {
+            wrap.hidden = !cbDk.checked;
+            const inp = wrap.querySelector("input");
+            if (cbDk.checked && inp) setTimeout(() => inp.focus(), 0);
+          }
+          kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-form");
+          capNhatHuyHieuNangCao(form);
+          return;
+        }
+        const oChon = e.target.closest("[data-km-chon-muc]");
+        if (oChon) {
+          const scope = form.querySelector('select[name="discount_scope"]')?.value || "order";
+          const tap = scope === "item" ? kmState.modal.chonItems : kmState.modal.chonGroups;
+          const val = oChon.dataset.kmChonMuc;
+          if (oChon.checked) tap.add(val);
+          else tap.delete(val);
+          kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-form");
+          const wrap = form.querySelector(".km-wrap-doi-tuong");
+          if (wrap) wrap.innerHTML = veBoChonDoiTuong(scope);
+          return;
+        }
+        kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-form");
+      });
+
+      modalEl.addEventListener("input", (e) => {
+        if (e.target.classList.contains("sp-da-chon__tim")) {
+          kmState.modal.tuKhoaDoiTuong = e.target.value || "";
+          const form = e.target.closest(".km-form-chinh");
+          const scope = form?.querySelector('select[name="discount_scope"]')?.value || "order";
+          const wrap = form?.querySelector(".km-wrap-doi-tuong");
+          if (wrap) {
+            const viTri = e.target.selectionStart || kmState.modal.tuKhoaDoiTuong.length;
+            wrap.innerHTML = veBoChonDoiTuong(scope);
+            const oMoi = wrap.querySelector(".sp-da-chon__tim");
+            if (oMoi) {
+              oMoi.focus();
+              oMoi.setSelectionRange(viTri, viTri);
+            }
+          }
+          return;
+        }
+        if (e.target.closest(".km-form-chinh")) kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-form");
+      });
+
+      modalEl.addEventListener("click", async (e) => {
+        if (e.target === modalEl || e.target.closest("[data-km-dong-modal]")) {
+          dongModal(true);
+          return;
+        }
+        const btnAcc = e.target.closest("[data-km-toggle-nang-cao]");
+        if (btnAcc) {
+          datTrangThaiMoNangCao(btnAcc.closest(".km-form-chinh"), !kmState.modal.moNangCao);
+          return;
+        }
+        const btnQuayXem = e.target.closest("[data-km-quay-xem]");
+        if (btnQuayXem) {
+          await moXemKhuyenMai(btnQuayXem.dataset.kmQuayXem);
+          return;
+        }
+        if (e.target.closest("[data-km-sua]")) {
+          const pol = kmState.modal.duLieu || {};
+          kmState.modal.cheDo = "sua";
+          kmState.modal.canhBao = null;
+          kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-update");
+          kmState.modal.chonItems = new Set(pol.applicable_items || []);
+          kmState.modal.chonGroups = new Set(pol.applicable_categories || []);
+          kmState.modal.tuKhoaDoiTuong = "";
+          kmState.modal.moNangCao = polCoDieuKienNangCao(pol);
+          veModal();
+          return;
+        }
+        const btnGoMuc = e.target.closest("[data-km-go-muc]");
+        if (btnGoMuc) {
+          const form = btnGoMuc.closest(".km-form-chinh");
+          const scope = form?.querySelector('select[name="discount_scope"]')?.value || "order";
+          const tap = scope === "item" ? kmState.modal.chonItems : kmState.modal.chonGroups;
+          tap.delete(btnGoMuc.dataset.kmGoMuc);
+          kmState.modal.idemKeyHienTai = window.kmSinhIdemKey("km-form");
+          const wrap = form?.querySelector(".km-wrap-doi-tuong");
+          if (wrap) wrap.innerHTML = veBoChonDoiTuong(scope);
+          return;
+        }
+        const btnThuBg = e.target.closest("[data-km-thu-bao-gia]");
+        if (btnThuBg && kmState.modal.duLieu) {
+          const p = kmState.modal.duLieu;
+          const sku = modalEl.querySelector(".km-thu-sku")?.value || "";
+          const qty = Number(modalEl.querySelector(".km-thu-qty")?.value || 1);
+          if (!sku || qty <= 0) {
+            toast("Vui lòng chọn sản phẩm và số lượng hợp lệ.", true);
+            return;
+          }
+          btnThuBg.disabled = true;
+          try {
+            const payload = { items: [{ item_code: sku, qty }] };
+            if (p.policy_type === "voucher" && p.voucher_code) payload.voucher_code = p.voucher_code;
+            const kq = await api("/khuyen-mai-quan-tri/kiem-thu-bao-gia", { method: "POST", body: JSON.stringify(payload) });
+            kmState.modal.ketQuaBaoGia = kq.quote_result;
+            veModal();
+          } catch (err) {
+            toast(err.message || "Không tính thử được mức giảm.", true);
+          } finally {
+            if (btnThuBg.isConnected) btnThuBg.disabled = false;
+          }
+          return;
+        }
+        const btnDoiSoat = e.target.closest("[data-km-doi-soat]");
+        if (btnDoiSoat) {
+          const idemKey = btnDoiSoat.dataset.kmDoiSoat;
+          try {
+            const kq = await api("/khuyen-mai-quan-tri/doi-soat-idempotency", { method: "POST", body: JSON.stringify({ idempotency_key: idemKey }) });
+            const rec = kq.reconciliation || {};
+            const ma = rec.response_payload?.policy?.policy_code || kmState.modal.maDangMo;
+            if (rec.outcome_certain && ma) {
+              await moXemKhuyenMai(ma, { muc: "xanh", chu: "Đã xác nhận chương trình khuyến mãi được lưu thành công." });
+              await taiDanhSachKhuyenMai();
+            } else {
+              kmState.modal.canhBao = {
+                muc: "vang",
+                chu: "Hệ thống chưa ghi nhận thao tác trước hoàn tất. Bạn có thể bấm Lưu lại để gửi lại an toàn mà không tạo trùng chương trình.",
+                canDoiSoat: false,
+              };
+              veModal();
+            }
+          } catch (err) {
+            toast(err.message || "Không kiểm tra được trạng thái giao dịch.", true);
+          }
+          return;
+        }
+        const btnDoiTt = e.target.closest("[data-km-doi-tt]");
+        if (btnDoiTt && kmState.modal.duLieu) {
+          const p = kmState.modal.duLieu;
+          const mucTieu = btnDoiTt.dataset.kmDoiTt;
+          const tamDung = mucTieu === "paused";
+          const xn = await hoiHop({
+            tieu_de: tamDung ? "Tạm dừng chương trình?" : "Kích hoạt chương trình?",
+            phu: p.title || p.policy_code || "",
+            anh_huong: tamDung
+              ? ["Chương trình sẽ ngừng áp dụng ngay cho các đơn hàng mới.", "Số lượt đã sử dụng trước đó vẫn được bảo toàn."]
+              : ["Chương trình chuyển sang trạng thái bật áp dụng.", "Hiệu lực thực tế vẫn dựa trên khung thời gian và giới hạn lượt dùng."],
+            nut: tamDung ? "Xác nhận tạm dừng" : "Xác nhận kích hoạt",
+            nguy_hiem: tamDung,
+          });
+          if (!xn) return;
+          const idemKey = window.kmSinhIdemKey("km-status");
+          try {
+            const kq = await api(`/khuyen-mai-quan-tri/${encodeURIComponent(p.policy_code)}/trang-thai`, {
+              method: "POST",
+              body: JSON.stringify({ idempotency_key: idemKey, status: mucTieu, expected_version: Number(p.version || 1) }),
+            });
+            kmState.modal.duLieu = kq.policy;
+            kmState.modal.canhBao = null;
+            toast(tamDung ? `Đã tạm dừng ${p.policy_code}.` : `Đã kích hoạt ${p.policy_code}.`);
+            veModal();
+            await taiDanhSachKhuyenMai();
+          } catch (err) {
+            const ct = err.chi_tiet || {};
+            kmState.modal.idemKeyHienTai = idemKey;
+            kmState.modal.canhBao = {
+              muc: ct.ket_qua_chua_xac_dinh ? "vang" : "do",
+              chu: err.message || "Không đổi được trạng thái chương trình.",
+              canDoiSoat: Boolean(ct.ket_qua_chua_xac_dinh),
+            };
+            veModal();
+          }
+        }
+      });
+
+      modalEl.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        if (!form.classList.contains("km-form-chinh")) return;
+
+        const laTao = kmState.modal.cheDo === "tao";
+        const polCu = kmState.modal.duLieu || {};
+        const nutSub = form.querySelector('button[type="submit"]');
+
+        const maNhapTay = (form.querySelector('input[name="policy_code"]')?.value || "").trim();
+        const policyCode = laTao ? maNhapTay : String(polCu.policy_code || "");
+        const title = (form.querySelector('input[name="title"]')?.value || "").trim();
+        const policyType = form.querySelector('select[name="policy_type"]')?.value || polCu.policy_type || "voucher";
+        const voucherInput = form.querySelector('input[name="voucher_code"]');
+        const voucherCode = policyType === "voucher"
+          ? ((voucherInput?.disabled ? polCu.voucher_code : voucherInput?.value) || "").trim().toUpperCase()
+          : null;
+        const discountType = form.querySelector('select[name="discount_type"]')?.value || "percent";
+        const discountValue = (form.querySelector('input[name="discount_value"]')?.value || "").trim();
+        const discountScope = form.querySelector('select[name="discount_scope"]')?.value || "order";
+        const validFrom = (form.querySelector('input[name="valid_from"]')?.value || "").trim();
+        const validUpto = (form.querySelector('input[name="valid_upto"]')?.value || "").trim();
+        const priorityRaw = (form.querySelector('input[name="priority"]')?.value || "").trim();
+
+        function hienLoi(thongDiep, moNangCao = false, muc = "do") {
+          if (moNangCao) datTrangThaiMoNangCao(form, true);
+          let hop = form.querySelector(".sp-canh-bao");
+          if (!hop) {
+            hop = document.createElement("div");
+            form.querySelector(".sp-modal__than")?.prepend(hop);
+          }
+          hop.className = `sp-canh-bao ${muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do"}`;
+          hop.setAttribute("role", "alert");
+          hop.textContent = thongDiep;
+          hop.scrollIntoView({ block: "nearest" });
+        }
+
+        function docGiaTriCheckbox(maCheck, tenInput, nhanTruong, nguyen = true) {
+          const cb = form.querySelector(`[data-km-dk-check="${CSS.escape(maCheck)}"]`);
+          if (!cb || !cb.checked) return { ok: true, val: 0 };
+          const raw = (form.querySelector(`input[name="${CSS.escape(tenInput)}"]`)?.value || "").trim();
+          const so = Number(raw);
+          if (!raw || Number.isNaN(so) || so <= 0 || (nguyen && !Number.isInteger(so))) {
+            return { ok: false, loi: `Vui lòng nhập ${nhanTruong} lớn hơn 0${nguyen ? " (số nguyên)" : ""}.` };
+          }
+          return { ok: true, val: so };
+        }
+
+        if (!title) { hienLoi("Vui lòng nhập Tên chương trình."); return; }
+        if (laTao && policyCode && policyCode.length < 3) { hienLoi("Mã chương trình tùy chọn phải có ít nhất 3 ký tự.", true); return; }
+        if (policyType === "voucher" && !voucherCode) { hienLoi("Vui lòng nhập Mã giảm giá cho chương trình."); return; }
+
+        const soGiam = Number(discountValue);
+        if (!discountValue || Number.isNaN(soGiam) || soGiam <= 0) { hienLoi("Giá trị giảm phải lớn hơn 0."); return; }
+        if (discountType === "percent" && soGiam > 100) { hienLoi("Mức giảm phần trăm không được vượt quá 100%."); return; }
+        if (discountType === "fixed" && !Number.isInteger(soGiam)) { hienLoi("Mức giảm số tiền cố định VND phải là số nguyên."); return; }
+        if (discountScope === "item" && kmState.modal.chonItems.size === 0) { hienLoi("Vui lòng chọn ít nhất 1 sản phẩm áp dụng."); return; }
+        if (discountScope === "category" && kmState.modal.chonGroups.size === 0) { hienLoi("Vui lòng chọn ít nhất 1 danh mục áp dụng."); return; }
+        if (validFrom && validUpto && validUpto <= validFrom) { hienLoi("Thời điểm kết thúc phải sau thời điểm bắt đầu."); return; }
+
+        const dkMinOrder = docGiaTriCheckbox("min_order", "min_order_amount_vnd", "giá trị đơn hàng tối thiểu", true);
+        if (!dkMinOrder.ok) { hienLoi(dkMinOrder.loi, true); return; }
+        const dkMinQty = docGiaTriCheckbox("min_qty", "min_item_qty", "số lượng mua tối thiểu", false);
+        if (!dkMinQty.ok) { hienLoi(dkMinQty.loi, true); return; }
+        const dkMaxDiscount = discountType === "percent"
+          ? docGiaTriCheckbox("max_discount", "max_discount_vnd", "mức giảm tối đa", true)
+          : { ok: true, val: 0 };
+        if (!dkMaxDiscount.ok) { hienLoi(dkMaxDiscount.loi, true); return; }
+        const dkMaxTotal = docGiaTriCheckbox("max_total", "max_total_uses", "giới hạn tổng lượt sử dụng", true);
+        if (!dkMaxTotal.ok) { hienLoi(dkMaxTotal.loi, true); return; }
+        const dkMaxCust = docGiaTriCheckbox("max_cust", "max_per_customer", "giới hạn lượt sử dụng mỗi khách hàng", true);
+        if (!dkMaxCust.ok) { hienLoi(dkMaxCust.loi, true); return; }
+
+        if (dkMaxTotal.val > 0 && dkMaxCust.val > dkMaxTotal.val) {
+          hienLoi("Giới hạn mỗi khách hàng không được lớn hơn tổng lượt sử dụng của chương trình.", true);
+          return;
+        }
+
+        const priorityVal = priorityRaw === "" ? Number(polCu.priority ?? 100) : Number(priorityRaw);
+        if (Number.isNaN(priorityVal) || priorityVal < 0 || !Number.isInteger(priorityVal)) {
+          hienLoi("Thứ tự ưu tiên phải là số nguyên không âm.", true);
+          return;
+        }
+
+        if (!kmState.modal.idemKeyHienTai) kmState.modal.idemKeyHienTai = window.kmSinhIdemKey(laTao ? "km-create" : "km-update");
+        const idemKey = kmState.modal.idemKeyHienTai;
+
+        const payload = {
+          idempotency_key: idemKey,
+          title,
+          policy_type: policyType,
+          voucher_code: voucherCode,
+          discount_scope: discountScope,
+          discount_type: discountType,
+          discount_value: soGiam,
+          max_discount_vnd: discountType === "percent" ? dkMaxDiscount.val : 0,
+          min_order_amount_vnd: dkMinOrder.val,
+          min_item_qty: dkMinQty.val,
+          applicable_items: discountScope === "item" ? [...kmState.modal.chonItems] : [],
+          applicable_categories: discountScope === "category" ? [...kmState.modal.chonGroups] : [],
+          valid_from: validFrom ? validFrom.replace("T", " ") + ":00" : null,
+          valid_upto: validUpto ? validUpto.replace("T", " ") + ":00" : null,
+          max_total_uses: dkMaxTotal.val,
+          max_per_customer: dkMaxCust.val,
+          priority: priorityVal,
+        };
+
+        if (nutSub) nutSub.disabled = true;
+        try {
+          let kq;
+          if (laTao) {
+            const bodyTao = { ...payload, status: "active" };
+            if (policyCode) bodyTao.policy_code = policyCode;
+            kq = await api("/khuyen-mai-quan-tri", { method: "POST", body: JSON.stringify(bodyTao) });
+          } else {
+            kq = await api(`/khuyen-mai-quan-tri/${encodeURIComponent(policyCode)}`, {
+              method: "PUT",
+              body: JSON.stringify({ ...payload, expected_version: Number(polCu.version || 1) }),
+            });
+          }
+          const polMoi = kq.policy || {};
+          const maDaLuu = String(polMoi.policy_code || policyCode || "");
+          kmState.modal.maDangMo = maDaLuu;
+          kmState.modal.duLieu = polMoi;
+          kmState.modal.cheDo = "xem";
+          kmState.modal.canhBao = null;
+          kmState.modal.idemKeyHienTai = "";
+          toast(laTao ? `Đã tạo chương trình "${polMoi.title || maDaLuu}".` : `Đã cập nhật chương trình "${polMoi.title || maDaLuu}".`);
+          veModal();
+          await taiDanhSachKhuyenMai();
+        } catch (err) {
+          const ct = err.chi_tiet || {};
+          if (ct.ket_qua_chua_xac_dinh) {
+            kmState.modal.maDangMo = policyCode;
+            kmState.modal.canhBao = { muc: "vang", chu: err.message, canDoiSoat: true };
+            hienLoi(err.message, false, "vang");
+            return;
+          }
+          kmState.modal.idemKeyHienTai = window.kmSinhIdemKey(laTao ? "km-create" : "km-update");
+          hienLoi(err.message || "Không lưu được chương trình khuyến mãi.");
+        } finally {
+          if (nutSub && form.isConnected) nutSub.disabled = false;
+        }
+      });
+    }
+
+    return { dongModal, moXemKhuyenMai, moTaoMoi };
+  };
+})();

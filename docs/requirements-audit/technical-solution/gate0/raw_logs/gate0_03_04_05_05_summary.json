@@ -1,0 +1,120 @@
+{
+  "results": [
+    {
+      "test_id": "GATE0-05",
+      "scenario_id": "GATE0-05",
+      "requirement_refs": [
+        "TI-F05",
+        "TI-F02",
+        "OPEN-07",
+        "DH-18",
+        "TK-10",
+        "VC-23"
+      ],
+      "environment": {
+        "erpnext_url": "http://127.0.0.1:8081",
+        "erpnext_site": "poc.kiemthu.local",
+        "erpnext_version": "15.120.0",
+        "frappe_version": "15.118.0",
+        "mariadb_version": "10.6.28",
+        "docker_project": "erpnext-kiemthu",
+        "prototype_app": "gate0_commerce",
+        "pg_test_db": "kiemthu@127.0.0.1:5433"
+      },
+      "preconditions": "3 đơn đã bàn giao (2 sp trộn tốt/hỏng, 1 sp đua 2 kho khác nhau, 3 sp có KM 10k) + PG `kiemthu` payment_transactions.",
+      "expected": "Tách kho tốt/hỏng chính xác trong 1 request; trùng key nhập 1 lần; khác payload 409; 2 key đua về 2 kho không vượt lượng giao; trả 1 phần khớp 96,667+193,333=290,000đ; hoàn tiền PG 1 lần & không vượt thực thu.",
+      "actual": "Đạt 4/4 kiểm thử đổi trả & hoàn tiền; trả 1 phần khớp tuyệt đối 290,000đ, tổng hoàn PG=290,000đ (2 bút toán).",
+      "iterations": {
+        "return_and_refund_cases": 4
+      },
+      "assertions": [
+        {
+          "name": "single_mixed_return_good_and_damaged_plus_dup_and_409",
+          "passed": true,
+          "main_delta": 1.0,
+          "damaged_delta": 1.0,
+          "return_dn_count": 1,
+          "replays": 1,
+          "mismatch_status": 409,
+          "mismatch_code": "IDEMPOTENCY_PAYLOAD_MISMATCH"
+        },
+        {
+          "name": "two_diff_keys_racing_different_warehouses_cannot_over_return",
+          "passed": true,
+          "results": [
+            {
+              "st": 200,
+              "ok": true,
+              "code": null,
+              "wh": "POC-WH-MAIN - POC"
+            },
+            {
+              "st": 422,
+              "ok": false,
+              "code": "OVER_RETURN_QTY",
+              "wh": "POC-WH-DAMAGED - POC"
+            }
+          ],
+          "total_delta": 1.0,
+          "return_dn_count": 1
+        },
+        {
+          "name": "partial_return_open07_and_tif02_case6",
+          "passed": true,
+          "r1_refund_vnd": 96667,
+          "r1_dn_total": -96666.67,
+          "r2_refund_vnd": 193333,
+          "r2_dn_total": -193333.33,
+          "sum_refund_vnd": 290000,
+          "sum_return_dn_total": -290000.0,
+          "over_return_status": 422,
+          "over_return_code": "OVER_RETURN_QTY",
+          "note_erpnext_15_120_rate_rule": "ERPNext 15.120.0 validate_returned_items() chặn Return DN rate > orig DN rate trên FIFO -> Return DN giữ nguyên orig_rate (96,666.666667 -> tổng 2 đợt = -290,000.00 khớp tuyệt đối), CSKH dùng Largest Remainder nguyên VND (96,667 + 193,333 = 290,000đ) để hoàn tiền."
+        },
+        {
+          "name": "operational_refund_idempotent_and_capped_tif02_case7",
+          "passed": true,
+          "dup_results": [
+            {
+              "ok": true,
+              "idempotent_replay": false,
+              "tx_id": 4,
+              "amount_vnd": 96667
+            },
+            {
+              "ok": true,
+              "idempotent_replay": true,
+              "tx_id": 4,
+              "amount_vnd": 96667
+            }
+          ],
+          "cap_results": [
+            {
+              "ok": true,
+              "idempotent_replay": false,
+              "tx_id": 6,
+              "amount_vnd": 193333
+            },
+            {
+              "ok": false,
+              "http_status": 422,
+              "error_code": "OVER_REFUND_EXCEEDS_PAID",
+              "paid_total": 290000,
+              "already_refunded": 290000,
+              "requested": 193333
+            }
+          ],
+          "pg_refund_row_count": 2,
+          "pg_total_refunded_vnd": 290000
+        }
+      ],
+      "result": "PASS",
+      "evidence_refs": [
+        "docs/requirements-audit/technical-solution/gate0/raw_logs/gate0_05.json"
+      ],
+      "failure_reason": null,
+      "remaining_risk": "Hoàn tiền thực tế qua cổng ngân hàng/chuyển khoản vẫn do nhân viên xác nhận bằng chứng từ thủ công theo DO-04.",
+      "details": {}
+    }
+  ]
+}

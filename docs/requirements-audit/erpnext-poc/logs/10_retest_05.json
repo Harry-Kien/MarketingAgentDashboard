@@ -1,0 +1,183 @@
+{
+  "retest_id": "RETEST-05",
+  "case_5a_max2_2_concurrent_20rounds": {
+    "rounds": 20,
+    "total_valid_requests": 40,
+    "valid_succeeded": 20,
+    "valid_failed_false_reject": 20,
+    "overcommit_rounds": 0,
+    "exceptions": {
+      "TimestampMismatchError": 20
+    },
+    "sample_rounds": [
+      {
+        "round": 1,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 2,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 3,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 4,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 5,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError"
+        ]
+      }
+    ]
+  },
+  "case_5b_max10_5_concurrent_10rounds": {
+    "rounds": 10,
+    "total_valid_requests": 50,
+    "valid_succeeded": 10,
+    "valid_failed_false_reject": 40,
+    "overcommit_rounds": 0,
+    "exceptions": {
+      "TimestampMismatchError": 40
+    },
+    "sample_rounds": [
+      {
+        "round": 1,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 2,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 3,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 4,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError"
+        ]
+      },
+      {
+        "round": 5,
+        "committed": 1,
+        "coupon_used": 1,
+        "excs": [
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError",
+          "TimestampMismatchError"
+        ]
+      }
+    ]
+  },
+  "case_5c_same_customer_repeated": {
+    "5c1_concurrent_same_po": {
+      "responses": [
+        {
+          "http": 200,
+          "name": "SAL-ORD-2026-00550",
+          "exc": ""
+        },
+        {
+          "http": 200,
+          "name": "SAL-ORD-2026-00549",
+          "exc": ""
+        }
+      ],
+      "created_count": 2
+    },
+    "5c2_sequential_same_customer_2_orders": {
+      "submit1_http": 200,
+      "submit2_http": 200,
+      "coupon_used": 2
+    }
+  },
+  "case_5d_exhausted_mid_confirm": {
+    "concurrent_10rounds": {
+      "committed_total": 10,
+      "overcommit_rounds": 0,
+      "exceptions": {
+        "TimestampMismatchError": 10
+      }
+    },
+    "sequential_after_exhausted": {
+      "submit1_http": 200,
+      "submit2_http": 417,
+      "exc": "CouponExhaustedValidationError",
+      "msg": "Sorry, this coupon code is no longer valid"
+    }
+  },
+  "case_5e_retry_after_timestamp_mismatch": {
+    "max_use_2_with_retry": {
+      "rounds": 10,
+      "max_use": 2,
+      "total_requests": 20,
+      "committed_total": 20,
+      "failed_total": 0,
+      "overcommit_rounds": 0,
+      "retries_triggered": 10,
+      "final_exceptions": {}
+    },
+    "max_use_1_with_retry": {
+      "rounds": 10,
+      "max_use": 1,
+      "total_requests": 20,
+      "committed_total": 10,
+      "failed_total": 10,
+      "overcommit_rounds": 0,
+      "retries_triggered": 10,
+      "final_exceptions": {
+        "CouponExhaustedValidationError": 10
+      }
+    }
+  }
+}

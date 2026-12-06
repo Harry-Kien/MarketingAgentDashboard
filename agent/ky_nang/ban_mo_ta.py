@@ -54,7 +54,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from agent.core import phong_thu
+from agent.core import kiem_soat_giao_dich, phong_thu
 from agent.ky_nang.so_dang_ky import ten_ky_nang_co_san
 
 
@@ -369,6 +369,14 @@ def doc_ban_mo_ta(tho: dict, *, tu_dong_bo: bool = False) -> BanMoTa:
     if not isinstance(cau_hinh, dict):
         raise LoiBanMoTa("cau_hinh phải là object.")
     cau_hinh = _kiem_cau_hinh(loai, cau_hinh, tham_so)
+    vp_cam = kiem_soat_giao_dich.kiem_tra_cong_cu_bi_cam_cung(
+        ten, metadata_plugin=cau_hinh
+    )
+    if vp_cam is not None:
+        raise LoiBanMoTa(
+            f"Công cụ {ten!r} chạm vào miền hành động cấm AI ({vp_cam.ma_yeu_cau} — "
+            f"{vp_cam.ten}). {vp_cam.ly_do}"
+        )
     cau_thu = _doc_cau_thu(loai, tho.get("cau_thu"))
 
     return BanMoTa(ten, mo_ta, loai, tuple(tham_so), cau_hinh, cau_thu)

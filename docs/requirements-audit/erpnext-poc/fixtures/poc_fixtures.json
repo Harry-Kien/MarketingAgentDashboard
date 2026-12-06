@@ -1,0 +1,382 @@
+{
+  "meta": {
+    "poc_id": "SA-01.7",
+    "prefix": "POC-",
+    "company": "POC Cosmetics Co",
+    "company_abbr": "POC",
+    "currency": "VND",
+    "country": "Vietnam",
+    "time_zone": "Asia/Ho_Chi_Minh",
+    "default_warehouse": "POC-WH-MAIN - POC",
+    "damaged_warehouse": "POC-WH-DAMAGED - POC",
+    "retail_price_list": "POC-PL-RETAIL",
+    "vip_price_list": "POC-PL-VIP",
+    "note": "Dữ liệu giả lập 100% cho môi trường PoC cô lập erpnext-kiemthu; không chứa bất kỳ dữ liệu khách hàng thật hay bí mật nào."
+  },
+  "item_groups": [
+    "POC-CAT-SKINCARE",
+    "POC-CAT-BODYCARE"
+  ],
+  "brands": [
+    "POC-BRAND-BLANICA",
+    "POC-BRAND-LAB"
+  ],
+  "warehouses": [
+    {
+      "warehouse_name": "POC-WH-MAIN",
+      "is_group": 0
+    },
+    {
+      "warehouse_name": "POC-WH-DAMAGED",
+      "is_group": 0
+    }
+  ],
+  "price_lists": [
+    {
+      "price_list_name": "POC-PL-RETAIL",
+      "currency": "VND",
+      "selling": 1,
+      "buying": 0
+    },
+    {
+      "price_list_name": "POC-PL-VIP",
+      "currency": "VND",
+      "selling": 1,
+      "buying": 0
+    }
+  ],
+  "items": [
+    {
+      "item_code": "POC-SKU-SERUM-30ML",
+      "item_name": "POC Serum Phục Hồi 30ml",
+      "item_group": "POC-CAT-SKINCARE",
+      "brand": "POC-BRAND-BLANICA",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "retail_price": 350000,
+      "vip_price": 315000,
+      "initial_stock": 50,
+      "valuation_rate": 150000,
+      "description": "Serum giả lập cho PoC SA-01.7"
+    },
+    {
+      "item_code": "POC-SKU-CREAM-50G",
+      "item_name": "POC Kem Dưỡng Ẩm 50g",
+      "item_group": "POC-CAT-SKINCARE",
+      "brand": "POC-BRAND-BLANICA",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "retail_price": 250000,
+      "vip_price": 225000,
+      "initial_stock": 50,
+      "valuation_rate": 110000,
+      "description": "Kem dưỡng giả lập cho PoC SA-01.7"
+    },
+    {
+      "item_code": "POC-SKU-OOS-100ML",
+      "item_name": "POC Sữa Rửa Mặt Hết Hàng 100ml",
+      "item_group": "POC-CAT-SKINCARE",
+      "brand": "POC-BRAND-BLANICA",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "retail_price": 180000,
+      "initial_stock": 0,
+      "valuation_rate": 80000,
+      "description": "Sản phẩm hết hàng (actual_qty=0)"
+    },
+    {
+      "item_code": "POC-SKU-DISC-20ML",
+      "item_name": "POC Tinh Chất Ngừng Kinh Doanh 20ml",
+      "item_group": "POC-CAT-BODYCARE",
+      "brand": "POC-BRAND-LAB",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 0,
+      "disabled": 1,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "retail_price": 420000,
+      "initial_stock": 10,
+      "valuation_rate": 190000,
+      "description": "Sản phẩm ngừng kinh doanh (disabled=1)"
+    },
+    {
+      "item_code": "POC-SKU-BATCH-50ML",
+      "item_name": "POC Kem Chống Nắng Theo Lô 50ml",
+      "item_group": "POC-CAT-SKINCARE",
+      "brand": "POC-BRAND-LAB",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 1,
+      "has_expiry_date": 1,
+      "create_new_batch": 0,
+      "retail_price": 320000,
+      "initial_stock": 0,
+      "valuation_rate": 140000,
+      "batches": [
+        {
+          "batch_id": "POC-BATCH-SOON",
+          "manufacturing_date": "2026-01-15",
+          "expiry_date": "2026-12-31",
+          "qty": 10
+        },
+        {
+          "batch_id": "POC-BATCH-LATER",
+          "manufacturing_date": "2026-06-01",
+          "expiry_date": "2027-12-31",
+          "qty": 20
+        }
+      ],
+      "description": "Sản phẩm quản lý theo lô và hạn sử dụng"
+    },
+    {
+      "item_code": "POC-SKU-MULTI-PRICE",
+      "item_name": "POC Mặt Nạ Nhiều Mức Giá",
+      "item_group": "POC-CAT-BODYCARE",
+      "brand": "POC-BRAND-BLANICA",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "initial_stock": 30,
+      "valuation_rate": 90000,
+      "multi_prices": [
+        {
+          "price_list": "POC-PL-RETAIL",
+          "rate": 190000,
+          "valid_from": "2025-01-01",
+          "valid_upto": "2025-12-31"
+        },
+        {
+          "price_list": "POC-PL-RETAIL",
+          "rate": 220000,
+          "valid_from": "2026-01-01",
+          "valid_upto": "2026-12-31"
+        },
+        {
+          "price_list": "POC-PL-RETAIL",
+          "rate": 260000,
+          "valid_from": "2027-01-01",
+          "valid_upto": "2027-12-31"
+        }
+      ],
+      "description": "Sản phẩm kiểm thử nhiều Item Price theo thời gian hiệu lực"
+    },
+    {
+      "item_code": "POC-SKU-RACE-STOCK",
+      "item_name": "POC Tinh Chất Tranh Chấp Tồn",
+      "item_group": "POC-CAT-SKINCARE",
+      "brand": "POC-BRAND-LAB",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "retail_price": 200000,
+      "initial_stock": 1,
+      "valuation_rate": 95000,
+      "description": "SKU riêng cho kịch bản tranh chấp tồn đồng thời (reset trước mỗi vòng)"
+    },
+    {
+      "item_code": "POC-SKU-UNUSED",
+      "item_name": "POC Sản Phẩm Chưa Có Giao Dịch",
+      "item_group": "POC-CAT-BODYCARE",
+      "brand": "POC-BRAND-LAB",
+      "stock_uom": "Nos",
+      "is_stock_item": 1,
+      "is_sales_item": 1,
+      "disabled": 0,
+      "has_batch_no": 0,
+      "has_expiry_date": 0,
+      "retail_price": 150000,
+      "initial_stock": 0,
+      "valuation_rate": 60000,
+      "description": "SKU chưa phát sinh bất kỳ chứng từ nào"
+    }
+  ],
+  "customers": [
+    {
+      "customer_name": "POC-CUST-MAIN",
+      "customer_type": "Individual",
+      "mobile_no": "0900000001",
+      "email_id": "poc.cust.main@example.invalid",
+      "addresses": [
+        {
+          "address_title": "POC-ADDR-HCM-1",
+          "address_type": "Shipping",
+          "address_line1": "100 Nguyen Hue, Quan 1",
+          "city": "Ho Chi Minh",
+          "country": "Vietnam",
+          "is_primary_address": 1,
+          "is_shipping_address": 1
+        },
+        {
+          "address_title": "POC-ADDR-HN-2",
+          "address_type": "Shipping",
+          "address_line1": "200 Trang Tien, Hoan Kiem",
+          "city": "Ha Noi",
+          "country": "Vietnam",
+          "is_primary_address": 0,
+          "is_shipping_address": 1
+        }
+      ]
+    },
+    {
+      "customer_name": "POC-CUST-B",
+      "customer_type": "Individual",
+      "mobile_no": "0900000002",
+      "email_id": "poc.cust.b@example.invalid",
+      "addresses": [
+        {
+          "address_title": "POC-ADDR-B-1",
+          "address_type": "Shipping",
+          "address_line1": "50 Le Loi, Hai Chau",
+          "city": "Da Nang",
+          "country": "Vietnam",
+          "is_primary_address": 1,
+          "is_shipping_address": 1
+        }
+      ]
+    },
+    {
+      "customer_name": "POC-CUST-MERGE-SRC",
+      "customer_type": "Individual",
+      "mobile_no": "0900000003",
+      "email_id": "poc.merge.src@example.invalid",
+      "addresses": []
+    },
+    {
+      "customer_name": "POC-CUST-MERGE-DST",
+      "customer_type": "Individual",
+      "mobile_no": "0900000004",
+      "email_id": "poc.merge.dst@example.invalid",
+      "addresses": []
+    },
+    {
+      "customer_name": "POC-CUST-ANON",
+      "customer_type": "Individual",
+      "mobile_no": "0900000005",
+      "email_id": "poc.anon@example.invalid",
+      "addresses": []
+    }
+  ],
+  "pricing_rules": [
+    {
+      "title": "POC-PR-AUTO-PCT10",
+      "apply_on": "Item Code",
+      "item_code": "POC-SKU-SERUM-30ML",
+      "price_or_product_discount": "Price",
+      "selling": 1,
+      "rate_or_discount": "Discount Percentage",
+      "discount_percentage": 10.0,
+      "coupon_code_based": 0,
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "disable": 1,
+      "note": "Mặc định disable=1 trong nền; chỉ bật trong các kịch bản khuyến mãi cụ thể để không làm nhiễu các kịch bản khác."
+    },
+    {
+      "title": "POC-PR-AUTO-AMT50K",
+      "apply_on": "Transaction",
+      "price_or_product_discount": "Price",
+      "selling": 1,
+      "min_amt": 500000,
+      "rate_or_discount": "Discount Amount",
+      "discount_amount": 50000,
+      "coupon_code_based": 0,
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "disable": 1
+    },
+    {
+      "title": "POC-PR-SKU-MIN",
+      "apply_on": "Item Code",
+      "item_code": "POC-SKU-CREAM-50G",
+      "price_or_product_discount": "Price",
+      "selling": 1,
+      "min_amt": 400000,
+      "rate_or_discount": "Discount Amount",
+      "discount_amount": 30000,
+      "coupon_code_based": 0,
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "disable": 1
+    },
+    {
+      "title": "POC-PR-COUPON-PCT20",
+      "apply_on": "Transaction",
+      "price_or_product_discount": "Price",
+      "selling": 1,
+      "rate_or_discount": "Discount Percentage",
+      "discount_percentage": 20.0,
+      "coupon_code_based": 1,
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "disable": 0
+    }
+  ],
+  "coupon_codes": [
+    {
+      "coupon_name": "POC-VOUCHER-LIMIT5",
+      "coupon_code": "POC-LIMIT5",
+      "coupon_type": "Promotional",
+      "pricing_rule_title": "POC-PR-COUPON-PCT20",
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "maximum_use": 5
+    },
+    {
+      "coupon_name": "POC-VOUCHER-LAST1",
+      "coupon_code": "POC-LAST1",
+      "coupon_type": "Promotional",
+      "pricing_rule_title": "POC-PR-COUPON-PCT20",
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "maximum_use": 1
+    },
+    {
+      "coupon_name": "POC-VOUCHER-PERCUST",
+      "coupon_code": "POC-PERCUST",
+      "coupon_type": "Promotional",
+      "pricing_rule_title": "POC-PR-COUPON-PCT20",
+      "valid_from": "2026-01-01",
+      "valid_upto": "2026-12-31",
+      "maximum_use": 10
+    },
+    {
+      "coupon_name": "POC-VOUCHER-EXPIRED",
+      "coupon_code": "POC-EXPIRED",
+      "coupon_type": "Promotional",
+      "pricing_rule_title": "POC-PR-COUPON-PCT20",
+      "valid_from": "2025-01-01",
+      "valid_upto": "2025-12-31",
+      "maximum_use": 10
+    },
+    {
+      "coupon_name": "POC-VOUCHER-FUTURE",
+      "coupon_code": "POC-FUTURE",
+      "coupon_type": "Promotional",
+      "pricing_rule_title": "POC-PR-COUPON-PCT20",
+      "valid_from": "2027-01-01",
+      "valid_upto": "2027-12-31",
+      "maximum_use": 10
+    }
+  ]
+}

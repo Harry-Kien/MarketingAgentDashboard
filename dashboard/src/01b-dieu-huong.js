@@ -24,6 +24,8 @@ const MAN_CU = {
  * không mời người ta vào một màn toàn lỗi 403; chốt thật là `can_quyen`
  * ở máy chủ (agent/core/quyen.py), giấu ở đây không bảo vệ được gì. */
 const QUYEN_TAB = {
+  "sp-danh-sach": ["kho.doc"],
+  "sp-khuyen-mai": ["khuyen_mai.doc"],
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
   "cc-nhan": ["cau_hinh.doc"],
@@ -438,6 +440,10 @@ function _dongNganHoacQuayLai(baseHash) {
 function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
   if (truView !== "donhang" || !giuIds.order) {
     if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "sanpham") {
+    if (typeof window.spDongNganSanPham === "function") window.spDongNganSanPham();
+    if (typeof window.kmDongNganKhuyenMai === "function") window.kmDongNganKhuyenMai();
   }
   if (truView !== "congviec" || !giuIds.task) {
     if (typeof cvxDongNgan === "function") cvxDongNgan({ lichSu: "none" });

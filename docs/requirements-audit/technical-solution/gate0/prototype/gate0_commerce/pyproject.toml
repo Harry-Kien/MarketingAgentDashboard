@@ -1,0 +1,8 @@
+[project]
+name = "gate0_commerce"
+version = "0.1.0"
+description = "Minimal Gate 0 sandbox prototype mapping 1-to-1 to target cskh_commerce"
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"

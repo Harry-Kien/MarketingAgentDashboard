@@ -18,7 +18,6 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from agent import cau_hinh_dong
-from agent.config import settings
 from agent.core import llm
 from agent.erp.erpnext import NguonErpNext
 from agent.shipping import ghn, ghtk
@@ -153,8 +152,8 @@ async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
         # Kiểm GHTK khi cửa hàng chạy GHTK, hoặc khi chỉ có token GHTK. Kiểm
         # GHN cho một cửa hàng dùng GHTK là báo đỏ một hãng họ không dùng.
         tk_ghtk = _hien_hanh("GHTK_TOKEN", ghi_de)
-        if tk_ghtk and (settings.shipping_provider.strip().lower() == "ghtk"
-                        or not _hien_hanh("GHN_TOKEN", ghi_de)):
+        hang_hh = (cau_hinh_dong.lay("SHIPPING_PROVIDER") or "").strip().lower()
+        if tk_ghtk and (hang_hh == "ghtk" or not _hien_hanh("GHN_TOKEN", ghi_de)):
             loi_csdl = _loi_csdl_chua_ghi_de(("GHTK_API_URL", "GHTK_TOKEN", "GHTK_MA_DOI_TAC"), ghi_de)
             if loi_csdl:
                 return {"ok": False, "chi_tiet": loi_csdl, "ms": 0, "khoa_da_kiem": ["GHTK_TOKEN"]}
@@ -204,6 +203,11 @@ async def dat(khoa: str, body: GiaTriIn, user: dict = Depends(can_quyen("cau_hin
             422,
             "Cấu hình nền tảng phải cập nhật qua /api/ket-noi/dich-vu/{ma} để kiểm soát tác động.",
         )
+    if khoa == "SHIPPING_PROVIDER":
+        raise HTTPException(
+            422,
+            "Trạng thái sử dụng vận chuyển phải đổi qua /api/ket-noi/van-chuyen/su-dung.",
+        )
     try:
         await cau_hinh_dong.dat(khoa, body.gia_tri, sua_boi=_actor(user))
     except cau_hinh_dong.KhoaKhongHopLe as exc:
@@ -220,6 +224,11 @@ async def xoa(khoa: str, user: dict = Depends(can_quyen("cau_hinh.sua"))) -> Res
         raise HTTPException(
             422,
             "Cấu hình nền tảng phải xóa qua /api/ket-noi/dich-vu/{ma}/{khoa} để kiểm soát tác động.",
+        )
+    if khoa == "SHIPPING_PROVIDER":
+        raise HTTPException(
+            422,
+            "Trạng thái sử dụng vận chuyển phải đổi qua /api/ket-noi/van-chuyen/su-dung.",
         )
     try:
         await cau_hinh_dong.xoa(khoa, sua_boi=_actor(user))

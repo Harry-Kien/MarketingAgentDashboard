@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from typing import Any
 
 from .. import db
 from ..channels.base import la_ref_nhom
@@ -286,18 +287,84 @@ async def lam_ngu_canh(customer_ref: str, channel: str) -> str:
     )
 
 
-async def xoa(customer_ref: str = "", channel: str = "", *, sdt: str = "") -> int:
-    """Xoá hồ sơ. Gọi từ luồng thực hiện quyền xoá dữ liệu cá nhân."""
-    if sdt:
-        r = await db.execute(
+def chuan_hoa_cap_danh_tinh(
+    cap_danh_tinh: list[tuple[str, str]] | set[tuple[str, str]] | None,
+) -> list[tuple[str, str]]:
+    """Lọc các cặp (customer_ref, channel) hợp lệ để tra/xoá `ho_so_khach`."""
+    if not cap_danh_tinh:
+        return []
+    ket_qua: set[tuple[str, str]] = set()
+    for ref_tho, kenh_tho in cap_danh_tinh:
+        ref = str(ref_tho or "").strip()
+        kenh = str(kenh_tho or "").strip()
+        if (
+            not ref
+            or not kenh
+            or kenh.lower() == "phong_thu"
+            or ref.startswith("an-danh:")
+            or la_ref_nhom(ref)
+        ):
+            continue
+        ket_qua.add((ref, kenh))
+    return sorted(ket_qua)
+
+
+async def xoa(
+    customer_ref: str = "",
+    channel: str = "",
+    *,
+    sdt: str = "",
+    cap_danh_tinh: list[tuple[str, str]] | None = None,
+    csdl: Any = None,
+) -> int:
+    """Xoá hồ sơ ghi nhớ AI.
+
+    `ho_so_khach` lúc vận hành định danh theo `(customer_ref, channel)` và cột
+    `sdt` thường để rỗng (`NULL`). Nếu chỉ xoá theo `sdt`, dữ liệu ghi nhớ vẫn
+    còn nguyên sau khi hoàn tất yêu cầu xoá dữ liệu cá nhân (D-03). Vì vậy hàm
+    cho phép xoá đồng thời theo danh sách cặp `(customer_ref, channel)` trên mọi
+    kênh/hồ sơ đã gộp và theo đuôi 9 chữ số của `sdt` trong cùng một giao dịch.
+    """
+    muc_tieu = csdl if csdl is not None else db
+    cap_hop_le = chuan_hoa_cap_danh_tinh(cap_danh_tinh)
+    so = re.sub(r"\D", "", sdt or "")
+    co_sdt = len(so) >= 9
+
+    if cap_hop_le and co_sdt:
+        refs = [r for r, _ in cap_hop_le]
+        kenhs = [k for _, k in cap_hop_le]
+        r = await muc_tieu.execute(
+            "DELETE FROM ho_so_khach "
+            "WHERE regexp_replace(coalesce(sdt,''), '\\D', '', 'g') LIKE $1 "
+            "   OR (customer_ref, channel) IN ("
+            "       SELECT * FROM unnest($2::text[], $3::text[])"
+            "   )",
+            f"%{so[-9:]}",
+            refs,
+            kenhs,
+        )
+    elif cap_hop_le:
+        refs = [r for r, _ in cap_hop_le]
+        kenhs = [k for _, k in cap_hop_le]
+        r = await muc_tieu.execute(
+            "DELETE FROM ho_so_khach "
+            "WHERE (customer_ref, channel) IN ("
+            "    SELECT * FROM unnest($1::text[], $2::text[])"
+            ")",
+            refs,
+            kenhs,
+        )
+    elif co_sdt:
+        r = await muc_tieu.execute(
             "DELETE FROM ho_so_khach "
             "WHERE regexp_replace(coalesce(sdt,''), '\\D', '', 'g') LIKE $1",
-            f"%{sdt[-9:]}",
+            f"%{so[-9:]}",
         )
     elif customer_ref:
-        r = await db.execute(
+        r = await muc_tieu.execute(
             "DELETE FROM ho_so_khach WHERE customer_ref = $1 AND channel = $2",
-            customer_ref, channel,
+            customer_ref,
+            channel,
         )
     else:
         return 0

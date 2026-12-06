@@ -150,7 +150,9 @@ async def pdpd_tra_cuu(sdt: str, _quyen: dict = Depends(can_quyen("khach.pii")))
             kq = await du_lieu_ca_nhan.tra_cuu(sdt, chi_kenh_cua=UUID(str(_quyen["id"])))
             day_du = await du_lieu_ca_nhan.tra_cuu(sdt)
             kq["con_ngoai_pham_vi"] = any(
-                day_du[k] > kq[k] for k in ("so_don_hang", "so_hoi_thoai", "so_ho_so"))
+                day_du[k] > kq[k]
+                for k in ("so_don_hang", "so_hoi_thoai", "so_ho_so", "so_ho_so_ghi_nho")
+            )
         kq["loc_theo_kenh"] = not xem_tat_ca
         # Kèm luôn trạng thái phiếu duyệt: không kèm thì giao diện phải đoán,
         # và cách đoán duy nhất là cho bấm Xoá rồi đọc lỗi trả về — tức là

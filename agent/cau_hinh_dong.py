@@ -41,14 +41,17 @@ from agent.security.credential_vault import (
 
 PHAM_VI = "cau-hinh"
 PROVIDER_HOP_LE = ("gemini_api", "gemini", "anthropic", "vertex", "openai")
+SHIPPING_PROVIDERS_VAN_HANH = ("ghn", "ghtk", "none")
 GHN_API_URLS = (
     "https://dev-online-gateway.ghn.vn/shiip/public-api/v2",
     "https://online-gateway.ghn.vn/shiip/public-api/v2",
 )
+GHN_API_URL_PRODUCTION = GHN_API_URLS[1]
 GHTK_API_URLS = (
     "https://services-staging.ghtklab.com",
     "https://services.giaohangtietkiem.vn",
 )
+GHTK_API_URL_PRODUCTION = GHTK_API_URLS[1]
 _HOST_METADATA = frozenset({"169.254.169.254", "metadata.google.internal", "metadata.goog"})
 
 
@@ -62,9 +65,10 @@ class MoTa:
     y_nghia: str = ""
 
 
-# ERP_LOAI và SHIPPING_PROVIDER cố ý VẮNG MẶT: bật ERP thật có thứ tự năm
-# bước trong docs/van-hanh.md, và shipping rời "mock" là tạo vận đơn không
-# xoá được. Hai công tắc đó ở .env, nơi người ta phải mở file và đọc chú thích.
+# ERP_LOAI cố ý VẮNG MẶT ở giai đoạn này (thuộc KN-05.2): bật ERP thật có thứ tự
+# năm bước trong docs/van-hanh.md. SHIPPING_PROVIDER đã đưa vào quản lý động ở
+# KN-05.1 nhưng CHỈ được thay đổi qua đường vòng đời có kiểm tra Production,
+# kiểm tra kết nối thành công và xác nhận (PUT /api/ket-noi/van-chuyen/su-dung).
 DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
     MoTa("LLM_PROVIDER", "model", "Nhà cung cấp model", False, PROVIDER_HOP_LE,
          "gemini_api: chỉ cần API key từ Google AI Studio. gemini / vertex: cần "
@@ -87,6 +91,10 @@ DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
          y_nghia="Tên kho trong ERPNext dùng để đọc tồn kho khả dụng (actual_qty - reserved_qty)."),
     MoTa("ERP_PRICELIST", "erp", "Bảng giá ERP (Price List)", False,
          y_nghia="Tên bảng giá bán lẻ trong ERPNext dùng để tra giá sản phẩm."),
+    MoTa("SHIPPING_PROVIDER", "van_chuyen", "Đơn vị vận chuyển đang sử dụng", False,
+         SHIPPING_PROVIDERS_VAN_HANH,
+         "Đơn vị vận chuyển dùng để tạo vận đơn mới (ghn, ghtk hoặc none để ngừng sử dụng). "
+         "Chỉ thay đổi qua nút Sử dụng / Ngừng sử dụng trên Dashboard sau khi kiểm tra kết nối Production."),
     MoTa("GHN_API_URL", "van_chuyen", "Máy chủ API GHN", False, GHN_API_URLS,
          "Chọn đúng môi trường Sandbox (thử nghiệm) hoặc Production (thực tế) chính thức của GHN."),
     MoTa("GHN_TOKEN", "van_chuyen", "GHN token", True),
@@ -241,6 +249,7 @@ _DOC_ENV: dict[str, Callable[[], str]] = {
     "ERPNEXT_API_SECRET": lambda: settings.erpnext_api_secret,
     "ERP_MA_KHO": lambda: settings.erp_ma_kho,
     "ERP_PRICELIST": lambda: settings.erp_pricelist,
+    "SHIPPING_PROVIDER": lambda: settings.shipping_provider,
     "GHN_API_URL": lambda: settings.ghn_api_url,
     "GHN_TOKEN": lambda: settings.ghn_token,
     "GHN_SHOP_ID": lambda: settings.ghn_shop_id,
@@ -582,12 +591,12 @@ def _mo_ta(khoa: str) -> MoTa:
 def lay(khoa: str) -> str:
     """Giá trị hiện hành: CSDL trước, `.env` sau, rỗng nếu không đâu có.
 
-    Với nhóm `nen_tang`, nếu bản ghi trong CSDL tồn tại nhưng lỗi giải mã
-    (`khoa in _loi_doc`), trả rỗng (hỏng-đóng) để tuyệt đối không âm thầm fallback
-    sang `.env` gây trộn app/bí mật hoặc lách xác thực webhook.
+    Với nhóm `nen_tang` và `SHIPPING_PROVIDER`, nếu bản ghi trong CSDL tồn tại
+    nhưng lỗi giải mã (`khoa in _loi_doc`), trả rỗng (hỏng-đóng) để tuyệt đối
+    không âm thầm fallback sang `.env` gây trộn app/bí mật hoặc bật nhầm hãng vận chuyển.
     """
     mo_ta = _mo_ta(khoa)
-    if mo_ta.nhom == "nen_tang" and khoa in _loi_doc:
+    if (mo_ta.nhom == "nen_tang" or khoa == "SHIPPING_PROVIDER") and khoa in _loi_doc:
         return ""
     v = _gia_tri.get(khoa, "")
     if v:

@@ -33,6 +33,16 @@ const DX_NHAN_MUC = {
 };
 
 function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
+  if (h.ho_tro === false || h.dich_vu_san_sang === false) {
+    return {
+      nhan: "Chưa kích hoạt dịch vụ — Chuyển nhân viên",
+      tone: "halt",
+      flag: "halt",
+      giaiThich: h.wp_phu_thuoc
+        ? `Dịch vụ nghiệp vụ đang chờ triển khai (${h.wp_phu_thuoc}); mức cấu hình được lưu tách biệt nhưng thực thi vẫn bị chặn an toàn.`
+        : "Dịch vụ nghiệp vụ chưa được triển khai; hệ thống luôn chuyển nhân viên.",
+    };
+  }
   if (h.cong_cu_bat === false) {
     return {
       nhan: "Công cụ đang tắt — Không tự thực hiện",
@@ -77,19 +87,29 @@ function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
       giaiThich: "Tạo đề xuất chờ nhân viên có thẩm quyền duyệt.",
     };
   }
+  const giaiThichTuDong = {
+    tao_don: "Tự chốt đơn dưới hạn mức khi đủ điều kiện; từ hạn mức trở lên vẫn chờ duyệt.",
+    huy_don: "Tự huỷ đơn khi đủ điều kiện trạng thái đơn/vận đơn; còn ERP hoặc hoàn tiền sẽ chuyển nhân viên.",
+    sua_don: "Chỉ thực thi khi đơn chưa bàn giao vận chuyển (OPEN-09) và khách đã xác nhận.",
+    tao_van_don: "Chỉ tạo vận đơn khi thoả trọn bộ tiền điều kiện cứng OPEN-08.",
+    huy_van_don: "Chỉ gửi yêu cầu huỷ vận đơn trước điểm bàn giao vận chuyển (OPEN-09).",
+    tiep_nhan_doi_tra: "Chỉ tiếp nhận hồ sơ đổi trả cho đơn đã giao; không tự duyệt đổi trả hay hoàn tiền.",
+  };
   return {
     nhan: "Tự động có điều kiện",
     tone: "auto",
     flag: "auto",
-    giaiThich: h.ma === "tao_don"
-      ? "Tự chốt đơn dưới hạn mức khi đủ điều kiện; từ hạn mức trở lên vẫn chờ duyệt."
-      : "Tự huỷ đơn khi đủ điều kiện trạng thái đơn/vận đơn; còn ERP hoặc hoàn tiền sẽ chuyển nhân viên.",
+    giaiThich: giaiThichTuDong[h.ma] || giaiThichTuDong.huy_don,
   };
 }
 
 const DX_DIEU_KIEN_NGAN = {
   tao_don: "Lên đơn từ giá danh mục và tồn kho sống khi khách đã xác nhận. Ở mức Tự động, đơn từ hạn mức trở lên vẫn chờ duyệt.",
   huy_don: "Huỷ đơn và trả kho với đơn chưa giao; không tự huỷ bên hệ thống kho/hãng vận chuyển. Ở mức Không sử dụng chỉ ghi nhận yêu cầu rồi chuyển nhân viên.",
+  sua_don: "Sửa đơn khi khách đã xác nhận, chưa có vận đơn hoạt động và chưa qua điểm bàn giao vận chuyển (OPEN-09).",
+  tao_van_don: "Tạo vận đơn khi đơn đã xác nhận, giữ đủ tồn kho, địa chỉ hợp lệ và không trùng vận đơn hay kẹt đối soát (OPEN-08).",
+  huy_van_don: "Yêu cầu huỷ vận đơn trước khi bưu tá lấy hàng (OPEN-09); sau bàn giao luôn chuyển nhân viên.",
+  tiep_nhan_doi_tra: "Tiếp nhận yêu cầu đổi trả cho đơn đã giao; tuyệt đối không tự duyệt đổi trả hoặc hoàn tiền.",
 };
 
 function dxTip(nhan, thanHtml) {
@@ -104,9 +124,10 @@ function dxHieuLucHtml(hl) {
 }
 
 function dxDongHanhDong(h, sua, aiBat, cheDo) {
-  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === h.muc ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
+  const mucChon = h.muc_cau_hinh || h.muc;
+  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === mucChon ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
   </select>`;
-  const hl = dxTinhQuyenHieuLuc(h, h.muc, aiBat, cheDo);
+  const hl = dxTinhQuyenHieuLuc(h, mucChon, aiBat, cheDo);
   const moTa = DX_DIEU_KIEN_NGAN[h.ma] || [h.mo_ta, h.ghi_chu].filter(Boolean).join(" ");
   const macDinh = DX_NHAN_MUC[h.mac_dinh] || h.mac_dinh;
   const boSung = [

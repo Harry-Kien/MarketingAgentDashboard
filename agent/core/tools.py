@@ -787,7 +787,7 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     # Trả về "chuyển người" chứ không phải một câu lỗi: người vận hành tắt
     # `tao_don_hang` là đang nói "việc này người làm", nên đúng việc cần làm
     # là đưa hội thoại cho người, không phải để agent tự xoay.
-    from agent.core import agent_bat, thu_nghiem
+    from agent.core import agent_bat, kiem_soat_giao_dich, thu_nghiem
     from agent.ky_nang import kho_ky_nang
 
     # Chốt giữa lượt AI (AI-Đ2.2 & BA-DH-01.1): kiểm tra lại công tắc toàn cục,
@@ -796,6 +796,54 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     await agent_bat.bao_dam_ai_con_bat(
         diem=f"cong_cu:{name}", conversation_id=conversation_id
     )
+
+    # ---------- CHỐT CỨNG 6 WON'T + KB-17 & BR-GC-06 (WP-CM-02) ----------
+    # Chặn tuyệt đối tại Tool Dispatcher trước cả Phòng thử, plugin và công cụ có sẵn.
+    vp_cam = kiem_soat_giao_dich.kiem_tra_cong_cu_bi_cam_cung(name, args)
+    if vp_cam is not None:
+        if not thu_nghiem.dang_thu.get():
+            await db.log_event(
+                "bao_mat.chan_cong_cu_cam",
+                actor="agent",
+                ref_id=_uuid_hoac_none(conversation_id),
+                cong_cu=name,
+                ma_yeu_cau=vp_cam.ma_yeu_cau,
+                ly_do=vp_cam.ly_do[:300],
+            )
+        return {
+            "bi_chan": True,
+            "bi_cam_cung": True,
+            "ma_yeu_cau": vp_cam.ma_yeu_cau,
+            "ly_do": vp_cam.ly_do,
+            "can_chuyen_nhan_vien": True,
+            "ghi_chu": (
+                f"{vp_cam.ly_do} TUYỆT ĐỐI KHÔNG tự thực hiện hay hứa đã làm. "
+                "Báo khách bên em chuyển nhân viên có thẩm quyền hỗ trợ."
+            ),
+        }
+
+    vp_gia_cc = kiem_soat_giao_dich.kiem_tra_tham_so_gia_uu_dai(name, args)
+    if vp_gia_cc is not None:
+        if not thu_nghiem.dang_thu.get():
+            await db.log_event(
+                "bao_mat.chan_tham_so_gia_uu_dai",
+                actor="agent",
+                ref_id=_uuid_hoac_none(conversation_id),
+                cong_cu=name,
+                loai=vp_gia_cc.loai,
+                bang_chung=vp_gia_cc.bang_chung_vi_pham[:200],
+            )
+        return {
+            "bi_chan": True,
+            "ma_luat": vp_gia_cc.ma_luat,
+            "loai_vi_pham": vp_gia_cc.loai,
+            "ly_do": vp_gia_cc.ly_do,
+            "can_chuyen_nhan_vien": True,
+            "ghi_chu": (
+                f"{vp_gia_cc.ly_do} KHÔNG tự tính giảm giá hay ghi đè giá bán — "
+                "chuyển nhân viên hỗ trợ."
+            ),
+        }
 
     # ĐỌC: VÌ SAO CẦN CHỐT THỨ HAI khi đã lọc ở agent.py dòng ~440?
     # ĐỌC: Dòng thời gian thật trong một hội thoại đang mở:
@@ -874,6 +922,29 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     # trốn.
     bm = await kho_ky_nang.tim_plugin(name)
     if bm is not None:
+        vp_cam_plugin = kiem_soat_giao_dich.kiem_tra_cong_cu_bi_cam_cung(
+            name, args, metadata_plugin=bm.cau_hinh
+        )
+        if vp_cam_plugin is not None:
+            if not thu_nghiem.dang_thu.get():
+                await db.log_event(
+                    "bao_mat.chan_cong_cu_cam",
+                    actor="agent",
+                    ref_id=_uuid_hoac_none(conversation_id),
+                    cong_cu=name,
+                    ma_yeu_cau=vp_cam_plugin.ma_yeu_cau,
+                    ly_do=vp_cam_plugin.ly_do[:300],
+                )
+            return {
+                "bi_chan": True,
+                "bi_cam_cung": True,
+                "ma_yeu_cau": vp_cam_plugin.ma_yeu_cau,
+                "ly_do": vp_cam_plugin.ly_do,
+                "can_chuyen_nhan_vien": True,
+                "ghi_chu": (
+                    f"{vp_cam_plugin.ly_do} KHÔNG tự thực hiện — chuyển nhân viên xử lý."
+                ),
+            }
         # ---------- công cụ GHI của máy chủ MCP ----------
         # Công cụ viết sẵn ghi được liệt kê tĩnh trong CO_TAC_DUNG_PHU; công
         # cụ MCP thì quản trị đánh dấu `ghi` trên dashboard. Cùng hai luật:

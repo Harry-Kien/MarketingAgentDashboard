@@ -1,0 +1,3715 @@
+{
+  "retest_02": {
+    "retest_id": "RETEST-02",
+    "rounds": 20,
+    "summary": {
+      "both_so_submitted": 20,
+      "sre_overreserved_gt_1": 0,
+      "sre_exact_one": 20,
+      "bin_reserved_qty_mismatch_t0": 20,
+      "bin_reserved_stock_mismatch_t0": 20,
+      "bin_reserved_qty_mismatch_after_2s_sql": 20,
+      "bin_reserved_stock_mismatch_after_2s_sql": 20,
+      "bin_actual_vs_sle_mismatch_after_2s_sql": 0,
+      "rq_state": {
+        "short": {
+          "queued": 0,
+          "started": 0,
+          "failed": 0
+        },
+        "default": {
+          "queued": 0,
+          "started": 0,
+          "failed": 0
+        },
+        "long": {
+          "queued": 0,
+          "started": 0,
+          "failed": 0
+        },
+        "repost_item_valuation_pending": 0
+      }
+    },
+    "sql_final_by_sku": {
+      "POC-RT02-51521-R01": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00059",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:44.305462"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R02": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00060",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:46.910716"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R03": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00061",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:49.213077"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R04": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00062",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:51.091902"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R05": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00063",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:51.878625"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R06": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00064",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:52.830631"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R07": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00065",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:53.590562"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R08": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00066",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:54.297965"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R09": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00067",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:55.154233"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R10": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00068",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:55.965608"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R11": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00069",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:56.780438"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R12": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00070",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:57.582410"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R13": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00071",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:58.325234"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R14": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00072",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:18:59.059256"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R15": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00073",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:00.021249"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R16": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00074",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:00.793111"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R17": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00075",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:01.543150"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R18": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00076",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:03.424396"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R19": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00077",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:04.304503"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      },
+      "POC-RT02-51521-R20": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00078",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:05.279160"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 2.0
+      }
+    },
+    "round_records": [
+      {
+        "round": 1,
+        "sku": "POC-RT02-51521-R01",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00285",
+          "http_status": 200,
+          "ms": 267.6,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00286",
+          "http_status": 200,
+          "ms": 265.8,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:45.324680+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00146",
+              "voucher_no": "SAL-ORD-2026-00286",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "772394ed33",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00059",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": {
+          "read_at_utc": "2026-12-05T06:18:46.530053+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00146",
+              "voucher_no": "SAL-ORD-2026-00286",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "772394ed33",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00059",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        }
+      },
+      {
+        "round": 2,
+        "sku": "POC-RT02-51521-R02",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00287",
+          "http_status": 200,
+          "ms": 445.9,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00288",
+          "http_status": 200,
+          "ms": 489.0,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:47.750995+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00147",
+              "voucher_no": "SAL-ORD-2026-00287",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "bcb9a6f53c",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00060",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": {
+          "read_at_utc": "2026-12-05T06:18:48.899154+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00147",
+              "voucher_no": "SAL-ORD-2026-00287",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "bcb9a6f53c",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00060",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        }
+      },
+      {
+        "round": 3,
+        "sku": "POC-RT02-51521-R03",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00289",
+          "http_status": 200,
+          "ms": 151.1,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00290",
+          "http_status": 200,
+          "ms": 155.3,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:49.686389+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00148",
+              "voucher_no": "SAL-ORD-2026-00289",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "70ff32d2d4",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00061",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": {
+          "read_at_utc": "2026-12-05T06:18:50.801473+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00148",
+              "voucher_no": "SAL-ORD-2026-00289",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "70ff32d2d4",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00061",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        }
+      },
+      {
+        "round": 4,
+        "sku": "POC-RT02-51521-R04",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00291",
+          "http_status": 200,
+          "ms": 150.1,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00292",
+          "http_status": 200,
+          "ms": 154.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:51.549792+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00149",
+              "voucher_no": "SAL-ORD-2026-00291",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "e177954efe",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00062",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 5,
+        "sku": "POC-RT02-51521-R05",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00293",
+          "http_status": 200,
+          "ms": 132.9,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00294",
+          "http_status": 200,
+          "ms": 137.7,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:52.336208+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00150",
+              "voucher_no": "SAL-ORD-2026-00293",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "d5ea7b21cc",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00063",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 6,
+        "sku": "POC-RT02-51521-R06",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00295",
+          "http_status": 200,
+          "ms": 134.1,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00296",
+          "http_status": 200,
+          "ms": 138.0,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:53.292178+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00151",
+              "voucher_no": "SAL-ORD-2026-00295",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "72f183aaac",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00064",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 7,
+        "sku": "POC-RT02-51521-R07",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00297",
+          "http_status": 200,
+          "ms": 139.9,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00298",
+          "http_status": 200,
+          "ms": 144.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:54.061900+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00152",
+              "voucher_no": "SAL-ORD-2026-00297",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "1007fa46fd",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00065",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 8,
+        "sku": "POC-RT02-51521-R08",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00299",
+          "http_status": 200,
+          "ms": 139.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00300",
+          "http_status": 200,
+          "ms": 139.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:54.754924+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00153",
+              "voucher_no": "SAL-ORD-2026-00300",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "095de57411",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00066",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 9,
+        "sku": "POC-RT02-51521-R09",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00301",
+          "http_status": 200,
+          "ms": 135.7,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00302",
+          "http_status": 200,
+          "ms": 139.2,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:55.690400+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00154",
+              "voucher_no": "SAL-ORD-2026-00301",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "973b892a04",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00067",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 10,
+        "sku": "POC-RT02-51521-R10",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00303",
+          "http_status": 200,
+          "ms": 218.7,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00304",
+          "http_status": 200,
+          "ms": 221.2,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:56.518758+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00155",
+              "voucher_no": "SAL-ORD-2026-00303",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "9425ce32df",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00068",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 11,
+        "sku": "POC-RT02-51521-R11",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00305",
+          "http_status": 200,
+          "ms": 178.2,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00306",
+          "http_status": 200,
+          "ms": 182.9,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:57.320537+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00156",
+              "voucher_no": "SAL-ORD-2026-00305",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "2c4eb283ff",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00069",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 12,
+        "sku": "POC-RT02-51521-R12",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00307",
+          "http_status": 200,
+          "ms": 137.3,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00308",
+          "http_status": 200,
+          "ms": 144.6,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:58.060470+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00157",
+              "voucher_no": "SAL-ORD-2026-00307",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "9023f64d48",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00070",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 13,
+        "sku": "POC-RT02-51521-R13",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00309",
+          "http_status": 200,
+          "ms": 139.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00310",
+          "http_status": 200,
+          "ms": 143.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:58.785683+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00158",
+              "voucher_no": "SAL-ORD-2026-00309",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "069a15cd90",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00071",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 14,
+        "sku": "POC-RT02-51521-R14",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00311",
+          "http_status": 200,
+          "ms": 187.6,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00312",
+          "http_status": 200,
+          "ms": 182.9,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:18:59.742474+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00159",
+              "voucher_no": "SAL-ORD-2026-00312",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "856c53a605",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00072",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 15,
+        "sku": "POC-RT02-51521-R15",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00313",
+          "http_status": 200,
+          "ms": 147.0,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00314",
+          "http_status": 200,
+          "ms": 143.0,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:19:00.512080+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00160",
+              "voucher_no": "SAL-ORD-2026-00314",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "96d35390f1",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00073",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 16,
+        "sku": "POC-RT02-51521-R16",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00315",
+          "http_status": 200,
+          "ms": 155.5,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00316",
+          "http_status": 200,
+          "ms": 162.0,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:19:01.277399+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00161",
+              "voucher_no": "SAL-ORD-2026-00315",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "a3d7229b1e",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00074",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 17,
+        "sku": "POC-RT02-51521-R17",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00317",
+          "http_status": 200,
+          "ms": 231.1,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00318",
+          "http_status": 200,
+          "ms": 246.1,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:19:02.126349+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00162",
+              "voucher_no": "SAL-ORD-2026-00317",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "2b67ef9f28",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00075",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 18,
+        "sku": "POC-RT02-51521-R18",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00319",
+          "http_status": 200,
+          "ms": 165.6,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00320",
+          "http_status": 200,
+          "ms": 161.2,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:19:04.000371+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00163",
+              "voucher_no": "SAL-ORD-2026-00320",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "f24320dd84",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00076",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 19,
+        "sku": "POC-RT02-51521-R19",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00321",
+          "http_status": 200,
+          "ms": 155.4,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00322",
+          "http_status": 200,
+          "ms": 143.0,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:19:04.780406+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00164",
+              "voucher_no": "SAL-ORD-2026-00322",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "3669c19f7a",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00077",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": null
+      },
+      {
+        "round": 20,
+        "sku": "POC-RT02-51521-R20",
+        "pre_state": {
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 0.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 1.0
+          },
+          "sle_qty_after": 1.0,
+          "active_sre": 0,
+          "submitted_so": 0
+        },
+        "resp_a": {
+          "so": "SAL-ORD-2026-00323",
+          "http_status": 200,
+          "ms": 158.4,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "resp_b": {
+          "so": "SAL-ORD-2026-00324",
+          "http_status": 200,
+          "ms": 160.8,
+          "docstatus_in_resp": 1,
+          "server_messages": null,
+          "error": ""
+        },
+        "docstatus_a": 1,
+        "docstatus_b": 1,
+        "so_submitted_count": 2,
+        "t0_state": {
+          "read_at_utc": "2026-12-05T06:19:05.901069+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00165",
+              "voucher_no": "SAL-ORD-2026-00323",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "bb2b19c7c3",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00078",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        },
+        "t1_state_after_1s": {
+          "read_at_utc": "2026-12-05T06:19:07.012340+00:00",
+          "bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 0.0,
+            "projected_qty": 0.0
+          },
+          "active_sres": [
+            {
+              "name": "MAT-SRE-2026-00165",
+              "voucher_no": "SAL-ORD-2026-00323",
+              "status": "Reserved",
+              "docstatus": 1,
+              "voucher_qty": 1.0,
+              "reserved_qty": 1.0,
+              "delivered_qty": 0.0
+            }
+          ],
+          "total_sre_reserved_qty": 1.0,
+          "sle_count": 1,
+          "latest_sle": {
+            "name": "bb2b19c7c3",
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00078",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0
+          },
+          "sle_qty_after": 1.0
+        }
+      }
+    ]
+  },
+  "retest_03": {
+    "retest_id": "RETEST-03",
+    "group_a_reserve_then_issue": {
+      "sku": "POC-RT03-51521-GRPA",
+      "pre": {
+        "bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 1.0
+        },
+        "sle_qty_after": 1.0,
+        "active_sre": 0,
+        "submitted_so": 0
+      },
+      "so_name": "SAL-ORD-2026-00325",
+      "so_submit_http": 200,
+      "after_so": {
+        "read_at_utc": "2026-12-05T06:19:12.953615+00:00",
+        "bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 1.0,
+          "projected_qty": 0.0
+        },
+        "active_sres": [
+          {
+            "name": "MAT-SRE-2026-00166",
+            "voucher_no": "SAL-ORD-2026-00325",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "total_sre_reserved_qty": 1.0,
+        "sle_count": 1,
+        "latest_sle": {
+          "name": "8ef1596dfa",
+          "voucher_type": "Stock Entry",
+          "voucher_no": "MAT-STE-2026-00079",
+          "actual_qty": 1.0,
+          "qty_after_transaction": 1.0
+        },
+        "sle_qty_after": 1.0
+      },
+      "se_name": "MAT-STE-2026-00080",
+      "se_create_http": 200,
+      "se_submit_http": 417,
+      "se_submit_msg": "<strong>1.0</strong> units of <a href=\"/app/Form/Item/POC-RT03-51521-GRPA\" style=\"font-weight: bold;\">Item POC-RT03-51521-GRPA: Fresh POC-RT03-51521-GRPA</a> needed in <a href=\"/app/Form/Warehouse/POC-WH-MAIN%20-%20POC\" style=\"font-weight: bold;\">Warehouse POC-WH-MAIN - POC</a> t",
+      "after_se": {
+        "read_at_utc": "2026-12-05T06:19:13.751833+00:00",
+        "bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 1.0,
+          "projected_qty": 0.0
+        },
+        "active_sres": [
+          {
+            "name": "MAT-SRE-2026-00166",
+            "voucher_no": "SAL-ORD-2026-00325",
+            "status": "Reserved",
+            "docstatus": 1,
+            "voucher_qty": 1.0,
+            "reserved_qty": 1.0,
+            "delivered_qty": 0.0
+          }
+        ],
+        "total_sre_reserved_qty": 1.0,
+        "sle_count": 1,
+        "latest_sle": {
+          "name": "8ef1596dfa",
+          "voucher_type": "Stock Entry",
+          "voucher_no": "MAT-STE-2026-00079",
+          "actual_qty": 1.0,
+          "qty_after_transaction": 1.0
+        },
+        "sle_qty_after": 1.0
+      },
+      "sql_check": {
+        "sql_bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 1.0,
+          "projected_qty": 0.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00079",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:12.234406"
+          }
+        ],
+        "sql_sre_sum": 1.0,
+        "sql_so_undelivered_sum": 1.0
+      }
+    },
+    "group_b_issue_then_submit_so": {
+      "sku": "POC-RT03-51521-GRPB",
+      "pre": {
+        "bin": {
+          "actual_qty": 1.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 1.0
+        },
+        "sle_qty_after": 1.0,
+        "active_sre": 0,
+        "submitted_so": 0
+      },
+      "se_name": "MAT-STE-2026-00082",
+      "se_submit_http": 200,
+      "after_se": {
+        "read_at_utc": "2026-12-05T06:19:15.153069+00:00",
+        "bin": {
+          "actual_qty": 0.0,
+          "reserved_qty": 0.0,
+          "reserved_stock": 0.0,
+          "projected_qty": 0.0
+        },
+        "active_sres": [],
+        "total_sre_reserved_qty": 0,
+        "sle_count": 2,
+        "latest_sle": {
+          "name": "84d845e564",
+          "voucher_type": "Stock Entry",
+          "voucher_no": "MAT-STE-2026-00082",
+          "actual_qty": -1.0,
+          "qty_after_transaction": 0.0
+        },
+        "sle_qty_after": 0.0
+      },
+      "so_name": "SAL-ORD-2026-00326",
+      "so_submit_http": 200,
+      "so_submit_server_msgs": null,
+      "after_so": {
+        "read_at_utc": "2026-12-05T06:19:16.024506+00:00",
+        "bin": {
+          "actual_qty": 0.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": -1.0
+        },
+        "active_sres": [],
+        "total_sre_reserved_qty": 0,
+        "sle_count": 2,
+        "latest_sle": {
+          "name": "84d845e564",
+          "voucher_type": "Stock Entry",
+          "voucher_no": "MAT-STE-2026-00082",
+          "actual_qty": -1.0,
+          "qty_after_transaction": 0.0
+        },
+        "sle_qty_after": 0.0
+      },
+      "sql_check": {
+        "sql_bin": {
+          "actual_qty": 0.0,
+          "reserved_qty": 1.0,
+          "reserved_stock": 0.0,
+          "projected_qty": -1.0
+        },
+        "sql_sle_latest": [
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00082",
+            "actual_qty": -1.0,
+            "qty_after_transaction": 0.0,
+            "creation": "2026-12-05 13:19:15.068301"
+          },
+          {
+            "voucher_type": "Stock Entry",
+            "voucher_no": "MAT-STE-2026-00081",
+            "actual_qty": 1.0,
+            "qty_after_transaction": 1.0,
+            "creation": "2026-12-05 13:19:14.692229"
+          }
+        ],
+        "sql_sre_sum": 0.0,
+        "sql_so_undelivered_sum": 1.0
+      }
+    },
+    "group_c_concurrent": {
+      "rounds": 20,
+      "summary": {
+        "both_committed": 20,
+        "se_blocked": 0,
+        "so_blocked": 0,
+        "sre_active_while_sle_zero": 20,
+        "bin_actual_ne_sle_t0": 20,
+        "bin_actual_ne_sle_after_2s_sql": 20,
+        "bin_reserved_stock_ne_sre_after_2s_sql": 0,
+        "rq_state": {
+          "short": {
+            "queued": 0,
+            "started": 0,
+            "failed": 0
+          },
+          "default": {
+            "queued": 0,
+            "started": 0,
+            "failed": 0
+          },
+          "long": {
+            "queued": 0,
+            "started": 0,
+            "failed": 0
+          },
+          "repost_item_valuation_pending": 0
+        }
+      },
+      "sql_final_by_sku": {
+        "POC-RT03-51521-C01": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00084",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:17.225520"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00083",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:16.821500"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C02": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00086",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:17.955350"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00085",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:17.636651"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C03": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00088",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:18.625981"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00087",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:18.297160"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C04": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00090",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:19.312508"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00089",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:18.985665"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C05": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00092",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:20.061652"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00091",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:19.694226"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C06": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00094",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:20.750226"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00093",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:20.441197"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C07": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00096",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:21.555202"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00095",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:21.202460"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C08": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00098",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:22.297705"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00097",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:21.990525"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C09": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00100",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:22.979284"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00099",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:22.670410"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C10": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00102",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:23.676710"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00101",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:23.346907"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C11": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00104",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:24.325856"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00103",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:24.018346"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C12": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00106",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:25.132533"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00105",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:24.706921"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C13": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00108",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:26.086848"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00107",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:25.718902"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C14": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00110",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:26.781516"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00109",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:26.437135"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C15": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00112",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:27.543113"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00111",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:27.117466"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C16": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00114",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:28.247236"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00113",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:27.930528"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C17": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00116",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:28.946265"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00115",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:28.623974"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C18": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00118",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:29.590915"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00117",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:29.292615"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C19": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00120",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:30.302638"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00119",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:29.984640"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        },
+        "POC-RT03-51521-C20": {
+          "sql_bin": {
+            "actual_qty": 1.0,
+            "reserved_qty": 1.0,
+            "reserved_stock": 1.0,
+            "projected_qty": 0.0
+          },
+          "sql_sle_latest": [
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00122",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0,
+              "creation": "2026-12-05 13:19:30.972113"
+            },
+            {
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00121",
+              "actual_qty": 1.0,
+              "qty_after_transaction": 1.0,
+              "creation": "2026-12-05 13:19:30.659656"
+            }
+          ],
+          "sql_sre_sum": 1.0,
+          "sql_so_undelivered_sum": 1.0
+        }
+      },
+      "rounds_records": [
+        {
+          "round": 1,
+          "sku": "POC-RT03-51521-C01",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 208.5,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 148.4,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:17.359464+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00167",
+                "voucher_no": "SAL-ORD-2026-00327",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "d0e2db8c13",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00084",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 2,
+          "sku": "POC-RT03-51521-C02",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 143.0,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 102.0,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:18.040091+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00168",
+                "voucher_no": "SAL-ORD-2026-00328",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "0cd1423453",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00086",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 3,
+          "sku": "POC-RT03-51521-C03",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 139.4,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 94.7,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:18.720334+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00169",
+                "voucher_no": "SAL-ORD-2026-00329",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "9781d1f40b",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00088",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 4,
+          "sku": "POC-RT03-51521-C04",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 147.1,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 102.4,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:19.410672+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00170",
+                "voucher_no": "SAL-ORD-2026-00330",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "822c2063da",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00090",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 5,
+          "sku": "POC-RT03-51521-C05",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 144.8,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 102.4,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:20.153216+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00171",
+                "voucher_no": "SAL-ORD-2026-00331",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "68ac811fa3",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00092",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 6,
+          "sku": "POC-RT03-51521-C06",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 131.6,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 89.0,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:20.836532+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00172",
+                "voucher_no": "SAL-ORD-2026-00332",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "a50a4c38b1",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00094",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 7,
+          "sku": "POC-RT03-51521-C07",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 208.5,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 157.2,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:21.710806+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00173",
+                "voucher_no": "SAL-ORD-2026-00333",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "b9e309fc99",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00096",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 8,
+          "sku": "POC-RT03-51521-C08",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 130.1,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 88.0,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:22.387632+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00174",
+                "voucher_no": "SAL-ORD-2026-00334",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "b041dc2d72",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00098",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 9,
+          "sku": "POC-RT03-51521-C09",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 143.5,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 96.5,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:23.070378+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00175",
+                "voucher_no": "SAL-ORD-2026-00335",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "453949c908",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00100",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 10,
+          "sku": "POC-RT03-51521-C10",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 126.7,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 84.0,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:23.762064+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00176",
+                "voucher_no": "SAL-ORD-2026-00336",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "e0be407aee",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00102",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 11,
+          "sku": "POC-RT03-51521-C11",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 172.5,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 98.9,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:24.447702+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00177",
+                "voucher_no": "SAL-ORD-2026-00337",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "84046c5e82",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00104",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 12,
+          "sku": "POC-RT03-51521-C12",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 356.4,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 294.2,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:25.427183+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00178",
+                "voucher_no": "SAL-ORD-2026-00338",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "91c5e728ee",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00106",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 13,
+          "sku": "POC-RT03-51521-C13",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 152.3,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 134.9,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:26.157861+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00179",
+                "voucher_no": "SAL-ORD-2026-00339",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "12c5531a3e",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00108",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 14,
+          "sku": "POC-RT03-51521-C14",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 143.9,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 122.5,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:26.852255+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00180",
+                "voucher_no": "SAL-ORD-2026-00340",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "7278cb232d",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00110",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 15,
+          "sku": "POC-RT03-51521-C15",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 168.5,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 124.2,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:27.640989+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00181",
+                "voucher_no": "SAL-ORD-2026-00341",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "4bf71f87f1",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00112",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 16,
+          "sku": "POC-RT03-51521-C16",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 160.9,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 96.2,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:28.362388+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00182",
+                "voucher_no": "SAL-ORD-2026-00342",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "3d907fee9b",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00114",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 17,
+          "sku": "POC-RT03-51521-C17",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 133.8,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 93.3,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:29.033376+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00183",
+                "voucher_no": "SAL-ORD-2026-00343",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "8bff008f8f",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00116",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 18,
+          "sku": "POC-RT03-51521-C18",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 140.4,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 97.3,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:29.679105+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00184",
+                "voucher_no": "SAL-ORD-2026-00344",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "667fed04c8",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00118",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 19,
+          "sku": "POC-RT03-51521-C19",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 140.7,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 98.0,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:30.391363+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00185",
+                "voucher_no": "SAL-ORD-2026-00345",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "3b5977b5be",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00120",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        },
+        {
+          "round": 20,
+          "sku": "POC-RT03-51521-C20",
+          "pre": {
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 0.0,
+              "reserved_stock": 0.0,
+              "projected_qty": 1.0
+            },
+            "sle_qty_after": 1.0,
+            "active_sre": 0,
+            "submitted_so": 0
+          },
+          "resp_so": {
+            "http": 200,
+            "ms": 127.2,
+            "err": ""
+          },
+          "resp_se": {
+            "http": 200,
+            "ms": 86.2,
+            "err": ""
+          },
+          "so_docstatus": 1,
+          "se_docstatus": 1,
+          "t0_state": {
+            "read_at_utc": "2026-12-05T06:19:31.056694+00:00",
+            "bin": {
+              "actual_qty": 1.0,
+              "reserved_qty": 1.0,
+              "reserved_stock": 1.0,
+              "projected_qty": 0.0
+            },
+            "active_sres": [
+              {
+                "name": "MAT-SRE-2026-00186",
+                "voucher_no": "SAL-ORD-2026-00346",
+                "status": "Reserved",
+                "docstatus": 1,
+                "voucher_qty": 1.0,
+                "reserved_qty": 1.0,
+                "delivered_qty": 0.0
+              }
+            ],
+            "total_sre_reserved_qty": 1.0,
+            "sle_count": 2,
+            "latest_sle": {
+              "name": "33eb8c146a",
+              "voucher_type": "Stock Entry",
+              "voucher_no": "MAT-STE-2026-00122",
+              "actual_qty": -1.0,
+              "qty_after_transaction": 0.0
+            },
+            "sle_qty_after": 0.0
+          }
+        }
+      ]
+    }
+  }
+}

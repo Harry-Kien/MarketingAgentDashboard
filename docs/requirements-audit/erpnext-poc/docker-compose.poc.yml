@@ -1,0 +1,188 @@
+# Stack ERPNext kiểm thử PoC độc lập cho SA-01.7 (KN-05.2).
+# Cô lập hoàn toàn khỏi `nexterp` (127.0.0.1:8080, site `localhost`) và `erpnext-company-a`.
+# Ghim đúng Docker image digest đã xác minh trong SA-01_ERPNext_Environment_Verification.md:
+#   - frappe/erpnext:v15 -> ERPNext 15.120.0 / Frappe 15.118.0
+#   - mariadb:10.6 -> MariaDB 10.6.28
+#   - redis:6.2-alpine -> Redis 6.2.24
+#
+# Cách chạy (dùng tệp env ngoài repo chứa mật khẩu ngẫu nhiên):
+#   docker compose -f docs/requirements-audit/erpnext-poc/docker-compose.poc.yml \
+#     --env-file /path/to/poc.env up -d
+
+name: erpnext-kiemthu
+
+x-erpnext-image: &erpnext_image frappe/erpnext@sha256:3dbb54eeb910672c145d913c543feebb5e819e0f6c2071570894a73b5984de1a
+
+x-erpnext-common: &erpnext_common
+  image: *erpnext_image
+  restart: unless-stopped
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+  networks:
+    - poc-net
+  depends_on:
+    db:
+      condition: service_healthy
+    redis-cache:
+      condition: service_started
+    redis-queue:
+      condition: service_started
+
+services:
+  db:
+    image: mariadb@sha256:553351e202c5f01c9e703d7d1d2b037a0aedb43c4fed79b3615d9183655f02c5
+    container_name: erpnext-kiemthu-db
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --skip-innodb-read-only-compressed
+    environment:
+      MYSQL_ROOT_PASSWORD: ${POC_DB_PASSWORD:?Thiếu POC_DB_PASSWORD trong tệp env kiểm thử}
+    volumes:
+      - db:/var/lib/mysql
+    networks:
+      - poc-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis-cache:
+    image: redis@sha256:d0c875bdacfb5c4d2c2d9124de3f53cee1dc9ceff8936bd459fabc135cb33015
+    container_name: erpnext-kiemthu-redis-cache
+    restart: unless-stopped
+    networks:
+      - poc-net
+
+  redis-queue:
+    image: redis@sha256:d0c875bdacfb5c4d2c2d9124de3f53cee1dc9ceff8936bd459fabc135cb33015
+    container_name: erpnext-kiemthu-redis-queue
+    restart: unless-stopped
+    volumes:
+      - redis_queue:/data
+    networks:
+      - poc-net
+
+  configurator:
+    image: *erpnext_image
+    container_name: erpnext-kiemthu-configurator
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host db;
+        bench set-config -gp db_port 3306;
+        bench set-config -g redis_cache "redis://redis-cache:6379";
+        bench set-config -g redis_queue "redis://redis-queue:6379";
+        bench set-config -g redis_socketio "redis://redis-queue:6379";
+        bench set-config -gp socketio_port 9000;
+        bench set-config -g default_site "poc.kiemthu.local";
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+    networks:
+      - poc-net
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+
+  backend:
+    <<: *erpnext_common
+    container_name: erpnext-kiemthu-backend
+    command:
+      - /home/frappe/frappe-bench/env/bin/gunicorn
+      - --chdir=/home/frappe/frappe-bench/sites
+      - --bind=0.0.0.0:8000
+      - --threads=4
+      - --workers=4
+      - --worker-class=gthread
+      - --worker-tmp-dir=/dev/shm
+      - --timeout=120
+      - --preload
+      - frappe.app:application
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+
+  websocket:
+    <<: *erpnext_common
+    container_name: erpnext-kiemthu-websocket
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  queue-short:
+    <<: *erpnext_common
+    container_name: erpnext-kiemthu-queue-short
+    command: ["bench", "worker", "--queue", "short,default"]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  queue-long:
+    <<: *erpnext_common
+    container_name: erpnext-kiemthu-queue-long
+    command: ["bench", "worker", "--queue", "long,default,short"]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *erpnext_common
+    container_name: erpnext-kiemthu-scheduler
+    command: ["bench", "schedule"]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  frontend:
+    <<: *erpnext_common
+    container_name: erpnext-kiemthu-frontend
+    command: ["nginx-entrypoint.sh"]
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      FRAPPE_SITE_NAME_HEADER: poc.kiemthu.local
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+    depends_on:
+      backend:
+        condition: service_started
+      websocket:
+        condition: service_started
+
+volumes:
+  db:
+    name: erpnext-kiemthu-db
+  sites:
+    name: erpnext-kiemthu-sites
+  logs:
+    name: erpnext-kiemthu-logs
+  redis_queue:
+    name: erpnext-kiemthu-redis-queue
+
+networks:
+  poc-net:
+    name: erpnext-kiemthu-net
+    driver: bridge

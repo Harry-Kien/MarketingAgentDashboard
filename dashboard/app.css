@@ -14420,3 +14420,455 @@ body.is-ngan-mo {
     padding: 10px 14px 14px;
   }
 }
+
+/* ---------------- WP-CM-08 GĐ2: Quản lý Kho B1-Lean (Tồn kho, Chi tiết, Nhập kho, Kiểm kê, Mở khóa & SLE) ---------------- */
+
+.kho-banner-doi-soat {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid hsl(var(--warning) / .45);
+  background: hsl(var(--warning) / .1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.kho-banner-doi-soat[hidden] {
+  display: none !important;
+}
+
+.kho-banner-doi-soat__noi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kho-banner-doi-soat__nut {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Bộ lọc Accordion Checkbox (Mục 4.1) */
+#khoPopLoc {
+  left: 0;
+  right: auto;
+}
+
+.kho-banner-doi-soat .dh-sub,
+.kho-hold-khung .dh-sub,
+#khoModalChiTiet .sp-dl .dh-sub,
+#khoModalChiTiet .sp-anh-tai .dh-sub,
+#khoModalNhapKho .dh-sub,
+.kho-sku-tim-muc .dh-sub {
+  max-width: none;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.sp-loc-nhom.kho-loc-acc {
+  padding: 0;
+  overflow: hidden;
+}
+
+.kho-loc-acc__dau {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.kho-loc-acc__dau:hover {
+  background: hsl(var(--muted) / .35);
+}
+
+.kho-loc-acc__ten {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kho-acc-dem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.kho-loc-acc__mui {
+  color: hsl(var(--muted-foreground));
+  transition: transform .15s ease;
+  font-size: 12px;
+}
+
+.kho-loc-acc.is-open .kho-loc-acc__mui {
+  transform: rotate(90deg);
+}
+
+.kho-loc-acc__than {
+  padding: 8px 11px 10px;
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+}
+
+.kho-loc-acc__than[hidden] {
+  display: none !important;
+}
+
+.kho-loc-acc__all {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+/* Bảng tồn kho 8 cột & Menu dấu ba chấm */
+.kho-table th,
+.kho-table td {
+  vertical-align: middle;
+}
+
+.kho-act-col {
+  min-width: 152px;
+  white-space: nowrap;
+}
+
+.kho-act-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  position: relative;
+}
+
+.kho-menu-boc {
+  position: relative;
+  display: inline-flex;
+}
+
+.kho-menu-nut {
+  min-width: 32px;
+  width: 32px;
+  padding: 0 !important;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.kho-menu-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kho-menu-pop[hidden] {
+  display: none !important;
+}
+
+.kho-menu-muc {
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: calc(var(--radius) - 3px);
+  font: inherit;
+  font-size: 13px;
+  color: hsl(var(--foreground));
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kho-menu-muc:hover {
+  background: hsl(var(--muted) / .65);
+}
+
+.kho-menu-muc--canh-bao {
+  color: hsl(var(--destructive));
+  font-weight: 600;
+}
+
+.kho-tt-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* Modal lớn (80-90% viewport, max-height 90vh) và Modal nhỏ gọn */
+.cong.cong--hop.sp-modal-hop--kho-lon .cong__form {
+  width: min(86vw, 1220px);
+  max-width: 1220px;
+  max-height: 90vh;
+}
+
+.cong.cong--hop.sp-modal-hop--kho-nho {
+  z-index: 116;
+}
+
+.cong.cong--hop.sp-modal-hop--kho-nho .cong__form {
+  width: min(520px, calc(100vw - 24px));
+  max-width: 520px;
+  max-height: 88vh;
+}
+
+/* Tab trong Modal Chi tiết tồn kho (Mục 4.2) */
+.kho-ct-tabs {
+  display: flex;
+  gap: 20px;
+  padding: 0 22px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.kho-ct-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 10px 2px 11px;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kho-ct-tab:hover {
+  color: hsl(var(--foreground));
+}
+
+.kho-ct-tab.is-on {
+  color: hsl(var(--primary));
+  border-bottom-color: hsl(var(--primary));
+  font-weight: 600;
+}
+
+.kho-ct-so-luoi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / .22);
+}
+
+.kho-ct-so-o {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.kho-ct-so-o > span {
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+}
+
+.kho-ct-so-o > b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kho-hold-khung {
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--destructive) / .45);
+  border-radius: var(--radius);
+  background: hsl(var(--destructive) / .06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.kho-hold-khung__tieu-de {
+  font-weight: 600;
+  color: hsl(var(--destructive));
+}
+
+.kho-hold-khung__luoi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 14px;
+}
+
+.kho-hold-khung__nut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Dropdown tìm kiếm SKU cho Nhập kho & Kiểm kê */
+.kho-sku-tim-boc {
+  position: relative;
+}
+
+.kho-sku-tim-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 42;
+  max-height: 230px;
+  overflow-y: auto;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  box-shadow: var(--shadow-md);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kho-sku-tim-pop[hidden] {
+  display: none !important;
+}
+
+.kho-sku-tim-muc {
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: calc(var(--radius) - 3px);
+  font: inherit;
+  font-size: 13px;
+  color: hsl(var(--foreground));
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kho-sku-tim-muc:hover {
+  background: hsl(var(--muted) / .65);
+}
+
+/* Bảng dòng nhập kho nhiều SKU (Mục 4.3) */
+.kho-nhap-bang input[type="number"] {
+  width: 100%;
+  min-width: 96px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.kho-nhap-tong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding: 10px 14px;
+  border-top: 1px solid hsl(var(--border));
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: 13px;
+}
+
+/* Form kiểm kê nhỏ gọn (Mục 4.4) */
+.kho-kk-doc {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / .25);
+  font-size: 13px;
+}
+
+.kho-kk-doc > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kho-kk-doc > div > span {
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+}
+
+.kho-kk-doc > div > b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kho-kk-lech {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+/* Sổ biến động kho 6 cột & chip lọc SKU (Mục 4.6) */
+.kho-bd-sku-chip {
+  padding: 8px 18px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.kho-bd-sku-chip[hidden] {
+  display: none !important;
+}
+
+.kho-bd-dl {
+  grid-template-columns: 148px minmax(0, 1fr);
+}
+
+@media (max-width: 720px) {
+  .cong.cong--hop.sp-modal-hop--kho-lon .cong__form,
+  .cong.cong--hop.sp-modal-hop--kho-nho .cong__form {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: 92vh;
+  }
+
+  .kho-ct-tabs {
+    padding: 0 16px;
+  }
+
+  .kho-ct-so-luoi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kho-bd-dl {
+    grid-template-columns: 1fr;
+  }
+}

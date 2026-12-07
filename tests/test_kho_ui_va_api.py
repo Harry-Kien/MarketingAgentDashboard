@@ -156,11 +156,14 @@ def test_hop_dong_giao_dien_kho():
     # 2 tab riêng trong Kho, tách biệt Nhật ký hệ thống (#events)
     assert 'data-ktab="ton_kho"' in html and 'data-ktab="bien_dong"' in html
     assert 'id="khoTabTon"' in html and 'id="khoTabBienDong"' in html
-    assert 'id="khoSearch"' in html and 'id="khoCategory"' in html and 'id="khoStatus"' in html
-    assert 'id="khoBdSearch"' in html and 'id="khoBdReason"' in html and 'id="khoBdDir"' in html
+    assert 'id="khoSearch"' in html and 'id="khoNutLoc"' in html and 'id="khoPopLoc"' in html
+    assert 'id="khoNutKiemKe"' in html and 'id="khoNutNhapKho"' in html
+    assert 'id="khoBdSearch"' in html and 'id="khoBdReason"' in html and 'id="khoBdWarehouse"' in html and 'id="khoBdDir"' in html
 
-    # Giá bán rõ ràng, bỏ mặc định 50, bỏ cụm "số sống"/"tồn sống", có tooltip & preview
-    assert "Giá trị tồn (giá bán)" in js
+    # 4 KPI B1-Lean, 8 cột tồn kho, bộ lọc sap_het, không còn cụm "số sống"/"tồn sống"
+    for nhan_kpi in ("Tổng SKU kho", "Hết khả dụng", "Đang khóa tồn", "Giá trị tồn ước tính"):
+        assert nhan_kpi in js
+    assert "sap_het" in js and "Chưa có Bin" in js and "Chưa có giá" in js
     assert "giá vốn" not in js.lower()
     kho_html = html[html.index('<section class="view" data-view="kho"'):html.index('<section class="view" data-view="congviec"')]
     assert "số sống" not in kho_html and "tồn sống" not in kho_html
@@ -169,6 +172,28 @@ def test_hop_dong_giao_dien_kho():
     assert "Tồn dự kiến" in js and "Tồn hệ thống" in js and "Chênh lệch" in js
     assert 'value: "50"' not in js and "value: 50" not in js
     assert 'id="hoiDongBtn"' in html and 'id="hoiHuyBtn"' in html
+
+    # Module Kho mới chỉ gọi namespace /api/kho-quan-tri/*, không gọi route ghi/sổ kho legacy
+    kho_js = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((ROOT / "dashboard" / "src").glob("05b-kho*.js"))
+    )
+    for ep in (
+        "/kho-quan-tri/bo-chon",
+        "/kho-quan-tri/ton-kho",
+        "/kho-quan-tri/nhap-kho",
+        "/kho-quan-tri/kiem-ke",
+        "/kho-quan-tri/mo-khoa",
+        "/kho-quan-tri/lenh/",
+        "/kho-quan-tri/bien-dong",
+    ):
+        assert ep in kho_js, f"Thiếu tích hợp endpoint {ep}"
+    for legacy_ep in ("/kho/bien-dong/bang", "/hoan-hang-info", "/kiem-ke`", "/nhap`"):
+        assert legacy_ep not in kho_js, f"Còn sót route kho legacy {legacy_ep}"
+
+    # Bảo toàn logic cấu hình kết nối ERP trong 05b-kho.js
+    kho_chinh_js = (ROOT / "dashboard" / "src" / "05b-kho.js").read_text(encoding="utf-8")
+    assert "async function loadErpCauHinh" in kho_chinh_js and 'api("/erp/kiem-ket-noi"' in kho_chinh_js
 
     # Giới hạn <= 1000 dòng cho mỗi file JavaScript nguồn
     for p in sorted((ROOT / "dashboard" / "src").glob("*.js")):

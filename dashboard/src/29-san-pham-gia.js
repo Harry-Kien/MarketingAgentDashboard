@@ -221,9 +221,11 @@
     layNhom,
     layGiaTri,
     onApply,
+    accordion = false,
   }) {
     let nhap = {};
     let dangMoPop = false;
+    const moAccordion = new Set();
 
     function saoChep(nguon) {
       const kq = {};
@@ -246,6 +248,14 @@
 
     function veNoiDung() {
       const cacNhom = (typeof layNhom === "function" ? layNhom() : []) || [];
+      if (accordion && moAccordion.size === 0 && cacNhom.length > 0) {
+        for (let i = 0; i < cacNhom.length; i += 1) {
+          const k = cacNhom[i].key;
+          if (i === 0 || (Array.isArray(nhap[k]) && nhap[k].length > 0)) {
+            moAccordion.add(k);
+          }
+        }
+      }
       const htmlNhom = cacNhom.map((nh) => {
         const tap = new Set(nhap[nh.key] || []);
         const tatCa = tap.size === 0;
@@ -256,6 +266,23 @@
             <span>${esc(opt.label)}</span>
           </label>`;
         }).join("");
+        if (accordion) {
+          const dangMoNhom = moAccordion.has(nh.key);
+          const demNhom = tap.size > 0 ? `<span class="kho-acc-dem">${tap.size}</span>` : "";
+          return `<div class="sp-loc-nhom kho-loc-acc${dangMoNhom ? " is-open" : ""}" role="group" aria-label="${esc(nh.label)}">
+            <button type="button" class="kho-loc-acc__dau" data-sp-loc-acc="${esc(nh.key)}" aria-expanded="${dangMoNhom ? "true" : "false"}">
+              <span class="kho-loc-acc__ten">${esc(nh.label)} ${demNhom}</span>
+              <span class="kho-loc-acc__mui" aria-hidden="true">▸</span>
+            </button>
+            <div class="kho-loc-acc__than"${dangMoNhom ? "" : " hidden"}>
+              <label class="sp-loc-nhom__tat-ca kho-loc-acc__all">
+                <input type="checkbox" data-sp-loc-all="${esc(nh.key)}"${tatCa ? " checked" : ""}>
+                <span>Tất cả</span>
+              </label>
+              <div class="sp-loc-ds">${dsMuc || '<span class="hint">Chưa có dữ liệu lựa chọn</span>'}</div>
+            </div>
+          </div>`;
+        }
         return `<div class="sp-loc-nhom" role="group" aria-label="${esc(nh.label)}">
           <div class="sp-loc-nhom__dau">
             <span>${esc(nh.label)}</span>
@@ -333,10 +360,32 @@
         else delete nhap[k];
         const allInput = popEl.querySelector(`[data-sp-loc-all="${CSS.escape(k)}"]`);
         if (allInput) allInput.checked = tap.size === 0;
+        if (accordion) {
+          const nutAcc = popEl.querySelector(`[data-sp-loc-acc="${CSS.escape(k)}"] .kho-loc-acc__ten`);
+          if (nutAcc) {
+            const cacNhom = (typeof layNhom === "function" ? layNhom() : []) || [];
+            const nh = cacNhom.find((x) => x.key === k);
+            const tenNhom = nh ? nh.label : k;
+            nutAcc.innerHTML = `${esc(tenNhom)} ${tap.size > 0 ? `<span class="kho-acc-dem">${tap.size}</span>` : ""}`;
+          }
+        }
       }
     });
 
     popEl?.addEventListener("click", (e) => {
+      const nutAcc = e.target.closest("[data-sp-loc-acc]");
+      if (nutAcc) {
+        const k = nutAcc.dataset.spLocAcc;
+        const hop = nutAcc.closest(".kho-loc-acc");
+        const than = hop?.querySelector(".kho-loc-acc__than");
+        const moMoi = !moAccordion.has(k);
+        if (moMoi) moAccordion.add(k);
+        else moAccordion.delete(k);
+        hop?.classList.toggle("is-open", moMoi);
+        nutAcc.setAttribute("aria-expanded", moMoi ? "true" : "false");
+        if (than) than.hidden = !moMoi;
+        return;
+      }
       if (e.target.closest("[data-sp-loc-reset]")) {
         nhap = {};
         capNhatHuyHieu({});

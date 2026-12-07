@@ -1,43 +1,313 @@
-/* ---------------- Kho hàng & Sổ biến động (tách từ 05-don-kho.js) ---------------- */
+/* ---------------- WP-CM-08 GĐ2: Quản lý Kho B1-Lean — Trạng thái, Khôi phục giao dịch, 4 KPI & Danh sách tồn kho ---------------- */
+
+const KHO_LENH_STORAGE_KEY = "cskh_kho_lenh_treo";
+
+const KHO_NHAN_LOAI_LENH = {
+  stock_receipt: "Phiếu nhập kho",
+  stocktake: "Kiểm kê tồn kho",
+  release_stock_hold: "Mở khóa tồn kho",
+};
+
+const KHO_QUYEN_DOI_SOAT_MAC_DINH = {
+  stock_receipt: "kho.sua",
+  stocktake: "kho.sua",
+  release_stock_hold: "kho.mo_khoa",
+};
+
+const KHO_TUY_CHON_TINH_TRANG_TON = [
+  { value: "con_hang", label: "Còn khả dụng" },
+  { value: "sap_het", label: "Sắp hết (1–10)" },
+  { value: "het_hang", label: "Hết khả dụng" },
+  { value: "dang_giu_hang", label: "Đang giữ hàng" },
+  { value: "dang_khoa_kiem_ke", label: "Đang khóa tồn" },
+  { value: "chua_co_bin", label: "Chưa có Bin" },
+];
+
+const KHO_TUY_CHON_KINH_DOANH = [
+  { value: "dang_ban", label: "Đang bán" },
+  { value: "ngung_ban", label: "Ngừng bán" },
+];
 
 const khoState = {
   tab: "ton_kho",
-  status: "all",
   q: "",
-  category: "all",
+  boLoc: {},
   page: 1,
   pageSize: 20,
-  sanPham: [],
-  meta: null,
+  items: [],
+  total: 0,
+  kpis: null,
+  warehouse: "",
+  mainWarehouse: "",
+  damagedWarehouse: "",
+  boChon: { warehouses: [], item_groups: [], brands: [] },
+  daTaiBoChon: false,
+  dangTai: false,
+  loiTai: null,
+  sanSangGhi: true,
+  lyDoKhoaGhi: "",
   listRequest: 0,
+  timTimer: null,
+  menuMoSku: "",
+  popoverLoc: null,
+  lenhTreo: [],
+  dangDoiSoatKey: "",
+  // Sổ biến động SLE (05b-kho-bien-dong.js)
   bdQ: "",
-  bdLyDo: "all",
+  bdItemCode: "",
+  bdWarehouse: "",
+  bdLoai: "all",
   bdChieu: "all",
   bdTu: "",
   bdDen: "",
   bdPage: 1,
   bdPageSize: 20,
+  bdTotal: 0,
+  bdEntries: [],
+  bdLoiTai: null,
   bdRequest: 0,
   bdTimer: null,
 };
 
-function khoCoLoc() {
-  return Boolean(
-    (khoState.status && khoState.status !== "all")
-    || khoState.q
-    || (khoState.category && khoState.category !== "all")
-  );
+function khoTaoKhoaChongTrung(tienTo = "kho") {
+  const ngauNhien = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+  return `${tienTo}_${ngauNhien}`;
 }
 
-function khoBdCoLoc() {
-  return Boolean(
-    khoState.bdQ
-    || (khoState.bdLyDo && khoState.bdLyDo !== "all")
-    || (khoState.bdChieu && khoState.bdChieu !== "all")
-    || khoState.bdTu
-    || khoState.bdDen
-  );
+function khoUrlAnh(imagePath) {
+  const duong = String(imagePath || "").trim();
+  if (duong.startsWith("/files/") && !duong.includes("..") && !duong.includes("\\")) {
+    return `/api/san-pham-quan-tri/anh-tep?duong_dan=${encodeURIComponent(duong)}`;
+  }
+  return "";
 }
+
+function khoVeAnhSp(sp) {
+  const url = sp?.anh_url || khoUrlAnh(sp?.image);
+  if (url) {
+    return `<img class="kho__anh" src="${esc(url)}" alt="${esc(sp?.item_name || sp?.item_code || "")}" loading="lazy">`;
+  }
+  return '<span class="kho__anh kho__anh--trong" aria-hidden="true">—</span>';
+}
+
+function khoCoLoc() {
+  if ((khoState.q || "").trim()) return true;
+  for (const ds of Object.values(khoState.boLoc || {})) {
+    if (Array.isArray(ds) && ds.length > 0) return true;
+  }
+  return false;
+}
+
+/* ---------------- Lưu & khôi phục lệnh chưa rõ kết quả (Mục 5) ---------------- */
+
+function khoDocLenhTreoStorage() {
+  try {
+    const raw = sessionStorage.getItem(KHO_LENH_STORAGE_KEY);
+    if (!raw) return [];
+    const ds = JSON.parse(raw);
+    if (!Array.isArray(ds)) return [];
+    return ds.filter((x) => x && typeof x.idempotency_key === "string" && x.idempotency_key.trim());
+  } catch {
+    return [];
+  }
+}
+
+function khoGhiLenhTreoStorage(ds) {
+  const gon = (Array.isArray(ds) ? ds : []).slice(-5).map((x) => ({
+    idempotency_key: String(x.idempotency_key || ""),
+    command_type: String(x.command_type || ""),
+    item_code: String(x.item_code || ""),
+    nhan: String(x.nhan || ""),
+    tao_luc: String(x.tao_luc || new Date().toISOString()),
+    indeterminate: Boolean(x.indeterminate),
+    khong_tim_thay_404: Boolean(x.khong_tim_thay_404),
+    required_reconcile_permission: String(
+      x.required_reconcile_permission || KHO_QUYEN_DOI_SOAT_MAC_DINH[x.command_type] || "kho.sua"
+    ),
+    thong_diep: String(x.thong_diep || ""),
+  }));
+  khoState.lenhTreo = gon;
+  try {
+    if (gon.length) sessionStorage.setItem(KHO_LENH_STORAGE_KEY, JSON.stringify(gon));
+    else sessionStorage.removeItem(KHO_LENH_STORAGE_KEY);
+  } catch { /* bỏ qua nếu trình duyệt chặn storage */ }
+  khoVeBannerDoiSoat();
+}
+
+function khoLuuThamChieuLenhTruocKhiGui({ idempotency_key, command_type, item_code = "", nhan = "" }) {
+  const ds = khoDocLenhTreoStorage().filter((x) => x.idempotency_key !== idempotency_key);
+  ds.push({
+    idempotency_key,
+    command_type,
+    item_code,
+    nhan: nhan || KHO_NHAN_LOAI_LENH[command_type] || command_type,
+    tao_luc: new Date().toISOString(),
+    indeterminate: false,
+    khong_tim_thay_404: false,
+    required_reconcile_permission: KHO_QUYEN_DOI_SOAT_MAC_DINH[command_type] || "kho.sua",
+    thong_diep: "",
+  });
+  khoGhiLenhTreoStorage(ds);
+}
+
+function khoXoaThamChieuLenh(idempotencyKey) {
+  const ds = khoDocLenhTreoStorage().filter((x) => x.idempotency_key !== idempotencyKey);
+  khoGhiLenhTreoStorage(ds);
+}
+
+function khoDanhDauLenhChuaRoKetQua(idempotencyKey, thongDiep = "") {
+  const ds = khoDocLenhTreoStorage();
+  const muc = ds.find((x) => x.idempotency_key === idempotencyKey);
+  if (muc) {
+    muc.indeterminate = true;
+    if (thongDiep) muc.thong_diep = thongDiep;
+    khoGhiLenhTreoStorage(ds);
+  }
+}
+
+function khoTimLenhTreoTheoLoai(commandType, itemCode = "") {
+  const ds = khoDocLenhTreoStorage();
+  return ds.find((x) => x.command_type === commandType && (!itemCode || !x.item_code || x.item_code === itemCode)) || null;
+}
+
+function khoVeBannerDoiSoat() {
+  const box = $("#khoBannerDoiSoat");
+  if (!box) return;
+  const ds = khoState.lenhTreo.filter((x) => x.indeterminate || x.khong_tim_thay_404);
+  if (!ds.length) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = ds.map((m) => {
+    const loai = KHO_NHAN_LOAI_LENH[m.command_type] || m.nhan || "Giao dịch kho";
+    const skuTxt = m.item_code ? ` · SKU <code class="sp-code">${esc(m.item_code)}</code>` : "";
+    const quyenCan = m.required_reconcile_permission || KHO_QUYEN_DOI_SOAT_MAC_DINH[m.command_type] || "kho.sua";
+    const duQuyenDoiSoat = coQuyen(quyenCan);
+    const dangChay = khoState.dangDoiSoatKey === m.idempotency_key;
+
+    if (m.khong_tim_thay_404) {
+      return `
+        <div class="kho-banner-doi-soat__noi" role="alert">
+          <b>${esc(loai)} bị gián đoạn kết nối trước khi ghi nhận phản hồi${skuTxt}</b>
+          <span class="dh-sub">Không tìm thấy bản ghi lệnh trên máy chủ (404 không phải bằng chứng giao dịch chưa xảy ra). Vui lòng kiểm tra tồn kho thực tế và Sổ biến động SLE trước khi thao tác lại.</span>
+        </div>
+        <div class="kho-banner-doi-soat__nut">
+          <button type="button" class="btn btn--sm" data-kho-kiem-lenh="${esc(m.idempotency_key)}"${dangChay ? " disabled" : ""}>Kiểm tra lại</button>
+          <button type="button" class="btn btn--sm btn--ghost" data-kho-bo-canh-bao-lenh="${esc(m.idempotency_key)}"${dangChay ? " disabled" : ""}>Đã kiểm tra sổ kho</button>
+        </div>`;
+    }
+
+    return `
+      <div class="kho-banner-doi-soat__noi" role="alert">
+        <b>${esc(loai)} đang chờ đối soát kết quả từ ERPNext${skuTxt}</b>
+        <span class="dh-sub">${esc(m.thong_diep || "Giao dịch quá thời gian chờ phản hồi. Tuyệt đối không tạo lệnh mới trùng lặp trước khi đối soát.")}</span>
+        ${!duQuyenDoiSoat ? `<span class="dh-sub">Tài khoản hiện tại cần quyền <code>${esc(quyenCan)}</code> để thực hiện phát lại đối soát.</span>` : ""}
+      </div>
+      <div class="kho-banner-doi-soat__nut">
+        <button type="button" class="btn btn--sm btn--ghost" data-kho-kiem-lenh="${esc(m.idempotency_key)}"${dangChay ? " disabled" : ""}>Tra cứu trạng thái</button>
+        ${duQuyenDoiSoat ? `<button type="button" class="btn btn--sm btn--primary" data-kho-doi-soat-lenh="${esc(m.idempotency_key)}"${dangChay ? " disabled" : ""}>${dangChay ? "Đang đối soát…" : "Đối soát giao dịch"}</button>` : ""}
+      </div>`;
+  }).join("");
+}
+
+async function khoKhoiPhucLenhTreo({ thongBao = false } = {}) {
+  const ds = khoDocLenhTreoStorage();
+  khoState.lenhTreo = ds;
+  if (!ds.length) {
+    khoVeBannerDoiSoat();
+    return false;
+  }
+  let canTaiLaiKho = false;
+  const conLai = [];
+
+  for (const m of ds) {
+    try {
+      const kq = await api(`/kho-quan-tri/lenh/${encodeURIComponent(m.idempotency_key)}`);
+      const tt = String(kq?.outcome_state || "");
+      if (tt === "committed") {
+        canTaiLaiKho = true;
+        toast(`${KHO_NHAN_LOAI_LENH[m.command_type] || "Giao dịch kho"}${m.item_code ? " (" + m.item_code + ")" : ""} đã xác nhận thành công trên ERPNext.`);
+      } else if (tt === "committed_hold") {
+        canTaiLaiKho = true;
+        toast(`Kiểm kê ${m.item_code || ""} đã lưu chênh lệch và bật khóa tồn trên ERPNext.`, true);
+      } else if (tt === "rolled_back") {
+        if (thongBao) {
+          toast(`${KHO_NHAN_LOAI_LENH[m.command_type] || "Giao dịch kho"} trước đó đã hoàn tác sạch; bạn có thể thao tác lại.`);
+        }
+      } else {
+        conLai.push({
+          ...m,
+          indeterminate: true,
+          khong_tim_thay_404: false,
+          required_reconcile_permission: kq?.required_reconcile_permission || m.required_reconcile_permission,
+          thong_diep: kq?.error_message || m.thong_diep,
+        });
+      }
+    } catch (err) {
+      if (err?.ma === 404) {
+        // Không coi 404 là bằng chứng giao dịch chưa xảy ra nếu request trước từng bị đứt mạng
+        if (m.indeterminate || m.khong_tim_thay_404) {
+          conLai.push({ ...m, khong_tim_thay_404: true, indeterminate: true });
+        }
+      } else {
+        conLai.push({ ...m, indeterminate: true });
+      }
+    }
+  }
+
+  khoGhiLenhTreoStorage(conLai);
+  return canTaiLaiKho;
+}
+
+async function khoThucHienDoiSoatLenh(idempotencyKey) {
+  if (!idempotencyKey || khoState.dangDoiSoatKey) return;
+  const muc = khoDocLenhTreoStorage().find((x) => x.idempotency_key === idempotencyKey);
+  const quyenCan = muc?.required_reconcile_permission || KHO_QUYEN_DOI_SOAT_MAC_DINH[muc?.command_type] || "kho.sua";
+  if (!coQuyen(quyenCan)) {
+    toast(`Tài khoản cần quyền ${quyenCan} để đối soát giao dịch này.`, true);
+    return;
+  }
+
+  khoState.dangDoiSoatKey = idempotencyKey;
+  khoVeBannerDoiSoat();
+  try {
+    const kq = await api(`/kho-quan-tri/lenh/${encodeURIComponent(idempotencyKey)}/doi-soat`, {
+      method: "POST",
+    });
+    khoXoaThamChieuLenh(idempotencyKey);
+    toast(`Đã đối soát thành công${kq?.erp_doc_name ? " (" + kq.erp_doc_name + ")" : ""}.`);
+    await loadKho();
+    if (typeof window.khoLamMoiChiTietNeuDangMo === "function") {
+      await window.khoLamMoiChiTietNeuDangMo();
+    }
+  } catch (err) {
+    const ct = err?.chi_tiet || {};
+    if (err?.ma === 409 && (ct.tx_committed === true || ct.outcome_class === "business_error_with_committed_side_effect")) {
+      khoXoaThamChieuLenh(idempotencyKey);
+      toast(ct.thong_diep || "Đối soát xác nhận kiểm kê thiếu hụt đã bật khóa tồn trên ERPNext.", true);
+      await loadKho();
+      if (typeof window.khoLamMoiChiTietNeuDangMo === "function") {
+        await window.khoLamMoiChiTietNeuDangMo();
+      }
+    } else if (err?.ma === 422 || ct.tx_rolled_back === true || ct.outcome_class === "rolled_back_rejection") {
+      khoXoaThamChieuLenh(idempotencyKey);
+      toast(err.message || "Lệnh trước đó đã hoàn tác sạch, bạn có thể thực hiện lại.", true);
+      await loadKho();
+    } else {
+      khoDanhDauLenhChuaRoKetQua(idempotencyKey, err.message || "Chưa đối soát được với ERPNext.");
+      toast(err.message || "Đối soát chưa hoàn tất, vui lòng thử lại sau.", true);
+    }
+  } finally {
+    khoState.dangDoiSoatKey = "";
+    khoVeBannerDoiSoat();
+  }
+}
+
+/* ---------------- Điều hướng 2 tab & Thanh công cụ ---------------- */
 
 function khoCapNhatChieuCaoToolbar() {
   for (const [tbSel, panelSel] of [
@@ -64,180 +334,256 @@ function khoChuyenTab(tab, tuyChon = {}) {
   const bd = $("#khoTabBienDong", view);
   if (ton) ton.hidden = khoState.tab !== "ton_kho";
   if (bd) bd.hidden = khoState.tab !== "bien_dong";
+  khoDongMenuBaCham();
   khoCapNhatChieuCaoToolbar();
   if ((!tuyChon || tuyChon.lichSu !== "none") && typeof _dongBoUrl === "function") {
     _dongBoUrl("push");
   }
-  if (!tuyChon || !tuyChon.khongTai) loadKho();
-}
-
-function khoVeKpi(k) {
-  const giaNote = k.so_ma_chua_biet_gia
-    ? `theo giá bán · ${k.so_ma_chua_biet_gia} mã chưa có giá`
-    : "tính theo giá bán hiện tại";
-  const muc = [
-    { id: "all", nhan: "Mã hàng", val: num(k.tong_ma), sub: "đang theo dõi trong kho" },
-    { id: "het", nhan: "Hết hàng", val: num(k.het_hang), sub: "tồn khả dụng = 0" },
-    { id: "sap_het", nhan: "Sắp hết", val: num(k.sap_het), sub: `từ 1 đến ≤ ${k.nguong_sap_het}` },
-  ];
-  const cards = muc.map((m) => `
-    <button type="button" class="readout__cell${khoState.status === m.id ? " is-on" : ""}" data-kkpi="${m.id}" aria-pressed="${khoState.status === m.id}">
-      <span class="readout__label">${esc(m.nhan)}</span>
-      <span class="readout__value">${m.val}</span>
-      <span class="readout__unit">${esc(m.sub)}</span>
-    </button>`).join("");
-  const valCard = `
-    <div class="readout__cell readout__cell--tinh">
-      <span class="readout__label">Giá trị tồn (giá bán)</span>
-      <span class="readout__value">${vnd(k.gia_tri_ton)}</span>
-      <span class="readout__unit">${esc(giaNote)}</span>
-    </div>`;
-  $("#khoCards").innerHTML = cards + valCard;
-}
-
-function khoCapNhatChip(k) {
-  const counts = {
-    all: k.tong_ma || 0,
-    sap_het: k.sap_het || 0,
-    het: k.het_hang || 0,
-  };
-  $$("#khofilter .chip").forEach((c) => {
-    c.classList.toggle("is-on", c.dataset.kstatus === (khoState.status || "all"));
-  });
-  $$("#khofilter [data-kcnt]").forEach((el) => {
-    const n = counts[el.dataset.kcnt];
-    el.textContent = n != null ? `(${n})` : "";
-  });
-  const sel = $("#khoStatus");
-  if (sel && [...sel.options].some((o) => o.value === khoState.status)) {
-    sel.value = khoState.status;
+  if (!tuyChon || !tuyChon.khongTai) {
+    if (khoState.tab === "bien_dong" && typeof loadKhoBienDong === "function") {
+      loadKhoBienDong();
+    } else {
+      loadKho();
+    }
   }
 }
 
-function khoLocSanPham(ds) {
-  const q = (khoState.q || "").trim().toLowerCase();
-  const cat = khoState.category || "all";
-  const st = khoState.status || "all";
-  return ds.filter((x) => {
-    if (st === "het" && x.so_luong !== 0) return false;
-    if (st === "sap_het" && !(x.so_luong > 0 && x.so_luong <= (khoState.meta?.nguong_sap_het ?? 10))) return false;
-    if (st === "con_hang" && x.so_luong === 0) return false;
-    if (cat !== "all" && (x.loai || "") !== cat) return false;
-    if (q) {
-      const hit = String(x.ma || "").toLowerCase().includes(q)
-        || String(x.ten || "").toLowerCase().includes(q);
-      if (!hit) return false;
+function khoCapNhatQuyenToolbar() {
+  const coSua = coQuyen("kho.sua");
+  for (const sel of ["#khoNutKiemKe", "#khoNutNhapKho"]) {
+    const nut = $(sel);
+    if (!nut) continue;
+    nut.hidden = !coSua;
+    nut.disabled = !khoState.sanSangGhi;
+    if (!khoState.sanSangGhi && khoState.lyDoKhoaGhi) {
+      nut.title = khoState.lyDoKhoaGhi;
+    } else {
+      nut.removeAttribute("title");
     }
-    return true;
-  });
+  }
 }
 
-function khoTrangThai(x) {
-  if (x.so_luong === 0) return { label: "Hết hàng", tag: "tag--huy", row: "is-alert" };
-  if (x.sap_het) return { label: "Sắp hết", tag: "tag--duyet", row: "is-warn" };
-  return { label: "Còn hàng", tag: "tag--auto", row: "" };
+async function khoDamBaoBoChon(batBuoc = false) {
+  if (khoState.daTaiBoChon && !batBuoc) return khoState.boChon;
+  const kq = await api("/kho-quan-tri/bo-chon");
+  khoState.boChon = {
+    warehouses: kq.warehouses || [],
+    item_groups: kq.item_groups || [],
+    brands: kq.brands || [],
+  };
+  khoState.mainWarehouse = String(kq.default_warehouse || khoState.mainWarehouse || "");
+  khoState.damagedWarehouse = String(kq.damaged_warehouse || "");
+  khoState.daTaiBoChon = true;
+  if (typeof khoCapNhatSelectKhoBienDong === "function") {
+    khoCapNhatSelectKhoBienDong();
+  }
+  return khoState.boChon;
 }
 
-function khoAnh(x) {
-  /* Ảnh sản phẩm trên bảng và thẻ kho. `loading="lazy"` tránh mở hàng trăm kết nối cùng lúc. */
-  return x.co_anh
-    ? `<img class="kho__anh" src="/api/san-pham/${encodeURIComponent(x.ma)}/anh" alt="" loading="lazy" data-xemanh="${esc(x.ma)}">`
-    : '<span class="kho__anh kho__anh--trong">—</span>';
-}
+/* ---------------- 4 thẻ KPI & Bảng tồn kho 8 cột (Mục 4.1) ---------------- */
 
-function khoVePhanTrang(boxId, pageAttr, total, page, totalPages, pageSize, unitLabel) {
-  const el = $(boxId);
-  if (!el) return;
-  if (!total || (totalPages <= 1 && total <= pageSize)) {
-    el.hidden = true;
-    el.innerHTML = "";
+function khoVeKpi(kpis) {
+  const box = $("#khoCards");
+  if (!box) return;
+  if (!kpis) {
+    box.innerHTML = [
+      ["Tổng SKU kho", "—", "Chưa tải được dữ liệu ERPNext"],
+      ["Hết khả dụng", "—", "Không hiển thị tồn giả bằng 0"],
+      ["Đang khóa tồn", "—", "Chưa xác định"],
+      ["Giá trị tồn ước tính", "—", "Tính theo giá bán"],
+    ].map(([nhan, val, phu]) => `
+      <div class="readout__cell readout__cell--tinh">
+        <span class="readout__label">${esc(nhan)}</span>
+        <span class="readout__value">${esc(val)}</span>
+        <span class="readout__unit">${esc(phu)}</span>
+      </div>`).join("");
     return;
   }
-  const tu = (page - 1) * pageSize + 1;
-  const den = Math.min(total, page * pageSize);
-  el.hidden = false;
-  el.innerHTML = `
-    <span>Hiển thị <b>${tu}–${den}</b> / ${total} ${unitLabel}</span>
-    <span class="dh-pager__nav">
-      <button type="button" class="btn btn--sm btn--ghost" ${pageAttr}="${page - 1}" ${page <= 1 ? "disabled" : ""}>← Trước</button>
-      <span>Trang ${page}/${totalPages}</span>
-      <button type="button" class="btn btn--sm btn--ghost" ${pageAttr}="${page + 1}" ${page >= totalPages ? "disabled" : ""}>Sau →</button>
-    </span>`;
+
+  let phuGiaTri = "theo giá bán hiện hành";
+  if (Number(kpis.so_sku_co_ton_chua_co_gia || 0) > 0) {
+    phuGiaTri = `theo giá bán · ${num(kpis.so_sku_co_ton_chua_co_gia)} SKU có tồn chưa có giá`;
+  } else if (Number(kpis.so_sku_chua_co_gia || 0) > 0) {
+    phuGiaTri = `theo giá bán · ${num(kpis.so_sku_chua_co_gia)} SKU chưa có giá`;
+  }
+
+  const locTon = khoState.boLoc?.tinh_trang_ton || [];
+  const dangTatCa = locTon.length === 0;
+  const dangHet = locTon.length === 1 && locTon[0] === "het_hang";
+  const dangHold = locTon.length === 1 && locTon[0] === "dang_khoa_kiem_ke";
+
+  box.innerHTML = `
+    <button type="button" class="readout__cell${dangTatCa ? " is-on" : ""}" data-kkpi="all" aria-pressed="${dangTatCa}">
+      <span class="readout__label">Tổng SKU kho</span>
+      <span class="readout__value">${num(kpis.tong_sku_kho)}</span>
+      <span class="readout__unit">${kpis.so_sku_chua_co_bin > 0 ? `${num(kpis.so_sku_chua_co_bin)} SKU chưa có Bin` : "đang quản lý tồn kho"}</span>
+    </button>
+    <button type="button" class="readout__cell${dangHet ? " is-on" : ""}" data-kkpi="het_hang" aria-pressed="${dangHet}">
+      <span class="readout__label">Hết khả dụng</span>
+      <span class="readout__value">${num(kpis.het_kha_dung)}</span>
+      <span class="readout__unit">đang bán · khả dụng = 0</span>
+    </button>
+    <button type="button" class="readout__cell${dangHold ? " is-on" : ""}" data-kkpi="dang_khoa_kiem_ke" aria-pressed="${dangHold}">
+      <span class="readout__label">Đang khóa tồn</span>
+      <span class="readout__value">${num(kpis.dang_khoa_ton)}</span>
+      <span class="readout__unit">cần đối chiếu &amp; mở khóa</span>
+    </button>
+    <div class="readout__cell readout__cell--tinh">
+      <span class="readout__label">Giá trị tồn ước tính</span>
+      <span class="readout__value">${vnd0(kpis.gia_tri_ton_uoc_tinh_vnd)}</span>
+      <span class="readout__unit">${esc(phuGiaTri)}</span>
+    </div>`;
+}
+
+function khoVeTrangThaiDong(sp) {
+  const the = [];
+  let rowCls = "";
+  if (sp.hold_active) {
+    the.push('<span class="tag tag--huy">Đang khóa tồn</span>');
+    rowCls = "is-alert";
+  } else if (!sp.co_bin) {
+    the.push('<span class="tag tag--plain">Chưa có Bin</span>');
+  } else if (Number(sp.available_for_sale) <= 0) {
+    the.push('<span class="tag tag--huy">Hết khả dụng</span>');
+    rowCls = "is-alert";
+  } else if (Number(sp.available_for_sale) <= 10) {
+    the.push('<span class="tag tag--duyet">Sắp hết</span>');
+    rowCls = "is-warn";
+  } else {
+    the.push('<span class="tag tag--auto">Còn khả dụng</span>');
+  }
+
+  if (sp.co_bin && Number(sp.reserved_stock) > 0) {
+    the.push('<span class="dh-sub">Đang giữ hàng</span>');
+  }
+  if (sp.trang_thai_kinh_doanh === "ngung_ban") {
+    the.push('<span class="tag tag--plain">Ngừng bán</span>');
+  }
+  return { html: `<div class="kho-tt-stack">${the.join("")}</div>`, rowCls };
+}
+
+function khoVeGiaBan(sp) {
+  if (!sp.co_gia || sp.gia_ban_vnd == null) {
+    return '<span class="tag tag--duyet">Chưa có giá</span>';
+  }
+  return `<b>${esc(vnd0(sp.gia_ban_vnd))}</b>`;
+}
+
+function khoDongMenuBaCham() {
+  khoState.menuMoSku = "";
+  $$("#khoRows .kho-menu-pop").forEach((el) => { el.hidden = true; });
+  $$("#khoRows [data-kho-menu]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
 }
 
 function khoVeTon() {
-  const dsLoc = khoLocSanPham(khoState.sanPham);
-  const total = dsLoc.length;
-  const ps = khoState.pageSize || 20;
-  const totalPages = Math.max(1, Math.ceil(total / ps));
-  khoState.page = Math.min(Math.max(1, khoState.page || 1), totalPages);
-  const start = (khoState.page - 1) * ps;
-  const pageItems = dsLoc.slice(start, start + ps);
-  const coSua = typeof coQuyen !== "function" || coQuyen("kho.sua");
-
+  khoCapNhatQuyenToolbar();
+  const dsEl = $("#khoRows");
+  const pagerEl = $("#khoPager");
   const resetBtn = $("#khoReset");
   if (resetBtn) resetBtn.hidden = !khoCoLoc();
+  if (!dsEl) return;
 
-  if (!pageItems.length) {
-    $("#khoRows").innerHTML = '<p class="empty">Không có sản phẩm nào khớp bộ lọc.</p>';
-    khoVePhanTrang("#khoPager", "data-kpage", 0, 1, 1, ps, "mã hàng");
+  if (khoState.dangTai && !khoState.items.length && !khoState.loiTai) {
+    dsEl.innerHTML = '<p class="empty">Đang tải danh sách tồn kho từ ERPNext…</p>';
+    if (pagerEl) pagerEl.hidden = true;
     return;
   }
 
-  const rowsHtml = pageItems.map((x) => {
-    const st = khoTrangThai(x);
-    const them = [x.dung_tich, ...(x.da_phu_hop || []).slice(0, 2)].filter(Boolean).join(" · ");
-    const nuts = coSua ? `
-      <span class="dh-act-grp">
-        <button type="button" class="btn btn--sm" data-knhap="${esc(x.ma)}" data-kten="${esc(x.ten)}" data-kton="${x.so_luong}">Nhập</button>
-        <button type="button" class="btn btn--sm" data-kkiemke="${esc(x.ma)}" data-kten="${esc(x.ten)}" data-kton="${x.so_luong}">Kiểm kê</button>
-      </span>` : '<span class="kho-sku">Chỉ xem</span>';
+  if (khoState.loiTai) {
+    dsEl.innerHTML = window.spVeKhungLoiERP(khoState.loiTai, "data-kho-tai-lai");
+    if (pagerEl) pagerEl.hidden = true;
+    return;
+  }
+
+  if (!khoState.items.length) {
+    dsEl.innerHTML = '<div class="dh-empty"><p class="empty">Không có sản phẩm nào khớp điều kiện tìm kiếm và bộ lọc hiện tại.</p></div>';
+    if (pagerEl) pagerEl.hidden = true;
+    return;
+  }
+
+  const coSua = coQuyen("kho.sua") && khoState.sanSangGhi;
+
+  const rowsHtml = khoState.items.map((sp) => {
+    const tt = khoVeTrangThaiDong(sp);
+    const actualHtml = sp.co_bin ? `<b class="mono">${num(sp.actual_qty)}</b>` : '<span class="kho-sku">Chưa có Bin</span>';
+    const reservedHtml = sp.co_bin ? `<span class="mono">${num(sp.reserved_stock)}</span>` : "—";
+    const availHtml = !sp.co_bin
+      ? "—"
+      : sp.hold_active
+        ? '<b class="mono kho-delta--out" title="Khả dụng bằng 0 do đang khóa tồn">0</b>'
+        : `<b class="mono">${num(sp.available_for_sale)}</b>`;
+
+    const mucMenu = [];
+    if (coSua) {
+      mucMenu.push(`<button type="button" class="kho-menu-muc" data-kho-nhap="${esc(sp.item_code)}">Nhập kho</button>`);
+      mucMenu.push(`<button type="button" class="kho-menu-muc" data-kho-kiem="${esc(sp.item_code)}">Kiểm kê</button>`);
+    }
+    if (sp.hold_active) {
+      mucMenu.push(`<button type="button" class="kho-menu-muc kho-menu-muc--canh-bao" data-kho-xu-ly-hold="${esc(sp.item_code)}">Xử lý khóa tồn</button>`);
+    }
+
+    const menuHtml = mucMenu.length
+      ? `<span class="kho-menu-boc">
+          <button type="button" class="btn btn--sm btn--ghost kho-menu-nut" data-kho-menu="${esc(sp.item_code)}"
+            aria-expanded="false" aria-haspopup="menu" aria-label="Thao tác khác cho ${esc(sp.item_code)}">⋯</button>
+          <div class="kho-menu-pop" role="menu" hidden>${mucMenu.join("")}</div>
+        </span>`
+      : "";
+
     return `
-      <tr class="dh-tr ${st.row}">
+      <tr class="dh-tr ${tt.rowCls}">
         <td>
           <div class="kho-sp">
-            ${khoAnh(x)}
+            ${khoVeAnhSp(sp)}
             <div class="kho-sp__info">
-              <div class="kho-ten">${esc(x.ten)}</div>
-              <div class="kho-sku mono">SKU: ${esc(x.ma)}</div>
-              ${them ? `<div class="kho-meta">${esc(them)}</div>` : ""}
+              <div class="kho-ten">${esc(sp.item_name || sp.item_code)}</div>
+              <div class="kho-sku"><code class="sp-code">${esc(sp.item_code)}</code> · ĐVT: ${esc(sp.stock_uom || "—")}</div>
             </div>
           </div>
         </td>
-        <td>${esc(x.loai || "—")}</td>
-        <td class="is-num mono">${x.gia != null ? vnd(x.gia) : '<span class="kho-sku">Chưa rõ giá</span>'}</td>
-        <td class="is-num mono"><b>${num(x.so_luong)}</b></td>
-        <td><span class="tag ${st.tag}">${st.label}</span></td>
-        <td class="is-act kho-act-col">${nuts}</td>
+        <td>${esc(sp.item_group || "—")}</td>
+        <td class="is-num mono">${khoVeGiaBan(sp)}</td>
+        <td class="is-num">${actualHtml}</td>
+        <td class="is-num">${reservedHtml}</td>
+        <td class="is-num">${availHtml}</td>
+        <td>${tt.html}</td>
+        <td class="is-act kho-act-col">
+          <div class="kho-act-wrap">
+            <button type="button" class="btn btn--sm btn--ghost" data-kho-xem="${esc(sp.item_code)}">Xem chi tiết</button>
+            ${menuHtml}
+          </div>
+        </td>
       </tr>`;
   }).join("");
 
-  const cardsHtml = pageItems.map((x) => {
-    const st = khoTrangThai(x);
-    const nuts = coSua ? `
-      <button type="button" class="btn btn--sm" data-knhap="${esc(x.ma)}" data-kten="${esc(x.ten)}" data-kton="${x.so_luong}">Nhập</button>
-      <button type="button" class="btn btn--sm" data-kkiemke="${esc(x.ma)}" data-kten="${esc(x.ten)}" data-kton="${x.so_luong}">Kiểm kê</button>` : "";
+  const cardsHtml = khoState.items.map((sp) => {
+    const tt = khoVeTrangThaiDong(sp);
     return `
-      <article class="dh-card ${st.row}">
+      <article class="dh-card ${tt.rowCls}">
         <div class="dh-card__top">
           <div class="kho-card__sp">
-            ${khoAnh(x)}
+            ${khoVeAnhSp(sp)}
             <div class="kho-sp__info">
-              <div class="kho-ten">${esc(x.ten)}</div>
-              <div class="kho-sku mono">SKU: ${esc(x.ma)}</div>
+              <div class="kho-ten">${esc(sp.item_name || sp.item_code)}</div>
+              <div class="kho-sku"><code class="sp-code">${esc(sp.item_code)}</code> · ${esc(sp.stock_uom || "—")}</div>
             </div>
           </div>
-          <span class="tag ${st.tag}">${st.label}</span>
+          ${tt.html}
         </div>
         <div class="dh-card__mid">
-          <span class="kho-card__meta">${esc(x.loai || "Chưa phân loại")} · ${x.gia != null ? vnd(x.gia) : "Chưa rõ giá"}</span>
-          <span class="mono">Tồn: <b>${num(x.so_luong)}</b></span>
+          <span class="kho-card__meta">${esc(sp.item_group || "—")} · ${sp.co_gia && sp.gia_ban_vnd != null ? esc(vnd0(sp.gia_ban_vnd)) : "Chưa có giá"}</span>
+          <span class="mono">${sp.co_bin ? `Thực tế: <b>${num(sp.actual_qty)}</b> · Giữ: <b>${num(sp.reserved_stock)}</b> · Khả dụng: <b>${sp.hold_active ? 0 : num(sp.available_for_sale)}</b>` : "Chưa có Bin"}</span>
         </div>
-        ${nuts ? `<div class="dh-card__bot kho-card__bot">${nuts}</div>` : ""}
+        <div class="dh-card__bot kho-card__bot">
+          <button type="button" class="btn btn--sm btn--ghost" data-kho-xem="${esc(sp.item_code)}">Xem chi tiết</button>
+          ${coSua ? `<button type="button" class="btn btn--sm" data-kho-nhap="${esc(sp.item_code)}">Nhập kho</button>` : ""}
+          ${coSua ? `<button type="button" class="btn btn--sm" data-kho-kiem="${esc(sp.item_code)}">Kiểm kê</button>` : ""}
+          ${sp.hold_active ? `<button type="button" class="btn btn--sm btn--halt" data-kho-xu-ly-hold="${esc(sp.item_code)}">Xử lý khóa tồn</button>` : ""}
+        </div>
       </article>`;
   }).join("");
 
-  $("#khoRows").innerHTML = `
+  dsEl.innerHTML = `
     <div class="dh-table-wrap">
       <table class="dh-table kho-table">
         <thead>
@@ -245,7 +591,9 @@ function khoVeTon() {
             <th>Sản phẩm</th>
             <th>Danh mục</th>
             <th class="is-num">Giá bán</th>
-            <th class="is-num">Tồn khả dụng</th>
+            <th class="is-num">Tồn thực tế</th>
+            <th class="is-num">Đang giữ</th>
+            <th class="is-num">Khả dụng</th>
             <th>Trạng thái</th>
             <th class="is-act kho-act-col">Thao tác</th>
           </tr>
@@ -255,465 +603,289 @@ function khoVeTon() {
     </div>
     <div class="dh-cards">${cardsHtml}</div>`;
 
-  khoVePhanTrang("#khoPager", "data-kpage", total, khoState.page, totalPages, ps, "mã hàng");
-  khoGanNutDong();
+  window.spVePhanTrang(pagerEl, {
+    page: khoState.page,
+    pageSize: khoState.pageSize,
+    total: khoState.total,
+    attr: "data-kpage",
+  });
 }
 
-function khoVeHopNhap(form, ctx, ma, ten, tonHienTai) {
-  const info = document.createElement("div");
-  info.className = "kho-modal-info";
-  info.innerHTML = `
-    <div class="kho-modal-info__sp"><b>${esc(ten || ma)}</b><span class="kho-sku mono">SKU: ${esc(ma)}</span></div>
-    <div class="kho-modal-info__cell"><span>Tồn hiện tại</span><b class="mono">${num(tonHienTai)}</b></div>
-    <div class="kho-modal-info__cell"><span>Tồn dự kiến</span><b class="mono" data-kdu-kien>${num(tonHienTai)}</b></div>`;
-  const hoanBox = document.createElement("div");
-  hoanBox.className = "kho-hoan-box";
-  hoanBox.hidden = true;
-  ctx.khoi.innerHTML = "";
-  ctx.khoi.append(info, hoanBox);
-  ctx.khoi.hidden = false;
+async function loadKho(tuyChon = {}) {
+  khoGanSuKien();
+  loadErpCauHinh();
+  await khoKhoiPhucLenhTreo();
 
-  const loaiEl = form.elements.loai;
-  const maDonEl = form.elements.ma_don;
-  const slEl = form.elements.so_luong;
-  const maDonField = maDonEl?.closest(".field");
-  let timer = null;
-  let reqId = 0;
-  let hoanState = null;
+  const imLang = Boolean(tuyChon && tuyChon.imLang);
+  // Không vẽ đè bảng tồn kho trong lúc người dùng đang mở menu 3 chấm để tránh đóng nhầm thao tác
+  if (imLang && khoState.menuMoSku) return;
 
-  const capNhat = () => {
-    const isHoan = loaiEl.value === "hoan_hang";
-    if (maDonField) maDonField.hidden = !isHoan;
-    if (maDonEl) maDonEl.required = isHoan;
-    hoanBox.hidden = !isHoan;
-    const q = parseInt(slEl.value, 10);
-    const dkEl = info.querySelector("[data-kdu-kien]");
-    if (dkEl) dkEl.textContent = num(tonHienTai + (Number.isFinite(q) && q > 0 ? q : 0));
-
-    let loi = "";
-    if (isHoan) {
-      const md = (maDonEl.value || "").trim();
-      if (!md) {
-        hoanBox.classList.remove("is-err");
-        hoanBox.innerHTML = '<span class="kho-sku">Nhập mã đơn hàng để kiểm tra điều kiện và số lượng còn được hoàn.</span>';
-      } else if (hoanState && hoanState.loading) {
-        hoanBox.classList.remove("is-err");
-        hoanBox.innerHTML = `<span class="kho-sku">Đang kiểm tra đơn ${esc(md)}…</span>`;
-      } else if (hoanState && hoanState.ma_don === md) {
-        const vuot = Number.isFinite(q) && hoanState.du_dieu_kien && q > hoanState.con_lai;
-        if (!hoanState.du_dieu_kien) loi = hoanState.thong_bao || "Đơn chưa đủ điều kiện nhập hoàn.";
-        else if (vuot) loi = `Số lượng nhập (${q}) vượt quá số còn được nhập (${hoanState.con_lai}).`;
-        hoanBox.classList.toggle("is-err", Boolean(loi));
-        hoanBox.innerHTML = `
-          <div>Mã đơn: <b class="mono">${esc(md)}</b></div>
-          <div class="kho-hoan-box__grid">
-            <div><span>Đã bán</span><b class="mono">${num(hoanState.da_ban)}</b></div>
-            <div><span>Đã hoàn</span><b class="mono">${num(hoanState.da_hoan)}</b></div>
-            <div><span>Còn được nhập</span><b class="mono">${num(hoanState.con_lai)}</b></div>
-          </div>
-          ${loi ? `<div class="kho-hoan-box__loi">${esc(loi)}</div>` : ""}`;
-      }
-    }
-    ctx.loiEl.textContent = loi;
-    ctx.nutGui.disabled = Boolean(isHoan && hoanState && hoanState.ma_don === (maDonEl.value || "").trim() && loi);
-  };
-
-  const traDonHoan = () => {
-    const md = (maDonEl.value || "").trim();
-    if (loaiEl.value !== "hoan_hang" || !md) { hoanState = null; capNhat(); return; }
-    const myReq = ++reqId;
-    hoanState = { loading: true, ma_don: md };
-    capNhat();
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      try {
-        const res = await api(`/kho/${encodeURIComponent(ma)}/hoan-hang-info?ma_don=${encodeURIComponent(md)}`);
-        if (myReq !== reqId) return;
-        hoanState = { ...res, ma_don: md, loading: false };
-      } catch (err) {
-        if (myReq !== reqId) return;
-        hoanState = { ma_don: md, du_dieu_kien: false, da_ban: 0, da_hoan: 0, con_lai: 0, thong_bao: err.message, loading: false };
-      }
-      capNhat();
-    }, 200);
-  };
-
-  loaiEl.addEventListener("change", traDonHoan);
-  maDonEl.addEventListener("input", traDonHoan);
-  slEl.addEventListener("input", capNhat);
-  capNhat();
-  return () => clearTimeout(timer);
-}
-
-function khoVeHopKiemKe(form, ctx, ma, ten, tonHeThong) {
-  const info = document.createElement("div");
-  info.className = "kho-modal-info kho-modal-info--3";
-  info.innerHTML = `
-    <div class="kho-modal-info__sp"><b>${esc(ten || ma)}</b><span class="kho-sku mono">SKU: ${esc(ma)}</span></div>
-    <div class="kho-modal-info__cell"><span>Tồn hệ thống</span><b class="mono">${num(tonHeThong)}</b></div>
-    <div class="kho-modal-info__cell"><span>Thực tế</span><b class="mono" data-kthuc-te>${num(tonHeThong)}</b></div>
-    <div class="kho-modal-info__cell"><span>Chênh lệch</span><b class="mono" data-klech>0 (khớp)</b></div>`;
-  ctx.khoi.innerHTML = "";
-  ctx.khoi.append(info);
-  ctx.khoi.hidden = false;
-
-  const slEl = form.elements.so_luong_moi;
-  const capNhat = () => {
-    const val = slEl.value === "" ? NaN : parseInt(slEl.value, 10);
-    const ttEl = info.querySelector("[data-kthuc-te]");
-    const lechEl = info.querySelector("[data-klech]");
-    if (!Number.isFinite(val)) {
-      ttEl.textContent = "—";
-      lechEl.textContent = "—";
-      lechEl.className = "mono";
-      return;
-    }
-    const lech = val - tonHeThong;
-    ttEl.textContent = num(val);
-    lechEl.textContent = lech > 0 ? `+${num(lech)}` : lech < 0 ? num(lech) : "0 (khớp)";
-    lechEl.className = `mono ${lech > 0 ? "kho-delta--in" : lech < 0 ? "kho-delta--out" : ""}`;
-  };
-  slEl.addEventListener("input", capNhat);
-  capNhat();
-}
-
-function khoGanNutDong() {
-  $$("[data-knhap]").forEach((b) => b.addEventListener("click", async () => {
-    if (typeof coQuyen === "function" && !coQuyen("kho.sua")) { toast("Không có quyền nhập kho.", true); return; }
-    const ma = b.dataset.knhap, ten = b.dataset.kten || ma, ton = parseInt(b.dataset.kton || "0", 10) || 0;
-    const d = await hoiHop({
-      tieu_de: `Nhập kho · ${ma}`,
-      phu: "Chọn nhập thông thường hoặc nhập hàng hoàn từ đơn đã hoàn về kho.",
-      modal_kho: true,
-      truong: [
-        { name: "loai", label: "Loại nhập kho", type: "select", value: "nhap", options: KHO_NHAP_LOAI },
-        { name: "ma_don", label: "Mã đơn hàng", hint: "bắt buộc khi nhập hàng hoàn", placeholder: "VD: AS261126...", maxlength: 64, hidden: true },
-        { name: "so_luong", label: "Số lượng nhập", type: "number", value: "", placeholder: "Nhập số lượng thực tế…", min: 1, max: 100000, step: 1, required: true },
-        { name: "ghi_chu", label: "Ghi chú", hint: "số lô, tình trạng hàng hoàn…", maxlength: 300 },
-      ],
-      nut: "Xác nhận nhập kho",
-      onRender: (form, ctx) => khoVeHopNhap(form, ctx, ma, ten, ton),
-    });
-    if (!d) return;
-    if (d.loai === "hoan_hang" && !d.ma_don) { toast("Nhập hàng hoàn bắt buộc phải nhập mã đơn hàng.", true); return; }
-    const khoa = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    try {
-      const r = await api(`/kho/${encodeURIComponent(ma)}/nhap`, {
-        method: "POST",
-        body: JSON.stringify({
-          loai: d.loai || "nhap", ma_don: d.loai === "hoan_hang" ? d.ma_don : null,
-          so_luong: parseInt(d.so_luong, 10), ghi_chu: d.ghi_chu || "", khoa_chong_trung: khoa,
-        }),
-      });
-      toast(r.ly_do === "hoan_hang"
-        ? `${r.ma}: nhập hàng hoàn đơn ${r.ma_don} (${r.da_hoan}/${r.da_ban}) · tồn mới ${r.ton_moi}`
-        : `${r.ma}: tồn mới ${r.ton_moi}`);
-      loadKho();
-    } catch (e) { toast(e.message, true); }
-  }));
-
-  // Kiểm kê bắt buộc có lý do và tính chênh lệch ngay khi nhập.
-  $$("[data-kkiemke]").forEach((b) => b.addEventListener("click", async () => {
-    if (typeof coQuyen === "function" && !coQuyen("kho.sua")) { toast("Không có quyền kiểm kê kho.", true); return; }
-    const ma = b.dataset.kkiemke, ten = b.dataset.kten || ma, ton = parseInt(b.dataset.kton || "0", 10) || 0;
-    const d = await hoiHop({
-      tieu_de: `Kiểm kê · ${ma}`,
-      phu: "Nhập số đếm thực tế và lý do chênh lệch (bắt buộc để truy vết sổ kho).",
-      modal_kho: true,
-      truong: [
-        { name: "so_luong_moi", label: "Số lượng thực tế", type: "number", value: ton, min: 0, max: 100000, step: 1, required: true },
-        { name: "ly_do", label: "Lý do kiểm kê", placeholder: "Vỡ, mất, đếm sai…", required: true, minlength: 3, maxlength: 300 },
-      ],
-      nut: "Ghi kiểm kê",
-      onRender: (form, ctx) => khoVeHopKiemKe(form, ctx, ma, ten, ton),
-    });
-    if (!d) return;
-    try {
-      const r = await api(`/kho/${encodeURIComponent(ma)}/kiem-ke`, {
-        method: "POST",
-        body: JSON.stringify({ so_luong_moi: parseInt(d.so_luong_moi, 10), ly_do: d.ly_do }),
-      });
-      toast(`${r.ma}: ${r.cu} → ${r.moi} (lệch ${r.lech > 0 ? "+" : ""}${r.lech})`);
-      loadKho();
-    } catch (e) { toast(e.message, true); }
-  }));
-}
-
-function khoVeBienDong(data) {
-  const items = data.items || [];
-  const ps = data.page_size || khoState.bdPageSize || 20;
-  const resetBtn = $("#khoBdReset");
-  if (resetBtn) resetBtn.hidden = !khoBdCoLoc();
-
-  if (!items.length) {
-    $("#khoSo").innerHTML = '<p class="empty">Không có biến động kho nào khớp bộ lọc.</p>';
-    khoVePhanTrang("#khoBdPager", "data-kbdpage", 0, 1, 1, ps, "biến động");
-    return;
+  const seq = ++khoState.listRequest;
+  if (!imLang) {
+    khoState.dangTai = true;
+    khoState.loiTai = null;
+    khoVeTon();
   }
 
-  const coGhiChu = items.some((b) => Boolean(b.ghi_chu));
-  const rowsHtml = items.map((b) => {
-    const tang = b.thay_doi > 0;
-    const giam = b.thay_doi < 0;
-    const tdCls = tang ? "kho-delta--in" : giam ? "kho-delta--out" : "";
-    const tdTxt = tang ? `+${num(b.thay_doi)}` : num(b.thay_doi);
-    const lyDo = dhCapFirst(KHO_LY_DO[b.ly_do] || b.ly_do);
-    const lyDoTag = giam ? "tag--huy" : b.ly_do === "hoan_hang" || b.ly_do === "nhap" ? "tag--auto" : "tag--plain";
-    const donHtml = b.ma_don ? `<button type="button" class="dh-code mono" data-kbd-don="${esc(b.ma_don)}">${esc(b.ma_don)}</button>` : "—";
-    const thieuCanCu = b.do_tin_cay_ton === "thieu_can_cu";
-    const tonSauHtml = b.ton_sau != null
-      ? `${num(b.ton_sau)}${thieuCanCu ? `<div class="kho-sku" title="${esc(b.ly_do_tin_cay)}">Thiếu mốc đầu kỳ</div>` : ""}`
-      : "—";
-    const duyetHtml = b.nguoi_phe_duyet && b.nguoi_phe_duyet !== b.nguoi_thuc_hien
-      ? `<div class="kho-sku">Duyệt: ${esc(b.nguoi_phe_duyet)}</div>` : "";
-    return `
-      <tr class="dh-tr">
-        <td class="dh-col-time" title="${esc(dhFullTime(b.luc))}">${esc(clock(b.luc))} · ${esc(hhmm(b.luc))}</td>
-        <td>
-          <div class="kho-sp__info">
-            <div class="kho-ten">${esc(b.ten || b.ma)}</div>
-            <div class="kho-sku mono">${esc(b.ma)}</div>
-          </div>
-        </td>
-        <td><span class="tag ${lyDoTag}">${esc(lyDo)}</span></td>
-        <td class="is-num mono ${tdCls}">${tdTxt}</td>
-        <td class="is-num mono" title="${thieuCanCu ? esc(b.ly_do_tin_cay) : ""}">${tonSauHtml}</td>
-        <td>${donHtml}</td>
-        <td>${esc(b.nguoi_thuc_hien || "—")}${duyetHtml}</td>
-        ${coGhiChu ? `<td class="kho-note">${esc(b.ghi_chu || "—")}</td>` : ""}
-      </tr>`;
-  }).join("");
+  const p = new URLSearchParams();
+  if ((khoState.q || "").trim()) p.set("q", khoState.q.trim());
+  p.set("limit", String(khoState.pageSize));
+  p.set("offset", String(Math.max(0, (khoState.page - 1) * khoState.pageSize)));
+  for (const [key, paramName] of [
+    ["item_group", "item_group"],
+    ["tinh_trang_ton", "tinh_trang_ton"],
+    ["trang_thai_kinh_doanh", "trang_thai_kinh_doanh"],
+  ]) {
+    for (const v of (khoState.boLoc[key] || [])) {
+      p.append(paramName, v);
+    }
+  }
 
-  const cardsHtml = items.map((b) => {
-    const tang = b.thay_doi > 0;
-    const giam = b.thay_doi < 0;
-    const tdCls = tang ? "kho-delta--in" : giam ? "kho-delta--out" : "";
-    const tdTxt = tang ? `+${num(b.thay_doi)}` : num(b.thay_doi);
-    const lyDo = dhCapFirst(KHO_LY_DO[b.ly_do] || b.ly_do);
-    const thieuCanCu = b.do_tin_cay_ton === "thieu_can_cu";
-    return `
-      <article class="dh-card ${giam ? "is-alert" : ""}">
-        <div class="dh-card__top">
-          <div class="kho-sp__info">
-            <div class="kho-ten">${esc(b.ten || b.ma)}</div>
-            <div class="kho-sku mono">${esc(b.ma)} · ${esc(dhFullTime(b.luc))}</div>
-          </div>
-          <span class="mono ${tdCls}">${tdTxt}</span>
-        </div>
-        <div class="dh-card__mid">
-          <span class="tag ${giam ? "tag--huy" : "tag--auto"}">${esc(lyDo)}</span>
-          <span class="mono" title="${thieuCanCu ? esc(b.ly_do_tin_cay) : ""}">Tồn sau: <b>${b.ton_sau != null ? num(b.ton_sau) : "—"}</b>${thieuCanCu ? " <small>(thiếu mốc đầu kỳ)</small>" : ""}</span>
-        </div>
-        <div class="dh-card__bot kho-card__meta">
-          <span>${b.ma_don ? `Đơn: <b class="mono">${esc(b.ma_don)}</b>` : "Không gắn đơn"}</span>
-          <span>${esc(b.nguoi_thuc_hien || "—")}${b.nguoi_phe_duyet && b.nguoi_phe_duyet !== b.nguoi_thuc_hien ? ` · Duyệt: ${esc(b.nguoi_phe_duyet)}` : ""}</span>
-        </div>
-        ${b.ghi_chu ? `<div class="kho-note">${esc(b.ghi_chu)}</div>` : ""}
-      </article>`;
-  }).join("");
-
-  $("#khoSo").innerHTML = `
-    <div class="dh-table-wrap">
-      <table class="dh-table kho-bd-table">
-        <thead>
-          <tr>
-            <th>Thời gian</th>
-            <th>Sản phẩm / SKU</th>
-            <th>Loại biến động</th>
-            <th class="is-num">Thay đổi</th>
-            <th class="is-num">Tồn sau</th>
-            <th>Mã đơn</th>
-            <th>Người thực hiện</th>
-            ${coGhiChu ? "<th>Ghi chú</th>" : ""}
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    </div>
-    <div class="dh-cards">${cardsHtml}</div>`;
-
-  khoVePhanTrang("#khoBdPager", "data-kbdpage", data.total || 0, data.page || 1, data.total_pages || 1, ps, "biến động");
-}
-
-async function loadKhoBienDong() {
-  const req = ++khoState.bdRequest;
-  $("#khoSo")?.setAttribute("aria-busy", "true");
   try {
-    const p = new URLSearchParams({
-      q: khoState.bdQ || "",
-      ly_do: khoState.bdLyDo || "all",
-      chieu: khoState.bdChieu || "all",
-      tu_ngay: khoState.bdTu || "",
-      den_ngay: khoState.bdDen || "",
-      page: String(khoState.bdPage || 1),
-      page_size: String(khoState.bdPageSize || 20),
-    });
-    const data = await api("/kho/bien-dong/bang?" + p.toString());
-    if (req !== khoState.bdRequest) return;
-    khoState.bdPage = data.page || 1;
-    khoVeBienDong(data);
+    await khoDamBaoBoChon(false);
+    const kq = await api(`/kho-quan-tri/ton-kho?${p.toString()}`);
+    if (seq !== khoState.listRequest) return;
+    khoState.dangTai = false;
+    khoState.loiTai = null;
+    khoState.sanSangGhi = true;
+    khoState.lyDoKhoaGhi = "";
+    khoState.warehouse = String(kq.warehouse || "");
+    khoState.mainWarehouse = String(kq.main_warehouse || khoState.mainWarehouse || "");
+    khoState.kpis = kq.kpis || null;
+    khoState.items = kq.items || [];
+    khoState.total = Number(kq.total || 0);
+
+    const canhBaoNav = Number(khoState.kpis?.het_kha_dung || 0) + Number(khoState.kpis?.dang_khoa_ton || 0);
+    const navBadge = $("#c-kho");
+    if (navBadge) navBadge.textContent = canhBaoNav > 0 ? String(canhBaoNav) : "";
+
+    khoVeKpi(khoState.kpis);
+    if (!(imLang && khoState.menuMoSku)) {
+      khoVeTon();
+    }
+    if (khoState.tab === "bien_dong" && typeof loadKhoBienDong === "function") {
+      await loadKhoBienDong({ imLang });
+    }
     khoCapNhatChieuCaoToolbar();
-  } catch (e) {
-    if (req !== khoState.bdRequest) return;
-    $("#khoSo").innerHTML = `<p class="empty" role="alert">${esc(e.message)}</p>`;
-    $("#khoBdPager").hidden = true;
-  } finally {
-    if (req === khoState.bdRequest) $("#khoSo")?.setAttribute("aria-busy", "false");
+  } catch (err) {
+    if (seq !== khoState.listRequest) return;
+    const pt = window.spPhanTichLoiERP(err);
+    khoState.dangTai = false;
+    khoState.items = [];
+    khoState.total = 0;
+    khoState.kpis = null;
+    khoState.loiTai = pt;
+    khoState.sanSangGhi = pt.choPhepGhi;
+    khoState.lyDoKhoaGhi = pt.choPhepGhi ? "" : `${pt.tieuDe}: ${pt.huongDan || pt.thongDiep}`;
+    khoVeKpi(null);
+    khoVeTon();
   }
+}
+
+/* ---------------- Gắn sự kiện cho màn Kho ---------------- */
+
+function khoDamBaoPopoverLoc(view) {
+  if (khoState.popoverLoc || typeof window.spTaoFilterPopover !== "function") return;
+  const v = view || $('.view[data-view="kho"]');
+  if (!v) return;
+  khoState.popoverLoc = window.spTaoFilterPopover({
+    nutEl: $("#khoNutLoc", v),
+    popEl: $("#khoPopLoc", v),
+    demEl: $("#khoDemLoc", v),
+    accordion: true,
+    layGiaTri: () => khoState.boLoc,
+    layNhom: () => {
+      const dsDm = (khoState.boChon.item_groups || [])
+        .map((g) => ({
+          value: String(g.name || ""),
+          label: String(g.item_group_name || g.name || ""),
+        }))
+        .filter((x) => x.value);
+      return [
+        { key: "item_group", label: "Danh mục", options: dsDm },
+        { key: "tinh_trang_ton", label: "Tình trạng tồn", options: KHO_TUY_CHON_TINH_TRANG_TON },
+        { key: "trang_thai_kinh_doanh", label: "Trạng thái kinh doanh", options: KHO_TUY_CHON_KINH_DOANH },
+      ];
+    },
+    onApply: (moi) => {
+      khoState.boLoc = moi || {};
+      khoState.page = 1;
+      loadKho();
+    },
+  });
 }
 
 function khoGanSuKien() {
   const view = $('.view[data-view="kho"]');
-  if (!view || view.dataset.khoBound) return;
+  if (!view) return;
+  khoDamBaoPopoverLoc(view);
+  if (view.dataset.khoBound) return;
   view.dataset.khoBound = "1";
-
-  if (!window._slaTipDocBound) {
-    window._slaTipDocBound = true;
-    const dongHetTip = (tru = null) => {
-      $$(".sla-tip-boc.is-open").forEach((b) => {
-        if (b !== tru) {
-          b.classList.remove("is-open");
-          b.querySelector("[data-sla-tip]")?.setAttribute("aria-expanded", "false");
-        }
-      });
-    };
-    document.addEventListener("click", (ev) => {
-      const nut = ev.target.closest("[data-sla-tip]");
-      if (nut) {
-        ev.preventDefault();
-        const boc = nut.closest(".sla-tip-boc");
-        const dangMo = boc.classList.contains("is-open");
-        dongHetTip(boc);
-        boc.classList.toggle("is-open", !dangMo);
-        nut.setAttribute("aria-expanded", dangMo ? "false" : "true");
-        return;
-      }
-      if (!ev.target.closest(".sla-tip-boc")) dongHetTip();
-    });
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") dongHetTip(); });
-  }
 
   if (typeof ResizeObserver !== "undefined") {
     const ro = new ResizeObserver(() => khoCapNhatChieuCaoToolbar());
-    $("#khoToolbar", view) && ro.observe($("#khoToolbar", view));
-    $("#khoBdToolbar", view) && ro.observe($("#khoBdToolbar", view));
+    if ($("#khoToolbar", view)) ro.observe($("#khoToolbar", view));
+    if ($("#khoBdToolbar", view)) ro.observe($("#khoBdToolbar", view));
   }
+
+  document.addEventListener("mousedown", (e) => {
+    if (khoState.menuMoSku && !e.target.closest(".kho-menu-boc")) {
+      khoDongMenuBaCham();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && khoState.menuMoSku) {
+      khoDongMenuBaCham();
+    }
+  });
 
   $$("[data-ktab]", view).forEach((btn) =>
     btn.addEventListener("click", () => khoChuyenTab(btn.dataset.ktab))
   );
 
-  $$("#khofilter .chip", view).forEach((chip) =>
-    chip.addEventListener("click", () => {
-      khoState.status = chip.dataset.kstatus;
-      state.khoFilter = khoState.status;
-      khoState.page = 1;
-      khoCapNhatChip(khoState.meta || {});
-      khoVeTon();
-    })
-  );
-
   $("#khoSearch", view)?.addEventListener("input", (e) => {
-    khoState.q = e.target.value;
-    khoState.page = 1;
-    khoVeTon();
-  });
-
-  $("#khoCategory", view)?.addEventListener("change", (e) => {
-    khoState.category = e.target.value;
-    khoState.page = 1;
-    khoVeTon();
-  });
-
-  $("#khoStatus", view)?.addEventListener("change", (e) => {
-    khoState.status = e.target.value;
-    state.khoFilter = khoState.status;
-    khoState.page = 1;
-    khoCapNhatChip(khoState.meta || {});
-    khoVeTon();
+    const val = e.target.value || "";
+    clearTimeout(khoState.timTimer);
+    khoState.timTimer = setTimeout(() => {
+      khoState.q = val;
+      khoState.page = 1;
+      loadKho();
+    }, 260);
   });
 
   $("#khoReset", view)?.addEventListener("click", () => {
-    khoState.status = "all";
-    state.khoFilter = "all";
     khoState.q = "";
-    khoState.category = "all";
+    khoState.boLoc = {};
     khoState.page = 1;
-    if ($("#khoSearch", view)) $("#khoSearch", view).value = "";
-    if ($("#khoCategory", view)) $("#khoCategory", view).value = "all";
-    if ($("#khoStatus", view)) $("#khoStatus", view).value = "all";
-    khoCapNhatChip(khoState.meta || {});
-    khoVeTon();
+    const oTim = $("#khoSearch", view);
+    if (oTim) oTim.value = "";
+    khoState.popoverLoc?.capNhatHuyHieu({});
+    loadKho();
   });
 
-  $("#khoBdSearch", view)?.addEventListener("input", (e) => {
-    khoState.bdQ = e.target.value.trim();
-    khoState.bdPage = 1;
-    clearTimeout(khoState.bdTimer);
-    khoState.bdTimer = setTimeout(() => loadKhoBienDong(), 220);
+  $("#khoNutNhapKho", view)?.addEventListener("click", (e) => {
+    if (typeof window.khoMoModalNhapKho === "function") {
+      window.khoMoModalNhapKho({ triggerEl: e.currentTarget });
+    }
   });
 
-  const bindBd = (sel, key) => $(sel, view)?.addEventListener("change", (e) => {
-    khoState[key] = e.target.value;
-    khoState.bdPage = 1;
-    loadKhoBienDong();
-  });
-  bindBd("#khoBdReason", "bdLyDo");
-  bindBd("#khoBdDir", "bdChieu");
-  bindBd("#khoBdFrom", "bdTu");
-  bindBd("#khoBdTo", "bdDen");
-
-  $("#khoBdReset", view)?.addEventListener("click", () => {
-    khoState.bdQ = "";
-    khoState.bdLyDo = "all";
-    khoState.bdChieu = "all";
-    khoState.bdTu = "";
-    khoState.bdDen = "";
-    khoState.bdPage = 1;
-    if ($("#khoBdSearch", view)) $("#khoBdSearch", view).value = "";
-    if ($("#khoBdReason", view)) $("#khoBdReason", view).value = "all";
-    if ($("#khoBdDir", view)) $("#khoBdDir", view).value = "all";
-    if ($("#khoBdFrom", view)) $("#khoBdFrom", view).value = "";
-    if ($("#khoBdTo", view)) $("#khoBdTo", view).value = "";
-    loadKhoBienDong();
+  $("#khoNutKiemKe", view)?.addEventListener("click", (e) => {
+    if (typeof window.khoMoModalKiemKe === "function") {
+      window.khoMoModalKiemKe({ triggerEl: e.currentTarget });
+    }
   });
 
-  view.addEventListener("click", (e) => {
+  if (typeof khoGanSuKienBienDong === "function") {
+    khoGanSuKienBienDong(view);
+  }
+
+  view.addEventListener("click", async (e) => {
+    const btnTaiLai = e.target.closest("[data-kho-tai-lai]");
+    if (btnTaiLai) {
+      loadKho();
+      return;
+    }
+    const btnKiemLenh = e.target.closest("[data-kho-kiem-lenh]");
+    if (btnKiemLenh) {
+      const canReload = await khoKhoiPhucLenhTreo({ thongBao: true });
+      if (canReload) await loadKho();
+      return;
+    }
+    const btnDoiSoat = e.target.closest("[data-kho-doi-soat-lenh]");
+    if (btnDoiSoat && !btnDoiSoat.disabled) {
+      await khoThucHienDoiSoatLenh(btnDoiSoat.dataset.khoDoiSoatLenh);
+      return;
+    }
+    const btnBoCanhBao = e.target.closest("[data-kho-bo-canh-bao-lenh]");
+    if (btnBoCanhBao) {
+      khoXoaThamChieuLenh(btnBoCanhBao.dataset.khoBoCanhBaoLenh);
+      return;
+    }
     const kpi = e.target.closest("[data-kkpi]");
     if (kpi) {
-      khoState.status = kpi.dataset.kkpi;
-      state.khoFilter = khoState.status;
+      const ma = kpi.dataset.kkpi;
+      const moi = { ...khoState.boLoc };
+      if (ma === "all") delete moi.tinh_trang_ton;
+      else moi.tinh_trang_ton = [ma];
+      khoState.boLoc = moi;
       khoState.page = 1;
+      khoState.popoverLoc?.capNhatHuyHieu(moi);
       if (khoState.tab !== "ton_kho") khoChuyenTab("ton_kho");
-      else { khoVeKpi(khoState.meta || {}); khoCapNhatChip(khoState.meta || {}); khoVeTon(); }
+      else loadKho();
       return;
     }
     const kpg = e.target.closest("[data-kpage]");
     if (kpg && !kpg.disabled) {
       khoState.page = Math.max(1, parseInt(kpg.dataset.kpage, 10) || 1);
-      khoVeTon();
+      loadKho();
       return;
     }
-    const bpg = e.target.closest("[data-kbdpage]");
-    if (bpg && !bpg.disabled) {
-      khoState.bdPage = Math.max(1, parseInt(bpg.dataset.kbdpage, 10) || 1);
-      loadKhoBienDong();
+    const btnMenu = e.target.closest("[data-kho-menu]");
+    if (btnMenu) {
+      e.stopPropagation();
+      const sku = btnMenu.dataset.khoMenu;
+      const pop = btnMenu.parentElement?.querySelector(".kho-menu-pop");
+      const dangMo = khoState.menuMoSku === sku && pop && !pop.hidden;
+      khoDongMenuBaCham();
+      if (!dangMo && pop) {
+        khoState.menuMoSku = sku;
+        pop.hidden = false;
+        btnMenu.setAttribute("aria-expanded", "true");
+      }
       return;
     }
-    const donBtn = e.target.closest("[data-kbd-don]");
-    if (donBtn) {
-      const maDon = donBtn.dataset.kbdDon;
-      dhState.q = maDon;
-      dhState.status = "all";
-      dhState.page = 1;
-      if ($("#orderSearch")) $("#orderSearch").value = maDon;
-      if (typeof doiMan === "function") doiMan("donhang");
-      else $('[data-view="donhang"]')?.click();
+    const btnXem = e.target.closest("[data-kho-xem]");
+    if (btnXem) {
+      khoDongMenuBaCham();
+      if (typeof window.khoMoChiTietSku === "function") {
+        window.khoMoChiTietSku(btnXem.dataset.khoXem, { triggerEl: btnXem });
+      }
+      return;
+    }
+    const btnHold = e.target.closest("[data-kho-xu-ly-hold]");
+    if (btnHold) {
+      khoDongMenuBaCham();
+      if (typeof window.khoMoChiTietSku === "function") {
+        window.khoMoChiTietSku(btnHold.dataset.khoXuLyHold, { tab: "tong_quan", cuonHold: true, triggerEl: btnHold });
+      }
+      return;
+    }
+    const btnNhap = e.target.closest("[data-kho-nhap]");
+    if (btnNhap) {
+      const sku = btnNhap.dataset.khoNhap;
+      const sp = khoState.items.find((x) => x.item_code === sku) || null;
+      khoDongMenuBaCham();
+      if (typeof window.khoMoModalNhapKho === "function") {
+        window.khoMoModalNhapKho({ itemCode: sku, spGoiY: sp, triggerEl: btnNhap });
+      }
+      return;
+    }
+    const btnKiem = e.target.closest("[data-kho-kiem]");
+    if (btnKiem) {
+      const sku = btnKiem.dataset.khoKiem;
+      const sp = khoState.items.find((x) => x.item_code === sku) || null;
+      khoDongMenuBaCham();
+      if (typeof window.khoMoModalKiemKe === "function") {
+        window.khoMoModalKiemKe({ itemCode: sku, spGoiY: sp, triggerEl: btnKiem });
+      }
     }
   });
 }
 
-/* ---------------- kết nối kho / ERP ---------------- */
+window.khoXoaPhienUi = function khoXoaPhienUi() {
+  khoDongMenuBaCham();
+  khoState.items = [];
+  khoState.total = 0;
+  khoState.kpis = null;
+  khoState.lenhTreo = [];
+  try { sessionStorage.removeItem(KHO_LENH_STORAGE_KEY); } catch { /* bỏ qua */ }
+  if (typeof window.khoDongChiTietSku === "function") window.khoDongChiTietSku(false);
+  if (typeof window.khoDongTatCaModalPhu === "function") window.khoDongTatCaModalPhu();
+  if (typeof window.khoDongModalBienDong === "function") window.khoDongModalBienDong(false);
+};
+
+/* ---------------- kết nối kho / ERP (bảo toàn theo Mục 3) ---------------- */
 
 /* Mức của bộ kiểm khác mức của bộ sức khoẻ: ở đây "chan" nghĩa là CHƯA DÙNG
    ĐƯỢC, không phải "đang hỏng". Dùng chung bảng màu nhưng đổi tên cho khớp. */
@@ -789,28 +961,6 @@ $("#erpthu")?.addEventListener("click", async () => {
   }
 });
 
-async function loadKho() {
-  khoGanSuKien();
-  loadErpCauHinh();
-  const req = ++khoState.listRequest;
-  const k = await api("/kho");
-  if (req !== khoState.listRequest) return;
-  khoState.meta = k;
-  khoState.sanPham = k.san_pham || [];
-  khoState.status = state.khoFilter || khoState.status || "all";
-  $("#c-kho").textContent = (k.het_hang + k.sap_het) || "";
-
-  const cats = [...new Set(khoState.sanPham.map((x) => x.loai).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
-  ganLuaChon($("#khoCategory"), '<option value="all">Mọi danh mục</option>' + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(""));
-
-  khoVeKpi(k);
-  khoCapNhatChip(k);
-  khoVeTon();
-  if (khoState.tab === "bien_dong") {
-    await loadKhoBienDong();
-  }
-  khoCapNhatChieuCaoToolbar();
+if (typeof document !== "undefined") {
+  queueMicrotask(() => khoGanSuKien());
 }
-
-if (typeof document !== "undefined") khoGanSuKien();
-

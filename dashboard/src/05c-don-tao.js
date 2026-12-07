@@ -402,7 +402,7 @@ async function _donTaoNapDanhMuc(ep = false) {
     const goc = Array.isArray(spRes && spRes.san_pham) ? spRes.san_pham : [];
     const tonTheoMa = new Map();
     if (String((skRes && skRes.nguon) || "tep").trim().toLowerCase() === "tep") {
-      // Ở chế độ tệp cục bộ, bảng `ton_kho` trong PostgreSQL mới là số tồn sống.
+      // Ở chế độ tệp cục bộ legacy, đọc tạm lượng tồn từ route cũ trước khi nâng cấp UI Đơn hàng GĐ3.
       const khoRes = await api("/kho").catch(() => null);
       for (const k of (khoRes && Array.isArray(khoRes.san_pham) ? khoRes.san_pham : [])) {
         if (k && k.ma != null && k.so_luong != null) tonTheoMa.set(String(k.ma), Number(k.so_luong));

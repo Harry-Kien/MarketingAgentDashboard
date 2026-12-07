@@ -593,6 +593,7 @@
 
       <!-- ============ KHO ============ -->
       <section class="view" data-view="kho">
+        <div id="khoBannerDoiSoat" class="kho-banner-doi-soat" hidden></div>
         <div class="readout dh-kpi kho-kpi" id="khoCards"></div>
 
         <div class="dh-tabs kho-tabs" role="tablist" aria-label="Kho hàng">
@@ -608,34 +609,33 @@
               <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
                 aria-label="Giải thích quy tắc tồn kho">?</button>
               <span class="sla-tip" role="tooltip">
-                <span class="sla-tip__y">Tồn kho tự động trừ khi chốt đơn và tự hoàn lại nếu huỷ đơn trước khi hãng lấy
-                  hàng. Đơn đã giao hoặc đang hoàn chỉ nhập lại sau khi kiểm tra qua Nhập hàng hoàn.</span>
+                <span class="sla-tip__y">Tồn khả dụng = Tồn thực tế trừ Đang giữ hàng cho các đơn đã chốt trên ERPNext.
+                  Khi kiểm kê thực tế thấp hơn số lượng đang giữ, hệ thống tự động bật khóa tồn cho tới khi xử lý và mở khóa có kiểm chứng.</span>
               </span>
             </span>
-            <span class="panel__note">Cập nhật theo đơn chốt và thao tác kho</span>
+            <span class="panel__note">Nguồn chuẩn ERPNext · phân biệt rõ chưa có Bin và thiếu giá bán</span>
           </h2>
-          <div class="dh-toolbar kho-toolbar" id="khoToolbar">
-            <div class="filterbar" id="khofilter">
-              <button type="button" class="chip is-on" data-kstatus="all">Tất cả <b class="dh-cnt"
-                  data-kcnt="all"></b></button>
-              <button type="button" class="chip" data-kstatus="sap_het">Sắp hết <b class="dh-cnt"
-                  data-kcnt="sap_het"></b></button>
-              <button type="button" class="chip" data-kstatus="het">Hết hàng <b class="dh-cnt"
-                  data-kcnt="het"></b></button>
-            </div>
-            <div class="dh-filters">
+          <div class="dh-toolbar sp-toolbar kho-toolbar" id="khoToolbar">
+            <div class="sp-toolbar__trai">
               <input type="search" id="khoSearch" class="cvx__tim dh-search" maxlength="120"
                 placeholder="Tìm tên sản phẩm hoặc SKU…" aria-label="Tìm sản phẩm hoặc SKU">
-              <select id="khoCategory" class="dh-sel" aria-label="Lọc theo danh mục">
-                <option value="all">Mọi danh mục</option>
-              </select>
-              <select id="khoStatus" class="dh-sel" aria-label="Lọc trạng thái tồn">
-                <option value="all">Mọi trạng thái</option>
-                <option value="con_hang">Còn hàng</option>
-                <option value="sap_het">Sắp hết</option>
-                <option value="het">Hết hàng</option>
-              </select>
-              <button type="button" class="btn btn--sm btn--ghost" id="khoReset" hidden>Xoá lọc</button>
+              <div class="nk-loc-wrap">
+                <button type="button" id="khoNutLoc" class="btn btn--sm nhan-loc__nut sp-nut-loc-icon"
+                  aria-expanded="false" aria-label="Bộ lọc tồn kho" title="Bộ lọc tồn kho">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                  <span id="khoDemLoc" class="nhan-loc__dem" hidden>0</span>
+                </button>
+                <div id="khoPopLoc" class="nhan-loc__khung nk-loc-pop sp-loc-pop" role="dialog"
+                  aria-label="Bộ lọc tồn kho" hidden></div>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost" id="khoReset" hidden>Đặt lại</button>
+            </div>
+            <div class="sp-toolbar__phai">
+              <button type="button" class="btn btn--sm" id="khoNutKiemKe">Kiểm kê</button>
+              <button type="button" class="btn btn--sm btn--primary" id="khoNutNhapKho">+ Tạo phiếu nhập kho</button>
             </div>
           </div>
           <div id="khoRows" class="dh-ds"></div>
@@ -648,24 +648,27 @@
               <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
                 aria-label="Giải thích sổ biến động kho">?</button>
               <span class="sla-tip" role="tooltip">
-                <span class="sla-tip__y">Mọi thao tác bán, huỷ đơn, nhập kho, nhập hàng hoàn và kiểm kê đều ghi nhận tồn
-                  sau, mã đơn và người thực hiện nếu có.</span>
+                <span class="sla-tip__y">Đối chiếu trực tiếp từ sổ cái biến động kho (Stock Ledger Entry) trên ERPNext
+                  kèm dấu vết chứng từ, mã đơn hàng CSKH và người thực hiện.</span>
               </span>
             </span>
-            <span class="panel__note">Lịch sử tăng giảm tồn theo chứng từ và đơn hàng</span>
+            <span class="panel__note">Sổ biến động chứng từ ERPNext SLE</span>
           </h2>
           <div class="dh-toolbar kho-toolbar" id="khoBdToolbar">
+            <div id="khoBdSkuChip" class="kho-bd-sku-chip" hidden></div>
             <div class="dh-filters kho-bd-filters">
               <input type="search" id="khoBdSearch" class="cvx__tim dh-search" maxlength="120"
-                placeholder="Tìm sản phẩm, SKU, mã đơn, ghi chú…" aria-label="Tìm biến động kho">
+                placeholder="Tìm tên sản phẩm, SKU, mã chứng từ, mã đơn…" aria-label="Tìm biến động kho">
               <select id="khoBdReason" class="dh-sel" aria-label="Lọc theo loại biến động">
                 <option value="all">Mọi loại biến động</option>
-                <option value="ban">Xuất bán</option>
-                <option value="huy_don">Huỷ đơn (tự hoàn)</option>
-                <option value="hoan_hang">Nhập hàng hoàn</option>
-                <option value="erp_tu_choi">ERP từ chối (tự hoàn)</option>
-                <option value="nhap">Nhập kho</option>
+                <option value="nhap_kho">Nhập kho</option>
                 <option value="kiem_ke">Kiểm kê</option>
+                <option value="xuat_ban_giao">Xuất bàn giao</option>
+                <option value="nhap_hang_hoan">Nhập hàng hoàn</option>
+                <option value="dieu_chinh_khac">Điều chỉnh khác</option>
+              </select>
+              <select id="khoBdWarehouse" class="dh-sel" aria-label="Lọc theo kho">
+                <option value="">Mọi kho</option>
               </select>
               <select id="khoBdDir" class="dh-sel" aria-label="Lọc tăng hoặc giảm tồn">
                 <option value="all">Tăng &amp; giảm</option>
@@ -676,7 +679,7 @@
                   class="dh-date" aria-label="Từ ngày biến động" title="Từ ngày"></label>
               <label class="dh-date-wrap"><span class="dh-date-lbl">Đến ngày</span><input type="date" id="khoBdTo"
                   class="dh-date" aria-label="Đến ngày biến động" title="Đến ngày"></label>
-              <button type="button" class="btn btn--sm btn--ghost" id="khoBdReset" hidden>Xoá lọc</button>
+              <button type="button" class="btn btn--sm btn--ghost" id="khoBdReset" hidden>Đặt lại</button>
             </div>
           </div>
           <div id="khoSo" class="dh-ds"></div>

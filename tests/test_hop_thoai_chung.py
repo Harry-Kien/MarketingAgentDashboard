@@ -76,9 +76,11 @@ def test_hop_thoai_chung_ton_tai_va_dong_duoc_bang_esc():
 
 
 def test_tam_cho_hoi_deu_di_qua_hop_chung():
-    for dau in ('$("#cv-them")', '$$("[data-knhap]")', '$$("[data-kkiemke]")',
-                '$("#gopLam")', "async function rtYeuCauDem", "$$('[data-agentbat]')"):
+    for dau in ('$("#cv-them")',
+                '$("#gopLam")', "async function rtYeuCauDem", 'e.target.closest("[data-agentbat]")'):
         assert "hoiHop(" in _khoi(dau), f"{dau} chưa dùng hoiHop"
+    assert "window.spMoModalLop" in _khoi("window.khoMoModalNhapKho = async function")
+    assert "window.spMoModalLop" in _khoi("window.khoMoModalKiemKe = async function")
 
 
 def test_tao_viec_co_o_ngay_that():
@@ -90,9 +92,10 @@ def test_tao_viec_co_o_ngay_that():
 
 
 def test_nhap_kho_kiem_ke_co_o_so():
-    assert 'type: "number"' in _khoi('$$("[data-knhap]")')
-    khoi = _khoi('$$("[data-kkiemke]")')
-    assert 'type: "number"' in khoi and "required: true" in khoi
+    khoi_nhap = _khoi("function veBangVaTongHop()", dai=2600)
+    assert 'type="number"' in khoi_nhap and "required" in khoi_nhap
+    khoi_kk = _khoi("function veModalKiemKe()", dai=3200)
+    assert 'type="number" name="counted_qty" min="0" step="1" required' in khoi_kk
 
 
 # ---------------- lỗi giao diện đo được ----------------

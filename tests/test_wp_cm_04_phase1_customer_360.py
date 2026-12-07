@@ -2033,7 +2033,7 @@ def test_15_hardening_f01_hop_dong_merge_unmerge_da_tang_lifo_va_bao_toan_sua_sa
                     can_view_pii=True,
                 )
 
-            # --- BƯỚC M1: Gộp A -> B ---
+            # --- BƯỚC M1: Gộp A -> B (từ Phase 2, `merge_contacts` thực thi thật gộp địa chỉ, ERP links & profile!) ---
             m1 = await id_svc.merge_contacts(
                 source_id=ca,
                 target_id=cb,
@@ -2043,42 +2043,10 @@ def test_15_hardening_f01_hop_dong_merge_unmerge_da_tang_lifo_va_bao_toan_sua_sa
                 expected_target_version=1,
             )
             async with pool.acquire() as conn:
-                src_erp_m1 = await conn.fetch("SELECT * FROM contact_erp_links WHERE contact_id = $1 AND status = 'active'", ca)
-                dst_erp_m1 = await conn.fetch("SELECT * FROM contact_erp_links WHERE contact_id = $1 AND status = 'active'", cb)
-                snap_erp_m1 = lien_ket_erp_khach.chuan_bi_snapshot_gop_lien_ket_erp(
-                    merge_id=m1.merge_id,
-                    source_contact_id=ca,
-                    target_contact_id=cb,
-                    source_active_links=src_erp_m1,
-                    target_active_links=dst_erp_m1,
-                )
-                src_addr_m1 = await conn.fetch("SELECT * FROM contact_addresses WHERE contact_id = $1", ca)
-                dst_addr_m1 = await conn.fetch("SELECT * FROM contact_addresses WHERE contact_id = $1", cb)
-                snap_addr_m1 = khach_hang_360.chuan_bi_snapshot_gop_dia_chi(
-                    merge_id=m1.merge_id,
-                    source_contact_id=ca,
-                    target_contact_id=cb,
-                    source_addresses=src_addr_m1,
-                    target_addresses=dst_addr_m1,
-                )
-                # Mô phỏng thực thi gộp dữ liệu bước M1: chuyển liên kết ERP & địa chỉ từ A sang B với `source_merge_id = m1.merge_id`
-                await conn.execute(
-                    "UPDATE contact_erp_links SET contact_id = $1, is_primary = FALSE, "
-                    "link_source = 'contact_merge', source_merge_id = $2, updated_at = now() "
-                    "WHERE contact_id = $3 AND status = 'active'",
-                    cb,
-                    m1.merge_id,
-                    ca,
-                )
-                await conn.execute(
-                    "UPDATE contact_addresses SET contact_id = $1, is_default = FALSE, "
-                    "metadata = jsonb_build_object('origin_contact_id', $3::uuid::text, 'source_merge_id', $2::uuid::text), "
-                    "version = version + 1, updated_at = now() "
-                    "WHERE contact_id = $3",
-                    cb,
-                    m1.merge_id,
-                    ca,
-                )
+                snap_m1_raw = await conn.fetchval("SELECT snapshot FROM contact_merges WHERE id = $1", m1.merge_id)
+                snap_m1_dict = json.loads(snap_m1_raw) if isinstance(snap_m1_raw, str) else dict(snap_m1_raw)
+                snap_erp_m1 = snap_m1_dict["erp_links_step"]
+                snap_addr_m1 = snap_m1_dict["addresses_step"]
                 # Ghi trường tùy chỉnh lên B trước bước M2 (`ngay_sinh = '1998-05-10'`, `loai_da = 'dầu'`), còn C chưa có
                 await conn.execute(
                     "UPDATE contacts SET profile = profile || '{\"ngay_sinh\":\"1998-05-10\",\"loai_da\":\"dầu\"}'::jsonb, "
@@ -2105,61 +2073,11 @@ def test_15_hardening_f01_hop_dong_merge_unmerge_da_tang_lifo_va_bao_toan_sua_sa
                 )
 
             async with pool.acquire() as conn:
-                src_erp_m2 = await conn.fetch("SELECT * FROM contact_erp_links WHERE contact_id = $1 AND status = 'active'", cb)
-                dst_erp_m2 = await conn.fetch("SELECT * FROM contact_erp_links WHERE contact_id = $1 AND status = 'active'", cc)
-                snap_erp_m2 = lien_ket_erp_khach.chuan_bi_snapshot_gop_lien_ket_erp(
-                    merge_id=m2.merge_id,
-                    source_contact_id=cb,
-                    target_contact_id=cc,
-                    source_active_links=src_erp_m2,
-                    target_active_links=dst_erp_m2,
-                )
-                src_addr_m2 = await conn.fetch("SELECT * FROM contact_addresses WHERE contact_id = $1", cb)
-                dst_addr_m2 = await conn.fetch("SELECT * FROM contact_addresses WHERE contact_id = $1", cc)
-                snap_addr_m2 = khach_hang_360.chuan_bi_snapshot_gop_dia_chi(
-                    merge_id=m2.merge_id,
-                    source_contact_id=cb,
-                    target_contact_id=cc,
-                    source_addresses=src_addr_m2,
-                    target_addresses=dst_addr_m2,
-                )
-                row_b = await conn.fetchrow("SELECT profile, profile_field_versions FROM contacts WHERE id = $1", cb)
-                row_c = await conn.fetchrow("SELECT version, profile, profile_field_versions FROM contacts WHERE id = $1", cc)
-                ver_c_sau_gop = int(row_c["version"])
-                prep_cf_m2 = truong_khach.chuan_bi_gop_profile_truong_khach(
-                    row_b["profile"],
-                    row_c["profile"],
-                    [{"ma": "loai_da"}, {"ma": "ngay_sinh"}],
-                    merge_id=str(m2.merge_id),
-                    target_field_versions=row_c["profile_field_versions"],
-                    target_version_after_merge=ver_c_sau_gop,
-                    source_contact_id=str(cb),
-                    target_contact_id=str(cc),
-                )
-                # Thực thi chuyển sang C ở bước M2
-                await conn.execute(
-                    "UPDATE contacts SET profile = $2, profile_field_versions = $3 WHERE id = $1",
-                    cc,
-                    prep_cf_m2["merged_target_profile"],
-                    prep_cf_m2["merged_target_field_versions"],
-                )
-                await conn.execute(
-                    "UPDATE contact_erp_links SET contact_id = $1, is_primary = FALSE, "
-                    "link_source = 'contact_merge', source_merge_id = $2, updated_at = now() "
-                    "WHERE contact_id = $3 AND status = 'active'",
-                    cc,
-                    m2.merge_id,
-                    cb,
-                )
-                await conn.execute(
-                    "UPDATE contact_addresses SET contact_id = $1, is_default = FALSE, "
-                    "metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('source_merge_id', $2::uuid::text), "
-                    "version = version + 1, updated_at = now() "
-                    "WHERE contact_id = $3",
-                    cc,
-                    m2.merge_id,
-                    cb,
-                )
+                snap_m2_raw = await conn.fetchval("SELECT snapshot FROM contact_merges WHERE id = $1", m2.merge_id)
+                snap_m2_dict = json.loads(snap_m2_raw) if isinstance(snap_m2_raw, str) else dict(snap_m2_raw)
+                snap_erp_m2 = snap_m2_dict["erp_links_step"]
+                snap_addr_m2 = snap_m2_dict["addresses_step"]
+                prep_cf_m2 = {"snapshot": snap_m2_dict["custom_fields_step"]}
 
                 # PHÁT SINH SAU MERGE M2 TRÊN C:
                 # 1) Nhân viên sửa `ngay_sinh` theo chuỗi A-B-A: '1998-05-10' -> '2000-01-01' (v+1) -> '1998-05-10' (v+2)!
@@ -2743,7 +2661,7 @@ def test_18_hardening_f04_f08_concurrency_that_va_pdpd_khong_xanh_gia(csdl_kiem_
                     winner_cid,
                     sdt_pdpd,
                 )
-                dc_rel = await khach_hang_360.them_dia_chi_khach(
+                await khach_hang_360.them_dia_chi_khach(
                     conn,
                     contact_id=winner_cid,
                     label="Nhà riêng",
@@ -2776,12 +2694,12 @@ def test_18_hardening_f04_f08_concurrency_that_va_pdpd_khong_xanh_gia(csdl_kiem_
                     ctx["manager_a"],
                 )
             kq_xoa = await du_lieu_ca_nhan.xoa(sdt_pdpd, nguoi_thuc_hien="manager_a")
-            assert kq_xoa["da_xoa"] is False, "Không được báo da_xoa=True khi còn bảng mới Phase 1 chưa xóa!"
+            assert kq_xoa["da_xoa"] is False, "Không được báo da_xoa=True khi còn contact_erp_links chưa ẩn danh ở chế độ tep!"
             assert kq_xoa["con_viec_chua_xong"] is True
-            assert kq_xoa["chua_xu_ly_phase2"]["contact_addresses"] == 1
+            assert kq_xoa["chua_xu_ly_phase2"]["contact_addresses"] == 0
             assert kq_xoa["chua_xu_ly_phase2"]["contact_erp_links"] == 1
             assert kq_xoa["chua_xu_ly_phase2"]["pending_contact_ids"] == [str(winner_cid)]
-            assert kq_xoa["chua_xu_ly_phase2"]["pending_address_ids"] == [dc_rel["id"]]
+            assert kq_xoa["chua_xu_ly_phase2"]["pending_address_ids"] == []
             assert kq_xoa["chua_xu_ly_phase2"]["pending_erp_customer_ids"] == ["CUST-RACE-SHARED"]
 
             async with pool.acquire() as conn:
@@ -2795,14 +2713,14 @@ def test_18_hardening_f04_f08_concurrency_that_va_pdpd_khong_xanh_gia(csdl_kiem_
                 assert job_after["sdt_che"] is None
                 assert sdt_pdpd not in json.dumps(job_after["result"], ensure_ascii=False)
                 assert job_after["result"]["pending_phase2_contact_ids"] == [str(winner_cid)]
-                assert job_after["result"]["pending_address_ids"] == [dc_rel["id"]]
+                assert job_after["result"]["pending_address_ids"] == []
                 assert job_after["result"]["pending_erp_customer_ids"] == ["CUST-RACE-SHARED"]
 
-            # Kể cả khi `contacts.phone` đã thành NULL và địa chỉ mang SĐT người thân `0911000222`,
-            # `tra_cuu(sdt_pdpd)` vẫn nối được qua `sdt_van_tay` -> `pending_phase2_contact_ids` cho Phase 2!
+            # Kể cả khi `contacts.phone` đã thành NULL và `contact_addresses` đã xóa hẳn (Phase 2),
+            # `tra_cuu(sdt_pdpd)` vẫn nối được qua `sdt_van_tay` -> `pending_phase2_contact_ids` để báo liên kết ERP còn treo!
             tc_sau = await du_lieu_ca_nhan.tra_cuu(sdt_pdpd)
             assert tc_sau["co_du_lieu"] is True
-            assert tc_sau["so_dia_chi_giao_hang"] == 1
+            assert tc_sau["so_dia_chi_giao_hang"] == 0
             assert tc_sau["so_lien_ket_erp_con_lai"] == 1
 
     asyncio.run(_chay())

@@ -20,12 +20,13 @@ from agent.omnichannel.identity import (
 )
 
 from agent.commerce.service import nguoi_co_quyen_xem_tat_ca_don
-from agent.core import khach_hang_360, lien_ket_erp_khach, pham_vi, truong_khach
+from agent.core import ho_so_khach, khach_hang_360, lien_ket_erp_khach, pham_vi, truong_khach
 from agent.core import nhan as nhan_loi
 from agent.core.lien_he_nhom import sql_khong_phai_nhom
 from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     sql_khong_phai_diem_phong_thu,
+    sql_khong_phai_don_phong_thu,
     sql_khong_phai_hoi_thoai_phong_thu,
     sql_khong_phai_khach_phong_thu,
     xac_dinh_nen_tang,
@@ -129,6 +130,10 @@ class RetentionRequestIn(BaseModel):
     kind: str = Field(pattern="^(export|delete|retention)$")
     reason: str = Field(min_length=3, max_length=500)
     dry_run: bool = True
+
+
+class ContactAiMemoryUpdateIn(BaseModel):
+    noi_dung: str = Field(min_length=1, max_length=500)
 
 
 class PostgresContactRepository:
@@ -506,61 +511,15 @@ class PostgresContactRepository:
                 contact_id,
                 can_view_pii_eff,
             )
-            # Trí nhớ AI Agent (`ho_so_khach`): chỉ ghép theo đúng cặp (customer_ref, channel)
-            # của các danh tính / hội thoại nằm trong phạm vi account_memberships.
-            cap_ref: set[tuple[str, str]] = set()
-            for pt in points:
-                if pt.get("external_user_id") and pt.get("channel") and str(pt["channel"]).strip().lower() != "phong_thu":
-                    cap_ref.add((str(pt["external_user_id"]), str(pt["channel"])))
-            for cv in conversations:
-                if cv.get("customer_ref") and cv.get("channel") and str(cv["channel"]).strip().lower() != "phong_thu":
-                    cap_ref.add((str(cv["customer_ref"]), str(cv["channel"])))
-            ai_memory: list[dict[str, Any]] = []
-            if cap_ref:
-                refs = [r for r, _ in cap_ref]
-                chs = [c for _, c in cap_ref]
-                hs_rows = await connection.fetch(
-                    """
-                    SELECT h.channel, h.ghi_nho, h.lan_dau, h.lan_cuoi
-                    FROM ho_so_khach h
-                    JOIN unnest($1::text[], $2::text[]) AS k(ref, ch)
-                      ON h.customer_ref = k.ref AND h.channel = k.ch
-                    WHERE lower(trim(coalesce(h.channel, ''))) <> 'phong_thu'
-                    ORDER BY h.lan_cuoi DESC
-                    """,
-                    refs,
-                    chs,
-                )
-                seen_mem: set[str] = set()
-                for hs in hs_rows:
-                    ghi_nho = hs["ghi_nho"] or []
-                    if isinstance(ghi_nho, str):
-                        import json as _json
-                        ghi_nho = _json.loads(ghi_nho)
-                    for mau in ghi_nho:
-                        nd = str(mau.get("noi_dung") or "").strip()
-                        if not nd:
-                            continue
-                        key = nd.lower()
-                        if key in seen_mem:
-                            continue
-                        seen_mem.add(key)
-                        nt_mem = xac_dinh_nen_tang(
-                            hs["channel"],
-                            *(
-                                [pt.get("nen_tang") for pt in points if pt.get("external_user_id") and pt.get("channel") == hs["channel"]]
-                                + [cv.get("nen_tang") for cv in conversations if cv.get("customer_ref") and cv.get("channel") == hs["channel"]]
-                            ),
-                        )
-                        ai_memory.append({
-                            "noi_dung": nd,
-                            "nguon": str(mau.get("nguon") or "agent_ghi"),
-                            "luc": mau.get("luc"),
-                            "so_lan": int(mau.get("so_lan") or 1),
-                            "channel": hs["channel"],
-                            "nen_tang_chuan": nt_mem,
-                        })
-                ai_memory.sort(key=lambda m: str(m.get("luc") or ""), reverse=True)
+            # Trí nhớ AI Agent (`ho_so_khach` — `KH-26`, `CR-KN05.2-12c`): hợp nhất xuyên kênh theo `contact_id`,
+            # áp dụng tombstone chống khôi phục mẩu đã xóa và che PII fail-closed khi người xem không có quyền PII.
+            ai_memory = await ho_so_khach.liet_ke_ghi_nho_cua_contact(
+                connection,
+                contact_id=contact_id,
+                points=points,
+                conversations=conversations,
+                can_view_pii=can_view_pii_eff,
+            )
 
             # KH-20 & F-02: Đơn hàng dùng chung chính sách phạm vi với WP-CM-08.
             orders_list: list[dict[str, Any]] = []
@@ -669,7 +628,37 @@ class PostgresContactRepository:
                        ) AS manageable_count,
                        (SELECT count(*) FROM conversations conversation
                         WHERE conversation.contact_id = contact.id
-                          AND {sql_khong_phai_hoi_thoai_phong_thu("conversation")}) AS conversation_count
+                          AND {sql_khong_phai_hoi_thoai_phong_thu("conversation")}) AS conversation_count,
+                       CASE WHEN to_regclass('public.contact_addresses') IS NULL THEN 0 ELSE (
+                           SELECT count(*) FROM contact_addresses ca_cnt
+                           WHERE ca_cnt.contact_id = contact.id
+                       ) END AS address_count,
+                       (SELECT count(*) FROM contact_notes cn_cnt
+                        WHERE cn_cnt.contact_id = contact.id) AS note_count,
+                       (SELECT count(*) FROM orders o_cnt
+                        WHERE (
+                            o_cnt.contact_id = contact.id
+                            OR EXISTS (
+                                SELECT 1 FROM conversations cv_o
+                                WHERE cv_o.id = o_cnt.conversation_id
+                                  AND cv_o.contact_id = contact.id
+                            )
+                        )
+                          AND {sql_khong_phai_don_phong_thu("o_cnt")}) AS order_count,
+                       CASE WHEN to_regclass('public.contact_erp_links') IS NULL THEN 0 ELSE (
+                           SELECT count(*) FROM contact_erp_links el_cnt
+                           WHERE el_cnt.contact_id = contact.id AND el_cnt.status = 'active'
+                       ) END AS erp_link_count,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'ho_so_khach' AND column_name = 'contact_id'
+                       ) THEN (
+                           SELECT COALESCE(sum(jsonb_array_length(h_cnt.ghi_nho)), 0)
+                           FROM ho_so_khach h_cnt
+                           WHERE h_cnt.contact_id = contact.id
+                             AND lower(btrim(COALESCE(h_cnt.channel, ''))) <> 'phong_thu'
+                             AND jsonb_typeof(h_cnt.ghi_nho) = 'array'
+                       ) ELSE 0 END AS ai_memory_count
                 FROM contacts contact
                 LEFT JOIN contact_points point
                   ON point.contact_id = contact.id
@@ -1702,6 +1691,96 @@ async def delete_contact_note(
             _raise_khach_hang(exc)
 
 
+@router.get("/{contact_id}/ai-memory")
+async def list_contact_ai_memory(
+    contact_id: UUID,
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Liệt kê trí nhớ AI đã hợp nhất theo `contact_id` (`KH-26`, `CR-KN05.2-12c`)."""
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
+    xem_nd = pham_vi.duoc_xem_noi_dung(user, contact_vis, muc=muc)
+    if not xem_nd:
+        return {
+            "items": [],
+            "ai_memory_enabled": False,
+            "processing_basis": "scope_restricted",
+        }
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and xem_nd
+    async with db.pool().acquire() as conn:
+        items = await ho_so_khach.liet_ke_ghi_nho_cua_contact(
+            conn,
+            contact_id=contact_id,
+            can_view_pii=can_view_pii,
+        )
+        enabled = await ho_so_khach.khach_cho_phep_ghi_nho_ai(conn, contact_id=contact_id)
+        basis = await ho_so_khach.xac_dinh_can_cu_xu_ly_ghi_nho_ai(conn, contact_id=contact_id)
+    return {"items": items, "ai_memory_enabled": enabled, "processing_basis": basis}
+
+
+@router.patch("/{contact_id}/ai-memory/{memory_id}")
+async def update_contact_ai_memory(
+    contact_id: UUID,
+    memory_id: str,
+    body: ContactAiMemoryUpdateIn,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Nhân viên chỉnh sửa và xác nhận mẩu trí nhớ AI (`KH-26`)."""
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with db.pool().acquire() as conn:
+        try:
+            return await ho_so_khach.cap_nhat_mau_ghi_nho_khach(
+                conn,
+                contact_id=contact_id,
+                memory_id=memory_id,
+                noi_dung_moi=body.noi_dung,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.delete("/{contact_id}/ai-memory/{memory_id}")
+async def delete_contact_ai_memory(
+    contact_id: UUID,
+    memory_id: str,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Nhân viên xóa một mẩu trí nhớ AI và chặn tự khôi phục từ lịch sử hội thoại cũ (`KH-26`)."""
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with db.pool().acquire() as conn:
+        try:
+            return await ho_so_khach.xoa_mau_ghi_nho_khach(
+                conn,
+                contact_id=contact_id,
+                memory_id=memory_id,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
 @router.put("/{contact_id}/consents/{purpose}")
 async def set_contact_consent(
     contact_id: UUID,
@@ -1733,6 +1812,23 @@ async def request_contact_retention(
     repository: PostgresContactRepository = Depends(get_contact_repository),
 ) -> dict[str, Any]:
     actor_id = await _require_contact_manager(contact_id, user, repository)
+    if (
+        isinstance(repository, PostgresContactRepository)
+        and body.kind == "delete"
+        and not body.dry_run
+    ):
+        from agent.core import du_lieu_ca_nhan
+
+        nghia_vu = await du_lieu_ca_nhan.kiem_tra_nghia_vu_chua_hoan_tat_theo_contacts(
+            [contact_id]
+        )
+        if nghia_vu:
+            ma_ds = ", ".join(str(x["ma_don"]) for x in nghia_vu[:5])
+            raise HTTPException(
+                409,
+                f"Khách hàng đang còn đơn hàng hoặc nghĩa vụ chưa hoàn tất ({ma_ds}); "
+                "không thể tạo lệnh xóa thực tế cho tới khi hoàn tất hoặc hủy đơn.",
+            )
     return await repository.request_retention(
         contact_id=contact_id,
         kind=body.kind,
@@ -1989,6 +2085,8 @@ _NHAN_SU_KIEN_KHACH = {
     "contact.note_added": "Thêm ghi chú nội bộ",
     "contact.note_updated": "Chỉnh sửa ghi chú nội bộ",
     "contact.note_deleted": "Xóa ghi chú nội bộ",
+    "contact.ai_memory_updated": "Cập nhật trí nhớ AI",
+    "contact.ai_memory_deleted": "Xóa thông tin trí nhớ AI",
     "contact.consent_changed": "Cập nhật sự đồng ý dữ liệu",
     "nhan.gan_khach": "Gắn nhãn khách hàng",
     "nhan.go_khach": "Gỡ nhãn khách hàng",
@@ -2132,6 +2230,10 @@ async def lich_su_khach_tong_hop(
                 elif kind in ("contact.note_added", "contact.note_updated", "contact.note_deleted"):
                     vis = "Quản lý" if detail.get("visibility") == "manager" else "Cả đội"
                     mo_ta = f"Phạm vi xem: {vis}"
+                elif kind == "contact.ai_memory_updated":
+                    mo_ta = "Nhân viên xác nhận thông tin trí nhớ AI"
+                elif kind == "contact.ai_memory_deleted":
+                    mo_ta = "Đã xóa và chặn tự khôi phục mẩu trí nhớ AI"
                 elif kind == "contact.consent_changed":
                     tt_map = {"granted": "Đồng ý", "denied": "Từ chối", "withdrawn": "Rút lại"}
                     tt = tt_map.get(str(detail.get("status") or ""), str(detail.get("status") or ""))

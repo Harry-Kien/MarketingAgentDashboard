@@ -70,6 +70,10 @@ class ChuaDuyet(PermissionError):
     """
 
 
+class ConNghiaVuChuaHoanTat(RuntimeError):
+    """Khách hàng còn đơn hàng đang xử lý hoặc nghĩa vụ hoàn tiền/đổi trả/đối soát chưa hoàn tất (`409`)."""
+
+
 def chuan_hoa_sdt(sdt: str) -> str:
     """
     Bỏ mọi thứ không phải chữ số, và quy +84 về 0.
@@ -123,7 +127,7 @@ def _khoa_van_tay() -> bytes:
 # NULL = không lọc (luồng xoá, quản trị, người có quyền xem-tất-cả).
 _KENH_HOI_THOAI = ("($K::uuid IS NULL OR EXISTS (SELECT 1 FROM account_memberships am "
                    "WHERE am.account_id = c.account_id AND am.user_id = $K::uuid))")
-_KENH_DON = ("($K::uuid IS NULL OR EXISTS (SELECT 1 FROM conversations cv "
+_KENH_DON = ("($K::uuid IS NULL OR o.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversations cv "
              "JOIN account_memberships am ON am.account_id = cv.account_id "
              "WHERE cv.id = o.conversation_id AND am.user_id = $K::uuid))")
 _KENH_HO_SO = ("($K::uuid IS NULL OR EXISTS (SELECT 1 FROM contact_points p "
@@ -218,12 +222,30 @@ async def _dem_ho_so_ghi_nho(
     *,
     sdt: str,
     cap_danh_tinh: list[tuple[str, str]],
+    contact_ids: list[Any] | None = None,
     chi_kenh_cua: UUID | None = None,
 ) -> int:
-    """Đếm số dòng `ho_so_khach` thuộc về khách (theo cặp danh tính đa kênh hoặc SĐT)."""
+    """Đếm số dòng `ho_so_khach` thuộc về khách (theo `contact_id`, cặp danh tính đa kênh hoặc SĐT)."""
     so = chuan_hoa_sdt(sdt)
+    cids = [UUID(str(x)) for x in (contact_ids or ()) if x is not None]
+    co_pool = callable(getattr(csdl, "pool", None)) and getattr(csdl, "_pool", True) is not None
     if chi_kenh_cua is None:
-        if cap_danh_tinh:
+        if cids and co_pool:
+            refs = [r for r, _ in cap_danh_tinh]
+            kenhs = [k for _, k in cap_danh_tinh]
+            row = await csdl.fetchrow(
+                "SELECT count(*) AS n FROM ho_so_khach "
+                "WHERE regexp_replace(coalesce(sdt,''), '\\D', '', 'g') LIKE $1 "
+                "   OR contact_id = ANY($2::uuid[]) "
+                "   OR (customer_ref, channel) IN ("
+                "       SELECT * FROM unnest($3::text[], $4::text[])"
+                "   )",
+                f"%{so[-9:]}",
+                cids,
+                refs,
+                kenhs,
+            )
+        elif cap_danh_tinh:
             refs = [r for r, _ in cap_danh_tinh]
             kenhs = [k for _, k in cap_danh_tinh]
             row = await csdl.fetchrow(
@@ -243,7 +265,28 @@ async def _dem_ho_so_ghi_nho(
                 f"%{so[-9:]}",
             )
     else:
-        if cap_danh_tinh:
+        if cids and co_pool:
+            refs = [r for r, _ in cap_danh_tinh]
+            kenhs = [k for _, k in cap_danh_tinh]
+            row = await csdl.fetchrow(
+                "SELECT count(*) AS n FROM ho_so_khach h "
+                "WHERE h.contact_id = ANY($5::uuid[]) "
+                "   OR (h.customer_ref, h.channel) IN ("
+                "          SELECT * FROM unnest($2::text[], $3::text[])"
+                "      ) "
+                "   OR (regexp_replace(coalesce(h.sdt,''), '\\D', '', 'g') LIKE $1 "
+                "       AND EXISTS ("
+                "           SELECT 1 FROM channel_accounts ca "
+                "           JOIN account_memberships am ON am.account_id = ca.id "
+                "           WHERE ca.channel = h.channel AND am.user_id = $4::uuid"
+                "       ))",
+                f"%{so[-9:]}",
+                refs,
+                kenhs,
+                chi_kenh_cua,
+                cids,
+            )
+        elif cap_danh_tinh:
             refs = [r for r, _ in cap_danh_tinh]
             kenhs = [k for _, k in cap_danh_tinh]
             row = await csdl.fetchrow(
@@ -275,6 +318,91 @@ async def _dem_ho_so_ghi_nho(
                 chi_kenh_cua,
             )
     return int((row or {}).get("n") or 0)
+
+
+_SQL_DIEU_KIEN_DON_CON_NGHIA_VU = (
+    "("
+    "  (COALESCE(o.che_do_giao_dich, 'legacy') = 'b1_lean' "
+    "   AND COALESCE(o.trang_thai_thuong_mai, '') NOT IN ('hoan_tat', 'da_huy', 'tu_choi_nghiep_vu')) "
+    "  OR COALESCE(o.trang_thai, '') = 'dang_giao' "
+    "  OR COALESCE(o.trang_thai_van_chuyen, '') IN ("
+    "       'cho_lay_hang', 'da_ban_giao_hang', 'dang_giao', 'giao_that_bai', 'dang_hoan', 'cho_doi_soat_van_don'"
+    "     ) "
+    "  OR (o.ma_van_don IS NOT NULL AND btrim(o.ma_van_don) <> '' "
+    "      AND COALESCE(o.trang_thai, '') NOT IN ('da_giao', 'da_huy', 'hoan_tat') "
+    "      AND lower(COALESCE(o.trang_thai_giao_hang, '')) NOT IN ('delivered', 'cancelled', 'cancel', 'returned', 'failed_create')) "
+    "  OR COALESCE(o.trang_thai_hoan_tien, 'khong_can') = 'can_hoan_tien' "
+    "  OR COALESCE(o.so_tien_can_hoan_vnd, 0) > 0 "
+    "  OR COALESCE(o.trang_thai_doi_tra, 'khong_co') NOT IN ('khong_co', 'hoan_tat', 'tu_choi', 'da_nhap_kho_hoan') "
+    "  OR (o.yeu_cau_doi_tra_luc IS NOT NULL "
+    "      AND COALESCE(o.trang_thai, '') <> 'da_huy' "
+    "      AND COALESCE(o.trang_thai_doi_tra, 'khong_co') NOT IN ('hoan_tat', 'tu_choi', 'da_nhap_kho_hoan')) "
+    "  OR COALESCE(o.trang_thai_dong_bo, '') IN ('dang_xu_ly', 'chua_ro_ket_qua', 'cho_doi_soat', 'can_xu_ly_thu_cong')"
+    ")"
+)
+
+
+async def kiem_tra_nghia_vu_chua_hoan_tat_theo_contacts(
+    contact_ids: list[Any],
+    *,
+    sdt: str = "",
+    conv_ids: list[Any] | None = None,
+    csdl: Any = None,
+) -> list[dict[str, Any]]:
+    """Tìm các đơn hàng đang mở hoặc còn nghĩa vụ vận chuyển/hoàn tiền/đổi trả/đối soát chưa hoàn tất."""
+    muc_tieu = csdl if csdl is not None else db
+    if not (callable(getattr(muc_tieu, "pool", None)) and getattr(muc_tieu, "_pool", True) is not None):
+        return []
+    cids = [UUID(str(x)) for x in (contact_ids or ()) if x is not None]
+    cvids = [UUID(str(x)) for x in (conv_ids or ()) if x is not None]
+    so_duoi = chuan_hoa_sdt(sdt)[-9:] if len(chuan_hoa_sdt(sdt)) >= 9 else ""
+    if not cids and not cvids and not so_duoi:
+        return []
+    rows = await muc_tieu.fetch(
+        f"""
+        WITH RECURSIVE cum_khach(id) AS (
+            SELECT unnest($1::uuid[])
+            UNION
+            SELECT c.id
+            FROM contacts c
+            JOIN cum_khach g ON (c.merged_into = g.id OR EXISTS (
+                SELECT 1 FROM contacts cg WHERE cg.id = g.id AND cg.merged_into = c.id
+            ))
+        )
+        SELECT DISTINCT o.id, o.ma_don, o.trang_thai, o.trang_thai_thuong_mai,
+               o.trang_thai_van_chuyen, o.trang_thai_hoan_tien, o.trang_thai_doi_tra,
+               o.trang_thai_dong_bo, COALESCE(o.so_tien_can_hoan_vnd, 0) AS so_tien_can_hoan_vnd
+        FROM orders o
+        WHERE (
+            o.contact_id IN (SELECT id FROM cum_khach)
+            OR o.conversation_id = ANY($2::uuid[])
+            OR EXISTS (
+                SELECT 1 FROM conversations cv
+                WHERE cv.id = o.conversation_id AND cv.contact_id IN (SELECT id FROM cum_khach)
+            )
+            OR ($3::text <> '' AND right(regexp_replace(coalesce(o.khach_sdt, ''), '\\D', '', 'g'), 9) = $3)
+        )
+          AND {_SQL_DIEU_KIEN_DON_CON_NGHIA_VU}
+        ORDER BY o.ma_don ASC
+        """,
+        cids,
+        cvids,
+        so_duoi,
+    )
+    return [
+        {
+            "order_id": str(r["id"]),
+            "ma_don": str(r["ma_don"]),
+            "trang_thai": r["trang_thai"],
+            "trang_thai_thuong_mai": r.get("trang_thai_thuong_mai"),
+            "trang_thai_van_chuyen": r.get("trang_thai_van_chuyen"),
+            "trang_thai_hoan_tien": r.get("trang_thai_hoan_tien"),
+            "trang_thai_doi_tra": r.get("trang_thai_doi_tra"),
+            "trang_thai_dong_bo": r.get("trang_thai_dong_bo"),
+            "so_tien_can_hoan_vnd": int(r.get("so_tien_can_hoan_vnd") or 0),
+        }
+        for r in rows
+    ]
 
 
 async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
@@ -390,15 +518,36 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         chi_kenh_cua=chi_kenh_cua,
     )
     so_ho_so_ghi_nho = await _dem_ho_so_ghi_nho(
-        db, sdt=so, cap_danh_tinh=cap_danh_tinh, chi_kenh_cua=chi_kenh_cua
+        db,
+        sdt=so,
+        cap_danh_tinh=cap_danh_tinh,
+        contact_ids=[h["id"] for h in ho_so],
+        chi_kenh_cua=chi_kenh_cua,
     )
 
-    # F-08: Đếm thêm dữ liệu còn tồn tại trong `contact_addresses` và `contact_erp_links`
-    # (kể cả các hồ sơ đã chuyển `status = 'deleted'` nhưng đang chờ Phase 2 hoàn tất xóa/ẩn danh
+    # Bổ sung cả đơn hàng gắn qua `contact_id` (kể cả khi SĐT người nhận trên đơn là số người thân khác)
+    if ho_so and callable(getattr(db, "pool", None)) and getattr(db, "_pool", True) is not None:
+        da_co_ma_don = {d["ma_don"] for d in don}
+        don_theo_khach = await db.fetch(
+            "SELECT o.ma_don, o.khach_ten, o.khach_dia_chi, o.tong_tien, o.trang_thai, "
+            "       o.created_at, o.conversation_id "
+            "FROM orders o WHERE o.contact_id = ANY($1::uuid[]) "
+            "  AND o.khach_ten <> $3 "
+            f"  AND {_KENH_DON.replace('$K', '$2')} "
+            "ORDER BY o.created_at DESC",
+            [h["id"] for h in ho_so],
+            chi_kenh_cua,
+            AN_DANH,
+        )
+        don.extend(d for d in don_theo_khach if d["ma_don"] not in da_co_ma_don)
+
+    # F-08 / Phase 2: Đếm thêm dữ liệu còn tồn tại trong `contact_addresses` và `contact_erp_links`
+    # (kể cả các hồ sơ đã chuyển `status = 'deleted'` nhưng đang chờ hoàn tất xóa/ẩn danh
     # theo định danh kỹ thuật lưu trên `data_retention_jobs.result`).
     so_dia_chi_luu = 0
     so_lien_ket_erp_luu = 0
-    if callable(getattr(db, "pool", None)):
+    don_chua_hoan_tat: list[dict[str, Any]] = []
+    if callable(getattr(db, "pool", None)) and getattr(db, "_pool", True) is not None:
         cids_tra_cuu: set[UUID] = {UUID(str(h["id"])) for h in ho_so}
         phieu_treo = await db.fetch(
             "SELECT contact_id, result FROM data_retention_jobs "
@@ -415,7 +564,10 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
                 except ValueError:
                     res_obj = None
             if isinstance(res_obj, dict):
-                for raw_cid in res_obj.get("pending_phase2_contact_ids") or ():
+                for raw_cid in (
+                    *(res_obj.get("pending_phase2_contact_ids") or ()),
+                    *(res_obj.get("all_target_contact_ids") or ()),
+                ):
                     try:
                         cids_tra_cuu.add(UUID(str(raw_cid)))
                     except (TypeError, ValueError):
@@ -442,6 +594,12 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         )
         so_dia_chi_luu = int((dong_moi or {}).get("n_dc") or 0)
         so_lien_ket_erp_luu = int((dong_moi or {}).get("n_erp") or 0)
+        don_chua_hoan_tat = await kiem_tra_nghia_vu_chua_hoan_tat_theo_contacts(
+            list(cids_tra_cuu),
+            sdt=so,
+            conv_ids=[h["id"] for h in hoi_thoai],
+            csdl=db,
+        )
 
     for d in don:
         d["created_at"] = d["created_at"].isoformat()
@@ -465,6 +623,8 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         "so_ho_so_ghi_nho": so_ho_so_ghi_nho,
         "so_dia_chi_giao_hang": so_dia_chi_luu,
         "so_lien_ket_erp_con_lai": so_lien_ket_erp_luu,
+        "don_chua_hoan_tat": don_chua_hoan_tat,
+        "co_nghia_vu_chua_hoan_tat": bool(don_chua_hoan_tat),
         "co_du_lieu": bool(
             don or hoi_thoai or ho_so or so_ho_so_ghi_nho or so_dia_chi_luu or so_lien_ket_erp_luu
         ),
@@ -476,12 +636,17 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
 #  Quyền được xoá (Luật 91/2025 Điều 4 khoản 1, Điều 14)
 # ---------------------------------------------------------------
 
-async def an_danh_ben_erp(sdt: str) -> dict:
-    """Ẩn danh khách bên kho/ERP.
+async def an_danh_ben_erp(
+    sdt: str,
+    *,
+    erp_customer_ids: list[str] | tuple[str, ...] = (),
+    contact_ids: list[str] | tuple[str, ...] = (),
+) -> dict:
+    """Ẩn danh khách bên kho/ERP (hỗ trợ cả `ERP_GHI_DON` legacy lẫn B1-Lean Single SoR `contact_erp_links` `1:N`).
 
     VÌ SAO CẦN
     ----------
-    Từ khi bật đẩy đơn, tên — số điện thoại — địa chỉ khách được tạo thành
+    Từ khi bật đẩy đơn / B1-Lean ERPNext, tên — số điện thoại — địa chỉ khách được tạo thành
     `Customer` (ERPNext) hoặc `res.partner` (Odoo) và nằm đó VĨNH VIỄN.
     Không có bước này thì hệ thống báo "đã xoá", nhật ký ghi
     `pdpd.xoa_du_lieu` làm bằng chứng tuân thủ — mà dữ liệu vẫn còn nguyên
@@ -490,18 +655,31 @@ async def an_danh_ben_erp(sdt: str) -> dict:
     BA KẾT CỤC, KHÔNG PHẢI HAI
     --------------------------
       ap_dung=False   ERP chưa từng nhận dữ liệu khách (chưa bật ghi đơn,
-                      hoặc nguồn là tệp). Không phải lỗi.
+                      hoặc nguồn là tệp và không có liên kết ERP). Không phải lỗi.
       da_lam=True     Đã ẩn danh xong.
-      da_lam=False    ERP không với tới được. NGƯỜI VẬN HÀNH PHẢI BIẾT —
-                      thời hạn đáp ứng yêu cầu xoá là do luật đặt, không
-                      phải do hệ thống đặt.
+      da_lam=False    ERP không với tới được hoặc chưa cấu hình cho các liên kết đang có.
+                      NGƯỜI VẬN HÀNH PHẢI BIẾT — thời hạn đáp ứng yêu cầu xoá là do luật đặt.
 
     Không bao giờ ném: một lỗi ERP không được làm hỏng việc xoá dữ liệu ở
     những nơi khác vốn đã chạy đúng.
     """
+    from agent.core import kho as _kho_sor
     from agent.erp.hop_dong import NguonGhiERP
 
-    if not settings.erp_ghi_don:
+    ds_erp_ids = sorted({str(x).strip() for x in (erp_customer_ids or ()) if str(x).strip()})
+    ds_cids = sorted({str(x).strip() for x in (contact_ids or ()) if str(x).strip()})
+    la_b1_erpnext = _kho_sor.la_che_do_single_sor_erpnext()
+    co_du_lieu_erp_b1 = bool(ds_erp_ids)
+
+    if not settings.erp_ghi_don and not (la_b1_erpnext and (co_du_lieu_erp_b1 or ds_cids)):
+        if co_du_lieu_erp_b1:
+            return {
+                "ap_dung": True,
+                "da_lam": False,
+                "so_ban_ghi": 0,
+                "ly_do": "ERPNext chưa kích hoạt hoặc đang ở chế độ tệp nhưng hồ sơ còn liên kết Customer ERPNext active.",
+                "ghi_chu": f"CHƯA ẩn danh được {len(ds_erp_ids)} liên kết Customer bên ERPNext — cần kết nối ERPNext để xử lý.",
+            }
         return {"ap_dung": False, "da_lam": False, "so_ban_ghi": 0,
                 "ghi_chu": "ERP_GHI_DON đang tắt — ERP chưa từng nhận dữ "
                            "liệu khách nào."}
@@ -514,7 +692,35 @@ async def an_danh_ben_erp(sdt: str) -> dict:
                 "ly_do": f"{type(exc).__name__}: {exc}"[:200],
                 "ghi_chu": "CHƯA ẩn danh được bên ERP — cần làm tay."}
 
+    if hasattr(nguon, "an_danh_khach_v2") and (co_du_lieu_erp_b1 or ds_cids or la_b1_erpnext):
+        try:
+            kq_v2 = await nguon.an_danh_khach_v2(
+                chuan_hoa_sdt(sdt),
+                erp_customer_ids=ds_erp_ids,
+                contact_ids=ds_cids,
+            )
+            n = int(kq_v2.get("so_ban_ghi") or 0)
+            return {
+                "ap_dung": True,
+                "da_lam": True,
+                "so_ban_ghi": n,
+                "anonymized_customer_ids": list(kq_v2.get("anonymized_customer_ids") or ()),
+                "ghi_chu": f"Đã ẩn danh {n} bản ghi khách bên ERPNext.",
+            }
+        except Exception as exc:  # noqa: BLE001
+            return {"ap_dung": True, "da_lam": False, "so_ban_ghi": 0,
+                    "ly_do": f"{exc}"[:200],
+                    "ghi_chu": "CHƯA ẩn danh được bên ERP — cần làm tay."}
+
     if not isinstance(nguon, NguonGhiERP):
+        if co_du_lieu_erp_b1:
+            return {
+                "ap_dung": True,
+                "da_lam": False,
+                "so_ban_ghi": 0,
+                "ly_do": f"Nguồn {getattr(nguon, 'ten', '?')!r} không hỗ trợ ẩn danh ERPNext cho các liên kết đang active.",
+                "ghi_chu": "CHƯA ẩn danh được liên kết khách bên ERPNext.",
+            }
         return {"ap_dung": False, "da_lam": False, "so_ban_ghi": 0,
                 "ghi_chu": f"Nguồn {getattr(nguon, 'ten', '?')!r} không ghi "
                            "được — ERP chưa từng nhận dữ liệu khách nào."}
@@ -573,6 +779,13 @@ async def xin_duyet_xoa(sdt: str, *, ly_do: str, nguoi_id, nguoi_ten: str = "?")
     so = chuan_hoa_sdt(sdt)
     if len(so) < 9:
         raise ValueError("Số điện thoại không hợp lệ")
+    nghia_vu = await kiem_tra_nghia_vu_chua_hoan_tat_theo_contacts([], sdt=so, csdl=db)
+    if nghia_vu:
+        ma_ds = ", ".join(str(x["ma_don"]) for x in nghia_vu[:5])
+        raise ConNghiaVuChuaHoanTat(
+            f"Khách hàng đang còn đơn hàng hoặc nghĩa vụ chưa hoàn tất ({ma_ds}); "
+            "chưa thể tạo phiếu xin xóa dữ liệu cá nhân."
+        )
     van_tay = _van_tay_phieu(so)
 
     cu = await db.fetchrow(
@@ -653,8 +866,9 @@ async def trang_thai_phieu(sdt: str) -> dict:
         return chua_co
     row = await db.fetchrow(
         "SELECT id, status, approved_by FROM data_retention_jobs "
-        "WHERE kind = 'delete' AND sdt_van_tay = $1 AND xoa_thuc_hien_luc IS NULL "
-        "  AND status IN ('pending_approval', 'approved', 'completed') "
+        "WHERE kind = 'delete' AND sdt_van_tay = $1 "
+        "  AND ((status IN ('pending_approval', 'approved', 'completed') AND xoa_thuc_hien_luc IS NULL) "
+        "       OR status = 'running') "
         "ORDER BY requested_at DESC LIMIT 1",
         _van_tay_phieu(so),
     )
@@ -664,14 +878,14 @@ async def trang_thai_phieu(sdt: str) -> dict:
         "co_phieu": True,
         "phieu_id": str(row["id"]),
         "trang_thai": row["status"],
-        "xoa_duoc": row["approved_by"] is not None and row["status"] in ("approved", "completed"),
+        "xoa_duoc": row["approved_by"] is not None and row["status"] in ("approved", "completed", "running"),
         "so_nguoi_duyet_duoc": nguoi_duyet,
     }
 
 
 async def _gianh_phieu_duyet(so: str) -> dict:
     """
-    Giành lấy một phiếu đã duyệt, chưa dùng, cho số này. Không có thì NÉM.
+    Giành lấy một phiếu đã duyệt, chưa dùng (hoặc đang treo `running` cần chạy nốt), cho số này. Không có thì NÉM.
 
     Một câu lệnh duy nhất vừa tìm vừa đánh dấu đã dùng: tìm rồi mới cập nhật
     ở câu thứ hai thì hai người bấm Xoá cùng lúc sẽ cùng tìm thấy MỘT phiếu
@@ -688,10 +902,11 @@ async def _gianh_phieu_duyet(so: str) -> dict:
         " WHERE id = (SELECT id FROM data_retention_jobs "
         "              WHERE kind = 'delete' AND sdt_van_tay = $1 "
         "                AND approved_by IS NOT NULL "
-        "                AND status IN ('approved', 'completed') "
-        "                AND xoa_thuc_hien_luc IS NULL "
+        "                AND approved_by IS DISTINCT FROM requested_by "
+        "                AND ((status IN ('approved', 'completed') AND xoa_thuc_hien_luc IS NULL) "
+        "                     OR status = 'running') "
         "              ORDER BY approved_at LIMIT 1 FOR UPDATE SKIP LOCKED) "
-        "RETURNING id, requested_by, approved_by",
+        "RETURNING id, requested_by, approved_by, contact_id, status, result",
         _van_tay_phieu(so),
     )
     if row is None:
@@ -756,7 +971,26 @@ async def _xoa_ho_so_crm(ho_so: list[dict], *, csdl: Any = None) -> dict:
     muc_tieu = csdl if csdl is not None else db
     ids = [h["id"] for h in ho_so]
     if not ids:
-        return {"ho_so": 0, "ghi_chu": 0, "nhan": 0, "danh_tinh": 0, "dong_y": 0}
+        return {"ho_so": 0, "ghi_chu": 0, "nhan": 0, "danh_tinh": 0, "dong_y": 0, "dia_chi": 0}
+
+    co_pool = callable(getattr(muc_tieu, "pool", None)) or hasattr(muc_tieu, "fetchval")
+    dia_chi = 0
+    if co_pool and hasattr(muc_tieu, "fetchrow"):
+        bang_dc = await muc_tieu.fetchrow(
+            "SELECT to_regclass('public.contact_addresses') IS NOT NULL AS co_dc, "
+            "       EXISTS (SELECT 1 FROM information_schema.columns "
+            "               WHERE table_name = 'contacts' AND column_name = 'profile_field_versions') AS co_fver"
+        )
+        if bool((bang_dc or {}).get("co_dc")):
+            dia_chi = _dem(
+                await muc_tieu.execute(
+                    "DELETE FROM contact_addresses WHERE contact_id = ANY($1::uuid[])",
+                    ids,
+                )
+            )
+        co_fver = bool((bang_dc or {}).get("co_fver"))
+    else:
+        co_fver = False
 
     ghi_chu = _dem(await muc_tieu.execute(
         "DELETE FROM contact_notes WHERE contact_id = ANY($1::uuid[])", ids))
@@ -779,7 +1013,7 @@ async def _xoa_ho_so_crm(ho_so: list[dict], *, csdl: Any = None) -> dict:
         "WHERE contact_id = ANY($1::uuid[])", ids))
     await muc_tieu.execute(
         "UPDATE contact_merges "
-        "   SET reason = $2, revert_reason = $2, status = 'reverted', "
+        "   SET reason = $2, revert_reason = $2, snapshot = '{}'::jsonb, status = 'reverted', "
         "       reverted_at = coalesce(reverted_at, now()) "
         " WHERE source_contact_id = ANY($1::uuid[]) "
         "    OR target_contact_id = ANY($1::uuid[])",
@@ -790,13 +1024,21 @@ async def _xoa_ho_so_crm(ho_so: list[dict], *, csdl: Any = None) -> dict:
     # `contacts_check` bắt trạng thái khác 'merged' phải có `merged_into`
     # rỗng, nên một hồ sơ đã gộp mà không xoá ô ấy thì câu UPDATE này NÉM,
     # và ném ở đây là cả lần xoá hỏng giữa chừng.
-    n_ho_so = _dem(await muc_tieu.execute(
-        "UPDATE contacts SET display_name = $2, phone = NULL, email = NULL, "
-        "       profile = '{}'::jsonb, status = 'deleted', merged_into = NULL, "
-        "       version = version + 1, updated_at = now() "
-        "WHERE id = ANY($1::uuid[])", ids, AN_DANH))
+    if co_fver:
+        n_ho_so = _dem(await muc_tieu.execute(
+            "UPDATE contacts SET display_name = $2, display_name_manual = FALSE, phone = NULL, email = NULL, "
+            "       profile = '{}'::jsonb, profile_field_versions = '{}'::jsonb, "
+            "       status = 'deleted', merged_into = NULL, "
+            "       version = version + 1, updated_at = now() "
+            "WHERE id = ANY($1::uuid[])", ids, AN_DANH))
+    else:
+        n_ho_so = _dem(await muc_tieu.execute(
+            "UPDATE contacts SET display_name = $2, phone = NULL, email = NULL, "
+            "       profile = '{}'::jsonb, status = 'deleted', merged_into = NULL, "
+            "       version = version + 1, updated_at = now() "
+            "WHERE id = ANY($1::uuid[])", ids, AN_DANH))
     return {"ho_so": n_ho_so, "ghi_chu": ghi_chu, "nhan": nhan,
-            "danh_tinh": danh_tinh, "dong_y": dong_y}
+            "danh_tinh": danh_tinh, "dong_y": dong_y, "dia_chi": dia_chi}
 
 
 async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
@@ -819,6 +1061,13 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
         return {"so_dien_thoai": so, "da_xoa": False, "khong_con_du_lieu": True,
                 "ghi_chu": "Không tìm thấy dữ liệu nào của số này."}
 
+    if truoc.get("co_nghia_vu_chua_hoan_tat"):
+        ds_don_mo = ", ".join(str(x["ma_don"]) for x in (truoc.get("don_chua_hoan_tat") or ())[:5])
+        raise ConNghiaVuChuaHoanTat(
+            f"Khách hàng đang còn đơn hàng hoặc nghĩa vụ vận chuyển/hoàn tiền/đổi trả chưa hoàn tất ({ds_don_mo}); "
+            "không được xóa dữ liệu hồ sơ cho tới khi hoàn tất hoặc hủy đơn."
+        )
+
     # CHỐT BỐN MẮT. Ở TRONG LÕI, không ở route: route chỉ là một trong
     # những đường có thể gọi tới hàm này, và một chốt đặt trên đường đi thì
     # mỗi đường mới lại là một lần phải nhớ — quên một lần là phơi ra, không
@@ -830,6 +1079,28 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
     try:
         conv_ids = [h["id"] for h in truoc["hoi_thoai"]]
         contact_ids = [h["id"] for h in truoc["ho_so_khach"]]
+        res_truoc = phieu.get("result")
+        if isinstance(res_truoc, str):
+            try:
+                res_truoc = json.loads(res_truoc)
+            except ValueError:
+                res_truoc = None
+        if isinstance(res_truoc, dict):
+            for raw_cid in (
+                *(res_truoc.get("pending_phase2_contact_ids") or ()),
+                *(res_truoc.get("all_target_contact_ids") or ()),
+            ):
+                if raw_cid and str(raw_cid) not in contact_ids:
+                    contact_ids.append(str(raw_cid))
+        if phieu.get("contact_id") and str(phieu["contact_id"]) not in contact_ids:
+            contact_ids.append(str(phieu["contact_id"]))
+
+        co_pool_db = callable(getattr(db, "pool", None)) and getattr(db, "_pool", True) is not None
+        erp_customer_ids_can_an_danh: set[str] = set()
+        if isinstance(res_truoc, dict):
+            for ec in res_truoc.get("pending_erp_customer_ids") or ():
+                if str(ec or "").strip():
+                    erp_customer_ids_can_an_danh.add(str(ec).strip())
 
         # Toàn bộ bước ghi trên Postgres gói trong một giao dịch nguyên tử:
         # nếu bất kỳ bước nào nổ giữa chừng, đơn hàng / hội thoại / trí nhớ AI /
@@ -842,13 +1113,105 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
             )
             media_cua_khach = await media_don.tham_chieu_cua(conv_ids, csdl=tx)
 
+            if co_pool_db and (contact_ids or conv_ids):
+                cids_tx = [UUID(str(x)) for x in contact_ids]
+                cvids_tx = [UUID(str(x)) for x in conv_ids]
+                bang_tx = await tx.fetchrow(
+                    "SELECT to_regclass('public.contact_addresses') IS NOT NULL AS co_dc, "
+                    "       to_regclass('public.contact_erp_links') IS NOT NULL AS co_erp, "
+                    "       to_regclass('public.order_erp_revisions') IS NOT NULL AS co_rev, "
+                    "       to_regclass('public.quote_snapshots') IS NOT NULL AS co_qs, "
+                    "       to_regclass('public.commerce_commands') IS NOT NULL AS co_cmd"
+                )
+                if bool((bang_tx or {}).get("co_erp")) and cids_tx:
+                    for er in await tx.fetch(
+                        "SELECT DISTINCT erp_customer_id FROM contact_erp_links WHERE contact_id = ANY($1::uuid[])",
+                        cids_tx,
+                    ):
+                        if str(er.get("erp_customer_id") or "").strip():
+                            erp_customer_ids_can_an_danh.add(str(er["erp_customer_id"]).strip())
+                for er_ord in await tx.fetch(
+                    "SELECT DISTINCT erp_customer_id FROM orders "
+                    "WHERE (contact_id = ANY($1::uuid[]) OR regexp_replace(khach_sdt, '\\D', '', 'g') LIKE $2) "
+                    "  AND erp_customer_id IS NOT NULL AND btrim(erp_customer_id) <> ''",
+                    cids_tx,
+                    f"%{so[-9:]}",
+                ):
+                    erp_customer_ids_can_an_danh.add(str(er_ord["erp_customer_id"]).strip())
+            else:
+                bang_tx = {}
+                cids_tx = []
+                cvids_tx = []
+
             # 1. Ẩn danh đơn hàng — giữ mã đơn, tiền, ngày cho sổ sách.
-            don = await tx.execute(
-                "UPDATE orders SET khach_ten = $2, khach_sdt = $2, khach_dia_chi = $2, "
-                "       updated_at = now() "
-                "WHERE regexp_replace(khach_sdt, '\\D', '', 'g') LIKE $1",
-                f"%{so[-9:]}", AN_DANH,
-            )
+            if co_pool_db and (cids_tx or cvids_tx):
+                don = await tx.execute(
+                    "UPDATE orders SET khach_ten = $2, khach_sdt = $2, khach_dia_chi = $2, "
+                    "       updated_at = now() "
+                    "WHERE regexp_replace(khach_sdt, '\\D', '', 'g') LIKE $1 "
+                    "   OR contact_id = ANY($3::uuid[])",
+                    f"%{so[-9:]}", AN_DANH, cids_tx,
+                )
+                if bool((bang_tx or {}).get("co_rev")):
+                    await tx.execute(
+                        "UPDATE order_erp_revisions SET receiver_snapshot = '{}'::jsonb "
+                        "WHERE order_id IN (SELECT id FROM orders WHERE contact_id = ANY($1::uuid[]) OR khach_sdt = $2)",
+                        cids_tx,
+                        AN_DANH,
+                    )
+                if bool((bang_tx or {}).get("co_cmd")):
+                    await tx.execute(
+                        "UPDATE commerce_commands "
+                        "SET canonical_payload = canonical_payload - 'receiver_info', "
+                        "    order_snapshot_before = '{}'::jsonb, "
+                        "    response_json = NULL, "
+                        "    updated_at = now() "
+                        "WHERE contact_id = ANY($1::uuid[]) "
+                        "   OR conversation_id = ANY($2::uuid[]) "
+                        "   OR order_id IN (SELECT id FROM orders WHERE contact_id = ANY($1::uuid[]) OR khach_sdt = $3)",
+                        cids_tx,
+                        cvids_tx,
+                        AN_DANH,
+                    )
+                if bool((bang_tx or {}).get("co_qs")):
+                    # Gỡ FK `ON DELETE RESTRICT` của `quote_snapshots.confirmation_message_id -> messages(id)`
+                    # trước khi xóa hội thoại, đồng thời bảo toàn đầy đủ các CHECK constraint bằng chứng của `0074`
+                    # và xóa sạch PII trong `staff_confirmation_note`.
+                    await tx.execute(
+                        """
+                        UPDATE quote_snapshots
+                        SET confirmation_message_id = NULL,
+                            confirmation_source = CASE
+                                WHEN confirmation_source = 'customer_message' THEN 'staff_manual'
+                                ELSE confirmation_source
+                            END,
+                            confirmed_by = CASE
+                                WHEN confirmation_source IN ('customer_message', 'staff_manual')
+                                THEN COALESCE(NULLIF(btrim(confirmed_by), ''), 'pdpd_erasure')
+                                ELSE confirmed_by
+                            END,
+                            staff_confirmation_note = CASE
+                                WHEN confirmation_source IN ('customer_message', 'staff_manual') THEN $3
+                                ELSE NULL
+                            END,
+                            updated_at = now()
+                        WHERE contact_id = ANY($1::uuid[])
+                           OR conversation_id = ANY($2::uuid[])
+                           OR confirmation_message_id IN (
+                                  SELECT id FROM messages WHERE conversation_id = ANY($2::uuid[])
+                              )
+                        """,
+                        cids_tx,
+                        cvids_tx,
+                        AN_DANH,
+                    )
+            else:
+                don = await tx.execute(
+                    "UPDATE orders SET khach_ten = $2, khach_sdt = $2, khach_dia_chi = $2, "
+                    "       updated_at = now() "
+                    "WHERE regexp_replace(khach_sdt, '\\D', '', 'g') LIKE $1",
+                    f"%{so[-9:]}", AN_DANH,
+                )
 
             # 2. Xoá hội thoại. Tin nhắn đi theo nhờ ON DELETE CASCADE.
             hoi_thoai = 0
@@ -858,36 +1221,64 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
                 )
                 hoi_thoai = int(r.split()[-1]) if r.split()[-1].isdigit() else len(conv_ids)
 
-            # 3. Xoá hồ sơ ghi nhớ AI (`ho_so_khach`) trên mọi kênh & hồ sơ gộp.
-            if "cap_danh_tinh" in inspect.signature(ho_so_khach.xoa).parameters:
+            # 3. Xoá hồ sơ ghi nhớ AI (`ho_so_khach`) trên mọi kênh & `contact_id` đã gộp.
+            ho_so_params = inspect.signature(ho_so_khach.xoa).parameters
+            if "contact_ids" in ho_so_params:
+                ho_so = await ho_so_khach.xoa(
+                    sdt=so, cap_danh_tinh=cap_danh_tinh, contact_ids=contact_ids, csdl=tx
+                )
+            elif "cap_danh_tinh" in ho_so_params:
                 ho_so = await ho_so_khach.xoa(
                     sdt=so, cap_danh_tinh=cap_danh_tinh, csdl=tx
                 )
             else:
                 ho_so = await ho_so_khach.xoa(sdt=so)
 
-            # 4. Dọn hồ sơ CRM — nơi lưu THỨ TƯ.
-            crm = await _xoa_ho_so_crm(truoc["ho_so_khach"], csdl=tx)
+            # 4. Dọn hồ sơ CRM (bao gồm xóa `contact_addresses` của khách và địa chỉ khớp SĐT).
+            ho_so_muc_tieu = (
+                [{"id": UUID(str(x))} for x in contact_ids]
+                if (co_pool_db and contact_ids)
+                else truoc["ho_so_khach"]
+            )
+            crm = await _xoa_ho_so_crm(ho_so_muc_tieu, csdl=tx)
+            if co_pool_db and bool((bang_tx or {}).get("co_dc")):
+                crm["dia_chi"] = int(crm.get("dia_chi") or 0) + _dem(
+                    await tx.execute(
+                        "DELETE FROM contact_addresses "
+                        "WHERE right(regexp_replace(coalesce(receiver_phone, ''), '\\D', '', 'g'), 9) = $1",
+                        so[-9:],
+                    )
+                )
 
         # 2b. Chỉ xoá tệp trên đĩa SAU khi giao dịch Postgres đã commit thành công,
         #     tránh mất tệp vật lý khi giao dịch CSDL rollback.
         media = await media_don.xoa_sau_pdpd(media_cua_khach)
 
-        # 5. Ẩn danh khách bên kho/ERP — nơi lưu THỨ NĂM, ngoài Postgres và hồ
-        #    sơ ghi nhớ. Bỏ qua bước này là báo "đã xoá" trong khi ERP còn nguyên.
-        erp = await an_danh_ben_erp(so)
+        # 5. Ẩn danh khách bên kho/ERP — nơi lưu THỨ NĂM, ngoài Postgres (0 giữ PG TX qua HTTP!).
+        if erp_customer_ids_can_an_danh or contact_ids:
+            sig_erp = inspect.signature(an_danh_ben_erp).parameters
+            if "erp_customer_ids" in sig_erp:
+                erp = await an_danh_ben_erp(
+                    so,
+                    erp_customer_ids=sorted(erp_customer_ids_can_an_danh),
+                    contact_ids=[str(x) for x in contact_ids],
+                )
+            else:
+                erp = await an_danh_ben_erp(so)
+        else:
+            erp = await an_danh_ben_erp(so)
 
-        # 5b. Chốt trung thực PDPL & bảo toàn định danh kỹ thuật cho Phase 2 (`F-08`):
-        #     Nếu còn dòng trong `contact_addresses` hoặc `contact_erp_links` active chưa ẩn danh ERP,
-        #     ghi lại đầy đủ danh sách UUID kỹ thuật (không lưu SĐT/PII!) vào `data_retention_jobs.result`
-        #     với `status = 'running'` để Phase 2 vẫn truy vết và hoàn tất xóa được ngay cả sau khi `contacts.phone` đã xóa trắng.
+        # 5b. Chỉ đánh dấu `contact_erp_links` sang `anonymized` SAU KHI ERPNext đã ẩn danh thành công!
+        #     Nếu ERPNext chưa xử lý được, giữ `status = 'active'` + `data_retention_jobs.status = 'running'`
+        #     và báo trung thực `da_xoa = False`.
         so_dia_chi_con = 0
         so_lien_ket_erp_con = 0
+        so_lien_ket_erp_da_an_danh = 0
         pending_contact_ids: list[str] = []
         pending_address_ids: list[str] = []
         pending_erp_link_ids: list[str] = []
         pending_erp_customer_ids: list[str] = []
-        if callable(getattr(db, "pool", None)):
+        if co_pool_db:
             cids_uuid = [UUID(str(x)) for x in contact_ids]
             bang_check = await db.fetchrow(
                 "SELECT to_regclass('public.contact_addresses') IS NOT NULL AS co_dc, "
@@ -895,6 +1286,14 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
             )
             co_bang_dc = bool((bang_check or {}).get("co_dc"))
             co_bang_erp = bool((bang_check or {}).get("co_erp"))
+            if co_bang_erp and cids_uuid and erp.get("ap_dung") and erp.get("da_lam"):
+                so_lien_ket_erp_da_an_danh = _dem(
+                    await db.execute(
+                        "DELETE FROM contact_erp_links WHERE contact_id = ANY($1::uuid[])",
+                        cids_uuid,
+                    )
+                )
+
             dc_rows = (
                 await db.fetch(
                     "SELECT id, contact_id FROM contact_addresses "
@@ -912,23 +1311,30 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
                     "WHERE contact_id = ANY($1::uuid[]) AND status = 'active'",
                     cids_uuid,
                 )
-                if (co_bang_erp and not (erp["ap_dung"] and erp["da_lam"]))
+                if co_bang_erp
                 else []
             )
             pending_address_ids = sorted({str(r["id"]) for r in dc_rows})
             pending_erp_link_ids = sorted({str(r["id"]) for r in erp_rows})
-            pending_erp_customer_ids = sorted({str(r["erp_customer_id"]) for r in erp_rows})
+            erp_chua_xong = bool(erp["ap_dung"] and not erp["da_lam"])
+            pending_erp_customer_ids = sorted(
+                {str(r["erp_customer_id"]) for r in erp_rows}
+                | (erp_customer_ids_can_an_danh if erp_chua_xong else set())
+            )
             pending_contact_ids = sorted(
-                {str(r["contact_id"]) for r in dc_rows} | {str(r["contact_id"]) for r in erp_rows}
+                {str(r["contact_id"]) for r in dc_rows}
+                | {str(r["contact_id"]) for r in erp_rows}
+                | ({str(x) for x in cids_uuid} if erp_chua_xong else set())
             )
             so_dia_chi_con = len(pending_address_ids)
             so_lien_ket_erp_con = len(pending_erp_link_ids)
 
             con_treo_job = bool(
-                (erp["ap_dung"] and not erp["da_lam"])
+                erp_chua_xong
                 or (media["so_loi"] > 0)
                 or (so_dia_chi_con > 0)
                 or (so_lien_ket_erp_con > 0)
+                or bool(pending_erp_customer_ids)
             )
             primary_cid = (
                 UUID(pending_contact_ids[0])
@@ -943,6 +1349,8 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
                 "pending_address_ids": pending_address_ids,
                 "pending_erp_link_ids": pending_erp_link_ids,
                 "pending_erp_customer_ids": pending_erp_customer_ids,
+                "anonymized_erp_links": so_lien_ket_erp_da_an_danh,
+                "deleted_addresses": int(crm.get("dia_chi") or 0),
                 "erp_pending": bool(erp["ap_dung"] and not erp["da_lam"]),
                 "media_pending_errors": int(media["so_loi"]),
             }
@@ -959,10 +1367,9 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
                 json.dumps(job_result, ensure_ascii=False),
             )
     except Exception:
-        # Hỏng giữa chừng thì trả phiếu về trạng thái chưa dùng: bắt đi xin
-        # duyệt lại cho đúng việc vừa được duyệt xong là thủ tục lặp lại vì
-        # máy hỏng, và đó là thứ khiến người ta tìm đường vòng qua chốt.
-        await _nha_phieu_duyet(phieu["id"])
+        # Hỏng giữa chừng thì trả phiếu về trạng thái chưa dùng (trừ khi phiếu vốn đang ở `running` của Phase 1):
+        if phieu.get("status") != "running":
+            await _nha_phieu_duyet(phieu["id"])
         raise
 
     # 6. Ghi nhật ký để CHỨNG MINH đã thực hiện — băm số, không lưu số thật.
@@ -986,6 +1393,8 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
         crm_ghi_chu=crm["ghi_chu"],
         crm_nhan=crm["nhan"],
         crm_danh_tinh=crm["danh_tinh"],
+        crm_dia_chi=crm.get("dia_chi", 0),
+        crm_lien_ket_erp_an_danh=so_lien_ket_erp_da_an_danh,
         so_dia_chi_chua_xoa=so_dia_chi_con,
         so_lien_ket_erp_chua_xoa=so_lien_ket_erp_con,
         ho_so_con_treo_phase2=pending_contact_ids,
@@ -1053,9 +1462,287 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
     }
 
 
+async def tiep_tuc_hoan_tat_phieu_xoa_treo(
+    job_id: UUID,
+    *,
+    actor: str = "system",
+    actor_user: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Tiếp tục xử lý và hoàn tất các `data_retention_jobs` đang ở `status = 'running'` từ Phase 1 hoặc khi ERPNext mở lại.
+
+    Không cần biết lại SĐT gốc của khách đã xóa trắng `contacts.phone`: hàm sử dụng danh sách định danh kỹ thuật
+    (`pending_phase2_contact_ids`, `pending_address_ids`, `pending_erp_link_ids`, `pending_erp_customer_ids`)
+    trên `data_retention_jobs.result` để dọn sạch địa chỉ, AI Memory, liên kết ERP và ẩn danh `Customer` ERPNext.
+    """
+    from .xac_thuc import duoc_phep
+
+    async with _giao_dich_csdl(db) as tx_lock:
+        job = await tx_lock.fetchrow(
+            "SELECT * FROM data_retention_jobs WHERE id = $1 FOR UPDATE",
+            job_id,
+        )
+        if job is None:
+            raise LookupError(f"Không tìm thấy phiếu lưu trữ/xóa id={job_id}")
+        if str(job["kind"]) != "delete":
+            raise ValueError("Chỉ hỗ trợ hoàn tất tiếp cho phiếu kind='delete'.")
+        if str(job["status"]) == "completed":
+            res_done = job.get("result")
+            if isinstance(res_done, str):
+                res_done = json.loads(res_done)
+            return {
+                "job_id": str(job_id),
+                "status": "completed",
+                "da_xoa": True,
+                "con_viec_chua_xong": False,
+                "idempotent_replay": True,
+                "result": dict(res_done or {}),
+            }
+        if (
+            str(job["status"]) != "running"
+            or job.get("approved_by") is None
+            or job.get("requested_by") == job.get("approved_by")
+            or job.get("xoa_thuc_hien_luc") is None
+        ):
+            raise ValueError(
+                "Phiếu xóa phải ở trạng thái 'running', đã qua phê duyệt 4 mắt (người duyệt khác người tạo) và đã bắt đầu thực thi."
+            )
+
+        res_obj = job.get("result")
+        if isinstance(res_obj, str):
+            try:
+                res_obj = json.loads(res_obj)
+            except ValueError:
+                res_obj = {}
+        res_dict = dict(res_obj) if isinstance(res_obj, dict) else {}
+
+        cids_set: set[UUID] = set()
+        if job.get("contact_id") is not None:
+            cids_set.add(UUID(str(job["contact_id"])))
+        for raw_cid in (
+            *(res_dict.get("pending_phase2_contact_ids") or ()),
+            *(res_dict.get("all_target_contact_ids") or ()),
+        ):
+            try:
+                cids_set.add(UUID(str(raw_cid)))
+            except (TypeError, ValueError):
+                continue
+
+        cids_list = sorted(cids_set, key=str)
+
+        if actor_user is not None and not duoc_phep(dict(actor_user), "khach.xem_tat_ca"):
+            if not cids_list:
+                raise PermissionError(
+                    "Phiếu xóa toàn cục không gắn hồ sơ kênh cụ thể yêu cầu quyền quản trị khách hàng toàn cục (khach.xem_tat_ca)."
+                )
+            actor_uid = UUID(str(actor_user["id"]))
+            du_quyen_kenh = await tx_lock.fetchval(
+                """
+                SELECT count(cp.id) > 0
+                   AND bool_and(am.role IN ('owner', 'manager'))
+                FROM contact_points cp
+                JOIN channel_accounts ca ON ca.id = cp.channel_account_id
+                LEFT JOIN account_memberships am
+                  ON am.account_id = cp.channel_account_id
+                 AND am.user_id = $2
+                WHERE cp.contact_id = ANY($1::uuid[])
+                  AND lower(btrim(COALESCE(ca.channel, ''))) <> 'phong_thu'
+                """,
+                cids_list,
+                actor_uid,
+            )
+            if not du_quyen_kenh:
+                raise PermissionError(
+                    "Tài khoản không có quyền quản lý trên toàn bộ kênh liên kết của hồ sơ khách hàng trong phiếu xóa này."
+                )
+
+    addr_ids = [
+        UUID(str(x))
+        for x in (res_dict.get("pending_address_ids") or ())
+        if x is not None
+    ]
+    erp_cids: set[str] = {
+        str(x).strip()
+        for x in (res_dict.get("pending_erp_customer_ids") or ())
+        if str(x or "").strip()
+    }
+
+    nghia_vu = await kiem_tra_nghia_vu_chua_hoan_tat_theo_contacts(cids_list, csdl=db)
+    if nghia_vu:
+        ma_ds = ", ".join(str(x["ma_don"]) for x in nghia_vu[:5])
+        raise ConNghiaVuChuaHoanTat(
+            f"Hồ sơ đang còn đơn hàng hoặc nghĩa vụ chưa hoàn tất ({ma_ds}); tạm dừng hoàn tất xóa."
+        )
+
+    dia_chi_da_xoa = 0
+    ghi_nho_da_xoa = 0
+    async with _giao_dich_csdl(db) as tx:
+        bang_tx = await tx.fetchrow(
+            "SELECT to_regclass('public.contact_addresses') IS NOT NULL AS co_dc, "
+            "       to_regclass('public.contact_erp_links') IS NOT NULL AS co_erp"
+        )
+        co_dc = bool((bang_tx or {}).get("co_dc"))
+        co_erp = bool((bang_tx or {}).get("co_erp"))
+        if co_erp and cids_list:
+            for r_lk in await tx.fetch(
+                "SELECT DISTINCT erp_customer_id FROM contact_erp_links WHERE contact_id = ANY($1::uuid[])",
+                cids_list,
+            ):
+                if str(r_lk.get("erp_customer_id") or "").strip():
+                    erp_cids.add(str(r_lk["erp_customer_id"]).strip())
+        if cids_list:
+            for r_ord in await tx.fetch(
+                "SELECT DISTINCT erp_customer_id FROM orders "
+                "WHERE contact_id = ANY($1::uuid[]) "
+                "  AND erp_customer_id IS NOT NULL AND btrim(erp_customer_id) <> ''",
+                cids_list,
+            ):
+                if str(r_ord.get("erp_customer_id") or "").strip():
+                    erp_cids.add(str(r_ord["erp_customer_id"]).strip())
+        if co_dc and (cids_list or addr_ids):
+            dia_chi_da_xoa = _dem(
+                await tx.execute(
+                    "DELETE FROM contact_addresses WHERE contact_id = ANY($1::uuid[]) OR id = ANY($2::uuid[])",
+                    cids_list,
+                    addr_ids,
+                )
+            )
+        if cids_list:
+            ghi_nho_da_xoa = await ho_so_khach.xoa(contact_ids=cids_list, csdl=tx)
+            await _xoa_ho_so_crm([{"id": x} for x in cids_list], csdl=tx)
+
+    erp = await an_danh_ben_erp(
+        "",
+        erp_customer_ids=sorted(erp_cids),
+        contact_ids=[str(x) for x in cids_list],
+    )
+
+    erp_links_anonymized = 0
+    if erp.get("ap_dung") and erp.get("da_lam") and cids_list:
+        erp_links_anonymized = _dem(
+            await db.execute(
+                "DELETE FROM contact_erp_links WHERE contact_id = ANY($1::uuid[])",
+                cids_list,
+            )
+        )
+
+    rem_dc = await db.fetch(
+        "SELECT id, contact_id FROM contact_addresses WHERE contact_id = ANY($1::uuid[]) OR id = ANY($2::uuid[])",
+        cids_list,
+        addr_ids,
+    )
+    rem_erp = await db.fetch(
+        "SELECT id, contact_id, erp_customer_id FROM contact_erp_links WHERE contact_id = ANY($1::uuid[]) AND status = 'active'",
+        cids_list,
+    )
+    erp_chua_xong_tiep = bool(erp["ap_dung"] and not erp["da_lam"])
+    pending_addr_after = sorted({str(r["id"]) for r in rem_dc})
+    pending_link_after = sorted({str(r["id"]) for r in rem_erp})
+    pending_ecid_after = sorted(
+        {str(r["erp_customer_id"]) for r in rem_erp}
+        | (erp_cids if erp_chua_xong_tiep else set())
+    )
+    pending_cid_after = sorted(
+        {str(r["contact_id"]) for r in rem_dc}
+        | {str(r["contact_id"]) for r in rem_erp}
+        | ({str(x) for x in cids_list} if erp_chua_xong_tiep else set())
+    )
+    con_treo = bool(
+        erp_chua_xong_tiep
+        or pending_addr_after
+        or pending_link_after
+        or pending_ecid_after
+    )
+    new_result = {
+        **res_dict,
+        "da_xoa": not con_treo,
+        "con_viec_chua_xong": con_treo,
+        "all_target_contact_ids": [str(x) for x in cids_list],
+        "pending_phase2_contact_ids": pending_cid_after,
+        "pending_address_ids": pending_addr_after,
+        "pending_erp_link_ids": pending_link_after,
+        "pending_erp_customer_ids": pending_ecid_after,
+        "deleted_addresses": int(res_dict.get("deleted_addresses") or 0) + dia_chi_da_xoa,
+        "anonymized_erp_links": int(res_dict.get("anonymized_erp_links") or 0) + erp_links_anonymized,
+        "erp_pending": bool(erp["ap_dung"] and not erp["da_lam"]),
+    }
+    await db.execute(
+        "UPDATE data_retention_jobs "
+        "SET status = CASE WHEN $2::bool THEN 'running' ELSE 'completed' END, "
+        "    completed_at = CASE WHEN $2::bool THEN NULL ELSE now() END, "
+        "    sdt_che = NULL, "
+        "    result = $3::text::jsonb "
+        "WHERE id = $1",
+        job_id,
+        con_treo,
+        json.dumps(new_result, ensure_ascii=False),
+    )
+    await db.log_event(
+        "pdpd.hoan_tat_phieu_treo",
+        actor=actor,
+        ref_id=job_id,
+        da_xoa=not con_treo,
+        dia_chi_da_xoa=dia_chi_da_xoa,
+        ghi_nho_da_xoa=ghi_nho_da_xoa,
+        lien_ket_erp_an_danh=erp_links_anonymized,
+        erp_ap_dung=erp["ap_dung"],
+        erp_da_lam=erp["da_lam"],
+        can_cu="Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, Điều 4 khoản 1 và Điều 14; Nghị định 356/2025/NĐ-CP, Điều 5 khoản 4",
+    )
+    return {
+        "job_id": str(job_id),
+        "status": "running" if con_treo else "completed",
+        "da_xoa": not con_treo,
+        "con_viec_chua_xong": con_treo,
+        "dia_chi_da_xoa": dia_chi_da_xoa,
+        "ho_so_ghi_nho_da_xoa": ghi_nho_da_xoa,
+        "lien_ket_erp_da_an_danh": erp_links_anonymized,
+        "erp": erp,
+        "result": new_result,
+    }
+
+
 # ---------------------------------------------------------------
 #  Thời hạn lưu trữ (Luật 91/2025 Điều 3 khoản 3, Điều 14 khoản 1)
 # ---------------------------------------------------------------
+
+async def _go_tham_chieu_tin_nhan_quote_qua_han(han: str) -> None:
+    """Gỡ FK `quote_snapshots.confirmation_message_id -> messages(id)` cho hội thoại hết thời hạn lưu trữ."""
+    if not (callable(getattr(db, "pool", None)) and getattr(db, "_pool", True) is not None):
+        return
+    co_qs = await db.fetchrow("SELECT to_regclass('public.quote_snapshots') IS NOT NULL AS co")
+    if not bool((co_qs or {}).get("co")):
+        return
+    await db.execute(
+        """
+        UPDATE quote_snapshots
+        SET confirmation_message_id = NULL,
+            confirmation_source = CASE
+                WHEN confirmation_source = 'customer_message' THEN 'staff_manual'
+                ELSE confirmation_source
+            END,
+            confirmed_by = CASE
+                WHEN confirmation_source IN ('customer_message', 'staff_manual')
+                THEN COALESCE(NULLIF(btrim(confirmed_by), ''), 'retention_cleanup')
+                ELSE confirmed_by
+            END,
+            staff_confirmation_note = CASE
+                WHEN confirmation_source IN ('customer_message', 'staff_manual') THEN $2
+                ELSE NULL
+            END,
+            updated_at = now()
+        WHERE conversation_id IN (
+                  SELECT id FROM conversations WHERE updated_at < now() - ($1 || ' days')::interval
+              )
+           OR confirmation_message_id IN (
+                  SELECT m.id FROM messages m
+                  JOIN conversations cv ON cv.id = m.conversation_id
+                  WHERE cv.updated_at < now() - ($1 || ' days')::interval
+              )
+        """,
+        han,
+        AN_DANH,
+    )
+
 
 async def don_theo_thoi_han(chi_dem: bool = False) -> dict:
     """
@@ -1108,8 +1795,9 @@ async def don_theo_thoi_han(chi_dem: bool = False) -> dict:
     if chi_dem or not (n or n_ghi_nho or n_su_kien or ho_so_qua_han):
         return {**ra, "da_xoa": 0}
 
-    # Thứ tự: hội thoại trước, rồi mới ẩn danh hồ sơ CRM (truy vấn ở trên đã
-    # coi hội thoại quá hạn như đã mất).
+    # Thứ tự: gỡ tham chiếu tin nhắn trên quote cũ, xoá hội thoại trước, rồi mới ẩn danh hồ sơ CRM
+    # (truy vấn ở trên đã coi hội thoại quá hạn như đã mất).
+    await _go_tham_chieu_tin_nhan_quote_qua_han(han)
     da_xoa = _dem(await db.execute(
         "DELETE FROM conversations WHERE updated_at < now() - ($1 || ' days')::interval",
         han,
@@ -1145,9 +1833,17 @@ _SQL_HO_SO_CRM_QUA_HAN = (
     "  AND NOT EXISTS (SELECT 1 FROM conversations cv WHERE cv.contact_id = c.id "
     "                  AND cv.updated_at >= now() - ($1 || ' days')::interval) "
     "  AND NOT EXISTS (SELECT 1 FROM contacts gop WHERE gop.merged_into = c.id) "
-    "  AND (c.phone IS NULL OR NOT EXISTS ("
+    "  AND NOT EXISTS ("
     "        SELECT 1 FROM orders o "
-    "        WHERE o.trang_thai NOT IN ('da_huy', 'da_giao') "
-    "          AND right(regexp_replace(o.khach_sdt, '\\D', '', 'g'), 9) "
-    "              = right(regexp_replace(c.phone, '\\D', '', 'g'), 9)))"
+    "        WHERE ("
+    "            o.contact_id = c.id "
+    "            OR EXISTS (SELECT 1 FROM conversations cv_o WHERE cv_o.id = o.conversation_id AND cv_o.contact_id = c.id) "
+    "            OR (c.phone IS NOT NULL AND right(regexp_replace(o.khach_sdt, '\\D', '', 'g'), 9) "
+    "                = right(regexp_replace(c.phone, '\\D', '', 'g'), 9))"
+    "        ) "
+    "          AND ("
+    "            o.trang_thai NOT IN ('da_huy', 'da_giao', 'hoan_tat') "
+    f"           OR {_SQL_DIEU_KIEN_DON_CON_NGHIA_VU}"
+    "          )"
+    "      )"
 )

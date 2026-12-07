@@ -150,7 +150,19 @@ class PostgresRetentionRepository:
                       (SELECT count(*) FROM contact_notes
                        WHERE contact_id=$1) AS notes,
                       (SELECT count(*) FROM contact_consents
-                       WHERE contact_id=$1) AS consents
+                       WHERE contact_id=$1) AS consents,
+                      CASE WHEN to_regclass('public.contact_addresses') IS NULL THEN 0 ELSE (
+                          SELECT count(*) FROM contact_addresses WHERE contact_id=$1
+                      ) END AS addresses,
+                      CASE WHEN to_regclass('public.contact_erp_links') IS NULL THEN 0 ELSE (
+                          SELECT count(*) FROM contact_erp_links WHERE contact_id=$1 AND status='active'
+                      ) END AS erp_links,
+                      CASE WHEN EXISTS (
+                          SELECT 1 FROM information_schema.columns
+                          WHERE table_name='ho_so_khach' AND column_name='contact_id'
+                      ) THEN (
+                          SELECT count(*) FROM ho_so_khach WHERE contact_id=$1
+                      ) ELSE 0 END AS ai_memory_rows
                     """,
                     current["contact_id"],
                 )
@@ -224,3 +236,27 @@ async def execute_retention_dry_run(
     repository: PostgresRetentionRepository = Depends(get_retention_repository),
 ):
     return await _call(repository.execute_dry_run(job_id, actor_id=_actor(user)))
+
+
+@router.post("/jobs/{job_id}/continue-pending")
+async def continue_pending_retention_job(
+    job_id: UUID,
+    user: dict = Depends(can_quyen("khach.xoa")),
+):
+    """Tiếp tục xử lý và hoàn tất phiếu xóa `status = 'running'` còn chờ từ Phase 1 hoặc sau khi ERPNext phục hồi (`PDPL`)."""
+    from agent.core import du_lieu_ca_nhan
+
+    try:
+        return await du_lieu_ca_nhan.tiep_tuc_hoan_tat_phieu_xoa_treo(
+            job_id,
+            actor=str(user.get("ten_dang_nhap") or user.get("id") or "system"),
+            actor_user=user,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except du_lieu_ca_nhan.ConNghiaVuChuaHoanTat as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc

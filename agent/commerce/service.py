@@ -770,6 +770,69 @@ async def _khoa_tu_van_don_trong_tx(conn: Any, order_id: UUID) -> None:
     )
 
 
+async def _khoa_va_kiem_dong_bo_danh_tinh_voucher_trong_tx(
+    conn: Any,
+    *,
+    contact_id: UUID | None,
+) -> None:
+    """Khóa `contacts` ĐẦU TIÊN trong PG TX 1 trước khi ghi `commerce_commands` (`PG0-03`, `INV-05`).
+
+    - Tuần tự hóa an toàn (0 deadlock) với `IdentityService.merge_contacts`/`unmerge_contact` vốn cũng khóa `contacts` đầu tiên.
+    - Nếu hồ sơ khách hàng vừa bị gộp/xóa giữa bước kiểm giá HTTP và bước claim lệnh -> trả `409` yêu cầu báo giá lại trên hồ sơ mới.
+    - Nếu cụm hồ sơ khách hàng đang có bản ghi `contact_merges.voucher_sync_status IN ('pending', 'failed')`
+      (do gộp/tách đồng thời chưa đồng bộ xong sổ cái voucher với ERPNext) -> chặn fail-closed `503 VOUCHER_MERGE_SYNC_PENDING`.
+    """
+    if contact_id is None:
+        return
+    from agent.core import kho  # noqa: PLC0415
+
+    c_row = await conn.fetchrow(
+        "SELECT id, status, merged_into FROM contacts WHERE id = $1 FOR UPDATE",
+        contact_id,
+    )
+    if c_row is None or str(c_row["status"]) != "active":
+        raise LoiNghiepVuThuongMai(
+            409,
+            "CONTACT_IDENTITY_CHANGED_RETRY_REQUIRED",
+            "Hồ sơ khách hàng vừa thay đổi trạng thái định danh (gộp/xóa) trong lúc xác nhận đơn; "
+            "vui lòng tạo lại báo giá trên hồ sơ hiện hành để bảo đảm đúng hạn mức khách hàng.",
+        )
+    co_cot = await conn.fetchval(
+        "SELECT 1 FROM information_schema.columns "
+        "WHERE table_name = 'contact_merges' AND column_name = 'voucher_sync_status'"
+    )
+    if not co_cot or not kho.la_che_do_single_sor_erpnext():
+        return
+    treo = await conn.fetchrow(
+        """
+        WITH RECURSIVE related_contacts AS (
+            SELECT $1::uuid AS cid, 0 AS depth
+            UNION
+            SELECT c.id, rc.depth + 1
+            FROM contacts c
+            JOIN related_contacts rc ON c.merged_into = rc.cid
+            WHERE rc.depth < 16
+        )
+        SELECT m.id
+        FROM contact_merges m
+        WHERE m.voucher_sync_status IN ('pending', 'failed')
+          AND (
+              m.source_contact_id IN (SELECT cid FROM related_contacts)
+              OR m.target_contact_id IN (SELECT cid FROM related_contacts)
+          )
+        LIMIT 1
+        """,
+        contact_id,
+    )
+    if treo is not None:
+        raise LoiNghiepVuThuongMai(
+            503,
+            "VOUCHER_MERGE_SYNC_PENDING",
+            f"Sổ cái hạn mức voucher của lịch sử gộp/tách khách ({treo['id']}) chưa đồng bộ xong sang ERPNext; "
+            "tạm chặn giao dịch để bảo vệ hạn mức voucher theo khách hàng (PG0-03).",
+        )
+
+
 def _chuyen_loi_erp_sang_nghiep_vu(exc: LoiPhanLoaiERP) -> LoiNghiepVuThuongMai:
     mac_dinh = 503 if isinstance(exc, (LoiKetNoiHoacHeThongERP, LoiChuaXacDinhKetQuaERP)) else 422
     status = int(exc.http_status or mac_dinh)
@@ -2353,10 +2416,25 @@ async def tao_bao_gia_song(
             f"Giảm giá phí vận chuyển ({eff_ship_disc}) không được vượt quá phí vận chuyển gốc ({eff_ship_fee}).",
         )
 
-    # Bước 2 (ngoài PG TX): gọi RPC `quote_order` sống trên ERPNext.
+    # Bước 2 (ngoài PG TX): đồng bộ bù lịch sử gộp/tách voucher còn treo (nếu có) rồi gọi RPC `quote_order` sống trên ERPNext.
     erp = await lay_nguon_erpnext_v2(adapter)
     norm_items = _chuan_hoa_gio_hang_dau_vao(items, default_warehouse=getattr(erp, "_ma_kho", ""))
     khang_dinh_khong_giu_pg_tx_qua_http("quote_order")
+    if ctx.get("contact_id") is not None:
+        from agent.omnichannel.identity import ContactConflict, bao_dam_dong_bo_voucher_lien_quan_ngoai_tx
+
+        try:
+            await bao_dam_dong_bo_voucher_lien_quan_ngoai_tx(
+                [UUID(str(ctx["contact_id"]))],
+                adapter=erp,
+                fail_closed=True,
+            )
+        except ContactConflict as exc_vs:
+            raise LoiNghiepVuThuongMai(
+                503,
+                "VOUCHER_MERGE_SYNC_PENDING",
+                str(exc_vs),
+            ) from exc_vs
     try:
         company = await erp.lay_company_mac_dinh() if hasattr(erp, "lay_company_mac_dinh") else getattr(erp, "_company", "")
         quote_req: dict[str, Any] = {
@@ -3721,6 +3799,21 @@ async def duyet_va_xac_nhan_don(
     # Bước 4 (ngoài PG TX!): Phân giải `Customer` ERPNext và kiểm tra sống giá/khuyến mãi/tồn kho
     erp = await lay_nguon_erpnext_v2(adapter)
     khang_dinh_khong_giu_pg_tx_qua_http("bao_dam_khach_v2 & kiểm tra sống báo giá trước confirm")
+    if ctx.get("contact_id") is not None:
+        from agent.omnichannel.identity import ContactConflict, bao_dam_dong_bo_voucher_lien_quan_ngoai_tx
+
+        try:
+            await bao_dam_dong_bo_voucher_lien_quan_ngoai_tx(
+                [UUID(str(ctx["contact_id"]))],
+                adapter=erp,
+                fail_closed=True,
+            )
+        except ContactConflict as exc_vs:
+            raise LoiNghiepVuThuongMai(
+                503,
+                "VOUCHER_MERGE_SYNC_PENDING",
+                str(exc_vs),
+            ) from exc_vs
     try:
         erp_customer_id = await erp.bao_dam_khach_v2(
             cskh_contact_id=str(ctx["contact_id"]),
@@ -3767,14 +3860,28 @@ async def duyet_va_xac_nhan_don(
             chi_tiet={"expected_quote_hash": snap_doc["quote_hash"], "live_quote_hash": live_hash},
         )
 
-    # Bước 5, 6, 7 (PG TX 1 ngắn): Claim nguyên tử `quote_token` + tạo/khóa đơn + ghi `commerce_commands` -> ĐÓNG TX!
+    # Bước 5, 6, 7 (PG TX 1 ngắn): Khóa `contacts` đầu tiên (chống đua Merge/Unmerge), claim `quote_token` + ghi `commerce_commands` -> ĐÓNG TX!
     async with _giao_dich_pg_ngan() as conn:
+        await _khoa_va_kiem_dong_bo_danh_tinh_voucher_trong_tx(
+            conn,
+            contact_id=_ep_uuid(ctx["contact_id"], ten_truong="contact_id") if ctx.get("contact_id") else None,
+        )
         snap_lock = await conn.fetchrow(
             "SELECT * FROM quote_snapshots WHERE quote_token = $1 FOR UPDATE",
             qt_hieu_luc,
         )
         if snap_lock is None:
             raise LoiNghiepVuThuongMai(404, "QUOTE_NOT_FOUND", f"Không tìm thấy báo giá '{qt_hieu_luc}'.")
+        if (
+            ctx.get("contact_id") is not None
+            and snap_lock.get("contact_id") is not None
+            and UUID(str(snap_lock["contact_id"])) != UUID(str(ctx["contact_id"]))
+        ):
+            raise LoiNghiepVuThuongMai(
+                409,
+                "CONTACT_IDENTITY_CHANGED_RETRY_REQUIRED",
+                "Danh tính khách hàng trên báo giá vừa thay đổi do thao tác gộp/tách hồ sơ; vui lòng tạo lại báo giá.",
+            )
         if snap_lock["expires_at"] <= await conn.fetchval("SELECT now()"):
             await conn.execute(
                 "UPDATE quote_snapshots SET status = 'expired', updated_at = now() WHERE quote_token = $1",
@@ -4378,6 +4485,21 @@ async def sua_don_truoc_ban_giao(
     # Bước 2 (ngoài PG TX): Kiểm tra sống lại giá/voucher/tồn kho khi sửa sản phẩm/voucher
     if che_do_sua == "items_or_promo" and snap_amend is not None:
         khang_dinh_khong_giu_pg_tx_qua_http("quote_order kiểm sống trước amend")
+        if don_doc.get("contact_id") is not None:
+            from agent.omnichannel.identity import ContactConflict, bao_dam_dong_bo_voucher_lien_quan_ngoai_tx
+
+            try:
+                await bao_dam_dong_bo_voucher_lien_quan_ngoai_tx(
+                    [UUID(str(don_doc["contact_id"]))],
+                    adapter=erp,
+                    fail_closed=True,
+                )
+            except ContactConflict as exc_vs:
+                raise LoiNghiepVuThuongMai(
+                    503,
+                    "VOUCHER_MERGE_SYNC_PENDING",
+                    str(exc_vs),
+                ) from exc_vs
         try:
             live_chk = await erp.quote_order(
                 {
@@ -4408,8 +4530,13 @@ async def sua_don_truoc_ban_giao(
                 "Giá bán hoặc chính sách khuyến mãi đã thay đổi trước khi thực thi sửa đơn; cần báo giá lại.",
             )
 
-    # Bước 3 (PG TX 1 ngắn): Khóa tư vấn + khóa dòng `orders`, kiểm `expected_revision` & `OPEN-09`, ghi `commerce_commands`
+    # Bước 3 (PG TX 1 ngắn): Khóa `contacts` đầu tiên (nếu sửa sản phẩm/voucher), khóa tư vấn + khóa dòng `orders`, kiểm `expected_revision` & `OPEN-09`, ghi `commerce_commands`
     async with _giao_dich_pg_ngan() as conn:
+        if che_do_sua == "items_or_promo" and don_doc.get("contact_id") is not None:
+            await _khoa_va_kiem_dong_bo_danh_tinh_voucher_trong_tx(
+                conn,
+                contact_id=UUID(str(don_doc["contact_id"])),
+            )
         await _khoa_tu_van_don_trong_tx(conn, oid)
         don_tx = await _kiem_pham_vi_don_hien_hanh(
             conn,

@@ -860,6 +860,25 @@ class TapPhuongThucErpNextV2:
 
             ma_ket_qua: str | None = None
             try:
+                # DO-02 / KH-12: Nếu hồ sơ Customer 360 đã có liên kết ERP chính (`preferred_erp_id` từ `contact_erp_links`,
+                # kể cả liên kết kế thừa từ hồ sơ nguồn đã gộp sang mà không sửa `custom_cskh_contact_id` gốc trên ERPNext),
+                # xác minh Customer đó đang hoạt động (`disabled=0`) và tái sử dụng ngay thay vì tạo bản sao mới.
+                if preferred_erp_id:
+                    try:
+                        goi_pref = await self._request_v2(
+                            "GET",
+                            f"/api/resource/Customer/{quote(preferred_erp_id, safe='')}",
+                            ngu_canh=f"kiểm tra Customer chính đã liên kết {preferred_erp_id}",
+                            la_thao_tac_ghi=False,
+                        )
+                        doc_pref = dict(goi_pref.get("data") or {})
+                        if doc_pref.get("name") and int(bool(doc_pref.get("disabled", 0))) == 0:
+                            ma_ket_qua = str(doc_pref["name"])
+                            return ma_ket_qua
+                    except LoiTuChoiNghiepVuERP as exc_pref:
+                        if exc_pref.phan_loai != PhanLoaiLoiERP.KHONG_TIM_THAY:
+                            raise
+
                 ds_tim = await self._tim_khach_erp_theo_contact_v2(cid)
                 if ds_tim:
                     ma_ket_qua = self._chon_khach_erp_tat_dinh(
@@ -3018,6 +3037,182 @@ class TapPhuongThucErpNextV2:
             ngu_canh="đọc danh sách chính sách khuyến mãi",
             la_thao_tac_ghi=False,
         )
+
+    async def an_danh_khach_v2(
+        self,
+        sdt: str = "",
+        *,
+        erp_customer_ids: Sequence[str] = (),
+        contact_ids: Sequence[str] = (),
+    ) -> dict[str, Any]:
+        """Ẩn danh toàn bộ bản ghi `Customer` ERPNext `1:N` liên kết với khách hàng (`PDPL`, `DO-02`, `INV-19`).
+
+        - Giữ nguyên định danh chứng từ `Customer.name` và toàn bộ `Sales Order` lịch sử để tuân thủ Luật Kế toán 10 năm.
+        - Xóa sạch họ tên nhận dạng (`customer_name` -> `[đã ẩn danh theo yêu cầu]`), `mobile_no`, `email_id`, `primary_address`
+          và gỡ `custom_cskh_contact_id` để các giao dịch tương lai không nhận dạng ngược lại người đã yêu cầu xóa.
+        """
+        from agent.core.du_lieu_ca_nhan import AN_DANH  # noqa: PLC0415
+
+        tap_ten: set[str] = {str(x).strip() for x in (erp_customer_ids or ()) if str(x).strip()}
+        tap_cid: list[str] = sorted({str(x).strip() for x in (contact_ids or ()) if str(x).strip()})
+        sdt_sach = (sdt or "").strip()
+
+        for cid_item in tap_cid:
+            goi_cid = await self._request_v2(
+                "GET",
+                "/api/resource/Customer",
+                ngu_canh=f"tìm Customer ERPNext theo custom_cskh_contact_id={cid_item} để ẩn danh",
+                la_thao_tac_ghi=False,
+                params={
+                    "filters": json.dumps([["custom_cskh_contact_id", "=", cid_item]]),
+                    "fields": json.dumps(["name"]),
+                    "limit_page_length": "50",
+                },
+            )
+            for row in goi_cid.get("data") or []:
+                if isinstance(row, Mapping) and row.get("name"):
+                    tap_ten.add(str(row["name"]))
+
+        if sdt_sach:
+            goi_sdt = await self._request_v2(
+                "GET",
+                "/api/resource/Customer",
+                ngu_canh="tìm Customer ERPNext theo mobile_no để ẩn danh",
+                la_thao_tac_ghi=False,
+                params={
+                    "filters": json.dumps([["mobile_no", "=", sdt_sach]]),
+                    "fields": json.dumps(["name"]),
+                    "limit_page_length": "50",
+                },
+            )
+            for row in goi_sdt.get("data") or []:
+                if isinstance(row, Mapping) and row.get("name"):
+                    tap_ten.add(str(row["name"]))
+
+        da_an_danh: list[str] = []
+        for cust_name in sorted(tap_ten):
+            qcust = quote(cust_name, safe="")
+            try:
+                # 1. Đọc `Customer` để tìm `customer_primary_contact` / `customer_primary_address`
+                #    (trên Frappe v15, `Customer.mobile_no` và `email_id` là trường `fetch_from` tự động
+                #    kéo lại từ `Contact` chính nếu không xóa `phone_nos`/`email_ids` trên `Contact` trước!).
+                doc_get = await self._request_v2(
+                    "GET",
+                    f"/api/resource/Customer/{qcust}",
+                    ngu_canh=f"đọc Customer ERPNext {cust_name} trước khi ẩn danh",
+                    la_thao_tac_ghi=False,
+                )
+                cust_data = doc_get.get("data") if isinstance(doc_get.get("data"), Mapping) else {}
+                contact_names: set[str] = set()
+                address_names: set[str] = set()
+                if str(cust_data.get("customer_primary_contact") or "").strip():
+                    contact_names.add(str(cust_data["customer_primary_contact"]).strip())
+                if str(cust_data.get("customer_primary_address") or "").strip():
+                    address_names.add(str(cust_data["customer_primary_address"]).strip())
+
+                # Quét thêm mọi `Contact` và `Address` gắn qua `Dynamic Link` tới `Customer` này
+                with_dyn_filter = json.dumps(
+                    [
+                        ["Dynamic Link", "link_doctype", "=", "Customer"],
+                        ["Dynamic Link", "link_name", "=", cust_name],
+                    ]
+                )
+                try:
+                    ds_ct = await self._request_v2(
+                        "GET",
+                        "/api/resource/Contact",
+                        ngu_canh=f"tìm Contact gắn với Customer {cust_name}",
+                        la_thao_tac_ghi=False,
+                        params={"filters": with_dyn_filter, "fields": json.dumps(["name"]), "limit_page_length": "50"},
+                    )
+                    for r_ct in ds_ct.get("data") or []:
+                        if isinstance(r_ct, Mapping) and r_ct.get("name"):
+                            contact_names.add(str(r_ct["name"]))
+                except LoiTuChoiNghiepVuERP:
+                    pass
+
+                for ct_name in sorted(contact_names):
+                    try:
+                        await self._request_v2(
+                            "PUT",
+                            f"/api/resource/Contact/{quote(ct_name, safe='')}",
+                            ngu_canh=f"ẩn danh Contact ERPNext {ct_name}",
+                            la_thao_tac_ghi=True,
+                            json_body={
+                                "first_name": AN_DANH,
+                                "middle_name": "",
+                                "last_name": "",
+                                "phone": "",
+                                "mobile_no": "",
+                                "email_id": "",
+                                "phone_nos": [],
+                                "email_ids": [],
+                            },
+                        )
+                    except LoiTuChoiNghiepVuERP as exc_ct:
+                        if exc_ct.phan_loai != PhanLoaiLoiERP.KHONG_TIM_THAY:
+                            raise
+
+                try:
+                    ds_ad = await self._request_v2(
+                        "GET",
+                        "/api/resource/Address",
+                        ngu_canh=f"tìm Address gắn với Customer {cust_name}",
+                        la_thao_tac_ghi=False,
+                        params={"filters": with_dyn_filter, "fields": json.dumps(["name"]), "limit_page_length": "50"},
+                    )
+                    for r_ad in ds_ad.get("data") or []:
+                        if isinstance(r_ad, Mapping) and r_ad.get("name"):
+                            address_names.add(str(r_ad["name"]))
+                except LoiTuChoiNghiepVuERP:
+                    pass
+
+                for ad_name in sorted(address_names):
+                    try:
+                        await self._request_v2(
+                            "PUT",
+                            f"/api/resource/Address/{quote(ad_name, safe='')}",
+                            ngu_canh=f"ẩn danh Address ERPNext {ad_name}",
+                            la_thao_tac_ghi=True,
+                            json_body={
+                                "address_title": AN_DANH,
+                                "address_line1": AN_DANH,
+                                "address_line2": "",
+                                "phone": "",
+                                "email_id": "",
+                            },
+                        )
+                    except LoiTuChoiNghiepVuERP as exc_ad:
+                        if exc_ad.phan_loai != PhanLoaiLoiERP.KHONG_TIM_THAY:
+                            raise
+
+                await self._request_v2(
+                    "PUT",
+                    f"/api/resource/Customer/{qcust}",
+                    ngu_canh=f"ẩn danh Customer ERPNext {cust_name}",
+                    la_thao_tac_ghi=True,
+                    json_body={
+                        "customer_name": AN_DANH,
+                        "customer_primary_contact": None,
+                        "customer_primary_address": None,
+                        "mobile_no": None,
+                        "email_id": None,
+                        "primary_address": None,
+                        "custom_cskh_contact_id": None,
+                    },
+                )
+                da_an_danh.append(cust_name)
+            except LoiTuChoiNghiepVuERP as exc:
+                if exc.phan_loai == PhanLoaiLoiERP.KHONG_TIM_THAY:
+                    # Bản ghi liên kết cũ không còn tồn tại trên ERPNext -> không còn giữ PII trên ERPNext
+                    continue
+                raise
+
+        return {
+            "so_ban_ghi": len(da_an_danh),
+            "anonymized_customer_ids": da_an_danh,
+            "requested_customer_ids": sorted(tap_ten),
+        }
 
     async def sync_coupon_usage_contact_merge(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         if not str(payload.get("idempotency_key") or "").strip():

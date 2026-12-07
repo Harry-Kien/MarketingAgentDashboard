@@ -178,6 +178,8 @@ async def pdpd_xin_duyet(sdt: str, body: XinDuyetXoaIn,
             sdt, ly_do=body.ly_do,
             nguoi_id=nguoi["id"], nguoi_ten=nguoi["ten_dang_nhap"],
         )
+    except du_lieu_ca_nhan.ConNghiaVuChuaHoanTat as exc:
+        raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -206,6 +208,8 @@ async def pdpd_xoa(sdt: str, body: XoaDuLieuIn,
         # 409 chứ không 422: người vận hành không gõ sai gì cả, chỉ là chưa
         # có người thứ hai duyệt. 422 đẩy họ đi soi lại ô nhập trong khi thứ
         # cần làm nằm ở màn khác.
+        raise HTTPException(409, str(exc)) from exc
+    except du_lieu_ca_nhan.ConNghiaVuChuaHoanTat as exc:
         raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

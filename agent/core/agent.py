@@ -821,10 +821,16 @@ async def respond(
         # Quét lời khách TRƯỚC khi dựng ngữ cảnh, để điều vừa nói có mặt
         # ngay trong lượt này chứ không phải chờ tới lượt sau.
         await _ghi_ho_so(
-            ho_so_khach.tu_tin_nhan(customer_ref, channel, question),
+            ho_so_khach.tu_tin_nhan(
+                customer_ref, channel, question, conversation_id=conversation_id
+            ),
             conversation_id, "tu_tin_nhan",
         )
-        if (ngu_canh_khach := await ho_so_khach.lam_ngu_canh(customer_ref, channel)):
+        if (
+            ngu_canh_khach := await ho_so_khach.lam_ngu_canh(
+                customer_ref, channel, conversation_id=conversation_id
+            )
+        ):
             # Hồ sơ khách là dữ liệu CỦA KHÁCH: che. Tài liệu cửa hàng thì
             # KHÔNG — hotline, số tài khoản của shop mà thành [SĐT_1] là model
             # có thể lấy số của shop điền vào khach_sdt.
@@ -1111,7 +1117,11 @@ async def respond(
                 if customer_ref:
                     await _ghi_ho_so(
                         ho_so_khach.tu_tool(
-                            customer_ref, channel, call["name"], tham_so or {}
+                            customer_ref,
+                            channel,
+                            call["name"],
+                            tham_so or {},
+                            conversation_id=conversation_id,
                         ),
                         conversation_id, "tu_tool",
                     )

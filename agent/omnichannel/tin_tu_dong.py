@@ -359,7 +359,8 @@ def chuan_hoa(d: Mapping[str, Any], *, kenh_hop_le: Iterable[str]) -> dict[str, 
     if not 1 <= so_phut <= 1440:
         raise TinTuDongHong("số phút chờ cần 1–1440")
     try:
-        thu_tu = int(d.get("thu_tu") if d.get("thu_tu") is not None else 100)
+        tt = d.get("thu_tu")
+        thu_tu = int(tt) if tt is not None else 100
     except (TypeError, ValueError):
         raise TinTuDongHong("thứ tự phải là số nguyên") from None
     if not 0 <= thu_tu <= 10000:

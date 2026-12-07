@@ -247,6 +247,8 @@ def test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao(app_that, 
     assert [q["ten"] for q in qt.get("/api/tu-dong").json()["quy_tac"]] == [
         "Gắn thẻ khách mới", "Hỏi giá sỉ", "Hỏi ship"]
     qd = {q["ten"]: q for q in qt.get("/api/tu-dong").json()["quy_tac"]}
-    assert qd["Hỏi ship"]["lan_chay_cuoi"]["ket_qua"] == "da_lam"
+    # Việc «Kiểm phí ship» đã tạo ở BƯỚC 4 — lần khớp sau bỏ qua (một lần mỗi hội thoại).
+    assert qd["Hỏi ship"]["lan_chay_cuoi"]["ket_qua"] == "bo_qua"
+    assert qd["Hỏi ship"]["bay_ngay"]["da_lam"] == 1
     lc = qt.get(f"/api/tu-dong/lan-chay?quy_tac_id={id_['Hỏi giá sỉ']}").json()["lan_chay"]
     assert len(lc) == 2 and all(x["quy_tac"] == "Hỏi giá sỉ" for x in lc)

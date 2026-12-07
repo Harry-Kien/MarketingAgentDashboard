@@ -20,7 +20,7 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** 
 | 4 | Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | Đạt | 9/9 (+1 ngoài phạm vi) | 20 | 19 |
 | 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 6/7 | 15 | 4, 9 |
 | 6 | Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | Đạt | 6/6 | 14 | — |
-| 7 | Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | Đạt | 11/11 | 25 | 13 |
+| 7 | Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | Đạt | 14/14 | 42 | 13 |
 | 8 | Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | Đạt | 12/12 (+2 ngoài phạm vi) | 33 | 4, 16, 17 |
 | 9 | Phân biệt hội thoại nhóm và cá nhân | Đạt | 7/7 (+1 ngoài phạm vi) | 17 | — |
 | 10 | Media khách gửi | Đạt | 8/8 | 26 | — |
@@ -161,7 +161,7 @@ Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **100** h
 6. Công việc (`congviec`) — tab: Tổng quan ca trực (`cv-ca-truc`), Danh sách công việc (`cv-danh-sach`)
 7. Phân tích (`sohieu`)
 8. Cài đặt & Quản trị (thu gọn được)
-    - Cấu hình chung (`cauhinhchung`) — tab: Thẻ phân loại (`cc-nhan`), Tin nhắn & Quy tắc tự động (`cc-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
+    - Cấu hình chung (`cauhinhchung`) — tab: Thẻ phân loại (`cc-nhan`), Tin nhắn tự động (`cc-tin-tu-dong`), Mẫu trả lời & Quy tắc tự động (`cc-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
     - Cấu hình AI Agent (`cauhinhai`) — tab: Cấu hình cơ bản (`ai-co-ban`), Tri thức (RAG) (`ai-tri-thuc`), Kỹ năng & Công cụ (`ai-ky-nang`), Ủy quyền (`ai-chinh-sach`), Phòng thử (`ai-phong-thu`)
     - Nhân sự & Phân quyền (`nhansu`) — tab: Nhân viên (`ns-nhan-vien`), Vai trò & Quyền (`ns-vai-tro`), Lịch sử (`ns-lich-su`), Lịch ca (`ns-lich-ca`)
     - Hệ thống & Nhật ký (`hethong`) — tab: Sức khoẻ hệ thống (`ht-suc-khoe`), Sao lưu & Bảo trì (`ht-sao-luu`), Nhật ký hoạt động (`ht-nhat-ky`)
@@ -243,22 +243,25 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 13 — Quy t
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|
 | 7.1 | Mẫu trả lời nhanh: tạo/tìm/sửa/xoá, mã tắt; nhân viên dùng được, không sửa được | Đạt | `test_api_tra_loi_nhanh::test_tao_tim_sua_xoa`<br>`test_api_tra_loi_nhanh::test_ma_trung_la_409`<br>`test_api_tra_loi_nhanh::test_nhan_vien_dung_duoc_khong_sua_duoc` |
-| 7.2 | Cụm cấm của luật quảng cáo mỹ phẩm bị chặn cả lúc tạo lẫn lúc sửa mẫu; mẫu bị sửa thành câu cấm thì quy tắc không gửi | Đạt | `test_api_tra_loi_nhanh::test_cum_cam_quang_cao_khong_luu_duoc`<br>`test_api_tra_loi_nhanh::test_sua_mau_thanh_cau_cam_cung_bi_chan`<br>`test_tu_dong::test_mau_bi_sua_thanh_cau_cam_thi_khong_gui` |
+| 7.2 | Cụm cấm của luật quảng cáo mỹ phẩm bị chặn cả lúc tạo lẫn lúc sửa mẫu và tin tự động; tin tự động bị sửa thẳng thành câu cấm thì không gửi (soi lại lúc gửi) | Đạt | `test_api_tra_loi_nhanh::test_cum_cam_quang_cao_khong_luu_duoc`<br>`test_api_tra_loi_nhanh::test_sua_mau_thanh_cau_cam_cung_bi_chan`<br>`test_tin_tu_dong::test_api_422_cum_cam_tu_khoa_rong_kenh_la`<br>`test_tin_tu_dong::test_noi_dung_bi_sua_thanh_cau_cam_thi_hong_va_bao` |
 | 7.3 | Chèn mẫu bằng "/" trong ô soạn | Đạt | `test_tu_dong_giao_dien::test_go_gach_cheo_chen_mau_tra_loi_nhanh`<br>`test_tu_dong_giao_dien::test_o_nhan_tin_gan_khung_mau` |
 | 7.4 | Thứ tự ưu tiên ổn định (thứ tự → lúc tạo → id); "dừng xét quy tắc sau" | Đạt | `test_tu_dong::test_thu_tu_on_dinh_cung_so_uu_tien`<br>`test_tu_dong::test_dung_xet_quy_tac_sau` |
-| 7.5 | Xung đột: tối đa MỘT tin tự động mỗi tin khách; nhãn/việc gộp; chuyển người quy tắc đầu thắng; mẫu của quy tắc chuyển người thay câu báo cố định | Đạt | `test_tu_dong::test_nhieu_quy_tac_khop_khach_nhan_mot_tin_nhan_gop`<br>`test_tu_dong::test_chuyen_nguoi_uu_tien_hon_thi_mau_sau_nhuong`<br>`test_tu_dong::test_mau_cua_quy_tac_chuyen_nguoi_la_cau_bao`<br>`test_tu_dong::test_viec_cung_tieu_de_chi_tao_mot` |
+| 7.5 | Xung đột: tối đa MỘT tin tự động mỗi tin khách, ưu tiên Từ khoá → Ngoài giờ → Chào mừng (câu đã gửi thì câu kế tiếp được xét); nhãn/việc của mọi quy tắc khớp gộp; quy tắc chuyển người thì khách nhận câu báo chuyển người | Đạt | `test_tin_tu_dong::test_uu_tien_tu_khoa_roi_ngoai_gio_roi_chao_mung`<br>`test_tin_tu_dong::test_cau_da_gui_thi_cau_ke_tiep_duoc_xet_va_khong_ghi_nhieu`<br>`test_tu_dong::test_nhieu_quy_tac_khop_nhan_viec_gop_khong_gui_tin`<br>`test_tu_dong::test_quy_tac_chuyen_nguoi_con_gui_mau_thi_khach_nhan_cau_bao`<br>`test_tu_dong::test_viec_cung_tieu_de_chi_tao_mot` |
 | 7.6 | Kiểm lúc lưu chặn quy tắc mâu thuẫn; "một lần" tính theo từng loại hành động | Đạt | `test_tu_dong::test_kiem_luc_luu_chan_mau_thuan`<br>`test_tu_dong::test_mot_lan_tinh_theo_tung_loai_hanh_dong` |
-| 7.7 | Chống trùng với AI: AI nhường đúng tin quy tắc đã gửi mẫu (trừ khi bật "cho AI trả lời"); nhường đặt sau các nhánh giao người | Đạt | `test_tu_dong::test_cho_ai_tra_loi_thi_ai_khong_nhuong`<br>`test_tu_dong::test_ai_nhuong_dat_sau_cac_nhanh_chuyen_nguoi` |
-| 7.8 | Không gửi mẫu khi nhân viên đang tiếp, đang duyệt trước khi gửi, khách đòi gặp người, hội thoại nhóm — gắn nhãn/tạo việc vẫn chạy | Đạt | `test_tu_dong::test_nguoi_dang_tiep_thi_khong_gui_mau`<br>`test_tu_dong::test_khong_gui_mau_nhung_van_gan_nhan` |
-| 7.9 | Mẫu đang được quy tắc bật dùng thì không đổi mã / xoá được (409) | Đạt | `test_api_tra_loi_nhanh::test_doi_ma_hoac_xoa_mau_quy_tac_dang_dung_la_409` |
-| 7.10 | Biểu mẫu ba nhóm Thông tin · Nếu · Thì; câu chính sách; lần chạy cuối, lỗi cuối, nhật ký từng quy tắc | Đạt | `test_tu_dong_giao_dien::test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o`<br>`test_tu_dong_giao_dien::test_chinh_sach_hien_cho_nguoi_van_hanh`<br>`test_tu_dong_giao_dien::test_dong_quy_tac_hien_dau_vet_chay` |
-| 7.11 | Quy tắc cấu hình trên dashboard chạy đúng trên luồng tin vào thật (đầu–cuối) | Đạt | `test_tu_dong_dau_cuoi::test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao` |
+| 7.7 | Chống trùng với AI: AI phụ trách thì chào mừng, ngoài giờ, từ khoá NHƯỜNG AI; từ khoá bật "trả lời thay AI" thì gửi và AI bỏ qua đúng tin đó; bảng nhường trên màn hình khớp luật trong mã; nhường đặt sau các nhánh giao người | Đạt | `test_tin_tu_dong::test_nhuong_ai`<br>`test_tin_tu_dong::test_tu_khoa_tra_loi_thay_ai_va_khong_lap_trong_24_gio`<br>`test_tin_tu_dong::test_bang_nhuong_tren_man_hinh_khop_luat_trong_ma`<br>`test_tu_dong::test_ai_nhuong_dat_sau_cac_nhanh_chuyen_nguoi` |
+| 7.8 | Tin tự động không gửi khi hội thoại đã chuyển nhân viên (trừ báo vắng), nhân viên vừa nhắn, nhóm Zalo, Phòng thử, ngoài cửa sổ 24 giờ — có lý do trong nhật ký; quy tắc vẫn gắn nhãn/tạo việc | Đạt | `test_tin_tu_dong::test_cho_nhan_vien_va_nhan_vien_vua_nhan`<br>`test_tin_tu_dong::test_nhom_zalo_va_phong_thu_khong_bao_gio_gui`<br>`test_tin_tu_dong::test_ngoai_cua_so_24_gio_thi_bo_qua_co_ly_do`<br>`test_tu_dong::test_khong_gui_mau_nhung_van_gan_nhan` |
+| 7.9 | Quy tắc KHÔNG gửi tin cho khách: hành động gửi mẫu bị từ chối lúc lưu (422) và dòng cũ còn sót bị bỏ qua lúc chạy kèm lý do; mẫu trả lời nhanh đổi/xoá tự do | Đạt | `test_api_tu_dong::test_gui_mau_la_422_chi_sang_tin_nhan_tu_dong`<br>`test_tu_dong::test_gui_mau_con_sot_khong_gui_va_ghi_ly_do`<br>`test_api_tra_loi_nhanh::test_doi_ma_hoac_xoa_mau_khong_con_bi_quy_tac_chan` |
+| 7.10 | Tin nhắn tự động bốn loại (chào mừng, ngoài giờ, vắng mặt, từ khoá); chống gửi lặp theo từng loại; đi qua outbox vai hệ thống; hiện trong hội thoại với nhãn "Tin tự động" | Đạt | `test_tin_tu_dong::test_chao_mung_qua_outbox_mot_lan_moi_khach`<br>`test_tin_tu_dong::test_ngoai_gio_mot_lan_moi_dot_nghi_va_nhuong_ai`<br>`test_tin_tu_dong::test_vang_mat_mot_lan_moi_luot_cho`<br>`test_tin_tu_dong::test_khoa_idempotency_dung_dinh_nghia_mot_lan`<br>`test_tin_tu_dong::test_tin_tu_dong_hien_nhan_trong_hoi_thoai` |
+| 7.11 | Quy tắc gửi mẫu cũ được chuyển sang Tin nhắn tự động, giữ nội dung; mất điều kiện thì tắt kèm lý do; chạy lại không nhân bản | Đạt | `test_tin_tu_dong::test_migration_0078_chuyen_quy_tac_gui_mau_va_chay_lai_khong_nhan_ban` |
+| 7.12 | Màn Tin nhắn tự động: thêm/sửa/bật tắt/xếp/xoá có phân quyền, nhật ký gửi kèm lý do, chính sách và bảng nhường vẽ từ mã | Đạt | `test_tin_tu_dong::test_api_tao_liet_ke_sua_sap_xep_xoa`<br>`test_tin_tu_dong::test_api_phan_quyen`<br>`test_tin_tu_dong::test_tab_tin_nhan_tu_dong_tren_dashboard` |
+| 7.13 | Biểu mẫu ba nhóm Thông tin · Nếu · Thì; câu chính sách; lần chạy cuối, lỗi cuối, nhật ký từng quy tắc | Đạt | `test_tu_dong_giao_dien::test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o`<br>`test_tu_dong_giao_dien::test_chinh_sach_hien_cho_nguoi_van_hanh`<br>`test_tu_dong_giao_dien::test_dong_quy_tac_hien_dau_vet_chay` |
+| 7.14 | Quy tắc cấu hình trên dashboard chạy đúng trên luồng tin vào thật (đầu–cuối) | Đạt | `test_tu_dong_dau_cuoi::test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao` |
 
-Test canh nêu tên: **25**; các tệp test ấy (4 tệp) có tổng **52** hàm test.
+Test canh nêu tên: **42**; các tệp test ấy (6 tệp) có tổng **91** hàm test.
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/tu_dong.py`, `agent/api/tu_dong_api.py`, `agent/api/tra_loi_nhanh.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `dashboard/src/15-tu-dong.js`
+- Mã: `agent/omnichannel/tu_dong.py`, `agent/api/tu_dong_api.py`, `agent/api/tra_loi_nhanh.py`, `agent/omnichannel/tin_tu_dong.py`, `agent/api/tin_tu_dong_api.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `dashboard/src/15-tu-dong.js`, `dashboard/src/15b-tin-tu-dong.js`
 - API (quyền đọc từ route thật):
     - `GET /api/tu-dong` — `dinh_tuyen.doc`
     - `POST /api/tu-dong` — `dinh_tuyen.sua`
@@ -266,7 +269,11 @@ Test canh nêu tên: **25**; các tệp test ấy (4 tệp) có tổng **52** h�
     - `GET /api/tu-dong/lan-chay` — `dinh_tuyen.doc`
     - `GET /api/tra-loi-nhanh` — `hoi_thoai.tra_loi`
     - `POST /api/tra-loi-nhanh` — `tra_loi_nhanh.sua`
-- Giao diện: tab `cc-tu-dong`
+    - `GET /api/tin-tu-dong` — `dinh_tuyen.doc`
+    - `POST /api/tin-tu-dong` — `dinh_tuyen.sua`
+    - `PUT /api/tin-tu-dong/{tin_id}` — `dinh_tuyen.sua`
+    - `GET /api/tin-tu-dong/lan-gui` — `dinh_tuyen.doc`
+- Giao diện: tab `cc-tin-tu-dong`, tab `cc-tu-dong`
 
 ## Mục 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI
 
@@ -754,9 +761,9 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **327** — **311** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **333** — **317** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
-- Migration SQL đã chốt checksum: **72** tệp.
+- Migration SQL đã chốt checksum: **73** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
 
 ## Bảo mật
@@ -823,7 +830,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **430+** tệp test, **4400+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **430+** tệp test, **4500+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -833,7 +840,7 @@ Toàn repo: **430+** tệp test, **4400+** hàm test (đếm `def test_` bằng 
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 100 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 98 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
-| 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 4 | 52 |
+| 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 91 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 105 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 61 |
 | 10. Media khách gửi | 1 | 38 |
@@ -847,7 +854,7 @@ Toàn repo: **430+** tệp test, **4400+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 59 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 675 |
+| Phi chức năng (Phần B) | 40 | 671 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

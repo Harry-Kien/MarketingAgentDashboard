@@ -102,7 +102,7 @@ def test_hook_chay_truoc_agent():
     assert i < src.index("agent_bat.agent_duoc_tra_loi(")
     # Quy tắc đã chuyển người thì không hỏi lại AI có được trả lời không, và
     # dừng trước mọi nhánh AI.
-    assert "if tu_dong_kq.dung_agent" in src[i:i + 300]
+    assert "if tu_dong_kq.dung_agent" in src[i:i + 900]
     j = src.index("if tu_dong_kq.dung_agent:\n")
     assert i < j < src.index("if not cho_phep.duoc:")
 
@@ -614,8 +614,10 @@ def test_quy_tac_chuyen_nguoi_con_gui_mau_thi_khach_nhan_cau_bao(csdl_kiem_thu, 
             await _dong(db)
 
     kq, tin = asyncio.run(chay())
-    assert kq.dung_agent and not kq.da_gui_khach
-    assert tin == []
+    # `da_gui_khach` = khách đã nhận câu báo chuyển người cho tin này — tin
+    # tự động dựa vào cờ này để không gửi thêm câu thứ hai.
+    assert kq.dung_agent and kq.da_gui_khach
+    assert tin == [], "mẫu cũ của quy tắc vẫn được gửi"
     assert goi == ["nhan_vien", "khach"], "chuyển người mà khách không được báo"
 
 

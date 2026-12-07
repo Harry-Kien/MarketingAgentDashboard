@@ -109,7 +109,7 @@ async def tao(body: TinIn, nguoi: dict = Depends(can_quyen("dinh_tuyen.sua"))) -
             "SELECT coalesce(max(thu_tu), 90) + 10 AS n FROM tin_tu_dong WHERE loai=$1",
             d["loai"])
         d["thu_tu"] = min(int(r0["n"]) if r0 else 100, 10000)
-    r = await db.fetchrow(
+    r = await db.fetchrow_chac(
         "INSERT INTO tin_tu_dong (loai, ten, noi_dung, bat, thu_tu, tu_khoa, kenh, khung_gio, "
         "so_phut, tra_loi_thay_ai, tao_boi) "
         "VALUES ($1,$2,$3,$4,$5,$6::text[],$7::text[],$8,$9,$10,$11) RETURNING *",

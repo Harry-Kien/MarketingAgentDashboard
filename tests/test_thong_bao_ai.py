@@ -174,4 +174,7 @@ def test_lua_chon_gap_nguoi_duoc_nho_khi_mo_lai_hoi_thoai():
     src = (ROOT / "agent" / "omnichannel" / "xu_ly_tin_vao.py").read_text(encoding="utf-8")
     i = src.index("thong_bao_ai.khach_doi_gap_nguoi(")
     assert "await thong_bao_ai.da_doi_gap_nguoi(cid)" in src[i:i + 300]
-    assert "SU_KIEN_DOI_GAP_NGUOI" in src[i:i + 500]
+    # Ghi sự kiện ở NHÁNH đòi gặp người — giữa hai chỗ còn khâu tin nhắn tự
+    # động (BA-AI-06), nên neo ở nhánh chứ không đo từ chỗ nhận ra.
+    j = src.index("if doi_gap:", i)
+    assert "SU_KIEN_DOI_GAP_NGUOI" in src[j:j + 300]

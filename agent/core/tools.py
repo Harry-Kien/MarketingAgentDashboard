@@ -1954,10 +1954,18 @@ async def bang_chung_huy_don(order_id: UUID, ly_do: str = "") -> dict:
     don = await db.fetchrow(
         "SELECT ma_don, trang_thai, tong_tien, items, trang_thai_giao_hang, "
         "ma_van_don, don_vi_van_chuyen, van_don_da_lay_hang, "
-        "erp_ma_don, so_tien_da_thu, conversation_id "
+        "erp_ma_don, so_tien_da_thu, conversation_id, che_do_giao_dich "
         "FROM orders WHERE id = $1", order_id)
     if don is None:
         return {"huy_duoc": False, "thieu": ["Không còn thấy đơn trong sổ"]}
+    if str(don.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return {
+            "ma_don": don["ma_don"],
+            "huy_duoc": False,
+            "thieu": [
+                "Đơn thuộc chế độ giao dịch B1-Lean — phải hủy qua dịch vụ thương mại có kiểm soát, không hủy qua công cụ legacy."
+            ],
+        }
     yc_vd = await db.fetchrow(
         "SELECT trang_thai, ma_van_don FROM shipping_waybill_requests WHERE order_id = $1",
         order_id,

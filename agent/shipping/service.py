@@ -470,6 +470,15 @@ async def tao_van_don_cho_don(
     )
     if not order:
         return CreateWaybillResult(ok=False, loi=f"Không tìm thấy đơn hàng mã '{ma_don}' trong CSDL.")
+    if str(order.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return CreateWaybillResult(
+            ok=False,
+            loi=(
+                f"Đơn hàng '{ma_don}' thuộc chế độ giao dịch B1-Lean — chưa mở đường tạo vận đơn legacy "
+                "trước WP-CM-05 và cấm trừ kho PostgreSQL."
+            ),
+            thong_tin_them={"ma_loi": "B1_LEAN_LEGACY_SHIPPING_BLOCKED"},
+        )
 
     # --- CHỐT 1: Trạng thái đơn hàng hợp lệ ---
     trang_thai = str(order.get("trang_thai", ""))
@@ -1244,6 +1253,23 @@ async def xu_ly_webhook_van_chuyen(
             ma_don=event.ma_don,
         )
         return {"ok": True, "note": "Không tìm thấy đơn hàng trong hệ thống"}
+
+    # Chặn đường webhook legacy tự sửa `orders` hoặc hoàn tồn PostgreSQL trên đơn B1-Lean trước WP-CM-05.
+    if str(order.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        await db.log_event(
+            "shipping.b1_lean_legacy_webhook_blocked",
+            ref_id=order["id"],
+            ma_don=str(order["ma_don"]),
+            ma_van_don=str(order.get("ma_van_don") or event.ma_van_don or ""),
+            carrier=provider_name,
+            st_noi_bo=str(event.trang_thai_noi_bo),
+        )
+        return {
+            "ok": True,
+            "blocked_b1_lean_legacy": True,
+            "ma_don": str(order["ma_don"]),
+            "note": "Đơn B1-Lean chờ dịch vụ vận chuyển WP-CM-05; không tự sửa trạng thái đơn hoặc tồn kho PostgreSQL.",
+        }
 
     st_noi_bo = event.trang_thai_noi_bo
 

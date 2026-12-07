@@ -73,8 +73,17 @@ def len_don(monkeypatch):
 
 
 def _che_do(monkeypatch, che_do: str):
+    """Cô lập đồng bộ cả `uy_quyen.che_do_hieu_luc` lẫn `runtime.STATE['mode']` (V06).
+
+    Mặc định hệ thống tại `Settings.agent_mode` là `'assist'`; chốt kiểm tra lại `runtime.mode()`
+    ngay trước khi lưu đơn trong `tools._tao_don_hang` yêu cầu `runtime.STATE['mode'] == 'auto'`
+    khi kiểm thử kịch bản Tự động, thay vì dựa vào `.env` bên ngoài.
+    """
+    monkeypatch.setitem(runtime.STATE, "mode", "auto" if che_do == "tu_dong" else "assist")
+
     async def gia(conversation_id):
         return che_do, ("Chế độ AI đang là Gợi ý" if che_do == "goi_y" else "")
+
     monkeypatch.setattr(uy_quyen, "che_do_hieu_luc", gia)
 
 
@@ -254,6 +263,24 @@ def test_tu_dong_theo_muc_va_nguong(monkeypatch, len_don, muc, nguong, mong):
     len_don["chinh_sach"] = {"tao_don": {"muc": muc, "nguong_vnd": nguong}}
     chay(tools.run_tool("tao_don_hang", dict(DON), uuid.uuid4()))
     assert [x["trang_thai"] for x in len_don["luu"]] == [mong]
+
+
+def test_mac_dinh_he_thong_la_assist_va_chot_toctou_ha_quyen_khi_runtime_ve_assist(monkeypatch, len_don):
+    """V06: Mặc định hệ thống là `assist`; kể cả khi `che_do_hieu_luc` vừa trả `tu_dong`,
+    nếu `runtime.STATE['mode']` chuyển về `assist` trước lúc ghi đơn thì vẫn phải hạ xuống đề xuất."""
+    from agent.config import Settings
+
+    assert Settings(_env_file=None).agent_mode == "assist"
+
+    async def gia_tu_dong(conversation_id):
+        return "tu_dong", ""
+
+    monkeypatch.setattr(uy_quyen, "che_do_hieu_luc", gia_tu_dong)
+    monkeypatch.setitem(runtime.STATE, "mode", "assist")
+    len_don["chinh_sach"] = {"tao_don": {"muc": "tu_dong", "nguong_vnd": 1_000_000}}
+    kq = chay(tools.run_tool("tao_don_hang", dict(DON), uuid.uuid4()))
+    assert len_don["luu"] == []
+    assert kq["tao_duoc"] is False and kq["da_de_xuat"] is True
 
 
 def test_thi_hanh_de_xuat_tu_choi_khi_gia_doi(len_don):

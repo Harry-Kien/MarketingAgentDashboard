@@ -153,6 +153,9 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "kho.nhap": ("Nhập kho", _N),
     "kho.nhap_hoan": ("Nhập hàng hoàn về kho", _N),
     "kho.kiem_ke": ("Kiểm kê kho", _N),
+    "kho.mo_khoa": ("Mở khóa bán tồn kho sau kiểm kê", _N),
+    "kho.mo_khoa_tu_choi": ("Từ chối mở khóa bán tồn kho", _N),
+    "kho.lenh_chua_ro_ket_qua": ("Lệnh giao dịch kho quá giờ chờ đối soát", _V),
     "kho.nap_tu_danh_muc": ("Nạp tồn kho từ danh mục", _V),
     "kho.nap_tu_danh_muc_loi": ("Nạp tồn kho từ danh mục bị lỗi", _V),
 
@@ -232,6 +235,30 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "khuyen_mai.tao": ("Tạo chương trình khuyến mãi", _N),
     "khuyen_mai.cap_nhat": ("Cập nhật chương trình khuyến mãi", _N),
     "khuyen_mai.doi_trang_thai": ("Đổi trạng thái chương trình khuyến mãi", _N),
+
+    # ---------------------------------------- giao dịch thương mại B1-Lean (WP-PE-07a)
+    "commerce.quote.created": ("Tạo báo giá trực tiếp từ ERP", _K),
+    "commerce.quote.confirmed": ("Gắn bằng chứng xác nhận báo giá", _N),
+    "commerce.order_request.created": ("Tạo yêu cầu đặt hàng chờ duyệt", _N),
+    "commerce.order.confirmed": ("Xác nhận đơn hàng nguyên tử trên ERP", _N),
+    "commerce.order.amended": ("Sửa đơn hàng trước bàn giao trên ERP", _N),
+    "commerce.order.cancelled": ("Huỷ đơn hàng trước bàn giao", _N),
+    "commerce.order.delivered": ("Xác nhận bàn giao và xuất kho đơn hàng", _N),
+    "commerce.payment.recorded": ("Ghi nhận giao dịch thanh toán thủ công", _N),
+    "commerce.command.unknown_timeout": ("Lệnh thương mại quá giờ chờ đối soát", _V),
+    "commerce.command.rejected": ("ERP từ chối lệnh giao dịch thương mại", _N),
+    "commerce.reconcile.recovered": ("Đối soát khôi phục thành công lệnh thương mại", _V),
+    "commerce.reconcile.manual_required": ("Đối soát lệnh thương mại cần xử lý thủ công", _N),
+    "commerce.reconcile.fenced_stale_worker": ("Chặn worker hết hạn ghi đè kết quả đối soát", _V),
+    "commerce.reconcile.loop_error": ("Lỗi vòng đối soát lệnh thương mại", _K),
+    "commerce.command.post_commit_tx2_deferred": ("Hoãn đồng bộ nội bộ sau khi ERP đã chốt để đối soát tự động", _K),
+    "commerce.command.committed_side_effect": ("Ghi nhận lỗi nghiệp vụ có side effect đã chốt trên ERPNext", _N),
+    "commerce.inventory.stock_hold_committed": ("Kích hoạt khóa bán kiểm kê Stock Hold bền vững trên ERPNext", _N),
+    "commerce.voucher.reconcile_drift": ("Phát hiện lệch sổ cái voucher khi đối soát", _N),
+    "commerce.voucher.reconcile_clean": ("Đối soát sổ cái voucher khớp toàn vẹn", _K),
+    "commerce.cod.carrier_reported": ("Hãng vận chuyển báo đã thu COD chờ đối soát", _V),
+    "commerce.security.blocked": ("Chặn thao tác thương mại trái thẩm quyền", _N),
+    "shipping.b1_lean_legacy_webhook_blocked": ("Chặn webhook vận chuyển cũ ghi đè đơn B1-Lean", _K),
 
     # ------------------------------------------------------------ công việc
     "cong_viec.tao": ("Tạo công việc", _N),
@@ -441,7 +468,7 @@ TIEN_TO: dict[str, str] = {
     "nhat_ky": "Nhật ký", "backup": "Sao lưu", "canh_gac": "Sức khoẻ hệ thống",
     "poll": "Kéo tin", "webchat": "Webchat",
     "san_pham": "Sản phẩm", "gia_ban": "Giá bán", "khuyen_mai": "Khuyến mãi",
-    "bao_mat": "Bảo mật AI", "van_chuyen": "Vận chuyển",
+    "bao_mat": "Bảo mật AI", "van_chuyen": "Vận chuyển", "commerce": "Thương mại",
 }
 
 

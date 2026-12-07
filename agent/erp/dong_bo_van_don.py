@@ -23,6 +23,7 @@ async def _nhan_viec(ma_don: str | None = None) -> dict[str, Any] | None:
                 FROM orders
                 WHERE NULLIF(TRIM(ma_van_don), '') IS NOT NULL
                   AND NULLIF(TRIM(erp_ma_don), '') IS NOT NULL
+                  AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
                   AND ($1::text IS NULL OR ma_don = $1)
                   AND (
                     erp_van_chuyen_trang_thai = 'pending'
@@ -296,6 +297,7 @@ async def cho_thu_lai(ma_don: str) -> bool:
             erp_van_chuyen_khoa_luc=NULL, erp_van_chuyen_khoa_boi=NULL,
             updated_at=now()
         WHERE ma_don=$1
+          AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
           AND NULLIF(TRIM(ma_van_don), '') IS NOT NULL
           AND NULLIF(TRIM(erp_ma_don), '') IS NOT NULL
           AND erp_van_chuyen_trang_thai <> 'processing'

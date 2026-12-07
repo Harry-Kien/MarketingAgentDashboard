@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from agent import db
+from agent.config import settings
 from agent.omnichannel import phan_hoi_that, sla_chuyen_giao
 
 
@@ -215,10 +216,15 @@ class PostgresOutboxRepository:
         limit: int = 20,
         stale_after_seconds: int = 120,
     ) -> list[OutboxJob]:
+        # Chốt an toàn trước `WP-CM-01a` (`D-02`): mặc định `commerce_dh29_dispatch_enabled=False`
+        # nên worker outbox KHÔNG bốc các job `dh29:%` để gửi ra kênh ngoài khi chưa có fencing outbox.
+        cho_phep_dh29 = bool(settings.commerce_dh29_dispatch_enabled)
+        loc_dh29 = "" if cho_phep_dh29 else "AND idempotency_key NOT LIKE 'dh29:%'"
+        loc_dh29_older = "" if cho_phep_dh29 else "AND older.idempotency_key NOT LIKE 'dh29:%'"
         async with self._pool_provider().acquire() as connection:
             async with connection.transaction():
                 rows = await connection.fetch(
-                    """
+                    f"""
                     WITH picked AS (
                         SELECT id
                         FROM outbox_jobs
@@ -229,6 +235,7 @@ class PostgresOutboxRepository:
                             status = 'processing'
                             AND locked_at < now() - ($2 * interval '1 second')
                         ))
+                        {loc_dh29}
                         -- GIỮ THỨ TỰ TRONG MỘT HỘI THOẠI. Phần 1 của câu trả
                         -- lời gửi hỏng, chờ retry vài phút; không có vế này
                         -- thì phần 2, 3 vẫn đi ngay — khách đọc đoạn giữa
@@ -241,6 +248,7 @@ class PostgresOutboxRepository:
                             WHERE older.conversation_id = outbox_jobs.conversation_id
                               AND older.id <> outbox_jobs.id
                               AND older.status IN ('pending', 'retry', 'processing')
+                              {loc_dh29_older}
                               AND (older.created_at, older.id)
                                   < (outbox_jobs.created_at, outbox_jobs.id)
                         )

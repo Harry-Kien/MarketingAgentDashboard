@@ -53,7 +53,8 @@ def _ngan_hang() -> dict[str, str]:
 async def _don(order_id: UUID, nguoi: dict) -> dict[str, Any]:
     r = await db.fetchrow(
         "SELECT id, ma_don, tong_tien, phi_van_chuyen, so_tien_da_thu, trang_thai, "
-        "       conversation_id "
+        "       conversation_id, che_do_giao_dich, payable_total_vnd, "
+        "       trang_thai_thuong_mai, trang_thai_dong_bo "
         "FROM orders WHERE id = $1", order_id)
     if r is None:
         raise HTTPException(404, "Không thấy đơn hàng.")
@@ -67,14 +68,26 @@ async def _don(order_id: UUID, nguoi: dict) -> dict[str, Any]:
         raise HTTPException(
             409, f"Đơn đang ở trạng thái '{r['trang_thai']}' — chỉ tạo mã thanh toán "
                  "cho đơn đã chốt.")
+    if str(r.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        if str(r.get("trang_thai_thuong_mai") or "") != "da_xac_nhan" or str(
+            r.get("trang_thai_dong_bo") or ""
+        ) != "da_dong_bo":
+            raise HTTPException(
+                409,
+                "Đơn B1-Lean chưa ở trạng thái đã xác nhận/đồng bộ ổn định — tạm chặn tạo mã VietQR.",
+            )
     return dict(r)
 
 
 def _payload(don: dict, nh: dict) -> tuple[str, int]:
     # Trừ phần khách đã trả: gửi lại mã đủ tiền cho đơn đã trả một phần là
-    # mời khách trả dư.
-    so_tien = (int(don["tong_tien"] or 0) + int(don["phi_van_chuyen"] or 0)
-               - int(don.get("so_tien_da_thu") or 0))
+    # mời khách trả dư. Với đơn B1-Lean, lấy trực tiếp từ `payable_total_vnd`
+    # để không bỏ sót chiết khấu phí vận chuyển (`shipping_fee_discount_vnd`).
+    if str(don.get("che_do_giao_dich") or "legacy") == "b1_lean" and don.get("payable_total_vnd") is not None:
+        so_tien = int(don["payable_total_vnd"]) - int(don.get("so_tien_da_thu") or 0)
+    else:
+        so_tien = (int(don["tong_tien"] or 0) + int(don["phi_van_chuyen"] or 0)
+                   - int(don.get("so_tien_da_thu") or 0))
     if so_tien <= 0:
         raise HTTPException(409, "Khách đã trả đủ đơn này — không cần mã thanh toán nữa.")
     try:

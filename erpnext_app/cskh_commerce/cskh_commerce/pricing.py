@@ -83,6 +83,24 @@ def parse_vn_datetime(val: Any) -> datetime | None:
     return dt
 
 
+def _parse_non_negative_vnd_int(val: Any, *, field_name: str, error_code: str) -> int:
+    """Ràng buộc số tiền VND không âm, số nguyên chặt chẽ (cấm bool, số âm và phần thập phân lẻ)."""
+    if val is None or str(val).strip() == "":
+        return 0
+    if isinstance(val, bool):
+        frappe.throw(f"{error_code}: Trường '{field_name}' không hợp lệ ({val!r}).", frappe.ValidationError)
+    try:
+        dec = Decimal(str(val).strip())
+    except InvalidOperation:
+        frappe.throw(f"{error_code}: Trường '{field_name}' không phải số hợp lệ ({val!r}).", frappe.ValidationError)
+    if not dec.is_finite() or dec < 0 or dec != dec.to_integral_value():
+        frappe.throw(
+            f"{error_code}: Trường '{field_name}' phải là số nguyên VND >= 0 (nhận {val!r}).",
+            frappe.ValidationError,
+        )
+    return int(dec)
+
+
 def round_vnd(val: Decimal) -> int:
     """Làm tròn số nguyên VND theo `ROUND_HALF_UP` (`OPEN-02`)."""
     return int(val.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
@@ -537,9 +555,9 @@ def compute_canonical_quote(
     company: str,
     customer: str | None = None,
     voucher_code: str | None = None,
-    shipping_fee_vnd: int = 0,
-    shipping_discount_vnd: int = 0,
-    prepaid_vnd: int = 0,
+    shipping_fee_vnd: Any = 0,
+    shipping_discount_vnd: Any = 0,
+    prepaid_vnd: Any = 0,
     exclude_sales_order: str | None = None,
     exclude_cskh_order_id: str | None = None,
     locked_policies: dict[str, dict[str, Any]] | None = None,
@@ -573,11 +591,13 @@ def compute_canonical_quote(
         if not warehouse:
             frappe.throw(f"MISSING_WAREHOUSE: Thiếu kho bán hàng cho SKU '{item_code}'.", frappe.ValidationError)
 
+        if isinstance(it.get("qty"), bool):
+            frappe.throw(f"INVALID_ITEM_QTY: Số lượng không hợp lệ cho '{item_code}'.", frappe.ValidationError)
         try:
             raw_qty = Decimal(str(it.get("qty")))
         except (InvalidOperation, TypeError):
             frappe.throw(f"INVALID_ITEM_QTY: Số lượng không hợp lệ cho '{item_code}'.", frappe.ValidationError)
-        if raw_qty <= 0 or raw_qty != raw_qty.to_integral_value():
+        if not raw_qty.is_finite() or raw_qty <= 0 or raw_qty != raw_qty.to_integral_value():
             frappe.throw(
                 f"INVALID_ITEM_QTY: Số lượng đặt hàng phải là số nguyên dương cho '{item_code}' (nhận {it.get('qty')}).",
                 frappe.ValidationError,
@@ -797,11 +817,22 @@ def compute_canonical_quote(
             expected_goods_net_vnd=goods_net_total_vnd,
         )
 
-    ship_fee = max(0, int(shipping_fee_vnd or 0))
-    ship_disc = min(ship_fee, max(0, int(shipping_discount_vnd or 0)))
+    ship_fee = _parse_non_negative_vnd_int(
+        shipping_fee_vnd, field_name="shipping_fee_vnd", error_code="INVALID_SHIPPING_FEE"
+    )
+    ship_disc = _parse_non_negative_vnd_int(
+        shipping_discount_vnd, field_name="shipping_discount_vnd", error_code="INVALID_SHIPPING_FEE"
+    )
+    if ship_disc > ship_fee:
+        frappe.throw(
+            f"SHIPPING_DISCOUNT_EXCEEDS_FEE: Giảm giá phí vận chuyển ({ship_disc}) không được vượt quá phí vận chuyển gốc ({ship_fee}).",
+            frappe.ValidationError,
+        )
     ship_final = ship_fee - ship_disc
     grand_total_vnd = goods_net_total_vnd + ship_final
-    prepaid = max(0, int(prepaid_vnd or 0))
+    prepaid = _parse_non_negative_vnd_int(
+        prepaid_vnd, field_name="prepaid_vnd", error_code="INVALID_PREPAID_AMOUNT"
+    )
     cod_amount_vnd = max(0, grand_total_vnd - prepaid)
 
     # Quote hash tất định hoàn toàn (không timestamp, không random)

@@ -88,6 +88,28 @@ def can_quyen(*quyen: str):
     return kiem
 
 
+def can_mot_trong_quyen(*quyen: str):
+    """
+    Dependency đòi ÍT NHẤT MỘT quyền trong danh sách (cho các route phục vụ nhiều luồng nghiệp vụ,
+    sau đó tầng Business Service kiểm tra tiếp đúng quyền hẹp theo từng loại lệnh/ngữ cảnh).
+
+    Vẫn kiểm cứng mọi tên quyền trong `QUYEN` ngay lúc import (hỏng-đóng).
+    """
+    if not quyen:
+        raise ValueError("can_mot_trong_quyen() đòi ít nhất một mã quyền")
+    for q in quyen:
+        if q not in QUYEN:
+            raise KeyError(f"Quyền không có trong danh mục: {q}")
+
+    async def kiem(nguoi: dict = Depends(nguoi_da_dang_nhap)) -> dict:
+        if not any(xac_thuc.duoc_phep(nguoi, q) for q in quyen):
+            raise HTTPException(403, f"Cần ít nhất một trong các quyền: {', '.join(quyen)}")
+        return nguoi
+
+    kiem.quyen_yeu_cau = quyen  # type: ignore[attr-defined]
+    return kiem
+
+
 
 
 def _num(v) -> float:

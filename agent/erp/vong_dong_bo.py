@@ -149,6 +149,10 @@ class PostgresKhoDon:
                    EXTRACT(EPOCH FROM (now() - updated_at)) AS _giay_tu_lan_thu_cuoi
             FROM orders
             WHERE trang_thai = 'cho_dong_bo'
+              AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
+              AND NOT EXISTS (
+                  SELECT 1 FROM commerce_commands cc WHERE cc.order_id = orders.id
+              )
             ORDER BY created_at
             LIMIT $1
             """,
@@ -170,7 +174,9 @@ class PostgresKhoDon:
         dong = await db.fetchrow(
             "UPDATE orders SET trang_thai='da_chot', erp_ma_don=$2, "
             "erp_dong_bo_luc=now(), erp_loi=$3, updated_at=now() "
-            "WHERE id=$1 AND trang_thai='cho_dong_bo' RETURNING ma_don, conversation_id",
+            "WHERE id=$1 AND trang_thai='cho_dong_bo' "
+            "AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
+            "RETURNING ma_don, conversation_id",
             id_don, erp_ma_don, (ly_do or None),
         )
         if dong is not None:
@@ -182,7 +188,8 @@ class PostgresKhoDon:
         # nào, rồi sinh việc — im lặng là kho ERP xuất hàng cho đơn đã huỷ.
         hien = await db.fetchrow(
             "UPDATE orders SET erp_ma_don=$2, erp_dong_bo_luc=now() "
-            "WHERE id=$1 RETURNING ma_don, trang_thai, conversation_id",
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
+            "RETURNING ma_don, trang_thai, conversation_id",
             id_don, erp_ma_don,
         )
         if hien is not None:
@@ -195,7 +202,8 @@ class PostgresKhoDon:
 
         await db.execute(
             "UPDATE orders SET erp_so_lan_thu = erp_so_lan_thu + 1, "
-            "erp_loi=$2, updated_at=now() WHERE id=$1",
+            "erp_loi=$2, updated_at=now() "
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy'",
             id_don, ly_do[:500],
         )
 
@@ -211,6 +219,7 @@ class PostgresKhoDon:
         don = await db.fetchrow(
             "UPDATE orders SET trang_thai='cho_duyet', erp_loi=$2, "
             "updated_at=now() WHERE id=$1 AND trang_thai='cho_dong_bo' "
+            "AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
             "RETURNING id, ma_don, conversation_id",
             id_don, ly_do[:500],
         )
@@ -245,6 +254,7 @@ class PostgresKhoDon:
                    trang_thai_giao_hang AS trang_thai_giao
             FROM orders
             WHERE erp_ma_don IS NOT NULL
+              AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
               AND (trang_thai_giao_hang IS NULL
                    OR trang_thai_giao_hang NOT IN ('delivered', 'returned', 'cancelled'))
               AND trang_thai <> 'da_huy'
@@ -260,7 +270,8 @@ class PostgresKhoDon:
 
         await db.execute(
             "UPDATE orders SET trang_thai_giao_hang=$2, "
-            "cap_nhat_van_chuyen_luc=now(), updated_at=now() WHERE id=$1",
+            "cap_nhat_van_chuyen_luc=now(), updated_at=now() "
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy'",
             id_don, trang_thai,
         )
 

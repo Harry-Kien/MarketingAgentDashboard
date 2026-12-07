@@ -252,6 +252,12 @@ def _don_du_dieu_kien_nhap_hoan(don: dict) -> tuple[bool, str]:
          đang chờ kiểm tra hàng thực tế tại kho.
       3. Đơn đã giao (`da_giao`) có ghi nhận yêu cầu đổi/trả (`yeu_cau_doi_tra_luc IS NOT NULL`).
     """
+    if str(don.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return (
+            False,
+            f"Đơn {don.get('ma_don')} thuộc chế độ giao dịch B1-Lean — hàng hoàn bắt buộc xử lý "
+            "qua dịch vụ đổi trả / return_goods_atomic trên ERPNext, không ghi vào bảng ton_kho PostgreSQL.",
+        )
     tt_don = str(don.get("trang_thai") or "")
     tt_giao = str(don.get("trang_thai_giao_hang") or "")
     da_lay = don.get("van_don_da_lay_hang")
@@ -350,7 +356,7 @@ async def nhap_hang_hoan(
             don = await conn.fetchrow(
                 """
                 SELECT id, ma_don, trang_thai, trang_thai_giao_hang,
-                       van_don_da_lay_hang, yeu_cau_doi_tra_luc
+                       van_don_da_lay_hang, yeu_cau_doi_tra_luc, che_do_giao_dich
                 FROM orders WHERE ma_don = $1 FOR UPDATE
                 """,
                 ma_don_sach,
@@ -530,7 +536,7 @@ async def thong_tin_nhap_hoan(ma: str, ma_don: str) -> dict:
     don = await db.fetchrow(
         """
         SELECT id, ma_don, trang_thai, trang_thai_giao_hang,
-               van_don_da_lay_hang, yeu_cau_doi_tra_luc
+               van_don_da_lay_hang, yeu_cau_doi_tra_luc, che_do_giao_dich
         FROM orders WHERE ma_don = $1
         """,
         ma_don_sach,

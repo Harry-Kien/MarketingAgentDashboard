@@ -185,6 +185,54 @@ def _pham_vi_don(nguoi: dict) -> tuple[bool, uuid.UUID]:
     return xem_tat_ca, uuid.UUID(str(nguoi["id"]))
 
 
+async def _chan_don_b1_lean_tren_endpoint_legacy(oid: uuid.UUID, thao_tac: str) -> None:
+    """Chặn endpoint legacy sửa sai đơn `b1_lean`, ghi `ton_kho` PostgreSQL hoặc bỏ qua Durable Command (`V04`)."""
+    dong = await db.fetchrow(
+        "SELECT ma_don, che_do_giao_dich FROM orders WHERE id = $1",
+        oid,
+    )
+    if dong is not None and str(dong.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "B1_LEAN_LEGACY_ENDPOINT_BLOCKED",
+                "ma_don": dong["ma_don"],
+                "thao_tac": thao_tac,
+                "thong_diep": (
+                    f"Đơn {dong['ma_don']} thuộc chế độ giao dịch B1-Lean — không được {thao_tac} "
+                    "qua endpoint legacy để tránh lệch chứng từ ERPNext hoặc bỏ qua Durable Command."
+                ),
+            },
+        )
+
+
+async def _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean(thao_tac: str) -> None:
+    """Chặn ghi trực tiếp `ton_kho` PostgreSQL hoặc tạo đơn 1 chiều legacy khi hệ thống đang nối `NguonErpNext` B1-Lean."""
+    from agent.config import settings
+    from agent.erp import nha_may
+    from agent.erp.thuong_mai_v2 import TapPhuongThucErpNextV2
+
+    if (settings.erp_loai or "tep").strip().lower() != "erpnext":
+        return
+    try:
+        await nha_may.dong_bo_neu_can()
+        nguon = nha_may.cong().nguon
+    except Exception:  # noqa: BLE001 — nếu cấu hình ERPNext lỗi, vẫn chặn ghi chui vào ton_kho PostgreSQL!
+        nguon = None
+    if nguon is None or isinstance(nguon, TapPhuongThucErpNextV2):
+        raise HTTPException(
+            409,
+            {
+                "ma_loi": "B1_LEAN_LEGACY_ENDPOINT_BLOCKED",
+                "thao_tac": thao_tac,
+                "thong_diep": (
+                    f"Hệ thống đang vận hành theo kiến trúc ERPNext B1-Lean — cấm {thao_tac} qua endpoint legacy "
+                    "để tránh trừ/nhập bảng ton_kho PostgreSQL hoặc bỏ qua Quote Snapshot & Durable Command."
+                ),
+            },
+        )
+
+
 async def _kiem_don_ghi_duoc(oid: uuid.UUID, nguoi: dict) -> None:
     """Chặn thao tác nghiệp vụ trên đơn Phòng thử hoặc ngoài phạm vi kênh được cấp quyền.
 
@@ -309,6 +357,8 @@ async def create_manual_order(
       trả `201`, phát lại idempotent trả `200` kèm `idempotent_replay: true`.
     """
     from agent.core import thao_tac_don
+
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean("tạo đơn hàng thủ công")
 
     khoa_body = (body.khoa_chong_trung or "").strip()
     khoa_hdr = (idempotency_key or "").strip()
@@ -740,6 +790,7 @@ async def xac_nhan_ket_qua_xu_ly_don(
     """Ghi nhận kết quả người đã làm trên ERP; endpoint này chỉ ĐỌC ERP."""
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "xác nhận kết quả công việc xử lý đơn")
     try:
         ket_qua = await cong_viec_core.xac_nhan_ket_qua_don(
             order_id=oid,
@@ -803,6 +854,7 @@ async def approve_order(order_id: str, nguoi: dict = Depends(can_quyen("don.sua"
 
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "duyệt đơn")
     # Đặt lại `erp_so_lan_thu`: đơn về `cho_duyet` có thể vì vòng nền ERP đã
     # BỎ CUỘC sau 8 lần. Không đặt lại thì duyệt xong, ERP chớp một lần là
     # vòng nền thấy "đã thử 9 lần" và bỏ cuộc ngay — người sửa xong cấu hình
@@ -810,6 +862,7 @@ async def approve_order(order_id: str, nguoi: dict = Depends(can_quyen("don.sua"
     don = await db.fetchrow(
         f"UPDATE orders SET trang_thai='da_chot', erp_so_lan_thu=0, erp_loi=NULL, "
         f"updated_at=now() WHERE id=$1 AND trang_thai='cho_duyet' "
+        f"AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy' "
         f"AND {sql_khong_phai_don_phong_thu('orders')} RETURNING *", oid,
     )
     if don is None:
@@ -852,6 +905,7 @@ async def cancel_order(order_id: str, _quyen: dict = Depends(can_quyen("don.sua"
 
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, _quyen)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "hủy đơn")
     ten = str(_quyen.get("ten_dang_nhap") or _quyen.get("id") or "")
     try:
         kq = await thao_tac_don.huy_don(oid, actor=ten or "system")
@@ -887,9 +941,11 @@ async def da_thu_tien(order_id: str, body: DaThuTienIn,
     """
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "ghi nhận đã thu tiền")
     don = await db.fetchrow(
         f"UPDATE orders SET so_tien_da_thu=$2, da_thu_luc=now(), da_thu_boi=$3, "
         f"updated_at=now() WHERE id=$1 AND trang_thai <> 'da_huy' "
+        f"AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy' "
         f"AND {sql_khong_phai_don_phong_thu('orders')} "
         "RETURNING ma_don, tong_tien, so_tien_da_thu, ma_van_don",
         oid, body.so_tien, _nguoi_id(nguoi),
@@ -960,6 +1016,7 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
 
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "tạo vận đơn")
     try:
         await cau_hinh_dong.dong_bo(nhom="van_chuyen")
     except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
@@ -1123,6 +1180,7 @@ async def doi_soat_van_don_ngay(
 
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "đối soát vận đơn")
     kq = await kiem_tra_lai_thu_cong(
         oid, actor=str(nguoi.get("ten_dang_nhap") or "staff")
     )
@@ -1151,6 +1209,7 @@ async def xac_nhan_van_don_thu_cong(
 
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "xác nhận vận đơn thủ công")
     kq = await xac_nhan_thu_cong(
         oid,
         ket_qua=body.ket_qua,
@@ -1175,6 +1234,7 @@ async def thu_lai_dong_bo_van_don_erp(
 
     oid = _uuid_don(order_id)
     await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "thử lại đồng bộ vận đơn ERP")
     don = await db.fetchrow(
         "SELECT id, ma_don, ma_van_don, erp_ma_don FROM orders WHERE id=$1", oid
     )
@@ -1345,6 +1405,7 @@ async def kho_hoan_hang_info(
 
 @router.post("/kho/{ma}/nhap")
 async def kho_nhap(ma: str, body: NhapKhoIn, nguoi: dict = Depends(can_quyen("kho.sua"))) -> dict:
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean("nhập kho")
     khoa = (body.khoa_chong_trung or "").strip()
     ma_don = (body.ma_don or "").strip()
     if body.loai == "hoan_hang":
@@ -1410,6 +1471,7 @@ async def kho_kiem_ke(ma: str, body: KiemKeIn, nguoi: dict = Depends(can_quyen("
     Kho LUÔN lệch — vỡ, mất, đếm sai. Cần một đường sửa hợp lệ, và đường đó
     bắt buộc phải có lý do để sau này truy được.
     """
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean("kiểm kê kho")
     try:
         r = await kho.dieu_chinh(ma, body.so_luong_moi, body.ly_do)
     except LookupError as exc:

@@ -192,7 +192,7 @@ def lock_bins_and_holds(
     for item_code, warehouse in ordered:
         rows = frappe.db.sql(
             """
-            SELECT name, item_code, warehouse, actual_qty, reserved_qty, reserved_stock
+            SELECT name, item_code, warehouse, actual_qty, reserved_qty, reserved_stock, valuation_rate
             FROM `tabBin`
             WHERE item_code = %s AND warehouse = %s
             FOR UPDATE
@@ -204,7 +204,7 @@ def lock_bins_and_holds(
             get_or_make_bin(item_code, warehouse)
             rows = frappe.db.sql(
                 """
-                SELECT name, item_code, warehouse, actual_qty, reserved_qty, reserved_stock
+                SELECT name, item_code, warehouse, actual_qty, reserved_qty, reserved_stock, valuation_rate
                 FROM `tabBin`
                 WHERE item_code = %s AND warehouse = %s
                 FOR UPDATE
@@ -332,15 +332,18 @@ def verify_full_sre(so_name: str, expected_items: list[dict[str, Any]]) -> list[
 
 
 def sync_locked_bins_reserved_stock(bin_pairs: list[tuple[str, str]] | set[tuple[str, str]]) -> None:
-    """Đồng bộ `Bin.reserved_stock` bằng current read (`LOCK IN SHARE MODE`) dưới khóa `tabBin FOR UPDATE`.
+    """Đồng bộ cả `Bin.actual_qty` lẫn `Bin.reserved_stock` bằng current read (`LOCK IN SHARE MODE`) dưới khóa `tabBin FOR UPDATE`.
 
-    Vì sao bắt buộc có bước này (0 sửa core ERPNext):
-    - `Bin.update_reserved_stock()` của ERPNext 15.120.0 tính tổng `SRE` bằng `SELECT` thường (snapshot read).
-    - Dưới MariaDB `REPEATABLE-READ`, nếu giao dịch đã chạy bất kỳ `SELECT` thường nào trước khi chờ khóa
-      `tabBin FOR UPDATE` (như nạp `Sales Order` cũ khi sửa/hủy đơn), `Bin.update_reserved_stock()` sẽ đọc
-      snapshot cũ và bỏ sót `SRE` vừa được giao dịch đồng thời khác commit (`POC-RT02`).
-    - Ghi lại `Bin.reserved_stock` từ tổng `SRE` đọc tươi (`LOCK IN SHARE MODE`) ngay trước `commit()` khi
-      đang giữ khóa độc quyền `tabBin FOR UPDATE` bảo đảm `Bin.reserved_stock == active_sre` tuyệt đối 100%.
+    Vì sao bắt buộc đồng bộ CẢ HAI chỉ số (0 sửa core ERPNext):
+    - Trong ERPNext 15.120.0, các hàm `Bin.update_reserved_qty()` / `Bin.update_reserved_stock()` / `update_bin_qty()`
+      nạp `frappe.get_doc("Bin", name)` bằng câu `SELECT` thường (MVCC snapshot read tại thời điểm mở TX) rồi gọi
+      `bin_doc.db_update()` ghi đè toàn bộ các cột của `tabBin`.
+    - Dưới MariaDB `REPEATABLE-READ`, nếu một giao dịch xác nhận đơn chạy song song ngay sau một giao dịch kiểm kê/nhập kho
+      (hoặc ngược lại), `bin_doc.db_update()` có thể ghi đè ngược `actual_qty` hoặc `reserved_stock` về giá trị snapshot cũ
+      dù giao dịch đã xếp hàng chờ `tabBin FOR UPDATE` (`POC-RT02` mở rộng cho đua Đơn x Kho).
+    - Đọc tươi `qty_after_transaction` mới nhất từ `tabStock Ledger Entry` (`LOCK IN SHARE MODE`) và tổng `SRE` hiệu lực
+      từ `tabStock Reservation Entry` (`LOCK IN SHARE MODE`) ngay trước `commit()` khi đang giữ `tabBin FOR UPDATE`
+      bảo đảm bất biến `Bin.actual_qty == SLE cuối` và `Bin.reserved_stock == active_sre` khớp tuyệt đối 100%.
     """
     for item_code, warehouse in sorted({(str(i), str(w)) for i, w in bin_pairs if i and w}):
         true_sre = float(
@@ -356,10 +359,46 @@ def sync_locked_bins_reserved_stock(bin_pairs: list[tuple[str, str]] | set[tuple
             )[0][0]
             or 0.0
         )
-        frappe.db.sql(
-            "UPDATE `tabBin` SET reserved_stock = %s, modified = NOW() WHERE item_code = %s AND warehouse = %s",
-            (true_sre, item_code, warehouse),
+        sle_rows = frappe.db.sql(
+            """
+            SELECT qty_after_transaction
+            FROM `tabStock Ledger Entry`
+            WHERE item_code = %s AND warehouse = %s AND is_cancelled = 0
+            ORDER BY posting_datetime DESC, creation DESC
+            LIMIT 1
+            LOCK IN SHARE MODE
+            """,
+            (item_code, warehouse),
+            as_dict=True,
         )
+        true_actual = float(sle_rows[0]["qty_after_transaction"] or 0.0) if sle_rows else 0.0
+        frappe.db.sql(
+            """
+            UPDATE `tabBin`
+            SET actual_qty = %s,
+                reserved_stock = %s,
+                projected_qty = (
+                    %s
+                    - COALESCE(reserved_qty, 0)
+                    - COALESCE(reserved_qty_for_production, 0)
+                    - COALESCE(reserved_qty_for_sub_contract, 0)
+                    - COALESCE(reserved_qty_for_production_plan, 0)
+                    + COALESCE(ordered_qty, 0)
+                    + COALESCE(indented_qty, 0)
+                    + COALESCE(planned_qty, 0)
+                ),
+                modified = NOW()
+            WHERE item_code = %s AND warehouse = %s
+            """,
+            (true_actual, true_sre, true_actual, item_code, warehouse),
+        )
+        bin_names = frappe.db.sql(
+            "SELECT name FROM `tabBin` WHERE item_code = %s AND warehouse = %s FOR UPDATE",
+            (item_code, warehouse),
+            as_dict=True,
+        )
+        if bin_names:
+            frappe.clear_document_cache("Bin", str(bin_names[0]["name"]))
 
 
 def acquire_idempotency_slot(

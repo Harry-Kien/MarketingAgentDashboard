@@ -165,6 +165,7 @@ def main() -> int:
 
     # Cố định toàn bộ biến môi trường TRƯỚC khi nạp `agent.config` (không chạm tệp .env)
     os.environ["VAI_TRO_TIEN_TRINH"] = "api"
+    os.environ["COMMERCE_DH29_DISPATCH_ENABLED"] = "false"
     os.environ["CANH_GAC_BAT"] = "false"
     os.environ["SAO_LUU_MOI_NGAY"] = "false"
     os.environ["TU_DONG_DON_DU_LIEU"] = "false"

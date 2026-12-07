@@ -192,6 +192,18 @@ async def day_don_da_luu(
     from agent import db
     from agent.core import kho
 
+    # D-07: Đơn thuộc giao thức B1-Lean chỉ đồng bộ qua `commerce_commands`,
+    # tuyệt đối không cho luồng legacy đẩy trùng hoặc đụng vào bảng `ton_kho` nội bộ.
+    che_do = await db.fetchrow(
+        "SELECT che_do_giao_dich FROM orders WHERE id = $1",
+        id_don,
+    )
+    if che_do is not None and str(che_do.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return KetQuaDay(
+            ket_cuc="tu_choi",
+            ly_do="Đơn B1-Lean chỉ đồng bộ qua dịch vụ commerce_commands, không đẩy qua luồng legacy.",
+        )
+
     kq = await day_don(
         ma_don=ma_don, khach_ten=khach_ten, khach_sdt=khach_sdt,
         khach_dia_chi=khach_dia_chi, items=items, ghi_chu=ghi_chu,

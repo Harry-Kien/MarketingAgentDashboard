@@ -16,18 +16,22 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from collections.abc import Mapping, Sequence
-from datetime import datetime as _datetime
+from datetime import datetime as _datetime, timedelta as _timedelta, timezone as _timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import quote
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from agent import db
 from agent.erp.hop_dong import Gia
 from agent.erp.loi_v2 import (
+    LoiChuaXacDinhKetQuaERP,
     LoiPhanLoaiERP,
     LoiTuChoiNghiepVuERP,
     PhanLoaiLoiERP,
@@ -292,6 +296,9 @@ class TapPhuongThucErpNextV2:
     _han_cho_ghi: float
     _dem_company: str
     _dem_kho_chuan: dict[str, str]
+    _nhom_khach: str
+    _khu_vuc_khach: str
+    _dem_nhom: dict[str, str]
 
     # ------------------------------------------------------------------
     #  Hạ tầng HTTP có phân loại lỗi & kiểm soát tài khoản tích hợp (3.1)
@@ -496,6 +503,346 @@ class TapPhuongThucErpNextV2:
                 tx_rolled_back=True,
             )
         return kho_hong
+
+    async def _nhom_la_v2(self, doctype: str, da_dat: str) -> str:
+        """Tìm một mục lá (`is_group = 0`) của `Customer Group` / `Territory` qua Native REST v2."""
+        if da_dat.strip():
+            return da_dat.strip()
+        dem = getattr(self, "_dem_nhom", {}).get(doctype)
+        if dem:
+            return dem
+        goi = await self._request_v2(
+            "GET",
+            f"/api/resource/{quote(doctype, safe='')}",
+            ngu_canh=f"tra cứu nhóm lá {doctype}",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps([["is_group", "=", 0]]),
+                "fields": json.dumps(["name"]),
+                "limit_page_length": "10",
+            },
+        )
+        ds = [str(r["name"]) for r in (goi.get("data") or []) if isinstance(r, Mapping) and r.get("name")]
+        if not ds:
+            raise LoiTuChoiNghiepVuERP(
+                f"Không tìm thấy {doctype} cấp lá (is_group=0) trên ERPNext.",
+                phan_loai=PhanLoaiLoiERP.KHONG_TIM_THAY,
+                ma_loi=f"{doctype.upper().replace(' ', '_')}_LEAF_NOT_FOUND",
+                http_status=404,
+                tx_rolled_back=True,
+            )
+        if not hasattr(self, "_dem_nhom") or self._dem_nhom is None:
+            self._dem_nhom = {}
+        self._dem_nhom[doctype] = ds[0]
+        return ds[0]
+
+    async def _tim_khach_erp_theo_contact_v2(self, cid: str) -> list[dict[str, Any]]:
+        """Đọc danh sách `Customer` đang hoạt động (`disabled=0`) gắn `custom_cskh_contact_id` theo thứ tự tất định.
+
+        Hỗ trợ mô hình Customer 360 `1:N` (một `contact_id` có thể gắn nhiều `Customer` ERPNext sau gộp hồ sơ)
+        mà không áp unique constraint lên `custom_cskh_contact_id` và tuyệt đối không dò gộp theo SĐT.
+        """
+        goi_tim = await self._request_v2(
+            "GET",
+            "/api/resource/Customer",
+            ngu_canh=f"tìm Customer theo custom_cskh_contact_id={cid}",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps(
+                    [
+                        ["custom_cskh_contact_id", "=", cid],
+                        ["disabled", "=", 0],
+                    ]
+                ),
+                "fields": json.dumps(
+                    ["name", "customer_name", "custom_cskh_contact_id", "creation", "disabled"]
+                ),
+                "order_by": "creation asc, name asc",
+                "limit_page_length": "20",
+            },
+        )
+        ds = [dict(r) for r in (goi_tim.get("data") or []) if isinstance(r, Mapping) and r.get("name")]
+        ds.sort(key=lambda r: (str(r.get("creation") or ""), str(r.get("name") or "")))
+        return ds
+
+    @staticmethod
+    def _chon_khach_erp_tat_dinh(
+        ds_khach: Sequence[Mapping[str, Any]],
+        *,
+        preferred_name: str | None = None,
+    ) -> str:
+        """Chọn tất định `Customer` chính khi một `contact_id` có `1..N` liên kết ERPNext hợp lệ."""
+        uu_tien = (preferred_name or "").strip()
+        if uu_tien:
+            for r in ds_khach:
+                if str(r.get("name") or "") == uu_tien:
+                    return uu_tien
+        return str(ds_khach[0]["name"])
+
+    async def _thu_claim_lease_khach_pg_ngan(
+        self,
+        cid: str,
+        *,
+        lease_token: str,
+        lease_seconds: float = 15.0,
+    ) -> tuple[bool, str | None]:
+        """Điều phối ngắn qua `contacts.profile` giữa nhiều tiến trình OS (0 giữ PG TX qua HTTP).
+
+        Trả `(da_claim_hoac_bo_qua_pg, preferred_erp_customer_id)`:
+        - Nếu pool PG chưa bật hoặc `cid` không phải bản ghi trong `contacts`: trả `(True, None)`.
+        - Nếu `contacts.profile` đã có `erp_customer_id`: trả `(True, erp_customer_id)`.
+        - Nếu tiến trình khác đang giữ lease tạo `Customer` chưa hết hạn: trả `(False, None)` để caller
+          chờ ngắn bên ngoài PG TX rồi đọc lại thay vì đua `POST /api/resource/Customer` sinh hậu tố ` - 1`.
+        """
+        if getattr(db, "_pool", None) is None:
+            return True, None
+        try:
+            cid_uuid = UUID(cid)
+        except ValueError:
+            return True, None
+
+        async with db.pool().acquire() as conn:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    "SELECT id, profile FROM contacts WHERE id = $1 FOR UPDATE",
+                    cid_uuid,
+                )
+                if row is None:
+                    return True, None
+                prof_raw = row.get("profile")
+                if isinstance(prof_raw, str):
+                    try:
+                        prof = json.loads(prof_raw)
+                    except ValueError:
+                        prof = {}
+                elif isinstance(prof_raw, Mapping):
+                    prof = dict(prof_raw)
+                else:
+                    prof = {}
+
+                da_luu = str(prof.get("erp_customer_id") or "").strip() or None
+                bay_gio = _datetime.now(_timezone.utc)
+                lease_str = str(prof.get("erp_customer_lease_until") or "").strip()
+                owner_cu = str(prof.get("erp_customer_lease_owner") or "").strip()
+                if not da_luu and lease_str and owner_cu and owner_cu != lease_token:
+                    try:
+                        han = _datetime.fromisoformat(lease_str)
+                        if han.tzinfo is None:
+                            han = han.replace(tzinfo=_timezone.utc)
+                        if han > bay_gio:
+                            return False, None
+                    except ValueError:
+                        pass
+
+                prof["erp_customer_lease_owner"] = lease_token
+                prof["erp_customer_lease_until"] = (
+                    bay_gio + _timedelta(seconds=max(2.0, float(lease_seconds)))
+                ).isoformat()
+                await conn.execute(
+                    "UPDATE contacts SET profile = $2::jsonb, updated_at = now() WHERE id = $1",
+                    cid_uuid,
+                    json.dumps(prof, ensure_ascii=False),
+                )
+                return True, da_luu
+
+    async def _cap_nhat_ket_qua_khach_pg_ngan(
+        self,
+        cid: str,
+        *,
+        lease_token: str,
+        erp_customer_id: str | None,
+    ) -> None:
+        """Lưu `erp_customer_id` chính đã xác thực và nhả lease ngắn trên `contacts.profile`."""
+        if getattr(db, "_pool", None) is None:
+            return
+        try:
+            cid_uuid = UUID(cid)
+        except ValueError:
+            return
+
+        try:
+            async with db.pool().acquire() as conn:
+                async with conn.transaction():
+                    row = await conn.fetchrow(
+                        "SELECT id, profile FROM contacts WHERE id = $1 FOR UPDATE",
+                        cid_uuid,
+                    )
+                    if row is None:
+                        return
+                    prof_raw = row.get("profile")
+                    if isinstance(prof_raw, str):
+                        try:
+                            prof = json.loads(prof_raw)
+                        except ValueError:
+                            prof = {}
+                    elif isinstance(prof_raw, Mapping):
+                        prof = dict(prof_raw)
+                    else:
+                        prof = {}
+
+                    if prof.get("erp_customer_lease_owner") in (None, "", lease_token):
+                        prof.pop("erp_customer_lease_owner", None)
+                        prof.pop("erp_customer_lease_until", None)
+                    if erp_customer_id and not str(prof.get("erp_customer_id") or "").strip():
+                        prof["erp_customer_id"] = erp_customer_id
+                    await conn.execute(
+                        "UPDATE contacts SET profile = $2::jsonb, updated_at = now() WHERE id = $1",
+                        cid_uuid,
+                        json.dumps(prof, ensure_ascii=False),
+                    )
+        except Exception:  # noqa: BLE001 — lỗi ghi bộ nhớ đệm trên contacts không được làm hỏng luồng ERP đã xác thực
+            return
+
+    async def bao_dam_khach_v2(
+        self,
+        *,
+        cskh_contact_id: str,
+        ten: str,
+        sdt: str = "",
+        customer_override: str | None = None,
+    ) -> str:
+        """Đảm bảo tồn tại `Customer` ERPNext gắn với `cskh_contact_id` qua Native REST v2 (`OPS-01`, `V02`).
+
+        Bảo đảm 4 tính chất an toàn (`V02`):
+        1. Nếu truyền tường minh `customer_override`, xác minh bản ghi đang hoạt động (`disabled=0`) và không
+           gắn với một `custom_cskh_contact_id` của khách khác (`409 CUSTOMER_CONTACT_MISMATCH`).
+        2. Hỗ trợ mô hình Customer 360 `1:N` (nhiều `Customer` hợp lệ cùng gắn `custom_cskh_contact_id`, không
+           áp unique constraint cấp DB): chọn tất định theo `erp_customer_id` chính đã lưu hoặc `creation asc, name asc`.
+        3. Tuần tự hóa tạo mới theo `cskh_contact_id` (khóa coroutine trong tiến trình + lease ngắn trên `contacts.profile`
+           giữa nhiều tiến trình OS mà `0` giữ PG TX qua HTTP) để tránh `Customer.autoname` tự sinh bản sao ` - 1`.
+        4. Phục hồi tất định khi `Customer` đã được tạo trên ERPNext nhưng phản hồi HTTP bị đứt (`LoiChuaXacDinhKetQuaERP`),
+           và tuyệt đối không tự gộp khách hàng chỉ dựa trên số điện thoại.
+        """
+        cid = (cskh_contact_id or "").strip()
+        if not cid:
+            raise LoiTuChoiNghiepVuERP(
+                "Thiếu cskh_contact_id khi phân giải Customer ERPNext.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="MISSING_CSKH_CONTACT_ID",
+                http_status=422,
+                tx_rolled_back=True,
+            )
+
+        if customer_override and customer_override.strip():
+            ma_override = customer_override.strip()
+            goi_ov = await self._request_v2(
+                "GET",
+                f"/api/resource/Customer/{quote(ma_override, safe='')}",
+                ngu_canh=f"kiểm tra Customer {ma_override}",
+                la_thao_tac_ghi=False,
+            )
+            doc_ov = dict(goi_ov.get("data") or {})
+            if int(bool(doc_ov.get("disabled", 0))) == 1:
+                raise LoiTuChoiNghiepVuERP(
+                    f"Customer '{ma_override}' đang bị vô hiệu hóa trên ERPNext.",
+                    phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+                    ma_loi="CUSTOMER_DISABLED",
+                    http_status=409,
+                    tx_rolled_back=True,
+                )
+            cid_ov = str(doc_ov.get("custom_cskh_contact_id") or "").strip()
+            if cid_ov and cid_ov != cid:
+                raise LoiTuChoiNghiepVuERP(
+                    f"Customer '{ma_override}' thuộc contact '{cid_ov}', không khớp contact '{cid}'.",
+                    phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+                    ma_loi="CUSTOMER_CONTACT_MISMATCH",
+                    http_status=409,
+                    tx_rolled_back=True,
+                )
+            return ma_override
+
+        kho_khoa: dict[str, asyncio.Lock] | None = getattr(self, "_dem_khoa_khach_cid", None)
+        if kho_khoa is None:
+            kho_khoa = {}
+            self._dem_khoa_khach_cid = kho_khoa  # type: ignore[attr-defined]
+        khoa_cid = kho_khoa.setdefault(cid, asyncio.Lock())
+
+        async with khoa_cid:
+            lease_token = secrets.token_hex(8)
+            preferred_erp_id: str | None = None
+            da_claim = False
+            # Chờ ngắn bên ngoài PG TX nếu tiến trình OS khác đang tạo mới Customer cho cùng contact
+            for _ in range(40):
+                da_claim, preferred_erp_id = await self._thu_claim_lease_khach_pg_ngan(
+                    cid, lease_token=lease_token, lease_seconds=15.0
+                )
+                if da_claim:
+                    break
+                await asyncio.sleep(0.15)
+
+            ma_ket_qua: str | None = None
+            try:
+                ds_tim = await self._tim_khach_erp_theo_contact_v2(cid)
+                if ds_tim:
+                    ma_ket_qua = self._chon_khach_erp_tat_dinh(
+                        ds_tim, preferred_name=preferred_erp_id
+                    )
+                    return ma_ket_qua
+
+                if not da_claim:
+                    raise LoiChuaXacDinhKetQuaERP(
+                        f"Đang có tiến trình khác khởi tạo Customer ERPNext cho contact '{cid}'; thử lại sau giây lát.",
+                        ma_loi="CUSTOMER_CREATION_IN_PROGRESS",
+                        http_status=504,
+                    )
+
+                ten_sach = (ten or "").strip() or f"Khách CSKH {cid[:8]}"
+                nhom = await self._nhom_la_v2("Customer Group", getattr(self, "_nhom_khach", ""))
+                khu_vuc = await self._nhom_la_v2("Territory", getattr(self, "_khu_vuc_khach", ""))
+                than_tao: dict[str, Any] = {
+                    "customer_name": f"{ten_sach} ({cid[:8]})",
+                    "customer_type": "Individual",
+                    "customer_group": nhom,
+                    "territory": khu_vuc,
+                    "custom_cskh_contact_id": cid,
+                }
+                if (sdt or "").strip():
+                    than_tao["mobile_no"] = sdt.strip()
+
+                loi_chua_ro_goc: LoiChuaXacDinhKetQuaERP | None = None
+                try:
+                    goi_tao = await self._request_v2(
+                        "POST",
+                        "/api/resource/Customer",
+                        ngu_canh=f"tạo Customer ERPNext cho contact {cid}",
+                        la_thao_tac_ghi=True,
+                        json_body=than_tao,
+                    )
+                    data_tao = goi_tao.get("data")
+                    if isinstance(data_tao, Mapping) and data_tao.get("name"):
+                        ma_ket_qua = str(data_tao["name"])
+                        return ma_ket_qua
+                except LoiChuaXacDinhKetQuaERP as exc_unk:
+                    # V02: Phản hồi HTTP bị mất sau khi gửi POST — kiểm tra ngay xem ERPNext đã commit Customer chưa!
+                    loi_chua_ro_goc = exc_unk
+                except LoiTuChoiNghiepVuERP as exc:
+                    if exc.phan_loai != PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT:
+                        raise
+
+                ds_lai = await self._tim_khach_erp_theo_contact_v2(cid)
+                if ds_lai:
+                    ma_ket_qua = self._chon_khach_erp_tat_dinh(
+                        ds_lai, preferred_name=preferred_erp_id
+                    )
+                    return ma_ket_qua
+
+                if loi_chua_ro_goc is not None:
+                    raise loi_chua_ro_goc
+
+                raise LoiTuChoiNghiepVuERP(
+                    f"Không tạo hoặc phân giải được Customer ERPNext cho contact '{cid}'.",
+                    phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                    ma_loi="CUSTOMER_RESOLUTION_FAILED",
+                    http_status=422,
+                    tx_rolled_back=True,
+                )
+            finally:
+                if da_claim:
+                    await self._cap_nhat_ket_qua_khach_pg_ngan(
+                        cid,
+                        lease_token=lease_token,
+                        erp_customer_id=ma_ket_qua,
+                    )
 
     # ------------------------------------------------------------------
     #  3.2. Native REST — Sản phẩm, SP-10, Danh mục, Thương hiệu, Ảnh, Giá, Kho/Đơn
@@ -1795,6 +2142,553 @@ class TapPhuongThucErpNextV2:
             "offset": max(0, offset),
         }
 
+    async def doc_tong_quan_ton_kho_v2(
+        self,
+        *,
+        warehouse: str | None = None,
+        price_list: str | None = None,
+        ngay_vn: str | None = None,
+    ) -> dict[str, Any]:
+        """Đọc toàn bộ dữ liệu tồn kho theo lô (0 N+1, 0 fallback PG/catalog) phục vụ danh sách & 4 KPI toàn tập (`TK-01`, `TK-02`)."""
+        kho = (warehouse or self._ma_kho).strip()
+        if not kho:
+            raise LoiTuChoiNghiepVuERP(
+                "Thiếu mã kho (warehouse) cần tra cứu.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="MISSING_WAREHOUSE",
+                http_status=422,
+                tx_rolled_back=True,
+            )
+        bang_gia = (price_list or self._pricelist).strip()
+        hom_nay = (ngay_vn or ngay_hom_nay_vn()).strip()[:10]
+
+        ds_kho_task = self.danh_sach_kho(chi_kho_la=False)
+        goi_items_task = self._request_v2(
+            "GET",
+            "/api/resource/Item",
+            ngu_canh="đọc danh sách mặt hàng quản lý tồn kho (is_stock_item=1)",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps([["is_stock_item", "=", 1]]),
+                "fields": json.dumps([*TRUONG_ITEM_CO_BAN_V2, "valuation_rate"]),
+                "order_by": "item_code asc",
+                "limit_page_length": "0",
+            },
+        )
+        goi_bins_task = self._request_v2(
+            "GET",
+            "/api/resource/Bin",
+            ngu_canh=f"đọc toàn bộ Bin tại kho {kho}",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps([["warehouse", "=", kho]]),
+                "fields": json.dumps(TRUONG_BIN_V2),
+                "limit_page_length": "0",
+            },
+        )
+        sre_task = self.danh_sach_giu_hang_sre(warehouse=kho, chi_dang_hieu_luc=True)
+        goi_gia_ban_task = self._request_v2(
+            "GET",
+            "/api/resource/Item Price",
+            ngu_canh=f"đọc bảng giá bán {bang_gia} phục vụ tồn kho",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps([["price_list", "=", bang_gia], ["selling", "=", 1]]),
+                "fields": json.dumps(TRUONG_GIA_V2),
+                "limit_page_length": "0",
+            },
+        )
+        goi_gia_mua_task = self._request_v2(
+            "GET",
+            "/api/resource/Item Price",
+            ngu_canh="đọc bảng giá mua có căn cứ phục vụ nhập kho",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps([["buying", "=", 1], ["selling", "=", 0]]),
+                "fields": json.dumps(
+                    [
+                        "name",
+                        "item_code",
+                        "price_list",
+                        "price_list_rate",
+                        "currency",
+                        "buying",
+                        "selling",
+                        "valid_from",
+                        "valid_upto",
+                        "batch_no",
+                        "modified",
+                    ]
+                ),
+                "limit_page_length": "0",
+            },
+        )
+        reconcile_task = self.reconcile_bin_vs_sle_sre()
+
+        (
+            ds_kho,
+            goi_items,
+            goi_bins,
+            ds_sre,
+            goi_gia_ban,
+            goi_gia_mua,
+            doi_soat,
+        ) = await asyncio.gather(
+            ds_kho_task,
+            goi_items_task,
+            goi_bins_task,
+            sre_task,
+            goi_gia_ban_task,
+            goi_gia_mua_task,
+            reconcile_task,
+        )
+
+        map_kho = {str(w.get("name") or ""): w for w in ds_kho if w.get("name")}
+        wh_row = map_kho.get(kho)
+        if wh_row is None:
+            raise LoiTuChoiNghiepVuERP(
+                f"Không tồn tại kho '{kho}' hoặc kho đang bị vô hiệu hóa.",
+                phan_loai=PhanLoaiLoiERP.KHONG_TIM_THAY,
+                ma_loi="WAREHOUSE_NOT_FOUND",
+                http_status=404,
+                tx_rolled_back=True,
+            )
+        if int(bool(wh_row.get("is_group", 0))) == 1:
+            raise LoiTuChoiNghiepVuERP(
+                f"Kho '{kho}' là kho nhóm (is_group=1), không thể giao dịch tồn kho trực tiếp.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="WAREHOUSE_IS_GROUP",
+                http_status=422,
+                tx_rolled_back=True,
+            )
+
+        kho_hong_ten = (self._ma_kho_hong or self._dem_kho_chuan.get("WH_DAMAGED") or "").strip()
+        la_kho_hong = bool(
+            (kho_hong_ten and kho == kho_hong_ten)
+            or str(wh_row.get("warehouse_name") or "").strip() == "WH_DAMAGED"
+        )
+
+        # Kiểm tra lệch Bin vs SLE/SRE trên kho đang đọc (fail-closed giống get_sellable_stock)
+        lechs_tai_kho = [
+            d for d in (doi_soat.get("bin_drifts") or [])
+            if isinstance(d, Mapping) and str(d.get("warehouse") or "") == kho
+        ]
+        if lechs_tai_kho:
+            d0 = lechs_tai_kho[0]
+            raise LoiPhanLoaiERP(
+                f"Phát hiện lệch đối soát tồn/giữ hàng tại ({d0.get('item_code')}, {kho}).",
+                phan_loai=PhanLoaiLoiERP.LOI_KET_NOI_HOAC_HE_THONG,
+                ma_loi="STOCK_RESERVATION_DRIFT_DETECTED",
+                http_status=500,
+                du_lieu={"warehouse": kho, "drifts": lechs_tai_kho},
+            )
+
+        map_bin: dict[str, dict[str, Any]] = {}
+        for b in goi_bins.get("data") or []:
+            if isinstance(b, Mapping) and b.get("item_code"):
+                map_bin[str(b["item_code"])] = dict(b)
+
+        map_sre: dict[str, float] = {}
+        for s in ds_sre:
+            ic_s = str(s.get("item_code") or "")
+            if ic_s:
+                con_giu = max(0.0, float(s.get("reserved_qty") or 0.0) - float(s.get("delivered_qty") or 0.0))
+                map_sre[ic_s] = map_sre.get(ic_s, 0.0) + con_giu
+
+        map_hold: dict[str, dict[str, Any]] = {}
+        for h in doi_soat.get("active_holds") or []:
+            if isinstance(h, Mapping) and str(h.get("warehouse") or "") == kho and h.get("item_code"):
+                map_hold[str(h["item_code"])] = dict(h)
+
+        nhom_gia_ban: dict[str, list[Mapping[str, Any]]] = {}
+        for pr in goi_gia_ban.get("data") or []:
+            if isinstance(pr, Mapping) and pr.get("item_code"):
+                nhom_gia_ban.setdefault(str(pr["item_code"]), []).append(pr)
+
+        nhom_gia_mua: dict[str, list[Mapping[str, Any]]] = {}
+        for bp in goi_gia_mua.get("data") or []:
+            if isinstance(bp, Mapping) and bp.get("item_code"):
+                if bp.get("batch_no"):
+                    continue
+                tu = str(bp.get("valid_from") or "").strip()[:10]
+                den = str(bp.get("valid_upto") or "").strip()[:10]
+                if tu and tu > hom_nay:
+                    continue
+                if den and den < hom_nay:
+                    continue
+                if float(bp.get("price_list_rate") or 0.0) > 0:
+                    nhom_gia_mua.setdefault(str(bp["item_code"]), []).append(bp)
+
+        danh_sach: list[dict[str, Any]] = []
+        for r in goi_items.get("data") or []:
+            if not isinstance(r, Mapping):
+                continue
+            ma = str(r.get("item_code") or r.get("name") or "").strip()
+            if not ma:
+                continue
+
+            b_row = map_bin.get(ma)
+            co_bin = b_row is not None
+            actual_qty = float(b_row.get("actual_qty") or 0.0) if b_row is not None else 0.0
+            bin_res = float(b_row.get("reserved_stock") or 0.0) if b_row is not None else 0.0
+            active_sre = float(map_sre.get(ma, 0.0))
+            if abs(bin_res - active_sre) > 1e-6:
+                raise LoiPhanLoaiERP(
+                    f"Phát hiện lệch giữ hàng giữa Bin ({bin_res}) và SRE ({active_sre}) tại ({ma}, {kho}).",
+                    phan_loai=PhanLoaiLoiERP.LOI_KET_NOI_HOAC_HE_THONG,
+                    ma_loi="STOCK_RESERVATION_DRIFT_DETECTED",
+                    http_status=500,
+                    du_lieu={"item_code": ma, "warehouse": kho, "bin_reserved_stock": bin_res, "active_sre_qty": active_sre},
+                )
+
+            h_row = map_hold.get(ma)
+            hold_active = h_row is not None
+            disabled = int(bool(r.get("disabled", 0)))
+            is_sales_item = int(bool(r.get("is_sales_item", 1)))
+            ngung_ban = disabled == 1 or is_sales_item == 0
+
+            raw_avail = max(0.0, actual_qty - active_sre)
+            if la_kho_hong:
+                stock_state = "DAMAGED_WAREHOUSE_NOT_SELLABLE"
+                available_for_sale = 0.0
+                sellable = False
+            elif hold_active:
+                stock_state = "ON_STOCK_HOLD"
+                available_for_sale = 0.0
+                sellable = False
+            elif ngung_ban:
+                stock_state = "ITEM_DISABLED"
+                available_for_sale = 0.0
+                sellable = False
+            elif raw_avail <= 0.0:
+                stock_state = "OUT_OF_STOCK"
+                available_for_sale = 0.0
+                sellable = False
+            else:
+                stock_state = "IN_STOCK"
+                available_for_sale = raw_avail
+                sellable = True
+
+            gia_obj = chon_ban_ghi_gia_hieu_luc(
+                nhom_gia_ban.get(ma, ()),
+                ngay_vn=hom_nay,
+                mac_dinh_pricelist=bang_gia,
+            )
+            co_gia = gia_obj is not None
+            gia_ban_vnd = gia_obj.gia_ban if gia_obj is not None else None
+
+            # Phân giải nguồn giá vốn có căn cứ (D-INV-05) phục vụ hiển thị/kiểm tra trước nhập kho
+            bin_val_rate = float(b_row.get("valuation_rate") or 0.0) if b_row is not None else 0.0
+            item_val_rate = float(r.get("valuation_rate") or 0.0)
+            ds_mua_ma = sorted(
+                nhom_gia_mua.get(ma, ()),
+                key=lambda x: (str(x.get("valid_from") or "1900-01-01")[:10], str(x.get("modified") or "")),
+                reverse=True,
+            )
+            buying_rate = float(ds_mua_ma[0]["price_list_rate"]) if ds_mua_ma else 0.0
+
+            if bin_val_rate > 0:
+                gia_von_can_cu: float | None = bin_val_rate
+                nguon_gia_von: str | None = "bin_valuation_rate"
+            elif item_val_rate > 0:
+                gia_von_can_cu = item_val_rate
+                nguon_gia_von = "item_valuation_rate"
+            elif buying_rate > 0:
+                gia_von_can_cu = buying_rate
+                nguon_gia_von = "buying_item_price"
+            else:
+                gia_von_can_cu = None
+                nguon_gia_von = None
+
+            sellable_info = {
+                "actual_qty": actual_qty,
+                "reserved_stock": active_sre,
+                "available_for_sale": available_for_sale,
+                "hold_active": hold_active,
+                "stock_state": stock_state,
+            }
+            trang_thai_chinh, canh_bao, san_sang_ban = self._tong_hop_trang_thai_thuong_mai_sku(
+                disabled=disabled,
+                is_sales_item=is_sales_item,
+                co_gia=co_gia,
+                co_bin=co_bin,
+                sellable_info=sellable_info,
+            )
+
+            danh_sach.append(
+                {
+                    "item_code": ma,
+                    "item_name": str(r.get("item_name") or ma),
+                    "item_group": str(r.get("item_group") or ""),
+                    "brand": str(r.get("brand") or ""),
+                    "stock_uom": str(r.get("stock_uom") or ""),
+                    "image": str(r.get("image") or ""),
+                    "disabled": disabled,
+                    "is_sales_item": is_sales_item,
+                    "is_stock_item": 1,
+                    "trang_thai_kinh_doanh": "ngung_ban" if ngung_ban else "dang_ban",
+                    "warehouse": kho,
+                    "is_damaged_warehouse": la_kho_hong,
+                    "co_bin": co_bin,
+                    "actual_qty": int(round(actual_qty)) if abs(actual_qty - round(actual_qty)) <= 1e-6 else actual_qty,
+                    "actual_qty_bin": (
+                        int(round(actual_qty)) if abs(actual_qty - round(actual_qty)) <= 1e-6 else actual_qty
+                    ) if co_bin else None,
+                    "reserved_stock": int(round(active_sre)) if abs(active_sre - round(active_sre)) <= 1e-6 else active_sre,
+                    "available_for_sale": (
+                        int(round(available_for_sale))
+                        if abs(available_for_sale - round(available_for_sale)) <= 1e-6
+                        else available_for_sale
+                    ),
+                    "sellable": sellable,
+                    "stock_state": stock_state,
+                    "hold_active": hold_active,
+                    "hold_event_name": str(h_row.get("latest_event_name") or "") if (h_row and h_row.get("latest_event_name")) else None,
+                    "hold_counted_qty": float(h_row.get("counted_qty") or 0.0) if h_row else None,
+                    "hold_reserved_at_detection": float(h_row.get("reserved_at_detection") or 0.0) if h_row else None,
+                    "co_gia": co_gia,
+                    "gia_ban_vnd": gia_ban_vnd,
+                    "bang_gia": gia_obj.nguon if gia_obj is not None else bang_gia,
+                    "co_gia_von_can_cu": gia_von_can_cu is not None,
+                    "gia_von_tham_chieu": gia_von_can_cu,
+                    "nguon_gia_von_tham_chieu": nguon_gia_von,
+                    "trang_thai_thuong_mai": trang_thai_chinh,
+                    "canh_bao_thuong_mai": canh_bao,
+                    "san_sang_ban": san_sang_ban,
+                    "modified": str(r.get("modified") or ""),
+                }
+            )
+
+        return {
+            "warehouse": kho,
+            "warehouse_info": dict(wh_row),
+            "is_damaged_warehouse": la_kho_hong,
+            "price_list": bang_gia,
+            "as_of_date": hom_nay,
+            "items": danh_sach,
+            "warehouses": [w for w in ds_kho if int(bool(w.get("is_group", 0))) == 0],
+        }
+
+    async def doc_su_kien_chenh_lech_kho_v2(self, event_name: str) -> dict[str, Any] | None:
+        """Đọc chi tiết chứng từ `CSKH Stock Discrepancy Event` phục vụ hiển thị thông tin khóa tồn (`TK-03`)."""
+        ma = (event_name or "").strip()
+        if not ma:
+            return None
+        try:
+            goi = await self._request_v2(
+                "GET",
+                f"/api/resource/CSKH%20Stock%20Discrepancy%20Event/{quote(ma, safe='')}",
+                ngu_canh=f"đọc sự kiện chênh lệch kho {ma}",
+                la_thao_tac_ghi=False,
+            )
+        except LoiTuChoiNghiepVuERP as exc:
+            if exc.phan_loai == PhanLoaiLoiERP.KHONG_TIM_THAY:
+                return None
+            raise
+        doc = goi.get("data")
+        if not isinstance(doc, Mapping):
+            return None
+        out = dict(doc)
+        aff_raw = out.get("affected_orders_json")
+        if isinstance(aff_raw, str) and aff_raw.strip():
+            try:
+                out["affected_orders"] = json.loads(aff_raw)
+            except ValueError:
+                out["affected_orders"] = []
+        elif isinstance(aff_raw, list):
+            out["affected_orders"] = list(aff_raw)
+        else:
+            out["affected_orders"] = []
+        return out
+
+    async def tra_cuu_bien_dong_kho_sle_v2(
+        self,
+        *,
+        item_code: str = "",
+        item_codes: Sequence[str] | None = None,
+        warehouse: str = "",
+        warehouses: Sequence[str] | None = None,
+        voucher_type: str = "",
+        voucher_types: Sequence[str] | None = None,
+        voucher_no: str = "",
+        voucher_nos: Sequence[str] | None = None,
+        tu_ngay: str = "",
+        den_ngay: str = "",
+        fetch_all: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Tra cứu `Stock Ledger Entry` từ ERPNext kèm tổng số bản ghi chính xác (`TK-11`, `D-INV-03`)."""
+        loc: list[list[Any]] = [["is_cancelled", "=", 0]]
+        if item_code.strip():
+            loc.append(["item_code", "=", item_code.strip()])
+        elif item_codes is not None:
+            ds_ic = self._chuan_hoa_tap_chuoi(item_codes)
+            if not ds_ic:
+                return {"entries": [], "total": 0, "limit": limit, "offset": offset}
+            loc.append(["item_code", "in", ds_ic])
+
+        if warehouse.strip():
+            loc.append(["warehouse", "=", warehouse.strip()])
+        elif warehouses:
+            ds_wh = self._chuan_hoa_tap_chuoi(warehouses)
+            if ds_wh:
+                loc.append(["warehouse", "in", ds_wh])
+
+        if voucher_type.strip():
+            loc.append(["voucher_type", "=", voucher_type.strip()])
+        elif voucher_types:
+            ds_vt = self._chuan_hoa_tap_chuoi(voucher_types)
+            if ds_vt:
+                loc.append(["voucher_type", "in", ds_vt])
+
+        if voucher_no.strip():
+            loc.append(["voucher_no", "=", voucher_no.strip()])
+        elif voucher_nos is not None:
+            ds_vn = self._chuan_hoa_tap_chuoi(voucher_nos)
+            if not ds_vn:
+                return {"entries": [], "total": 0, "limit": limit, "offset": offset}
+            loc.append(["voucher_no", "in", ds_vn])
+
+        if tu_ngay.strip():
+            loc.append(["posting_date", ">=", tu_ngay.strip()])
+        if den_ngay.strip():
+            loc.append(["posting_date", "<=", den_ngay.strip()])
+
+        truong = [
+            "name",
+            "item_code",
+            "warehouse",
+            "actual_qty",
+            "qty_after_transaction",
+            "valuation_rate",
+            "stock_value_difference",
+            "voucher_type",
+            "voucher_no",
+            "posting_date",
+            "posting_time",
+            "posting_datetime",
+            "owner",
+            "creation",
+        ]
+        order_str = "posting_datetime desc, creation desc, name desc"
+        if fetch_all:
+            goi_tat = await self._request_v2(
+                "GET",
+                "/api/resource/Stock Ledger Entry",
+                ngu_canh="đọc danh sách SLE để lọc phân loại nghiệp vụ",
+                la_thao_tac_ghi=False,
+                params={
+                    "filters": json.dumps(loc),
+                    "fields": json.dumps(truong),
+                    "order_by": order_str,
+                    "limit_page_length": "0",
+                },
+            )
+            entries = [dict(r) for r in (goi_tat.get("data") or []) if isinstance(r, Mapping)]
+            return {
+                "entries": entries,
+                "total": len(entries),
+                "limit": max(1, min(limit, 200)),
+                "offset": max(0, offset),
+            }
+
+        lim_sach = max(1, min(limit, 200))
+        off_sach = max(0, offset)
+        goi_dem_task = self._request_v2(
+            "GET",
+            "/api/resource/Stock Ledger Entry",
+            ngu_canh="đếm tổng số bản ghi SLE",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps(loc),
+                "fields": json.dumps(["name"]),
+                "limit_page_length": "0",
+            },
+        )
+        goi_trang_task = self._request_v2(
+            "GET",
+            "/api/resource/Stock Ledger Entry",
+            ngu_canh="đọc trang lịch sử biến động kho SLE",
+            la_thao_tac_ghi=False,
+            params={
+                "filters": json.dumps(loc),
+                "fields": json.dumps(truong),
+                "order_by": order_str,
+                "limit_start": str(off_sach),
+                "limit_page_length": str(lim_sach),
+            },
+        )
+        goi_dem, goi_trang = await asyncio.gather(goi_dem_task, goi_trang_task)
+        entries = [dict(r) for r in (goi_trang.get("data") or []) if isinstance(r, Mapping)]
+        return {
+            "entries": entries,
+            "total": len(goi_dem.get("data") or []),
+            "limit": lim_sach,
+            "offset": off_sach,
+        }
+
+    async def doc_chung_tu_goc_cho_sle_hang_loat_v2(
+        self,
+        entries: Sequence[Mapping[str, Any]],
+    ) -> dict[str, dict[str, dict[str, Any]]]:
+        """Batch đọc thông tin Item & chứng từ gốc (`Stock Entry`, `Delivery Note`, `Stock Reconciliation`) cho SLE (0 N+1)."""
+        if not entries:
+            return {
+                "items": {},
+                "stock_entries": {},
+                "delivery_notes": {},
+                "stock_reconciliations": {},
+            }
+
+        codes = self._chuan_hoa_tap_chuoi([str(e.get("item_code") or "") for e in entries])
+        se_names = self._chuan_hoa_tap_chuoi(
+            [str(e.get("voucher_no") or "") for e in entries if e.get("voucher_type") == "Stock Entry"]
+        )
+        dn_names = self._chuan_hoa_tap_chuoi(
+            [str(e.get("voucher_no") or "") for e in entries if e.get("voucher_type") == "Delivery Note"]
+        )
+        sr_names = self._chuan_hoa_tap_chuoi(
+            [str(e.get("voucher_no") or "") for e in entries if e.get("voucher_type") == "Stock Reconciliation"]
+        )
+
+        async def _doc_lo(doctype: str, names: list[str], fields: list[str]) -> dict[str, dict[str, Any]]:
+            out: dict[str, dict[str, Any]] = {}
+            for i in range(0, len(names), _KICH_THUOC_LO_MA_SKU):
+                cum = names[i : i + _KICH_THUOC_LO_MA_SKU]
+                goi = await self._request_v2(
+                    "GET",
+                    f"/api/resource/{quote(doctype, safe='')}",
+                    ngu_canh=f"batch đọc {doctype} làm giàu SLE",
+                    la_thao_tac_ghi=False,
+                    params={
+                        "filters": json.dumps([["name", "in", cum]]),
+                        "fields": json.dumps(fields),
+                        "limit_page_length": "0",
+                    },
+                )
+                for row in goi.get("data") or []:
+                    if isinstance(row, Mapping) and row.get("name"):
+                        out[str(row["name"])] = dict(row)
+            return out
+
+        items_map, se_map, dn_map, sr_map = await asyncio.gather(
+            _doc_lo("Item", codes, ["name", "item_code", "item_name", "stock_uom", "item_group"]),
+            _doc_lo("Stock Entry", se_names, ["name", "stock_entry_type", "purpose", "remarks", "owner"]),
+            _doc_lo(
+                "Delivery Note",
+                dn_names,
+                ["name", "is_return", "return_against", "custom_cskh_order_id", "custom_cskh_return_request_id", "owner"],
+            ),
+            _doc_lo("Stock Reconciliation", sr_names, ["name", "purpose", "owner"]),
+        )
+        return {
+            "items": items_map,
+            "stock_entries": se_map,
+            "delivery_notes": dn_map,
+            "stock_reconciliations": sr_map,
+        }
+
     async def danh_sach_giu_hang_sre(
         self,
         *,
@@ -2366,9 +3260,17 @@ class TapPhuongThucErpNextV2:
             http_method="GET",
         )
         da_commit = bool(kq.get("found") and kq.get("status") == "COMMITTED")
-        # Bất biến Mục 3.6: NOT_FOUND KHÔNG chứng minh giao dịch trước đã rollback (có thể đang IN_PROGRESS),
-        # nên tuyệt đối không cho phép sinh idempotency_key mới để retry mù.
+        resp_da_luu = kq.get("response") if isinstance(kq.get("response"), Mapping) else {}
+        # Bất biến Mục 3.6 & V05:
+        # 1. NOT_FOUND KHÔNG chứng minh giao dịch trước đã rollback (có thể đang IN_PROGRESS),
+        #    nên tuyệt đối không cho phép sinh idempotency_key mới để retry mù.
+        # 2. Khi COMMITTED, phân biệt rõ thành công thông thường (`ok=True`) với lỗi nghiệp vụ
+        #    có side effect đã commit (`ok=False, tx_committed=True`, đặc biệt `Stock Hold`).
         kq["outcome_certain"] = da_commit
+        kq["tx_committed"] = da_commit
+        kq["tx_rolled_back"] = False
+        kq["committed_business_error"] = bool(da_commit and resp_da_luu.get("ok") is False)
+        kq["hold_active"] = bool(da_commit and resp_da_luu.get("hold_active") is True)
         kq["rollback_confirmed"] = False
         kq["safe_to_generate_new_key"] = False
         return kq

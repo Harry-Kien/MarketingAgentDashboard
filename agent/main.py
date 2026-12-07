@@ -50,6 +50,8 @@ from agent.api.ho_so_agent import router as ho_so_agent_router
 from agent.api.nhat_ky_api import router as nhat_ky_router
 from agent.api.erp import router as erp_router
 from agent.api.san_pham_gia_km import router as san_pham_gia_km_router
+from agent.api.kho_quan_tri import router as kho_quan_tri_router
+from agent.api.don_hang_thuong_mai import router as don_hang_thuong_mai_router
 from agent.api.routing_admin import router as routing_admin_router
 from agent.api.retention import router as retention_router
 from agent.api.inbox import router as inbox_router
@@ -582,11 +584,13 @@ async def lifespan(app: FastAPI):
     # Thử lại đơn kẹt `cho_dong_bo`. Vòng này tự bỏ qua khi ERP_GHI_DON tắt,
     # nên dựng nó vô điều kiện là an toàn — và có nó ngay từ đầu nghĩa là
     # ngày bật ghi đơn không phải nhớ bật thêm thứ gì.
+    from agent.commerce.reconcile_worker import vong_doi_soat_thuong_mai_loop
     from agent.erp.vong_dong_bo import vong_dong_bo_loop
     from agent.shipping.doi_soat import vong_doi_soat_loop
 
     _nen(vong_dong_bo_loop())
     _nen(vong_doi_soat_loop())
+    _nen(vong_doi_soat_thuong_mai_loop(worker_id=f"commerce-{uuid.uuid4()}"))
 
     # Việc quá hạn -> chuông người đang làm (chưa ai làm thì người điều
     # phối). Không có vòng này thì "quá hạn" chỉ là một con số trên Tổng
@@ -895,6 +899,8 @@ app.include_router(thong_bao_noi_bo_router)
 app.include_router(ho_so_agent_router)
 app.include_router(erp_router)
 app.include_router(san_pham_gia_km_router)
+app.include_router(kho_quan_tri_router)
+app.include_router(don_hang_thuong_mai_router)
 app.include_router(routing_admin_router)
 app.include_router(retention_router)
 app.include_router(inbox_router)

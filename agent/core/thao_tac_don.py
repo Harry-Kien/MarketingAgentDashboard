@@ -496,7 +496,7 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
                 f"""
                 SELECT trang_thai, conversation_id, ma_don, erp_ma_don,
                        ma_van_don, don_vi_van_chuyen, trang_thai_giao_hang,
-                       van_don_da_lay_hang, so_tien_da_thu
+                       van_don_da_lay_hang, so_tien_da_thu, che_do_giao_dich
                 FROM orders
                 WHERE id = $1
                   AND {sql_khong_phai_don_phong_thu("orders")}
@@ -506,6 +506,13 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
             )
             if hien is None:
                 raise LoiThaoTacDon(404, "Không có đơn này")
+            if str(hien.get("che_do_giao_dich") or "legacy") == "b1_lean":
+                raise LoiThaoTacDon(
+                    409,
+                    "Đơn hàng thuộc chế độ giao dịch B1-Lean — bắt buộc hủy qua dịch vụ thương mại "
+                    "có kiểm soát (Durable Command), không hủy qua đường legacy hay hoàn tồn PostgreSQL.",
+                    ma_loi="B1_LEAN_LEGACY_CANCEL_BLOCKED",
+                )
             if conversation_id is not None and str(hien["conversation_id"]) != str(conversation_id):
                 raise LoiThaoTacDon(409, "Đơn không thuộc hội thoại của đề xuất.")
             cu = str(hien["trang_thai"] or "")

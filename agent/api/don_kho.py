@@ -102,11 +102,11 @@ async def list_orders(
     # shipping_waybill_requests) để màn Đơn hiện đơn cần đối soát tay.
     xem_tat_ca = any(duoc_phep(_quyen, q)
                      for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
+    from agent.commerce.service import sql_dieu_kien_pham_vi_don
+
     sql = (_SQL_SELECT_DON_CO_BAN
            + f"WHERE {sql_khong_phai_don_phong_thu('o')} "
-           "AND ($1 OR EXISTS (SELECT 1 FROM conversations cv "
-           "  JOIN account_memberships am ON am.account_id = cv.account_id "
-           "  WHERE cv.id = o.conversation_id AND am.user_id = $2))")
+           f"AND {sql_dieu_kien_pham_vi_don('$1', '$2', alias_order='o')}")
     args: list = [xem_tat_ca, uuid.UUID(str(_quyen["id"]))]
     if status and status != "all":
         args.append(status)
@@ -434,13 +434,13 @@ async def list_orders_bang(
     nguoi: dict = Depends(can_quyen("don.doc")),
 ) -> dict:
     """Danh sách đơn hàng dạng bảng: tìm kiếm, lọc đa chiều, KPI, đếm chip và phân trang."""
+    from agent.commerce.service import sql_dieu_kien_pham_vi_don
+
     xem_tat_ca, uid = _pham_vi_don(nguoi)
     from_sql = _SQL_FROM_DON
     base_where = (
         f"{sql_khong_phai_don_phong_thu('o')} AND "
-        "($1 OR EXISTS (SELECT 1 FROM conversations cv "
-        "  JOIN account_memberships am ON am.account_id = cv.account_id "
-        "  WHERE cv.id = o.conversation_id AND am.user_id = $2))"
+        f"{sql_dieu_kien_pham_vi_don('$1', '$2', alias_order='o')}"
     )
 
     # 1. Tổng quan KPI và số đếm chip trong phạm vi kênh của người dùng
@@ -604,6 +604,8 @@ async def get_order_detail(
     nguoi: dict = Depends(can_quyen("don.doc")),
 ) -> dict:
     """Chi tiết đầy đủ một đơn hàng cho side panel (Tổng quan / Vận chuyển / Đồng bộ ERP)."""
+    from agent.commerce.service import sql_dieu_kien_pham_vi_don
+
     oid = _uuid_don(order_id)
     xem_tat_ca, uid = _pham_vi_don(nguoi)
     r = await db.fetchrow(
@@ -629,9 +631,7 @@ async def get_order_detail(
         LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id
         WHERE o.id = $1
           AND {sql_khong_phai_don_phong_thu("o")}
-          AND ($2 OR EXISTS (SELECT 1 FROM conversations cv
-              JOIN account_memberships am ON am.account_id = cv.account_id
-              WHERE cv.id = o.conversation_id AND am.user_id = $3))
+          AND {sql_dieu_kien_pham_vi_don("$2", "$3", alias_order="o")}
         """,
         oid,
         xem_tat_ca,
@@ -1129,6 +1129,7 @@ async def xem_doi_soat_van_don(
     order_id: str, nguoi: dict = Depends(can_quyen("don.doc"))
 ) -> dict:
     """Xem trạng thái yêu cầu tạo vận đơn và tiến trình đối soát với GHN."""
+    from agent.commerce.service import sql_dieu_kien_pham_vi_don
     from agent.shipping.doi_soat import lay_trang_thai_doi_soat
 
     oid = _uuid_don(order_id)
@@ -1140,9 +1141,7 @@ async def xem_doi_soat_van_don(
         FROM orders o
         WHERE o.id = $1
           AND {sql_khong_phai_don_phong_thu("o")}
-          AND ($2 OR EXISTS (SELECT 1 FROM conversations cv
-              JOIN account_memberships am ON am.account_id = cv.account_id
-              WHERE cv.id = o.conversation_id AND am.user_id = $3))
+          AND {sql_dieu_kien_pham_vi_don("$2", "$3", alias_order="o")}
         """,
         oid,
         xem_tat_ca,

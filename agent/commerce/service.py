@@ -366,6 +366,7 @@ async def _phan_giai_ngu_canh_hoi_thoai_va_khach(
     contact_id: UUID | None,
     caller_type: str,
     nguoi: Mapping[str, Any] | None,
+    bo_qua_pham_vi_khach_truc_tiep: bool = False,
 ) -> dict[str, Any]:
     """Đọc và kiểm tra phạm vi kênh, loại trừ `phong_thu`/nhóm Zalo và phân giải `contact_id` tin cậy."""
     if caller_type == "ai_tool" and conversation_id is None:
@@ -488,8 +489,10 @@ async def _phan_giai_ngu_canh_hoi_thoai_va_khach(
             "Hồ sơ này thuộc hội thoại nhóm, không phải khách hàng cá nhân.",
         )
 
-    # Kiểm phạm vi khách hàng khi không đi qua hội thoại (nhân viên thao tác trực tiếp theo hồ sơ khách)
-    if conv_row is None and caller_type == "staff":
+    # Kiểm phạm vi khách hàng khi tạo mới báo giá trực tiếp theo hồ sơ khách (`target_order_id IS NULL`).
+    # Với báo giá / đơn trực tiếp đã tồn tại (`bo_qua_pham_vi_khach_truc_tiep=True`), nhân viên trong ca có quyền
+    # nghiệp vụ phù hợp được tiếp tục xử lý mà không phụ thuộc `account_memberships` của người tạo (`F-02`).
+    if conv_row is None and caller_type == "staff" and not bo_qua_pham_vi_khach_truc_tiep:
         uid = _ep_uuid((nguoi or {})["id"], ten_truong="nguoi_id")
         xem_tat_ca_kh = any(
             duoc_phep(dict(nguoi or {}), q)
@@ -545,6 +548,44 @@ async def _phan_giai_ngu_canh_hoi_thoai_va_khach(
     }
 
 
+def nguoi_co_quyen_xem_tat_ca_don(nguoi: Mapping[str, Any] | None) -> bool:
+    """Chính sách chuẩn duy nhất xác định người được phép xem đơn hàng toàn hệ thống
+    (kể cả đơn trực tiếp `conversation_id IS NULL` chưa gắn phạm vi tài khoản kênh)."""
+    return any(
+        duoc_phep(dict(nguoi or {}), q)
+        for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca")
+    )
+
+
+def sql_dieu_kien_pham_vi_don(
+    param_xem_tat_ca: str,
+    param_user_id: str,
+    *,
+    alias_order: str = "o",
+) -> str:
+    """Mệnh đề SQL phạm vi đơn hàng dùng chung giữa module Đơn hàng (`WP-CM-08`) và Customer 360 (`WP-CM-04`).
+
+    - Đơn trực tiếp không gắn hội thoại (`conversation_id IS NULL`): là đơn hàng nội bộ dùng chung,
+      truy cập theo quyền nghiệp vụ được cấp (`don.doc`, `don.sua`, `don.huy`, `don.duyet`...), không áp `account_memberships`.
+    - Đơn gắn hội thoại (`conversation_id IS NOT NULL`): nhân viên phải là thành viên `account_memberships`
+      của tài khoản kênh hội thoại đó (trừ khi có `nguoi_co_quyen_xem_tat_ca_don`).
+    """
+    return f"""
+    (
+        {param_xem_tat_ca}::bool
+        OR {alias_order}.conversation_id IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM conversations cv_ord_scope
+            JOIN account_memberships am_ord_scope
+              ON am_ord_scope.account_id = cv_ord_scope.account_id
+             AND am_ord_scope.user_id = {param_user_id}
+            WHERE cv_ord_scope.id = {alias_order}.conversation_id
+        )
+    )
+    """
+
+
 async def _kiem_pham_vi_don_hien_hanh(
     conn: Any,
     order_id: UUID,
@@ -554,7 +595,7 @@ async def _kiem_pham_vi_don_hien_hanh(
     conversation_id_ngu_canh: UUID | None = None,
     khoa_dong: bool = False,
 ) -> dict[str, Any]:
-    """Đọc đơn hàng kèm kiểm tra loại trừ `phong_thu`, phạm vi kênh `account_memberships` và hội thoại AI."""
+    """Đọc đơn hàng kèm kiểm tra loại trừ `phong_thu`, phạm vi kênh cho đơn hội thoại và hội thoại AI."""
     hau_to_khoa = "FOR UPDATE" if khoa_dong else ""
     don = await conn.fetchrow(
         f"""
@@ -577,42 +618,21 @@ async def _kiem_pham_vi_don_hien_hanh(
                 "Đơn hàng không thuộc hội thoại hiện hành của khách.",
             )
     elif caller_type == "staff":
-        uid = _ep_uuid((nguoi or {})["id"], ten_truong="nguoi_id")
-        xem_tat_ca = any(
-            duoc_phep(dict(nguoi or {}), q)
-            for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca")
-        )
-        if not xem_tat_ca:
-            hop_le = False
-            if don.get("conversation_id") is not None:
-                hop_le = bool(
-                    await conn.fetchval(
-                        """
-                        SELECT 1
-                        FROM conversations cv
-                        JOIN account_memberships am
-                          ON am.account_id = cv.account_id AND am.user_id = $2
-                        WHERE cv.id = $1
-                        """,
-                        don["conversation_id"],
-                        uid,
-                    )
+        if don.get("conversation_id") is not None and not nguoi_co_quyen_xem_tat_ca_don(nguoi):
+            uid = _ep_uuid((nguoi or {})["id"], ten_truong="nguoi_id")
+            hop_le = bool(
+                await conn.fetchval(
+                    """
+                    SELECT 1
+                    FROM conversations cv
+                    JOIN account_memberships am
+                      ON am.account_id = cv.account_id AND am.user_id = $2
+                    WHERE cv.id = $1
+                    """,
+                    don["conversation_id"],
+                    uid,
                 )
-            elif don.get("contact_id") is not None:
-                hop_le = bool(
-                    await conn.fetchval(
-                        """
-                        SELECT 1
-                        FROM contact_points cp
-                        JOIN account_memberships am
-                          ON am.account_id = cp.channel_account_id AND am.user_id = $2
-                        WHERE cp.contact_id = $1
-                        LIMIT 1
-                        """,
-                        don["contact_id"],
-                        uid,
-                    )
-                )
+            )
             if not hop_le:
                 raise LoiNghiepVuThuongMai(
                     404,
@@ -1264,6 +1284,16 @@ async def ap_dung_ket_qua_lenh_da_xac_thuc(
             quote_items=quote_items,
             revision_no=incoming_rev,
         )
+        if don_moi is not None and don_moi.get("contact_id") and don_moi.get("erp_customer_id"):
+            from agent.core import lien_ket_erp_khach  # noqa: PLC0415
+
+            await lien_ket_erp_khach.ghi_nhan_lien_ket_erp_khach(
+                conn,
+                contact_id=UUID(str(don_moi["contact_id"])),
+                erp_customer_id=str(don_moi["erp_customer_id"]),
+                link_source="jit_order_confirm",
+                first_order_id=UUID(str(don_moi["id"])),
+            )
         await conn.execute(
             "UPDATE order_erp_revisions SET is_active = FALSE WHERE order_id = $1 AND is_active = TRUE",
             don["id"],
@@ -2281,21 +2311,32 @@ async def tao_bao_gia_song(
     eff_prepaid = int(prepaid_vnd) if prepaid_vnd is not None else 0
 
     async with _giao_dich_pg_ngan() as conn:
-        ctx = await _phan_giai_ngu_canh_hoi_thoai_va_khach(
-            conn,
-            conversation_id=conv_uuid,
-            contact_id=ct_uuid,
-            caller_type=caller_type,
-            nguoi=nguoi_thuc_hien,
-        )
+        don_sua: dict[str, Any] | None = None
         if target_ord_uuid is not None:
             don_sua = await _kiem_pham_vi_don_hien_hanh(
                 conn,
                 target_ord_uuid,
                 caller_type=caller_type,
                 nguoi=nguoi_thuc_hien,
-                conversation_id_ngu_canh=ctx["conversation_id"],
+                conversation_id_ngu_canh=conv_uuid,
             )
+            if ct_uuid is None and don_sua.get("contact_id") is not None and caller_type != "ai_tool":
+                ct_uuid = UUID(str(don_sua["contact_id"]))
+        ctx = await _phan_giai_ngu_canh_hoi_thoai_va_khach(
+            conn,
+            conversation_id=conv_uuid,
+            contact_id=ct_uuid,
+            caller_type=caller_type,
+            nguoi=nguoi_thuc_hien,
+            bo_qua_pham_vi_khach_truc_tiep=(don_sua is not None and don_sua.get("conversation_id") is None),
+        )
+        if don_sua is not None:
+            if caller_type == "ai_tool" and don_sua.get("conversation_id") != ctx["conversation_id"]:
+                raise LoiNghiepVuThuongMai(
+                    404,
+                    "CROSS_CONVERSATION_ORDER_BLOCKED",
+                    "Đơn hàng không thuộc hội thoại hiện hành của khách.",
+                )
             exclude_so = str(don_sua.get("erp_ma_don") or "").strip() or None
             exclude_cskh_ord = str(don_sua.get("ma_don") or "").strip() or None
             if shipping_fee_vnd is None:
@@ -2830,6 +2871,7 @@ async def gan_bang_chung_xac_nhan_khach(
                 contact_id=snap.get("contact_id"),
                 caller_type="staff",
                 nguoi=nguoi_thuc_hien,
+                bo_qua_pham_vi_khach_truc_tiep=True,
             )
 
         bay_gio = await conn.fetchval("SELECT now()")
@@ -3125,6 +3167,7 @@ async def tao_order_request_cho_duyet(
             contact_id=snap.get("contact_id"),
             caller_type=caller_type,
             nguoi=nguoi_thuc_hien,
+            bo_qua_pham_vi_khach_truc_tiep=(snap.get("conversation_id") is None),
         )
 
         # Idempotent replay nếu báo giá này đã tạo Order Request chờ duyệt từ trước
@@ -3518,6 +3561,7 @@ async def duyet_va_xac_nhan_don(
             contact_id=snap_doc.get("contact_id"),
             caller_type=caller_type,
             nguoi=nguoi_thuc_hien,
+            bo_qua_pham_vi_khach_truc_tiep=(snap_doc.get("conversation_id") is None),
         )
         if conv_filter_uuid is not None and ctx["conversation_id"] != conv_filter_uuid:
             raise LoiNghiepVuThuongMai(409, "QUOTE_CONVERSATION_MISMATCH", "Báo giá không thuộc hội thoại hiện hành.")

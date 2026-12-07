@@ -987,7 +987,9 @@ def test_c360_siet_pham_vi_kenh_va_muc_tam_nhin_tren_moi_endpoint(csdl_kiem_thu)
         ).status_code == 404
         assert client.get("/api/khach-vo-chu").json()["so"] == 1
         assert client.post(f"/api/contacts/{kb}/tags", json={"tag": "Thân thiết"}).status_code == 403
-        assert client.post(f"/api/contacts/{kb}/notes", json={"body": "ghi chú", "visibility": "team"}).status_code == 403
+        # WP-CM-04 (QD-04): /notes dùng chung chốt phạm vi kênh `_chan_neu_khong_thay` như /nhan & /truong
+        # -> trả 404 khi ngoài phạm vi kênh để không xác nhận sự tồn tại của UUID khách ngoài quyền truy cập.
+        assert client.post(f"/api/contacts/{kb}/notes", json={"body": "ghi chú", "visibility": "team"}).status_code == 404
         assert client.put(
             f"/api/contacts/{kb}/consents/marketing", json={"status": "granted", "source": "chat"}
         ).status_code == 403

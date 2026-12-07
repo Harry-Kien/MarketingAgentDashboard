@@ -34,9 +34,11 @@ from agent.commerce.service import (
     _giao_dich_pg_ngan,
     _kiem_pham_vi_don_hien_hanh,
     _kiem_quyen_nhan_vien,
+    nguoi_co_quyen_xem_tat_ca_don,
+    sql_dieu_kien_pham_vi_don,
 )
 from agent.commerce.thanh_toan import _dinh_dang_iso_vn, lay_so_thanh_toan_don, tom_tat_tai_chinh_va_cod_don
-from agent.core import nhat_ky_nhan, thao_tac_don
+from agent.core import khach_hang_360, nhat_ky_nhan, pham_vi, thao_tac_don, xac_thuc
 from agent.core.lien_he_nhom import sql_khong_phai_nhom
 from agent.core.nen_tang import (
     ADAPTER_CU,
@@ -46,7 +48,6 @@ from agent.core.nen_tang import (
     sql_khong_phai_don_phong_thu,
     sql_nen_tang_tin_cay,
 )
-from agent.core.xac_thuc import duoc_phep
 
 _SQL_NEN_TANG_DON = sql_nen_tang_tin_cay(
     "cv_ord.nen_tang", "cv_acc.channel", "cv_ord.channel", "o.channel"
@@ -95,8 +96,45 @@ _SQL_DON_CAN_XU_LY = f"""
 
 def _pham_vi_nguoi_xem_don(nguoi: Mapping[str, Any]) -> tuple[bool, UUID]:
     uid = _ep_uuid(nguoi["id"], ten_truong="nguoi_id")
-    xem_tat_ca = any(duoc_phep(dict(nguoi), q) for q in ("khach.xem_tat_ca", "hoi_thoai.xem_tat_ca"))
-    return xem_tat_ca, uid
+    return nguoi_co_quyen_xem_tat_ca_don(nguoi), uid
+
+
+async def _doc_muc_tam_nhin_khach(conn: Any) -> str:
+    muc_dong = await conn.fetchrow("SELECT gia_tri FROM cau_hinh_agent WHERE khoa = $1", pham_vi.KHOA_CAU_HINH)
+    muc_raw = muc_dong["gia_tri"] if muc_dong else pham_vi.MUC_MAC_DINH
+    if isinstance(muc_raw, str) and muc_raw.startswith('"'):
+        try:
+            muc_raw = json.loads(muc_raw)
+        except ValueError:
+            return pham_vi.MUC_MAC_DINH
+    return muc_raw if muc_raw in pham_vi.MUC_TAM_NHIN else pham_vi.MUC_MAC_DINH
+
+
+def _quyen_c360_tren_don(
+    *,
+    nguoi: Mapping[str, Any] | None,
+    uid: UUID | None,
+    muc_kh: str,
+    owner_user_id: Any,
+    in_channel: bool,
+    is_channel_mgr: bool,
+) -> tuple[bool, bool]:
+    """Trả `(duoc_xem_ho_so_c360, duoc_xem_pii_c360)` theo đúng quy tắc Customer 360 (`F-02`).
+
+    Quyền xem đơn trực tiếp dùng chung (`don.doc`) KHÔNG mặc nhiên mở quyền xem hồ sơ hay PII Customer 360.
+    """
+    nd = dict(nguoi or {})
+    xem_tat_ca_kh = xac_thuc.duoc_phep(nd, "khach.xem_tat_ca")
+    if xem_tat_ca_kh:
+        return True, True
+    if not xac_thuc.duoc_phep(nd, "khach.doc") or not in_channel:
+        return False, False
+    if muc_kh == "an" and owner_user_id is not None and (uid is None or str(owner_user_id) != str(uid)):
+        return False, False
+    xem_nd = pham_vi.duoc_xem_noi_dung(nd, {"owner_user_id": owner_user_id}, muc=muc_kh)
+    if not xem_nd:
+        return False, False
+    return True, bool(is_channel_mgr)
 
 
 def _moc_dau_ngay_vn_sang_utc(ngay_iso: str) -> datetime:
@@ -153,8 +191,27 @@ def _chuan_hoa_dong_san_pham_don(
     return out
 
 
-def _dinh_dang_don_danh_sach(r: Mapping[str, Any]) -> dict[str, Any]:
+def _dinh_dang_don_danh_sach(
+    r: Mapping[str, Any],
+    *,
+    nguoi: Mapping[str, Any] | None = None,
+    uid: UUID | None = None,
+    muc_kh: str = pham_vi.MUC_MAC_DINH,
+) -> dict[str, Any]:
     tai_chinh = tom_tat_tai_chinh_va_cod_don(r)
+    duoc_xem_c360, duoc_xem_pii_c360 = _quyen_c360_tren_don(
+        nguoi=nguoi,
+        uid=uid,
+        muc_kh=muc_kh,
+        owner_user_id=r.get("c360_owner_user_id"),
+        in_channel=bool(r.get("c360_in_channel")),
+        is_channel_mgr=bool(r.get("c360_is_mgr")),
+    )
+    sdt_c360 = (
+        r.get("c360_phone")
+        if duoc_xem_pii_c360
+        else (khach_hang_360.mask_phone(r.get("c360_phone")) if duoc_xem_c360 else None)
+    )
     items_norm = _chuan_hoa_dong_san_pham_don(r.get("items"))
     da_ban_giao = bool(
         r.get("erp_delivery_note")
@@ -205,7 +262,7 @@ def _dinh_dang_don_danh_sach(r: Mapping[str, Any]) -> dict[str, Any]:
             {
                 "contact_id": str(r["contact_id"]),
                 "display_name": r.get("c360_display_name"),
-                "primary_phone": r.get("c360_phone"),
+                "primary_phone": sdt_c360,
             }
             if r.get("contact_id")
             else None
@@ -312,14 +369,7 @@ async def danh_sach_don_hang_thuong_mai(
             )
         )
         AND (c360.id IS NULL OR {sql_khong_phai_nhom("c360")})
-        AND (
-            $1::bool
-            OR EXISTS (
-                SELECT 1 FROM conversations cv_m
-                JOIN account_memberships am ON am.account_id = cv_m.account_id
-                WHERE cv_m.id = o.conversation_id AND am.user_id = $2
-            )
-        )
+        AND {sql_dieu_kien_pham_vi_don("$1", "$2", alias_order="o")}
     """
 
     where_clauses: list[str] = [base_scope]
@@ -403,6 +453,8 @@ async def danh_sach_don_hang_thuong_mai(
     where_sql = " AND ".join(where_clauses)
 
     async with _giao_dich_pg_ngan() as conn:
+        muc_kh = await _doc_muc_tam_nhin_khach(conn)
+
         kpi_row = await conn.fetchrow(
             f"""
             SELECT
@@ -440,6 +492,21 @@ async def danh_sach_don_hang_thuong_mai(
                    cv_ord.nen_tang AS nen_tang,
                    c360.display_name AS c360_display_name,
                    c360.phone AS c360_phone,
+                   c360.owner_user_id AS c360_owner_user_id,
+                   EXISTS (
+                       SELECT 1 FROM contact_points cp_c360
+                       JOIN account_memberships am_c360
+                         ON am_c360.account_id = cp_c360.channel_account_id AND am_c360.user_id = $2
+                       WHERE cp_c360.contact_id = c360.id
+                   ) AS c360_in_channel,
+                   EXISTS (
+                       SELECT 1 FROM contact_points cp_c360
+                       JOIN account_memberships am_c360
+                         ON am_c360.account_id = cp_c360.channel_account_id
+                        AND am_c360.user_id = $2
+                        AND am_c360.role IN ('owner', 'manager')
+                       WHERE cp_c360.contact_id = c360.id
+                   ) AS c360_is_mgr,
                    r.trang_thai AS van_don_trang_thai_yeucau,
                    ({_SQL_CO_LENH_DANG_TREO_HOAC_LOI}) AS has_pending_command
             {from_sql}
@@ -468,7 +535,10 @@ async def danh_sach_don_hang_thuong_mai(
             "can_hoan_tien": int(kr.get("can_hoan_tien") or 0),
         },
         "available_channels": kenh_co,
-        "items": [_dinh_dang_don_danh_sach(dict(r)) for r in rows],
+        "items": [
+            _dinh_dang_don_danh_sach(dict(r), nguoi=nguoi_thuc_hien, uid=uid, muc_kh=muc_kh)
+            for r in rows
+        ],
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -488,7 +558,14 @@ async def chi_tiet_don_hang_thuong_mai(
     if caller_type == "staff":
         _kiem_quyen_nhan_vien(nguoi_thuc_hien, ("don.doc",), hanh_dong_mo_ta="xem chi tiết đơn hàng")
 
+    uid_staff = (
+        _ep_uuid((nguoi_thuc_hien or {})["id"], ten_truong="nguoi_id")
+        if caller_type == "staff" and nguoi_thuc_hien and nguoi_thuc_hien.get("id")
+        else None
+    )
     async with _giao_dich_pg_ngan() as conn:
+        muc_kh = await _doc_muc_tam_nhin_khach(conn)
+
         don = await _kiem_pham_vi_don_hien_hanh(
             conn,
             oid,
@@ -499,11 +576,26 @@ async def chi_tiet_don_hang_thuong_mai(
         c360_row = (
             await conn.fetchrow(
                 """
-                SELECT id, display_name, phone, email, status, merged_into, profile, created_at
+                SELECT id, display_name, phone, email, owner_user_id, status, merged_into, profile, created_at,
+                       EXISTS (
+                           SELECT 1 FROM contact_points cp_c360
+                           JOIN account_memberships am_c360
+                             ON am_c360.account_id = cp_c360.channel_account_id AND am_c360.user_id = $2
+                           WHERE cp_c360.contact_id = contacts.id
+                       ) AS c360_in_channel,
+                       EXISTS (
+                           SELECT 1 FROM contact_points cp_c360
+                           JOIN account_memberships am_c360
+                             ON am_c360.account_id = cp_c360.channel_account_id
+                            AND am_c360.user_id = $2
+                            AND am_c360.role IN ('owner', 'manager')
+                           WHERE cp_c360.contact_id = contacts.id
+                       ) AS c360_is_mgr
                 FROM contacts
                 WHERE id = $1
                 """,
                 don["contact_id"],
+                uid_staff,
             )
             if don.get("contact_id")
             else None
@@ -603,6 +695,33 @@ async def chi_tiet_don_hang_thuong_mai(
             except ValueError:
                 c360_profile = {}
 
+    duoc_xem_c360, duoc_xem_pii_c360 = (
+        _quyen_c360_tren_don(
+            nguoi=nguoi_thuc_hien,
+            uid=uid_staff,
+            muc_kh=muc_kh,
+            owner_user_id=c360_row.get("owner_user_id"),
+            in_channel=bool(c360_row.get("c360_in_channel")),
+            is_channel_mgr=bool(c360_row.get("c360_is_mgr")),
+        )
+        if (c360_row is not None and caller_type == "staff")
+        else (False, False)
+    )
+    c360_phone_out = (
+        c360_row["phone"]
+        if (c360_row is not None and duoc_xem_pii_c360)
+        else (khach_hang_360.mask_phone(c360_row["phone"]) if (c360_row is not None and duoc_xem_c360) else None)
+    )
+    c360_email_out = (
+        c360_row["email"]
+        if (c360_row is not None and duoc_xem_pii_c360)
+        else (khach_hang_360.mask_email(c360_row["email"]) if (c360_row is not None and duoc_xem_c360) else None)
+    )
+    c360_dc_out = (
+        (c360_profile.get("address") or c360_profile.get("shipping_address"))
+        if duoc_xem_pii_c360
+        else None
+    )
     lich_su_kiem_toan: list[dict[str, Any]] = []
     for ev in ev_rows:
         kind = str(ev["kind"])
@@ -656,15 +775,16 @@ async def chi_tiet_don_hang_thuong_mai(
             "hoan_tien": str(don["trang_thai_hoan_tien"]),
             "dong_bo": str(don["trang_thai_dong_bo"]),
         },
-        # Tách biệt rõ hồ sơ gốc Customer 360 với thông tin người nhận trên đơn (Mục 5.1 & 5.2)
+        # Tách biệt rõ hồ sơ gốc Customer 360 với thông tin người nhận trên đơn (Mục 5.1 & 5.2),
+        # đồng thời tôn trọng phạm vi & quyền PII Customer 360 (`F-02`: quyền xem đơn không mặc nhiên mở PII C360).
         "customer_360": (
             {
                 "contact_id": str(c360_row["id"]),
                 "display_name": c360_row["display_name"],
-                "phone": c360_row["phone"],
-                "email": c360_row["email"],
-                "default_address": c360_profile.get("address") or c360_profile.get("shipping_address"),
-                "erp_customer_id": c360_profile.get("erp_customer_id") or don.get("erp_customer_id"),
+                "phone": c360_phone_out,
+                "email": c360_email_out,
+                "default_address": c360_dc_out,
+                "erp_customer_id": don.get("erp_customer_id") or (c360_profile.get("erp_customer_id") if duoc_xem_c360 else None),
             }
             if c360_row is not None
             else None

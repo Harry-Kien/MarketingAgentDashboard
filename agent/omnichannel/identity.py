@@ -162,8 +162,13 @@ class IdentityService:
             if source_id not in contacts or target_id not in contacts:
                 raise ContactNotFound("contact của merge không còn tồn tại")
             source = contacts[source_id]
+            target = contacts[target_id]
             if source["status"] != "merged" or source.get("merged_into") != target_id:
                 raise ContactConflict("trạng thái contact không còn khớp snapshot merge")
+            if target.get("status", "active") != "active":
+                raise ContactConflict(
+                    "hồ sơ đích của lần gộp này không còn ở trạng thái hoạt động — bắt buộc hoàn tác theo thứ tự LIFO từ lần gộp mới nhất"
+                )
             await tx.apply_unmerge(merge=merge, actor_id=actor_id, reason=reason)
         return MergeResult(merge_id, source_id, target_id, "reverted")
 
@@ -195,6 +200,10 @@ class PostgresIdentityTransaction:
             external_user_id,
         )
         if row is None:
+            co_ten_that = not la_ten_mac_dinh(display_name)
+            meta_goc = dict(metadata)
+            if co_ten_that and display_name:
+                meta_goc.setdefault("platform_display_name", display_name)
             contact = await self._connection.fetchrow(
                 """
                 INSERT INTO contacts (display_name, profile)
@@ -215,14 +224,21 @@ class PostgresIdentityTransaction:
                 account_id,
                 external_user_id,
                 display_name or None,
-                dict(metadata),
+                meta_goc,
             )
         else:
             # Tên giữ chỗ ("Khách Zalo", "Nhóm Zalo …ab12") KHÔNG đè tên đã
             # biết — ở cả handle lẫn hồ sơ. Danh sách lấy từ `ten_khach`, một
             # chỗ cho cả hệ thống: bản viết tay trong SQL trước đây thiếu
             # "Khách Facebook", và handle thì bị đè bởi bất cứ chuỗi khác rỗng.
+            # QD-01 (WP-CM-04): Khi nhân viên đã chủ động sửa tên trên Customer 360
+            # (`display_name_manual = TRUE`), webhook tin nhắn đến tuyệt đối KHÔNG ghi đè
+            # `contacts.display_name`, nhưng vẫn lưu tên hiển thị từ nền tảng tại
+            # `contact_points.handle` và `contact_points.metadata.platform_display_name`.
             co_ten_that = not la_ten_mac_dinh(display_name)
+            meta_cap_nhat = dict(metadata)
+            if co_ten_that and display_name:
+                meta_cap_nhat["platform_display_name"] = display_name
             await self._connection.execute(
                 """
                 UPDATE contact_points
@@ -234,14 +250,29 @@ class PostgresIdentityTransaction:
                 row["id"],
                 account_id,
                 display_name,
-                dict(metadata),
+                meta_cap_nhat,
                 co_ten_that,
             )
+            # F-04: Chỉ tăng `contacts.version` và `updated_at` khi `display_name` thực sự thay đổi;
+            # tin nhắn đến chỉ cập nhật `last_seen` tuyệt đối không làm nhảy version khiến nhân viên đang sửa hồ sơ bị lỗi 409 giả.
             await self._connection.execute(
                 """
                 UPDATE contacts
-                SET display_name = CASE WHEN $3 THEN $2 ELSE display_name END,
-                    last_seen = now(), updated_at = now(), version = version + 1
+                SET display_name = CASE
+                        WHEN NOT COALESCE(display_name_manual, FALSE) AND $3 THEN $2
+                        ELSE display_name
+                    END,
+                    version = CASE
+                        WHEN NOT COALESCE(display_name_manual, FALSE) AND $3 AND display_name IS DISTINCT FROM $2
+                            THEN version + 1
+                        ELSE version
+                    END,
+                    updated_at = CASE
+                        WHEN NOT COALESCE(display_name_manual, FALSE) AND $3 AND display_name IS DISTINCT FROM $2
+                            THEN now()
+                        ELSE updated_at
+                    END,
+                    last_seen = now()
                 WHERE id = $1
                 """,
                 row["contact_id"],

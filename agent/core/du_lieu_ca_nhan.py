@@ -44,6 +44,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import hashlib
 import inspect
+import json
 import re
 from typing import Any
 from uuid import UUID
@@ -392,6 +393,56 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         db, sdt=so, cap_danh_tinh=cap_danh_tinh, chi_kenh_cua=chi_kenh_cua
     )
 
+    # F-08: Đếm thêm dữ liệu còn tồn tại trong `contact_addresses` và `contact_erp_links`
+    # (kể cả các hồ sơ đã chuyển `status = 'deleted'` nhưng đang chờ Phase 2 hoàn tất xóa/ẩn danh
+    # theo định danh kỹ thuật lưu trên `data_retention_jobs.result`).
+    so_dia_chi_luu = 0
+    so_lien_ket_erp_luu = 0
+    if callable(getattr(db, "pool", None)):
+        cids_tra_cuu: set[UUID] = {UUID(str(h["id"])) for h in ho_so}
+        phieu_treo = await db.fetch(
+            "SELECT contact_id, result FROM data_retention_jobs "
+            "WHERE kind = 'delete' AND sdt_van_tay = $1 AND status = 'running'",
+            _van_tay_phieu(so),
+        )
+        for pt in phieu_treo:
+            if pt.get("contact_id") is not None:
+                cids_tra_cuu.add(UUID(str(pt["contact_id"])))
+            res_obj = pt.get("result")
+            if isinstance(res_obj, str):
+                try:
+                    res_obj = json.loads(res_obj)
+                except ValueError:
+                    res_obj = None
+            if isinstance(res_obj, dict):
+                for raw_cid in res_obj.get("pending_phase2_contact_ids") or ():
+                    try:
+                        cids_tra_cuu.add(UUID(str(raw_cid)))
+                    except (TypeError, ValueError):
+                        continue
+
+        dong_moi = await db.fetchrow(
+            "SELECT "
+            "  CASE WHEN to_regclass('public.contact_addresses') IS NULL THEN 0 ELSE ("
+            "    SELECT count(*)::int FROM contact_addresses ca_p "
+            "    JOIN contacts c ON c.id = ca_p.contact_id "
+            "    WHERE (right(regexp_replace(coalesce(ca_p.receiver_phone, ''), '\\D', '', 'g'), 9) = $1 "
+            "           OR ca_p.contact_id = ANY($2::uuid[])) "
+            f"     AND {_KENH_HO_SO.replace('$K', '$3')}"
+            "  ) END AS n_dc, "
+            "  CASE WHEN to_regclass('public.contact_erp_links') IS NULL THEN 0 ELSE ("
+            "    SELECT count(*)::int FROM contact_erp_links el "
+            "    JOIN contacts c ON c.id = el.contact_id "
+            "    WHERE el.contact_id = ANY($2::uuid[]) AND el.status = 'active' "
+            f"     AND {_KENH_HO_SO.replace('$K', '$3')}"
+            "  ) END AS n_erp",
+            so[-9:],
+            list(cids_tra_cuu),
+            chi_kenh_cua,
+        )
+        so_dia_chi_luu = int((dong_moi or {}).get("n_dc") or 0)
+        so_lien_ket_erp_luu = int((dong_moi or {}).get("n_erp") or 0)
+
     for d in don:
         d["created_at"] = d["created_at"].isoformat()
         d["tong_tien"] = float(d["tong_tien"] or 0)
@@ -412,7 +463,11 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
         "so_ho_so": len(ho_so),
         "ho_so_khach": ho_so,
         "so_ho_so_ghi_nho": so_ho_so_ghi_nho,
-        "co_du_lieu": bool(don or hoi_thoai or ho_so or so_ho_so_ghi_nho),
+        "so_dia_chi_giao_hang": so_dia_chi_luu,
+        "so_lien_ket_erp_con_lai": so_lien_ket_erp_luu,
+        "co_du_lieu": bool(
+            don or hoi_thoai or ho_so or so_ho_so_ghi_nho or so_dia_chi_luu or so_lien_ket_erp_luu
+        ),
         "can_cu": "Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, Điều 4 khoản 1; Nghị định 356/2025/NĐ-CP, Điều 5 khoản 3",
     }
 
@@ -821,6 +876,88 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
         # 5. Ẩn danh khách bên kho/ERP — nơi lưu THỨ NĂM, ngoài Postgres và hồ
         #    sơ ghi nhớ. Bỏ qua bước này là báo "đã xoá" trong khi ERP còn nguyên.
         erp = await an_danh_ben_erp(so)
+
+        # 5b. Chốt trung thực PDPL & bảo toàn định danh kỹ thuật cho Phase 2 (`F-08`):
+        #     Nếu còn dòng trong `contact_addresses` hoặc `contact_erp_links` active chưa ẩn danh ERP,
+        #     ghi lại đầy đủ danh sách UUID kỹ thuật (không lưu SĐT/PII!) vào `data_retention_jobs.result`
+        #     với `status = 'running'` để Phase 2 vẫn truy vết và hoàn tất xóa được ngay cả sau khi `contacts.phone` đã xóa trắng.
+        so_dia_chi_con = 0
+        so_lien_ket_erp_con = 0
+        pending_contact_ids: list[str] = []
+        pending_address_ids: list[str] = []
+        pending_erp_link_ids: list[str] = []
+        pending_erp_customer_ids: list[str] = []
+        if callable(getattr(db, "pool", None)):
+            cids_uuid = [UUID(str(x)) for x in contact_ids]
+            bang_check = await db.fetchrow(
+                "SELECT to_regclass('public.contact_addresses') IS NOT NULL AS co_dc, "
+                "       to_regclass('public.contact_erp_links') IS NOT NULL AS co_erp"
+            )
+            co_bang_dc = bool((bang_check or {}).get("co_dc"))
+            co_bang_erp = bool((bang_check or {}).get("co_erp"))
+            dc_rows = (
+                await db.fetch(
+                    "SELECT id, contact_id FROM contact_addresses "
+                    "WHERE contact_id = ANY($1::uuid[]) "
+                    "   OR right(regexp_replace(coalesce(receiver_phone, ''), '\\D', '', 'g'), 9) = $2",
+                    cids_uuid,
+                    so[-9:],
+                )
+                if co_bang_dc
+                else []
+            )
+            erp_rows = (
+                await db.fetch(
+                    "SELECT id, contact_id, erp_customer_id FROM contact_erp_links "
+                    "WHERE contact_id = ANY($1::uuid[]) AND status = 'active'",
+                    cids_uuid,
+                )
+                if (co_bang_erp and not (erp["ap_dung"] and erp["da_lam"]))
+                else []
+            )
+            pending_address_ids = sorted({str(r["id"]) for r in dc_rows})
+            pending_erp_link_ids = sorted({str(r["id"]) for r in erp_rows})
+            pending_erp_customer_ids = sorted({str(r["erp_customer_id"]) for r in erp_rows})
+            pending_contact_ids = sorted(
+                {str(r["contact_id"]) for r in dc_rows} | {str(r["contact_id"]) for r in erp_rows}
+            )
+            so_dia_chi_con = len(pending_address_ids)
+            so_lien_ket_erp_con = len(pending_erp_link_ids)
+
+            con_treo_job = bool(
+                (erp["ap_dung"] and not erp["da_lam"])
+                or (media["so_loi"] > 0)
+                or (so_dia_chi_con > 0)
+                or (so_lien_ket_erp_con > 0)
+            )
+            primary_cid = (
+                UUID(pending_contact_ids[0])
+                if pending_contact_ids
+                else (cids_uuid[0] if cids_uuid else None)
+            )
+            job_result = {
+                "da_xoa": not con_treo_job,
+                "con_viec_chua_xong": con_treo_job,
+                "all_target_contact_ids": [str(x) for x in cids_uuid],
+                "pending_phase2_contact_ids": pending_contact_ids,
+                "pending_address_ids": pending_address_ids,
+                "pending_erp_link_ids": pending_erp_link_ids,
+                "pending_erp_customer_ids": pending_erp_customer_ids,
+                "erp_pending": bool(erp["ap_dung"] and not erp["da_lam"]),
+                "media_pending_errors": int(media["so_loi"]),
+            }
+            await db.execute(
+                "UPDATE data_retention_jobs "
+                "SET contact_id = COALESCE(contact_id, $2::uuid), "
+                "    status = CASE WHEN $3::bool THEN 'running' ELSE 'completed' END, "
+                "    completed_at = CASE WHEN $3::bool THEN NULL ELSE now() END, "
+                "    result = $4::text::jsonb "
+                "WHERE id = $1",
+                phieu["id"],
+                primary_cid,
+                con_treo_job,
+                json.dumps(job_result, ensure_ascii=False),
+            )
     except Exception:
         # Hỏng giữa chừng thì trả phiếu về trạng thái chưa dùng: bắt đi xin
         # duyệt lại cho đúng việc vừa được duyệt xong là thủ tục lặp lại vì
@@ -849,6 +986,9 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
         crm_ghi_chu=crm["ghi_chu"],
         crm_nhan=crm["nhan"],
         crm_danh_tinh=crm["danh_tinh"],
+        so_dia_chi_chua_xoa=so_dia_chi_con,
+        so_lien_ket_erp_chua_xoa=so_lien_ket_erp_con,
+        ho_so_con_treo_phase2=pending_contact_ids,
         erp_ap_dung=erp["ap_dung"],
         erp_da_lam=erp["da_lam"],
         erp_so_ban_ghi=erp["so_ban_ghi"],
@@ -867,18 +1007,34 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
     # Tệp media xoá hỏng (đĩa khoá tệp, quyền ghi) cũng là một nơi lưu CHƯA
     # xong — báo "đã xoá" khi ảnh da của khách còn nằm trên đĩa là nói dối.
     media_con = media["so_loi"] > 0
+    du_lieu_moi_con = (so_dia_chi_con > 0) or (so_lien_ket_erp_con > 0)
+    ghi_chu_du_lieu_moi = (
+        f" CHƯA XONG: còn {so_dia_chi_con} địa chỉ giao hàng (contact_addresses) "
+        f"và {so_lien_ket_erp_con} liên kết ERPNext (contact_erp_links) chưa được xử lý xóa/ẩn danh "
+        "(hạng mục mở rộng quy trình PDPL tại WP-CM-04 Phase 2)."
+        if du_lieu_moi_con
+        else ""
+    )
     return {
         "so_dien_thoai": so,
-        # `da_xoa` chỉ True khi MỌI nơi lưu đã xong. ERP còn nguyên mà báo
+        # `da_xoa` chỉ True khi MỌI nơi lưu đã xong. ERP hoặc bảng mới còn nguyên mà báo
         # True là nói dối về một nghĩa vụ pháp lý.
-        "da_xoa": not (con_thieu or media_con),
-        "con_viec_chua_xong": con_thieu or media_con,
+        "da_xoa": not (con_thieu or media_con or du_lieu_moi_con),
+        "con_viec_chua_xong": con_thieu or media_con or du_lieu_moi_con,
         "don_hang_an_danh": truoc["so_don_hang"],
         "hoi_thoai_da_xoa": hoi_thoai,
         "media": media,
         "ho_so_ghi_nho_da_xoa": ho_so,
         "crm": crm,
         "erp": erp,
+        "chua_xu_ly_phase2": {
+            "contact_addresses": so_dia_chi_con,
+            "contact_erp_links": so_lien_ket_erp_con,
+            "pending_contact_ids": pending_contact_ids,
+            "pending_address_ids": pending_address_ids,
+            "pending_erp_link_ids": pending_erp_link_ids,
+            "pending_erp_customer_ids": pending_erp_customer_ids,
+        },
         "phieu_duyet": str(phieu["id"]),
         "ghi_chu": (
             f"Đã ẩn danh {truoc['so_don_hang']} đơn hàng (giữ mã đơn và số "
@@ -891,6 +1047,7 @@ async def xoa(sdt: str, *, ly_do: str = "khách yêu cầu",
             f"tính kênh ẩn danh. Không hoàn tác được. "
             + ("CHƯA XONG: " + erp["ghi_chu"] + " Phải vào ERP ẩn danh tay "
                "rồi ghi nhận lại." if con_thieu else erp["ghi_chu"])
+            + ghi_chu_du_lieu_moi
         ),
         "chi_tiet_don": don,
     }

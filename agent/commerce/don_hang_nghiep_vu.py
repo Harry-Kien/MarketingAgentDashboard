@@ -550,6 +550,7 @@ async def tra_cuu_trang_thai_bao_gia_dashboard(
             contact_id=snap.get("contact_id"),
             caller_type="staff",
             nguoi=nguoi_thuc_hien,
+            bo_qua_pham_vi_khach_truc_tiep=(snap.get("conversation_id") is None),
         )
         bay_gio = await conn.fetchval("SELECT now()")
         don_row = None

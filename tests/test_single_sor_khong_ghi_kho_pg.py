@@ -347,7 +347,9 @@ def test_s03_bao_toan_schema_migrations_va_du_lieu_nguon_doi_chieu() -> None:
 
     mig_dir = ROOT / "agent" / "migrations" / "versions"
     mig_files = sorted(mig_dir.glob("*.sql"))
-    assert len(mig_files) == 72
+    mig_files_0075 = [mf for mf in mig_files if mf.name.split("_", 1)[0] <= "0075"]
+    assert len(mig_files_0075) == 72
+    assert len(mig_files) >= 72
     seen_prefixes: set[str] = set()
     re_destructive = re.compile(
         r"\b(?:DROP\s+TABLE|TRUNCATE(?:\s+TABLE)?)\b[^;]*\b(?:ton_kho|kho_bien_dong)\b",

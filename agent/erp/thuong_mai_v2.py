@@ -620,7 +620,25 @@ class TapPhuongThucErpNextV2:
                 else:
                     prof = {}
 
-                da_luu = str(prof.get("erp_customer_id") or "").strip() or None
+                from agent.core import lien_ket_erp_khach  # noqa: PLC0415
+
+                da_luu_link = await lien_ket_erp_khach.lay_erp_chinh_cua_contact(conn, cid_uuid)
+                prof_cached = str(prof.get("erp_customer_id") or "").strip() or None
+                if da_luu_link is None and prof_cached:
+                    khac_owner = await lien_ket_erp_khach.kiem_xung_dot_erp_customer_khac_contact(
+                        conn,
+                        contact_id=cid_uuid,
+                        erp_customer_id=prof_cached,
+                    )
+                    if khac_owner is not None:
+                        raise LoiTuChoiNghiepVuERP(
+                            f"Customer '{prof_cached}' trong bộ nhớ đệm hồ sơ đang thuộc contact khác '{khac_owner}', không khớp '{cid}'.",
+                            phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+                            ma_loi="CUSTOMER_CONTACT_MISMATCH",
+                            http_status=409,
+                            tx_rolled_back=True,
+                        )
+                da_luu = da_luu_link or prof_cached
                 bay_gio = _datetime.now(_timezone.utc)
                 lease_str = str(prof.get("erp_customer_lease_until") or "").strip()
                 owner_cu = str(prof.get("erp_customer_lease_owner") or "").strip()
@@ -639,7 +657,7 @@ class TapPhuongThucErpNextV2:
                     bay_gio + _timedelta(seconds=max(2.0, float(lease_seconds)))
                 ).isoformat()
                 await conn.execute(
-                    "UPDATE contacts SET profile = $2::jsonb, updated_at = now() WHERE id = $1",
+                    "UPDATE contacts SET profile = $2::text::jsonb, updated_at = now() WHERE id = $1",
                     cid_uuid,
                     json.dumps(prof, ensure_ascii=False),
                 )
@@ -659,6 +677,8 @@ class TapPhuongThucErpNextV2:
             cid_uuid = UUID(cid)
         except ValueError:
             return
+
+        from agent.core import lien_ket_erp_khach  # noqa: PLC0415
 
         try:
             async with db.pool().acquire() as conn:
@@ -686,11 +706,30 @@ class TapPhuongThucErpNextV2:
                     if erp_customer_id and not str(prof.get("erp_customer_id") or "").strip():
                         prof["erp_customer_id"] = erp_customer_id
                     await conn.execute(
-                        "UPDATE contacts SET profile = $2::jsonb, updated_at = now() WHERE id = $1",
+                        "UPDATE contacts SET profile = $2::text::jsonb, updated_at = now() WHERE id = $1",
                         cid_uuid,
                         json.dumps(prof, ensure_ascii=False),
                     )
-        except Exception:  # noqa: BLE001 — lỗi ghi bộ nhớ đệm trên contacts không được làm hỏng luồng ERP đã xác thực
+                    if erp_customer_id:
+                        await lien_ket_erp_khach.ghi_nhan_lien_ket_erp_khach(
+                            conn,
+                            contact_id=cid_uuid,
+                            erp_customer_id=erp_customer_id,
+                            link_source="jit_order_confirm",
+                        )
+        except lien_ket_erp_khach.LoiXungDotLienKetErpKhach as exc_conflict:
+            raise LoiTuChoiNghiepVuERP(
+                str(exc_conflict),
+                phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+                ma_loi=exc_conflict.ma_loi,
+                http_status=exc_conflict.http_status,
+                tx_rolled_back=True,
+            ) from exc_conflict
+        except Exception:  # noqa: BLE001
+            # F-04: Không bao giờ nuốt lỗi khi đang ghi nhận liên kết `erp_customer_id` đã xác thực;
+            # chỉ bỏ qua lỗi dọn lease thuần túy (`erp_customer_id is None`) trong khối `finally` để không che lỗi HTTP gốc.
+            if erp_customer_id:
+                raise
             return
 
     async def bao_dam_khach_v2(
@@ -725,6 +764,37 @@ class TapPhuongThucErpNextV2:
 
         if customer_override and customer_override.strip():
             ma_override = customer_override.strip()
+            from agent.core import lien_ket_erp_khach  # noqa: PLC0415
+
+            cid_uuid_ov: UUID | None = None
+            try:
+                cid_uuid_ov = UUID(cid)
+            except ValueError:
+                cid_uuid_ov = None
+
+            da_lien_ket_hop_le = False
+            if cid_uuid_ov is not None and getattr(db, "_pool", None) is not None:
+                async with db.pool().acquire() as conn_chk:
+                    khac = await lien_ket_erp_khach.kiem_xung_dot_erp_customer_khac_contact(
+                        conn_chk,
+                        contact_id=cid_uuid_ov,
+                        erp_customer_id=ma_override,
+                    )
+                    if khac is not None:
+                        raise LoiTuChoiNghiepVuERP(
+                            f"Customer '{ma_override}' đang liên kết với hồ sơ khách hàng khác, không khớp '{cid}'.",
+                            phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+                            ma_loi="CUSTOMER_CONTACT_MISMATCH",
+                            http_status=409,
+                            tx_rolled_back=True,
+                        )
+                    ds_lk = await lien_ket_erp_khach.danh_sach_lien_ket_erp_cua_contact(
+                        conn_chk,
+                        cid_uuid_ov,
+                        chi_active=True,
+                    )
+                    da_lien_ket_hop_le = any(x["erp_customer_id"] == ma_override for x in ds_lk)
+
             goi_ov = await self._request_v2(
                 "GET",
                 f"/api/resource/Customer/{quote(ma_override, safe='')}",
@@ -741,7 +811,7 @@ class TapPhuongThucErpNextV2:
                     tx_rolled_back=True,
                 )
             cid_ov = str(doc_ov.get("custom_cskh_contact_id") or "").strip()
-            if cid_ov and cid_ov != cid:
+            if cid_ov and cid_ov != cid and not da_lien_ket_hop_le:
                 raise LoiTuChoiNghiepVuERP(
                     f"Customer '{ma_override}' thuộc contact '{cid_ov}', không khớp contact '{cid}'.",
                     phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
@@ -749,6 +819,24 @@ class TapPhuongThucErpNextV2:
                     http_status=409,
                     tx_rolled_back=True,
                 )
+            if cid_uuid_ov is not None and getattr(db, "_pool", None) is not None:
+                try:
+                    async with db.pool().acquire() as conn_rec:
+                        async with conn_rec.transaction():
+                            await lien_ket_erp_khach.ghi_nhan_lien_ket_erp_khach(
+                                conn_rec,
+                                contact_id=cid_uuid_ov,
+                                erp_customer_id=ma_override,
+                                link_source="customer_override",
+                            )
+                except lien_ket_erp_khach.LoiXungDotLienKetErpKhach as exc_cf:
+                    raise LoiTuChoiNghiepVuERP(
+                        str(exc_cf),
+                        phan_loai=PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+                        ma_loi=exc_cf.ma_loi,
+                        http_status=exc_cf.http_status,
+                        tx_rolled_back=True,
+                    ) from exc_cf
             return ma_override
 
         kho_khoa: dict[str, asyncio.Lock] | None = getattr(self, "_dem_khoa_khach_cid", None)

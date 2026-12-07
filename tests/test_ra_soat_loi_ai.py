@@ -447,7 +447,10 @@ def test_nhanh_except_cua_luong_tin_vao_goi_agent_loi():
     from agent.omnichannel import xu_ly_tin_vao
 
     src = inspect.getsource(xu_ly_tin_vao.handle_inbound)
-    khoi = src[src.index("except Exception as exc:  # noqa: BLE001 — suy giảm êm"):][:900]
+    # Cắt tới hết nhánh except (khối `finally:` kế tiếp), không theo số ký tự
+    # cố định: nhánh này đã dài thêm (kiểm AI còn bật) và 900 ký tự hụt.
+    dau = src.index("except Exception as exc:  # noqa: BLE001 — suy giảm êm")
+    khoi = src[dau:src.index("finally:", dau)]
     assert "agent_loi.chuyen_nguoi_vi_agent_loi(" in khoi
 
 

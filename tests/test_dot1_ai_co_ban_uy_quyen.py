@@ -15,6 +15,7 @@ Bao gồm:
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -212,7 +213,7 @@ def test_uy_quyen_api_runtime_cong_cu_va_luong_huy_don(app_that, monkeypatch):
     reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1)",
 )
 def test_dot1_playwright_desktop_mobile_light_dark(monkeypatch):
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử trình duyệt Đợt 1")
 

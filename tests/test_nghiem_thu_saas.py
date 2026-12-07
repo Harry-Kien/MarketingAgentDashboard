@@ -1120,6 +1120,14 @@ def test_22_uy_quyen_ai_de_xuat_va_phe_duyet(app_that, monkeypatch):
     assert cs["hoan_tien"]["ho_tro"] is False
     assert lan.put("/api/ai-uy-quyen", json={"hanh_dong": {"tao_don": {"muc": "tu_dong"}}}).status_code == 403
 
+    # Chốt giữa lượt (AI-Đ2.2) dừng công cụ khi hội thoại đã chuyển người —
+    # canh riêng ở tests/test_ai_d22_kiem_soat_giua_luot.py. Ở đây giả lập
+    # lượt AI đã bắt đầu TRƯỚC khi chuyển người để canh luồng phía sau.
+    from agent.core import agent_bat as _agent_bat
+
+    async def _khong_chan(**_kw):
+        return None
+    monkeypatch.setattr(_agent_bat, "bao_dam_ai_con_bat", _khong_chan)
     async def cong_cu(ten, args):
         return await tools.run_tool(ten, args, cid)
     don = {"khach_da_xac_nhan": True, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",

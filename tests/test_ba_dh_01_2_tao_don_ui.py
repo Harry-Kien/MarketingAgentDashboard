@@ -12,6 +12,7 @@ Gồm hai lớp:
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -195,11 +196,7 @@ def test_tao_don_thu_cong_playwright_kiemthu(monkeypatch, tmp_path):
     from agent.erp.hop_dong import KetQuaDon, LoiERP, NguonGhiERP, TuChoiERP
     from agent.main import app
 
-    dsn = (
-        os.getenv("TEST_DATABASE_URL")
-        or os.getenv("DATABASE_URL")
-        or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
-    )
+    dsn = dsn_kiemthu_trinh_duyet()
     assert urlsplit(dsn).path == "/kiemthu", "Tuyệt đối không chạy fixture UI trên production"
 
     marker = "BA-DH012-" + uuid.uuid4().hex[:8]

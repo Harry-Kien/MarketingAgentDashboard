@@ -76,6 +76,11 @@ def _che_do(monkeypatch, che_do: str):
     async def gia(conversation_id):
         return che_do, ("Chế độ AI đang là Gợi ý" if che_do == "goi_y" else "")
     monkeypatch.setattr(uy_quyen, "che_do_hieu_luc", gia)
+    # Chốt sát ranh giới giao dịch (AI-Đ2.2) đọc lại chế độ toàn cục ngay trước
+    # khi lưu đơn: "Tự động" của hội thoại mà runtime đang Gợi ý thì hạ xuống
+    # đề xuất. Giả lập phải khớp cả hai nơi.
+    from agent import runtime
+    monkeypatch.setitem(runtime.STATE, "mode", "auto" if che_do == "tu_dong" else "assist")
 
 
 # ══ 1 · Danh mục: mọi công cụ đều được xếp chỗ ═══════════════════════════

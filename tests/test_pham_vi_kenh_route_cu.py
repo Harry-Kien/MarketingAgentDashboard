@@ -170,5 +170,7 @@ def test_moi_route_co_conv_id_deu_chot_pham_vi():
                                        "ConversationRoutingService(")):
             thieu.append(m.group(1))
     # Không xét route nào là xanh giả — đã xảy ra khi routes.py được tách (23.10.2026).
-    assert da_xet >= 6, f"chỉ xét được {da_xet} route — bộ đọc nguồn hỏng?"
+    # 5 route: GET, send, takeover, release, send-file. Route ghim nick Zalo
+    # `/account` đã gỡ cùng tích hợp ZaloCRM cũ (TECH-04, 94448f3).
+    assert da_xet >= 5, f"chỉ xét được {da_xet} route — bộ đọc nguồn hỏng?"
     assert not thieu, f"route chưa chốt phạm vi kênh: {thieu}"

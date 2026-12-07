@@ -2,6 +2,7 @@
 
 RUN_NOTIF_BROWSER=1 DATABASE_URL=postgresql://agent:agent@127.0.0.1:5433/kiemthu .venv/bin/python -m pytest tests/test_notifications_phase3_browser.py -v --tb=short
 """
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -34,7 +35,7 @@ def test_notifications_phase3_desktop_and_mobile(monkeypatch, tmp_path):
     from agent.main import app
     from agent.migrations.runner import apply_all
 
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     assert urlsplit(dsn).path == "/kiemthu"
 
     admin_id = uuid4()
@@ -347,11 +348,7 @@ from datetime import datetime, timedelta, timezone
 
 def test_ba_tb_01_playwright_popup_bo_dem_va_bo_loc(monkeypatch):
     """Playwright thực tế trên kiemthu kiểm chứng badge, bộ lọc Cần xử lý vs Chưa đọc và Đã đọc hết."""
-    dsn = (
-        os.getenv("TEST_DATABASE_URL")
-        or os.getenv("DATABASE_URL")
-        or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
-    )
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử BA-TB-01")
 
@@ -534,11 +531,7 @@ def test_ba_tb_02_playwright_desktop_mobile_va_phan_trang(monkeypatch):
     """Kiểm tra toàn bộ luồng Tải thêm thông báo: 3 bộ lọc, keyset không trùng/sót,
     chống double-click, lỗi API giữ danh sách & thử lại, đổi bộ lọc giữa chừng,
     Desktop (1440x900) & Mobile (390x844), và không ảnh hưởng BA-UX-02."""
-    dsn = (
-        os.getenv("TEST_DATABASE_URL")
-        or os.getenv("DATABASE_URL")
-        or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
-    )
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử BA-TB-02")
 

@@ -6,6 +6,7 @@ Chạy:
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -397,7 +398,7 @@ def test_api_bo_loc_ba_cot_va_phan_quyen_va_hai_nguoi(csdl_kiem_thu):
     reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1 hoặc RUN_UX01_BROWSER=1)",
 )
 def test_ba_ux_01_playwright_desktop_va_mobile(monkeypatch, tmp_path):
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử trình duyệt BA-UX-01")
 

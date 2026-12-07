@@ -6,6 +6,7 @@ Chạy:
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -130,7 +131,7 @@ def test_node_hash_routing_parser_va_chong_trung():
 )
 def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
     """Kiểm thử E2E Playwright Desktop & Mobile đầy đủ TC-NAV-01..18 trên CSDL kiemthu."""
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử trình duyệt BA-UX-02")
 

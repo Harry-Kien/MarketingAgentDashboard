@@ -91,14 +91,20 @@ def test_sua_don_erp_tren_postgres_that(monkeypatch):
                                              server_settings={"search_path": schema}, init=setup)
             monkeypatch.setattr(db, "_pool", pool)
             await db.execute("""
-                CREATE TABLE conversations(id uuid PRIMARY KEY, duyet_truoc_khi_gui boolean DEFAULT false);
+                CREATE TABLE conversations(id uuid PRIMARY KEY, duyet_truoc_khi_gui boolean DEFAULT false,
+                    channel text, nen_tang text, account_id uuid);
+                CREATE TABLE channel_accounts(id uuid PRIMARY KEY, channel text, display_name text, external_account_id text,
+                    metadata jsonb DEFAULT '{}');
                 CREATE TABLE messages(id uuid PRIMARY KEY);
+                CREATE TABLE shipping_waybill_requests(order_id uuid PRIMARY KEY, trang_thai text,
+                    ma_van_don text);
                 CREATE TABLE nguoi_dung(id uuid PRIMARY KEY, ho_ten text);
                 CREATE TABLE orders(id uuid PRIMARY KEY, conversation_id uuid, ma_don text,
                     trang_thai text, items jsonb, tong_tien bigint DEFAULT 0,
                     updated_at timestamptz DEFAULT now(), erp_ma_don text, ma_van_don text,
                     trang_thai_giao_hang text, yeu_cau_huy_luc timestamptz,
-                    so_tien_da_thu bigint DEFAULT 0);
+                    so_tien_da_thu bigint DEFAULT 0, don_vi_van_chuyen text,
+                    van_don_da_lay_hang boolean, erp_van_chuyen_trang_thai text, channel text);
                 CREATE TABLE events(id bigserial, kind text, actor text, ref_id uuid, detail jsonb);
                 CREATE TABLE ton_kho(ma text PRIMARY KEY, so_luong int NOT NULL CHECK (so_luong >= 0),
                     cap_nhat_luc timestamptz DEFAULT now());
@@ -118,6 +124,9 @@ def test_sua_don_erp_tren_postgres_that(monkeypatch):
             monkeypatch.setattr(thong_bao_noi_bo, "bao_can_duyet_de_xuat", AsyncMock())
             cong = CongGia()
             monkeypatch.setattr(nha_may, "cong", lambda: cong)
+            # Đồng bộ cấu hình cổng ERP từ CSDL (bảng cấu hình không có trong
+            # lược đồ dựng tay ở đây) — cổng giả đã cắm sẵn.
+            monkeypatch.setattr(nha_may, "dong_bo_neu_can", AsyncMock())
 
             cid, oid, uid = uuid4(), uuid4(), uuid4()
             await db.execute("INSERT INTO conversations(id) VALUES($1)", cid)

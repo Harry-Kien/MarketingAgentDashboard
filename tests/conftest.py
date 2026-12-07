@@ -78,6 +78,21 @@ def bo_qua_neu_khong_co_erpnext_kiemthu() -> None:
 _POSTGRES_COMPOSE = "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
 
 
+def dsn_kiemthu_trinh_duyet() -> str:
+    """
+    CSDL cho bộ thử trình duyệt (playwright): LUÔN là `kiemthu`.
+
+    Bản cũ chép rải ở chín tệp `TEST_DATABASE_URL or DATABASE_URL or kiemthu`
+    — `DATABASE_URL` là CSDL production trên máy cửa hàng; chỉ có câu assert
+    đường dẫn `/kiemthu` đứng chắn. Một chỗ đọc, không bao giờ rơi về
+    production. `TEST_DATABASE_URL` chỉ được dùng khi chính nó trỏ `kiemthu`.
+    """
+    from urllib.parse import urlsplit
+
+    url = os.getenv("TEST_DATABASE_URL") or ""
+    return url if urlsplit(url).path == "/kiemthu" else _POSTGRES_COMPOSE
+
+
 def _co_mo_duoc(url: str, giay: float = 3.0) -> bool:
     """
     Có Postgres ĐĂNG NHẬP ĐƯỢC ở địa chỉ này không.

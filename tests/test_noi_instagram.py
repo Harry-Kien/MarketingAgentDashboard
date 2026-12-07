@@ -105,8 +105,12 @@ def test_instagram_dung_CHUNG_page_token():
     from agent.api import oauth_meta
 
     nguon = inspect.getsource(oauth_meta._tao_tai_khoan_tu_danh_sach)
-    khoi = nguon.split("Channel.INSTAGRAM", 1)[1][:900]
-    assert 'trang["access_token"]' in khoi
+    # Thông tin xác thực dựng MỘT lần cho mỗi Trang (`fb_creds`, mang Page
+    # token) rồi dùng cho cả tài khoản Facebook lẫn Instagram liên kết.
+    i = nguon.index("fb_creds = {")
+    assert 'trang["access_token"]' in nguon[i:i + 200]
+    khoi_ig = nguon.split("channel=Channel.INSTAGRAM", 1)[1][:900]
+    assert "credentials=fb_creds" in khoi_ig
 
 
 def test_bao_ro_so_instagram_da_noi():

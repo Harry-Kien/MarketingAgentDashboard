@@ -376,7 +376,9 @@ def lam_sach_ten_thuong_hieu(tho: object) -> str:
 
 
 def ten_thuong_hieu() -> str:
-    """Tên thương hiệu đang dùng, đọc từ danh mục."""
+    """Tên thương hiệu đang dùng (chế độ Single SoR ERPNext dùng cấu hình hệ thống, không đọc catalog.json)."""
+    if (settings.erp_loai or "tep").strip().lower() == "erpnext":
+        return lam_sach_ten_thuong_hieu(settings.erp_company or "BLANICA")
     return lam_sach_ten_thuong_hieu(_catalog().get("thuong_hieu"))
 
 
@@ -401,37 +403,26 @@ async def _han_dung(ma: str):
 
 async def _catalog_song() -> dict:
     """
-    Danh mục kèm TỒN KHO SỐNG từ bảng `ton_kho`.
+    Danh mục sản phẩm kèm giá và tồn khả dụng sống.
 
-    File JSON giữ dữ liệu tham chiếu (tên, giá, thành phần) vốn ít đổi.
-    Số tồn thì đổi mỗi lần bán, nên nó nằm trong CSDL và được chồng lên ở
-    đây. Không chồng thì agent đọc con số của ngày file được viết ra và
-    xác nhận đơn cho món đã hết từ lâu.
-
-    Hỏng đường CSDL thì rơi về số trong file — thà cũ còn hơn không có gì,
-    và chốt tồn kho lúc chốt đơn vẫn chặn được bán quá.
+    - Chế độ Single SoR ERPNext (`ERP_LOAI=erpnext`) / ERP ngoài: đọc trực tiếp qua cổng ERP,
+      TUYỆT ĐỐI KHÔNG fallback sang `data/catalog.json` khi mất kết nối (`DS-08`, `INV-18`) và
+      KHÔNG chồng bảng `ton_kho` PostgreSQL nội bộ (`INV-20`).
+    - Chế độ `tep` (trước cutover / máy clone sạch không ERP): đọc `catalog.json` và chồng
+      `ton_kho` nội bộ nếu có.
     """
     from agent.erp import nha_may
     from agent.erp.hop_dong import LoiERP
 
+    loai_erp = (settings.erp_loai or "tep").strip().lower()
+    if loai_erp != "tep":
+        await nha_may.dong_bo_neu_can()
+        return await nha_may.cong().danh_muc()
+
     try:
         data = await nha_may.cong().danh_muc()
     except LoiERP:
-        # Cổng hỏng hoàn toàn thì rơi về file. Ở ĐÂY thì được, vì đây là nửa
-        # tham chiếu (tên, thành phần) — giá và tồn đã bị cổng chặn ở tầng
-        # dưới nếu quá hạn mà gọi không được, nên không có số cũ nào lọt lên.
         data = _catalog()
-    # CHỈ chồng tồn kho nội bộ khi nguồn là TỆP.
-    #
-    # Với nguồn `tep`, bảng `ton_kho` chính là số sống — file JSON chỉ giữ
-    # con số của ngày ai đó sửa nó.
-    #
-    # Với ERP thật thì ngược hẳn: ERP là SỔ CÁI, và bảng nội bộ chỉ còn vai
-    # giữ chỗ tạm (thiết kế mục 7.2). Chồng nó lên là xoá mất số vừa lấy về
-    # từ ERP — và lỗi đó không nổ, nó LỆCH: agent tư vấn bằng số nội bộ rồi
-    # chốt đơn bằng số ERP, nên khách xác nhận xong mới bị báo hết hàng.
-    if (settings.erp_loai or "tep").strip().lower() != "tep":
-        return data
 
     try:
         from agent.core import kho
@@ -576,16 +567,20 @@ def _score(query: str, product: dict) -> float:
 
 def _tom_tat(sp: dict) -> dict:
     """Bản rút gọn để liệt kê — tránh nhồi cả danh mục vào ngữ cảnh."""
-    return {
+    out = {
         "ma": sp.get("ma"),
         "ten": sp.get("ten"),
         "loai": sp.get("loai"),
         "gia": sp.get("gia"),
         "dung_tich": sp.get("dung_tich"),
         "con_hang": (sp.get("ton_kho") or 0) > 0,
-        "da_phu_hop": sp.get("da_phu_hop"),
-        "van_de_ho_tro": sp.get("van_de_ho_tro"),
     }
+    if sp.get("nguon_thuong_mai") != "erpnext":
+        out["da_phu_hop"] = sp.get("da_phu_hop")
+        out["van_de_ho_tro"] = sp.get("van_de_ho_tro")
+    elif sp.get("thuong_hieu"):
+        out["thuong_hieu"] = sp.get("thuong_hieu")
+    return out
 
 
 def _goi_cua(name: str) -> str | None:
@@ -869,11 +864,21 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     # mỗi câu thử "em đặt 2 chai" là một đơn thật trong Postgres và ERP.
     # Đặt TRƯỚC nhánh plugin và mọi nhánh có sẵn để không nhánh nào qua mặt.
     if thu_nghiem.dang_thu.get() and name in thu_nghiem.CO_TAC_DUNG_PHU:
-        # Không bọc `try/except`: `_catalog_song()` đã có đường lui sang tệp
-        # bên trong nó. Bọc thêm một lớp là nuốt luôn những lỗi KHÁC — và
-        # phòng thử im lặng chạy trên danh mục rỗng thì mọi mã hàng đều
-        # "không có trong danh mục", một kết quả sai trông như đúng.
-        catalog = await _catalog_song()
+        from agent import cau_hinh_dong
+        from agent.erp.hop_dong import LoiERP
+        from agent.erp.loi_v2 import LoiPhanLoaiERP
+
+        try:
+            catalog = await _catalog_song()
+        except (LoiERP, LoiPhanLoaiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
+            return {
+                "thu_nghiem": True,
+                "tao_duoc": False,
+                "bi_chan": True,
+                "ma_loi": "ERP_UNAVAILABLE_FAIL_CLOSED",
+                "can_chuyen_nhan_vien": True,
+                "ly_do": f"Không kết nối được ERPNext để đọc danh mục/giá/tồn sống: {exc}",
+            }
         return await thu_nghiem.mo_phong(name, args, catalog.get("san_pham", []))
 
     # ---------- CHỐT ỦY QUYỀN: chế độ AI × mức của hành động (mục 17) ----------
@@ -996,7 +1001,27 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     if name in _KHONG_CAN_DANH_MUC:
         products: list[dict] = _DANH_MUC_CHUA_NAP
     else:
-        catalog = await _catalog_song()
+        from agent import cau_hinh_dong
+        from agent.erp.hop_dong import LoiERP
+        from agent.erp.loi_v2 import LoiPhanLoaiERP
+
+        try:
+            catalog = await _catalog_song()
+        except (LoiERP, LoiPhanLoaiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
+            # Fail-closed theo DS-08 / INV-18: tuyệt đối KHÔNG fallback sang data/catalog.json khi mất kết nối ERPNext.
+            return {
+                "tim_thay": False,
+                "tao_duoc": False,
+                "gui_duoc": False,
+                "bi_chan": True,
+                "ma_loi": "ERP_UNAVAILABLE_FAIL_CLOSED",
+                "can_chuyen_nhan_vien": True,
+                "ly_do": f"Không tra cứu được dữ liệu sản phẩm/giá/tồn sống từ ERPNext: {exc}",
+                "ghi_chu": (
+                    "Hệ thống ERPNext tạm thời mất kết nối (fail-closed, không dùng dữ liệu cũ từ catalog.json). "
+                    "TUYỆT ĐỐI KHÔNG tự đoán giá, tồn kho hay chốt đơn — xin lỗi khách, báo chờ và chuyển nhân viên."
+                ),
+            }
         products = catalog.get("san_pham", [])
 
     # ---------- tra cứu một sản phẩm ----------
@@ -1131,7 +1156,13 @@ async def _tra_cuu_san_pham(args: dict, products: list[dict]) -> dict:
         # Khách hỏi ĐÍCH DANH thì vẫn trả giá và tồn — hai số ấy có
         # thật, đến từ ERP. Nhưng phải nói rõ là KHÔNG có nửa tư vấn,
         # nếu không model sẽ lấp chỗ trống bằng suy đoán từ tên hàng.
-        if not best.get("duoc_gioi_thieu", True):
+        if best.get("nguon_thuong_mai") == "erpnext":
+            out["ghi_chu_tri_thuc"] = (
+                "Dữ liệu thương mại (giá, tồn khả dụng, nhóm hàng, thương hiệu) lấy trực tiếp từ ERPNext. "
+                "Tri thức tư vấn sản phẩm (loại da phù hợp, thành phần, công dụng, cách dùng, lưu ý) "
+                "thuộc Knowledge Base — hãy gọi tim_kien_thuc để lấy căn cứ tư vấn chuyên môn, không suy đoán từ tên hàng."
+            )
+        elif not best.get("duoc_gioi_thieu", True):
             out["ghi_chu"] = (
                 "Mặt hàng này CHƯA có hồ sơ tư vấn: giá và tồn kho là "
                 "thật, nhưng không có căn cứ nào về loại da phù hợp, "
@@ -1153,6 +1184,49 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
     nhu_cau = _norm(args.get("nhu_cau", ""))
     nhom = _norm(args.get("nhom", ""))
     gia_max = args.get("gia_toi_da")
+
+    la_nguon_erpnext = any(sp.get("nguon_thuong_mai") == "erpnext" for sp in products)
+    if la_nguon_erpnext:
+        # Chế độ Single SoR B1-Lean (ranh giới SP-10 / WP-CM-07 / WP-CM-09):
+        # ERPNext chỉ giữ dữ liệu THƯƠNG MẠI; không lọc hoặc trả trường tư vấn SP-10 từ ERPNext.
+        hits_tm = []
+        for sp in products:
+            if nhom and nhom not in _norm(sp.get("loai", "")):
+                continue
+            if gia_max and (sp.get("gia") or 0) > int(gia_max):
+                continue
+            hits_tm.append(sp)
+        if nhu_cau:
+            khop_ten_loai = [
+                sp for sp in hits_tm
+                if any(
+                    w in _norm(f"{sp.get('ten', '')} {sp.get('loai', '')} {sp.get('thuong_hieu', '')}")
+                    for w in nhu_cau.split() if len(w) > 2
+                )
+            ]
+            if khop_ten_loai:
+                hits_tm = khop_ten_loai
+        if not hits_tm:
+            return {
+                "so_luong": 0,
+                "ghi_chu": "Không có sản phẩm thương mại nào khớp nhóm hàng / mức giá. Hỏi thêm khách, không được bịa sản phẩm.",
+            }
+        con_hang_tm = [h for h in hits_tm if (h.get("ton_kho") or 0) > 0]
+        ket_qua_tm: dict = {
+            "so_luong": len(hits_tm),
+            "san_pham": [_tom_tat(h) for h in (con_hang_tm or hits_tm)[:6]],
+            "het_hang": [h.get("ten") for h in hits_tm if (h.get("ton_kho") or 0) == 0],
+            "nguon_thuong_mai": "erpnext",
+            "nguon_tri_thuc_tu_van": "knowledge_base",
+        }
+        if loai_da or nhu_cau:
+            ket_qua_tm["can_tra_cuu_tri_thuc"] = True
+            ket_qua_tm["ghi_chu"] = (
+                "Danh sách trên chỉ mới lọc theo dữ liệu thương mại từ ERPNext (nhóm hàng, giá, tồn khả dụng). "
+                "Tri thức tư vấn (loại da phù hợp, thành phần, công dụng) thuộc Knowledge Base — "
+                "BẮT BUỘC gọi tim_kien_thuc để đối chiếu căn cứ tư vấn trước khi khuyên khách; nếu tài liệu chưa có thì gọi chuyen_nhan_vien."
+            )
+        return ket_qua_tm
 
     hits = []
     for sp in products:
@@ -1439,6 +1513,23 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
     sau lúc đề xuất thì KHÔNG thi hành: người duyệt đã duyệt một con số khác).
     """
     from agent import db
+    from agent.core import kho as _kho_sor
+
+    if _kho_sor.la_che_do_single_sor_erpnext():
+        return {
+            "tao_duoc": False,
+            "bi_chan": True,
+            "ma_loi": "AI_ORDER_TOOL_AWAITING_WP_CM_10",
+            "can_chuyen_nhan_vien": True,
+            "ly_do": (
+                "Công cụ AI tạo đơn chưa mở trên chế độ Single SoR ERPNext B1-Lean trước WP-CM-10 "
+                "(bắt buộc Quote Snapshot & Durable Command, cấm boolean xác nhận trần và cấm trừ kho PostgreSQL)."
+            ),
+            "ghi_chu_cho_agent": (
+                "Đơn CHƯA được tạo. Hãy báo khách đã ghi nhận yêu cầu và chuyển nhân viên hỗ trợ "
+                "lên báo giá/đơn hàng chính thức, TUYỆT ĐỐI KHÔNG nói đã chốt đơn."
+            ),
+        }
 
     # --- Chốt 1: khách phải xác nhận rõ ràng ---
     if not args.get("khach_da_xac_nhan"):
@@ -1881,15 +1972,15 @@ async def _tra_cuu_don_hang(args: dict, conversation_id) -> dict:
                 "can_chuyen_nhan_vien": True,
             }
 
-    # Đường lui cho bản demo, TỰ TẮT khi shop thay bằng dữ liệu thật.
-    #
-    # Để đơn mẫu sống sót sang dữ liệu thật là agent trả lời khách bằng đơn
-    # bịa — tệ hơn hẳn việc nói không tìm thấy.
-    catalog = _catalog()
-    if catalog.get("du_lieu_mau"):
-        for dh in catalog.get("don_hang", []):
-            if _norm(dh.get("ma", "")) == _norm(ma):
-                return {"tim_thay": True, "du_lieu_mau": True, **dh}
+    from agent.core import kho as _kho_sor
+
+    if not _kho_sor.la_che_do_single_sor_erpnext():
+        # Đường lui cho bản demo chế độ `tep`, TỰ TẮT hoàn toàn trên Single SoR ERPNext B1-Lean (`DS-08`).
+        catalog = _catalog()
+        if catalog.get("du_lieu_mau"):
+            for dh in catalog.get("don_hang", []):
+                if _norm(dh.get("ma", "")) == _norm(ma):
+                    return {"tim_thay": True, "du_lieu_mau": True, **dh}
 
     return {
         "tim_thay": False,
@@ -2049,7 +2140,11 @@ async def _huy_don_theo_uy_quyen(order_id: UUID, ma: str, ly_do: str,
                                  conversation_id, quyet) -> dict | None:
     """Đề xuất huỷ (cần duyệt) hoặc huỷ thật (Tự động). None = rơi về chuyển người."""
     from agent import runtime
-    from agent.core import agent_bat, luot_ai, thao_tac_don, uy_quyen
+    from agent.core import agent_bat, kho as _kho_sor, luot_ai, thao_tac_don, uy_quyen
+
+    if _kho_sor.la_che_do_single_sor_erpnext():
+        # Khóa an toàn đường hủy đơn AI legacy trước WP-CM-10 để không gọi thao_tac_don.huy_don / kho.tra_hang.
+        return None
 
     try:
         bc = await bang_chung_huy_don(order_id, ly_do)

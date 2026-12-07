@@ -20,6 +20,9 @@ _cong: Cong | None = None
 
 
 def tao_nguon() -> NguonERP:
+    from agent.core import kho
+
+    kho.kiem_tra_khong_ha_cap_single_sor_sau_cutover()
     loai = (settings.erp_loai or "tep").strip().lower()
     if loai == "tep":
         from agent.erp.tep import NguonTep

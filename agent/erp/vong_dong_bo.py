@@ -255,6 +255,8 @@ class PostgresKhoDon:
             FROM orders
             WHERE erp_ma_don IS NOT NULL
               AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
+              AND NULLIF(TRIM(ma_van_don), '') IS NULL
+              AND NULLIF(TRIM(don_vi_van_chuyen), '') IS NULL
               AND (trang_thai_giao_hang IS NULL
                    OR trang_thai_giao_hang NOT IN ('delivered', 'returned', 'cancelled'))
               AND trang_thai <> 'da_huy'
@@ -271,7 +273,9 @@ class PostgresKhoDon:
         await db.execute(
             "UPDATE orders SET trang_thai_giao_hang=$2, "
             "cap_nhat_van_chuyen_luc=now(), updated_at=now() "
-            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy'",
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
+            "AND NULLIF(TRIM(ma_van_don), '') IS NULL "
+            "AND NULLIF(TRIM(don_vi_van_chuyen), '') IS NULL",
             id_don, trang_thai,
         )
 
@@ -431,6 +435,7 @@ async def vong_dong_bo_loop() -> None:
     """Chạy mãi. Chỉ làm gì khi `ERP_GHI_DON` bật."""
     from agent import db
     from agent.config import settings
+    from agent.core import kho as _kho_che_do
     from agent.erp import day_don as _day_don
 
     kho_don = PostgresKhoDon()
@@ -449,6 +454,14 @@ async def vong_dong_bo_loop() -> None:
     lan = 0
     while True:
         lan += 1
+        # WP-B-01 / INV-20 / TB-M02: Ở chế độ Single SoR ERPNext B1-Lean, mọi lệnh
+        # đơn hàng & kho đi qua durable commands (`vong_doi_soat_thuong_mai_loop`),
+        # bảng `ton_kho` PostgreSQL chỉ đọc bảo toàn lịch sử (không đối soát ngầm)
+        # và tuyệt đối không kéo trạng thái Delivery Note đè lên vận đơn hãng giao nhận.
+        if _kho_che_do.la_che_do_single_sor_erpnext():
+            await asyncio.sleep(MOI_GIAY)
+            continue
+
         can_erp = bool(settings.erp_ghi_don) or (
             settings.erp_loai != "tep" and lan % DOI_SOAT_MOI_LAN == 1
         )

@@ -33,6 +33,7 @@ from datetime import date as _date
 from datetime import datetime as _datetime
 from datetime import timezone as _timezone
 from datetime import timedelta as _timedelta
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -78,19 +79,11 @@ _TRUONG_LO_KHONG_SO = ["name", "expiry_date"]
 # `agent/core/du_lieu_ca_nhan.AN_DANH` để hai bên đọc ra cùng một thứ.
 AN_DANH = "[đã ẩn danh theo yêu cầu]"
 
-# Trạng thái Delivery Note của ERPNext -> bộ trạng thái NỘI BỘ.
-#
-# Ánh xạ TƯỜNG MINH, không suy đoán: ERP mỗi bản một bộ trạng thái, và gặp
-# giá trị lạ thì phải nói không biết. Đoán bừa là báo khách "đã giao" khi
-# hàng còn trong kho.
-_TRANG_THAI_GIAO = {
-    "To Deliver": "delivering",
-    "To Deliver and Bill": "delivering",
-    "To Bill": "delivered",          # đã giao xong, chỉ còn xuất hoá đơn
-    "Completed": "delivered",
-    "Return Issued": "returned",
-    "Closed": "delivered",
-}
+# TB-M02 / BR-VC-11: Delivery Note của ERPNext chỉ phản ánh chứng từ XUẤT KHO
+# (`trang_thai_giu_hang = da_xuat_kho`), TUYỆT ĐỐI không ánh xạ sang trạng thái
+# giao nhận của hãng vận chuyển (`InternalShippingStatus`: delivering/delivered).
+# Khi vừa lập Delivery Note bàn giao tại cửa kho, ERPNext đặt `status = "To Bill"`;
+# nếu suy diễn sang `delivered` sẽ báo sai khách "đã giao hàng" và ghi đè webhook GHN/GHTK.
 
 _TRUONG_VAN_DON = (
     "custom_shipping_tracking_number",
@@ -692,28 +685,45 @@ class NguonErpNext(TapPhuongThucErpNextV2):
         if res.status_code >= 400:
             raise TuChoiERP(_thong_diep_loi(res))
 
-    async def trang_thai_giao(self, erp_ma_don: str) -> str | None:
-        """Đơn này đã xuất kho chưa, tới đâu rồi.
+    async def doc_trang_thai_xuat_kho_dn(
+        self, erp_ma_don: str
+    ) -> dict[str, Any] | None:
+        """Đọc bằng chứng xuất kho từ `Delivery Note` đã submit (`docstatus=1`, `is_return=0`).
 
-        Trả `None` khi CHƯA CÓ phiếu giao, hoặc khi ERP trả một trạng thái
-        không nằm trong bảng ánh xạ. Cả hai đều là "chưa biết" — và chưa
-        biết KHÁC "đang giao". Nói bừa là báo khách hàng đã đi trong khi nó
-        còn nằm trong kho.
+        Chỉ phản ánh trục giữ hàng / xuất kho (`trang_thai_giu_hang = da_xuat_kho`),
+        tách biệt hoàn toàn với trục vận chuyển của hãng giao vận (`TB-M02`, `BR-VC-11`).
         """
+        ma_so = str(erp_ma_don or "").strip()
+        if not ma_so:
+            return None
         rows = await self._lay(
             "Delivery Note",
-            # Lọc theo DÒNG phiếu giao trỏ về Sales Order. Bản trước lọc
-            # `po_no = erp_ma_don` — nhưng `po_no` chứa mã đơn NỘI BỘ, còn
-            # `erp_ma_don` là tên Sales Order: không bao giờ khớp, trạng thái
-            # giao từ ERP chưa từng chạy (rà soát 11.2026).
-            # `docstatus=1` là đã submit. Bản nháp chưa xuất kho gì cả.
-            [["Delivery Note Item", "against_sales_order", "=", erp_ma_don],
-             ["docstatus", "=", 1]],
+            [
+                ["Delivery Note Item", "against_sales_order", "=", ma_so],
+                ["docstatus", "=", 1],
+                ["is_return", "=", 0],
+            ],
             ["name", "status"],
         )
         if not rows:
             return None
-        return _TRANG_THAI_GIAO.get(str(rows[0].get("status") or ""))
+        dn = rows[0]
+        return {
+            "da_xuat_kho": True,
+            "delivery_note": str(dn.get("name") or ""),
+            "erp_dn_status": str(dn.get("status") or ""),
+            "trang_thai_giu_hang": "da_xuat_kho",
+        }
+
+    async def trang_thai_giao(self, erp_ma_don: str) -> str | None:
+        """Trả `None` trên ERPNext để Delivery Note không bao giờ ghi đè trạng thái giao vận (`TB-M02`, `BR-VC-11`).
+
+        Trên ERPNext, `Delivery Note` là chứng từ xuất kho bàn giao (`TK-09`), không phải
+        trạng thái vận trình của GHN/GHTK (`status = "To Bill"` xuất hiện ngay lúc hàng vừa
+        rời kho). Nguồn sự thật duy nhất của trục giao nhận là sự kiện hãng vận chuyển.
+        """
+        _ = erp_ma_don
+        return None
 
     async def an_danh_khach(self, sdt: str) -> int:
         """Xoá thông tin nhận dạng khỏi Customer, GIỮ bản ghi.

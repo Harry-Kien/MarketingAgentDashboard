@@ -451,6 +451,16 @@ async def tao_van_don_cho_don(
     """
     from agent import cau_hinh_dong
 
+    if kho.la_che_do_single_sor_erpnext():
+        return CreateWaybillResult(
+            ok=False,
+            loi=(
+                f"Đơn hàng '{ma_don}' đang ở chế độ Single SoR ERPNext B1-Lean — chưa mở đường tạo vận đơn legacy "
+                "trước WP-CM-05 (shipments 1:N) và cấm trừ kho PostgreSQL."
+            ),
+            thong_tin_them={"ma_loi": "B1_LEAN_LEGACY_SHIPPING_BLOCKED"},
+        )
+
     if provider_name is None:
         try:
             await cau_hinh_dong.dong_bo(khoa=("SHIPPING_PROVIDER",))
@@ -470,12 +480,12 @@ async def tao_van_don_cho_don(
     )
     if not order:
         return CreateWaybillResult(ok=False, loi=f"Không tìm thấy đơn hàng mã '{ma_don}' trong CSDL.")
-    if str(order.get("che_do_giao_dich") or "legacy") == "b1_lean":
+    if str(order.get("che_do_giao_dich") or "legacy") == "b1_lean" or kho.la_che_do_single_sor_erpnext():
         return CreateWaybillResult(
             ok=False,
             loi=(
-                f"Đơn hàng '{ma_don}' thuộc chế độ giao dịch B1-Lean — chưa mở đường tạo vận đơn legacy "
-                "trước WP-CM-05 và cấm trừ kho PostgreSQL."
+                f"Đơn hàng '{ma_don}' đang ở chế độ Single SoR ERPNext B1-Lean — chưa mở đường tạo vận đơn legacy "
+                "trước WP-CM-05 (shipments 1:N) và cấm trừ kho PostgreSQL."
             ),
             thong_tin_them={"ma_loi": "B1_LEAN_LEGACY_SHIPPING_BLOCKED"},
         )
@@ -1539,7 +1549,7 @@ async def xu_ly_webhook_van_chuyen(
             "WHERE id = $1 AND trang_thai NOT IN ('da_huy', 'da_giao')",
             order["id"],
         )
-        if order.get("van_don_da_lay_hang") is False:
+        if order.get("van_don_da_lay_hang") is False and not kho.la_che_do_single_sor_erpnext():
             so_mon_hoan = await kho.tra_hang(ma_don, ly_do="huy_don")
             await db.log_event(
                 "shipping.cancelled_restocked",

@@ -395,8 +395,68 @@ class Cong:
         except Exception:  # noqa: BLE001
             return False
 
+    async def _danh_muc_erpnext_v2(self, nguon_v2: TapPhuongThucErpNextV2) -> dict:
+        """Đọc danh mục thương mại trực tiếp từ ERPNext v2 (`0` đọc `data/catalog.json`, `0` cache giá 900s,
+        tôn trọng `CSKH Stock Hold` và fail-closed khi mất kết nối — `DO-01`, `DS-08`, `INV-18`).
+
+        Ranh giới kiến trúc SP-10 / WP-CM-07 / WP-CM-09:
+        ERPNext chỉ là nguồn sự thật của dữ liệu THƯƠNG MẠI (SKU, tên, nhóm, thương hiệu, ĐVT, giá, tồn).
+        6 custom field tư vấn `SP-10` trên ERPNext được giữ ở trạng thái THỤ ĐỘNG (passive) và tuyệt đối
+        KHÔNG đưa vào kết quả tool/prompt AI hay MCP resource để tránh tách hai nguồn sự thật tri thức tư vấn;
+        tri thức tư vấn sản phẩm thuộc về Knowledge Base (`tim_kien_thuc` / `rag.retrieve`).
+        """
+        try:
+            tong_quan = await nguon_v2.doc_tong_quan_ton_kho_v2()
+        except Exception as exc:  # noqa: BLE001
+            raise LoiERP(
+                f"Không lấy được danh mục thương mại sống từ ERPNext (fail-closed, cấm fallback catalog.json): {exc}"
+            ) from exc
+
+        ket_qua: list[dict[str, Any]] = []
+        for sp in tong_quan.get("items") or []:
+            if int(sp.get("disabled") or 0) == 1 or int(sp.get("is_sales_item", 1)) == 0:
+                continue
+            gia_vnd = sp.get("gia_ban_vnd")
+            if not sp.get("co_gia") or gia_vnd is None or int(gia_vnd) <= 0:
+                continue
+
+            ma_erp = str(sp.get("item_code") or "").strip()
+            if not ma_erp:
+                continue
+            ma_noi_bo = self._anh_xa.ve_noi_bo(ma_erp)
+            hold_active = bool(sp.get("hold_active"))
+            co_bin = bool(sp.get("co_bin"))
+            avail = 0 if (hold_active or not co_bin) else max(0, int(float(sp.get("available_for_sale") or 0.0)))
+
+            ban_ghi: dict[str, Any] = {
+                "ma": ma_noi_bo,
+                "ten": str(sp.get("item_name") or ma_noi_bo),
+                "loai": str(sp.get("item_group") or ""),
+                "thuong_hieu": str(sp.get("brand") or ""),
+                "dung_tich": str(sp.get("stock_uom") or ""),
+                "gia": int(gia_vnd),
+                "ton_kho": avail,
+                "actual_qty": int(float(sp.get("actual_qty") or 0.0)) if co_bin else 0,
+                "reserved_stock": int(float(sp.get("reserved_stock") or 0.0)),
+                "available_for_sale": avail,
+                "hold_active": hold_active,
+                "stock_state": str(sp.get("stock_state") or ""),
+                "nguon_thuong_mai": "erpnext",
+                "nguon_tri_thuc_tu_van": "knowledge_base",
+            }
+            ket_qua.append(ban_ghi)
+
+        return {
+            "san_pham": ket_qua,
+            "don_hang": [],
+            "nguon_thuong_mai": "erpnext",
+            "nguon_tri_thuc_tu_van": "knowledge_base",
+        }
+
     async def danh_muc(self) -> dict:
         """Danh mục hợp nhất, đúng hình dạng `tools._catalog()` đang trả."""
+        if isinstance(self._nguon, TapPhuongThucErpNextV2):
+            return await self._danh_muc_erpnext_v2(self._nguon)
         try:
             ds = await self._nguon.danh_sach_san_pham()
         except Exception as exc:  # noqa: BLE001

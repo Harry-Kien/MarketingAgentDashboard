@@ -4373,6 +4373,11 @@ function dhVeTrangThaiTongHop(o) {
     rowCls = rowCls || "is-warn";
   }
 
+  if (o.yeu_cau_huy_luc && ax.thuong_mai !== "da_huy" && o.trang_thai_legacy !== "da_huy" && o.trang_thai_legacy !== "da_giao") {
+    the.push('<span class="tag tag--duyet">Khách xin huỷ</span>');
+    rowCls = rowCls || "is-warn";
+  }
+
   return { html: `<div class="kho-tt-stack">${the.join("")}</div>`, rowCls };
 }
 
@@ -4940,6 +4945,14 @@ function dhVeBannerCanhBaoChiTiet(ct) {
               ${dhState.dangDoiSoatLenh ? "Đang đối soát…" : "Đối soát giao dịch ngay"}
             </button>
           </div>` : ""}
+      </div>`);
+  }
+
+  if (ord.yeu_cau_huy_luc && ax.thuong_mai !== "da_huy") {
+    blocks.push(`
+      <div class="kho-hold-khung" role="status">
+        <div class="kho-hold-khung__tieu-de">Khách hàng đã gửi yêu cầu huỷ đơn (${esc(dhFullTime(ord.yeu_cau_huy_luc))})</div>
+        <div class="dh-sub">${ord.yeu_cau_huy_ly_do ? `Lý do khách nêu: <b>${esc(ord.yeu_cau_huy_ly_do)}</b>. ` : ""}Vui lòng kiểm tra trước khi xuất kho bàn giao hoặc thực hiện hủy đơn hàng nếu phù hợp.</div>
       </div>`);
   }
 

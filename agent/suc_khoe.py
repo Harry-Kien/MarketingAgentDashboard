@@ -343,12 +343,24 @@ async def _kiem_sao_luu() -> dict:
 
 
 async def _kiem_kho_anh() -> dict:
-    # Đếm bằng ĐÚNG hàm `gui_anh_san_pham` dùng để chọn ảnh gửi khách. Đếm
-    # bằng một hàm khác (như bản cũ mượn của bộ dựng video) là con số nói
-    # "có ảnh" trong khi công cụ gửi ảnh không thấy tấm nào.
+    # Đếm bằng ĐÚNG hàm `gui_anh_san_pham` dùng để chọn ảnh gửi khách.
+    # Trên chế độ Single SoR ERPNext B1-Lean, đọc danh mục sống từ ERPNext (không fallback catalog.json).
+    from agent.core import kho
     from agent.core.tools import _anh_san_pham, _catalog
+    from agent.erp import nha_may
 
-    sp = _catalog().get("san_pham", [])
+    if kho.la_che_do_single_sor_erpnext():
+        try:
+            await nha_may.dong_bo_neu_can()
+            sp = (await nha_may.cong().danh_muc()).get("san_pham", [])
+        except Exception as exc:  # noqa: BLE001
+            return _muc(
+                "Kho ảnh sản phẩm",
+                CANH_BAO,
+                f"chưa kiểm tra được do không đọc được danh mục ERPNext ({type(exc).__name__})",
+            )
+    else:
+        sp = _catalog().get("san_pham", [])
     if not sp:
         return _muc("Kho ảnh sản phẩm", CANH_BAO, "danh mục trống")
     co = sum(1 for p in sp if _anh_san_pham(str(p.get("ma", ""))))

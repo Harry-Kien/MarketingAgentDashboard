@@ -51,7 +51,6 @@ import sys
 from mcp.server.mcpserver import MCPServer
 
 from agent import db
-from agent.config import ROOT
 from agent.core import rag, tools
 from agent.core.cham_mot_luot import tu_cam_hai_dang
 
@@ -174,9 +173,24 @@ async def ton_kho_realtime(ma_san_pham: str) -> dict:
     hiểu đó là hết hàng, và đừng nói với ai một con số nào.
     """
     from agent.erp import nha_may as _nha_may
+    from agent.erp.thuong_mai_v2 import TapPhuongThucErpNextV2
 
-    cong = _nha_may.cong()
-    t = await cong.ton_kho(ma_san_pham, bo_qua_cache=True)
+    try:
+        await _nha_may.dong_bo_neu_can()
+        cong = _nha_may.cong()
+        if isinstance(cong.nguon, TapPhuongThucErpNextV2):
+            song = await cong.ton_kho_song(ma_san_pham)
+            ban_duoc = 0 if song.get("hold_active") else max(0, int(float(song.get("available_for_sale") or 0)))
+            return {
+                "tra_duoc": True,
+                "ma": ma_san_pham,
+                "ban_duoc": ban_duoc,
+                "ma_kho": str(song.get("warehouse") or ""),
+                "hold_active": bool(song.get("hold_active")),
+            }
+        t = await cong.ton_kho(ma_san_pham, bo_qua_cache=True)
+    except Exception:  # noqa: BLE001 — fail-closed: không biết thì trả tra_duoc=False, không trả 0 giả
+        t = None
     if t is None:
         # Trả 0 ở đây nghĩa là HẾT HÀNG — một câu trả lời sai khác hẳn
         # "chưa tra được", mà client không có cách nào phân biệt.
@@ -240,9 +254,17 @@ async def kiem_tra_tuan_thu_quang_cao(noi_dung: str) -> dict:
 # =====================================================================
 
 @mcp.resource("aurora://danh-muc")
-def danh_muc() -> str:
-    """Toàn bộ danh mục sản phẩm Aurora Skin dưới dạng JSON."""
-    return (ROOT / "data" / "catalog.json").read_text(encoding="utf-8")
+async def danh_muc() -> str:
+    """Toàn bộ danh mục sản phẩm đang bán dưới dạng JSON (B1-Lean đọc sống từ ERPNext, cấm fallback catalog.json)."""
+    from agent.config import settings
+    from agent.core import kho
+    from agent.erp import ho_so, nha_may
+
+    if kho.la_che_do_single_sor_erpnext() or (settings.erp_loai or "tep").strip().lower() != "tep":
+        await nha_may.dong_bo_neu_can()
+        data = await nha_may.cong().danh_muc()
+        return json.dumps(data, ensure_ascii=False, indent=2)
+    return ho_so.duong_dan().read_text(encoding="utf-8")
 
 
 @mcp.resource("aurora://huong-dan-viet")

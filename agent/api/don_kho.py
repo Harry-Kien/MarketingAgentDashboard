@@ -853,6 +853,7 @@ async def approve_order(order_id: str, nguoi: dict = Depends(can_quyen("don.sua"
     from agent.erp import day_don
 
     oid = _uuid_don(order_id)
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean("duyệt đơn qua endpoint legacy")
     await _kiem_don_ghi_duoc(oid, nguoi)
     await _chan_don_b1_lean_tren_endpoint_legacy(oid, "duyệt đơn")
     # Đặt lại `erp_so_lan_thu`: đơn về `cho_duyet` có thể vì vòng nền ERP đã
@@ -904,6 +905,7 @@ async def cancel_order(order_id: str, _quyen: dict = Depends(can_quyen("don.sua"
     from agent.core import thao_tac_don, uy_quyen
 
     oid = _uuid_don(order_id)
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean("hủy đơn qua endpoint legacy")
     await _kiem_don_ghi_duoc(oid, _quyen)
     await _chan_don_b1_lean_tren_endpoint_legacy(oid, "hủy đơn")
     ten = str(_quyen.get("ten_dang_nhap") or _quyen.get("id") or "")
@@ -1015,6 +1017,7 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
     from agent.shipping import service
 
     oid = _uuid_don(order_id)
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean("tạo vận đơn qua endpoint legacy trước WP-CM-05")
     await _kiem_don_ghi_duoc(oid, nguoi)
     await _chan_don_b1_lean_tren_endpoint_legacy(oid, "tạo vận đơn")
     try:
@@ -1276,7 +1279,10 @@ class KiemKeIn(BaseModel):
 
 @router.get("/kho")
 async def kho_tong_quan(_quyen: dict = Depends(can_quyen("kho.doc"))) -> dict:
-    """Tồn kho sống của mọi mã, kèm tên và giá lấy từ danh mục."""
+    """Tồn kho sống của mọi mã (chỉ cho chế độ `tep` trước cutover; ở B1-Lean dùng `/api/kho-quan-tri/ton-kho`)."""
+    await _chan_ghi_ton_kho_legacy_khi_erpnext_b1_lean(
+        "đọc tồn kho qua endpoint legacy /api/kho (sử dụng /api/kho-quan-tri/ton-kho)"
+    )
     from agent.core.tools import _anh_san_pham, _catalog
 
     danh_muc = {p["ma"]: p for p in _catalog().get("san_pham", [])}
@@ -1380,7 +1386,11 @@ async def kho_bien_dong_bang(
     if d_tu is not None and d_den is not None and d_tu > d_den:
         raise HTTPException(422, "Từ ngày không được sau Đến ngày")
     d_den_exclusive = (d_den + timedelta(days=1)) if d_den is not None else None
-    ten_theo_ma = {p["ma"]: str(p.get("ten") or "") for p in _catalog().get("san_pham", []) if p.get("ma")}
+    if kho.la_che_do_single_sor_erpnext():
+        # Chế độ Single SoR không đọc `data/catalog.json` làm nguồn tên sản phẩm runtime (`DS-08`).
+        ten_theo_ma = {}
+    else:
+        ten_theo_ma = {p["ma"]: str(p.get("ten") or "") for p in _catalog().get("san_pham", []) if p.get("ma")}
     return await kho.so_bien_dong_bang(
         q=q,
         ly_do=ly_do,
@@ -1424,7 +1434,7 @@ async def kho_nhap(ma: str, body: NhapKhoIn, nguoi: dict = Depends(can_quyen("kh
                 khoa_chong_trung=khoa,
                 actor_id=actor_uid,
             )
-        except kho.LoiNhapHangHoan as exc:
+        except (kho.LoiNhapHangHoan, kho.LoiViPhamSingleSoRKhoLegacy) as exc:
             raise HTTPException(exc.ma, exc.thong_diep) from exc
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc

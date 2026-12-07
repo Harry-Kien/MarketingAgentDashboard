@@ -27,6 +27,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from agent import cau_hinh_dong
 from agent.erp import nha_may
 from agent.erp.hop_dong import LoiERP
+from agent.erp.loi_v2 import LoiPhanLoaiERP
+from agent.erp.thuong_mai_v2 import TapPhuongThucErpNextV2
 
 from .routes import can_quyen
 
@@ -38,7 +40,7 @@ async def danh_sach_san_pham(_nguoi: dict = Depends(can_quyen("kho.doc"))) -> di
     try:
         await nha_may.dong_bo_neu_can()
         data = await nha_may.cong().danh_muc()
-    except (LoiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
+    except (LoiERP, LoiPhanLoaiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
         raise HTTPException(503, f"Chưa lấy được danh mục: {exc}") from exc
     return {"san_pham": data.get("san_pham", [])}
 
@@ -50,7 +52,7 @@ async def mot_san_pham(
     try:
         await nha_may.dong_bo_neu_can()
         data = await nha_may.cong().danh_muc()
-    except (LoiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
+    except (LoiERP, LoiPhanLoaiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
         raise HTTPException(503, f"Chưa lấy được danh mục: {exc}") from exc
     for sp in data.get("san_pham", []):
         if sp.get("ma") == ma:
@@ -64,9 +66,23 @@ async def ton_kho(ma: str, _nguoi: dict = Depends(can_quyen("kho.doc"))) -> dict
     # lúc này — thường để quyết định có bán hay không.
     try:
         await nha_may.dong_bo_neu_can()
-    except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
-        raise HTTPException(503, str(exc)) from exc
-    t = await nha_may.cong().ton_kho(ma, bo_qua_cache=True)
+        cong = nha_may.cong()
+        if isinstance(cong.nguon, TapPhuongThucErpNextV2):
+            song = await cong.ton_kho_song(ma)
+            ban_duoc = 0 if song.get("hold_active") else max(0, int(float(song.get("available_for_sale") or 0)))
+            return {
+                "ma": ma,
+                "ban_duoc": ban_duoc,
+                "ma_kho": str(song.get("warehouse") or ""),
+                "hold_active": bool(song.get("hold_active")),
+                "stock_state": str(song.get("stock_state") or ""),
+            }
+    except HTTPException:
+        raise
+    except (LoiERP, LoiPhanLoaiERP, cau_hinh_dong.LoiDocCauHinhCSDL) as exc:
+        status_http = getattr(exc, "http_status", 503)
+        raise HTTPException(404 if status_http == 404 else 503, str(exc)) from exc
+    t = await cong.ton_kho(ma, bo_qua_cache=True)
     if t is None:
         raise HTTPException(503, f"Chưa tra được tồn kho của {ma}")
     return {"ma": ma, "ban_duoc": t.ban_duoc, "ma_kho": t.ma_kho}

@@ -428,6 +428,9 @@ class Settings(BaseSettings):
     # tep = đọc data/catalog.json (MẶC ĐỊNH — giữ clone sạch chạy được).
     # Đổi giá trị này là đổi nguồn dữ liệu sản phẩm, không đụng agent.
     erp_loai: str = "tep"
+    # Chốt khóa một chiều sau production cutover (WP-PE-08): khi bật `True`, hệ thống
+    # cấm hạ cấp `ERP_LOAI` về `tep`/`odoo` và giữ khóa cứng toàn bộ đường ghi kho PG.
+    single_sor_cutover_locked: bool = False
     # Tuổi thọ của số liệu. Quá hạn mà gọi ERP hỏng thì cổng trả None chứ
     # KHÔNG trả số cũ — xem agent/erp/cong.py.
     erp_ttl_gia: float = 900.0

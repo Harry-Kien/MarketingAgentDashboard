@@ -72,27 +72,39 @@ def test_ca_hai_adapter_deu_tra_duoc_trang_thai_giao():
         assert hasattr(lop, "trang_thai_giao"), f"{lop.__name__} thiếu"
 
 
-# --- ERPNext ---------------------------------------------------------
+# --- ERPNext (TB-M02 / BR-VC-11) -------------------------------------
 
-@pytest.mark.parametrize("erp,noi_bo", [
-    ("To Deliver", InternalShippingStatus.DELIVERING),
-    ("To Bill", InternalShippingStatus.DELIVERED),
-    ("Completed", InternalShippingStatus.DELIVERED),
-    ("Return Issued", InternalShippingStatus.RETURNED),
+@pytest.mark.parametrize("erp_dn_status", [
+    "To Deliver",
+    "To Deliver and Bill",
+    "To Bill",
+    "Completed",
+    "Return Issued",
+    "Closed",
 ])
-def test_erpnext_anh_xa_dung(erp, noi_bo):
-    assert chay(_erpnext(erp).trang_thai_giao("SO-1")) == noi_bo.value
+def test_erpnext_delivery_note_khong_ghi_de_trang_thai_giao_van(erp_dn_status):
+    # TB-M02 / BR-VC-11: Delivery Note ERPNext là chứng từ xuất kho bàn giao (TK-09),
+    # đặt `To Bill` ngay lúc vừa xuất cửa kho; tuyệt đối không suy diễn thành
+    # trạng thái giao nhận của hãng vận chuyển (`delivering` / `delivered`).
+    assert chay(_erpnext(erp_dn_status).trang_thai_giao("SO-1")) is None
+
+
+def test_erpnext_doc_trang_thai_xuat_kho_dn_tach_rieng_truc_giu_hang():
+    kq = chay(_erpnext("To Bill", co_dn=True).doc_trang_thai_xuat_kho_dn("SO-1"))
+    assert kq == {
+        "da_xuat_kho": True,
+        "delivery_note": "DN-01",
+        "erp_dn_status": "To Bill",
+        "trang_thai_giu_hang": "da_xuat_kho",
+    }
+    assert chay(_erpnext(co_dn=False).doc_trang_thai_xuat_kho_dn("SO-1")) is None
 
 
 def test_erpnext_chua_co_phieu_giao_thi_None():
-    # Chưa xuất kho KHÔNG phải "đang giao". Trả None để tầng trên biết là
-    # chưa có gì để nói với khách.
     assert chay(_erpnext(co_dn=False).trang_thai_giao("SO-1")) is None
 
 
 def test_erpnext_trang_thai_la_thi_None_chu_khong_doan():
-    # ERP mỗi bản một bộ trạng thái. Gặp giá trị lạ thì nói không biết,
-    # đừng đoán — đoán sai là báo khách hàng đã giao khi chưa giao.
     assert chay(_erpnext("Trạng thái nào đó mới").trang_thai_giao("SO-1")) is None
 
 
@@ -120,12 +132,12 @@ def test_odoo_state_la_thi_None():
 
 def test_chi_tra_gia_tri_thuoc_bo_noi_bo():
     hop_le = {s.value for s in InternalShippingStatus}
-    for ham, gt in ((_erpnext, "Completed"), (_odoo, "done")):
-        kq = chay(ham(gt).trang_thai_giao("SO-1"))
-        assert kq in hop_le, (
-            f"{kq!r} không thuộc InternalShippingStatus — đẻ bộ trạng thái "
-            "thứ hai là hai nguồn sự thật cho cùng một thứ"
-        )
+    assert chay(_erpnext("Completed").trang_thai_giao("SO-1")) is None
+    kq_odoo = chay(_odoo("done").trang_thai_giao("SO-1"))
+    assert kq_odoo in hop_le, (
+        f"{kq_odoo!r} không thuộc InternalShippingStatus — đẻ bộ trạng thái "
+        "thứ hai là hai nguồn sự thật cho cùng một thứ"
+    )
 
 
 def test_moi_gia_tri_noi_bo_deu_co_loi_le_cho_agent():

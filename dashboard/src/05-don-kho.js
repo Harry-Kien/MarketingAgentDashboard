@@ -447,6 +447,11 @@ function dhVeTrangThaiTongHop(o) {
     rowCls = rowCls || "is-warn";
   }
 
+  if (o.yeu_cau_huy_luc && ax.thuong_mai !== "da_huy" && o.trang_thai_legacy !== "da_huy" && o.trang_thai_legacy !== "da_giao") {
+    the.push('<span class="tag tag--duyet">Khách xin huỷ</span>');
+    rowCls = rowCls || "is-warn";
+  }
+
   return { html: `<div class="kho-tt-stack">${the.join("")}</div>`, rowCls };
 }
 

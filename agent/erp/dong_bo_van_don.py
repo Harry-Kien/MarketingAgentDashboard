@@ -14,6 +14,10 @@ KHOA_QUA_HAN_PHUT = 15
 
 async def _nhan_viec(ma_don: str | None = None) -> dict[str, Any] | None:
     """Nhận đúng một việc bằng SKIP LOCKED; worker khác không thể nhận trùng."""
+    from agent.core import kho as _kho
+
+    if _kho.la_che_do_single_sor_erpnext():
+        return None
     khoa = uuid.uuid4().hex
     async with db.pool().acquire() as conn:
         row = await conn.fetchrow(
@@ -289,6 +293,10 @@ async def quet_dong_bo_van_don(
 
 async def cho_thu_lai(ma_don: str) -> bool:
     """Người vận hành retry riêng bước ERP; tuyệt đối không gọi GHN."""
+    from agent.core import kho as _kho
+
+    if _kho.la_che_do_single_sor_erpnext():
+        return False
     tag = await db.execute(
         """
         UPDATE orders

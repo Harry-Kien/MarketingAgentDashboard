@@ -466,20 +466,25 @@ async def lifespan(app: FastAPI):
     # lúc viết ra, bảng này là số sống. Nhờ vậy chạy mỗi lần khởi động là an
     # toàn, và sản phẩm thêm vào danh mục sau cũng được nạp ở lần khởi động
     # kế tiếp.
-    try:
-        from agent.core import kho as _kho
-        from agent.core import tools as _tools
+    # Chỉ nạp tồn kho PostgreSQL từ `catalog.json` khi đang chạy chế độ `tep`
+    # trước cutover. Ở chế độ Single SoR ERPNext B1-Lean (`ERP_LOAI=erpnext`),
+    # tuyệt đối KHÔNG đọc `catalog.json` và KHÔNG INSERT vào bảng `ton_kho` (`INV-20`, `DS-08`).
+    from agent.core import kho as _kho
 
-        _them = await _kho.dong_bo_tu_danh_muc(_tools._catalog().get("san_pham", []))
-        if _them:
-            await db.log_event("kho.nap_tu_danh_muc", so_ma_moi=_them)
-    except Exception as _exc:  # noqa: BLE001 — danh mục hỏng không được chết app
-        # Nhưng KHÔNG nuốt im: không có dòng này thì ta quay lại đúng lỗi
-        # vừa sửa, chỉ khác nguyên nhân.
-        await db.log_event(
-            "kho.nap_tu_danh_muc_loi",
-            error=f"{type(_exc).__name__}: {_exc}"[:200],
-        )
+    if not _kho.la_che_do_single_sor_erpnext():
+        try:
+            from agent.core import tools as _tools
+
+            _them = await _kho.dong_bo_tu_danh_muc(_tools._catalog().get("san_pham", []))
+            if _them:
+                await db.log_event("kho.nap_tu_danh_muc", so_ma_moi=_them)
+        except Exception as _exc:  # noqa: BLE001 — danh mục hỏng không được chết app
+            # Nhưng KHÔNG nuốt im: không có dòng này thì ta quay lại đúng lỗi
+            # vừa sửa, chỉ khác nguyên nhân.
+            await db.log_event(
+                "kho.nap_tu_danh_muc_loi",
+                error=f"{type(_exc).__name__}: {_exc}"[:200],
+            )
 
     # Tiến trình chỉ giữ vai "api" thì KHÔNG dựng vòng nền nào — xem
     # `nen_chay_vong_nen`. Gom mọi task nền vào một danh sách để lúc tắt

@@ -56,6 +56,23 @@ NGUON = ("hanh_dong", "don_hang", "khach_noi", "agent_ghi")
 
 # Từ khoá lấy TỪ CATALOG, không gõ tay: thêm một loại da vào danh mục là
 # agent nhận ra loại da đó ngay, không phải sửa hai chỗ.
+# Bộ từ khoá loại da chuẩn (dài trước ngắn để "da hỗn hợp thiên dầu" khớp trước "da hỗn hợp")
+# giúp nhận diện lời khách ngay trên chế độ Single SoR ERPNext mà không cần đọc `data/catalog.json`.
+_TU_KHOA_DA_CHUAN: tuple[str, ...] = (
+    "da hỗn hợp thiên dầu",
+    "da hỗn hợp thiên khô",
+    "da dầu thiếu nước",
+    "da khô thiếu ẩm",
+    "da dầu mụn",
+    "da nhạy cảm",
+    "da hỗn hợp",
+    "da lão hóa",
+    "da lão hoá",
+    "da thường",
+    "da dầu",
+    "da khô",
+    "da mụn",
+)
 _TU_KHOA_DA: tuple[str, ...] = ()
 
 
@@ -64,33 +81,20 @@ def _tu_khoa_loai_da() -> tuple[str, ...]:
     if _TU_KHOA_DA:
         return _TU_KHOA_DA
 
-    # Dùng CHUNG bộ đọc danh mục với `tools`, không tự mở file.
-    #
-    # Bản trước tự đọc thẳng `data/catalog.json` và không có đường lui sang
-    # `catalog.example.json`. Trên máy vừa clone repo — nơi chỉ có bản mẫu —
-    # hàm này trả về RỖNG, và cả nguồn "quét chính lời khách" của hồ sơ
-    # ngừng hoạt động trong im lặng: khách gõ "em da dầu" mà hồ sơ không ghi
-    # gì, rồi lượt sau agent hỏi lại đúng câu đó.
-    #
-    # Chính docstring của module này nói nguồn ấy là cần thiết vì nguồn tool
-    # quá hẹp. Nó hỏng mà không ai biết, vì không có gì nổ — chỉ là hồ sơ
-    # trống hơn lẽ ra phải có.
-    #
-    # Hai chỗ đọc cùng một file theo hai cách khác nhau thì sớm muộn cũng
-    # lệch. Nay chỉ còn một chỗ.
-    from . import tools
-    try:
-        data = tools._catalog()
-    except (OSError, ValueError):
-        return ()
-    tu = set()
-    for sp in data.get("san_pham", []):
-        for d in sp.get("da_phu_hop") or []:
-            d = d.strip().lower()
-            # "mọi loại da" không nói gì về khách này; "trẻ em trên 6 tháng"
-            # là nhóm người dùng, không phải loại da.
-            if d.startswith("da ") and d not in ("da không nhạy cảm",):
-                tu.add(d)
+    from . import kho, tools
+
+    # Chế độ Single SoR ERPNext dùng từ khóa chuẩn, không đọc `data/catalog.json`; chế độ `tep` trước cutover đọc từ catalog.
+    tu = set(_TU_KHOA_DA_CHUAN)
+    if not kho.la_che_do_single_sor_erpnext():
+        try:
+            data = tools._catalog()
+        except (OSError, ValueError):
+            data = {}
+        for sp in data.get("san_pham", []):
+            for d in sp.get("da_phu_hop") or []:
+                d = d.strip().lower()
+                if d.startswith("da ") and d not in ("da không nhạy cảm",):
+                    tu.add(d)
     # Dài trước ngắn: "da hỗn hợp thiên dầu" phải khớp trước "da hỗn hợp".
     _TU_KHOA_DA = tuple(sorted(tu, key=len, reverse=True))
     return _TU_KHOA_DA

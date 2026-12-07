@@ -65,6 +65,14 @@ function dhVeBannerCanhBaoChiTiet(ct) {
       </div>`);
   }
 
+  if (ord.yeu_cau_huy_luc && ax.thuong_mai !== "da_huy") {
+    blocks.push(`
+      <div class="kho-hold-khung" role="status">
+        <div class="kho-hold-khung__tieu-de">Khách hàng đã gửi yêu cầu huỷ đơn (${esc(dhFullTime(ord.yeu_cau_huy_luc))})</div>
+        <div class="dh-sub">${ord.yeu_cau_huy_ly_do ? `Lý do khách nêu: <b>${esc(ord.yeu_cau_huy_ly_do)}</b>. ` : ""}Vui lòng kiểm tra trước khi xuất kho bàn giao hoặc thực hiện hủy đơn hàng nếu phù hợp.</div>
+      </div>`);
+  }
+
   if (ax.hoan_tien === "can_hoan_tien") {
     const soTienHoan = Number(ct.financial?.so_tien_can_hoan_vnd || ct.financial?.actual_received_vnd || 0);
     blocks.push(`

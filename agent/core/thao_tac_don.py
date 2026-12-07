@@ -490,6 +490,14 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
     """
     from agent.core import cong_viec
 
+    if kho.la_che_do_single_sor_erpnext():
+        raise LoiThaoTacDon(
+            409,
+            "Hệ thống đang vận hành Single SoR trên ERPNext B1-Lean — bắt buộc hủy đơn qua dịch vụ "
+            "thương mại có kiểm soát (Durable Command / cancel_sales_order_atomic), cấm hoàn tồn vào bảng ton_kho PostgreSQL.",
+            ma_loi="B1_LEAN_LEGACY_CANCEL_BLOCKED",
+        )
+
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             hien = await conn.fetchrow(
@@ -1140,6 +1148,14 @@ async def tao_don_thu_cong(
     """
     from agent.core import tools
     from agent.erp import day_don
+
+    if kho.la_che_do_single_sor_erpnext():
+        raise LoiThaoTacDon(
+            409,
+            "Hệ thống đang vận hành Single SoR trên ERPNext B1-Lean — bắt buộc tạo đơn qua Quote Snapshot "
+            "& Durable Command (/api/don-hang-thuong-mai/*), cấm tạo đơn 1 chiều hoặc trừ bảng ton_kho PostgreSQL.",
+            ma_loi="B1_LEAN_LEGACY_ORDER_CREATE_BLOCKED",
+        )
 
     # 1. Xác thực yêu cầu, hội thoại và quyền xử lý.
     if khach_da_xac_nhan is not True:

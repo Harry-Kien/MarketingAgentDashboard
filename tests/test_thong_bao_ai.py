@@ -61,7 +61,8 @@ def test_thu_tu_trong_luong_tin_vao():
     src = (ROOT / "agent" / "omnichannel" / "xu_ly_tin_vao.py").read_text(encoding="utf-8")
     i_bat = src.index("agent_bat.agent_duoc_tra_loi(")
     i_doi = src.index("thong_bao_ai.khach_doi_gap_nguoi(")
-    i_anh = src.index("if msg.attachments and not msg.text.strip():")
+    assert "anh_khong_chu = bool(msg.attachments) and not msg.text.strip()" in src
+    i_anh = src.index("if anh_khong_chu:")
     i_tb = src.index("thong_bao_ai.gui_neu_chua(")
     i_ls = src.index("history = await _history(cid)")
     assert i_bat < i_doi < i_anh < i_tb < i_ls

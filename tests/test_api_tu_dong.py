@@ -2,8 +2,8 @@
 API quy tắc tự động hoá — Postgres thật.
 
 Ràng buộc then chốt: lỗi lộ ra lúc BẤM LƯU, không phải lúc khách nhắn vào.
-Quy tắc gửi một mẫu không tồn tại, hay một mẫu dính cụm cấm quảng cáo, thì
-không lưu được.
+Quy tắc KHÔNG gửi tin cho khách (BA-AI-06): hành động `gui_mau` bị 422 kèm
+lời chỉ sang màn «Tin nhắn tự động», kể cả khi mẫu tồn tại.
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def _app(url: str, nguoi: dict) -> FastAPI:
 QL = ("dinh_tuyen.doc", "dinh_tuyen.sua")
 MAU = {"ten": "Chào ngoài giờ", "dieu_kien": {"ngoai_gio": True},
        "hanh_dong": [{"loai": "gan_nhan", "nhan": "ngoài giờ"},
-                     {"loai": "gui_mau", "ma_tat": "chao"}]}
+                     {"loai": "tao_viec", "tieu_de": "Gọi lại khách nhắn ngoài giờ"}]}
 
 
 def test_tao_liet_ke_sua_xoa(csdl_kiem_thu):
@@ -80,7 +80,7 @@ def test_tao_liet_ke_sua_xoa(csdl_kiem_thu):
         assert ds["quy_tac"][0]["bay_ngay"] == {"da_lam": 0, "hong": 0, "bo_qua": 0,
                                                 "lan_cuoi": None}
         assert ds["quy_tac"][0]["lan_chay_cuoi"] is None and ds["quy_tac"][0]["loi_cuoi"] is None
-        assert "gui_mau" in ds["hanh_dong"] and "facebook" in ds["kenh"]
+        assert "gui_mau" not in ds["hanh_dong"] and "facebook" in ds["kenh"]
 
         r = k.put(f"/api/tu-dong/{qid}", json={**MAU, "bat": False, "thu_tu": 5})
         assert r.status_code == 200 and r.json()["bat"] is False and r.json()["thu_tu"] == 5
@@ -90,13 +90,21 @@ def test_tao_liet_ke_sua_xoa(csdl_kiem_thu):
         assert k.get("/api/tu-dong/lan-chay").json() == {"lan_chay": []}
 
 
-def test_mau_khong_ton_tai_hoac_dinh_cum_cam_la_422(csdl_kiem_thu):
+def test_gui_mau_la_422_chi_sang_tin_nhan_tu_dong(csdl_kiem_thu):
+    """BA-AI-06: mẫu tồn tại, sạch cụm cấm, quy tắc tắt — vẫn 422."""
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QL))) as k:
-        r = k.post("/api/tu-dong", json={**MAU, "hanh_dong": [{"loai": "gui_mau", "ma_tat": "khongco"}]})
-        assert r.status_code == 422 and "khongco" in r.text
-        r = k.post("/api/tu-dong", json={**MAU, "hanh_dong": [{"loai": "gui_mau", "ma_tat": "xau"}]})
-        assert r.status_code == 422 and "cấm" in r.json()["detail"]
-        assert k.get("/api/tu-dong").json()["quy_tac"] == []
+        qid = k.post("/api/tu-dong", json=MAU).json()["id"]
+        for hd in ([{"loai": "gui_mau", "ma_tat": "chao"}],
+                   [{"loai": "gui_mau", "ma_tat": "khongco"}],
+                   [*MAU["hanh_dong"], {"loai": "gui_mau", "ma_tat": "chao"}]):
+            for bat in (True, False):
+                r = k.post("/api/tu-dong", json={**MAU, "ten": "Mới", "hanh_dong": hd, "bat": bat})
+                assert r.status_code == 422 and "Tin nhắn tự động" in r.json()["detail"], r.text
+                r = k.put(f"/api/tu-dong/{qid}", json={**MAU, "hanh_dong": hd, "bat": bat})
+                assert r.status_code == 422, r.text
+        ds = k.get("/api/tu-dong").json()["quy_tac"]
+        assert [q["ten"] for q in ds] == ["Chào ngoài giờ"]
+        assert all(h["loai"] != "gui_mau" for h in ds[0]["hanh_dong"])
 
 
 def test_danh_sach_dong_la_422(csdl_kiem_thu):
@@ -134,19 +142,19 @@ def test_ghi_nhat_ky_kiem_toan(csdl_kiem_thu):
 
 
 def test_tat_duoc_quy_tac_da_hong(csdl_kiem_thu):
-    """Mẫu của quy tắc bị xoá: nút Tắt vẫn phải chạy — bản cũ trả 422."""
+    """Nhãn của quy tắc đã ngừng dùng: nút Tắt vẫn phải chạy — bản cũ trả 422."""
     import asyncio
 
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QL))) as k:
         qid = k.post("/api/tu-dong", json=MAU).json()["id"]
 
-        async def xoa_mau():
+        async def ngung_nhan():
             conn = await asyncpg.connect(csdl_kiem_thu)
             try:
-                await conn.execute("DELETE FROM tra_loi_nhanh WHERE ma_tat = 'chao'")
+                await conn.execute("UPDATE nhan SET dang_dung = false WHERE ten = 'ngoài giờ'")
             finally:
                 await conn.close()
-        asyncio.run(xoa_mau())
+        asyncio.run(ngung_nhan())
         assert k.put(f"/api/tu-dong/{qid}", json={**MAU, "bat": True}).status_code == 422
         r = k.put(f"/api/tu-dong/{qid}", json={**MAU, "bat": False})
         assert r.status_code == 200 and r.json()["bat"] is False
@@ -161,16 +169,17 @@ def test_co_uu_tien_luu_va_giu_khi_bat_tat(csdl_kiem_thu):
     cờ lặng lẽ mất.
     """
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QL))) as k:
+        # `cho_ai_tra_loi` vẫn được NHẬN (bản dashboard cũ đang mở không bị
+        # 422) nhưng luôn lưu false — nó chỉ có nghĩa khi quy tắc gửi mẫu.
         r = k.post("/api/tu-dong", json={**MAU, "dung_xet_sau": True, "cho_ai_tra_loi": True})
         assert r.status_code == 201, r.text
         qid = r.json()["id"]
-        assert (r.json()["dung_xet_sau"], r.json()["cho_ai_tra_loi"]) == (True, True)
+        assert (r.json()["dung_xet_sau"], r.json()["cho_ai_tra_loi"]) == (True, False)
         r = k.put(f"/api/tu-dong/{qid}", json={**MAU, "bat": False})
         assert (r.json()["bat"], r.json()["dung_xet_sau"], r.json()["cho_ai_tra_loi"]) == (
-            False, True, True)
-        r = k.put(f"/api/tu-dong/{qid}", json={**MAU, "dung_xet_sau": False})
-        assert (r.json()["dung_xet_sau"], r.json()["cho_ai_tra_loi"]) == (False, True)
-        # Tạo không gửi cờ -> mặc định an toàn: AI nhường, không dừng xét.
+            False, True, False)
+        r = k.put(f"/api/tu-dong/{qid}", json={**MAU, "dung_xet_sau": False, "cho_ai_tra_loi": True})
+        assert (r.json()["dung_xet_sau"], r.json()["cho_ai_tra_loi"]) == (False, False)
         r = k.post("/api/tu-dong", json={**MAU, "ten": "Khác"})
         assert (r.json()["dung_xet_sau"], r.json()["cho_ai_tra_loi"]) == (False, False)
 
@@ -190,7 +199,7 @@ def test_dieu_kien_va_hanh_dong_mau_thuan_la_422(csdl_kiem_thu):
             "nhan_hoi_thoai_co": [nid], "nhan_hoi_thoai_khong": [nid]}})
         assert r.status_code == 422 and "mâu thuẫn" in r.text
         r = k.post("/api/tu-dong", json={**MAU, "hanh_dong": [
-            {"loai": "gui_mau", "ma_tat": "chao"}, {"loai": "gui_mau", "ma_tat": "chao"}]})
+            {"loai": "chuyen_nguoi"}, {"loai": "chuyen_nguoi"}]})
         assert r.status_code == 422
 
 

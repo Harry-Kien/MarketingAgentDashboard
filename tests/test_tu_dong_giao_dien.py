@@ -43,9 +43,13 @@ def test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o():
               "nhan_khach_co", "nhan_khach_khong"):
         assert f'name="{o}"' in neu, o
     # Bốn loại hành động — điền nhiều ô là làm nhiều hành động (mục 7.4).
-    for o in ("hd_gan_nhan_hoi_thoai", "hd_gan_nhan_khach", "hd_gui_mau", "hd_tao_viec",
-              "hd_chuyen_nguoi", "cho_ai_tra_loi"):
+    for o in ("hd_gan_nhan_hoi_thoai", "hd_gan_nhan_khach", "hd_tao_viec", "hd_chuyen_nguoi"):
         assert f'name="{o}"' in thi, o
+    # BA-AI-06: quy tắc KHÔNG gửi tin cho khách — không còn khối gửi mẫu,
+    # không còn cờ "cho AI trả lời thêm" (chỉ có nghĩa khi quy tắc gửi mẫu).
+    for o in ("hd_gui_mau", "cho_ai_tra_loi"):
+        assert f'name="{o}"' not in f, o
+    assert 'data-qt-mo="hd_gui_mau"' not in f
 
 
 def test_o_nhan_ghi_ro_nhan_hoi_thoai_hay_nhan_khach():
@@ -69,15 +73,21 @@ def test_gom_va_bat_tat_mang_du_hai_co():
     gom = JS_QT[JS_QT.index("function _docForm"):JS_QT.index("function _datQuyTac")]
     dat = JS_QT[JS_QT.index("function _datQuyTac"):JS_QT.index("function _xoaFormQuyTac")]
     bat = JS_QT[JS_QT.index("bat: !q.bat"):]
-    for co in ("dung_xet_sau", "cho_ai_tra_loi"):
-        assert co in gom and co in dat and co in bat[:200], co
+    assert "dung_xet_sau" in gom and "dung_xet_sau" in dat and "dung_xet_sau" in bat[:200]
+    # Biểu mẫu không còn ô gửi mẫu (BA-AI-06) — JS không được đọc ô không có.
+    for chu in ("hd_gui_mau", "cho_ai_tra_loi"):
+        assert chu not in gom and chu not in dat, chu
 
 
 def test_chinh_sach_hien_cho_nguoi_van_hanh():
-    """Câu chính sách trên màn hình phải nói đúng ba điều khách sẽ gặp."""
+    """
+    Câu chính sách trên màn hình phải nói quy tắc KHÔNG gửi tin và chỉ chỗ
+    gửi tin tự động (BA-AI-06) — người quen đặt quy tắc chào ngoài giờ cần
+    biết đi đâu.
+    """
     a = HTML.index('id="qtChinhSach"')
     doan = HTML[a:HTML.index("</p>", a)]
-    for y in ("tối đa một tin tự động", "AI không trả lời chính tin đó", "nhóm"):
+    for y in ("không gửi tin cho khách", "Tin nhắn tự động", "AI dừng"):
         assert y in doan, y
 
 

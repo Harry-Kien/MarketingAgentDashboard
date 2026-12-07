@@ -143,32 +143,27 @@ def test_sua_mau_thanh_cau_cam_cung_bi_chan(csdl_kiem_thu):
         assert k.get("/api/tra-loi-nhanh").json()["mau"][0]["noi_dung"] == "Dạ phí ship 30.000đ ạ."
 
 
-def test_doi_ma_hoac_xoa_mau_quy_tac_dang_dung_la_409(csdl_kiem_thu):
+def test_doi_ma_hoac_xoa_mau_khong_con_bi_quy_tac_chan(csdl_kiem_thu):
     """
-    Mẫu là nguồn nội dung chung của "/" và của quy tắc tự động. Đổi mã tắt
-    hay xoá mẫu mà quy tắc ĐANG BẬT trỏ tới thì quy tắc hỏng ở tin khách kế
-    tiếp — chặn ngay ở đây. Quy tắc đã tắt thì không chặn.
+    Trước BA-AI-06 quy tắc gửi mẫu theo mã tắt, nên đổi mã / xoá mẫu mà
+    quy tắc đang bật trỏ tới bị 409. Giờ quy tắc không gửi tin và tin tự
+    động mang NỘI DUNG riêng (migration 0078 đã chép) — mẫu là của nhân
+    viên, đổi / xoá tự do, kể cả khi dòng quy tắc cũ còn sót `gui_mau`.
     """
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QL))) as k:
         mid = k.post("/api/tra-loi-nhanh", json={
             "ma_tat": "chao", "noi_dung": "Dạ shop chào chị ạ."}).json()["id"]
 
-        async def quy_tac(bat: bool):
+        async def quy_tac():
             conn = await asyncpg.connect(csdl_kiem_thu)
             try:
-                await conn.execute("DELETE FROM quy_tac_tu_dong")
                 await conn.execute(
                     "INSERT INTO quy_tac_tu_dong (ten, su_kien, hanh_dong, bat) VALUES "
-                    "('Chào khách', 'tin_khach', $1::jsonb, $2)",
-                    json.dumps([{"loai": "gui_mau", "ma_tat": "chao"}]), bat)
+                    "('Chào khách', 'tin_khach', $1::jsonb, true)",
+                    json.dumps([{"loai": "gui_mau", "ma_tat": "chao"}]))
             finally:
                 await conn.close()
-        asyncio.run(quy_tac(True))
+        asyncio.run(quy_tac())
         r = k.put(f"/api/tra-loi-nhanh/{mid}", json={"ma_tat": "chao2", "noi_dung": "Dạ chào ạ."})
-        assert r.status_code == 409 and "Chào khách" in r.text
-        assert k.delete(f"/api/tra-loi-nhanh/{mid}").status_code == 409
-        # Sửa NỘI DUNG (giữ mã) thì vẫn được — đó là việc thường ngày.
-        assert k.put(f"/api/tra-loi-nhanh/{mid}", json={
-            "ma_tat": "chao", "noi_dung": "Dạ shop xin chào chị ạ."}).status_code == 200
-        asyncio.run(quy_tac(False))
+        assert r.status_code == 200, r.text
         assert k.delete(f"/api/tra-loi-nhanh/{mid}").status_code == 204

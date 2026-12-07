@@ -255,11 +255,11 @@ def test_moi_nguon_xac_nhan_tu_dong_xep_hang_vai_system():
     nguồn đổi sang `agent` là thông báo AI / câu báo chuyển người lặng lẽ
     "đạt" hạn phản hồi đầu ở giây thứ hai.
     """
-    from agent.omnichannel import giai_quyet, thong_bao_ai, tu_dong, xu_ly_tin_vao
+    from agent.omnichannel import giai_quyet, thong_bao_ai, tin_tu_dong, xu_ly_tin_vao
     from agent.shipping import service
 
     for ham in (thong_bao_ai.gui_neu_chua, xu_ly_tin_vao._queue_handover_notice,
-                tu_dong._gui_mau, giai_quyet._hoi_csat, giai_quyet.ghi_diem_neu_la_csat,
+                tin_tu_dong.gui, giai_quyet._hoi_csat, giai_quyet.ghi_diem_neu_la_csat,
                 service._bao_khach):
         src = inspect.getsource(ham)
         assert 'role="system"' in src and 'role="agent"' not in src, ham.__qualname__

@@ -533,6 +533,58 @@ HỎNG.
 
 ---
 
+## Nối nguồn tri thức Google (Docs / Sheets / Drive)
+
+Tài liệu GỐC nằm ở Google; kho tri thức (Postgres + pgvector) chỉ giữ bản
+ĐÃ XỬ LÝ — phiên bản, đoạn, vector — cùng con trỏ về tài liệu gốc
+(`external_source_uri`, `source_ref`, `source_version`). Muốn sửa nội dung
+thì sửa trên Google: dashboard và API từ chối sửa Draft của tài liệu đồng bộ
+(lần đồng bộ sau sẽ ghi đè).
+
+Bật một lần:
+
+1. Google Cloud Console → tạo service account → **Keys → Add key → JSON**.
+   Bật **Google Drive API** và **Google Sheets API** cho dự án.
+2. Dashboard → Trợ lý AI → Tri thức → khối **Nguồn Google** → dán NGUYÊN
+   tệp JSON vào ô khoá → **Kiểm tra** → **Lưu**. Khoá được mã hoá trong
+   CSDL như mọi khoá API khác (`GOOGLE_SERVICE_ACCOUNT_JSON`; đặt trong
+   `.env` cũng được, CSDL thắng). Chỉ xin quyền ĐỌC.
+3. Chia sẻ tài liệu/thư mục (quyền **Xem**) cho email service account mà
+   khối Nguồn Google hiện ra.
+4. **Thêm nguồn Google**: dán liên kết, chọn *Cần duyệt* (tạo Draft, người
+   bấm Publish) hoặc *Tự xuất bản* (cho dữ liệu đổi thường xuyên), chọn đối
+   tượng *Trả lời khách* / *Chỉ nội bộ*, hiệu lực và chu kỳ.
+
+Vòng nền đồng bộ mỗi phút một nhịp, kéo nguồn nào đã tới chu kỳ. Nội dung
+không đổi (so `content_hash`) thì không nhúng lại, không sinh phiên bản. Bản
+mới xuất bản thì bản cũ thành `superseded` (có `superseded_at`).
+
+**KD-01 — ERPNext là nguồn DUY NHẤT của giá, tồn kho, khuyến mãi, đơn.**
+Dòng có số tiền (350.000đ, 99k…), dòng tồn kho/khuyến mãi/voucher/đơn và
+cột bảng tính tên *Giá*, *Tồn*, *Số lượng*, *Khuyến mãi*… bị BỎ trước khi
+nạp; nguồn chuyển *Có cảnh báo* và nói đã bỏ bao nhiêu. `rag.save_draft`
+từ chối lần nữa nếu nội dung nguồn Google còn sót — lưới cho đường nạp nào
+quên lọc. Thấy cảnh báo này thì gỡ giá khỏi tài liệu gốc.
+
+Bộ truy xuất chỉ đọc đoạn của phiên bản đã xuất bản, chưa bị thay thế, đang
+trong hiệu lực, và — ở mọi lời gọi của agent — chỉ tài liệu *Trả lời khách*.
+Tài liệu *Chỉ nội bộ* chỉ hiện khi nhân viên thử truy vấn và tích ô
+"Gồm cả tài liệu chỉ nội bộ".
+
+Dấu hiệu hỏng và cách đọc:
+
+| Thấy | Nghĩa là |
+|---|---|
+| Khối Nguồn Google ghi "CHƯA CẤU HÌNH" | chưa có khoá — đồng bộ tắt, kho đứng yên |
+| Nguồn *Lỗi đồng bộ*, "không còn trên Google hoặc chưa chia sẻ" | tệp bị xoá/thu hồi quyền; tài liệu đã bị lưu trữ, agent thôi dùng nó. Chia sẻ lại thì lượt sau tự đưa về |
+| Nguồn *Lỗi đồng bộ*, HTTP 5xx/429 | lỗi tạm thời; KHÔNG tài liệu nào bị lưu trữ, lượt sau thử lại |
+| `san_sang` cảnh báo "vòng đồng bộ không có nhịp tim mới" | vòng nền đã chết — khởi động lại ứng dụng |
+
+`python -m scripts.san_sang` có mục **Nguồn tri thức Google** cho cả bốn
+trường hợp.
+
+---
+
 ## Dấu hiệu cổng ERP đang hỏng
 
 Khác mục trên, đây là các kiểu hỏng **đã lường trước và có lưới chặn**, chưa

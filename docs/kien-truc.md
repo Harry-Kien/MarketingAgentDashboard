@@ -123,7 +123,7 @@ flowchart LR
 
 ## 4. Cơ sở dữ liệu
 
-83 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
+84 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
 thay đổi mới đi qua migration có version và checksum:
 
 | Nhóm | Bảng |
@@ -143,6 +143,7 @@ thay đổi mới đi qua migration có version và checksum:
 | **Inbox native** | `webhook_deliveries` · `webhook_nhan` · `tin_vao` · `attachments` · `media_tep` · `media_lan_don` · `outbox_jobs` · `inbox_events` · `conversation_reads` · `worker_heartbeats` |
 | **Customer 360** | `contacts` · `contact_points` · `contact_tags` · `contact_notes` · `contact_consents` · `contact_merges` · `data_retention_jobs` · `contact_owner_history` · `truong_khach` |
 | **Routing và SLA** | `teams` · `team_members` · `routing_rules` · `routing_cursors` · `conversation_assignments` · `sla_policies` · `sla_events` · `sla_muc_tieu` · `sla_chuyen_giao` · `lich_lam_viec` |
+| (chưa xếp nhóm) | `nguon_tri_thuc` |
 
 Invariant định tuyến quan trọng nhất là `(account_id, external_id)`, không
 phải `(channel, external_id)`. Hai Page có thể cùng nhìn thấy một external
@@ -180,6 +181,7 @@ erDiagram
         TEXT source
         INT chunk_count
         UUID account_id
+        TEXT source_type
     }
     chunks {
         UUID id
@@ -736,7 +738,7 @@ erDiagram
         TEXT index_status
         TEXT index_error
         INT chunk_count
-        _ con_4_cot_nua
+        _ con_5_cot_nua
     }
     shipping_waybill_requests {
         UUID id
@@ -890,6 +892,17 @@ erDiagram
         UUID order_id
         _ con_16_cot_nua
     }
+    nguon_tri_thuc {
+        UUID id
+        UUID account_id
+        TEXT ten
+        TEXT loai
+        TEXT ma_ngoai
+        TEXT url_goc
+        TEXT pham_vi_sheet
+        TEXT che_do_xuat_ban
+        _ con_14_cot_nua
+    }
     channel_accounts ||--o{ account_health_events : ""
     channel_accounts ||--o{ account_memberships : ""
     nguoi_dung ||--o{ account_memberships : ""
@@ -944,6 +957,7 @@ erDiagram
     nguoi_dung ||--o{ document_versions : ""
     channel_accounts ||--o{ documents : ""
     document_versions ||--o{ documents : ""
+    nguon_tri_thuc ||--o{ documents : ""
     conversations ||--o{ hoi_thoai_gan_nhan : ""
     nguoi_dung ||--o{ hoi_thoai_gan_nhan : ""
     nhan ||--o{ hoi_thoai_gan_nhan : ""
@@ -960,6 +974,7 @@ erDiagram
     nguoi_dung ||--o{ messages : ""
     nguoi_dung ||--o{ nguoi_dung_vai_tro : ""
     vai_tro ||--o{ nguoi_dung_vai_tro : ""
+    channel_accounts ||--o{ nguon_tri_thuc : ""
     nguoi_dung ||--o{ nhan : ""
     conversations ||--o{ orders : ""
     nguoi_dung ||--o{ orders : ""

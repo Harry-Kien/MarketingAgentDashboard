@@ -388,6 +388,7 @@ const QUYEN_TAB = {
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
   "cc-nhan": ["cau_hinh.doc"],
+  "cc-tin-tu-dong": ["dinh_tuyen.doc"],
   "cc-tu-dong": ["tra_loi_nhanh.sua", "dinh_tuyen.doc"],
   "cc-ket-noi": ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"],
   "cc-sla": ["dinh_tuyen.doc"],
@@ -11708,9 +11709,11 @@ document.addEventListener("click", async (ev) => {
 });
 /* ---------------- Quy tắc tự động ---------------- */
 /* Khi khách nhắn → nếu thoả điều kiện → làm hành động. Máy chủ kiểm lại
- * MỌI thứ (danh sách đóng, mẫu tồn tại, mẫu sạch cụm cấm); ở đây chỉ dựng
- * biểu mẫu cho dễ điền. Biểu mẫu là phần HTML tĩnh, không dựng lại theo vòng
- * làm mới — chữ đang gõ không mất.
+ * MỌI thứ (danh sách đóng, nhãn trong danh mục); ở đây chỉ dựng biểu mẫu
+ * cho dễ điền. Quy tắc KHÔNG gửi tin cho khách (BA-AI-06): không có khối
+ * «Gửi mẫu» — gửi tin tự động ở tab «Tin nhắn tự động» (15b-tin-tu-dong.js),
+ * và máy chủ trả 422 nếu bản cũ nào còn gửi `gui_mau`. Biểu mẫu là phần
+ * HTML tĩnh, không dựng lại theo vòng làm mới — chữ đang gõ không mất.
  *
  * Biểu mẫu KHI – NẾU – THÌ (UX-07-01): mỗi điều kiện / hành động là một
  * KHỐI ẩn sẵn trong HTML, hiện ra khi bấm "+ Thêm điều kiện" / "+ Thêm hành
@@ -11743,7 +11746,6 @@ const QT_DK = [
   { o: "nhan_khach_khong", ten: "Khách CHƯA có thẻ khách hàng" },
 ];
 const QT_HD = [
-  { o: "hd_gui_mau", loai: "gui_mau", ten: "Gửi mẫu trả lời nhanh" },
   { o: "hd_gan_nhan_hoi_thoai", loai: "gan_nhan_hoi_thoai", ten: "Gắn thẻ hội thoại" },
   { o: "hd_gan_nhan_khach", loai: "gan_nhan_khach", ten: "Gắn thẻ khách hàng" },
   { o: "hd_tao_viec", loai: "tao_viec", ten: "Tạo công việc" },
@@ -11752,14 +11754,13 @@ const QT_HD = [
 const QT_NHAN_O = ["nhan_hoi_thoai_co", "nhan_hoi_thoai_khong", "nhan_khach_co", "nhan_khach_khong"];
 
 const _tuKhoa = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
-const _maTat = (s) => String(s || "").trim().replace(/^\//, "");
 
 /* Giá trị biểu mẫu (đối tượng phẳng) + tập khối đang hiện -> thân gửi máy chủ.
  *
  * Khối ẨN không bao giờ vào quy tắc, kể cả khi ô bên trong còn giá trị:
  * `form.reset()` đưa <select> về lựa chọn đầu, và một ô ẩn mang "chỉ ngoài
  * giờ" là điều kiện người dùng không nhìn thấy mà quy tắc vẫn xét. Thứ tự
- * hành động giữ đúng như bản cũ (nhãn → mẫu → việc → chuyển người). */
+ * hành động giữ đúng như bản cũ (nhãn → việc → chuyển người). */
 function quyTacTuGiaTri(v, hien) {
   const co = (o) => hien.has(o);
   const dk = {};
@@ -11772,7 +11773,6 @@ function quyTacTuGiaTri(v, hien) {
   const hd = [];
   if (co("hd_gan_nhan_hoi_thoai") && v.hd_gan_nhan_hoi_thoai) hd.push({ loai: "gan_nhan_hoi_thoai", nhan_id: v.hd_gan_nhan_hoi_thoai });
   if (co("hd_gan_nhan_khach") && v.hd_gan_nhan_khach) hd.push({ loai: "gan_nhan_khach", nhan_id: v.hd_gan_nhan_khach });
-  if (co("hd_gui_mau") && _maTat(v.hd_gui_mau)) hd.push({ loai: "gui_mau", ma_tat: _maTat(v.hd_gui_mau) });
   if (co("hd_tao_viec") && String(v.hd_tao_viec || "").trim()) {
     hd.push({ loai: "tao_viec", tieu_de: String(v.hd_tao_viec).trim(),
               ...(v.hd_tao_viec_tu_giao ? { giao_tu_dong: true } : {}) });
@@ -11783,7 +11783,7 @@ function quyTacTuGiaTri(v, hien) {
   return {
     ten: String(v.ten || "").trim(), su_kien: "tin_khach", dieu_kien: dk, hanh_dong: hd,
     bat: !!v.bat, thu_tu: Number(v.thu_tu === "" || v.thu_tu == null ? 100 : v.thu_tu),
-    dung_xet_sau: !!v.dung_xet_sau, cho_ai_tra_loi: !!v.cho_ai_tra_loi,
+    dung_xet_sau: !!v.dung_xet_sau,
   };
 }
 
@@ -11795,13 +11795,12 @@ function giaTriTuQuyTac(q) {
   const lay = (loai) => (q.hanh_dong || []).find((h) => h.loai === loai);
   const v = {
     ten: q.ten || "", thu_tu: String(q.thu_tu ?? 100), bat: q.bat !== false,
-    dung_xet_sau: !!q.dung_xet_sau, cho_ai_tra_loi: !!q.cho_ai_tra_loi,
+    dung_xet_sau: !!q.dung_xet_sau,
     kenh: [...(dk.kenh || [])], chua_tu: (dk.chua_tu || []).join(", "),
     ngoai_gio: dk.ngoai_gio == null ? "" : String(dk.ngoai_gio),
     lan_dau: dk.lan_dau == null ? "" : String(dk.lan_dau),
     hd_gan_nhan_hoi_thoai: (lay("gan_nhan_hoi_thoai") || {}).nhan_id || "",
     hd_gan_nhan_khach: (lay("gan_nhan_khach") || {}).nhan_id || "",
-    hd_gui_mau: (lay("gui_mau") || {}).ma_tat || "",
     hd_tao_viec: (lay("tao_viec") || {}).tieu_de || "",
     hd_tao_viec_tu_giao: !!(lay("tao_viec") || {}).giao_tu_dong,
     hd_chuyen_nguoi: (lay("chuyen_nguoi") || {}).ly_do || "",
@@ -11821,7 +11820,6 @@ function giaTriTuQuyTac(q) {
 function khoiTrong(v, hien) {
   const gop = {
     kenh: (v.kenh || []).length, chua_tu: _tuKhoa(v.chua_tu).length,
-    hd_gui_mau: _maTat(v.hd_gui_mau),
     hd_tao_viec: String(v.hd_tao_viec || "").trim(),
     hd_chuyen_nguoi: String(v.hd_chuyen_nguoi || "").trim(),
   };
@@ -11853,7 +11851,7 @@ function _moTaQuyTacPhan(q) {
     gan_nhan: "gắn nhãn " + h.nhan,
     gan_nhan_hoi_thoai: "gắn thẻ hội thoại " + tenNhanTheoId(h.nhan_id),
     gan_nhan_khach: "gắn thẻ khách hàng " + tenNhanTheoId(h.nhan_id),
-    gui_mau: "gửi mẫu /" + h.ma_tat,
+    gui_mau: "gửi mẫu /" + h.ma_tat + " (đã ngừng — không còn gửi)",
     tao_viec: "tạo việc «" + h.tieu_de + "»" + (h.giao_tu_dong ? " (tự phân công)" : ""),
     chuyen_nguoi: "chuyển cho nhân viên",
   }[h.loai] || h.loai));
@@ -11888,8 +11886,7 @@ function _dongQuyTac(q, i, n, sua) {
   const tinh = b.hong ? `<span class="pill pill--halt">${b.hong} lần hỏng</span> ` : "";
   const lan = b.da_lam ? `${b.da_lam} lần làm trong 7 ngày` + (b.lan_cuoi ? `, gần nhất ${clock(b.lan_cuoi)}` : "")
     : (q.bat ? "chưa khớp lần nào trong 7 ngày" : "");
-  const co = [q.dung_xet_sau ? "dừng xét quy tắc sau" : "",
-              q.cho_ai_tra_loi ? "AI vẫn trả lời sau mẫu" : ""].filter(Boolean);
+  const co = [q.dung_xet_sau ? "dừng xét quy tắc sau" : ""].filter(Boolean);
   const c = q.lan_chay_cuoi;
   const cuoi = c ? `Lần chạy cuối ${clock(c.luc)}: ${c.tom_tat}` : "";
   // Lỗi cuối hiện NGAY trên dòng quy tắc, không chỉ trong nhật ký chung:
@@ -11956,17 +11953,6 @@ async function loadQuyTac() {
     o.innerHTML = kenh.map((k) => `<label><input type="checkbox" data-qt-kenh value="${esc(k)}"> ${
       esc(TEN_KENH[k] || k)}</label>`).join("");
   }
-  // Gợi ý mã tắt từ mẫu trả lời nhanh. Không đọc được (thiếu quyền) thì ô
-  // vẫn gõ tay được — máy chủ vẫn chặn mã không tồn tại lúc lưu.
-  // Trang Cấu hình làm mới 6 giây một lần: chỉ thay khi nội dung đổi, không
-  // thì danh sách gợi ý đang mở dưới ô nhập bị đóng giữa chừng.
-  api("/tra-loi-nhanh").then((m) => {
-    const html = m.mau.map((x) =>
-      `<option value="${esc(x.ma_tat)}">${esc(x.noi_dung.slice(0, 60))}</option>`).join("");
-    const dl = $("#qtMauDs");
-    if (dl && dl.innerHTML !== html) dl.innerHTML = html;
-  }).catch(() => {});
-
   const html = r.quy_tac.length
     ? r.quy_tac.map((q, i) => _dongQuyTac(q, i, r.quy_tac.length, sua)).join("")
     : `<p class="empty">Chưa có quy tắc nào — agent và định tuyến chạy như thường.${
@@ -12009,12 +11995,12 @@ async function loadQuyTacLanChay() {
 function _docForm(f) {
   const v = {
     ten: f.ten.value, thu_tu: f.thu_tu.value, bat: f.bat.checked,
-    dung_xet_sau: f.dung_xet_sau.checked, cho_ai_tra_loi: f.cho_ai_tra_loi.checked,
+    dung_xet_sau: f.dung_xet_sau.checked,
     kenh: $$("[data-qt-kenh]:checked", f).map((c) => c.value),
     hd_tao_viec_tu_giao: !!(f.hd_tao_viec_tu_giao && f.hd_tao_viec_tu_giao.checked),
   };
   for (const k of ["chua_tu", "ngoai_gio", "lan_dau", ...QT_NHAN_O, "hd_gan_nhan_hoi_thoai",
-                   "hd_gan_nhan_khach", "hd_gui_mau", "hd_tao_viec", "hd_chuyen_nguoi"]) {
+                   "hd_gan_nhan_khach", "hd_tao_viec", "hd_chuyen_nguoi"]) {
     v[k] = f[k].value;
   }
   return v;
@@ -12027,9 +12013,9 @@ function _khoiHien(f) {
 function _datQuyTac(f, q) {
   const { v, hien } = giaTriTuQuyTac(q);
   f.qt_id.value = q.id; f.ten.value = v.ten; f.thu_tu.value = v.thu_tu; f.bat.checked = v.bat;
-  f.dung_xet_sau.checked = v.dung_xet_sau; f.cho_ai_tra_loi.checked = v.cho_ai_tra_loi;
+  f.dung_xet_sau.checked = v.dung_xet_sau;
   $$("[data-qt-kenh]", f).forEach((c) => { c.checked = v.kenh.includes(c.value); });
-  for (const k of ["chua_tu", "ngoai_gio", "lan_dau", "hd_gui_mau", "hd_tao_viec", "hd_chuyen_nguoi"]) {
+  for (const k of ["chua_tu", "ngoai_gio", "lan_dau", "hd_tao_viec", "hd_chuyen_nguoi"]) {
     f[k].value = v[k];
   }
   for (const k of [...QT_NHAN_O, "hd_gan_nhan_hoi_thoai", "hd_gan_nhan_khach"]) _datONhan(f[k], v[k]);
@@ -12171,8 +12157,8 @@ $("#qtDs")?.addEventListener("click", async (ev) => {
 });
 
 /* Công tắc Bật/Tắt: gửi lại CẢ quy tắc như nút cũ — máy chủ giữ cờ khi
- * thiếu khoá, nhưng giao diện vẫn gửi đủ (hai lớp). Hỏng (422: bật quy tắc
- * có mẫu đã xoá) thì vẽ lại theo máy chủ, công tắc không nói dối. */
+ * thiếu khoá, nhưng giao diện vẫn gửi đủ (hai lớp). Hỏng (422: nhãn đã
+ * ngừng) thì vẽ lại theo máy chủ, công tắc không nói dối. */
 $("#qtDs")?.addEventListener("change", async (ev) => {
   const b = ev.target.closest("[data-qt-bat]");
   if (!b) return;
@@ -12182,7 +12168,7 @@ $("#qtDs")?.addEventListener("change", async (ev) => {
     await api(`/tu-dong/${q.id}`, { method: "PUT", body: JSON.stringify({
       ten: q.ten, su_kien: q.su_kien, dieu_kien: q.dieu_kien, hanh_dong: q.hanh_dong,
       bat: !q.bat, thu_tu: q.thu_tu,
-      dung_xet_sau: q.dung_xet_sau, cho_ai_tra_loi: q.cho_ai_tra_loi }) });
+      dung_xet_sau: q.dung_xet_sau }) });
     toast(q.bat ? "Đã tắt quy tắc." : "Đã bật quy tắc.");
   } catch (e) { toast(e.message, true); }
   loadQuyTac();
@@ -12211,6 +12197,282 @@ $("#qtForm")?.addEventListener("submit", async (ev) => {
   } catch (e) { toast(e.message, true); }   // 422: giữ chữ để sửa
 });
 $("#qtHuy")?.addEventListener("click", () => { _xoaFormQuyTac(); dongNganQuyTac(); });
+/* ---------------- Tin nhắn tự động (Cấu hình chung → tab "Tin nhắn tự động") ----------------
+ *
+ * Bốn loại, mỗi loại một khung, xếp ĐÚNG thứ tự ưu tiên máy chủ chạy:
+ * Từ khoá → Ngoài giờ → Chào mừng, rồi Vắng mặt (chạy ở vòng nền, không do
+ * tin khách kích). Máy chủ kiểm lại MỌI thứ (agent/omnichannel/tin_tu_dong.py
+ * `chuan_hoa`); ở đây chỉ dựng hộp điền cho dễ.
+ *
+ * Bảng "AI và nhân viên" và các câu chính sách lấy NGUYÊN từ API
+ * (`bang_nhuong`, `chinh_sach`) — không viết lại ở JS. Bản giải thích viết
+ * tay là bản sẽ lệch khỏi luật thật sau lần sửa mã đầu tiên.
+ *
+ * Gắn bằng GAN_TAB, KHÔNG nằm trong vòng làm mới 6 giây: tab hiện lại thì
+ * tải lại (`tab:hien`). Sửa bằng `hoiHop()` — không `prompt()`. */
+window.GAN_TAB = window.GAN_TAB || {};
+GAN_TAB["cc-tin-tu-dong"] = (el) => moTinTuDong(el);
+
+const TTD = { du_lieu: null };
+
+const TTD_MO_TA = {
+  tu_khoa: "Khách nhắn có chứa từ khoá → gửi câu trả lời soạn sẵn.",
+  ngoai_gio: "Khách nhắn NGOÀI giờ làm việc → báo giờ mở cửa. Một lần mỗi đợt nghỉ.",
+  chao_mung: "Tin ĐẦU TIÊN của khách mới → chào. Một lần mỗi khách.",
+  vang_mat: "Trong giờ làm việc, hội thoại đã chuyển nhân viên mà khách chờ quá X phút chưa ai trả lời → báo khách đang được xử lý.",
+};
+const TTD_KHUNG = { moi_luc: "mọi lúc", trong_gio: "chỉ trong giờ làm việc", ngoai_gio: "chỉ ngoài giờ làm việc" };
+const TTD_COT_NHUONG = [
+  ["ai", "AI đang phụ trách"], ["cho_nguoi", "Đã chuyển nhân viên"], ["chua_ai", "Chưa ai phụ trách (AI tắt)"],
+];
+
+async function moTinTuDong(el) {
+  if (!el) return;
+  if (!el.dataset.ttdGan) {
+    el.dataset.ttdGan = "1";
+    el.addEventListener("click", (ev) => _bamTinTuDong(el, ev));
+    el.addEventListener("change", (ev) => _doiTinTuDong(el, ev));
+    el.closest(".tabpanel")?.addEventListener("tab:hien", () => _veTinTuDong(el));
+  }
+  await _veTinTuDong(el);
+}
+
+function _ttdSua() { return !!(state.toiQuyen && state.toiQuyen.has("dinh_tuyen.sua")); }
+
+function _ttdTenKenh(k) {
+  return (typeof TEN_KENH === "object" && TEN_KENH[k]) || k;
+}
+
+/* Một dòng mô tả điều kiện của câu — đọc được không cần mở hộp sửa. */
+function ttdMoTa(t) {
+  const phan = [];
+  if (t.loai === "tu_khoa") phan.push("từ khoá «" + (t.tu_khoa || []).join("», «") + "»");
+  if (t.loai === "vang_mat") phan.push(`chờ ${t.so_phut} phút`);
+  if ((t.loai === "tu_khoa" || t.loai === "chao_mung") && t.khung_gio !== "moi_luc") {
+    phan.push(TTD_KHUNG[t.khung_gio] || t.khung_gio);
+  }
+  phan.push((t.kenh || []).length ? "kênh " + t.kenh.map(_ttdTenKenh).join("/") : "mọi kênh");
+  if (t.tra_loi_thay_ai) phan.push("trả lời thay AI");
+  return phan.join(" · ");
+}
+
+function _ttdDong(t, i, n, sua) {
+  const d = t.dem_7_ngay || {};
+  const id = esc(t.id);
+  const dem = [d.da_gui ? `${d.da_gui} lần gửi` : (t.bat ? "chưa gửi lần nào" : ""),
+               d.bo_qua ? `${d.bo_qua} lần bỏ qua` : ""].filter(Boolean).join(", ");
+  return `<div class="row qt-dong${t.bat ? "" : " is-tat"}">
+    <span class="row__flag ${!t.bat ? "row__flag--plain" : d.hong ? "row__flag--halt" : "row__flag--auto"}"></span>
+    <span class="row__body">
+      <span class="qt-dong__dau">
+        <span class="qt-dong__so" title="Xét thứ ${i + 1} trong loại này">${i + 1}</span>
+        <span class="row__title">${esc(t.ten)}</span>
+        ${t.bat ? "" : '<span class="tag tag--plain">Đang tắt</span>'}
+        ${d.hong ? `<span class="pill pill--halt">${esc(d.hong)} lần lỗi</span>` : ""}
+      </span>
+      <span class="qt-dong__vi"><b class="qt-dong__nhan">Khi</b> ${esc(ttdMoTa(t))}</span>
+      <span class="qt-dong__vi"><b class="qt-dong__nhan">Gửi</b> ${esc(t.noi_dung.length > 160 ? t.noi_dung.slice(0, 160) + "…" : t.noi_dung)}</span>
+      ${dem ? `<span class="row__sub">7 ngày: ${esc(dem)}</span>` : ""}
+      ${t.ghi_chu ? `<span class="row__sub">${esc(t.ghi_chu)}</span>` : ""}
+    </span>
+    <span class="row__side qt-dong__nut">
+      <label class="switch" title="${t.bat ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật"}">
+        <input type="checkbox" role="switch" data-ttd-bat="${id}" ${t.bat ? "checked" : ""} ${sua ? "" : "disabled"}
+          aria-label="Bật tin «${esc(t.ten)}»"> ${t.bat ? "Bật" : "Tắt"}</label>
+      ${sua ? `<span class="qt-dong__hang">
+        <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ttd-len="${id}" ${i === 0 ? "disabled" : ""}
+          aria-label="Đưa «${esc(t.ten)}» lên trước" title="Xét sớm hơn">↑</button>
+        <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ttd-xuong="${id}" ${i === n - 1 ? "disabled" : ""}
+          aria-label="Đưa «${esc(t.ten)}» xuống sau" title="Xét muộn hơn">↓</button>
+        <button type="button" class="btn btn--sm" data-ttd-sua="${id}">Sửa</button>
+        <button type="button" class="btn btn--sm btn--halt" data-ttd-xoa="${id}">Xoá</button>
+      </span>` : ""}
+    </span>
+  </div>`;
+}
+
+function _ttdBangNhuong(r) {
+  const thu = [...(r.uu_tien || []), "vang_mat"];
+  const ten = Object.fromEntries((r.loai || []).map((l) => [l.ma, l.ten]));
+  return `<table class="bang ttd-bang" aria-label="Tin tự động nhường AI và nhân viên thế nào">
+    <thead><tr><th>Loại</th>${TTD_COT_NHUONG.map(([, t]) => `<th>${esc(t)}</th>`).join("")}</tr></thead>
+    <tbody>${thu.map((m) => `<tr><th scope="row">${esc(ten[m] || m)}</th>${
+      TTD_COT_NHUONG.map(([k]) => `<td>${esc(((r.bang_nhuong || {})[m] || {})[k] || "")}</td>`).join("")}</tr>`).join("")}
+    </tbody></table>`;
+}
+
+async function _veTinTuDong(el) {
+  if (!(state.toiQuyen && state.toiQuyen.has("dinh_tuyen.doc"))) {
+    el.innerHTML = '<p class="empty">Bạn chưa có quyền xem tin nhắn tự động.</p>';
+    return;
+  }
+  let r;
+  try { r = await api("/tin-tu-dong"); } catch (e) {
+    el.innerHTML = `<p class="empty">Không tải được tin nhắn tự động: ${esc(e.message)}</p>`;
+    return;
+  }
+  TTD.du_lieu = r;
+  const sua = _ttdSua();
+  const ten = Object.fromEntries((r.loai || []).map((l) => [l.ma, l.ten]));
+  const thu = [...(r.uu_tien || []), "vang_mat"];
+  const khung = thu.map((loai, k) => {
+    const ds = r.tin.filter((t) => t.loai === loai);
+    const so = loai === "vang_mat" ? "" : `<span class="qt-dong__so" title="Ưu tiên ${k + 1}">${k + 1}</span> `;
+    return `<section class="panel" data-ttd-loai="${esc(loai)}">
+      <h2 class="panel__head qt-dau">${so}${esc(ten[loai] || loai)}
+        <span class="panel__note">${esc(TTD_MO_TA[loai] || "")}</span>
+        ${sua ? `<button type="button" class="btn btn--sm btn--primary" data-ttd-tao="${esc(loai)}">+ Thêm</button>` : ""}
+      </h2>
+      <div class="rows">${ds.length ? ds.map((t, i) => _ttdDong(t, i, ds.length, sua)).join("")
+        : '<p class="empty">Chưa có câu nào — loại này không gửi gì.</p>'}</div>
+    </section>`;
+  }).join("");
+  el.innerHTML = `
+    <section class="panel">
+      <h2 class="panel__head">Tin nhắn tự động
+        <span class="panel__note">bây giờ đang ${r.trong_gio ? "TRONG" : "NGOÀI"} giờ làm việc
+          — sửa giờ ở SLA &amp; Giờ làm việc</span></h2>
+      <details class="chi-tiet" id="ttdChinhSach" open>
+        <summary>Thứ tự ưu tiên và cách nhường AI / nhân viên</summary>
+        <ul>${(r.chinh_sach || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+        ${_ttdBangNhuong(r)}
+      </details>
+    </section>
+    ${khung}
+    <section class="panel">
+      <h2 class="panel__head">Nhật ký gửi gần đây
+        <span class="panel__note">mỗi lần gửi hoặc bỏ qua kèm lý do</span></h2>
+      <div class="rows" data-ttd-nhat-ky><p class="empty">Đang tải…</p></div>
+    </section>`;
+  await _veNhatKyTinTuDong(el);
+}
+
+async function _veNhatKyTinTuDong(el) {
+  const o = $("[data-ttd-nhat-ky]", el);
+  if (!o) return;
+  let r;
+  try { r = await api("/tin-tu-dong/lan-gui?gioi_han=30"); } catch (e) {
+    o.innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    return;
+  }
+  const NHAN = { da_gui: "Đã gửi", bo_qua: "Bỏ qua", hong: "Lỗi" };
+  o.innerHTML = r.lan_gui.length ? r.lan_gui.map((l) => `<div class="row">
+      <span class="row__flag ${l.ket_qua === "hong" ? "row__flag--halt" : l.ket_qua === "da_gui" ? "row__flag--auto" : "row__flag--plain"}"></span>
+      <span class="row__body"><span class="row__title">${esc(NHAN[l.ket_qua] || l.ket_qua)} · ${esc(l.ten_tin || l.ten_loai)}</span>
+        <span class="row__sub">${esc(l.customer_name || "khách")}${l.ly_do ? " — " + esc(l.ly_do) : ""}</span></span>
+      <span class="row__side">${esc(clock(l.luc))}</span>
+    </div>`).join("") : '<p class="empty">Chưa có tin tự động nào được xét.</p>';
+}
+
+/* Hộp sửa — trường thay đổi theo loại. Kênh là MỘT ô chọn: "mọi kênh" hoặc
+ * một kênh; câu chuyển từ quy tắc cũ có nhiều kênh thì giữ nguyên tổ hợp ấy
+ * làm một lựa chọn, để mở hộp rồi Lưu không lặng lẽ đổi kênh. */
+function ttdTruong(loai, t, kenhCo) {
+  const kenhNay = (t && t.kenh) || [];
+  const opt = [{ value: "", label: "mọi kênh" }, ...kenhCo.map((k) => ({ value: k, label: _ttdTenKenh(k) }))];
+  if (kenhNay.length > 1) opt.push({ value: kenhNay.join(","), label: kenhNay.map(_ttdTenKenh).join(" / ") });
+  const truong = [
+    { name: "ten", label: "Tên (chỉ người vận hành thấy)", value: t ? t.ten : "", required: true, maxlength: 80 },
+    { name: "noi_dung", label: "Nội dung gửi khách", type: "textarea", rows: 4, value: t ? t.noi_dung : "",
+      required: true, maxlength: 2000, hint: "máy chủ chặn cụm cấm quảng cáo mỹ phẩm" },
+  ];
+  if (loai === "tu_khoa") {
+    truong.push({ name: "tu_khoa", label: "Từ khoá", value: t ? (t.tu_khoa || []).join(", ") : "", required: true,
+                  hint: "cách nhau bằng dấu phẩy, không phân biệt dấu" });
+    truong.push({ name: "tra_loi_thay_ai", label: "Khi AI đang phụ trách", type: "select",
+                  value: t && t.tra_loi_thay_ai ? "1" : "",
+                  options: [{ value: "", label: "Nhường AI trả lời (mặc định)" },
+                            { value: "1", label: "Trả lời thay AI — AI bỏ qua tin đó" }] });
+  }
+  if (loai === "tu_khoa" || loai === "chao_mung") {
+    truong.push({ name: "khung_gio", label: "Khung giờ", type: "select", value: t ? t.khung_gio : "moi_luc",
+                  options: Object.entries(TTD_KHUNG).map(([value, label]) => ({ value, label })) });
+  }
+  if (loai === "vang_mat") {
+    truong.push({ name: "so_phut", label: "Gửi sau bao nhiêu phút khách chờ", type: "number", min: 1, max: 1440,
+                  value: t ? t.so_phut : 10, required: true });
+  }
+  truong.push({ name: "kenh", label: "Kênh", type: "select", value: kenhNay.join(","), options: opt });
+  return truong;
+}
+
+function ttdThan(loai, v, t) {
+  return {
+    loai, ten: v.ten || "", noi_dung: v.noi_dung || "", bat: t ? t.bat : true,
+    thu_tu: t ? t.thu_tu : null,
+    tu_khoa: String(v.tu_khoa || "").split(",").map((x) => x.trim()).filter(Boolean),
+    kenh: String(v.kenh || "").split(",").map((x) => x.trim()).filter(Boolean),
+    khung_gio: v.khung_gio || "moi_luc",
+    so_phut: Number(v.so_phut || (t ? t.so_phut : 10)),
+    tra_loi_thay_ai: v.tra_loi_thay_ai === "1",
+  };
+}
+
+async function _moHopTinTuDong(el, loai, t) {
+  const r = TTD.du_lieu || {};
+  const ten = Object.fromEntries((r.loai || []).map((l) => [l.ma, l.ten]));
+  const v = await hoiHop({
+    tieu_de: t ? `Sửa «${t.ten}»` : `Thêm tin ${String(ten[loai] || loai).toLowerCase()}`,
+    phu: TTD_MO_TA[loai] || "",
+    truong: ttdTruong(loai, t, r.kenh || []),
+    nut: "Lưu",
+  });
+  if (!v) return;
+  try {
+    await api(t ? `/tin-tu-dong/${t.id}` : "/tin-tu-dong",
+              { method: t ? "PUT" : "POST", body: JSON.stringify(ttdThan(loai, v, t)) });
+    toast("Đã lưu tin tự động.");
+  } catch (e) { toast(e.message, true); }
+  await _veTinTuDong(el);
+}
+
+async function _bamTinTuDong(el, ev) {
+  const b = ev.target.closest("[data-ttd-tao], [data-ttd-sua], [data-ttd-xoa], [data-ttd-len], [data-ttd-xuong]");
+  if (!b) return;
+  if (b.dataset.ttdTao) { await _moHopTinTuDong(el, b.dataset.ttdTao, null); return; }
+  const id = b.dataset.ttdSua || b.dataset.ttdXoa || b.dataset.ttdLen || b.dataset.ttdXuong;
+  const ds = (TTD.du_lieu && TTD.du_lieu.tin) || [];
+  const t = ds.find((x) => x.id === id);
+  if (!t) return;
+  try {
+    if (b.dataset.ttdSua) { await _moHopTinTuDong(el, t.loai, t); return; }
+    if (b.dataset.ttdXoa) {
+      const ok = await hoiHop({ tieu_de: `Xoá «${t.ten}»?`,
+        phu: "Nhật ký các lần đã gửi vẫn giữ. Muốn dừng tạm thì gạt công tắc sang Tắt.",
+        nut: "Xoá", nguy_hiem: true });
+      if (!ok) return;
+      await api(`/tin-tu-dong/${id}`, { method: "DELETE" });
+      toast("Đã xoá tin tự động.");
+    } else {
+      // Đổi chỗ TRONG CÙNG LOẠI rồi gửi cả nhóm — máy chủ đánh số lại 10, 20…
+      const cung = ds.filter((x) => x.loai === t.loai).map((x) => x.id);
+      const i = cung.indexOf(id);
+      const j = i + (b.dataset.ttdLen ? -1 : 1);
+      if (j < 0 || j >= cung.length) return;
+      [cung[i], cung[j]] = [cung[j], cung[i]];
+      await api("/tin-tu-dong/sap-xep", { method: "POST", body: JSON.stringify({ ids: cung }) });
+      toast("Đã đổi thứ tự.");
+    }
+  } catch (e) { toast(e.message, true); }
+  await _veTinTuDong(el);
+}
+
+/* Công tắc: gửi lại cả câu với `bat` đảo. Hỏng (422) thì vẽ lại theo máy
+ * chủ — công tắc không được nói dối. */
+async function _doiTinTuDong(el, ev) {
+  const b = ev.target.closest("[data-ttd-bat]");
+  if (!b) return;
+  const t = ((TTD.du_lieu && TTD.du_lieu.tin) || []).find((x) => x.id === b.dataset.ttdBat);
+  if (!t) return;
+  try {
+    await api(`/tin-tu-dong/${t.id}`, { method: "PUT", body: JSON.stringify({
+      loai: t.loai, ten: t.ten, noi_dung: t.noi_dung, bat: !t.bat, thu_tu: t.thu_tu,
+      tu_khoa: t.tu_khoa, kenh: t.kenh, khung_gio: t.khung_gio, so_phut: t.so_phut,
+      tra_loi_thay_ai: t.tra_loi_thay_ai }) });
+    toast(t.bat ? "Đã tắt." : "Đã bật.");
+  } catch (e) { toast(e.message, true); }
+  await _veTinTuDong(el);
+}
 /* ---------------- Lịch ca trực ---------------- */
 /* Ai đang trong ca là câu hỏi của MÁY CHỦ (hàm SQL dang_trong_ca) — ở đây
  * chỉ hiện. Tính lại bằng JS là hai bản sự thật, và sớm muộn màn hình nói
@@ -15281,6 +15543,8 @@ function tenTacGia(m, nguoiGuiNhom, tenKhach) {
   if (nguoiGuiNhom) return nguoiGuiNhom;
   if (m.role === "staff" && tg.ten) return `Nhân viên (${tg.ten})`;
   if (m.role === "customer" && tenKhach) return `Khách hàng (${tenKhach})`;
+  // Tin tự động (BA-AI-06): nhãn do máy chủ đặt — «Tin tự động · Chào mừng»…
+  if (m.role === "system" && tg.tin_tu_dong) return tg.ten || "Tin tự động";
   return "";
 }
 

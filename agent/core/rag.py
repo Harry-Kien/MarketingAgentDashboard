@@ -11,7 +11,7 @@ import logging
 import re
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -297,6 +297,7 @@ async def retrieve(
     min_score: float = 0.35,
     *,
     account_id: UUID | None = None,
+    gom_noi_bo: bool = False,
 ) -> list[Passage]:
     """
     Lấy các đoạn liên quan, trộn tìm kiếm VECTOR và TỪ KHOÁ.
@@ -307,6 +308,14 @@ async def retrieve(
     kèm — trong khi những từ đó nằm nguyên văn trong tài liệu.
 
     Rỗng = agent KHÔNG được phát ngôn có căn cứ.
+
+    LỌC INT-01 NGAY TRONG SQL (`hop_le`), không lọc sau khi lấy: lọc sau là
+    đoạn nội bộ vẫn chiếm chỗ trong top-k, và một chỗ gọi nào đó quên lọc là
+    rò. Mặc định là GÓC NHÌN CỦA KHÁCH — `internal_only` bị loại; chỉ người
+    gọi nói rõ `gom_noi_bo=True` mới thấy. Mặc định ngược lại thì mọi chỗ gọi
+    sẵn có (agent, công cụ, kỹ năng, MCP) đều rò ngay khi có tài liệu nội bộ
+    đầu tiên. Tài liệu chưa tới `effective_from`, đã qua `effective_to`, hoặc
+    phiên bản đã `superseded_at` cũng bị loại ở cùng chỗ.
     """
     try:
         qvec = (await embed([question], query=True))[0]
@@ -336,6 +345,10 @@ async def retrieve(
                         d.account_id = $4::uuid OR d.account_id IS NULL
                     ))
               )
+              AND v.superseded_at IS NULL
+              AND ($5::boolean OR d.audience_scope = 'customer_public')
+              AND (d.effective_from IS NULL OR d.effective_from <= now())
+              AND (d.effective_to IS NULL OR d.effective_to > now())
         ),
         theo_vector AS (
             SELECT c.id,
@@ -380,6 +393,7 @@ async def retrieve(
         tq,
         k,
         account_id,
+        gom_noi_bo,
     )
 
     # Giữ đoạn nếu vector thấy nó ĐỦ GIỐNG, HOẶC từ khoá xếp nó vào top 3.
@@ -445,6 +459,50 @@ class KnowledgeNotReady(RuntimeError):
     """Draft chưa có index hợp lệ nên không thể Publish."""
 
 
+class KD01ViPham(ValueError):
+    """Tài liệu đồng bộ còn chứa giá/tồn/khuyến mãi/đơn — ERPNext mới là nguồn."""
+
+
+# Loại nguồn theo hợp đồng INT-01. Khớp CHECK của migration 0076.
+SOURCE_TYPES = (
+    "nhap_tay", "goi_ky_nang", "google_docs", "google_sheets", "google_drive", "erpnext",
+)
+NGUON_GOOGLE = frozenset({"google_docs", "google_sheets", "google_drive"})
+AUDIENCE = ("customer_public", "internal_only")
+
+
+@dataclass(slots=True)
+class MetaNguon:
+    """Metadata INT-01 ghi cùng transaction với phiên bản nháp."""
+
+    source_type: str = "nhap_tay"
+    source_ref: str | None = None
+    external_source_uri: str | None = None
+    nguon_tri_thuc_id: UUID | None = None
+    audience_scope: str = "customer_public"
+    item_codes: list[str] = field(default_factory=list)
+    effective_from: datetime | None = None
+    effective_to: datetime | None = None
+    content_hash: str | None = None
+    source_version: str | None = None
+
+
+def trang_thai_lap_chi_muc(status: str | None, index_status: str | None) -> str:
+    """
+    `indexing_status` của INT-01, SUY RA từ hai cột sẵn có.
+
+    nhap / dang_bam / da_xuat_ban / loi_dong_bo. Không lưu thành cột thứ ba:
+    ba cột cùng nói một điều là ba chỗ để lệch nhau.
+    """
+    if index_status == "failed":
+        return "loi_dong_bo"
+    if status in ("published", "superseded"):
+        return "da_xuat_ban"
+    if index_status in ("pending", "indexing"):
+        return "dang_bam"
+    return "nhap"
+
+
 async def save_draft(
     *,
     title: str,
@@ -454,12 +512,42 @@ async def save_draft(
     actor: str,
     actor_id: UUID | None = None,
     document_id: UUID | None = None,
+    meta: MetaNguon | None = None,
 ) -> dict[str, Any]:
-    """Tạo/cập nhật draft, lập index nhưng tuyệt đối chưa cho RAG đọc."""
+    """
+    Tạo/cập nhật draft, lập index nhưng tuyệt đối chưa cho RAG đọc.
+
+    `meta` = metadata INT-01; None = giữ nguyên metadata đang có (sửa tay
+    từ dashboard cũ, rollback, scripts.ingest). Hai chốt nằm ở đây vì mọi
+    đường nạp đều đi qua hàm này:
+
+      · KD-01 — nội dung nguồn Google còn dòng giá/tồn/khuyến mãi/đơn thì
+        TỪ CHỐI (bộ đồng bộ đã lọc; đây là lưới cho đường nào quên lọc).
+      · BA-AI-02 — tài liệu đồng bộ từ Google chỉ được ghi bởi chính bộ đồng
+        bộ (meta cùng loại nguồn). Sửa tay ở đây thì lần đồng bộ sau ghi đè
+        mất, và trong lúc chờ, kho RAG nói khác tài liệu gốc.
+    """
     title = title.strip()
     text = text.strip()
     if not title or not source.strip() or not text:
         raise ValueError("Tiêu đề, nguồn và nội dung tài liệu không được trống")
+    if meta is not None:
+        if meta.source_type not in SOURCE_TYPES:
+            raise ValueError(f"source_type không hợp lệ: {meta.source_type!r}")
+        if meta.audience_scope not in AUDIENCE:
+            raise ValueError(f"audience_scope không hợp lệ: {meta.audience_scope!r}")
+        if meta.source_type in NGUON_GOOGLE:
+            from agent.tri_thuc import kd01
+
+            if not meta.content_hash:
+                raise ValueError("Tài liệu nguồn Google chỉ được nạp qua bộ đồng bộ (thiếu content_hash)")
+
+            sot = kd01.vi_pham(text)
+            if sot:
+                raise KD01ViPham(
+                    f"Tài liệu Google còn {len(sot)} dòng giá/tồn/khuyến mãi/đơn "
+                    f"(vd: {sot[0][:80]!r}). ERPNext là nguồn duy nhất cho các số này"
+                )
 
     async with db.pool().acquire() as conn:
         async with conn.transaction():
@@ -499,6 +587,37 @@ async def save_draft(
                         account_id,
                     )
 
+            loai_hien = document.get("source_type") or "nhap_tay"
+            # Bộ đồng bộ LUÔN mang content_hash; thiếu hash = không phải nó.
+            if loai_hien in NGUON_GOOGLE and (
+                meta is None or meta.source_type != loai_hien or not meta.content_hash
+            ):
+                raise KnowledgeConflict(
+                    "Tài liệu này đồng bộ từ Google — sửa ở tài liệu gốc rồi bấm "
+                    "Đồng bộ ngay; sửa ở đây sẽ bị lần đồng bộ sau ghi đè"
+                )
+            if meta is not None:
+                await conn.execute(
+                    """
+                    UPDATE documents
+                    SET source_type=$2, source_ref=$3, external_source_uri=$4,
+                        nguon_tri_thuc_id=$5, audience_scope=$6, item_codes=$7,
+                        effective_from=$8, effective_to=$9, luu_tru_ly_do=NULL
+                    WHERE id=$1
+                    """,
+                    document["id"],
+                    meta.source_type,
+                    meta.source_ref,
+                    meta.external_source_uri,
+                    meta.nguon_tri_thuc_id,
+                    meta.audience_scope,
+                    list(meta.item_codes),
+                    meta.effective_from,
+                    meta.effective_to,
+                )
+            content_hash = meta.content_hash if meta is not None else None
+            source_version = meta.source_version if meta is not None else None
+
             draft = None
             if document["current_draft_version_id"] is not None:
                 draft = await conn.fetchrow(
@@ -506,13 +625,16 @@ async def save_draft(
                     UPDATE document_versions
                     SET content=$2, index_status='indexing', index_error=NULL,
                         chunk_count=0, revision=revision+1, updated_at=now(),
-                        created_by=coalesce($3, created_by)
+                        created_by=coalesce($3, created_by),
+                        content_hash=$4, source_version=$5
                     WHERE id=$1 AND status='draft'
                     RETURNING id, version, revision
                     """,
                     document["current_draft_version_id"],
                     text,
                     actor_id,
+                    content_hash,
+                    source_version,
                 )
                 if draft is not None:
                     await conn.execute(
@@ -530,14 +652,16 @@ async def save_draft(
                     """
                     INSERT INTO document_versions (
                         document_id, version, status, content, index_status,
-                        created_by
-                    ) VALUES ($1,$2,'draft',$3,'indexing',$4)
+                        created_by, content_hash, source_version
+                    ) VALUES ($1,$2,'draft',$3,'indexing',$4,$5,$6)
                     RETURNING id, version, revision
                     """,
                     document["id"],
                     next_version,
                     text,
                     actor_id,
+                    content_hash,
+                    source_version,
                 )
 
             await conn.execute(
@@ -692,7 +816,8 @@ async def publish_version(
             if previous_id is not None:
                 await conn.execute(
                     """
-                    UPDATE document_versions SET status='superseded', updated_at=now()
+                    UPDATE document_versions
+                    SET status='superseded', superseded_at=now(), updated_at=now()
                     WHERE id=$1 AND status='published'
                     """,
                     previous_id,

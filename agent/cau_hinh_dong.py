@@ -178,6 +178,10 @@ DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
          y_nghia="App ID trong Zalo for Developers dùng chung để cấp quyền và kết nối Zalo OA qua OAuth."),
     MoTa("ZALO_OA_SECRET_KEY", "nen_tang", "Zalo OA Secret Key", True,
          y_nghia="Secret Key của ứng dụng Zalo — chỉ dùng phía máy chủ, được mã hóa trong CSDL."),
+    MoTa("GOOGLE_SERVICE_ACCOUNT_JSON", "google", "Khoá service account Google (JSON)", True,
+         y_nghia="Google Cloud Console → IAM → Service accounts → Keys → Add key → JSON. "
+                 "Dán NGUYÊN tệp JSON. Bật Google Drive API và Google Sheets API cho dự án, "
+                 "rồi chia sẻ tài liệu/thư mục cho email của service account (quyền Xem)."),
 )}
 
 
@@ -294,6 +298,7 @@ _DOC_ENV: dict[str, Callable[[], str]] = {
     "META_APP_SECRET": lambda: settings.meta_app_secret,
     "ZALO_OA_APP_ID": lambda: settings.zalo_oa_app_id,
     "ZALO_OA_SECRET_KEY": lambda: settings.zalo_oa_secret_key,
+    "GOOGLE_SERVICE_ACCOUNT_JSON": lambda: settings.google_service_account_json,
 }
 
 
@@ -699,6 +704,16 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
         if any(ch.isspace() for ch in gia_tri):
             raise KhoaKhongHopLe(f"{mo_ta.nhan}: không được chứa khoảng trắng hoặc ký tự xuống dòng")
         return gia_tri
+    if khoa == "GOOGLE_SERVICE_ACCOUNT_JSON":
+        # Kiểm hình dạng NGAY lúc lưu: dán nhầm khoá API (một chuỗi) thì lưu
+        # vẫn "thành công", và đồng bộ chỉ hỏng ở lượt sau — cách xa chỗ gõ.
+        from agent.tri_thuc import google_api
+
+        try:
+            google_api.doc_khoa(gia_tri)
+        except google_api.GoogleChuaCauHinh as exc:
+            raise KhoaKhongHopLe(f"{mo_ta.nhan}: {exc}") from exc
+        return gia_tri
     if khoa == "ERPNEXT_URL":
         return _kiem_url_ket_noi(mo_ta, gia_tri, chi_https=False, chan_noi_bo=False)
     if khoa == "SLA_NGUONG_CANH_BAO" and not (gia_tri.isdigit() and 10 <= int(gia_tri) <= 95):
@@ -747,6 +762,10 @@ def _huy_cache_theo_khoa(cac_khoa: Iterable[str]) -> None:
         from agent.erp import nha_may
 
         nha_may.bo_cong_sau_doi_cau_hinh()
+    if "GOOGLE_SERVICE_ACCOUNT_JSON" in ds:
+        from agent.tri_thuc import google_api
+
+        google_api.xoa_cache_token()
     if "GHN_API_URL" in ds:
         from agent.shipping import ghn
 

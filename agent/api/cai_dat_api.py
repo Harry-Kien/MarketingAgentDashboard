@@ -26,7 +26,7 @@ from .routes import can_quyen
 
 router = APIRouter(prefix="/api/cai-dat-api", tags=["cai-dat-api"])
 
-NHOM_HOP_LE = ("model", "erp", "van_chuyen")
+NHOM_HOP_LE = ("model", "erp", "van_chuyen", "google")
 
 
 class GiaTriIn(BaseModel):
@@ -186,6 +186,30 @@ async def kiem_nhom(nhom: str, ghi_de: dict[str, str]) -> dict[str, Any]:
             api_url=ghn_url or None,
         )
         return {"ok": ok, "chi_tiet": _che(chi_tiet, token), "ms": ms, "khoa_da_kiem": khoa_da_kiem}
+    if nhom == "google":
+        khoa_da_kiem = ["GOOGLE_SERVICE_ACCOUNT_JSON"]
+        loi_csdl = _loi_csdl_chua_ghi_de(("GOOGLE_SERVICE_ACCOUNT_JSON",), ghi_de)
+        if loi_csdl:
+            return {"ok": False, "chi_tiet": loi_csdl, "ms": 0, "khoa_da_kiem": khoa_da_kiem}
+        from agent.tri_thuc import google_api
+
+        tho = _hien_hanh("GOOGLE_SERVICE_ACCOUNT_JSON", ghi_de)
+        try:
+            khoa_dv = google_api.doc_khoa(tho)
+            async with google_api.tao_client() as client:
+                # Lấy token mới bằng đúng khoá đang kiểm — không dùng token
+                # cache của khoá đang lưu, kẻo khoá mới hỏng mà báo "đạt".
+                google_api.xoa_cache_token()
+                await google_api.lay_token(client, khoa_dv)
+        except google_api.GoogleChuaCauHinh as exc:
+            return {"ok": False, "chi_tiet": str(exc), "ms": 0, "khoa_da_kiem": khoa_da_kiem}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "chi_tiet": _che(f"{type(exc).__name__}: {exc}"[:200], tho),
+                    "ms": 0, "khoa_da_kiem": khoa_da_kiem}
+        finally:
+            google_api.xoa_cache_token()
+        return {"ok": True, "chi_tiet": f"Google cấp token cho {khoa_dv.client_email}",
+                "ms": 0, "khoa_da_kiem": khoa_da_kiem}
     raise HTTPException(422, f"nhóm không hợp lệ: {nhom!r}")
 
 

@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
 
+    # --- Google: nguồn tri thức (BA-AI-01) ---
+    # Toàn bộ tệp khoá JSON của service account. Thường nhập trên dashboard
+    # (mã hoá trong CSDL); đặt ở đây chỉ để máy chủ có sẵn. Trống = tính
+    # năng đồng bộ Google TẮT, và dashboard/san_sang nói rõ là chưa cấu hình.
+    google_service_account_json: str = ""
+
     # --- Zalo cá nhân: bí mật CỦA MÁY CHỦ, không hỏi người dùng ---
     # Mọi tài khoản Zalo cá nhân dùng chung đúng hai giá trị này. Trước đây
     # form kết nối bắt người dùng tự mở `.env` chép `ZALO_SIDECAR_SECRET`

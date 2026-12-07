@@ -103,6 +103,7 @@ from .tri_thuc_api import (  # noqa: F401
     ProbeBody,
     probe,
 )
+from . import nguon_tri_thuc_api as _nguon_tri_thuc_api
 from . import ky_nang_api as _ky_nang_api
 from .ky_nang_api import (  # noqa: F401
     liet_ke_ky_nang,
@@ -150,6 +151,7 @@ router.include_router(_tong_quan.router)
 router.include_router(_hoi_thoai_cu.router)
 router.include_router(_don_kho.router)
 router.include_router(_tri_thuc_api.router)
+router.include_router(_nguon_tri_thuc_api.router)
 router.include_router(_ky_nang_api.router)
 router.include_router(_cau_hinh_api.router)
 router.include_router(_pdpd_api.router)

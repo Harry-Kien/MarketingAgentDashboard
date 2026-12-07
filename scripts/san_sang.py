@@ -1484,6 +1484,70 @@ async def kiem_erp_song() -> dict:
     return doc_erp_song(loai, None)
 
 
+def doc_nguon_google(so_nguon: int, cau_hinh: dict, nguon_loi: list[str],
+                     nhip_phut: float | None) -> dict:
+    """
+    Phần thuần: nguồn tri thức Google (BA-AI-01) có đang cập nhật kho không.
+
+    Bốn kiểu hỏng, cả bốn đều im lặng nếu không có mục này: chưa dán khoá
+    service account (đồng bộ tắt), khoá hỏng, một nguồn mất quyền, vòng nền
+    đã chết. Trường hợp nào kho cũng đứng yên ở bản cũ — agent vẫn trả lời,
+    chỉ là theo tài liệu tuần trước.
+    """
+    ten = "Nguồn tri thức Google"
+    if so_nguon == 0:
+        if cau_hinh.get("san_sang"):
+            return _muc(ten, DU, "đã cấu hình service account, chưa thêm nguồn nào")
+        return _muc(ten, DU, "chưa dùng (chưa cấu hình service account Google, chưa có nguồn)")
+    if not cau_hinh.get("san_sang"):
+        return _muc(ten, CANH_BAO,
+                    f"{so_nguon} nguồn nhưng CHƯA CẤU HÌNH Google — kho không cập nhật. "
+                    f"{cau_hinh.get('ly_do') or ''}".strip(),
+                    "Dán khoá JSON của service account ở Trợ lý AI → Tri thức → Nguồn Google, "
+                    "hoặc đặt GOOGLE_SERVICE_ACCOUNT_JSON trong .env")
+    if nguon_loi:
+        return _muc(ten, CANH_BAO,
+                    f"{len(nguon_loi)}/{so_nguon} nguồn đồng bộ lỗi ({', '.join(nguon_loi[:3])})",
+                    "Xem lỗi ở Trợ lý AI → Tri thức → Nguồn Google. Thường là chưa chia sẻ "
+                    "tài liệu cho email service account")
+    if nhip_phut is None or nhip_phut > 15:
+        return _muc(ten, CANH_BAO,
+                    "vòng đồng bộ không có nhịp tim mới"
+                    + (f" ({nhip_phut:.0f} phút)" if nhip_phut is not None else ""),
+                    "Khởi động lại ứng dụng (vai tat_ca hoặc worker)")
+    return _muc(ten, DU, f"{so_nguon} nguồn, đồng bộ bình thường")
+
+
+async def kiem_nguon_google() -> dict:
+    from datetime import datetime, timezone
+
+    from agent import cau_hinh_dong, db
+    from agent.tri_thuc import dong_bo_google, google_api
+
+    try:
+        await db.init_db()
+        await cau_hinh_dong.nap()
+        rows = await db.fetch("SELECT ten, trang_thai FROM nguon_tri_thuc WHERE bat")
+        nhip = await db.fetchrow(
+            "SELECT last_seen_at FROM worker_heartbeats WHERE worker_name=$1",
+            dong_bo_google.WORKER,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _muc("Nguồn tri thức Google", CANH_BAO,
+                    f"không hỏi được CSDL ({type(exc).__name__})",
+                    "Khởi động PostgreSQL rồi chạy lại")
+    nhip_phut = None
+    if nhip and nhip.get("last_seen_at"):
+        luc = nhip["last_seen_at"]
+        if luc.tzinfo is None:
+            luc = luc.replace(tzinfo=timezone.utc)
+        nhip_phut = (datetime.now(timezone.utc) - luc).total_seconds() / 60
+    return doc_nguon_google(
+        len(rows), google_api.trang_thai_cau_hinh(),
+        [str(r["ten"]) for r in rows if r["trang_thai"] == "loi"], nhip_phut,
+    )
+
+
 async def chay() -> int:
     muc = [
         kiem_bi_mat(), await kiem_khoa_api(), await kiem_embedding(),
@@ -1494,6 +1558,7 @@ async def chay() -> int:
         await kiem_bi_mat_sidecar(), await kiem_phien_zalo(),
         await kiem_outbox(), await kiem_ton_kho(),
         await kiem_erp_song(), kiem_ghi_don(), kiem_van_chuyen(),
+        await kiem_nguon_google(),
         await kiem_yeu_cau_chu_the(), kiem_thong_bao_ai(),
         kiem_sao_luu(), kiem_ma_hoa_sao_luu(),
         kiem_bao_dong(), kiem_nguoi_canh(), kiem_ping_con_song(),

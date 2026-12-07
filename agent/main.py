@@ -597,6 +597,16 @@ async def lifespan(app: FastAPI):
         await db.log_event("cong_viec.canh_loi", error=error)
 
     _nen(vong_canh_viec_loop(log_error=log_canh_viec_error))
+
+    # Đồng bộ nguồn tri thức Google (BA-AI-01). Chưa cấu hình service
+    # account thì mỗi nhịp chỉ ghi heartbeat "chưa cấu hình" — vòng vẫn
+    # dựng, để ngày dán khoá vào dashboard không phải nhớ khởi động lại.
+    from agent.tri_thuc.dong_bo_google import vong_dong_bo_loop as _vong_tri_thuc
+
+    async def log_tri_thuc_error(error: str) -> None:
+        await db.log_event("tri_thuc.vong_loi", error=error)
+
+    _nen(_vong_tri_thuc(worker_id=f"tri-thuc-{uuid.uuid4()}", log_error=log_tri_thuc_error))
     _nen(backup_loop())
 
     # Vòng đời của MCP phải chạy TRONG vòng đời app, không tự chạy được.

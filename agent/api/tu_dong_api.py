@@ -7,9 +7,10 @@ nhận — và người được sửa định tuyến là người được s�
 quyền riêng là thêm một ô người quản trị phải nhớ cấp, mà quên cấp thì
 không ai sửa được quy tắc.
 
-Kiểm ở MÁY CHỦ (danh sách đóng) và kiểm thêm lúc lưu: mẫu trả lời nhanh mà
-quy tắc định gửi phải TỒN TẠI và SẠCH từ cấm quảng cáo — để lỗi lộ ra lúc
-người vận hành bấm Lưu, không phải lúc khách đầu tiên nhắn vào.
+Kiểm ở MÁY CHỦ (danh sách đóng). Quy tắc KHÔNG còn gửi tin (BA-AI-06):
+hành động `gui_mau` bị từ chối 422 kèm lời chỉ sang màn «Tin nhắn tự động»
+(agent/api/tin_tu_dong_api.py) — chặn ở `tu_dong.kiem_hanh_dong`, cùng hàm
+mà lúc chạy dùng để bỏ qua dòng cũ còn sót.
 
 Nhãn cũng vậy: id nhãn phải có trong danh mục và ĐÚNG LOẠI với khoá
 (`nhan_khach_co` chỉ nhận nhãn khách). Khoá chữ cũ (`nhan_co`, `gan_nhan` +
@@ -27,7 +28,6 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import nhan as nhan_loi
-from agent.core.cham_mot_luot import tu_cam_hai_dang
 from agent.omnichannel import tu_dong
 
 from .routes import can_quyen
@@ -46,6 +46,8 @@ class QuyTacIn(BaseModel):
     # Bật/Tắt cũ gửi lại cả quy tắc mà không biết hai cờ này — nếu thiếu khoá
     # nghĩa là "false" thì mỗi lần bấm Tắt là cờ lặng lẽ mất (migration 0060).
     dung_xet_sau: bool | None = None
+    # Không còn tác dụng (chỉ có nghĩa khi quy tắc gửi mẫu — BA-AI-06). Vẫn
+    # nhận để bản dashboard cũ đang mở không bị 422; lưu luôn là false.
     cho_ai_tra_loi: bool | None = None
 
 
@@ -57,22 +59,7 @@ async def _kiem(body: QuyTacIn) -> tuple[dict, list]:
         hd = tu_dong.kiem_hanh_dong(body.hanh_dong)
     except tu_dong.QuyTacHong as exc:
         raise HTTPException(422, str(exc)) from exc
-    dk, hd = await _chuan_nhan(dk, hd, bat=body.bat)
-    # TẮT một quy tắc không được đòi nó hợp lệ: mẫu của quy tắc đã bị xoá
-    # hay dính cụm cấm thì nút "Tắt" trả 422, quy tắc ghi "hỏng" mỗi tin
-    # khách, và lối thoát duy nhất là Xoá (rà soát 28.10.2026).
-    if not body.bat:
-        return dk, hd
-    for h in hd:
-        if h["loai"] != "gui_mau":
-            continue
-        mau = await db.fetchrow("SELECT noi_dung FROM tra_loi_nhanh WHERE ma_tat = $1", h["ma_tat"])
-        if mau is None:
-            raise HTTPException(422, f"Không có mẫu trả lời nhanh /{h['ma_tat']} — tạo mẫu trước.")
-        cum = tu_cam_hai_dang(mau["noi_dung"])
-        if cum:
-            raise HTTPException(422, f"Mẫu /{h['ma_tat']} chứa cụm cấm quảng cáo: {', '.join(cum)}")
-    return dk, hd
+    return await _chuan_nhan(dk, hd, bat=body.bat)
 
 
 async def _id_theo_ten(conn, ten: str) -> str:
@@ -195,7 +182,7 @@ async def tao(body: QuyTacIn, nguoi: dict = Depends(can_quyen("dinh_tuyen.sua"))
         "dung_xet_sau, cho_ai_tra_loi) "
         "VALUES ($1,$2,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9) RETURNING *",
         body.ten.strip(), body.su_kien, dk, hd, body.bat, body.thu_tu, UUID(str(nguoi["id"])),
-        bool(body.dung_xet_sau), bool(body.cho_ai_tra_loi))
+        bool(body.dung_xet_sau), False)
     await db.log_event("tu_dong.tao", actor=nguoi.get("ten_dang_nhap") or "?", ten=body.ten.strip())
     return _dong(r)
 
@@ -207,9 +194,9 @@ async def sua(quy_tac_id: UUID, body: QuyTacIn,
     r = await db.fetchrow(
         "UPDATE quy_tac_tu_dong SET ten=$2, su_kien=$3, dieu_kien=$4::jsonb, hanh_dong=$5::jsonb, "
         "bat=$6, thu_tu=$7, dung_xet_sau=coalesce($8, dung_xet_sau), "
-        "cho_ai_tra_loi=coalesce($9, cho_ai_tra_loi), sua_luc=now() WHERE id=$1 RETURNING *",
+        "cho_ai_tra_loi=false, sua_luc=now() WHERE id=$1 RETURNING *",
         quy_tac_id, body.ten.strip(), body.su_kien, dk, hd, body.bat, body.thu_tu,
-        body.dung_xet_sau, body.cho_ai_tra_loi)
+        body.dung_xet_sau)
     if r is None:
         raise HTTPException(404, "Không thấy quy tắc.")
     await db.log_event("tu_dong.sua", actor=nguoi.get("ten_dang_nhap") or "?", ten=body.ten.strip())

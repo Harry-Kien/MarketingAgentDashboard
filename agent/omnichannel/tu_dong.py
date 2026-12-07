@@ -3,8 +3,22 @@ Quy tắc tự động hoá: SỰ KIỆN → ĐIỀU KIỆN → HÀNH ĐỘNG (b
 
     khi khách nhắn tin  →  nếu [kênh, từ khoá, ngoài giờ, tin đầu,
                                nhãn HỘI THOẠI, nhãn KHÁCH]
-                        →  gắn nhãn hội thoại · gắn nhãn khách · gửi mẫu trả
-                           lời nhanh · tạo việc · chuyển người
+                        →  gắn nhãn hội thoại · gắn nhãn khách · tạo việc ·
+                           chuyển người
+
+QUY TẮC KHÔNG CÒN GỬI TIN (BA-AI-06, migration 0078)
+---------------------------------------------------
+Nói với khách là việc của màn "Tin nhắn tự động" (agent/omnichannel/
+tin_tu_dong.py): bốn loại câu cố định, thứ tự ưu tiên và luật nhường AI /
+nhân viên viết trong MÃ. Hành động `gui_mau` cũ:
+  * lúc LƯU: `kiem_hanh_dong` từ chối (422 ở API) và chỉ đường sang màn mới;
+  * lúc CHẠY: dòng cũ còn sót (sửa thẳng CSDL, migration lỗi một dòng) bị
+    BỎ QUA có ghi lý do trong nhật ký lần chạy — không bao giờ gửi;
+  * migration 0078 đã chép nội dung mẫu sang `tin_tu_dong` và bỏ hành động
+    gửi khỏi quy tắc, giữ các hành động khác.
+Câu báo chuyển người cố định (`_bao_khach_chuyen`) KHÔNG phải tin của quy
+tắc: là cùng câu mọi nhánh chuyển người dùng, khách cần biết mình đang chờ
+người.
 
 NHÃN THEO ID, HAI LOẠI TÁCH BẠCH (mục 7.8)
 ------------------------------------------
@@ -23,53 +37,34 @@ khoá lạ là lỗi ngay lúc lưu. Đây là điểm khác n8n, và là chủ 
 không thể gọi URL tuỳ ý, không thể chạy mã, không thể đọc biến môi trường —
 cùng lý do kỹ năng cắm thêm là DỮ LIỆU (CLAUDE.md).
 
-BA CHỐT
--------
-  1. Gửi tin chỉ bằng MẪU TRẢ LỜI NHANH, và mẫu được kiểm lại từ cấm quảng
-     cáo LÚC GỬI (mẫu có thể đã bị sửa sau khi tạo quy tắc), đi qua outbox
-     với kiểm cửa sổ gửi của kênh như mọi tin khác.
-  2. Gửi tin / tạo việc tối đa MỘT lần mỗi hội thoại cho mỗi quy tắc —
-     khách nhắn mười tin liền không nhận mười câu chào.
-  3. Hỏng KHÔNG chặn tin của khách: ghi `quy_tac_lan_chay` (hong) và
+HAI CHỐT
+--------
+  1. Tạo việc tối đa MỘT lần mỗi hội thoại cho mỗi quy tắc — khách nhắn
+     mười tin liền không thành mười công việc.
+  2. Hỏng KHÔNG chặn tin của khách: ghi `quy_tac_lan_chay` (hong) và
      `events` (tu_dong.loi), rồi luồng thường chạy tiếp. Hỏng mà im lặng là
      quy tắc "đang bật" không bao giờ làm gì — không ai biết.
 
 THỨ TỰ VÀ XUNG ĐỘT (mục 7.6–7.7, migration 0060)
 -------------------------------------------------
-Quy tắc chạy TRƯỚC agent (xu_ly_tin_vao.py), theo `thu_tu` tăng dần; cùng
-số thì quy tắc tạo trước chạy trước, cùng lúc tạo thì theo `id` — một bộ
-quy tắc luôn chạy đúng một thứ tự. Nhiều quy tắc cùng khớp một tin thì:
+Quy tắc chạy TRƯỚC agent và trước tin tự động (xu_ly_tin_vao.py), theo
+`thu_tu` tăng dần; cùng số thì quy tắc tạo trước chạy trước, cùng lúc tạo
+thì theo `id` — một bộ quy tắc luôn chạy đúng một thứ tự. Nhiều quy tắc
+cùng khớp một tin thì:
 
-  a. KHÁCH NHẬN TỐI ĐA MỘT TIN TỰ ĐỘNG cho mỗi tin của khách. Tin ấy là
-     của quy tắc khớp ĐẦU TIÊN có thứ gì để nói: mẫu nó gửi, hoặc câu báo
-     chuyển người cố định nếu nó chuyển người mà không gửi mẫu. Mẫu của
-     các quy tắc sau bị BỎ QUA, ghi rõ trong nhật ký lần chạy. Một quy tắc
-     vừa gửi mẫu vừa chuyển người thì mẫu chính là câu báo — không gửi
-     thêm câu báo cố định (thứ tự hai hành động trong quy tắc không đổi
-     điều này).
-  b. Nhãn GỘP: mọi nhãn của mọi quy tắc khớp đều được gắn (gắn lại là vô
+  a. Nhãn GỘP: mọi nhãn của mọi quy tắc khớp đều được gắn (gắn lại là vô
      hại), và quy tắc sau THẤY nhãn quy tắc trước vừa gắn.
-  c. Công việc GỘP theo tiêu đề: hai quy tắc tạo cùng một tiêu đề cho một
+  b. Công việc GỘP theo tiêu đề: hai quy tắc tạo cùng một tiêu đề cho một
      tin thì chỉ một việc.
-  d. Chuyển người: quy tắc đầu tiên thắng, các lần sau không ghi lại.
-  e. "Dừng xét quy tắc sau" (`dung_xet_sau`): quy tắc có cờ này KHỚP thì
+  c. Chuyển người: quy tắc đầu tiên thắng, các lần sau không ghi lại. Khách
+     nhận câu báo chuyển người cố định MỘT lần (`da_gui_khach`) — và tin
+     tự động nhường câu ấy cho tin này.
+  d. "Dừng xét quy tắc sau" (`dung_xet_sau`): quy tắc có cờ này KHỚP thì
      các quy tắc xếp sau không được xét cho tin này.
 
-QUY TẮC VÀ AI KHÔNG CÙNG TRẢ LỜI MỘT TIN
----------------------------------------
-Quy tắc đã gửi mẫu cho tin này thì AI KHÔNG trả lời CHÍNH tin ấy (`ai_nhuong`)
-— trừ khi quy tắc đã gửi bật `cho_ai_tra_loi`. Tin sau của khách AI vẫn trả
-lời bình thường. Quy tắc chuyển người thì agent dừng hẳn (`dung_agent`).
-
-KHI NÀO QUY TẮC KHÔNG ĐƯỢC NÓI VỚI KHÁCH
-----------------------------------------
-Gắn nhãn, tạo việc, chuyển người vẫn chạy; riêng GỬI MẪU thì bỏ qua (ghi lý
-do) khi: agent tắt toàn hệ thống; nhân viên đang tiếp hoặc hội thoại đang
-chờ người (`mode='human'` / `status='escalated'`); hội thoại bật "Duyệt
-trước khi gửi"; khách đã đòi gặp nhân viên (NĐ 356/2025 Đ.10 k.3 — quyền
-không bị xử lý tự động); hội thoại NHÓM. Tin nhóm thậm chí không tới đây —
-`handle_inbound` giao người trước mọi nhánh; outbox chặn thêm lần nữa.
-Ngoài cửa sổ gửi của kênh thì hành động ghi "hỏng" (chốt 1).
+Quy tắc chuyển người thì agent dừng hẳn (`dung_agent`). Cột `cho_ai_tra_loi`
+(0060) không còn tác dụng — nó chỉ có nghĩa khi quy tắc gửi mẫu; migration
+0078 đặt về false.
 """
 from __future__ import annotations
 
@@ -93,17 +88,21 @@ DIEU_KIEN = ("kenh", "chua_tu", "ngoai_gio", "lan_dau",
              "nhan_khach_co", "nhan_khach_khong")
 # Khoá chữ tự do trước 0056 — vẫn đọc được, không còn là đường chính.
 DIEU_KIEN_CU = ("nhan_co", "nhan_khong")
-HANH_DONG = ("gan_nhan_hoi_thoai", "gan_nhan_khach", "gui_mau", "tao_viec", "chuyen_nguoi")
+HANH_DONG = ("gan_nhan_hoi_thoai", "gan_nhan_khach", "tao_viec", "chuyen_nguoi")
 HANH_DONG_CU = ("gan_nhan",)
+# Đã gỡ (BA-AI-06): lưu thì 422, chạy thì bỏ qua — quy tắc không còn nói với khách.
+HANH_DONG_DA_GO = ("gui_mau",)
+LOI_GUI_MAU = ("quy tắc tự động không còn gửi tin cho khách — soạn câu ở màn «Tin nhắn "
+               "tự động» (chào mừng, ngoài giờ, vắng mặt, từ khoá)")
 # Điều kiện nhãn -> loại nhãn nó được phép trỏ tới. API kiểm loại theo bảng
 # này; trộn nhầm loại là quy tắc không bao giờ khớp mà trông vẫn đúng.
 DIEU_KIEN_NHAN = {"nhan_hoi_thoai_co": "hoi_thoai", "nhan_hoi_thoai_khong": "hoi_thoai",
                   "nhan_khach_co": "khach", "nhan_khach_khong": "khach"}
 HANH_DONG_NHAN = {"gan_nhan_hoi_thoai": "hoi_thoai", "gan_nhan_khach": "khach"}
 TOI_DA_NHAN = 10
-# Làm tối đa một lần mỗi hội thoại (chốt 2). Gắn nhãn/chuyển người lặp lại vô hại.
-MOT_LAN = frozenset({"gui_mau", "tao_viec"})
-DUY_NHAT_MOI_QUY_TAC = ("gui_mau", "tao_viec", "chuyen_nguoi")
+# Làm tối đa một lần mỗi hội thoại (chốt 1). Gắn nhãn/chuyển người lặp lại vô hại.
+MOT_LAN = frozenset({"tao_viec"})
+DUY_NHAT_MOI_QUY_TAC = ("tao_viec", "chuyen_nguoi")
 TOI_DA_HANH_DONG = 5
 TOI_DA_TU_KHOA = 30
 
@@ -187,6 +186,8 @@ def kiem_hanh_dong(ds: Any) -> list[dict[str, Any]]:
         raise QuyTacHong(f"cần 1–{TOI_DA_HANH_DONG} hành động")
     ra = []
     for hd in ds:
+        if isinstance(hd, dict) and hd.get("loai") in HANH_DONG_DA_GO:
+            raise QuyTacHong(LOI_GUI_MAU)
         if not isinstance(hd, dict) or hd.get("loai") not in HANH_DONG + HANH_DONG_CU:
             raise QuyTacHong(f"hành động phải là một trong: {', '.join(HANH_DONG)}")
         loai = hd["loai"]
@@ -200,11 +201,6 @@ def kiem_hanh_dong(ds: Any) -> list[dict[str, Any]]:
             if not 1 <= len(n) <= 80:
                 raise QuyTacHong("gan_nhan cần nhan 1–80 ký tự")
             ra.append({"loai": loai, "nhan": n})
-        elif loai == "gui_mau":
-            ma = str(hd.get("ma_tat") or "").strip().lower()
-            if not ma:
-                raise QuyTacHong("gui_mau cần ma_tat của một mẫu trả lời nhanh")
-            ra.append({"loai": loai, "ma_tat": ma})
         elif loai == "tao_viec":
             td = str(hd.get("tieu_de") or "").strip()
             # 3–120: bảng cong_viec đòi tiêu đề ≥ 3 ký tự — cho lưu "ab" là
@@ -219,9 +215,8 @@ def kiem_hanh_dong(ds: Any) -> list[dict[str, Any]]:
             ra.append({"loai": loai, "tieu_de": td, **({"giao_tu_dong": True} if tu_giao else {})})
         else:
             ra.append({"loai": loai, "ly_do": str(hd.get("ly_do") or "quy tắc tự động").strip()[:200]})
-    # Hai mẫu trong một quy tắc là hai tin cho một tin khách — đúng thứ chính
-    # sách "một tin tự động mỗi tin khách" cấm; mẫu thứ hai sẽ không bao giờ
-    # được gửi, nên cho lưu là để người vận hành tin một điều sai.
+    # Hai việc / hai lần chuyển người trong một quy tắc: cái thứ hai không
+    # bao giờ chạy, cho lưu là để người vận hành tin một điều sai.
     for loai in DUY_NHAT_MOI_QUY_TAC:
         if sum(1 for h in ra if h["loai"] == loai) > 1:
             raise QuyTacHong(f"mỗi quy tắc chỉ có MỘT hành động {loai}")
@@ -280,14 +275,11 @@ def khop(dk: dict[str, Any], nc: NguCanh) -> bool:
 class KetQua:
     dung_agent: bool = False          # có quy tắc chuyển người -> agent không trả lời
     da_lam: list[str] = field(default_factory=list)
-    # Đã xếp hàng (hoặc đã thử gửi) MỘT tin cho khách ở tin này: mẫu, hoặc
-    # câu báo chuyển người. Nhánh sau trong handle_inbound đọc cờ này để
+    # Khách đã nhận câu báo chuyển người cố định ở tin này. Nhánh sau trong
+    # handle_inbound (tin tự động, câu báo của nhánh ảnh) đọc cờ này để
     # không gửi câu thứ hai.
     da_gui_khach: bool = False
-    # AI nhường CHÍNH tin này cho quy tắc (mục 7.7): quy tắc đã gửi mẫu và
-    # không bật `cho_ai_tra_loi`.
-    ai_nhuong: bool = False
-    quy_tac_gui: str | None = None    # tên quy tắc đã nói với khách — cho nhật ký
+    quy_tac_gui: str | None = None    # tên quy tắc đã báo khách — cho nhật ký
 
 
 def _jsonb(v: Any) -> Any:
@@ -298,10 +290,8 @@ async def _mot_lan_da_lam(db, quy_tac_id, cid) -> set[str]:
     """
     Hành động MỘT-LẦN nào của quy tắc này đã làm trong hội thoại này.
 
-    Theo TỪNG loại, không theo cả quy tắc: quy tắc "gửi mẫu + tạo việc" mà
-    lần đầu mẫu bị bỏ qua (nhân viên đang tiếp, quy tắc khác đã gửi) thì lần
-    sau mẫu vẫn còn quyền gửi. Dòng cũ trước 0060 chỉ có `mot_lan: true` —
-    coi như mọi hành động một-lần đã làm, đúng nghĩa của nó lúc ghi.
+    Theo TỪNG loại (0060). Dòng cũ trước 0060 chỉ có `mot_lan: true` — coi
+    như mọi hành động một-lần đã làm, đúng nghĩa của nó lúc ghi.
     """
     rows = await db.fetch(
         "SELECT chi_tiet FROM quy_tac_lan_chay WHERE quy_tac_id = $1 AND conversation_id = $2 "
@@ -311,27 +301,6 @@ async def _mot_lan_da_lam(db, quy_tac_id, cid) -> set[str]:
         ct = _jsonb(r["chi_tiet"])
         da |= set(ct.get("mot_lan_loai") or MOT_LAN)
     return da
-
-
-async def _gui_mau(db, msg, cid, ma_tat: str, khoa: str) -> str:
-    from agent.channels import registry as channels
-    from agent.core.cham_mot_luot import tu_cam_hai_dang
-    from agent.omnichannel.outbound_service import OutboundService, PostgresOutboundRepository
-
-    mau = await db.fetchrow("SELECT noi_dung FROM tra_loi_nhanh WHERE ma_tat = $1", ma_tat)
-    if mau is None:
-        raise QuyTacHong(f"không có mẫu trả lời nhanh /{ma_tat}")
-    cum = tu_cam_hai_dang(mau["noi_dung"])
-    if cum:
-        # Chốt 1: mẫu bị sửa thành câu cấm sau khi tạo quy tắc.
-        raise QuyTacHong(f"mẫu /{ma_tat} chứa cụm cấm quảng cáo: {', '.join(cum)}")
-    adapter = await channels.get_for_account(msg.account_id)
-    if not await adapter.can_send_now(msg.conversation_ref):
-        raise QuyTacHong("kênh không cho gửi lúc này (ngoài cửa sổ)")
-    await OutboundService(PostgresOutboundRepository()).queue_text(
-        conversation_id=cid, role="system", text=mau["noi_dung"], idempotency_key=khoa,
-        metadata={"tu_dong": True, "ma_tat": ma_tat})
-    return f"gửi mẫu /{ma_tat}"
 
 
 async def _tao_viec(db, cid: uuid.UUID, tieu_de: str, ten_quy_tac: str,
@@ -367,8 +336,8 @@ async def _tao_viec(db, cid: uuid.UUID, tieu_de: str, ten_quy_tac: str,
 async def _bao_nhan_vien_chuyen(msg, cid: uuid.UUID, ten_quy_tac: str) -> None:
     """
     Nhân viên thấy ghi chú trong hộp thư kênh — như mọi nhánh chuyển người.
-    Câu báo cho KHÁCH đi riêng (`_bao_khach_chuyen`), cuối quy tắc, và chỉ
-    khi khách chưa nhận tin tự động nào cho tin này (chính sách a).
+    Câu báo cho KHÁCH đi riêng (`_bao_khach_chuyen`), cuối quy tắc, một lần
+    cho mỗi tin khách (chính sách c).
     """
     from agent.channels import registry as channels
     from agent.omnichannel import xu_ly_tin_vao
@@ -390,45 +359,6 @@ async def _bao_khach_chuyen(msg, cid: uuid.UUID) -> None:
     await xu_ly_tin_vao.bao_khach_dang_chuyen_nguoi(ad, msg.conversation_ref, cid)
 
 
-async def _ly_do_khong_gui(db, msg, cid: uuid.UUID, nguoi_dang_tiep: bool) -> str | None:
-    """
-    Vì sao quy tắc KHÔNG được nói với khách ở tin này; None = được nói.
-
-    Đọc trạng thái hội thoại từ CSDL chứ không chỉ tin cờ người gọi đưa:
-    hội thoại `escalated` đang chờ người cũng là lúc một câu chào tự động
-    chen ngang trước mặt nhân viên sắp vào.
-    """
-    from agent import runtime
-    from agent.channels.base import THREAD_NHOM
-    from agent.omnichannel import thong_bao_ai
-
-    if runtime.co_nguon_csdl():
-        try:
-            await runtime.dong_bo()
-        except Exception:  # noqa: BLE001
-            logger.warning(
-                "tu_dong: không đọc được trạng thái hoạt động AI từ CSDL — bỏ qua gửi mẫu",
-                exc_info=True,
-            )
-            return "không đọc được trạng thái hoạt động AI từ cơ sở dữ liệu"
-    if not runtime.enabled():
-        return "agent đang tắt toàn hệ thống"
-    c = await db.fetchrow(
-        "SELECT mode, status, thread_type, duyet_truoc_khi_gui FROM conversations WHERE id = $1",
-        cid)
-    c = dict(c) if c else {}
-    if nguoi_dang_tiep or c.get("mode") == "human" or c.get("status") == "escalated":
-        return "nhân viên đang tiếp hội thoại"
-    if getattr(msg, "la_nhom", False) or c.get("thread_type") == THREAD_NHOM:
-        return "hội thoại nhóm — máy không nói vào nhóm"
-    if c.get("duyet_truoc_khi_gui"):
-        return "hội thoại đang bật «Duyệt trước khi gửi»"
-    if (thong_bao_ai.khach_doi_gap_nguoi(getattr(msg, "text", "") or "")
-            or await thong_bao_ai.da_doi_gap_nguoi(cid)):
-        return "khách đã đòi gặp nhân viên"
-    return None
-
-
 async def _ghi_loi_su_kien(db, cid, exc: BaseException) -> None:
     logger.exception("tu_dong: không đọc được quy tắc / ngữ cảnh hội thoại %s", cid)
     try:
@@ -437,15 +367,11 @@ async def _ghi_loi_su_kien(db, cid, exc: BaseException) -> None:
         pass
 
 
-async def chay_tin_khach(msg, cid: uuid.UUID, *, lan_dau: bool | None = None,
-                         nguoi_dang_tiep: bool = False) -> KetQua:
+async def chay_tin_khach(msg, cid: uuid.UUID, *, lan_dau: bool | None = None) -> KetQua:
     """
     Chạy mọi quy tắc đang bật cho một tin khách, theo chính sách ở đầu mô-đun.
-    Không bao giờ ném.
-
-    `nguoi_dang_tiep`: hội thoại đã ở chế độ người TRƯỚC tin này. Khi ấy
-    (và mọi lý do trong `_ly_do_khong_gui`) KHÔNG gửi mẫu: nhân viên đang
-    nói chuyện với khách, một câu tự động chen ngang là nói đè lên họ.
+    Không bao giờ ném. KHÔNG gửi tin nào cho khách ngoài câu báo chuyển người
+    cố định — việc nói với khách là của `tin_tu_dong.py`.
     """
     from agent import db
     from agent.core import gio_lam_viec, thong_bao_noi_bo
@@ -472,7 +398,6 @@ async def chay_tin_khach(msg, cid: uuid.UUID, *, lan_dau: bool | None = None,
         gan_kh = await db.fetch(
             "SELECT g.nhan_id::text AS id FROM conversations c "
             "JOIN khach_gan_nhan g ON g.contact_id = c.contact_id WHERE c.id = $1", cid)
-        khong_gui = await _ly_do_khong_gui(db, msg, cid, nguoi_dang_tiep)
     except Exception as exc:  # noqa: BLE001
         await _ghi_loi_su_kien(db, cid, exc)
         return kq
@@ -496,11 +421,9 @@ async def chay_tin_khach(msg, cid: uuid.UUID, *, lan_dau: bool | None = None,
         bo_qua: list[str] = []
         mot_lan_loai: list[str] = []
         chuyen_moi = False
-        gui_mau_nay = False
-        # MỖI HÀNH ĐỘNG HỎNG RIÊNG. Bản trước để một mẫu hỏng (bị xoá, dính
-        # cụm cấm, ngoài cửa sổ gửi) huỷ cả quy tắc — "chuyển người" đứng sau
-        # không chạy, và AGENT trả lời đúng người cửa hàng muốn giao cho
-        # nhân viên (rà soát 28.10.2026).
+        # MỖI HÀNH ĐỘNG HỎNG RIÊNG. Bản trước để một hành động hỏng huỷ cả
+        # quy tắc — "chuyển người" đứng sau không chạy, và AGENT trả lời đúng
+        # người cửa hàng muốn giao cho nhân viên (rà soát 28.10.2026).
         for hd in _jsonb(qt["hanh_dong"]) or []:
             loai = hd.get("loai")
             if loai in MOT_LAN and loai in da_mot_lan:
@@ -508,22 +431,11 @@ async def chay_tin_khach(msg, cid: uuid.UUID, *, lan_dau: bool | None = None,
             try:
                 if loai in ("gan_nhan", "gan_nhan_hoi_thoai", "gan_nhan_khach"):
                     lam.append(await _gan_nhan(db, cid, hd, nc))
-                elif loai == "gui_mau":
-                    if khong_gui:
-                        bo_qua.append(f"không gửi mẫu: {khong_gui}")
-                        continue
-                    if kq.da_gui_khach:
-                        bo_qua.append(f"không gửi mẫu /{hd['ma_tat']}: quy tắc «{kq.quy_tac_gui}» "
-                                      "đã gửi tin cho tin này của khách")
-                        continue
-                    lam.append(await _gui_mau(db, msg, cid, hd["ma_tat"],
-                                              f"tu_dong:{qt['id']}:{cid}"))
-                    # Đánh dấu SAU khi xếp hàng được: mẫu hỏng (bị xoá, dính
-                    # cụm cấm) mà đã giữ chỗ thì câu báo chuyển người phía sau
-                    # bị bỏ — khách nhận im lặng đúng lúc cần được báo nhất.
-                    kq.da_gui_khach, kq.quy_tac_gui = True, ten
-                    mot_lan_loai.append("gui_mau")
-                    gui_mau_nay = True
+                elif loai in HANH_DONG_DA_GO:
+                    # Dòng cũ còn sót (BA-AI-06): KHÔNG gửi, ghi lý do để
+                    # người vận hành thấy ngay trên dòng quy tắc.
+                    bo_qua.append(f"bỏ hành động gửi mẫu /{hd.get('ma_tat', '?')}: {LOI_GUI_MAU}")
+                    logger.warning("tu_dong: quy tắc «%s» còn hành động gửi mẫu — bỏ qua", ten)
                 elif loai == "tao_viec":
                     if hd["tieu_de"] in viec_da_tao:
                         bo_qua.append(f"việc «{hd['tieu_de']}» đã được quy tắc trước tạo cho tin này")
@@ -553,26 +465,17 @@ async def chay_tin_khach(msg, cid: uuid.UUID, *, lan_dau: bool | None = None,
                         await _bao_nhan_vien_chuyen(msg, cid, ten)
             except Exception as exc:  # noqa: BLE001 — hỏng một hành động không chặn hành động sau
                 loi.append(f"{loai}: {type(exc).__name__}: {exc}"[:300])
-        # Câu báo chuyển người cố định: CUỐI quy tắc, để mẫu của chính quy
-        # tắc này (dù đứng trước hay sau "chuyển người") được làm câu báo.
-        if chuyen_moi:
-            if kq.da_gui_khach:
-                bo_qua.append(f"không gửi câu báo chuyển người: khách đã nhận tin của "
-                              f"quy tắc «{kq.quy_tac_gui}»")
-            else:
-                kq.da_gui_khach, kq.quy_tac_gui = True, ten
-                try:
-                    await _bao_khach_chuyen(msg, cid)
-                except Exception as exc:  # noqa: BLE001
-                    loi.append(f"báo khách chuyển người: {type(exc).__name__}: {exc}"[:300])
-        if gui_mau_nay and not qt.get("cho_ai_tra_loi"):
-            kq.ai_nhuong = True
+        # Câu báo chuyển người cố định: một lần cho tin này (chính sách c).
+        if chuyen_moi and not kq.da_gui_khach:
+            kq.da_gui_khach, kq.quy_tac_gui = True, ten
+            try:
+                await _bao_khach_chuyen(msg, cid)
+            except Exception as exc:  # noqa: BLE001
+                loi.append(f"báo khách chuyển người: {type(exc).__name__}: {exc}"[:300])
         chi_tiet: dict[str, Any] = {"lam": lam}
         if mot_lan_loai:
             chi_tiet["mot_lan"] = True
             chi_tiet["mot_lan_loai"] = mot_lan_loai
-        if gui_mau_nay:
-            chi_tiet["ai_nhuong"] = not qt.get("cho_ai_tra_loi")
         if bo_qua:
             chi_tiet["bo_qua"] = bo_qua
         if loi:

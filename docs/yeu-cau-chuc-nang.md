@@ -8,7 +8,7 @@
 
 Trạng thái: **Đạt** — có mã và test canh; **Đạt một phần** — làm được phần chính, phần còn lại ghi rõ ở cột yêu cầu; **Chưa làm**; **Ngoài phạm vi theo bảng** — bảng ghi tạm hoãn/ẩn/hướng sau, không tính vào trạng thái mục.
 
-Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** kịch bản đạt.
+Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **21/22** kịch bản đạt.
 
 ## Tổng quan
 
@@ -571,7 +571,7 @@ Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **61** h�
 
 **Trạng thái: Đạt một phần**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại (**đạt**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại (**KHÔNG ĐẠT**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|

@@ -199,3 +199,65 @@ def test_hop_dong_giao_dien_kho():
     for p in sorted((ROOT / "dashboard" / "src").glob("*.js")):
         n = len(p.read_text(encoding="utf-8").splitlines())
         assert n <= 1000, f"{p.name} vượt 1000 dòng ({n})"
+
+
+def test_hop_dong_giao_dien_don_hang_b1_lean():
+    html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+    don_html = html[html.index('<section class="view" data-view="donhang"'):html.index('<section class="view" data-view="sanpham"')]
+
+    # Cấu trúc màn hình Đơn hàng B1-Lean: banner đối soát, 4 KPI, tìm kiếm + bộ lọc icon accordion + khoảng ngày + nút + Tạo đơn hàng
+    assert 'id="dhBannerDoiSoat"' in don_html
+    assert 'id="orderKpi"' in don_html
+    assert 'id="orderSearch"' in don_html and 'id="dhNutLoc"' in don_html and 'id="dhPopLoc"' in don_html
+    assert 'id="orderFrom"' in don_html and 'id="orderTo"' in don_html and 'id="dhNutTaoDon"' in don_html
+    assert "+ Tạo đơn hàng" in don_html
+    # Dọn sạch bộ lọc select cũ
+    for old_id in ('id="orderChannel"', 'id="orderPay"', 'id="orderShip"', 'id="orderfilter"'):
+        assert old_id not in don_html
+
+    don_js = "\n".join(
+        [
+            (ROOT / "dashboard" / "src" / name).read_text(encoding="utf-8")
+            for name in (
+                "05-don-kho.js",
+                "05a-don-khoi-phuc.js",
+                "05a-don-chi-tiet.js",
+                "05c-don-tao.js",
+                "05c-don-tao-khung.js",
+                "05d-don-huy-thanh-toan.js",
+            )
+        ]
+    )
+
+    # Chỉ tích hợp namespace /api/don-hang-thuong-mai/* cho toàn bộ đọc/ghi Đơn hàng & Thanh toán B1-Lean
+    for ep in (
+        "/don-hang-thuong-mai?",
+        "/don-hang-thuong-mai/",
+        "/don-hang-thuong-mai/bao-gia",
+        "/don-hang-thuong-mai/yeu-cau-cho-duyet",
+        "/don-hang-thuong-mai/xac-nhan-truc-tiep",
+        "/sua-giao-hang",
+        "/sua-san-pham",
+        "/xuat-kho-ban-giao",
+        "/thanh-toan",
+        "/doi-soat-lenh",
+        "/don-hang-thuong-mai/lenh/",
+    ):
+        assert ep in don_js, f"Thiếu tích hợp endpoint đơn hàng B1-Lean {ep}"
+
+    # Không gọi các endpoint đơn hàng legacy đã khóa chặn
+    for legacy_ep in ("/orders/bang", "/da-thu-tien", "/approve`", "/cancel`"):
+        assert legacy_ep not in don_js, f"Còn sót route đơn hàng legacy {legacy_ep}"
+
+    # Đủ 6 lý do hủy chuẩn & tách 4 chỉ số COD / thực thu & khôi phục sessionStorage 0 PII
+    for ly_do in (
+        "Khách yêu cầu hủy",
+        "Đặt nhầm",
+        "Không liên hệ được khách",
+        "Không đủ hàng",
+        "Đơn trùng",
+        "Lý do khác",
+    ):
+        assert ly_do in don_js
+    assert "cskh_don_lenh_treo" in don_js
+    assert "COD yêu cầu hãng thu hộ" in don_js and "Tiền doanh nghiệp thực nhận" in don_js

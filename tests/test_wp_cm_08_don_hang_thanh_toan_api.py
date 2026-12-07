@@ -1233,4 +1233,60 @@ def test_o06_acceptance_review_v01_v02_v05_v07_don_hang_hardening(
                 assert r_ledger.status_code == 200
                 assert "dedup_scope_and_limitations" in r_ledger.json()["cod_handoff_contract"]
 
+                # 5. Xác minh GĐ3 Mục 4: Tài khoản CHỈ có `don.sua` (không có `don.tao`, không có `don.duyet`)
+                #    BỊ CHẶN 403 trên toàn bộ luồng tạo/xác nhận báo giá đơn mới, tạo đơn chờ duyệt và xác nhận trực tiếp!
+                nv_chi_sua = nguoi_thu("don.doc", "don.sua", "hoi_thoai.doc", id=nv_a_uid, ten="nv_chi_sua")
+                current_user = nv_chi_tao
+                r_bg_new_for_sua = await client.post(
+                    "/api/don-hang-thuong-mai/bao-gia",
+                    json={"conversation_id": str(conv_clean), "items": [{"item_code": sku_rv, "qty": 1}]},
+                )
+                assert r_bg_new_for_sua.status_code == 200
+                qt_new_for_sua = r_bg_new_for_sua.json()["quote_token"]
+
+                current_user = nv_chi_sua
+                r_sua_bg_new = await client.post(
+                    "/api/don-hang-thuong-mai/bao-gia",
+                    json={"conversation_id": str(conv_clean), "items": [{"item_code": sku_rv, "qty": 1}]},
+                )
+                assert r_sua_bg_new.status_code == 403
+
+                r_sua_cf_new = await client.post(
+                    f"/api/don-hang-thuong-mai/bao-gia/{qt_new_for_sua}/xac-nhan",
+                    json={"conversation_id": str(conv_clean), "manual_confirmation_note": "Thử xác nhận báo giá mới bằng don.sua"},
+                )
+                assert r_sua_cf_new.status_code == 403
+
+                current_user = nv_chi_tao
+                r_cf_ok_tao = await client.post(
+                    f"/api/don-hang-thuong-mai/bao-gia/{qt_new_for_sua}/xac-nhan",
+                    json={"conversation_id": str(conv_clean), "manual_confirmation_note": "Nhân viên bán hàng xác nhận báo giá"},
+                )
+                assert r_cf_ok_tao.status_code == 200
+
+                current_user = nv_chi_sua
+                r_sua_pend_403 = await client.post(
+                    "/api/don-hang-thuong-mai/yeu-cau-cho-duyet",
+                    json={
+                        "quote_token": qt_new_for_sua,
+                        "khach_ten": "Chị Lan",
+                        "khach_sdt": "0908889991",
+                        "khach_dia_chi": ctx["dia_chi_chuan"],
+                        "conversation_id": str(conv_clean),
+                    },
+                )
+                assert r_sua_pend_403.status_code == 403
+
+                r_sua_dir_403 = await client.post(
+                    "/api/don-hang-thuong-mai/xac-nhan-truc-tiep",
+                    json={
+                        "quote_token": qt_new_for_sua,
+                        "khach_ten": "Chị Lan",
+                        "khach_sdt": "0908889991",
+                        "khach_dia_chi": ctx["dia_chi_chuan"],
+                        "conversation_id": str(conv_clean),
+                    },
+                )
+                assert r_sua_dir_403.status_code == 403
+
     _chay(_run())

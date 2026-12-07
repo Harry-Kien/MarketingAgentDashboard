@@ -142,10 +142,11 @@ async def xac_nhan_bao_gia_dashboard(
             if snap is not None and snap.get("target_order_id") is not None:
                 _kiem_quyen_nhan_vien(nguoi_thuc_hien, ("don.sua",), hanh_dong_mo_ta="xác nhận báo giá sửa đơn hàng")
             else:
+                # Báo giá đơn hàng mới (`target_order_id IS NULL`) thuộc miền tạo đơn, không mở cho tài khoản chỉ có `don.sua`
                 _kiem_quyen_nhan_vien(
                     nguoi_thuc_hien,
-                    ("don.tao", "don.sua", "don.duyet"),
-                    hanh_dong_mo_ta="xác nhận báo giá đơn hàng",
+                    ("don.tao", "don.duyet"),
+                    hanh_dong_mo_ta="xác nhận báo giá tạo đơn hàng mới",
                 )
     return await gan_bang_chung_xac_nhan_khach(
         quote_token=quote_token,

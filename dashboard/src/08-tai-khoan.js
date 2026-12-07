@@ -182,7 +182,8 @@ function _xoaDuLieuNhayCam() {
   if (typeof dhState !== "undefined") { dhState.openId = null; dhState.detail = null; }
   if (typeof cvx !== "undefined") { cvx.moId = null; cvx.chiTiet = null; }
   if (typeof window.khoXoaPhienUi === "function") window.khoXoaPhienUi();
-  ["#convlist", "#convdetail", "#contactlist", "#contactdetail", "#orders", "#orderDetail",
+  if (typeof window.dhXoaPhienUi === "function") window.dhXoaPhienUi();
+  ["#convlist", "#convdetail", "#contactlist", "#contactdetail", "#orders", "#orderDetail", "#dhBannerDoiSoat",
     "#khoCards", "#khoRows", "#khoSo", "#khoBannerDoiSoat",
     "#cvxDs", "#cvxCt", "#docs", "#events", "#chuongDs"].forEach((sel) => {
       const el = $(sel);

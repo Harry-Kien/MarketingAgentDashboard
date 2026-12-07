@@ -156,6 +156,34 @@ def _chuan_hoa_dong_san_pham_don(
 def _dinh_dang_don_danh_sach(r: Mapping[str, Any]) -> dict[str, Any]:
     tai_chinh = tom_tat_tai_chinh_va_cod_don(r)
     items_norm = _chuan_hoa_dong_san_pham_don(r.get("items"))
+    da_ban_giao = bool(
+        r.get("erp_delivery_note")
+        or r.get("trang_thai_giu_hang") in {"cho_xuat_kho_ban_giao", "da_xuat_kho"}
+        or r.get("van_don_da_lay_hang")
+    )
+    co_van_don_hoat_dong = bool(
+        str(r.get("ma_van_don") or "").strip()
+        and str(r.get("trang_thai_giao_hang") or "").lower() not in {"cancelled", "cancel", "failed_create"}
+    )
+    co_lenh_treo = bool(r.get("has_pending_command"))
+    da_huy = r.get("trang_thai") == "da_huy" or r.get("trang_thai_thuong_mai") == "da_huy"
+    dang_cho_duyet = r.get("trang_thai_phe_duyet") == "cho_duyet" and not r.get("erp_ma_don")
+    da_xac_nhan_on_dinh = (
+        r.get("trang_thai_thuong_mai") == "da_xac_nhan"
+        and bool(r.get("erp_ma_don"))
+        and not da_ban_giao
+        and not co_van_don_hoat_dong
+        and not co_lenh_treo
+        and not da_huy
+    )
+    co_the_ban_giao = (
+        r.get("trang_thai_thuong_mai") == "da_xac_nhan"
+        and bool(r.get("erp_ma_don"))
+        and not r.get("erp_delivery_note")
+        and r.get("trang_thai_giu_hang") != "da_xuat_kho"
+        and not co_lenh_treo
+        and not da_huy
+    )
     return {
         "id": str(r["id"]),
         "ma_don": str(r["ma_don"]),
@@ -208,7 +236,19 @@ def _dinh_dang_don_danh_sach(r: Mapping[str, Any]) -> dict[str, Any]:
         "items_count": len(items_norm),
         "total_qty": sum(int(x["qty"]) for x in items_norm),
         "items_preview": items_norm[:3],
-        "has_pending_command": bool(r.get("has_pending_command")),
+        "has_pending_command": co_lenh_treo,
+        "allowed_actions": {
+            "can_approve": bool(dang_cho_duyet and not da_huy),
+            "can_amend": bool(da_xac_nhan_on_dinh),
+            "can_cancel": bool((dang_cho_duyet or da_xac_nhan_on_dinh) and not da_huy),
+            "can_record_payment": bool(
+                not da_huy
+                and not dang_cho_duyet
+                and int(tai_chinh["remaining_payable_vnd"]) > 0
+            ),
+            "can_handoff_stock_out": bool(co_the_ban_giao),
+            "can_reconcile_command": co_lenh_treo,
+        },
         "erp_loi": r.get("erp_loi"),
         "tao_boi": r.get("tao_boi") or "agent",
         "created_at": _dinh_dang_iso_vn(r.get("created_at")),
@@ -654,6 +694,9 @@ async def chi_tiet_don_hang_thuong_mai(
             "handoff_evidence_ref": don.get("handoff_evidence_ref"),
             "handoff_verified_by": don.get("handoff_verified_by"),
             "handoff_verified_at": _dinh_dang_iso_vn(don.get("handoff_verified_at")),
+            "tracking_timeline": list(don["lich_su_giao_hang"])
+            if isinstance(don.get("lich_su_giao_hang"), list)
+            else [],
             "waybill_reconciliation": (
                 {
                     "status": wb_req_row["trang_thai"],
@@ -725,6 +768,14 @@ async def chi_tiet_don_hang_thuong_mai(
                 not da_huy
                 and not dang_cho_duyet
                 and int(so_thanh_toan["summary"]["remaining_payable_vnd"]) > 0
+            ),
+            "can_handoff_stock_out": bool(
+                don.get("trang_thai_thuong_mai") == "da_xac_nhan"
+                and bool(don.get("erp_ma_don"))
+                and not don.get("erp_delivery_note")
+                and don.get("trang_thai_giu_hang") != "da_xuat_kho"
+                and not lenh_can_doi_soat
+                and not da_huy
             ),
             "can_reconcile_command": len(lenh_can_doi_soat) > 0,
             "pending_command_ids": lenh_can_doi_soat,

@@ -241,5 +241,7 @@ def test_ba_kenh_01_1_loc_don_hang_legacy_va_chua_xac_dinh(app_that):
     assert any(x["ma_don"] == m_unk and x["channel"] == "zalocrm" for x in unk_items)
 
     html = (Path(__file__).resolve().parents[1] / "dashboard" / "index.html").read_text(encoding="utf-8")
-    sel = html[html.index('id="orderChannel"'):html.index("</select>", html.index('id="orderChannel"'))]
-    assert 'value="zalocrm"' not in sel and "Zalo cá nhân" not in sel and ">Zalo<" in sel
+    src_don = (Path(__file__).resolve().parents[1] / "dashboard" / "src" / "05-don-kho.js").read_text(encoding="utf-8")
+    assert 'id="dhPopLoc"' in html and 'value="zalocrm"' not in html
+    assert 'k !== "zalocrm"' in src_don and 'k !== "chatwoot"' in src_don
+    assert "Zalo cá nhân" not in src_don and 'zalo_personal: "Zalo"' in src_don

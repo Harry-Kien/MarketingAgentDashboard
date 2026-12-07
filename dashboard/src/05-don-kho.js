@@ -1,8 +1,6 @@
-/* ---------------- đơn hàng ---------------- */
+/* ---------------- WP-CM-08 GĐ3: Quản trị Đơn hàng thương mại B1-Lean (Mục 3.1 & Mục 4) ---------------- */
 
-/* Khớp `agent/core/tools.py::TRANG_THAI_DON`. Có test canh hai bên không
-   trôi xa nhau — thiếu một nhãn ở đây thì dòng đơn hiện ra chữ kỹ thuật
-   trần, thẻ xám, và người trực không hiểu đang nhìn cái gì. */
+/* Bảo toàn hằng nhãn dùng chung với Hội thoại (19-trach-nhiem.js) và test canh TRANG_THAI_DON */
 const ORDER_LABEL = {
   cho_duyet: "Chờ duyệt", da_chot: "Đã chốt", da_huy: "Đã huỷ",
   cho_dong_bo: "Chờ đồng bộ kho", da_giao: "Đã giao",
@@ -11,7 +9,6 @@ const ORDER_TONE = {
   cho_duyet: "duyet", da_chot: "chot", da_huy: "huy",
   cho_dong_bo: "duyet", da_giao: "chot",
 };
-/* Khớp `agent/shipping/models.InternalShippingStatus`. */
 const NHAN_GIAO = {
   ready_to_pick: "chờ lấy hàng",
   delivering: "đang giao",
@@ -26,13 +23,13 @@ const VAN_DON_DOI_SOAT_CHAN = new Set([
 ]);
 const VAN_DON_YEU_CAU_LABEL = {
   not_sent: "Chưa gửi hãng",
-  sending: "Đang gửi GHN",
+  sending: "Đang gửi hãng",
   confirmed: "Đã xác nhận",
   rejected: "Hãng từ chối",
-  unknown_timeout: "Chờ đối soát GHN",
-  reconciling: "Đang đối soát GHN",
+  unknown_timeout: "Chờ đối soát vận đơn",
+  reconciling: "Đang đối soát vận đơn",
   reconciled: "Đã đối soát",
-  manual_required: "Cần xác nhận GHN thủ công",
+  manual_required: "Cần xác nhận vận đơn thủ công",
 };
 const ERP_SHIP_LABEL = {
   not_required: "Chưa cần đồng bộ",
@@ -52,51 +49,184 @@ const ERP_SHIP_TONE = {
   dead: "huy",
   skipped_cancelled: "plain",
 };
+const KHO_LY_DO = {
+  ban: "xuất bán",
+  huy_don: "huỷ đơn (tự hoàn)",
+  hoan_hang: "nhập hàng hoàn",
+  erp_tu_choi: "ERP từ chối",
+  nhap: "nhập kho",
+  kiem_ke: "kiểm kê",
+};
+const KHO_NHAP_LOAI = [
+  { value: "nhap", label: "Nhập kho thông thường" },
+  { value: "hoan_hang", label: "Nhập hàng hoàn từ đơn" },
+];
 const vnd = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
-
-/* Thanh toán VietQR ẨN khỏi giao diện theo phiếu việc của chủ dự án
-   (20.11.2026): giữ nguyên mã & API. */
 const HIEN_VIETQR = false;
+let VAN_CHUYEN = null;
 
-/* Trạng thái lọc, phân trang và ngăn chi tiết của module Đơn hàng. */
+/* Từ điển chuẩn 8 trục trạng thái độc lập của đơn hàng thương mại B1-Lean (0074) */
+const DH_TRUC_META = {
+  phe_duyet: {
+    ten: "Phê duyệt",
+    gia_tri: {
+      khong_can: ["Không cần duyệt", "plain"],
+      cho_duyet: ["Chờ duyệt", "duyet"],
+      da_duyet: ["Đã duyệt", "chot"],
+      tu_choi: ["Từ chối", "huy"],
+    },
+  },
+  thuong_mai: {
+    ten: "Đơn thương mại",
+    gia_tri: {
+      nhap: ["Nháp", "plain"],
+      yeu_cau_dat_hang: ["Yêu cầu chờ duyệt", "duyet"],
+      dang_xac_nhan: ["Đang xác nhận", "duyet"],
+      da_xac_nhan: ["Đã xác nhận", "chot"],
+      dang_sua: ["Đang chỉnh sửa", "duyet"],
+      dang_huy: ["Đang hủy", "duyet"],
+      da_ban_giao: ["Đã bàn giao", "chot"],
+      hoan_tat: ["Hoàn tất", "chot"],
+      da_huy: ["Đã hủy", "huy"],
+      tu_choi_nghiep_vu: ["Từ chối nghiệp vụ", "huy"],
+    },
+  },
+  giu_hang: {
+    ten: "Giữ hàng ERP",
+    gia_tri: {
+      chua_giu: ["Chưa giữ hàng", "plain"],
+      da_giu_du: ["Đã giữ 100% (SRE)", "chot"],
+      cho_xuat_kho_ban_giao: ["Chờ xuất kho bàn giao", "duyet"],
+      da_xuat_kho: ["Đã xuất kho", "chot"],
+      da_giai_phong: ["Đã giải phóng giữ hàng", "plain"],
+    },
+  },
+  van_chuyen: {
+    ten: "Vận chuyển",
+    gia_tri: {
+      chua_tao_van_don: ["Chưa tạo vận đơn", "plain"],
+      cho_doi_soat_van_don: ["Chờ đối soát vận đơn", "duyet"],
+      cho_lay_hang: ["Chờ lấy hàng", "duyet"],
+      da_ban_giao_hang: ["Đã bàn giao hãng", "chot"],
+      dang_giao: ["Đang giao", "duyet"],
+      giao_thanh_cong: ["Giao thành công", "chot"],
+      giao_that_bai: ["Giao thất bại", "huy"],
+      dang_hoan: ["Đang hoàn hàng", "duyet"],
+      da_hoan: ["Đã hoàn về", "huy"],
+      da_huy_van_don: ["Đã hủy vận đơn", "plain"],
+    },
+  },
+  thanh_toan: {
+    ten: "Thanh toán",
+    gia_tri: {
+      chua_thanh_toan: ["Chưa thanh toán", "plain"],
+      thanh_toan_mot_phan: ["Thanh toán một phần", "duyet"],
+      da_thanh_toan: ["Đã thanh toán", "chot"],
+    },
+  },
+  doi_tra: {
+    ten: "Đổi trả",
+    gia_tri: {
+      khong_co: ["Không phát sinh", "plain"],
+      yeu_cau_doi_tra: ["Yêu cầu đổi trả", "duyet"],
+      da_duyet_doi_tra: ["Đã duyệt đổi trả", "duyet"],
+      da_kiem_hang_hoan: ["Đã kiểm hàng hoàn", "duyet"],
+      da_nhap_kho_hoan: ["Đã nhập kho hoàn", "chot"],
+      tu_choi_doi_tra: ["Từ chối đổi trả", "huy"],
+    },
+  },
+  hoan_tien: {
+    ten: "Hoàn tiền",
+    gia_tri: {
+      khong_can: ["Không cần hoàn", "plain"],
+      can_hoan_tien: ["Cần hoàn tiền", "huy"],
+      hoan_mot_phan: ["Hoàn một phần", "duyet"],
+      da_hoan_tien: ["Đã hoàn tiền", "chot"],
+    },
+  },
+  dong_bo: {
+    ten: "Đồng bộ ERP",
+    gia_tri: {
+      chua_dong_bo: ["Chưa đồng bộ", "plain"],
+      dang_xu_ly: ["Đang đồng bộ", "duyet"],
+      da_dong_bo: ["Đã đồng bộ", "chot"],
+      chua_ro_ket_qua: ["Chưa rõ kết quả", "huy"],
+      cho_doi_soat: ["Chờ đối soát lệnh", "huy"],
+      loi_nghiep_vu: ["Lỗi nghiệp vụ", "huy"],
+      can_xu_ly_thu_cong: ["Cần xử lý thủ công", "huy"],
+    },
+  },
+};
+
+const DH_DOI_SOAT_COD_LABEL = {
+  khong_ap_dung: "Không áp dụng COD",
+  chua_thu_ho: "Chưa thu hộ COD",
+  hang_bao_da_thu_cho_doi_soat: "Hãng báo đã thu (chờ đối soát tiền thực nhận)",
+  da_doi_soat: "Đã đối soát quyết toán COD",
+  lech_doi_soat: "Lệch đối soát COD",
+};
+
+const DH_PT_THANH_TOAN_LABEL = {
+  bank_transfer: "Chuyển khoản ngân hàng",
+  vietqr: "Chuyển khoản VietQR",
+  cash: "Tiền mặt",
+  cod_manual: "Thu hộ COD (đối soát thủ công)",
+  other: "Phương thức khác",
+};
+
+const DH_SS_LENH_TREO = "cskh_don_lenh_treo";
+
 const dhState = {
-  status: "all",
   q: "",
-  channel: "all",
-  thanh_toan: "all",
-  van_chuyen: "all",
+  kpiNhanh: "all", // all | cho_duyet | da_chot | can_xu_ly
+  boLoc: {
+    kenh: [],
+    phe_duyet: [],
+    thuong_mai: [],
+    giu_hang: [],
+    van_chuyen: [],
+    thanh_toan: [],
+    doi_tra: [],
+    hoan_tien: [],
+    dong_bo: [],
+  },
   tu_ngay: "",
   den_ngay: "",
   page: 1,
   pageSize: 20,
+  total: 0,
+  kpis: null,
+  availableChannels: ["webchat", "zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp"],
   items: [],
+  dangTai: false,
+  loiTai: null,
+  menuMoId: "",
   openId: null,
   detail: null,
   tab: "tong_quan",
+  cheDoSua: false,
   quayVe: null,
   searchTimer: null,
   listRequest: 0,
   detailRequest: 0,
+  daGanSuKien: false,
+  lenhTreo: null,
+  dangDoiSoatLenh: false,
 };
 
-let VAN_CHUYEN = null;
-
-function dhCoSua() {
-  return !!(state.toiQuyen && state.toiQuyen.has("don.sua"));
-}
-
-function dhNganHep() {
-  return window.matchMedia("(max-width: 1180px)").matches;
-}
+let dhPopLocCtrl = null;
 
 function dhFullTime(iso) {
   if (!iso) return "—";
   try {
     return new Date(iso).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
       day: "2-digit", month: "2-digit", year: "numeric",
       hour: "2-digit", minute: "2-digit",
     });
-  } catch { return String(iso); }
+  } catch {
+    return String(iso);
+  }
 }
 
 function dhCapFirst(s) {
@@ -104,244 +234,407 @@ function dhCapFirst(s) {
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 }
 
-function dhTinhTrang(o) {
-  const cho_duyet = o.trang_thai === "cho_duyet";
-  const cho_dong_bo = o.trang_thai === "cho_dong_bo";
-  const xin_huy = !!(o.yeu_cau_huy_luc && o.trang_thai !== "da_huy" && o.trang_thai !== "da_giao");
-  const doi_tra = !!(o.yeu_cau_doi_tra_luc && o.trang_thai !== "da_huy");
-  const da_thu = Number(o.so_tien_da_thu || 0);
-  const tong = Number(o.tong_tien || 0);
-  const con_mo = o.trang_thai === "da_chot" || o.trang_thai === "cho_dong_bo";
-  const tt_yc_vd = o.van_don_trang_thai_yeucau || "not_sent";
-  const cho_doi_soat_vd = !o.ma_van_don && VAN_DON_DOI_SOAT_CHAN.has(tt_yc_vd);
-  const tao_van_don = !!(VAN_CHUYEN && VAN_CHUYEN.that && o.trang_thai === "da_chot"
-    && !o.ma_van_don && !xin_huy && !cho_doi_soat_vd);
-  const erp_loi_vd = o.erp_van_chuyen_trang_thai === "dead" || o.erp_van_chuyen_trang_thai === "retry";
-  const erp_retry_duoc = !!(o.erp_ma_don && o.ma_van_don
-    && ["pending", "retry", "dead"].includes(o.erp_van_chuyen_trang_thai || ""));
-  const ship_su_co = o.trang_thai_giao_hang === "delivery_failed" || o.trang_thai_giao_hang === "returning";
-  const canh_bao_do = xin_huy || tt_yc_vd === "manual_required" || o.erp_van_chuyen_trang_thai === "dead"
-    || o.trang_thai_giao_hang === "delivery_failed";
-  const canh_bao_vang = cho_duyet || cho_dong_bo || cho_doi_soat_vd || doi_tra || ship_su_co || erp_loi_vd;
-  return {
-    cho_duyet, cho_dong_bo, xin_huy, doi_tra, da_thu, tong, con_mo,
-    tt_yc_vd, cho_doi_soat_vd, tao_van_don, erp_loi_vd, erp_retry_duoc,
-    ship_su_co, canh_bao_do, canh_bao_vang,
+function dhNhanTruc(truc, ma) {
+  const m = DH_TRUC_META[truc]?.gia_tri?.[ma];
+  return m ? m[0] : (ma || "—");
+}
+
+function dhTheTruc(truc, ma, phuClass = "") {
+  const m = DH_TRUC_META[truc]?.gia_tri?.[ma];
+  const nhan = m ? m[0] : (ma || "—");
+  const tone = m ? m[1] : "plain";
+  return `<span class="tag tag--${esc(tone)}${phuClass ? " " + esc(phuClass) : ""}">${esc(nhan)}</span>`;
+}
+
+function dhSinhIdempotencyKey(prefix = "don") {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
+/* ---------------- Bộ lọc đa tiêu chí Accordion 8 trục + Kênh + Ngày (Mục 3.1) ---------------- */
+
+function dhTenKenhChuan(maKenh) {
+  const k = String(maKenh || "").trim();
+  if (!k) return "Chưa xác định";
+  if (typeof tenKenhTiepNhan === "function") return tenKenhTiepNhan(k);
+  const bang = {
+    webchat: "Web chat",
+    zalo_personal: "Zalo",
+    zalo_oa: "Zalo OA",
+    facebook: "Facebook",
+    instagram: "Instagram",
+    whatsapp: "WhatsApp",
+    khong_ro: "Chưa xác định",
   };
+  return bang[k] || k;
 }
 
-function dhThanhToanBadge(o) {
-  const da = Number(o.so_tien_da_thu || 0);
-  const tong = Number(o.tong_tien || 0);
-  if (da <= 0) return '<span class="tag tag--plain">Chưa thu</span>';
-  if (tong > 0 && da >= tong) {
-    return `<span class="tag tag--chot" title="${o.da_thu_luc ? "Ghi lúc " + esc(dhFullTime(o.da_thu_luc)) : ""}">Đã thu đủ</span>`;
+function dhXayNhomBoLoc() {
+  const dsKenh = (dhState.availableChannels || [])
+    .filter((k) => k && k !== "zalocrm" && k !== "chatwoot" && k !== "phong_thu");
+  const kenhHopNhat = [...new Set(["webchat", "zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", ...dsKenh])];
+  const nhom = [
+    {
+      key: "kenh",
+      label: "Kênh tiếp nhận",
+      options: kenhHopNhat.map((k) => ({ value: k, label: dhTenKenhChuan(k) })),
+    },
+  ];
+  for (const truc of ["phe_duyet", "thuong_mai", "giu_hang", "van_chuyen", "thanh_toan", "doi_tra", "hoan_tien", "dong_bo"]) {
+    const meta = DH_TRUC_META[truc];
+    nhom.push({
+      key: truc,
+      label: meta.ten,
+      options: Object.entries(meta.gia_tri).map(([val, [nhan]]) => ({ value: val, label: nhan })),
+    });
   }
-  return `<span class="tag tag--duyet" title="Đã thu ${esc(vnd(da))}">Thu ${esc(vnd(da))}</span>`;
+  return nhom;
 }
 
-function dhVanChuyenCell(o, st) {
-  if (st.cho_doi_soat_vd) {
-    const tone = st.tt_yc_vd === "manual_required" ? "huy" : "duyet";
-    return `<span class="dh-stack"><span class="tag tag--${tone}">${esc(VAN_DON_YEU_CAU_LABEL[st.tt_yc_vd] || st.tt_yc_vd)}</span>`
-      + `<span class="dh-sub">${esc(o.van_don_client_order_code || o.ma_don)}</span></span>`;
-  }
-  if (!o.ma_van_don) {
-    if (o.trang_thai === "da_chot" && VAN_CHUYEN && !VAN_CHUYEN.that) {
-      return '<span class="dh-stack"><span class="dh-sub" style="margin-top:0">Chưa tạo vận đơn</span>'
-        + '<span class="dh-sub">Chưa kích hoạt vận chuyển</span></span>';
-    }
-    return '<span class="dh-sub" style="margin-top:0">Chưa tạo vận đơn</span>';
-  }
-  const g = o.trang_thai_giao_hang || "";
-  const nhan = g ? dhCapFirst(NHAN_GIAO[g] || g) : "Chưa rõ trạng thái";
-  const tone = g === "delivered" ? "chot"
-    : (g === "delivery_failed" || g === "cancelled") ? "huy"
-      : (g === "returning" || g === "returned" || g === "ready_to_pick") ? "duyet"
-        : "plain";
-  const hang = o.don_vi_van_chuyen ? o.don_vi_van_chuyen.toUpperCase() + " · " : "";
-  return `<span class="dh-stack"><span class="tag tag--${tone}">${esc(nhan)}</span>`
-    + `<span class="dh-sub">${esc(hang + o.ma_van_don)}</span></span>`;
-}
+function dhDamBaoPopoverLoc() {
+  if (dhPopLocCtrl || typeof window.spTaoFilterPopover !== "function") return dhPopLocCtrl;
+  const nut = $("#dhNutLoc");
+  const khung = $("#dhPopLoc");
+  const dem = $("#dhDemLoc");
+  if (!nut || !khung) return null;
 
-/* Hành động theo trạng thái & quyền: 1 nút chính + menu "⋯" cho thao tác phụ. */
-function dhHanhDong(o) {
-  const st = dhTinhTrang(o);
-  const sua = dhCoSua();
-  let chinh = null;
-  const them = [];
-  if (sua) {
-    if (st.cho_duyet) {
-      chinh = { attr: `data-oapprove="${o.id}"`, nhan: "Duyệt", lop: "btn--go" };
-    } else if (st.cho_doi_soat_vd) {
-      chinh = { attr: `data-odoisoat="${o.id}"`, nhan: "Kiểm tra GHN", lop: "btn--primary" };
-    } else if (st.tao_van_don) {
-      chinh = { attr: `data-ovandon="${o.id}" data-omadon="${esc(o.ma_don)}"`, nhan: "Tạo vận đơn", lop: "btn--go" };
-    } else if (st.con_mo) {
-      chinh = {
-        attr: `data-odathu="${o.id}" data-ma="${esc(o.ma_don)}" data-goi-y="${Number(o.tong_tien || 0) + Number(o.phi_van_chuyen || 0)}" data-da-thu="${st.da_thu}"`,
-        nhan: "Xác nhận đã nhận tiền",
-        lop: "btn--ghost",
+  dhPopLocCtrl = window.spTaoFilterPopover({
+    nutEl: nut,
+    popEl: khung,
+    demEl: dem,
+    accordion: true,
+    layNhom: () => dhXayNhomBoLoc(),
+    layGiaTri: () => dhState.boLoc,
+    onApply: (giaTriMoi) => {
+      dhState.boLoc = {
+        kenh: giaTriMoi.kenh || [],
+        phe_duyet: giaTriMoi.phe_duyet || [],
+        thuong_mai: giaTriMoi.thuong_mai || [],
+        giu_hang: giaTriMoi.giu_hang || [],
+        van_chuyen: giaTriMoi.van_chuyen || [],
+        thanh_toan: giaTriMoi.thanh_toan || [],
+        doi_tra: giaTriMoi.doi_tra || [],
+        hoan_tien: giaTriMoi.hoan_tien || [],
+        dong_bo: giaTriMoi.dong_bo || [],
       };
-    }
-
-    if (st.con_mo && !(chinh && chinh.attr.includes("data-odathu"))) {
-      them.push({
-        attr: `data-odathu="${o.id}" data-ma="${esc(o.ma_don)}" data-goi-y="${Number(o.tong_tien || 0) + Number(o.phi_van_chuyen || 0)}" data-da-thu="${st.da_thu}"`,
-        nhan: "Xác nhận đã nhận tiền",
-        goiY: "Cập nhật số tiền khách đã chuyển khoản",
-      });
-    }
-    if (st.tao_van_don && !(chinh && chinh.attr.includes("data-ovandon"))) {
-      them.push({
-        attr: `data-ovandon="${o.id}" data-omadon="${esc(o.ma_don)}"`,
-        nhan: "Tạo vận đơn",
-        goiY: `Đẩy vận đơn sang ${VAN_CHUYEN?.ten_hang || (VAN_CHUYEN?.hang || "hãng").toUpperCase()}`,
-      });
-    }
-    if (st.cho_doi_soat_vd) {
-      them.push({
-        attr: `data-oxnvandon="${o.id}" data-omadon="${esc(o.ma_don)}" data-oref="${esc(o.van_don_client_order_code || o.ma_don)}"`,
-        nhan: "Xác nhận GHN thủ công…",
-        goiY: "Đối chiếu kết quả trên cổng GHN",
-        nguy: true,
-      });
-    }
-    if (st.erp_retry_duoc) {
-      them.push({
-        attr: `data-oerpretry="${o.id}"`,
-        nhan: "Thử lại đồng bộ ERP",
-        goiY: "Đẩy lại mã vận đơn sang Sales Order ERPNext",
-      });
-    }
-    if (o.trang_thai !== "da_huy" && o.trang_thai !== "da_giao") {
-      them.push({
-        attr: `data-ocancel="${o.id}"`,
-        nhan: "Huỷ đơn",
-        goiY: o.ma_van_don
-          ? "Chặn huỷ nếu hàng đã bàn giao hãng (BUG-17-04)"
-          : "Huỷ đơn nội bộ và hoàn tồn nếu đủ điều kiện",
-        nguy: true,
-      });
-    }
-  }
-  return { chinh, them };
-}
-
-function dhVeNutNhom(o, trongNgan = false) {
-  const { chinh, them } = dhHanhDong(o);
-  const nutChinh = chinh
-    ? `<button type="button" class="btn btn--sm ${chinh.lop}" ${chinh.attr}>${esc(chinh.nhan)}</button>`
-    : (!trongNgan ? `<button type="button" class="btn btn--sm btn--ghost" data-omo="${o.id}">Chi tiết</button>` : "");
-  const nutThem = them.length ? `<details class="hd-them${trongNgan ? " cvx-them" : ""}">
-      <summary class="btn btn--sm btn--ghost" aria-label="Thao tác khác" title="Thao tác khác">⋯</summary>
-      <div class="hd-them__menu" role="menu">${them.map((m) =>
-    `<button type="button" class="hd-them__muc${m.nguy ? " cvx-them__nguy" : ""}" role="menuitem" ${m.attr}>
-          <span class="hd-them__ten">${esc(m.nhan)}</span><span class="hd-them__goiy">${esc(m.goiY)}</span></button>`).join("")}
-      </div>
-    </details>` : "";
-  return `<span class="dh-act-grp">${nutChinh}${nutThem}</span>`;
-}
-
-function dhVeKpi(kpi) {
-  const el = $("#orderKpi");
-  if (!el || !kpi) return;
-  const cur = dhState.status;
-  el.innerHTML = [
-    ["all", "Tổng đơn", kpi.tong_don, "trong phạm vi kênh"],
-    ["cho_duyet", "Chờ duyệt", kpi.cho_duyet, "cần nhân viên xác nhận"],
-    ["da_chot", "Đã chốt", kpi.da_chot, "đã xác nhận đơn hàng"],
-    ["can_xu_ly", "Cần xử lý", kpi.can_xu_ly, "xin huỷ, đối soát, lỗi giao/ERP"],
-  ].map(([key, label, count, hint]) => `<button type="button" class="readout__cell${cur === key ? " is-on" : ""}" data-okpi="${key}" aria-pressed="${cur === key}">
-    <span class="readout__label">${label}</span><span class="readout__value">${num(count)}</span>
-    <span class="readout__unit">${hint}</span></button>`).join("");
-}
-
-function dhCapNhatChip(dem) {
-  if (!dem) return;
-  $$("#orderfilter [data-ocnt]").forEach((b) => {
-    const k = b.dataset.ocnt;
-    b.textContent = dem[k] != null ? `(${dem[k]})` : "";
+      dhState.kpiNhanh = "all";
+      dhState.page = 1;
+      loadOrders();
+    },
   });
-  $$("#orderfilter .chip").forEach((c) => {
-    c.classList.toggle("is-on", c.dataset.ostatus === dhState.status);
-  });
+  return dhPopLocCtrl;
 }
 
 function dhCoLoc() {
-  return dhState.status !== "all" || !!dhState.q || dhState.channel !== "all"
-    || dhState.thanh_toan !== "all" || dhState.van_chuyen !== "all"
-    || !!dhState.tu_ngay || !!dhState.den_ngay;
+  if ((dhState.q || "").trim()) return true;
+  if (dhState.kpiNhanh && dhState.kpiNhanh !== "all") return true;
+  if (dhState.tu_ngay || dhState.den_ngay) return true;
+  return Object.values(dhState.boLoc || {}).some((ds) => Array.isArray(ds) && ds.length > 0);
 }
 
-function dhVeBang(items) {
-  const box = $("#orders");
+function dhDatLaiBoLoc() {
+  dhState.q = "";
+  dhState.kpiNhanh = "all";
+  dhState.tu_ngay = "";
+  dhState.den_ngay = "";
+  dhState.boLoc = {
+    kenh: [],
+    phe_duyet: [],
+    thuong_mai: [],
+    giu_hang: [],
+    van_chuyen: [],
+    thanh_toan: [],
+    doi_tra: [],
+    hoan_tien: [],
+    dong_bo: [],
+  };
+  dhState.page = 1;
+  const oTim = $("#orderSearch");
+  if (oTim) oTim.value = "";
+  const oTu = $("#orderFrom");
+  if (oTu) oTu.value = "";
+  const oDen = $("#orderTo");
+  if (oDen) oDen.value = "";
+  dhDamBaoPopoverLoc()?.capNhatHuyHieu(dhState.boLoc);
+  loadOrders();
+}
+
+function dhCapNhatQuyenToolbar() {
+  const nutTao = $("#dhNutTaoDon");
+  if (!nutTao) return;
+  // Đúng requirement DH-04: chỉ tài khoản có quyền tạo đơn mới (`don.tao`) và đọc tồn kho (`kho.doc`) mới được mở form tạo đơn
+  const coQuyenTao = coQuyen("don.tao") && coQuyen("kho.doc");
+  nutTao.hidden = !coQuyenTao;
+}
+
+function dhCapNhatChieuCaoToolbar() {
+  const tb = $("#orderToolbar");
+  const panel = tb?.closest(".dh-khung");
+  if (tb && panel) panel.style.setProperty("--dh-toolbar-h", tb.offsetHeight + "px");
+}
+
+/* ---------------- 4 Thẻ thống kê KPI & Bảng 9 cột Đơn hàng (Mục 3.1) ---------------- */
+
+function dhVeKpi(kpis) {
+  const box = $("#orderKpi");
   if (!box) return;
-  if (!items.length) {
-    box.innerHTML = `<p class="empty">${dhCoLoc()
-      ? "Không có đơn hàng nào khớp bộ lọc hiện tại."
-      : "Chưa có đơn hàng nào."}</p>`;
+  if (!kpis) {
+    box.innerHTML = [
+      ["Tổng đơn", "—", "Đang tải dữ liệu đơn hàng"],
+      ["Chờ duyệt", "—", "Chưa lập Sales Order · 0 giữ hàng"],
+      ["Đã chốt", "—", "Đã đồng bộ ERPNext ổn định"],
+      ["Cần xử lý", "—", "Chờ duyệt · đối soát · hoàn tiền · giao lỗi"],
+    ].map(([nhan, val, phu]) => `
+      <div class="readout__cell readout__cell--tinh">
+        <span class="readout__label">${esc(nhan)}</span>
+        <span class="readout__value">${esc(val)}</span>
+        <span class="readout__unit">${esc(phu)}</span>
+      </div>`).join("");
     return;
   }
 
-  const rowsHtml = items.map((o) => {
-    const st = dhTinhTrang(o);
-    const cls = (dhState.openId === o.id ? " is-on" : "")
-      + (st.canh_bao_do ? " is-alert" : st.canh_bao_vang ? " is-warn" : "");
-    const coTag = [
-      st.xin_huy ? '<span class="tag tag--halt">Xin huỷ</span>' : "",
-      st.doi_tra ? `<span class="tag tag--duyet">Đổi/trả</span>` : "",
-      o.erp_van_chuyen_trang_thai === "dead" ? '<span class="tag tag--huy">Lỗi ERP</span>' : "",
-    ].filter(Boolean).join(" ");
-    return `<tr class="dh-tr${cls}" data-orow="${o.id}">
-      <td>
-        <button type="button" class="dh-code" data-omo="${o.id}">${esc(o.ma_don)}</button>
-        ${o.erp_ma_don ? `<span class="dh-sub">ERP: ${esc(o.erp_ma_don)}</span>` : ""}
-      </td>
-      <td class="dh-col-cust">
-        <span class="dh-cust">${esc(o.khach_ten)}</span>
-        <span class="dh-sub">${esc(o.khach_sdt || "—")}</span>
-      </td>
-      <td>${srcBadge(o.channel, o.nen_tang, o.acc_channel, o.cv_channel)}</td>
-      <td>
-        <span class="dh-stack">
-          <span class="tag tag--${ORDER_TONE[o.trang_thai] || "plain"}">${esc(ORDER_LABEL[o.trang_thai] || o.trang_thai)}</span>
-          ${coTag ? `<span>${coTag}</span>` : ""}
-        </span>
-      </td>
-      <td>${dhThanhToanBadge(o)}</td>
-      <td class="dh-col-ship">${dhVanChuyenCell(o, st)}</td>
-      <td class="is-num"><b>${vnd(o.tong_tien)}</b></td>
-      <td class="dh-col-time" title="${esc(dhFullTime(o.created_at))}">${clock(o.created_at)}</td>
-      <td class="is-act">${dhVeNutNhom(o, false)}</td>
-    </tr>`;
+  const the = [
+    ["all", "Tổng đơn", num(kpis.tong_don), "trong phạm vi kênh được phân quyền", false],
+    ["cho_duyet", "Chờ duyệt", num(kpis.cho_duyet), "chưa giữ tồn · chờ phê duyệt", Number(kpis.cho_duyet) > 0],
+    ["da_chot", "Đã chốt", num(kpis.da_chot), "đã xác nhận & đồng bộ ERPNext", false],
+    ["can_xu_ly", "Cần xử lý", num(kpis.can_xu_ly), kpis.cho_doi_soat_lenh > 0 ? `${num(kpis.cho_doi_soat_lenh)} đơn chờ đối soát lệnh` : "cần nhân viên kiểm tra", Number(kpis.can_xu_ly) > 0],
+  ];
+
+  box.innerHTML = the.map(([ma, nhan, val, phu, canhBao]) => {
+    const dangChon = dhState.kpiNhanh === ma;
+    return `
+      <button type="button" class="readout__cell${dangChon ? " is-on" : ""}${canhBao ? " dh-kpi--warn" : ""}" data-dh-kpi="${esc(ma)}" aria-pressed="${dangChon}">
+        <span class="readout__label">${esc(nhan)}</span>
+        <span class="readout__value">${esc(val)}</span>
+        <span class="readout__unit">${esc(phu)}</span>
+      </button>`;
+  }).join("");
+}
+
+function dhVeTrangThaiTongHop(o) {
+  const ax = o.axes || {};
+  const the = [];
+  let rowCls = "";
+
+  if (o.has_pending_command || ["chua_ro_ket_qua", "cho_doi_soat", "can_xu_ly_thu_cong", "loi_nghiep_vu"].includes(ax.dong_bo)) {
+    the.push(dhTheTruc("dong_bo", ax.dong_bo || "cho_doi_soat"));
+    rowCls = "is-alert";
+  } else if (ax.phe_duyet === "cho_duyet") {
+    the.push('<span class="tag tag--duyet">Chờ duyệt</span>');
+    the.push('<span class="dh-sub">Chưa giữ hàng</span>');
+    rowCls = "is-warn";
+  } else if (ax.thuong_mai === "da_huy") {
+    the.push('<span class="tag tag--huy">Đã hủy</span>');
+  } else {
+    the.push(dhTheTruc("thuong_mai", ax.thuong_mai || "da_xac_nhan"));
+    if (ax.giu_hang === "da_giu_du") {
+      the.push('<span class="dh-sub">Đã giữ 100% tồn</span>');
+    } else if (ax.giu_hang === "da_xuat_kho") {
+      the.push('<span class="dh-sub">Đã xuất kho</span>');
+    } else if (ax.giu_hang === "cho_xuat_kho_ban_giao") {
+      the.push('<span class="dh-sub">Chờ xuất kho bàn giao</span>');
+      rowCls = rowCls || "is-warn";
+    }
+  }
+
+  if (ax.hoan_tien === "can_hoan_tien") {
+    the.push('<span class="tag tag--huy">Cần hoàn tiền</span>');
+    rowCls = "is-alert";
+  } else if (ax.doi_tra && ax.doi_tra !== "khong_co") {
+    the.push(dhTheTruc("doi_tra", ax.doi_tra));
+    rowCls = rowCls || "is-warn";
+  }
+
+  return { html: `<div class="kho-tt-stack">${the.join("")}</div>`, rowCls };
+}
+
+function dhVeOThanhToan(o) {
+  const ax = o.axes || {};
+  const fin = o.financial || {};
+  const daThu = Number(fin.actual_received_vnd || 0);
+  const conLai = Number(fin.remaining_payable_vnd || 0);
+  const the = [dhTheTruc("thanh_toan", ax.thanh_toan || "chua_thanh_toan")];
+  if (daThu > 0 && conLai > 0) {
+    the.push(`<span class="dh-sub">Đã thu ${esc(vnd0(daThu))} · Còn ${esc(vnd0(conLai))}</span>`);
+  } else if (daThu > 0) {
+    the.push(`<span class="dh-sub">Thực nhận ${esc(vnd0(daThu))}</span>`);
+  } else if (fin.trang_thai_doi_soat_cod === "hang_bao_da_thu_cho_doi_soat") {
+    the.push('<span class="dh-sub">Hãng báo đã thu COD · chờ đối soát</span>');
+  }
+  return `<div class="kho-tt-stack">${the.join("")}</div>`;
+}
+
+function dhVeOVanChuyen(o) {
+  const ax = o.axes || {};
+  const sh = o.shipping || {};
+  const wbSt = sh.waybill_request_status || "not_sent";
+  if (!sh.ma_van_don && VAN_DON_DOI_SOAT_CHAN.has(wbSt)) {
+    return `<div class="kho-tt-stack"><span class="tag tag--duyet">${esc(VAN_DON_YEU_CAU_LABEL[wbSt] || wbSt)}</span></div>`;
+  }
+  const the = [dhTheTruc("van_chuyen", ax.van_chuyen || "chua_tao_van_don")];
+  if (sh.ma_van_don) {
+    const hang = sh.don_vi_van_chuyen ? `${String(sh.don_vi_van_chuyen).toUpperCase()} · ` : "";
+    the.push(`<span class="dh-sub mono">${esc(hang + sh.ma_van_don)}</span>`);
+  }
+  return `<div class="kho-tt-stack">${the.join("")}</div>`;
+}
+
+function dhDongMenuBaCham() {
+  dhState.menuMoId = "";
+  $$("#orders .kho-menu-pop").forEach((el) => { el.hidden = true; });
+  $$("#orders [data-dh-menu]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+}
+
+function dhDanhSachHanhDongPhu(o) {
+  const act = o.allowed_actions || {};
+  const ds = [];
+  if (act.can_approve && coQuyen("don.duyet")) {
+    ds.push({ attr: `data-dh-duyet="${esc(o.id)}"`, nhan: "Phê duyệt & giữ hàng", nguy: false });
+  }
+  if (act.can_record_payment && coQuyen("don.sua")) {
+    ds.push({ attr: `data-dh-thu-tien="${esc(o.id)}"`, nhan: "Ghi nhận thanh toán", nguy: false });
+  }
+  if (act.can_handoff_stock_out && coQuyen("van_chuyen.ban_giao")) {
+    ds.push({ attr: `data-dh-ban-giao="${esc(o.id)}"`, nhan: "Xuất kho bàn giao", nguy: false });
+  }
+  if (act.can_reconcile_command && (coQuyen("don.duyet") || coQuyen("don.sua") || coQuyen("don.tao") || coQuyen("van_chuyen.ban_giao"))) {
+    ds.push({ attr: `data-dh-doi-soat="${esc(o.id)}"`, nhan: "Đối soát giao dịch", nguy: false });
+  }
+  // Nút Hủy đơn chỉ nằm trong menu phụ ⋯ (không đặt nút đỏ thường trực trên từng dòng)
+  if (act.can_cancel && coQuyen("don.sua")) {
+    ds.push({ attr: `data-dh-huy="${esc(o.id)}"`, nhan: "Hủy đơn hàng", nguy: true });
+  }
+  return ds;
+}
+
+function dhVeDanhSach() {
+  dhCapNhatQuyenToolbar();
+  const dsEl = $("#orders");
+  const pagerEl = $("#orderPager");
+  const resetBtn = $("#orderReset");
+  if (resetBtn) resetBtn.hidden = !dhCoLoc();
+  if (!dsEl) return;
+  dsEl.setAttribute("aria-busy", dhState.dangTai ? "true" : "false");
+
+  if (dhState.dangTai && !dhState.items.length && !dhState.loiTai) {
+    dsEl.innerHTML = '<p class="empty" role="status">Đang tải danh sách đơn hàng…</p>';
+    if (pagerEl) pagerEl.hidden = true;
+    return;
+  }
+
+  if (dhState.loiTai) {
+    dsEl.innerHTML = window.spVeKhungLoiERP
+      ? window.spVeKhungLoiERP(dhState.loiTai, "data-dh-tai-lai")
+      : `<div class="dh-empty"><p class="empty">${esc(dhState.loiTai.thongDiep || "Không tải được đơn hàng")}</p><button type="button" class="btn btn--sm" data-dh-tai-lai="1">Thử lại</button></div>`;
+    if (pagerEl) pagerEl.hidden = true;
+    return;
+  }
+
+  if (!dhState.items.length) {
+    dsEl.innerHTML = dhCoLoc()
+      ? `<div class="dh-empty"><p class="empty">Không có đơn hàng nào khớp điều kiện tìm kiếm hoặc bộ lọc hiện tại.</p><button type="button" class="btn btn--sm" data-dh-xoa-loc="1">Đặt lại bộ lọc</button></div>`
+      : '<div class="dh-empty"><p class="empty">Chưa có đơn hàng nào trong phạm vi kênh được phân quyền.</p></div>';
+    if (pagerEl) pagerEl.hidden = true;
+    return;
+  }
+
+  const coSua = coQuyen("don.sua");
+  const rowsHtml = dhState.items.map((o) => {
+    const tt = dhVeTrangThaiTongHop(o);
+    const rec = o.receiver || {};
+    const c360 = o.customer_360 || null;
+    const fin = o.financial || {};
+    const act = o.allowed_actions || {};
+    const khacNguoiNhan = c360 && c360.display_name && rec.receiver_name && c360.display_name.trim() !== rec.receiver_name.trim();
+    const kenhHtml = typeof srcBadge === "function"
+      ? srcBadge(o.channel, o.nen_tang)
+      : `<span class="tag tag--plain">${esc(dhTenKenhChuan(o.nen_tang || o.channel))}</span>`;
+    const dsPhu = dhDanhSachHanhDongPhu(o);
+    const menuHtml = dsPhu.length ? `
+      <div class="kho-menu-boc">
+        <button type="button" class="btn btn--sm btn--ghost kho-menu-nut" data-dh-menu="${esc(o.id)}" aria-label="Thao tác khác cho đơn ${esc(o.ma_don)}" aria-expanded="false">⋯</button>
+        <div class="kho-menu-pop" role="menu" hidden>
+          ${dsPhu.map((m) => `<button type="button" class="kho-menu-muc${m.nguy ? " kho-menu-muc--canh-bao" : ""}" role="menuitem" ${m.attr}>${esc(m.nhan)}</button>`).join("")}
+        </div>
+      </div>` : "";
+
+    const uuDaiSub = o.applied_voucher_code
+      ? `<div class="dh-sub">Voucher: <code>${esc(o.applied_voucher_code)}</code></div>`
+      : (Number(fin.promo_discount_vnd || 0) > 0 ? `<div class="dh-sub">Giảm KM: -${esc(vnd0(fin.promo_discount_vnd))}</div>` : "");
+
+    return `
+      <tr class="dh-tr ${tt.rowCls}${dhState.openId === o.id ? " is-on" : ""}" data-dh-row="${esc(o.id)}">
+        <td class="dh-ma">
+          <button type="button" class="nk-act-btn mono" data-dh-xem="${esc(o.id)}">${esc(o.ma_don)}</button>
+          <div class="dh-sub">${o.erp_ma_don ? `${esc(o.erp_ma_don)} · rev ${num(o.erp_order_revision)}` : `${num(o.total_qty)} SP · chưa lập SO`}</div>
+        </td>
+        <td>
+          <div class="dh-khach">${esc(rec.receiver_name || c360?.display_name || "Khách hàng")}</div>
+          <div class="dh-sub mono">${esc(rec.receiver_phone || c360?.primary_phone || "—")}</div>
+          ${khacNguoiNhan ? `<div class="dh-sub">Hồ sơ: ${esc(c360.display_name)}</div>` : ""}
+        </td>
+        <td>${kenhHtml}</td>
+        <td>${tt.html}</td>
+        <td>${dhVeOThanhToan(o)}</td>
+        <td>${dhVeOVanChuyen(o)}</td>
+        <td class="is-num dh-money">
+          <b>${esc(vnd0(fin.payable_total_vnd))}</b>
+          ${uuDaiSub}
+        </td>
+        <td class="dh-time">
+          <div>${esc(typeof clock === "function" ? clock(o.created_at) : dhFullTime(o.created_at))}</div>
+          <div class="dh-sub">${esc(dhFullTime(o.created_at))}</div>
+        </td>
+        <td class="is-act kho-act-col">
+          <div class="kho-act-wrap">
+            <button type="button" class="btn btn--sm btn--ghost" data-dh-xem="${esc(o.id)}">Xem chi tiết</button>
+            ${act.can_amend && coSua ? `<button type="button" class="btn btn--sm" data-dh-sua="${esc(o.id)}">Sửa</button>` : ""}
+            ${menuHtml}
+          </div>
+        </td>
+      </tr>`;
   }).join("");
 
-  const cardsHtml = items.map((o) => {
-    const st = dhTinhTrang(o);
-    const cls = (dhState.openId === o.id ? " is-on" : "")
-      + (st.canh_bao_do ? " is-alert" : st.canh_bao_vang ? " is-warn" : "");
-    return `<article class="dh-card${cls}" data-orow="${o.id}">
-      <div class="dh-card__top">
-        <button type="button" class="dh-code" data-omo="${o.id}">${esc(o.ma_don)}</button>
-        <span class="tag tag--${ORDER_TONE[o.trang_thai] || "plain"}">${esc(ORDER_LABEL[o.trang_thai] || o.trang_thai)}</span>
-      </div>
-      <div class="dh-card__mid">
-        <span><b>${esc(o.khach_ten)}</b> · ${esc(o.khach_sdt || "—")}</span>
-        ${srcBadge(o.channel, o.nen_tang, o.acc_channel, o.cv_channel)}
-      </div>
-      <div class="dh-card__mid">
-        <span>${dhThanhToanBadge(o)}</span>
-        <span>${dhVanChuyenCell(o, st)}</span>
-      </div>
-      <div class="dh-card__bot">
-        <span><b>${vnd(o.tong_tien)}</b> · <span style="color:hsl(var(--muted-foreground))">${clock(o.created_at)}</span></span>
-        ${dhVeNutNhom(o, false)}
-      </div>
-    </article>`;
+  const cardsHtml = dhState.items.map((o) => {
+    const tt = dhVeTrangThaiTongHop(o);
+    const rec = o.receiver || {};
+    const fin = o.financial || {};
+    const act = o.allowed_actions || {};
+    const kenhHtml = typeof srcBadge === "function"
+      ? srcBadge(o.channel, o.nen_tang)
+      : `<span class="tag tag--plain">${esc(dhTenKenhChuan(o.nen_tang || o.channel))}</span>`;
+    return `
+      <article class="dh-card ${tt.rowCls}" data-dh-card="${esc(o.id)}">
+        <div class="dh-card__top">
+          <div>
+            <b class="mono">${esc(o.ma_don)}</b>
+            <div class="dh-sub">${o.erp_ma_don ? `${esc(o.erp_ma_don)} · rev ${num(o.erp_order_revision)}` : "Chưa lập Sales Order"}</div>
+          </div>
+          ${tt.html}
+        </div>
+        <div class="dh-card__mid">
+          <span><b>${esc(rec.receiver_name || "Khách hàng")}</b> · <span class="mono">${esc(rec.receiver_phone || "—")}</span></span>
+          <b>${esc(vnd0(fin.payable_total_vnd))}</b>
+        </div>
+        <div class="dh-card__meta">
+          ${kenhHtml}
+          ${dhTheTruc("thanh_toan", o.axes?.thanh_toan || "chua_thanh_toan")}
+          ${dhTheTruc("van_chuyen", o.axes?.van_chuyen || "chua_tao_van_don")}
+          <span>${esc(dhFullTime(o.created_at))}</span>
+        </div>
+        <div class="dh-card__bot kho-card__bot">
+          <button type="button" class="btn btn--sm btn--ghost" data-dh-xem="${esc(o.id)}">Xem chi tiết</button>
+          ${act.can_amend && coSua ? `<button type="button" class="btn btn--sm" data-dh-sua="${esc(o.id)}">Sửa</button>` : ""}
+          ${act.can_approve && coQuyen("don.duyet") ? `<button type="button" class="btn btn--sm btn--primary" data-dh-duyet="${esc(o.id)}">Phê duyệt</button>` : ""}
+          ${act.can_record_payment && coSua ? `<button type="button" class="btn btn--sm" data-dh-thu-tien="${esc(o.id)}">Thanh toán</button>` : ""}
+        </div>
+      </article>`;
   }).join("");
 
-  box.innerHTML = `<div class="dh-table-wrap">
+  dsEl.innerHTML = `
+    <div class="dh-table-wrap">
       <table class="dh-table">
         <thead>
           <tr>
@@ -353,450 +646,307 @@ function dhVeBang(items) {
             <th>Vận chuyển</th>
             <th class="is-num">Tổng tiền</th>
             <th>Thời gian</th>
-            <th class="is-act">Thao tác</th>
+            <th class="is-act kho-act-col">Thao tác</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
     <div class="dh-cards">${cardsHtml}</div>`;
+
+  if (typeof window.spVePhanTrang === "function") {
+    window.spVePhanTrang(pagerEl, {
+      page: dhState.page,
+      pageSize: dhState.pageSize,
+      total: dhState.total,
+      attr: "data-opage",
+    });
+  }
 }
 
-function dhVePhanTrang(total, page, totalPages, pageSize) {
-  const el = $("#orderPager");
-  if (!el) return;
-  if (total <= 0) { el.hidden = true; el.innerHTML = ""; return; }
-  el.hidden = false;
-  const tu = (page - 1) * pageSize + 1;
-  const den = Math.min(total, page * pageSize);
-  el.innerHTML = `<span>Hiển thị <b>${tu}–${den}</b> / <b>${total}</b> đơn hàng</span>
-    <span class="dh-pager__nav">
-      <button type="button" class="btn btn--sm btn--ghost" data-opage="${page - 1}"${page <= 1 ? " disabled" : ""}>← Trước</button>
-      <span>Trang ${page}/${totalPages}</span>
-      <button type="button" class="btn btn--sm btn--ghost" data-opage="${page + 1}"${page >= totalPages ? " disabled" : ""}>Sau →</button>
-    </span>`;
-}
+/* ---------------- Tải dữ liệu từ /api/don-hang-thuong-mai ---------------- */
 
+async function loadOrders(tuyChon = {}) {
+  dhGanSuKien();
+  await dhKhoiPhucLenhTreo(false);
 
-/* ---------------- thực thi hành động đơn hàng ---------------- */
+  const imLang = Boolean(tuyChon && tuyChon.imLang);
+  if (imLang && dhState.menuMoId) return;
 
-async function dhXuLyNut(btn) {
-  const menu = btn.closest("details");
-  if (menu) menu.open = false;
-
-  if (btn.dataset.oapprove) {
-    btn.disabled = true;
-    try {
-      const r = await api("/orders/" + btn.dataset.oapprove + "/approve", { method: "POST" });
-      if (r.erp === "tu_choi") toast("ERP từ chối đơn " + r.ma_don + " — đơn đã huỷ, hàng trả về kho. " + (r.erp_loi || ""), true);
-      else if (r.erp === "cho_lai") toast("Đã duyệt " + r.ma_don + ", nhưng chưa vào được ERP — máy tự thử lại.", true);
-      else toast(r.erp_ma_don ? "Đã duyệt " + r.ma_don + " · ERP " + r.erp_ma_don + "." : "Đã duyệt đơn " + r.ma_don + ".");
-    } catch (e) { toast(e.message, true); }
-    finally { btn.disabled = false; await loadOrders(); }
-    return;
+  const seq = ++dhState.listRequest;
+  if (!imLang) {
+    dhState.dangTai = true;
+    dhState.loiTai = null;
+    dhVeDanhSach();
   }
 
-  if (btn.dataset.ocancel) {
-    btn.disabled = true;
-    try {
-      const r = await api("/orders/" + btn.dataset.ocancel + "/cancel", { method: "POST" });
-      const nhac = [r.can_huy_tay, r.can_hoan_tien].filter(Boolean).join(" ");
-      if (nhac) toast("Đã huỷ " + r.ma_don + ". " + nhac, true);
-      else toast("Đã huỷ đơn.");
-    } catch (e) { toast(e.message, true); }
-    finally { btn.disabled = false; await loadOrders(); }
-    return;
+  const p = new URLSearchParams();
+  if ((dhState.q || "").trim()) p.set("q", dhState.q.trim());
+  if (dhState.tu_ngay) p.set("tu_ngay", dhState.tu_ngay);
+  if (dhState.den_ngay) p.set("den_ngay", dhState.den_ngay);
+  p.set("limit", String(dhState.pageSize));
+  p.set("offset", String(Math.max(0, (dhState.page - 1) * dhState.pageSize)));
+
+  if (dhState.kpiNhanh === "cho_duyet") {
+    p.append("phe_duyet", "cho_duyet");
+  } else if (dhState.kpiNhanh === "da_chot") {
+    p.append("thuong_mai", "da_xac_nhan");
+    p.append("thuong_mai", "da_ban_giao");
+    p.append("thuong_mai", "hoan_tat");
+    p.append("dong_bo", "da_dong_bo");
+  } else if (dhState.kpiNhanh === "can_xu_ly") {
+    p.set("can_xu_ly", "true");
   }
 
-  if (btn.dataset.odathu) {
-    const daCo = Number(btn.dataset.daThu || 0);
-    const d = await hoiHop({
-      tieu_de: `Xác nhận đã nhận tiền · ${btn.dataset.ma}`,
-      phu: "Đối chiếu sao kê ngân hàng trước khi ghi — hệ thống không đọc được tài khoản. "
-        + "Vận đơn tạo sau đó chỉ thu hộ phần còn lại.",
-      truong: [
-        {
-          name: "so_tien", label: "Tổng số tiền đã nhận (đồng)", type: "number",
-          value: daCo > 0 ? daCo : btn.dataset.goiY, min: 1, step: 1, required: true
-        },
-        { name: "ghi_chu", label: "Ghi chú", hint: "mã giao dịch ngân hàng…", maxlength: 300 },
-      ],
-      nut: "Xác nhận đã nhận tiền",
-    });
-    if (!d) return;
-    try {
-      const r = await api("/orders/" + btn.dataset.odathu + "/da-thu-tien", {
-        method: "POST",
-        body: JSON.stringify({ so_tien: parseInt(d.so_tien, 10), ghi_chu: d.ghi_chu || "" }),
-      });
-      if (r.can_sua_cod) toast("Đã ghi " + vnd(r.so_tien_da_thu) + ". " + r.can_sua_cod, true);
-      else toast("Đã ghi nhận " + vnd(r.so_tien_da_thu) + " cho đơn " + r.ma_don
-        + " · còn thu hộ " + vnd(r.thu_ho_cod) + ".");
-      await loadOrders();
-    } catch (e) { toast(e.message, true); }
-    return;
-  }
-
-  if (btn.dataset.ovandon) {
-    const oid = btn.dataset.ovandon;
-    const maDon = btn.dataset.omadon || "";
-    btn.disabled = true;
-    try {
-      try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh" + "?chi_tiet=1"); }
-      catch { /* giữ cấu hình gần nhất nếu tạm mất kết nối */ }
-      if (!VAN_CHUYEN || !VAN_CHUYEN.that) {
-        toast((VAN_CHUYEN && VAN_CHUYEN.ly_do_chua_san_sang)
-          || "Hiện đang ngừng sử dụng dịch vụ vận chuyển. Kích hoạt GHN hoặc GHTK trong Kết nối & Tích hợp.", true);
-        return;
-      }
-      const guiTaoVanDon = async (ch, canhBaoDoi = "") => {
-        const tenHang = ch.ten_hang || String(ch.hang || "").toUpperCase();
-        const anhHuong = [
-          `Đơn vị vận chuyển: ${tenHang}.`,
-          ...(ch.tai_khoan_tom_tat ? [`Tài khoản / Kho: ${ch.tai_khoan_tom_tat}.`] : []),
-          "Vận đơn sẽ được tạo trực tiếp trên hãng đang thiết lập và tự động nhắn mã cho khách.",
-        ];
-        const ok = await hoiHop({
-          tieu_de: maDon ? `Xác nhận tạo vận đơn · ${maDon}` : "Xác nhận tạo vận đơn",
-          phu: "Hệ thống tạo vận đơn bằng đơn vị vận chuyển đang được quản trị viên thiết lập.",
-          canh_bao: canhBaoDoi ? { tieu_de: "Cấu hình vận chuyển vừa thay đổi", muc: [canhBaoDoi] } : null,
-          anh_huong: anhHuong,
-          nut: `Tạo vận đơn (${String(ch.hang || "").toUpperCase()})`,
-        });
-        if (!ok) return;
-        try {
-          const r = await api("/orders/" + oid + "/van-don", {
-            method: "POST",
-            body: JSON.stringify({ hang: ch.hang, van_tay_van_hanh: ch.van_tay_van_hanh || "" }),
-          });
-          toast(r.da_co_san ? "Đơn đã có vận đơn " + r.ma_van_don + "."
-            : "Đã tạo vận đơn " + r.ma_van_don + " và nhắn mã cho khách.");
-        } catch (err) {
-          const ct = err && err.chi_tiet;
-          if (err && err.ma === 409 && ct
-              && (ct.ma_loi === "cau_hinh_van_chuyen_da_doi" || ct.ma_loi === "sai_hang_van_chuyen")
-              && ct.cau_hinh_moi && ct.cau_hinh_moi.that) {
-            VAN_CHUYEN = ct.cau_hinh_moi;
-            await guiTaoVanDon(ct.cau_hinh_moi, err.message);
-            return;
-          }
-          throw err;
-        }
-      };
-      await guiTaoVanDon(VAN_CHUYEN);
-    } catch (e) { toast(e.message, true); }
-    finally { btn.disabled = false; await loadOrders(); }
-    return;
-  }
-
-  if (btn.dataset.odoisoat) {
-    btn.disabled = true;
-    try {
-      const r = await api("/orders/" + btn.dataset.odoisoat + "/shipping-reconcile", { method: "POST" });
-      if (r.ok && r.ma_van_don) toast("Đã đối soát GHN: khôi phục vận đơn " + r.ma_van_don + ".");
-      else toast(r.ly_do_chan || r.loi || "Chưa xác nhận được trên GHN; cần kiểm tra thủ công.", true);
-    } catch (e) { toast(e.message, true); }
-    finally { btn.disabled = false; await loadOrders(); }
-    return;
-  }
-
-  if (btn.dataset.oerpretry) {
-    btn.disabled = true;
-    try {
-      const r = await api("/orders/" + btn.dataset.oerpretry + "/shipping-erp-retry", { method: "POST" });
-      toast(r.ok ? `Đồng bộ ERP: ${ERP_SHIP_LABEL[r.trang_thai] || r.trang_thai}.`
-        : (r.loi || "Đồng bộ ERP chưa thành công — máy sẽ thử lại."), !r.ok);
-    } catch (e) { toast(e.message, true); }
-    finally { btn.disabled = false; await loadOrders(); }
-    return;
-  }
-
-  if (btn.dataset.oxnvandon) {
-    const d = await hoiHop({
-      tieu_de: `Xác nhận GHN thủ công · ${btn.dataset.omadon}`,
-      phu: `Mã tham chiếu client_order_code: ${btn.dataset.oref}. Kiểm tra cổng GHN trước khi xác nhận.`,
-      truong: [
-        {
-          name: "ket_qua",
-          label: "Kết quả kiểm tra trên cổng GHN",
-          type: "select",
-          value: "da_co_van_don",
-          options: [
-            { value: "da_co_van_don", label: "GHN đã tạo vận đơn (nhập mã vận đơn bên dưới)" },
-            { value: "chua_tao_tren_ghn", label: "GHN chưa tạo đơn — mở khoá tạo lại với cùng mã tham chiếu" },
-          ],
-          required: true,
-        },
-        { name: "ma_van_don", label: "Mã vận đơn GHN (bắt buộc nếu GHN đã tạo)", placeholder: "Ví dụ: L8XYZ9", maxlength: 64 },
-        { name: "ghi_chu", label: "Bằng chứng / ghi chú đối soát", type: "textarea", rows: 2, required: true, maxlength: 500, placeholder: "Ví dụ: Đã kiểm tra cổng GHN ShopId..., không có đơn / đã có mã..." },
-      ],
-      nut: "Xác nhận",
-      nguy_hiem: true,
-    });
-    if (!d) return;
-    if (d.ket_qua === "da_co_van_don" && !d.ma_van_don) {
-      toast("Vui lòng nhập mã vận đơn GHN khi chọn GHN đã tạo.", true);
-      return;
+  for (const key of ["kenh", "phe_duyet", "thuong_mai", "giu_hang", "van_chuyen", "thanh_toan", "doi_tra", "hoan_tien", "dong_bo"]) {
+    for (const val of (dhState.boLoc[key] || [])) {
+      p.append(key, val);
     }
-    try {
-      const r = await api("/orders/" + btn.dataset.oxnvandon + "/shipping-manual-confirm", {
-        method: "POST",
-        body: JSON.stringify({
-          ket_qua: d.ket_qua,
-          ma_van_don: d.ma_van_don || "",
-          ghi_chu: d.ghi_chu || "",
-        }),
-      });
-      toast(r.ma_van_don
-        ? `Đã xác nhận vận đơn ${r.ma_van_don}.`
-        : "Đã xác nhận GHN chưa tạo đơn — có thể tạo vận đơn lại.");
-      await loadOrders();
-    } catch (e) { toast(e.message, true); }
+  }
+
+  try {
+    const data = await api(`/don-hang-thuong-mai?${p.toString()}`);
+    if (seq !== dhState.listRequest) return;
+    dhState.dangTai = false;
+    dhState.loiTai = null;
+    dhState.items = data.items || [];
+    dhState.total = Number(data.total || 0);
+    dhState.kpis = data.kpis || null;
+    if (Array.isArray(data.available_channels) && data.available_channels.length) {
+      dhState.availableChannels = data.available_channels;
+    }
+
+    const cBadge = $("#c-donhang");
+    if (cBadge) cBadge.textContent = (dhState.kpis && dhState.kpis.cho_duyet) ? String(dhState.kpis.cho_duyet) : "";
+    const sum = $("#orderSummary");
+    if (sum) {
+      sum.textContent = dhCoLoc()
+        ? `${num(dhState.total)} đơn khớp điều kiện lọc`
+        : "8 trục trạng thái · giữ hàng ERPNext · sổ thanh toán chỉ-thêm";
+    }
+
+    dhDamBaoPopoverLoc()?.capNhatHuyHieu(dhState.boLoc);
+    dhVeKpi(dhState.kpis);
+    dhVeDanhSach();
+    dhCapNhatChieuCaoToolbar();
+
+    if (dhState.openId && dhState.detail && !dhState.cheDoSua && typeof dhTaiChiTiet === "function") {
+      await dhTaiChiTiet(dhState.openId, false, { lichSu: "none", imLang: true });
+    }
+  } catch (err) {
+    if (seq !== dhState.listRequest) return;
+    dhState.dangTai = false;
+    dhState.loiTai = window.spPhanTichLoiERP
+      ? window.spPhanTichLoiERP(err)
+      : { tieuDe: "Không tải được đơn hàng", thongDiep: err?.message || "Lỗi kết nối" };
+    dhVeKpi(dhState.kpis);
+    dhVeDanhSach();
   }
 }
 
-/* ---------------- gắn sự kiện một lần ---------------- */
+/* ---------------- Gắn sự kiện Module Đơn hàng ---------------- */
 
-function dhCapNhatChieuCaoToolbar() {
-  const tb = $("#orderToolbar");
-  const khung = $(".dh-khung");
-  if (tb && khung) {
-    khung.style.setProperty("--dh-toolbar-h", tb.offsetHeight + "px");
-  }
+function dhTimDonTheoId(orderId) {
+  return (dhState.items || []).find((x) => String(x.id) === String(orderId)) || null;
 }
 
 function dhGanSuKien() {
-  const view = $('.view[data-view="donhang"]');
-  if (!view || view.dataset.dhBound) return;
-  view.dataset.dhBound = "1";
-
-  const tb = $("#orderToolbar", view);
-  if (tb && typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(() => dhCapNhatChieuCaoToolbar()).observe(tb);
+  if (dhState.daGanSuKien) {
+    dhDamBaoPopoverLoc();
+    return;
   }
-  dhCapNhatChieuCaoToolbar();
+  const view = $('.view[data-view="donhang"]');
+  if (!view) return;
+  dhState.daGanSuKien = true;
 
-  $$("#orderfilter .chip", view).forEach((chip) =>
-    chip.addEventListener("click", () => {
-      dhState.status = chip.dataset.ostatus;
-      state.orderFilter = dhState.status;
-      dhState.page = 1;
-      loadOrders();
-    })
-  );
+  dhDamBaoPopoverLoc();
 
   $("#orderSearch", view)?.addEventListener("input", (e) => {
-    dhState.q = e.target.value.trim();
-    dhState.page = 1;
     clearTimeout(dhState.searchTimer);
-    dhState.searchTimer = setTimeout(() => loadOrders(), 240);
+    const val = e.target.value || "";
+    dhState.searchTimer = setTimeout(() => {
+      dhState.q = val.trim();
+      dhState.page = 1;
+      loadOrders();
+    }, 240);
   });
 
-  const bindSel = (sel, key) => $(sel, view)?.addEventListener("change", (e) => {
-    dhState[key] = e.target.value;
+  $("#orderFrom", view)?.addEventListener("change", (e) => {
+    dhState.tu_ngay = e.target.value || "";
+    if (dhState.tu_ngay && dhState.den_ngay && dhState.tu_ngay > dhState.den_ngay) {
+      toast("Ngày bắt đầu không được lớn hơn ngày kết thúc.", true);
+      e.target.value = "";
+      dhState.tu_ngay = "";
+      return;
+    }
     dhState.page = 1;
     loadOrders();
   });
-  bindSel("#orderChannel", "channel");
-  bindSel("#orderPay", "thanh_toan");
-  bindSel("#orderShip", "van_chuyen");
-  bindSel("#orderFrom", "tu_ngay");
-  bindSel("#orderTo", "den_ngay");
 
-  $("#orderReset", view)?.addEventListener("click", () => {
-    dhState.status = "all";
-    state.orderFilter = "all";
-    dhState.q = "";
-    dhState.channel = "all";
-    dhState.thanh_toan = "all";
-    dhState.van_chuyen = "all";
-    dhState.tu_ngay = "";
-    dhState.den_ngay = "";
+  $("#orderTo", view)?.addEventListener("change", (e) => {
+    dhState.den_ngay = e.target.value || "";
+    if (dhState.tu_ngay && dhState.den_ngay && dhState.tu_ngay > dhState.den_ngay) {
+      toast("Ngày bắt đầu không được lớn hơn ngày kết thúc.", true);
+      e.target.value = "";
+      dhState.den_ngay = "";
+      return;
+    }
     dhState.page = 1;
-    if ($("#orderSearch", view)) $("#orderSearch", view).value = "";
-    if ($("#orderChannel", view)) $("#orderChannel", view).value = "all";
-    if ($("#orderPay", view)) $("#orderPay", view).value = "all";
-    if ($("#orderShip", view)) $("#orderShip", view).value = "all";
-    if ($("#orderFrom", view)) $("#orderFrom", view).value = "";
-    if ($("#orderTo", view)) $("#orderTo", view).value = "";
     loadOrders();
   });
 
-  view.addEventListener("click", async (e) => {
-    if (e.target.closest("[data-oretry]")) { await loadOrders(); return; }
-    const kpi = e.target.closest("[data-okpi]");
-    if (kpi) {
-      dhState.status = kpi.dataset.okpi;
-      state.orderFilter = dhState.status;
+  $("#orderReset", view)?.addEventListener("click", () => dhDatLaiBoLoc());
+
+  $("#dhNutTaoDon", view)?.addEventListener("click", (e) => {
+    if (typeof window.donTaoMoTuDanhSach === "function") {
+      window.donTaoMoTuDanhSach(e.currentTarget);
+    }
+  });
+
+  view.addEventListener("click", (e) => {
+    const kpiBtn = e.target.closest("[data-dh-kpi]");
+    if (kpiBtn) {
+      const ma = kpiBtn.dataset.dhKpi || "all";
+      dhState.kpiNhanh = (dhState.kpiNhanh === ma && ma !== "all") ? "all" : ma;
       dhState.page = 1;
       loadOrders();
       return;
     }
-    const pg = e.target.closest("[data-opage]");
-    if (pg && !pg.disabled) {
-      dhState.page = Math.max(1, parseInt(pg.dataset.opage, 10) || 1);
+
+    if (e.target.closest("[data-dh-tai-lai]")) {
       loadOrders();
       return;
     }
-    if (e.target.closest("[data-odong]")) { dhDongNgan(); return; }
-    const tabBtn = e.target.closest("[data-otab]");
-    if (tabBtn) {
-      dhState.tab = tabBtn.dataset.otab;
-      dhVeChiTiet();
-      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
-      $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
+
+    if (e.target.closest("[data-dh-xoa-loc]")) {
+      dhDatLaiBoLoc();
       return;
     }
-    const goTab = e.target.closest("[data-omo-tab]");
-    if (goTab) {
-      dhState.tab = goTab.dataset.omoTab;
-      dhVeChiTiet();
-      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
-      $(`#orderDetail [data-otab="${dhState.tab}"]`)?.focus({ preventScroll: true });
+
+    if (e.target.closest("[data-dh-kiem-lenh-treo]")) {
+      dhKhoiPhucLenhTreo(true).then(() => loadOrders({ imLang: true }));
       return;
     }
-    const donTaoViec = e.target.closest("[data-don-tao-viec]");
-    if (donTaoViec && typeof cvxTaoViec === "function") {
-      const ct = dhState.detail;
-      if (ct && String(ct.id) === String(donTaoViec.dataset.donTaoViec)) {
-        cvxTaoViec({
-          nhom_viec: "don_hang",
-          order_id: ct.id,
-          ma_don: ct.ma_don,
-          order_trang_thai: ct.trang_thai,
-          conversation_id: ct.conversation_id,
-          contact_id: ct.contact_id,
-          ten_khach: ct.khach_ten,
-        });
+
+    const nutDoiSoatTreo = e.target.closest("[data-dh-doi-soat-treo]");
+    if (nutDoiSoatTreo) {
+      dhThucThiDoiSoatDon(nutDoiSoatTreo.dataset.dhDoiSoatTreo);
+      return;
+    }
+
+    const nutMenu = e.target.closest("[data-dh-menu]");
+    if (nutMenu) {
+      e.stopPropagation();
+      const oid = nutMenu.dataset.dhMenu;
+      const pop = nutMenu.parentElement?.querySelector(".kho-menu-pop");
+      const dangMo = pop && !pop.hidden;
+      dhDongMenuBaCham();
+      if (pop && !dangMo) {
+        pop.hidden = false;
+        nutMenu.setAttribute("aria-expanded", "true");
+        dhState.menuMoId = oid;
       }
       return;
     }
-    const moHt = e.target.closest("[data-omo-ht]");
-    if (moHt) {
-      const cid = moHt.dataset.omoHt;
-      dhDongNgan({ lichSu: "none" });
-      state.openConv = cid;
-      state.mobileViewingChat = true;
-      if (typeof doiMan === "function") doiMan("hoithoai");
-      else $('[data-view="hoithoai"]')?.click();
-      if (typeof loadThread === "function") loadThread(cid);
-      return;
-    }
-    const act = e.target.closest("[data-oapprove],[data-ocancel],[data-odathu],[data-ovandon],[data-odoisoat],[data-oxnvandon],[data-oerpretry]");
-    if (act) {
-      e.stopPropagation();
-      await dhXuLyNut(act);
-      return;
-    }
-    if (e.target.closest("details.hd-them")) {
-      e.stopPropagation();
-      return;
-    }
-    const mo = e.target.closest("[data-omo]") || e.target.closest("[data-orow]");
-    if (mo) {
-      const id = mo.dataset.omo || mo.dataset.orow;
-      if (id) await dhTaiChiTiet(id, true);
-    }
-  });
 
-  document.addEventListener("keydown", (e) => {
-    const kpi = e.target.closest?.("[data-okpi]");
-    if (kpi && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); kpi.click(); return; }
-    if (e.key === "Tab" && dhState.openId && dhNganHep() && !hoiDangMo) {
-      const focusable = $$("#orderDetail button:not([disabled]), #orderDetail a[href], #orderDetail summary")
-        .filter(el => el.getClientRects().length);
-      const first = focusable[0], last = focusable.at(-1);
-      if (first && (e.shiftKey ? document.activeElement === first : document.activeElement === last)) {
-        e.preventDefault(); (e.shiftKey ? last : first).focus();
+    const pageBtn = e.target.closest("[data-opage]");
+    if (pageBtn && !pageBtn.disabled) {
+      const p = Number(pageBtn.dataset.opage);
+      if (Number.isFinite(p) && p >= 1 && p !== dhState.page) {
+        dhState.page = p;
+        loadOrders();
       }
+      return;
     }
-    if (e.key !== "Escape" || !dhState.openId || hoiDangMo) return;
-    if (typeof chuong !== "undefined" && chuong.mo) return;
-    if (state.view !== "donhang") return;
-    dhDongNgan();
+
+    const nutXem = e.target.closest("[data-dh-xem]");
+    if (nutXem) {
+      dhDongMenuBaCham();
+      dhState.quayVe = nutXem;
+      dhTaiChiTiet(nutXem.dataset.dhXem, true);
+      return;
+    }
+
+    const nutSua = e.target.closest("[data-dh-sua]");
+    if (nutSua) {
+      dhDongMenuBaCham();
+      dhState.quayVe = nutSua;
+      dhTaiChiTiet(nutSua.dataset.dhSua, true, { moCheDoSua: true });
+      return;
+    }
+
+    const nutDuyet = e.target.closest("[data-dh-duyet]");
+    if (nutDuyet) {
+      dhDongMenuBaCham();
+      if (typeof window.dhMoHopDuyetDon === "function") {
+        window.dhMoHopDuyetDon(nutDuyet.dataset.dhDuyet, dhTimDonTheoId(nutDuyet.dataset.dhDuyet), nutDuyet);
+      }
+      return;
+    }
+
+    const nutThu = e.target.closest("[data-dh-thu-tien]");
+    if (nutThu) {
+      dhDongMenuBaCham();
+      if (typeof window.dhMoModalThanhToan === "function") {
+        window.dhMoModalThanhToan(nutThu.dataset.dhThuTien, dhTimDonTheoId(nutThu.dataset.dhThuTien), nutThu);
+      }
+      return;
+    }
+
+    const nutBanGiao = e.target.closest("[data-dh-ban-giao]");
+    if (nutBanGiao) {
+      dhDongMenuBaCham();
+      if (typeof window.dhMoModalBanGiao === "function") {
+        window.dhMoModalBanGiao(nutBanGiao.dataset.dhBanGiao, dhTimDonTheoId(nutBanGiao.dataset.dhBanGiao), nutBanGiao);
+      }
+      return;
+    }
+
+    const nutDoiSoat = e.target.closest("[data-dh-doi-soat]");
+    if (nutDoiSoat) {
+      dhDongMenuBaCham();
+      dhThucThiDoiSoatDon(nutDoiSoat.dataset.dhDoiSoat);
+      return;
+    }
+
+    const nutHuy = e.target.closest("[data-dh-huy]");
+    if (nutHuy) {
+      dhDongMenuBaCham();
+      if (typeof window.dhMoModalHuyDon === "function") {
+        window.dhMoModalHuyDon(nutHuy.dataset.dhHuy, dhTimDonTheoId(nutHuy.dataset.dhHuy), nutHuy);
+      }
+      return;
+    }
+
+    const card = e.target.closest("[data-dh-card]");
+    if (card && !e.target.closest("button, a, input")) {
+      dhTaiChiTiet(card.dataset.dhCard, true);
+      return;
+    }
+
+    const row = e.target.closest("[data-dh-row]");
+    if (row && !e.target.closest("button, a, input, .kho-menu-boc")) {
+      dhTaiChiTiet(row.dataset.dhRow, true);
+    }
   });
 
-  window.matchMedia("(max-width: 1180px)").addEventListener?.("change", () => {
-    if (dhState.openId) dhMoNgan();
-  });
   document.addEventListener("click", (e) => {
+    if (dhState.menuMoId && !e.target.closest("#orders .kho-menu-boc")) {
+      dhDongMenuBaCham();
+    }
     const nav = e.target.closest("button[data-view]");
-    if (nav && nav.dataset.view !== "donhang" && dhState.openId) dhDongNgan({ lichSu: "none" });
+    if (nav && nav.dataset.view !== "donhang" && dhState.openId && typeof dhDongNgan === "function") {
+      dhDongNgan({ lichSu: "none" });
+    }
   });
 }
 
-async function loadOrders() {
-  dhGanSuKien();
-  const request = ++dhState.listRequest;
-  $("#orders")?.setAttribute("aria-busy", "true");
-  try {
-    try { VAN_CHUYEN = await api("/van-chuyen/cau-hinh" + "?chi_tiet=1"); }
-    catch { VAN_CHUYEN = { hang: "none", ten_hang: "Không sử dụng dịch vụ vận chuyển", that: false }; }
-    const p = new URLSearchParams({
-      status: dhState.status || "all",
-      q: dhState.q || "",
-      channel: dhState.channel || "all",
-      thanh_toan: dhState.thanh_toan || "all",
-      van_chuyen: dhState.van_chuyen || "all",
-      tu_ngay: dhState.tu_ngay || "",
-      den_ngay: dhState.den_ngay || "",
-      page: String(dhState.page || 1),
-      page_size: String(dhState.pageSize || 20),
-    });
-    const data = await api("/orders/bang?" + p.toString());
-    if (request !== dhState.listRequest) return;
-    dhState.items = data.items || [];
-    dhState.page = data.page || 1;
-    $("#c-donhang").textContent = (data.kpi && data.kpi.cho_duyet) || "";
-
-    const resetBtn = $("#orderReset");
-    if (resetBtn) resetBtn.hidden = !dhCoLoc();
-    const sum = $("#orderSummary");
-    if (sum) sum.textContent = data.total ? `${data.total} đơn khớp bộ lọc` : "";
-
-    dhVeKpi(data.kpi);
-    const channels = $("#orderChannel");
-    for (const channel of data.kenh_co || []) {
-      if (channels && ![...channels.options].some(option => option.value === channel)) {
-        const nhan = typeof tenKenhTiepNhan === "function"
-          ? tenKenhTiepNhan(channel)
-          : (CHANNEL_LABEL[channel] || NEN_TANG_LABEL[channel] || channel);
-        channels.add(new Option(nhan, channel));
-      }
-    }
-    dhCapNhatChip(data.dem_trang_thai);
-    dhVeBang(dhState.items);
-    dhVePhanTrang(data.total || 0, dhState.page, data.total_pages || 1, data.page_size || dhState.pageSize);
-    dhCapNhatChieuCaoToolbar();
-
-    /* Nếu đang mở ngăn chi tiết (đã có dữ liệu) và người dùng không mở menu ⋯, cập nhật êm dữ liệu chi tiết. */
-    if (dhState.openId && dhState.detail && !$("#orderDetail details[open]")) {
-      await dhTaiChiTiet(dhState.openId, false, { lichSu: "none" });
-    }
-  } catch (e) {
-    if (request !== dhState.listRequest) return;
-    $("#orders").innerHTML = `<p class="empty" role="alert">Không tải được đơn hàng: ${esc(e.message)} <button type="button" class="btn btn--sm" data-oretry>Thử lại</button></p>`;
-    $("#orderPager").hidden = true;
-    $("#orderSummary").textContent = "Không tải được dữ liệu";
-  } finally {
-    if (request === dhState.listRequest) $("#orders")?.setAttribute("aria-busy", "false");
-  }
-}
-
-/* ---------------- kho hàng (2 tab: Tồn kho + Sổ biến động kho) ---------------- */
-
-// Nhãn biến động và loại nhập kho dùng chung cho Đơn hàng và module Kho (05b-kho.js).
-// hàng đã xuất / hoàn về chỉ nhập lại sau kiểm tra qua Nhập hàng hoàn.
-const KHO_LY_DO = {
-  ban: "xuất bán",
-  huy_don: "huỷ đơn (tự hoàn)",
-  hoan_hang: "nhập hàng hoàn",
-  erp_tu_choi: "ERP từ chối",
-  nhap: "nhập kho",
-  kiem_ke: "kiểm kê",
+window.dhXoaPhienUi = function () {
+  dhDongMenuBaCham();
+  dhXoaLenhTreo();
+  if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none", khongFocus: true });
+  if (typeof window.dhDongTatCaModalPhu === "function") window.dhDongTatCaModalPhu();
+  if (typeof window.donTaoDongNgay === "function") window.donTaoDongNgay();
 };
 
-const KHO_NHAP_LOAI = [
-  { value: "nhap", label: "Nhập kho thông thường" },
-  { value: "hoan_hang", label: "Nhập hàng hoàn từ đơn" },
-];
+queueMicrotask(() => dhGanSuKien());

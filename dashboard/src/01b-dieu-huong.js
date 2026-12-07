@@ -388,7 +388,7 @@ function _giaiMaHash(rawHash) {
   const contact = _idHopLe(p.get("contact"));
   const order = _idHopLe(p.get("order"));
   const otabRaw = p.get("otab") || "";
-  const otab = ["tong_quan", "van_chuyen", "erp"].includes(otabRaw) ? otabRaw : "tong_quan";
+  const otab = otabRaw === "erp" ? "lich_su" : (["tong_quan", "van_chuyen", "lich_su"].includes(otabRaw) ? otabRaw : "tong_quan");
   const task = _idHopLe(p.get("task"));
   if ((p.has("conv") && !conv) || (p.has("contact") && !contact)
     || (p.has("order") && !order) || (p.has("task") && !task)) {

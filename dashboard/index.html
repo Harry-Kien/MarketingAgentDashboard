@@ -506,68 +506,54 @@
         </div>
       </section>
 
-      <!-- ============ ĐƠN HÀNG ============ -->
+      <!-- ============ ĐƠN HÀNG (WP-CM-08 GĐ3 B1-Lean) ============ -->
       <section class="view" data-view="donhang">
+        <div id="dhBannerDoiSoat" class="kho-banner-doi-soat" hidden></div>
         <div class="readout dh-kpi" id="orderKpi"></div>
         <div class="cvx-bo dh-bo" id="orderLayout">
           <section class="panel cvx-khung dh-khung">
             <h2 class="panel__head cvx-khung__dau">Đơn hàng
-              <span class="panel__note" id="orderSummary"></span>
+              <span class="sla-tip-boc kho-tip">
+                <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
+                  aria-label="Giải thích nghiệp vụ đơn hàng B1-Lean">?</button>
+                <span class="sla-tip" role="tooltip">
+                  <span class="sla-tip__y">Báo giá sống và yêu cầu chờ duyệt chưa giữ hàng. Chỉ khi đơn được xác nhận
+                    hoặc phê duyệt, hệ thống mới lập Sales Order và giữ 100% tồn kho (SRE) trên ERPNext.</span>
+                </span>
+              </span>
+              <span class="panel__note" id="orderSummary">8 trục trạng thái · giữ hàng ERPNext · sổ thanh toán chỉ-thêm</span>
             </h2>
-            <div class="dh-toolbar" id="orderToolbar">
-              <div class="filterbar" id="orderfilter">
-                <button type="button" class="chip is-on" data-ostatus="all">Tất cả <b class="dh-cnt"
-                    data-ocnt="all"></b></button>
-                <button type="button" class="chip" data-ostatus="cho_duyet">Chờ duyệt <b class="dh-cnt"
-                    data-ocnt="cho_duyet"></b></button>
-                <button type="button" class="chip" data-ostatus="da_chot">Đã chốt <b class="dh-cnt"
-                    data-ocnt="da_chot"></b></button>
-                <button type="button" class="chip" data-ostatus="cho_dong_bo">Chờ đồng bộ kho <b class="dh-cnt"
-                    data-ocnt="cho_dong_bo"></b></button>
-                <button type="button" class="chip" data-ostatus="da_giao">Đã giao <b class="dh-cnt"
-                    data-ocnt="da_giao"></b></button>
-                <button type="button" class="chip" data-ostatus="da_huy">Đã huỷ <b class="dh-cnt"
-                    data-ocnt="da_huy"></b></button>
-              </div>
-              <div class="dh-filters">
+            <div class="dh-toolbar sp-toolbar kho-toolbar" id="orderToolbar">
+              <div class="sp-toolbar__trai">
                 <input type="search" id="orderSearch" class="cvx__tim dh-search" maxlength="120"
-                  placeholder="Tìm mã đơn, tên khách, SĐT…" aria-label="Tìm đơn hàng">
-                <select id="orderChannel" class="dh-sel" aria-label="Lọc theo kênh">
-                  <option value="all">Mọi kênh</option>
-                  <option value="webchat">Web chat</option>
-                  <option value="zalo_personal">Zalo</option>
-                  <option value="zalo_oa">Zalo OA</option>
-                  <option value="facebook">Facebook</option>
-                </select>
-                <select id="orderPay" class="dh-sel" aria-label="Lọc theo thanh toán">
-                  <option value="all">Mọi thanh toán</option>
-                  <option value="chua_thu">Chưa thu</option>
-                  <option value="thu_mot_phan">Thu một phần</option>
-                  <option value="da_thu_du">Đã thu đủ</option>
-                </select>
-                <select id="orderShip" class="dh-sel" aria-label="Lọc theo vận chuyển">
-                  <option value="all">Mọi vận chuyển</option>
-                  <option value="chua_tao">Chưa tạo vận đơn</option>
-                  <option value="cho_doi_soat">Chờ đối soát GHN</option>
-                  <option value="ready_to_pick">Chờ lấy hàng</option>
-                  <option value="delivering">Đang giao</option>
-                  <option value="delivery_failed">Giao thất bại</option>
-                  <option value="returning">Đang hoàn hàng</option>
-                  <option value="returned">Đã hoàn về</option>
-                  <option value="cancelled">Đã huỷ vận đơn</option>
-                  <option value="delivered">Đã giao</option>
-                </select>
+                  placeholder="Tìm mã đơn, mã Sales Order, mã vận đơn, khách hàng, SĐT…" aria-label="Tìm đơn hàng">
+                <div class="nk-loc-wrap">
+                  <button type="button" id="dhNutLoc" class="btn btn--sm nhan-loc__nut sp-nut-loc-icon"
+                    aria-expanded="false" aria-label="Bộ lọc đơn hàng" title="Bộ lọc đơn hàng">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                    </svg>
+                    <span id="dhDemLoc" class="nhan-loc__dem" hidden>0</span>
+                  </button>
+                  <div id="dhPopLoc" class="nhan-loc__khung nk-loc-pop sp-loc-pop" role="dialog"
+                    aria-label="Bộ lọc đơn hàng" hidden></div>
+                </div>
                 <label class="dh-date-wrap"><span class="dh-date-lbl">Từ ngày</span><input type="date" id="orderFrom"
                     class="dh-date" aria-label="Từ ngày" title="Từ ngày"></label>
                 <label class="dh-date-wrap"><span class="dh-date-lbl">Đến ngày</span><input type="date" id="orderTo"
                     class="dh-date" aria-label="Đến ngày" title="Đến ngày"></label>
-                <button type="button" class="btn btn--sm btn--ghost" id="orderReset" hidden>Xoá lọc</button>
+                <button type="button" class="btn btn--sm btn--ghost" id="orderReset" hidden>Đặt lại</button>
+              </div>
+              <div class="sp-toolbar__phai">
+                <button type="button" class="btn btn--sm btn--primary" id="dhNutTaoDon" hidden>+ Tạo đơn hàng</button>
               </div>
             </div>
             <div id="orders" class="dh-ds"></div>
             <div id="orderPager" class="dh-pager" hidden></div>
           </section>
-          <aside class="cvx-ngan dh-ngan" id="orderDetail" hidden aria-label="Chi tiết đơn hàng"></aside>
+          <div class="cong cong--hop sp-modal-hop sp-modal-hop--kho-lon dh-modal-lon is-off" id="orderDetail"
+            role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle" hidden></div>
         </div>
       </section>
 

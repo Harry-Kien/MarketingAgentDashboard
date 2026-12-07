@@ -252,7 +252,7 @@ async def api_xac_nhan_bao_gia(
 @router.post("/yeu-cau-cho-duyet")
 async def api_tao_yeu_cau_cho_duyet(
     body: TaoDonTuBaoGiaBody,
-    nguoi: dict[str, Any] = Depends(can_mot_trong_quyen("don.tao", "don.sua", "don.duyet")),
+    nguoi: dict[str, Any] = Depends(can_quyen("don.tao")),
 ) -> dict[str, Any]:
     """Tạo `Order Request` chờ duyệt (`cho_duyet`, `0` giữ hàng `SRE`, `0` trừ lượt voucher)."""
     raw = body.model_dump(exclude_none=True)

@@ -485,7 +485,8 @@ function _veDongDonHT(o, moChiTietDuoc) {
   const tt = o.trang_thai || "";
   const nhan = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[tt]) || tt || "—";
   const tone = (typeof ORDER_TONE !== "undefined" && ORDER_TONE[tt]) || "plain";
-  const tien = typeof vnd === "function" ? vnd(o.tong_tien) : `${Number(o.tong_tien || 0).toLocaleString("vi-VN")}đ`;
+  const soTienHien = (o.payable_total_vnd != null && Number(o.payable_total_vnd) > 0) ? o.payable_total_vnd : o.tong_tien;
+  const tien = typeof vnd === "function" ? vnd(soTienHien) : `${Number(soTienHien || 0).toLocaleString("vi-VN")}đ`;
   const canhBaoErp = tt === "cho_dong_bo"
     ? '<div class="ht-don__canh">Đã giữ tồn kho · đang chờ đồng bộ ERPNext</div>' : "";
   const nutXem = moChiTietDuoc && o.id

@@ -14872,3 +14872,253 @@ body.is-ngan-mo {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   WP-CM-08 GĐ3 — Giao diện Đơn hàng thương mại B1-Lean
+   Tái sử dụng hoàn toàn biến theme, nút, bảng, modal hiện có
+   ============================================================ */
+
+#dhPopLoc {
+  left: 0;
+  right: auto;
+  width: min(390px, calc(100vw - 32px));
+  max-height: min(74vh, 560px);
+  overflow-y: auto;
+}
+
+.cong.cong--hop.dh-modal-lon .cong__form {
+  width: min(88vw, 1240px);
+  max-width: 1240px;
+  max-height: 90vh;
+}
+
+#dhBannerDoiSoat .dh-sub,
+.dh-modal-lon .dh-sub,
+.dh-form-lon .dh-sub,
+.sp-modal-hop--kho-nho .dh-sub {
+  max-width: none;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Bố cục 2 cột tab Tổng quan Chi tiết đơn hàng (Mục 3.2) */
+.dh-ct-luoi {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.dh-ct-cot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dh-ct-khoi {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dh-ct-khoi__dau {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dh-ct-khoi__tieu-de {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+/* Lưới 8 trục trạng thái độc lập */
+.dh-truc-luoi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.dh-truc-o {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 7px 9px;
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) - 2px);
+  background: hsl(var(--muted) / .2);
+}
+
+.dh-truc-o > span {
+  font-size: 11.5px;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Bảng tổng hợp tiền & 4 chỉ số COD / thực thu */
+.dh-tien-bang {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.dh-tien-dong {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dh-tien-dong--tong {
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid hsl(var(--border));
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+/* Form Tạo / Chỉnh sửa đơn hàng theo phân đoạn dọc (Mục 3.3 & 3.4) */
+.dh-form-muc {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dh-form-muc + .dh-form-muc {
+  margin-top: 12px;
+}
+
+.dh-form-muc__tieu {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dh-form-luoi-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.dh-form-luoi-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+/* Bộ điều khiển số lượng (− / input / +) trong bảng 7 cột sản phẩm */
+.dh-sl-hop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dh-sl-hop input[type="number"] {
+  width: 64px;
+  text-align: center;
+  padding: 4px 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-sl-nut {
+  min-width: 26px;
+  width: 26px;
+  height: 28px;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+/* Khung Báo giá sống & So sánh Trước / Sau khi chỉnh sửa đơn */
+.dh-baogia-hop {
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / .22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dh-baogia-hop.is-valid {
+  border-color: hsl(var(--success) / .5);
+  background: hsl(var(--success) / .06);
+}
+
+.dh-baogia-hop.is-stale {
+  border-color: hsl(var(--warning) / .55);
+  background: hsl(var(--warning) / .08);
+}
+
+.dh-so-sanh-luoi {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) - 2px);
+  background: hsl(var(--card));
+  font-size: 12.5px;
+}
+
+.dh-chan-trai-phai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+}
+
+.dh-chan-nhom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .dh-ct-luoi,
+  .dh-form-luoi-2,
+  .dh-form-luoi-3,
+  .dh-so-sanh-luoi {
+    grid-template-columns: 1fr;
+  }
+
+  .cong.cong--hop.dh-modal-lon .cong__form {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: 92vh;
+  }
+
+  #dhPopLoc {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: 12px;
+    width: auto;
+    max-width: none;
+    max-height: 78vh;
+  }
+}

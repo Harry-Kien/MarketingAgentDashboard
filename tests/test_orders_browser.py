@@ -1,7 +1,7 @@
-"""Opt-in Chromium acceptance on kiemthu; no workers, external API or order mutations.
+"""Opt-in Chromium acceptance cho module Đơn hàng thương mại B1-Lean (WP-CM-08 GĐ3) trên kiemthu.
 
-RUN_ORDER_BROWSER=1 DATABASE_URL=.../kiemthu pytest tests/test_orders_browser.py -q
-Creates only uniquely named local UI fixtures; removes exactly those rows afterwards.
+RUN_ORDER_BROWSER=1 DATABASE_URL=postgresql://agent:agent@127.0.0.1:5433/kiemthu pytest tests/test_orders_browser.py -q
+Chỉ tạo fixture đơn hàng cục bộ theo marker riêng và dọn sạch 100% sau khi chạy; bảo toàn TEST-17-01.
 """
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 import os
-from pathlib import Path
 import socket
 import threading
 import time
@@ -29,19 +28,19 @@ pytestmark = pytest.mark.skipif(
 
 def test_orders_desktop_mobile(monkeypatch, tmp_path):
     import uvicorn
-    from playwright.sync_api import sync_playwright, expect
+    from playwright.sync_api import expect, sync_playwright
     from agent import db
+    from agent.api.routes import TEN_COOKIE
     from agent.config import settings
     from agent.core.xac_thuc import bam_token
-    from agent.api.routes import TEN_COOKIE
     from agent.main import app
 
     dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
     assert urlsplit(dsn).path == "/kiemthu", "Never run UI fixtures on production"
-    marker = "UX-ORDER-" + uuid.uuid4().hex[:8]
+    marker = "UX-ORD-B1-" + uuid.uuid4().hex[:6].upper()
     uid, token = uuid.uuid4(), uuid.uuid4().hex + uuid.uuid4().hex
     ids = [uuid.uuid4() for _ in range(23)]
-    shots = tmp_path / "uat_evidence_orders"
+    shots = tmp_path / "uat_evidence_orders_b1"
     shots.mkdir(exist_ok=True)
 
     async def setup():
@@ -50,17 +49,43 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
         await tx.start()
         try:
             protected = await c.fetchval("SELECT to_jsonb(o)::text FROM orders o WHERE ma_don='AS2611262000164YS'")
-            await c.execute("INSERT INTO nguoi_dung (id,ten_dang_nhap,mat_khau_bam,ho_ten,vai_tro) VALUES ($1,$2,'x','UI Test','quan_tri')", uid, marker)
-            await c.execute("INSERT INTO nguoi_dung_vai_tro (nguoi_dung_id,vai_tro_id) SELECT $1,id FROM vai_tro WHERE ten='Quản trị'", uid)
-            await c.execute("INSERT INTO phien (token,nguoi_dung_id,het_han) VALUES ($1,$2,now()+interval '1 hour')", bam_token(token), uid)
+            await c.execute(
+                "INSERT INTO nguoi_dung (id,ten_dang_nhap,mat_khau_bam,ho_ten,vai_tro) VALUES ($1,$2,'x','Order UI B1 Test','quan_tri')",
+                uid, marker,
+            )
+            await c.execute(
+                "INSERT INTO nguoi_dung_vai_tro (nguoi_dung_id,vai_tro_id) SELECT $1,id FROM vai_tro WHERE ten='Quản trị'",
+                uid,
+            )
+            await c.execute(
+                "INSERT INTO phien (token,nguoi_dung_id,het_han) VALUES ($1,$2,now()+interval '1 hour')",
+                bam_token(token), uid,
+            )
             for i, oid in enumerate(ids):
                 await c.execute(
-                    """INSERT INTO orders (id,ma_don,channel,khach_ten,khach_sdt,khach_dia_chi,items,tong_tien,
-                    trang_thai,erp_ma_don,ma_van_don,don_vi_van_chuyen,trang_thai_giao_hang,van_don_da_lay_hang,
-                    erp_van_chuyen_trang_thai,created_at)
-                    VALUES ($1,$2,'webchat','Khách kiểm thử UX','0900000000','Địa chỉ kiểm thử',$3::jsonb,200000,
-                    'da_chot','SAL-' || $2,$2,'ghn','delivery_failed',true,'dead',now()+$4*interval '1 second')""",
-                    oid, f"{marker}-{i:02d}", json.dumps([{"ma":"UX-SP","ten":"Sản phẩm kiểm thử","so_luong":2,"don_gia":100000,"thanh_tien":200000}]), i,
+                    """
+                    INSERT INTO orders (
+                        id, ma_don, channel, khach_ten, khach_sdt, khach_dia_chi, items,
+                        tong_tien, phi_van_chuyen, goods_subtotal_vnd, goods_net_total_vnd, payable_total_vnd,
+                        che_do_giao_dich, erp_ma_don, erp_order_revision,
+                        trang_thai, trang_thai_phe_duyet, trang_thai_thuong_mai, trang_thai_giu_hang,
+                        trang_thai_van_chuyen, trang_thai_thanh_toan, trang_thai_doi_tra,
+                        trang_thai_hoan_tien, trang_thai_dong_bo,
+                        ma_van_don, don_vi_van_chuyen, trang_thai_giao_hang, created_at
+                    ) VALUES (
+                        $1, $2, 'webchat', 'Khách kiểm thử B1', '0901234567', '12 Lê Lợi, Phường Bến Thành, Quận 1, TP HCM', $3::jsonb,
+                        200000, 25000, 200000, 200000, 225000,
+                        'b1_lean', 'SAL-ORD-' || $2, 1,
+                        'da_chot', 'khong_can', 'da_xac_nhan', 'da_giu_du',
+                        'giao_that_bai', 'chua_thanh_toan', 'khong_co',
+                        'khong_can', 'da_dong_bo',
+                        'GHN-' || $2, 'ghn', 'delivery_failed', now() + $4 * interval '1 second'
+                    )
+                    """,
+                    oid,
+                    f"{marker}-{i:02d}",
+                    json.dumps([{"item_code": "UX-SP", "item_name": "Sản phẩm kiểm thử", "qty": 2, "price_list_rate_vnd": 100000, "net_line_total_vnd": 200000}]),
+                    i,
                 )
             await tx.commit()
             return protected
@@ -77,6 +102,8 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
             assert after == protected, "TEST-17-01 evidence changed"
         finally:
             await c.execute("DELETE FROM orders WHERE id=ANY($1::uuid[])", ids)
+            await c.execute("DELETE FROM phien WHERE nguoi_dung_id=$1", uid)
+            await c.execute("DELETE FROM nguoi_dung_vai_tro WHERE nguoi_dung_id=$1", uid)
             await c.execute("DELETE FROM nguoi_dung WHERE id=$1", uid)
             await c.close()
 
@@ -84,8 +111,10 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
     async def readonly_lifespan(_):
         async def codec(c):
             await c.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
-        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=4, init=codec,
-                                        server_settings={"default_transaction_read_only":"on"})
+        pool = await asyncpg.create_pool(
+            dsn, min_size=1, max_size=4, init=codec,
+            server_settings={"default_transaction_read_only": "on"},
+        )
         db._pool = pool
         try:
             yield
@@ -95,8 +124,9 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
 
     protected = asyncio.run(setup())
     monkeypatch.setattr(settings, "database_url", dsn)
+    monkeypatch.setattr(settings, "erp_loai", "erpnext")
     monkeypatch.setattr(app.router, "lifespan_context", readonly_lifespan)
-    # Bind a private ephemeral socket; never restart the operating application.
+
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     base = f"http://127.0.0.1:{sock.getsockname()[1]}"
@@ -107,160 +137,177 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
         for _ in range(100):
             if server.started:
                 break
-            time.sleep(.05)
+            time.sleep(0.05)
         assert server.started
+
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            context = browser.new_context(viewport={"width":1440,"height":1000})
-            context.add_cookies([{"name":TEN_COOKIE,"value":token,"url":base}])
+            context = browser.new_context(viewport={"width": 1440, "height": 900})
+            context.add_cookies([{"name": TEN_COOKIE, "value": token, "url": base}])
             page = context.new_page()
-            failures = []
+            failures: list[str] = []
             page.on("pageerror", lambda e: failures.append(str(e)))
-            # Refuse writes and external requests even if a UI handler regresses.
-            def guard(route):
-                if not route.request.url.startswith(base + "/") or route.request.method not in ("GET", "HEAD"):
-                    route.abort()
-                else:
-                    route.continue_()
-            page.route("**/*", guard)
+            page.route(
+                "**/*",
+                lambda route: route.continue_()
+                if (route.request.url.startswith(base + "/") and route.request.method in ("GET", "HEAD"))
+                else route.abort(),
+            )
+
             page.goto(base)
             page.locator('button[data-view="donhang"]').click()
-            expect(page.locator("#orders")).to_have_attribute("aria-busy", "false")
+            expect(page.locator("#orderKpi .readout__cell")).to_have_count(4)
             page.locator("#orderSearch").fill(marker)
-            expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp bộ lọc")
-            expect(page.locator(".dh-table")).to_be_visible()
+            expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp điều kiện lọc", timeout=10000)
+            expect(page.locator("#orders")).to_have_attribute("aria-busy", "false")
+            expect(page.locator("#orders .dh-table")).to_be_visible()
+            assert page.locator("#orders .dh-table thead th").count() == 9
+            assert page.locator("#orderToolbar").evaluate("e => getComputedStyle(e).position") == "sticky"
+            assert page.locator("#orders .dh-table thead th").first.evaluate("e => getComputedStyle(e).position") == "sticky"
             expect(page.locator("#orders .dh-tr")).to_have_count(20)
-            assert page.locator("#orderLayout").evaluate("e=>getComputedStyle(e).display") == "grid"
-            assert page.locator(".dh-khung").evaluate("e=>getComputedStyle(e).overflowY") == "visible"
-            assert page.locator("#orderToolbar").evaluate("e=>getComputedStyle(e).position") == "sticky"
-            assert page.locator("#orderKpi .readout__cell").count() == 4
-            assert page.locator("#orderToolbar").inner_text().find("Từ ngày") != -1
-            assert page.locator("#orderToolbar").inner_text().find("Đến ngày") != -1
-            assert page.locator(".dh-table .dh-tr [data-odathu]").first.inner_text().strip() == "Xác nhận đã nhận tiền"
-            assert page.evaluate("""() => {
-                const w = document.querySelector('.dh-table-wrap').getBoundingClientRect();
-                const g = document.querySelector('.dh-table .dh-tr .dh-act-grp').getBoundingClientRect();
-                return g.right <= w.right + 1;
-            }""")
-            page.screenshot(path=str(shots / "desktop-list.png"), full_page=True)
-            # Verify the toolbar and table header stay pinned while the document actually scrolls.
-            sticky_top = page.locator("#orderToolbar").evaluate("e=>parseFloat(getComputedStyle(e).top)")
-            page.evaluate("window.scrollTo(0, 500)")
-            page.wait_for_function("window.scrollY >= 500")
-            expect(page.locator("#orderToolbar")).to_be_in_viewport()
-            toolbar_box = page.locator("#orderToolbar").bounding_box()
-            assert abs(toolbar_box["y"] - sticky_top) <= 2
-            th_pos = page.locator(".dh-table thead th").first.evaluate("e=>getComputedStyle(e).position")
-            th_box = page.locator(".dh-table thead th").first.bounding_box()
-            assert th_pos == "sticky"
-            assert abs(th_box["y"] - (toolbar_box["y"] + toolbar_box["height"])) <= 4
-            page.evaluate("window.scrollTo(0, 700)")
-            page.wait_for_function("window.scrollY >= 700")
-            assert abs(page.locator("#orderToolbar").bounding_box()["y"] - sticky_top) <= 2
-            page.screenshot(path=str(shots / "desktop-sticky.png"))
-            page.evaluate("window.scrollTo(0, 0)")
-            page.wait_for_function("window.scrollY === 0")
-            page.locator('[data-opage="2"]').click()
+            # Không đặt nút đỏ Hủy đơn trực tiếp ngoài dòng bảng
+            assert page.locator("#orders .dh-tr > td .btn--halt").count() == 0
+            page.screenshot(path=str(shots / "desktop-orders-list.png"), full_page=True)
+
+            # Phân trang trang 2 -> còn 3 đơn
+            page.locator('[data-opage="2"]').first.click()
             expect(page.locator("#orders .dh-tr")).to_have_count(3)
-            page.locator("#orderPay").select_option("da_thu_du")
+            page.locator('[data-opage="1"]').first.click()
+            expect(page.locator("#orders .dh-tr")).to_have_count(20)
+
+            # Bộ lọc Accordion 8 trục + Kênh
+            page.locator("#dhNutLoc").click()
+            expect(page.locator("#dhPopLoc")).to_be_visible()
+            page.locator('#dhPopLoc [data-sp-loc-acc="thanh_toan"]').click()
+            page.locator('#dhPopLoc input[data-sp-loc-val="da_thanh_toan"]').check()
+            page.locator("#dhPopLoc [data-sp-loc-apply]").click()
             expect(page.locator("#orders")).to_contain_text("Không có đơn hàng")
-            expect(page.locator("#orderPager")).to_be_hidden()
-            page.locator("#orderPay").select_option("all")
-            page.locator("#orderShip").select_option("delivery_failed")
-            expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp bộ lọc")
-            page.screenshot(path=str(shots / "desktop-filters.png"), full_page=True)
+            page.locator("#orderReset").click()
+            page.locator("#orderSearch").fill(marker)
+            expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp điều kiện lọc")
+
+            # Khoảng ngày không hợp lệ (Từ ngày > Đến ngày) -> chặn ngay tại client kèm thông báo rõ & phục hồi sạch khi Đặt lại
             page.locator("#orderFrom").fill("2099-12-31")
+            page.locator("#orderFrom").dispatch_event("change")
             page.locator("#orderTo").fill("2099-01-01")
-            expect(page.locator("#orders [role=alert]")).to_contain_text("Từ ngày")
-            page.locator("#orderFrom").fill("")
-            page.locator("#orderTo").fill("")
-            expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp bộ lọc")
-            page.evaluate("window.scrollTo(0, 0)")
-            page.wait_for_function("window.scrollY === 0")
-            page.locator(".dh-table .dh-code").first.click()
+            page.locator("#orderTo").dispatch_event("change")
+            expect(page.locator("#toast")).to_contain_text("Ngày bắt đầu không được lớn hơn ngày kết thúc")
+            expect(page.locator("#orderTo")).to_have_value("")
+            page.locator("#orderReset").click()
+            page.locator("#orderSearch").fill(marker)
+            expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp điều kiện lọc")
+
+            # Modal lớn Chi tiết đơn hàng đặt giữa 3 tab (Tổng quan, Vận chuyển, Lịch sử)
+            page.locator("#orders .dh-tr [data-dh-xem]").first.click()
+            expect(page.locator("#orderDetail")).to_be_visible()
             expect(page.locator("#orderDetailTitle")).to_be_visible()
-            expect(page.locator("#orderDetail .dh-alert-bar")).to_be_visible()
-            assert page.locator("#orderDetail .dh-alert").count() == 0
-            for tab in ("tong_quan", "van_chuyen", "erp"):
-                page.locator(f'[data-otab="{tab}"]').click()
-                expect(page.locator(f'[data-otab="{tab}"]')).to_have_attribute("aria-selected", "true")
-                page.screenshot(path=str(shots / f"desktop-{tab}.png"), full_page=True)
-            box = page.locator("#orderDetail").bounding_box()
-            listing = page.locator(".dh-khung").bounding_box()
-            assert box["x"] > listing["x"] and box["y"] < listing["y"] + 100
+            form_box = page.locator("#orderDetail .cong__form").bounding_box()
+            assert form_box is not None and abs((form_box["x"] + form_box["width"] / 2) - 720) <= 24
+            for tab in ("tong_quan", "van_chuyen", "lich_su"):
+                page.locator(f'#orderDetail [data-otab="{tab}"]').click()
+                expect(page.locator(f'#orderDetail [data-otab="{tab}"]')).to_have_attribute("aria-selected", "true")
+                page.screenshot(path=str(shots / f"desktop-order-{tab}.png"))
             page.keyboard.press("Escape")
             expect(page.locator("#orderDetail")).to_be_hidden()
-            page.set_viewport_size({"width":390,"height":844})
-            expect(page.locator("#orderDetail")).to_be_hidden()
-            expect(page.locator(".dh-table-wrap")).to_be_hidden()
-            expect(page.locator(".dh-cards")).to_be_visible()
+
+            # Mobile 390x844 Light & Dark: hit-test card, chuyển đủ 3 tab chi tiết không tràn ngang
+            page.set_viewport_size({"width": 390, "height": 844})
+            expect(page.locator("#orders .dh-table-wrap")).to_be_hidden()
+            expect(page.locator("#orders .dh-cards")).to_be_visible()
             expect(page.locator("#orders .dh-card")).to_have_count(20)
-            assert page.evaluate("""() => {
-                const c = document.querySelector('#orders .dh-card');
-                if (!c) return false;
-                c.scrollIntoView({block: 'center'});
-                const r = c.getBoundingClientRect();
-                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-                return Boolean(hit && hit.closest('.dh-card'));
-            }""")
+            assert page.evaluate(
+                """() => {
+                    const c = document.querySelector('#orders .dh-card');
+                    if (!c) return false;
+                    c.scrollIntoView({ block: 'center' });
+                    const r = c.getBoundingClientRect();
+                    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    return Boolean(hit && hit.closest('.dh-card'));
+                }"""
+            )
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
-            page.evaluate("window.scrollTo(0, 0)")
-            page.wait_for_function("window.scrollY === 0")
-            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-            page.screenshot(path=str(shots / "mobile-list.png"), full_page=True)
-            # Verify mobile scrolling actually reveals later cards without clipping or blank screen.
-            page.evaluate("window.scrollTo(0, 1200)")
-            page.wait_for_function("window.scrollY >= 1000")
-            assert page.evaluate("""() => {
-                const cards = [...document.querySelectorAll('#orders .dh-card')];
-                const vis = cards.find(c => { const r = c.getBoundingClientRect(); return r.top >= 60 && r.bottom <= 844; });
-                if (!vis) return false;
-                const r = vis.getBoundingClientRect();
-                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-                return Boolean(hit && hit.closest('.dh-card'));
-            }""")
-            page.screenshot(path=str(shots / "mobile-list-scrolled.png"))
-            page.locator(".dh-cards .dh-code").first.click()
-            expect(page.locator("#orderDetailTitle")).to_be_visible()
-            assert page.locator("#orderDetail").evaluate("e=>getComputedStyle(e).position") == "fixed"
-            for tab in ("tong_quan", "van_chuyen", "erp"):
-                page.locator(f'[data-otab="{tab}"]').click()
-                page.screenshot(path=str(shots / f"mobile-{tab}.png"))
-            assert page.locator("#orderDetail").evaluate("e=>e.scrollWidth <= e.clientWidth+1")
+            page.locator("#orders .dh-card [data-dh-xem]").first.click()
+            expect(page.locator("#orderDetail")).to_be_visible()
+            for tab in ("tong_quan", "van_chuyen", "lich_su"):
+                page.locator(f'#orderDetail [data-otab="{tab}"]').click()
+                expect(page.locator(f'#orderDetail [data-otab="{tab}"]')).to_have_attribute("aria-selected", "true")
+            assert page.locator("#orderDetail .cong__form").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
-            # Controlled response ordering in the browser only; API/DB acceptance above is real.
-            races = page.evaluate("""async () => {
-                const original = api, detail = dhState.detail;
-                const checks = [];
-                try {
-                    const permissions = state.toiQuyen;
-                    state.toiQuyen = new Set(['don.doc']);
-                    checks.push(!dhVeNutNhom(detail, true).includes('data-odathu') && !dhVeNutNhom(detail, true).includes('data-ocancel'));
-                    state.toiQuyen = permissions;
-                    let pending = [];
-                    api = () => new Promise(resolve => pending.push(resolve));
-                    const a = dhTaiChiTiet('older', true), b = dhTaiChiTiet('newer', true);
-                    pending[1]({...detail, id:'newer', ma_don:'NEWER'}); await b;
-                    pending[0]({...detail, id:'older', ma_don:'OLDER'}); await a;
-                    checks.push(dhState.openId === 'newer');
-                    pending = [];
-                    const closing = dhTaiChiTiet('closing', true);
-                    dhDongNgan(); pending[0]({...detail, id:'closing'}); await closing;
-                    checks.push(document.querySelector('#orderDetail').hidden);
-                    pending = [];
-                    const first = loadOrders(), second = loadOrders();
-                    pending[1]({items:[], total:2, page:1, total_pages:1}); await second;
-                    pending[0]({items:[], total:1, page:1, total_pages:1}); await first;
-                    checks.push(document.querySelector('#orderSummary').textContent === '2 đơn khớp bộ lọc');
-                    api = async () => { throw new Error('Lỗi kiểm thử kết nối'); };
-                    await loadOrders();
-                    checks.push(!!document.querySelector('#orders [role=alert]'));
-                    checks.push(document.querySelector('#orders').getAttribute('aria-busy') === 'false');
-                } finally { api = original; }
-                return checks;
-            }""")
-            assert races == [True] * 6
-            assert not failures, failures
+            page.evaluate("document.documentElement.dataset.theme = 'dark'")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+            page.screenshot(path=str(shots / "mobile-order-detail-dark.png"))
+
+            # Kiểm chứng đua bất đồng bộ (out-of-order responses), ẩn nút ghi khi chỉ có don.doc, và xử lý lỗi API [role=alert]
+            races = page.evaluate(
+                """async () => {
+                    const original = api;
+                    const detail = dhState.detail;
+                    const checks = [];
+                    try {
+                        const savedPerms = state.toiQuyen;
+                        state.toiQuyen = new Set(['don.doc']);
+                        const footerReadOnly = dhVeChanChiTiet(detail);
+                        checks.push(
+                            !footerReadOnly.includes('data-dh-ct-huy')
+                            && !footerReadOnly.includes('data-dh-ct-thu-tien')
+                            && !footerReadOnly.includes('data-dh-ct-sua')
+                            && !footerReadOnly.includes('data-dh-ct-duyet')
+                        );
+                        state.toiQuyen = savedPerms;
+
+                        let pending = [];
+                        api = () => new Promise(resolve => pending.push(resolve));
+                        const a = dhTaiChiTiet('older', true, { lichSu: 'none' });
+                        const b = dhTaiChiTiet('newer', true, { lichSu: 'none' });
+                        pending[1]({ ...detail, order: { ...detail.order, id: 'newer', ma_don: 'NEWER' } });
+                        await b;
+                        pending[0]({ ...detail, order: { ...detail.order, id: 'older', ma_don: 'OLDER' } });
+                        await a;
+                        checks.push(dhState.openId === 'newer');
+
+                        pending = [];
+                        const closing = dhTaiChiTiet('closing', true, { lichSu: 'none' });
+                        dhDongNgan({ lichSu: 'none' });
+                        pending[0]({ ...detail, order: { ...detail.order, id: 'closing' } });
+                        await closing;
+                        checks.push(document.querySelector('#orderDetail').hidden === true);
+
+                        pending = [];
+                        api = (p) => {
+                            if (String(p).startsWith('/don-hang-thuong-mai?')) {
+                                return new Promise(resolve => pending.push(resolve));
+                            }
+                            return Promise.resolve({});
+                        };
+                        const first = loadOrders();
+                        const second = loadOrders();
+                        for (let i = 0; i < 10 && pending.length < 2; i++) {
+                            await new Promise(r => setTimeout(r, 10));
+                        }
+                        pending[1]({ items: [], total: 2, kpis: detail.kpis || {} });
+                        await second;
+                        pending[0]({ items: [], total: 1, kpis: detail.kpis || {} });
+                        await first;
+                        checks.push(document.querySelector('#orderSummary').textContent === '2 đơn khớp điều kiện lọc');
+
+                        api = async (p) => {
+                            if (String(p).startsWith('/don-hang-thuong-mai?')) {
+                                throw new Error('Lỗi kiểm thử kết nối');
+                            }
+                            return {};
+                        };
+                        await loadOrders();
+                        checks.push(Boolean(document.querySelector('#orders [role=alert]')));
+                        checks.push(document.querySelector('#orders').getAttribute('aria-busy') === 'false');
+                    } finally {
+                        api = original;
+                    }
+                    return checks;
+                }"""
+            )
+            assert races == [True] * 6, f"Race/RBAC/error checks failed: {races}"
+
+            assert not failures, f"JS errors: {failures}"
             browser.close()
     finally:
         server.should_exit = True

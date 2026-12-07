@@ -1205,10 +1205,12 @@ def doc(gia_tri: Any) -> dict[str, Any] | None:
         return gia_tri
     mat_na = che_du_lieu.MatNa()
     cong_cu = [c for c in gia_tri.get("cong_cu") or [] if isinstance(c, dict)]
-    tc = gia_tri.get("tin_cay") if isinstance(gia_tri.get("tin_cay"), dict) else {}
-    luoi = gia_tri.get("luoi") if isinstance(gia_tri.get("luoi"), dict) else {}
-    cn = gia_tri.get("chuyen_nguoi") if isinstance(gia_tri.get("chuyen_nguoi"), dict) else {}
-    che = gia_tri.get("che_do") if isinstance(gia_tri.get("che_do"), dict) else {}
+
+    def _dict(khoa: str) -> dict[str, Any]:
+        gt = gia_tri.get(khoa)
+        return gt if isinstance(gt, dict) else {}
+
+    tc, luoi, cn, che = _dict("tin_cay"), _dict("luoi"), _dict("chuyen_nguoi"), _dict("che_do")
 
     reply_cu = SimpleNamespace(luoi_bat=luoi.get("ma"), escalate=bool(cn.get("co")),
                                escalate_reason=str(cn.get("ly_do") or ""),

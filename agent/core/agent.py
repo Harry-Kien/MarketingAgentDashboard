@@ -1484,8 +1484,8 @@ def _tri_thuc_cho_dau_vet(passages: list[rag.Passage], *, van_ban: str | None = 
         if p.published_at:
             muc["published_at"] = p.published_at.isoformat()
         for thuoc_tinh, khoa_dv in _THUOC_TINH_DOAN_TUY_CHON:
-            gt = getattr(p, thuoc_tinh, None)
-            if gt not in (None, ""):
+            gt: Any = getattr(p, thuoc_tinh, None)
+            if gt is not None and gt != "":
                 muc[khoa_dv] = gt.isoformat() if hasattr(gt, "isoformat") else str(gt)
         if so_dau_luot is not None:
             muc["lan_tra"] = "dau_luot" if i < so_dau_luot else "ai_tu_tra"

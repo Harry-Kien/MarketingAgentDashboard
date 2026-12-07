@@ -63,7 +63,10 @@ def test_ghi_ho_so_nguong_luoi_va_tri_thuc():
                                                         "chunk_id": "c1", "khac": "bỏ"}])
     dv = _dung(r, ho_so=hs, che_do_chung="auto", duyet_rieng=True)
     assert dv["ho_so"] == {"id": hs.id, "ten": "Tư vấn da"}
-    assert dv["tin_cay"]["nguong"] == 0.7 and dv["tin_cay"]["diem"] == 0.81
+    # Bản 2: điểm khớp RAG cũ ở `diem_khop`; `diem` là điểm theo bằng chứng —
+    # lưới ④ đã bắt nên bị trần, KHÔNG được hiện 0,81 như trước.
+    assert dv["tin_cay"]["nguong"] == 0.7 and dv["tin_cay"]["diem_khop"] == 0.81
+    assert dv["tin_cay"]["diem"] <= dau_vet_ai.TRAN_LUOI_BAT
     assert dv["luoi"]["ma"] == "bat_buoc_chuyen" and dv["luoi"]["la_luoi"] is True
     assert dv["che_do"] == {"chung": "auto", "duyet_rieng": True, "tu_gui": False}
     assert dv["tri_thuc"][0]["title"] == "Bảng giá" and "khac" not in dv["tri_thuc"][0]

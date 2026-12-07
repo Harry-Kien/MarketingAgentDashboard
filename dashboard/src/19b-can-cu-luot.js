@@ -63,10 +63,22 @@ document.addEventListener("keydown", (ev) => {
  * kênh của người xem VÀ chặn lượt không thuộc hội thoại trong đường dẫn, nên
  * nhân viên trực xem được lượt của khách mình mà không cần quyền nhật ký cả
  * cửa hàng. */
+/* Lượt không để lại tin nhắn (bỏ vì lỗi thời, dừng vì tắt AI) mang dấu vết
+ * GỌN trong chính dòng nhật ký (`dau_vet_ai.tom_tat`): tên thay cho bản ghi
+ * đầy đủ. Đưa về cùng hình dạng để các hàm vẽ dùng chung. */
+function dauVetTuNhatKy(l) {
+  const g = (l.buoc || []).map((b) => b.chi_tiet && b.chi_tiet.dau_vet)
+    .find((x) => x && typeof x === "object");
+  if (!g) return null;
+  const thanhDoiTuong = (ds, khoa) => (ds || []).map((x) => (typeof x === "string" ? { [khoa]: x } : x));
+  return { ...g, tri_thuc: thanhDoiTuong(g.tri_thuc, "title"), cong_cu: thanhDoiTuong(g.cong_cu, "ten"),
+           kiem_soat: g.ket_cuc ? { ket_cuc: g.ket_cuc } : undefined };
+}
+
 function veLuotXuLy(l) {
   if (!l) return '<p class="empty">Không có dữ liệu lượt này.</p>';
   const tl = l.tra_loi || [];
-  const dv = (tl[0] && tl[0].dau_vet) || {};
+  const dv = (tl[0] && tl[0].dau_vet) || dauVetTuNhatKy(l) || {};
   const buocLuot = (so, ten, tt, than) => `<li class="luot__buoc luot__buoc--${tt}">
       <span class="luot__so" aria-hidden="true">${so}</span>
       <div class="luot__noi"><h4 class="luot__ten">${ten}</h4>${than}</div></li>`;
@@ -78,14 +90,15 @@ function veLuotXuLy(l) {
 
   const nguon = sapXepNguon(dv.tri_thuc || []);
   const raG = nguon.length
-    ? `<p class="hint">${nguon.length} đoạn tài liệu, xếp theo mức khớp</p><ol class="nguon-ds">${nguon.map((t, i) => `<li class="nguon">
-        <div class="nguon__dau"><span class="nguon__hang">${i + 1}</span><b>${esc(t.title || "(không tên)")}</b>${
-          t.version != null ? ` <span class="tag tag--plain">phiên bản ${esc(t.version)}</span>` : ""}</div>
-        ${veTrich(t.trich)}</li>`).join("")}</ol>`
+    ? `<p class="hint">${nguon.length} đoạn tài liệu, xếp theo mức khớp</p><ol class="nguon-ds">${veTaiLieu(nguon)}</ol>`
     : '<p class="hint">Không trích tài liệu nào.</p>';
 
   const cc = dv.cong_cu || [];
-  const congCu = cc.length
+  const coTang = !!(dv.du_lieu_song || dv.giao_dich);
+  const congCu = coTang
+    ? `<h5 class="ctt__dau">Dữ liệu kinh doanh đã tra</h5>${veDuLieuSong(dv)}
+       <h5 class="ctt__dau">Thao tác đã thực hiện</h5>${veGiaoDich(dv)}`
+    : cc.length
     ? `<ul class="ctt__ds">${cc.map((c) => `<li><details class="ctt__toan"><summary><b>${esc(c.ten)}</b>${
         c.ms != null ? ` <span class="hint">${esc(c.ms)} ms</span>` : ""}</summary>
         <pre class="pre">${esc(JSON.stringify(c.ket_qua ?? null, null, 2))}</pre></details></li>`).join("")}</ul>`
@@ -97,12 +110,15 @@ function veLuotXuLy(l) {
   const chinhSach = [
     cu.nhan ? dongCT("Căn cứ", `<span class="tag tag--${TAG_CAN_CU[cu.ma] || "plain"}">${esc(cu.nhan)}</span>`) : "",
     cu.huong_dan ? `<p class="hint">${esc(cu.huong_dan)}</p>` : "",
+    veTinCay(dv),
     dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : dongCT("Lớp lưới", "không lưới nào bắt"),
     dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : "",
     che.chung ? dongCT("Chế độ", esc((che.chung === "auto" ? "AI tự gửi" : "AI soạn, người duyệt")
       + (che.duyet_rieng ? " · hội thoại này bắt duyệt trước khi gửi" : ""))) : "",
+    veKiemSoat(dv),
   ].join("");
-  const ttChinhSach = dv.luoi || (dv.chuyen_nguoi && dv.chuyen_nguoi.co) ? "canh" : "xong";
+  const ttChinhSach = dv.luoi || (dv.chuyen_nguoi && dv.chuyen_nguoi.co)
+    || (dv.tin_cay && dv.tin_cay.muc === "thap") ? "canh" : "xong";
 
   const traLoi = tl.length ? tl.map((t) => `<div class="luot__tra-loi">
       <span class="msg__meta">${esc([gioTin(t.luc), TRANG_THAI_TIN[t.trang_thai] || t.trang_thai,
@@ -125,7 +141,7 @@ function veLuotXuLy(l) {
   return `<ol class="luot">
       ${buocLuot(1, "Tin khách", l.tin_khach ? "xong" : "canh", khach)}
       ${buocLuot(2, "Tra tài liệu", nguon.length ? "xong" : "trong", raG)}
-      ${buocLuot(3, "Gọi công cụ", cc.length ? "xong" : "trong", congCu)}
+      ${buocLuot(3, "Gọi công cụ", cc.length || (dv.giao_dich || []).length ? "xong" : "trong", congCu)}
       ${buocLuot(4, "Kiểm tra chính sách", ttChinhSach, chinhSach)}
       ${buocLuot(5, "Bản nháp / phê duyệt", ttTraLoi, traLoi)}
     </ol>${ket}${nhatKy}`;

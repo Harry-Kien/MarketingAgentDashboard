@@ -542,7 +542,10 @@ class PostgresInboxQueryRepository:
         result["messages"] = []
         for row in messages:
             message = dict(row)
-            message["dau_vet_ai"] = _doc_json(message.get("dau_vet_ai"))
+            # Mọi dạng đã từng ghi (chuỗi JSON, bản 1, bản 2) -> một hình dạng.
+            from agent.core import dau_vet_ai
+
+            message["dau_vet_ai"] = dau_vet_ai.doc(message.get("dau_vet_ai"))
             message["tac_gia"] = tac_gia(message)
             result["messages"].append(message)
         return result

@@ -15424,11 +15424,16 @@ function veChiTietTin(m, draft) {
     ? esc(ten.slice(0, 2).join(" · ")) + (ten.length > 2 ? ` <span class="hint">và ${ten.length - 2} tài liệu khác</span>` : "")
     : "không trích tài liệu nào";
   const cc = dv ? [...new Set((dv.cong_cu || []).map((c) => c.ten))] : [];
+  const tc = dv && dv.tin_cay;
+  // Tóm tắt thao tác: tên + kết quả, KHÔNG mã đơn/mã tham chiếu (bản đầy đủ có).
+  const gd = (dv && dv.giao_dich) || [];
   return `<div class="ctt ctt--gon">
     ${dongCT("Căn cứ", esc(nhanCanCu(m) || "—"))}
+    ${tc && tc.diem != null ? dongCT("Độ tin cậy", `<span class="tag tag--${TAG_TIN_CAY[tc.muc] || "plain"}">${esc(tc.nhan_muc || "")} · ${soVN(tc.diem)}</span>`) : ""}
     ${veCanCuPhanLoai(m)}
     ${dongCT("Tài liệu", tomTL)}
     ${dongCT("Dữ liệu nghiệp vụ", cc.length ? esc(cc.join(" · ")) : "không tra")}
+    ${gd.length ? dongCT("Thao tác của AI", esc(gd.map((g) => `${g.nhan || g.ten}: ${g.nhan_ket_qua || g.ket_qua || ""}`).join(" · "))) : ""}
     ${dv && dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : ""}
     ${dv && dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : ""}
     ${nguoi}
@@ -15440,28 +15445,126 @@ function veChiTietTin(m, draft) {
   </div>`;
 }
 
-/* Bảng căn cứ ĐẦY ĐỦ của một tin, trong ngăn bên. Ba phần căn cứ — tài liệu
- * (xếp theo mức khớp, trích đoạn gấp), dữ liệu nghiệp vụ công cụ trả về,
- * quy tắc và lớp lưới đã áp — rồi người xử lý và phần kỹ thuật. KHÔNG có
- * suy luận thô của model: hệ thống không lưu nó, và nó không phải căn cứ.
- * Tham số công cụ đã che số điện thoại/email và ẩn họ tên, địa chỉ ở máy
- * chủ (`agent/core/dau_vet_ai.py`). */
+/* ---------------- Bốn tầng dấu vết + độ tin cậy (BA-AI-05) ----------------
+ * Máy chủ dựng sẵn bốn tầng (`agent/core/dau_vet_ai.py`, phiên bản 2) và
+ * đọc cả dấu vết cũ (`dau_vet_ai.doc`). Ở đây chỉ VẼ — không tính lại điểm,
+ * không đoán: tầng nào vắng thì nói vắng. Các hàm THUẦN, test chạy bằng node.
+ * Số viết kiểu Việt (0,86) và không bao giờ phần trăm: điểm này là nhãn có
+ * giải thích, không phải xác suất câu trả lời đúng. */
+const TAG_TIN_CAY = { cao: "auto", trung_binh: "assist", thap: "halt" };
+const TAG_KQ_GIAO_DICH = {
+  thanh_cong: "auto", cho_duyet: "assist", da_tiep_nhan: "assist", dang_xu_ly: "assist",
+  chua_ro: "halt", that_bai: "halt", bi_chan: "halt", mo_phong: "plain",
+};
+const TAG_KQ_LUOI = { bat: "halt", qua: "auto", bo_qua: "plain", tat: "assist", khong_chay: "plain", khong_ro: "plain" };
+
+function soVN(x) {
+  return Number(x).toFixed(2).replace(".", ",");
+}
+
+function veTinCay(dv) {
+  const tc = dv && dv.tin_cay;
+  if (!tc) return "";
+  if (tc.diem == null) {
+    return `${dongCT("Độ tin cậy", "chưa tính")}${tc.giai_thich ? `<p class="hint">${esc(tc.giai_thich)}</p>` : ""}`;
+  }
+  const giaTri = (t) => t.kieu === "tran" ? `tối đa ${soVN(t.gia_tri)}`
+    : t.kieu === "nen" ? soVN(t.gia_tri)
+    : (Number(t.gia_tri) >= 0 ? "+" : "−") + soVN(Math.abs(Number(t.gia_tri)));
+  const tp = (tc.thanh_phan || []).map((t) => `<li><b>${esc(giaTri(t))}</b> ${esc(t.ly_do || "")}</li>`).join("");
+  return `${dongCT("Độ tin cậy", `<span class="tag tag--${TAG_TIN_CAY[tc.muc] || "plain"}">${esc(tc.nhan_muc || "")} · ${soVN(tc.diem)}</span>`)}
+    ${tp ? `<details class="ctt__toan" open><summary>Vì sao điểm như vậy</summary><ul class="ctt__ds">${tp}</ul>
+      <p class="hint">Điểm tính từ căn cứ, dữ liệu đã tra, thao tác và các lớp kiểm soát của chính lượt này.</p></details>` : ""}`;
+}
+
+/* Tầng 1 — tài liệu. Ngoài tên, phiên bản và trích đoạn: AI có thật sự dùng
+ * đoạn này không (máy chủ đối chiếu từ khoá với câu trả lời), nguồn, và
+ * đoạn do AI tự tra thêm giữa lượt. */
+function veTaiLieu(tl) {
+  return tl.map((t, i) => {
+    const nhan = [
+      t.version != null ? `<span class="tag tag--plain">phiên bản ${esc(t.version)}</span>` : "",
+      t.duoc_dung === true ? '<span class="tag tag--auto">AI đã dùng</span>'
+        : t.duoc_dung === false ? '<span class="tag tag--plain">Có tra, không thấy dùng</span>' : "",
+      t.lan_tra === "ai_tu_tra" ? '<span class="tag tag--plain">AI tự tra thêm</span>' : "",
+    ].filter(Boolean).join(" ");
+    const nguon = [t.loai_nguon, t.nguon, t.hieu_luc_tu ? "hiệu lực từ " + t.hieu_luc_tu : ""]
+      .filter(Boolean).map(String).join(" · ");
+    return `<li class="nguon">
+        <div class="nguon__dau"><span class="nguon__hang" aria-label="Hạng ${i + 1}">${i + 1}</span>
+          <b>${esc(t.title || "(không tên)")}</b>${nhan ? " " + nhan : ""}</div>
+        ${nguon ? `<div class="hint">Nguồn: ${esc(nguon)}</div>` : ""}
+        ${veTrich(t.trich)}</li>`;
+  }).join("");
+}
+
+/* Tầng 2 — dữ liệu kinh doanh đã tra: công cụ, nguồn, tìm thấy gì, lỗi. */
+function veDuLieuSong(dv) {
+  const ds = (dv && dv.du_lieu_song) || [];
+  if (!ds.length) return '<p class="hint">Không tra dữ liệu kinh doanh nào.</p>';
+  return `<ul class="ctt__ds">${ds.map((d) => {
+    const tt = d.loi ? '<span class="tag tag--halt">Lỗi</span>'
+      : d.co_du_lieu === false ? '<span class="tag tag--assist">Không ra dữ liệu</span>' : "";
+    const thamSo = d.tham_so && typeof d.tham_so === "object" && Object.keys(d.tham_so).length
+      ? `<details class="ctt__toan"><summary>Tham số đã tra</summary><pre class="pre">${esc(JSON.stringify(d.tham_so, null, 2))}</pre></details>` : "";
+    return `<li><b>${esc(d.nhan || d.ten)}</b> <span class="tag tag--${d.nguon === "erpnext" ? "auto" : "plain"}">${esc(d.nhan_nguon || d.nguon || "")}</span> ${tt}
+      <div class="hint">${esc(d.loi || d.tom_tat || "")}</div>${thamSo}</li>`;
+  }).join("")}</ul>`;
+}
+
+/* Tầng 3 — thao tác thật: kết quả, mã tham chiếu, quyết định uỷ quyền. */
+function veGiaoDich(dv) {
+  const ds = (dv && dv.giao_dich) || [];
+  if (!ds.length) return '<p class="hint">Lượt này AI không thực hiện thao tác nào.</p>';
+  return `<ul class="ctt__ds">${ds.map((g) => {
+    const uq = g.uy_quyen || {};
+    return `<li><b>${esc(g.nhan || g.ten)}</b> <span class="tag tag--${TAG_KQ_GIAO_DICH[g.ket_qua] || "plain"}">${esc(g.nhan_ket_qua || g.ket_qua || "")}</span>
+      ${g.ma_tham_chieu ? `<span class="hint">mã ${esc(g.ma_tham_chieu)}</span>` : ""}
+      ${uq.nhan ? `<div class="hint">Uỷ quyền: ${esc(uq.nhan)}${uq.ly_do ? " — " + esc(uq.ly_do) : ""}</div>` : ""}
+      ${g.loi ? `<div class="hint">Lỗi: ${esc(g.loi)}</div>` : ""}</li>`;
+  }).join("")}</ul>`;
+}
+
+/* Tầng 4 — kiểm soát: kết cục, uỷ quyền, sáu lớp lưới, rào thương mại. */
+function veKiemSoat(dv) {
+  const ks = dv && dv.kiem_soat;
+  if (!ks) return "";
+  const kc = ks.ket_cuc || {};
+  const uq = ks.uy_quyen || {};
+  const dsLuoi = (ds) => `<ul class="ctt__ds">${ds.map((x) => `<li>${esc(x.nhan || x.ma)}${x.ma_luat ? ` <span class="hint">${esc(x.ma_luat)}</span>` : ""}
+      <span class="tag tag--${TAG_KQ_LUOI[x.ket_qua] || "plain"}">${esc(x.nhan_ket_qua || x.ket_qua || "")}</span>${
+      x.ly_do ? `<div class="hint">${esc(x.ly_do)}</div>` : ""}</li>`).join("")}</ul>`;
+  const soUq = [uq.so_tu_thuc_hien ? `${uq.so_tu_thuc_hien} tự thực hiện` : "",
+    uq.so_cho_duyet ? `${uq.so_cho_duyet} chờ duyệt` : "", uq.so_bi_chan ? `${uq.so_bi_chan} bị chặn` : ""].filter(Boolean);
+  return [
+    kc.nhan ? dongCT("Kết cục lượt", esc(kc.nhan)) : "",
+    soUq.length ? dongCT("Uỷ quyền hành động", esc(soUq.join(" · "))) : "",
+    (ks.lop_luoi || []).length ? `<details class="ctt__toan"><summary>Sáu lớp lưới an toàn</summary>${dsLuoi(ks.lop_luoi)}</details>` : "",
+    (ks.rao_thuong_mai || []).length ? `<details class="ctt__toan"><summary>Rào thương mại</summary>${dsLuoi(ks.rao_thuong_mai)}</details>` : "",
+  ].join("");
+}
+
+/* Bảng căn cứ ĐẦY ĐỦ của một tin, trong ngăn bên. Độ tin cậy kèm lý do,
+ * rồi bốn tầng — tài liệu (xếp theo mức khớp, trích đoạn gấp), dữ liệu kinh
+ * doanh đã tra, thao tác thật, kiểm soát và uỷ quyền — rồi người xử lý và
+ * phần kỹ thuật. KHÔNG có suy luận thô của model: hệ thống không lưu nó, và
+ * nó không phải căn cứ. Tham số công cụ đã che số điện thoại/email và ẩn họ
+ * tên, địa chỉ ở máy chủ (`agent/core/dau_vet_ai.py`). */
 function veCanCuDayDu(m) {
   const dv = m.dau_vet_ai || null;
   const tg = m.tac_gia || {};
   const tl = sapXepNguon(dv ? dv.tri_thuc : []);
   const triThuc = tl.length
-    ? tl.map((t, i) => `<li class="nguon">
-        <div class="nguon__dau"><span class="nguon__hang" aria-label="Hạng ${i + 1}">${i + 1}</span>
-          <b>${esc(t.title || "(không tên)")}</b>${
-          t.version != null ? ` <span class="tag tag--plain">phiên bản ${esc(t.version)}</span>` : ""}</div>
-        ${veTrich(t.trich)}</li>`).join("")
+    ? veTaiLieu(tl)
     : (m.sources || []).map((n) => `<li class="nguon"><b>${esc(n)}</b></li>`).join("");
   const congCu = dv && (dv.cong_cu || []).length
     ? dv.cong_cu.map((c) => `<li><details class="ctt__toan"><summary><b>${esc(c.ten)}</b></summary>
         <pre class="pre">${esc(JSON.stringify(c.ket_qua ?? null, null, 2))}</pre></details></li>`).join("")
       + (dv.cong_cu_bo_bot ? `<li class="hint">… và ${esc(dv.cong_cu_bo_bot)} lần gọi nữa không lưu chi tiết.</li>` : "")
     : "";
+  // Dấu vết có bốn tầng (máy chủ đã dựng hoặc đã suy từ bản cũ): dữ liệu thô
+  // của công cụ lùi vào phần Kỹ thuật. Không có thì giữ cách hiện cũ.
+  const coTang = !!(dv && (dv.du_lieu_song || dv.giao_dich));
   const che = (dv && dv.che_do) || {};
   const quyTac = dv ? [
     dongCT("Hồ sơ agent", esc((dv.ho_so && dv.ho_so.ten) || "Mặc định")),
@@ -15470,6 +15573,7 @@ function veCanCuDayDu(m) {
     dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : dongCT("Lớp lưới", "không lưới nào bắt"),
     dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : "",
     (dv.goi_ky_nang || []).length ? dongCT("Gói kỹ năng", esc(dv.goi_ky_nang.join(" · "))) : "",
+    veKiemSoat(dv),
   ].join("") : '<p class="hint">Tin cũ — chỉ còn tên tài liệu đã dùng.</p>';
   const tc = dv && dv.tin_cay;
   const diemTL = tl.filter((t) => t.diem != null)
@@ -15481,19 +15585,25 @@ function veCanCuDayDu(m) {
     (dv && dv.model) || m.model ? dongCT("Model", esc((dv && dv.model) || m.model)) : "",
     m.latency_ms ? dongCT("Thời gian xử lý", esc(m.latency_ms + " ms")) : "",
     m.cost_usd != null || m.cost != null ? dongCT("Chi phí", esc(usd(m.cost_usd ?? m.cost))) : "",
+    coTang && congCu ? `<details class="ctt__toan"><summary>Kết quả thô từng công cụ</summary><ul class="ctt__ds">${congCu}</ul></details>` : "",
   ].join("");
   const nguoi = [
     tg.sua_boi ? dongCT("Sửa bởi", esc(tg.sua_boi + (tg.sua_luc ? " lúc " + gioTin(tg.sua_luc) : ""))) : "",
     tg.duyet_boi ? dongCT("Duyệt bởi", esc(tg.duyet_boi + (tg.duyet_luc ? " lúc " + gioTin(tg.duyet_luc) : ""))) : "",
   ].join("");
+  const tangDuLieu = coTang
+    ? `<h4 class="ctt__dau">2 · Dữ liệu kinh doanh AI đã tra</h4>${veDuLieuSong(dv)}
+       <h4 class="ctt__dau">3 · Thao tác AI đã thực hiện</h4>${veGiaoDich(dv)}`
+    : `<h4 class="ctt__dau">2 · Dữ liệu nghiệp vụ công cụ trả về</h4>
+       ${congCu ? `<ul class="ctt__ds">${congCu}</ul>` : '<p class="hint">Không tra dữ liệu nghiệp vụ nào.</p>'}`;
   return `<div class="ctt ctt--day">
     ${dongCT("Căn cứ", esc(nhanCanCu(m) || "—"))}
+    ${veTinCay(dv)}
     ${veCanCuPhanLoai(m)}
-    <h4 class="ctt__dau">Tài liệu đã dùng <span class="hint">· xếp theo mức khớp, cao trước</span></h4>
+    <h4 class="ctt__dau">1 · Tài liệu đã truy xuất <span class="hint">· xếp theo mức khớp, cao trước</span></h4>
     ${triThuc ? `<ol class="nguon-ds">${triThuc}</ol>` : '<p class="hint">Không trích tài liệu nào.</p>'}
-    <h4 class="ctt__dau">Dữ liệu nghiệp vụ công cụ trả về</h4>
-    ${congCu ? `<ul class="ctt__ds">${congCu}</ul>` : '<p class="hint">Không tra dữ liệu nghiệp vụ nào.</p>'}
-    <h4 class="ctt__dau">Quy tắc đã áp</h4>${quyTac}
+    ${tangDuLieu}
+    <h4 class="ctt__dau">4 · Kiểm soát và uỷ quyền</h4>${quyTac}
     ${nguoi ? `<h4 class="ctt__dau">Người xử lý</h4>${nguoi}` : ""}
     ${kyThuat ? `<details class="ctt__kt"><summary>Kỹ thuật</summary>${kyThuat}</details>` : ""}
   </div>`;
@@ -16082,10 +16192,22 @@ document.addEventListener("keydown", (ev) => {
  * kênh của người xem VÀ chặn lượt không thuộc hội thoại trong đường dẫn, nên
  * nhân viên trực xem được lượt của khách mình mà không cần quyền nhật ký cả
  * cửa hàng. */
+/* Lượt không để lại tin nhắn (bỏ vì lỗi thời, dừng vì tắt AI) mang dấu vết
+ * GỌN trong chính dòng nhật ký (`dau_vet_ai.tom_tat`): tên thay cho bản ghi
+ * đầy đủ. Đưa về cùng hình dạng để các hàm vẽ dùng chung. */
+function dauVetTuNhatKy(l) {
+  const g = (l.buoc || []).map((b) => b.chi_tiet && b.chi_tiet.dau_vet)
+    .find((x) => x && typeof x === "object");
+  if (!g) return null;
+  const thanhDoiTuong = (ds, khoa) => (ds || []).map((x) => (typeof x === "string" ? { [khoa]: x } : x));
+  return { ...g, tri_thuc: thanhDoiTuong(g.tri_thuc, "title"), cong_cu: thanhDoiTuong(g.cong_cu, "ten"),
+           kiem_soat: g.ket_cuc ? { ket_cuc: g.ket_cuc } : undefined };
+}
+
 function veLuotXuLy(l) {
   if (!l) return '<p class="empty">Không có dữ liệu lượt này.</p>';
   const tl = l.tra_loi || [];
-  const dv = (tl[0] && tl[0].dau_vet) || {};
+  const dv = (tl[0] && tl[0].dau_vet) || dauVetTuNhatKy(l) || {};
   const buocLuot = (so, ten, tt, than) => `<li class="luot__buoc luot__buoc--${tt}">
       <span class="luot__so" aria-hidden="true">${so}</span>
       <div class="luot__noi"><h4 class="luot__ten">${ten}</h4>${than}</div></li>`;
@@ -16097,14 +16219,15 @@ function veLuotXuLy(l) {
 
   const nguon = sapXepNguon(dv.tri_thuc || []);
   const raG = nguon.length
-    ? `<p class="hint">${nguon.length} đoạn tài liệu, xếp theo mức khớp</p><ol class="nguon-ds">${nguon.map((t, i) => `<li class="nguon">
-        <div class="nguon__dau"><span class="nguon__hang">${i + 1}</span><b>${esc(t.title || "(không tên)")}</b>${
-          t.version != null ? ` <span class="tag tag--plain">phiên bản ${esc(t.version)}</span>` : ""}</div>
-        ${veTrich(t.trich)}</li>`).join("")}</ol>`
+    ? `<p class="hint">${nguon.length} đoạn tài liệu, xếp theo mức khớp</p><ol class="nguon-ds">${veTaiLieu(nguon)}</ol>`
     : '<p class="hint">Không trích tài liệu nào.</p>';
 
   const cc = dv.cong_cu || [];
-  const congCu = cc.length
+  const coTang = !!(dv.du_lieu_song || dv.giao_dich);
+  const congCu = coTang
+    ? `<h5 class="ctt__dau">Dữ liệu kinh doanh đã tra</h5>${veDuLieuSong(dv)}
+       <h5 class="ctt__dau">Thao tác đã thực hiện</h5>${veGiaoDich(dv)}`
+    : cc.length
     ? `<ul class="ctt__ds">${cc.map((c) => `<li><details class="ctt__toan"><summary><b>${esc(c.ten)}</b>${
         c.ms != null ? ` <span class="hint">${esc(c.ms)} ms</span>` : ""}</summary>
         <pre class="pre">${esc(JSON.stringify(c.ket_qua ?? null, null, 2))}</pre></details></li>`).join("")}</ul>`
@@ -16116,12 +16239,15 @@ function veLuotXuLy(l) {
   const chinhSach = [
     cu.nhan ? dongCT("Căn cứ", `<span class="tag tag--${TAG_CAN_CU[cu.ma] || "plain"}">${esc(cu.nhan)}</span>`) : "",
     cu.huong_dan ? `<p class="hint">${esc(cu.huong_dan)}</p>` : "",
+    veTinCay(dv),
     dv.luoi ? dongCT("Lớp lưới đã bắt", esc(dv.luoi.nhan || dv.luoi.ma)) : dongCT("Lớp lưới", "không lưới nào bắt"),
     dv.chuyen_nguoi && dv.chuyen_nguoi.co ? dongCT("Chuyển người", esc(dv.chuyen_nguoi.ly_do || "")) : "",
     che.chung ? dongCT("Chế độ", esc((che.chung === "auto" ? "AI tự gửi" : "AI soạn, người duyệt")
       + (che.duyet_rieng ? " · hội thoại này bắt duyệt trước khi gửi" : ""))) : "",
+    veKiemSoat(dv),
   ].join("");
-  const ttChinhSach = dv.luoi || (dv.chuyen_nguoi && dv.chuyen_nguoi.co) ? "canh" : "xong";
+  const ttChinhSach = dv.luoi || (dv.chuyen_nguoi && dv.chuyen_nguoi.co)
+    || (dv.tin_cay && dv.tin_cay.muc === "thap") ? "canh" : "xong";
 
   const traLoi = tl.length ? tl.map((t) => `<div class="luot__tra-loi">
       <span class="msg__meta">${esc([gioTin(t.luc), TRANG_THAI_TIN[t.trang_thai] || t.trang_thai,
@@ -16144,7 +16270,7 @@ function veLuotXuLy(l) {
   return `<ol class="luot">
       ${buocLuot(1, "Tin khách", l.tin_khach ? "xong" : "canh", khach)}
       ${buocLuot(2, "Tra tài liệu", nguon.length ? "xong" : "trong", raG)}
-      ${buocLuot(3, "Gọi công cụ", cc.length ? "xong" : "trong", congCu)}
+      ${buocLuot(3, "Gọi công cụ", cc.length || (dv.giao_dich || []).length ? "xong" : "trong", congCu)}
       ${buocLuot(4, "Kiểm tra chính sách", ttChinhSach, chinhSach)}
       ${buocLuot(5, "Bản nháp / phê duyệt", ttTraLoi, traLoi)}
     </ol>${ket}${nhatKy}`;

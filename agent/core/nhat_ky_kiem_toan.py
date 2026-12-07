@@ -983,9 +983,11 @@ async def luot(luot_id: str, *, nguoi: dict | None = None,
             "  FROM messages m WHERE m.conversation_id = $1 "
             "   AND (m.dau_vet_ai ->> 'luot_id' = $2 OR m.id::text = $3) "
             " ORDER BY m.created_at, m.id", cid, luot_id, tin_vao_id or "")
+    from agent.core import dau_vet_ai
+
     for t in tin:
-        dv = _doc_json(t.get("dau_vet_ai"))
-        t["dau_vet_ai"] = dv if isinstance(dv, dict) else None
+        # `doc` đọc cả bản 1 / chuỗi JSON cũ và thêm các tầng suy được.
+        t["dau_vet_ai"] = dau_vet_ai.doc(t.get("dau_vet_ai"))
     if not buoc and not tin:
         return None
     if tin_vao_id is None:

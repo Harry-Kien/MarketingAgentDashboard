@@ -634,7 +634,7 @@ class PostgresInboxQueryRepository:
                 return None
             account_id = thay["account_id"]
             nguoi = await connection.fetch(
-                """
+                f"""
                 SELECT nd.id, coalesce(nullif(nd.ho_ten, ''), nd.ten_dang_nhap) AS ten,
                        membership.role AS vai_tro_kenh,
                        coalesce(jsonb_agg(jsonb_build_object('id', team.id, 'ten', team.name))

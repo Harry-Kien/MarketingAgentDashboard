@@ -29,7 +29,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Gói nội bộ của repo, và các cây không phải mã Python chạy trên máy chủ.
-NOI_BO = {"agent", "scripts", "tests", "conftest", "connectors", "plugins"}
+NOI_BO = {"agent", "scripts", "tests", "conftest", "connectors", "plugins",
+          # Thư viện cục bộ của bộ thử ERPNext (docs/requirements-audit/erpnext-poc),
+          # nạp qua sys.path — mã trong repo, không phải gói PyPI.
+          "poc_client", "poc_safety"}
 
 
 def _ten_goi_da_khai() -> set[str]:
@@ -74,6 +77,10 @@ def test_moi_import_ben_thu_ba_deu_co_trong_requirements():
     thieu = []
     for module, tep in sorted(_import_ben_thu_ba().items()):
         goi = [g.lower().replace("_", "-") for g in phan_phoi.get(module, [])]
+        if not goi and module.lower().replace("_", "-") in da_khai:
+            # Đã khai đúng tên (vd `playwright` trong requirements-dev.txt) mà
+            # máy này chưa cài — khai báo không nói dối, chỉ là chưa cài.
+            continue
         if not goi:
             # Import được (test khác đã chạy tới đây) nhưng không tra ra gói:
             # thư viện cài kiểu lạ. Không đoán — báo để người xem.

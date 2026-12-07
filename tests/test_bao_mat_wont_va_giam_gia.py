@@ -121,12 +121,15 @@ class TestUnitUyQuyenAI3CapVaTienDieuKien:
             assert uy_quyen.cho_phep_doi_muc(hd) is True
             assert hd.quyen_thi_hanh in dm_quyen.QUYEN
 
-        # 2 hành động đã có Business Service hiện tại:
-        assert uy_quyen.DANH_MUC["tao_don"].ho_tro is True
-        assert uy_quyen.DANH_MUC["huy_don"].ho_tro is True
+        # 4 hành động đã có dịch vụ thật trên main: tạo/huỷ đơn, sửa đơn (thi
+        # hành qua ERP khi người duyệt bấm Duyệt), tạo vận đơn (khoá advisory chung).
+        for ma_co in ("tao_don", "huy_don", "sua_don", "tao_van_don"):
+            assert uy_quyen.DANH_MUC[ma_co].ho_tro is True
+        # Sửa đơn: AI chỉ ĐỀ XUẤT, không bao giờ tự sửa — chủ dự án cấm mức Tự động.
+        assert "tu_dong" not in uy_quyen.DANH_MUC["sua_don"].muc_cho_phep
 
-        # 4 hành động CHƯA triển khai Business Service/RPC bắt buộc giữ ho_tro=False:
-        for ma_cho in ("sua_don", "tao_van_don", "huy_van_don", "tiep_nhan_doi_tra"):
+        # 2 hành động CHƯA triển khai Business Service/RPC bắt buộc giữ ho_tro=False:
+        for ma_cho in ("huy_van_don", "tiep_nhan_doi_tra"):
             assert uy_quyen.DANH_MUC[ma_cho].ho_tro is False
             assert uy_quyen.dich_vu_san_sang(ma_cho) is False
             assert uy_quyen.DANH_MUC[ma_cho].wp_phu_thuoc != ""
@@ -134,9 +137,7 @@ class TestUnitUyQuyenAI3CapVaTienDieuKien:
     def test_cau_hinh_tu_dong_cho_dich_vu_chua_san_sang_van_bi_khoa_cung(self, monkeypatch):
         async def gia_chinh_sach():
             return {
-                "tao_van_don": {"muc": "tu_dong"},
                 "huy_van_don": {"muc": "tu_dong"},
-                "sua_don": {"muc": "tu_dong"},
                 "tiep_nhan_doi_tra": {"muc": "tu_dong"},
             }
 
@@ -146,7 +147,7 @@ class TestUnitUyQuyenAI3CapVaTienDieuKien:
         monkeypatch.setattr(uy_quyen, "doc_chinh_sach", gia_chinh_sach)
         monkeypatch.setattr(uy_quyen, "che_do_hieu_luc", gia_che_do)
 
-        for ma in ("tao_van_don", "huy_van_don", "sua_don", "tiep_nhan_doi_tra"):
+        for ma in ("huy_van_don", "tiep_nhan_doi_tra"):
             # Tầng 1: mức cấu hình ghi nhận đúng "tu_dong"
             assert chay(uy_quyen.muc_cau_hinh_cua(ma)) == "tu_dong"
             # Tầng 2: dịch vụ chưa sẵn sàng
@@ -769,7 +770,7 @@ class TestIntegrationCSDLKiemThu:
             "hanh_dong": {
                 "tao_don": {"muc": "co_phe_duyet", "nguong_vnd": 600_000},
                 "huy_don": {"muc": "co_phe_duyet"},
-                "sua_don": {"muc": "tu_dong"},
+                "sua_don": {"muc": "co_phe_duyet"},
                 "tao_van_don": {"muc": "tu_dong"},
                 "huy_van_don": {"muc": "co_phe_duyet"},
                 "tiep_nhan_doi_tra": {"muc": "tu_dong"},
@@ -783,10 +784,14 @@ class TestIntegrationCSDLKiemThu:
         assert bang["tao_don"]["ho_tro"] is True and bang["tao_don"]["muc"] == "co_phe_duyet"
         assert bang["huy_don"]["ho_tro"] is True and bang["huy_don"]["muc"] == "co_phe_duyet"
 
-        # Bốn hành động chưa có Business Service giữ tách biệt 3 tầng:
+        assert bang["sua_don"]["ho_tro"] is True and bang["sua_don"]["muc"] == "co_phe_duyet"
+        assert bang["tao_van_don"]["ho_tro"] is True and bang["tao_van_don"]["muc"] == "tu_dong"
+        # Sửa đơn không bao giờ đặt được Tự động:
+        r_sua = qt.put("/api/ai-uy-quyen", json={"hanh_dong": {"sua_don": {"muc": "tu_dong"}}})
+        assert r_sua.status_code == 422
+
+        # Hai hành động chưa có Business Service giữ tách biệt 3 tầng:
         for ma_cho, muc_da_luu in (
-            ("sua_don", "tu_dong"),
-            ("tao_van_don", "tu_dong"),
             ("huy_van_don", "co_phe_duyet"),
             ("tiep_nhan_doi_tra", "tu_dong"),
         ):
@@ -798,7 +803,7 @@ class TestIntegrationCSDLKiemThu:
             assert muc_item["trang_thai_thuc_thi"] == "cho_dich_vu_nghiep_vu"
 
         # Kiểm chứng thi hành trực tiếp `_thi_hanh` vẫn khoá an toàn với hành động chưa có dịch vụ:
-        for ma_cho in ("tao_van_don", "huy_van_don", "tiep_nhan_doi_tra"):
+        for ma_cho in ("huy_van_don", "tiep_nhan_doi_tra"):
             ok, _, loi, _ = _sql(app_that, lambda m=ma_cho: api_uq._thi_hanh(
                 {"hanh_dong": m, "conversation_id": uuid.uuid4(), "tham_so": {}},
                 {"ten_dang_nhap": "admin"},

@@ -14,18 +14,12 @@
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS van_don_da_lay_hang BOOLEAN;
 
-DO $$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conname = 'orders_erp_van_chuyen_trang_thai_check'
-    ) THEN
-        ALTER TABLE orders DROP CONSTRAINT orders_erp_van_chuyen_trang_thai_check;
-    END IF;
-
-    ALTER TABLE orders ADD CONSTRAINT orders_erp_van_chuyen_trang_thai_check
-    CHECK (erp_van_chuyen_trang_thai IN (
-        'not_required', 'pending', 'processing', 'retry', 'synced', 'dead',
-        'skipped_cancelled'
-    ));
-END $$;
+-- DROP ... IF EXISTS theo bảng, KHÔNG dò pg_constraint theo tên: pg_constraint
+-- trải mọi schema, nên khi chạy migration trong một schema riêng (test nền
+-- móng) nó thấy ràng buộc cùng tên ở `public` rồi DROP trên bảng không có.
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_erp_van_chuyen_trang_thai_check;
+ALTER TABLE orders ADD CONSTRAINT orders_erp_van_chuyen_trang_thai_check
+CHECK (erp_van_chuyen_trang_thai IN (
+    'not_required', 'pending', 'processing', 'retry', 'synced', 'dead',
+    'skipped_cancelled'
+));

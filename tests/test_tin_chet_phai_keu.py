@@ -206,27 +206,44 @@ def test_dem_tin_chet_KHONG_gioi_han_24_gio():
     )
 
 
-def test_dashboard_hien_o_tin_chet():
+def _ve_su_co() -> str:
+    """Thân hàm `_veSuCo` — khối "Sự cố cần chú ý" của Tổng quan ca trực.
+
+    Từ BA-CV-01 tin chết hiện ở đây (kèm nút Gửi lại / Bỏ qua của `dongChet`),
+    thay ô "Tin KHÔNG gửi được" trên dải chỉ số cũ. Lý lẽ không đổi: phải
+    NHÌN THẤY, chỉ hiện khi CÓ, và phải đỏ."""
     js = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
-    assert "Tin KHÔNG gửi được" in js
-    assert "o.tin_chet" in js
+    i = js.find("function _veSuCo(")
+    assert i != -1, "mất khối Sự cố cần chú ý — tin chết không còn chỗ hiện"
+    return js[i:js.find("\nfunction ", i + 10)]
+
+
+def test_dashboard_hien_o_tin_chet():
+    than = _ve_su_co()
+    assert "tin_nhan_loi" in than and "dongChet" in than
 
 
 def test_o_chi_hien_khi_CO_tin_chet():
     """
-    Một ô luôn hiện "0" là một ô người ta thôi nhìn sau tuần đầu. Ô chỉ
+    Một ô luôn hiện "0" là một ô người ta thôi nhìn sau tuần đầu. Khối chỉ
     xuất hiện khi có chuyện thì sự xuất hiện của nó chính là tín hiệu.
     """
-    js = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
-    i = js.find("Tin KHÔNG gửi được")
-    truoc = js[max(0, i - 260):i]
-    assert "o.tin_chet.so" in truoc and "?" in truoc, (
-        "ô tin chết phải render CÓ ĐIỀU KIỆN"
+    than = _ve_su_co()
+    assert 'classList.toggle("is-hidden", tong === 0)' in than, (
+        "khối sự cố phải render CÓ ĐIỀU KIỆN"
     )
 
 
-@pytest.mark.parametrize("tone", ["halt"])
-def test_o_tin_chet_to_mau_canh_bao(tone):
+def test_o_tin_chet_to_mau_canh_bao():
     js = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
-    i = js.find("Tin KHÔNG gửi được")
-    assert tone in js[i:i + 200], "ô này phải đỏ, không phải màu trung tính"
+    i = js.find("function dongChet(")
+    assert "row__flag--halt" in js[i:i + 900], "dòng tin chết phải đỏ, không phải màu trung tính"
+
+
+def test_api_ca_truc_dem_tin_chet_KHONG_gioi_han_thoi_gian():
+    """Tin không gửi được tuần trước vẫn là tin khách không nhận được."""
+    nguon = (ROOT / "agent" / "api" / "outbox.py").read_text(encoding="utf-8")
+    i = nguon.find("async def lay_tin_loi_pham_vi(")
+    than = nguon[i:nguon.find("\nasync def ", i + 10)]
+    assert "status = 'dead'" in than
+    assert "created_at" not in than and "updated_at >" not in than and "interval" not in than

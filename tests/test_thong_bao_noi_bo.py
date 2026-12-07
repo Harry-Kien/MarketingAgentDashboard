@@ -830,3 +830,32 @@ def test_ba_kenh_01_1_va_01_2_thong_bao_sach_kenh_va_phong_thu(app_that):
     for item in ds.values():
         kenh_txt = (item.get("kenh") or "").lower()
         assert "zalocrm" not in kenh_txt and "chatwoot" not in kenh_txt and "phong_thu" not in kenh_txt
+
+
+def test_chot_can_duyet_hong_khong_lam_hong_viec_duyet(monkeypatch):
+    """Đề xuất đã duyệt xong mà chốt chuông `can_duyet` hỏng thì KHÔNG nổ ra
+    người duyệt (đề xuất sẽ kẹt ở da_duyet, không thi hành) — chỉ ghi sự kiện."""
+    import asyncio
+    import uuid
+
+    from agent import db
+    from agent.core import thong_bao_noi_bo as tb
+
+    su_kien = []
+
+    class _Hong:
+        async def __aenter__(self):
+            raise RuntimeError('relation "thong_bao" does not exist')
+
+        async def __aexit__(self, *a):
+            return False
+
+    async def log_event(kind, **kw):
+        su_kien.append((kind, kw))
+
+    monkeypatch.setattr(db, "_pool", object())
+    monkeypatch.setattr(db, "log_event", log_event)
+    monkeypatch.setattr(tb, "_ket_noi", lambda conn: _Hong())
+    asyncio.run(tb.ket_thuc_duyet_de_xuat(None, uuid.uuid4()))
+    asyncio.run(tb.ket_thuc_duyet_don(None, uuid.uuid4()))
+    assert [k for k, _ in su_kien] == ["thong_bao.loi_chot_can_duyet"] * 2

@@ -24,6 +24,46 @@ ROOT = Path(__file__).resolve().parent.parent
 # Đếm số test integration bị bỏ qua, để in một dòng TO ở cuối lượt chạy.
 _DEM_BO_QUA = {"n": 0}
 
+# Đếm riêng test cần ERPNext kiểm thử (container `erpnext-kiemthu-*`, chỉ
+# có trên máy người làm KN-05.2). Đếm riêng vì lý do bỏ qua khác hẳn: không
+# phải "quên bật Postgres" mà là "máy này không có môi trường ấy".
+_DEM_BO_QUA_ERP = {"n": 0}
+_CO_ERPNEXT_KIEMTHU: dict[str, bool] = {}
+
+
+def bo_qua_neu_khong_co_erpnext_kiemthu() -> None:
+    """
+    Máy không có container `erpnext-kiemthu-backend` (CI, máy chủ cửa hàng,
+    máy chỉ làm CSKH) thì BỎ QUA — kèm khối cảnh báo đỏ cuối lượt.
+
+    Trước đây các test này `pytest.fail` ngay ở chốt cô lập, nên trên mọi
+    máy không có container ấy lượt chạy luôn đỏ ~30 test. Một bộ test luôn
+    đỏ là bộ test người ta thôi đọc — đúng thứ làm lọt lỗi thật.
+
+    CHỈ bỏ qua khi container KHÔNG TỒN TẠI. Container có mà chốt cô lập
+    không đạt (sai site, sai URL, trỏ nhầm ERPNext chính) vẫn `fail` như cũ:
+    đó là sự cố an toàn, không phải thiếu môi trường.
+    """
+    import shutil
+    import subprocess
+
+    if "co" not in _CO_ERPNEXT_KIEMTHU:
+        co = False
+        if shutil.which("docker"):
+            try:
+                r = subprocess.run(
+                    ["docker", "inspect", "--format", "{{.State.Running}}",
+                     "erpnext-kiemthu-backend"],
+                    capture_output=True, text=True, check=False, timeout=30,
+                )
+                co = r.returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                co = False
+        _CO_ERPNEXT_KIEMTHU["co"] = co
+    if not _CO_ERPNEXT_KIEMTHU["co"]:
+        _DEM_BO_QUA_ERP["n"] += 1
+        pytest.skip("máy này không có container erpnext-kiemthu-backend")
+
 # Postgres của `docker compose up -d` trong repo này.
 #
 # CSDL riêng tên `kiemthu`, KHÔNG phải `marketing_agent` (dữ liệu khách
@@ -149,6 +189,18 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     Mà nhóm bị bỏ chính là nhóm canh phân quyền và phạm vi dữ liệu — bỏ qua
     nó rồi báo "xanh hết" là đúng định nghĩa xanh giả.
     """
+    n_erp = _DEM_BO_QUA_ERP["n"]
+    if n_erp:
+        terminalreporter.write_sep(
+            "=", "CẢNH BÁO: TEST ERPNext KIỂM THỬ KHÔNG CHẠY", red=True, bold=True)
+        terminalreporter.write_line(
+            f"{n_erp} test thương mại (giá, khuyến mãi, tồn kho, đơn trên ERPNext) "
+            "bị bỏ qua vì máy này không có container erpnext-kiemthu-backend."
+        )
+        terminalreporter.write_line(
+            "Lượt chạy này KHÔNG chứng minh được custom app cskh_commerce còn đúng — "
+            "chạy lại trên máy có môi trường ERPNext kiểm thử trước khi đổi phần ấy."
+        )
     n = _DEM_BO_QUA["n"]
     if not n:
         return

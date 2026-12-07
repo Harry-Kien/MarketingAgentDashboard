@@ -64,7 +64,7 @@ async function refresh() {
       if (coQuyen("agent.doc")) await loadHoSoAgent();
     }
     if (tabDangHien("ai-co-ban") && !daGan("ai-co-ban-nha-cung-cap")) await loadCaiDatApi();
-    if (dangMo("ai-tri-thuc")) await loadDocs();
+    if (dangMo("ai-tri-thuc")) { await loadDocs(); await loadNguonGoogle(); await loadCaiDatApi(); }
     if (dangMo("ai-ky-nang")) await loadKyNang();
     if (dangMo("ai-phong-thu") && !state.phongThuDaTai) await loadPhongThu();
     if (dangMo("ns-nhan-vien") || dangMo("ns-vai-tro")) await loadNhanSu();

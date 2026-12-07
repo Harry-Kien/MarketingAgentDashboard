@@ -341,7 +341,9 @@ async def dong_bo_nguon(nguon_id: UUID, *, actor: str = "dong_bo_google") -> dic
             loi=loi_cuoi, tao_moi=kq["tao_moi"], cap_nhat=kq["cap_nhat"],
             khong_doi=kq["khong_doi"], luu_tru=len(kq["luu_tru"]),
         )
-    return {"trang_thai": trang_thai, "loi": loi_cuoi, **kq}
+    # `loi` (danh sách lỗi từng tệp) và `loi_cuoi` (câu tổng kết) là HAI khoá:
+    # gộp chung một tên thì cái sau đè cái trước, và lỗi cấp nguồn biến mất.
+    return {**kq, "trang_thai": trang_thai, "loi_cuoi": loi_cuoi}
 
 
 def _ket_luan(kq: dict, loi_nguon: str | None) -> tuple[str, str | None]:

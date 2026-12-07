@@ -1921,6 +1921,25 @@
                     <textarea name="text" required rows="8" minlength="20"
                       placeholder="Dán nội dung tài liệu vào đây. Cách nhau một dòng trống giữa các đoạn để hệ thống cắt đúng ngữ nghĩa."></textarea>
                   </label>
+                  <label class="field">
+                    <span>Ai được dùng</span>
+                    <select name="audience_scope">
+                      <option value="customer_public">Trả lời khách</option>
+                      <option value="internal_only">Chỉ nội bộ (không bao giờ vào hội thoại khách)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Mã sản phẩm liên quan <em class="hint">cách nhau dấu phẩy</em></span>
+                    <input name="item_codes" maxlength="2000" placeholder="SR01, KD02">
+                  </label>
+                  <label class="field">
+                    <span>Hiệu lực từ ngày</span>
+                    <input type="date" name="effective_from">
+                  </label>
+                  <label class="field">
+                    <span>Hết hiệu lực từ ngày</span>
+                    <input type="date" name="effective_to">
+                  </label>
                   <div class="rowbtns">
                     <button type="submit" class="btn btn--primary" id="docsave">Lưu Draft</button>
                     <button type="button" class="btn btn--sm" id="docnew">Draft mới</button>
@@ -1936,11 +1955,28 @@
                     <span>Câu hỏi của khách</span>
                     <input name="question" required placeholder="Sản phẩm này dùng được cho da nhạy cảm không?">
                   </label>
+                  <label class="field field--wide">
+                    <span><input type="checkbox" name="gom_noi_bo" value="1"> Gồm cả tài liệu chỉ nội bộ (agent trả lời khách KHÔNG thấy chúng)</span>
+                  </label>
                   <button type="submit" class="btn">Tìm</button>
                 </form>
                 <div id="probe" class="rows"></div>
               </section>
             </div>
+            <!-- BA-AI-01/02: tài liệu GỐC nằm ở Google, kho chỉ giữ bản đã xử
+               lý cho RAG. Khoá service account dựng vào ô data-api-cac-nhom. -->
+            <section class="panel" id="ngg-khoi">
+              <h2 class="panel__head">Nguồn Google <span class="panel__note" id="ngg-trang-thai"></span></h2>
+              <p class="panel__note">Tài liệu gốc nằm ở Google Docs / Sheets / thư mục Drive; kho chỉ giữ bản đã xử lý và tự cập nhật theo chu kỳ.
+                Giá, tồn kho, khuyến mãi, đơn hàng luôn lấy từ ERPNext — dòng và cột chứa chúng bị bỏ khi đồng bộ.</p>
+              <div id="api-nhom-google" class="rows" data-api-cac-nhom="google"></div>
+              <div class="rowbtns">
+                <button type="button" class="btn btn--sm btn--go" id="ngg-them">Thêm nguồn Google</button>
+              </div>
+              <div id="ngg-ds" class="rows">
+                <p class="empty">Đang tải…</p>
+              </div>
+            </section>
             <section class="panel">
               <h2 class="panel__head">Tài liệu và phiên bản</h2>
               <div id="docs" class="rows">

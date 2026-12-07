@@ -209,7 +209,9 @@ def _loi_tu_phan_hoi(r: httpx.Response, ma_tep: str) -> LoiGoogle:
     ly_do = _ly_do(r)
     # 403 do HẠN MỨC là tạm thời. Coi nó là "mất quyền" thì một lần chạm
     # hạn mức là cả kho tài liệu bị lưu trữ.
-    tam_thoi = "rateLimit" in ly_do or "quota" in ly_do.lower() or r.status_code == 429
+    # So chữ thường: Google viết cả "rateLimitExceeded" lẫn "userRateLimitExceeded".
+    thuong = ly_do.lower()
+    tam_thoi = "ratelimit" in thuong or "quota" in thuong or r.status_code == 429
     if r.status_code == 404 and not tam_thoi:
         return LoiGoogle(
             f"Tệp {ma_tep} không còn trên Google hoặc chưa chia sẻ cho service account",

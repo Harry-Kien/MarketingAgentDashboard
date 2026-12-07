@@ -194,6 +194,50 @@ bị tắt, trên cùng commit, rồi so tỉ lệ bỏ sót kèm khoảng tin c
 
 Đây là lý do có sáu lớp chứ không phải một.
 
+### Dấu vết bốn tầng và điểm tin cậy theo bằng chứng (BA-AI-05)
+
+**Vấn đề.** Lưới chặn được cú trượt, nhưng người soát còn phải trả lời
+được *vì sao* AI nói câu ấy và AI đã *làm* gì. Bản dấu vết đầu tiên chỉ ghi
+lưới **đầu tiên** bắt (`luoi_bat`), và "độ tin cậy" là điểm khớp RAG cao
+nhất — hoặc một hằng số cứng khi có dữ liệu công cụ. Hệ quả: một câu bị lưới
+chặn vẫn mang điểm "khá chắc", và "lưới ⑥ soi rồi thấy sạch" trông y hệt
+"lưới ⑥ không chạy vì lượt đã chuyển người".
+
+**Cách làm.** [`agent/core/dau_vet_ai.py`](../agent/core/dau_vet_ai.py)
+(phiên bản lược đồ `PHIEN_BAN`) ghi vào `messages.dau_vet_ai` bốn tầng:
+
+| Tầng | Khoá | Ghi gì |
+|---|---|---|
+| (a) tài liệu | `tri_thuc` | đoạn đã truy xuất: tài liệu/phiên bản/đoạn, điểm khớp, nguồn và hiệu lực nếu kho có, **đoạn nào thực sự được dùng** (đối chiếu từ khoá tất định với câu trả lời), đoạn tra đầu lượt hay AI tự tra |
+| (b) dữ liệu sống | `du_lieu_song` | công cụ đọc dữ liệu kinh doanh: tham số (đã che), nguồn (`erpnext` khi kết quả mang `nguon_thuong_mai`), tóm tắt, lỗi |
+| (c) giao dịch | `giao_dich` | thao tác thật: trạng thái theo hợp đồng `kiem_soat_giao_dich`, mã tham chiếu, thành công hay không, quyết định uỷ quyền (tự làm / chờ duyệt / bị chặn / mô phỏng) |
+| (d) kiểm soát | `kiem_soat` | kết quả **từng** lớp trong `LOP_LUOI` (bắt / qua / bỏ qua / tắt / chưa chạy), hai rào thương mại sau sáu lớp, uỷ quyền, chuyển người, kết cục lượt |
+
+Lượt **không để lại tin nhắn** (bỏ vì lỗi thời, dừng vì tắt AI, bị chặn lúc
+xếp hàng) mang bản gọn `tom_tat()` trong chính dòng nhật ký — lượt ấy có thể
+đã lên đơn hay tạo đề xuất trước khi bị bỏ.
+
+**Điểm tin cậy** (`tinh_tin_cay`, phiên bản công thức `CONG_THUC_TIN_CAY`)
+tính tất định từ bốn tầng và lưu kèm từng thành phần:
+
+- **nền** theo phân loại căn cứ `can_cu.ma` (`NEN_CAN_CU`);
+- **cộng** khi có dữ liệu sống (ERPNext nhiều hơn dữ liệu hệ thống), khi
+  thao tác có mã xác thực; **trừ** khi chỉ dựa tài liệu mà khớp dưới ngưỡng,
+  khi tra hụt/lỗi, khi câu hỏi cần giá/tồn/đơn mà lượt không có dữ liệu sống,
+  khi thao tác thất bại;
+- **trần** khi lớp lưới bắt, rào thương mại chặn, giao dịch chưa rõ kết quả,
+  hoặc lượt kết thúc bằng chuyển người. Trần áp *sau* cộng trừ, nên không
+  thành phần cộng nào kéo được một câu đã bị chặn lên mức "cao".
+
+Điểm này là **nhãn có giải thích** cho người đọc, không phải điều kiện chuyển
+người: lưới ③ giữ nguyên điều kiện cũ (điểm khớp so ngưỡng, căn cứ hỗ trợ,
+mâu thuẫn nguồn), nên không ngưỡng nào bị nới. Điểm khớp RAG cũ vẫn còn ở
+`tin_cay.diem_khop` và cột `messages.confidence`.
+
+**Dấu vết cũ** đọc qua `dau_vet_ai.doc()`: chuỗi JSON và bản 1 được đưa về
+cùng hình dạng, tầng nào suy được từ dữ liệu cũ thì suy; điểm tin cậy thì
+**không** suy (ghi "chưa tính") — tính một con số từ dữ liệu thiếu là xanh giả.
+
 ---
 
 ## 7. Trí nhớ về khách hàng

@@ -212,6 +212,9 @@ def test_dau_nhom_chi_o_danh_sach_canh_bao_o_o_soan():
 
 def _ma_can_cu() -> str:
     return (ESC + _hang("TRICH_NGAN") + _hang("TAG_CAN_CU") + _hang("TRANG_THAI_TIN")
+            + _hang("TAG_TIN_CAY") + _hang("TAG_KQ_GIAO_DICH") + _hang("TAG_KQ_LUOI")
+            + _ham("soVN") + _ham("veTinCay") + _ham("veTaiLieu") + _ham("veDuLieuSong")
+            + _ham("veGiaoDich") + _ham("veKiemSoat") + _ham("dauVetTuNhatKy")
             + _ham("sapXepNguon") + _ham("veTrich") + _ham("dongCT") + _ham("nhanCanCu")
             + _ham("veCanCuPhanLoai") + _ham("veChiTietTin") + _ham("veCanCuDayDu")
             + "function gioTin(x) { return 'hh:mm'; }\nfunction usd(x) { return '$' + x; }\n")

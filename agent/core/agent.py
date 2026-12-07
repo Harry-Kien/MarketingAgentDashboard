@@ -112,6 +112,15 @@ class Reply:
     # Trước đây chỉ vào sự kiện `knowledge.retrieved` theo HỘI THOẠI; mang
     # theo Reply để tầng kênh ghi được vào dấu vết của TỪNG tin (0053).
     tri_thuc: list[dict] = field(default_factory=list)
+    # Kết quả TỪNG lớp lưới và rào thương mại ở chặng 5 (BA-AI-05):
+    # {ma, loai: lop_luoi|rao_thuong_mai, ket_qua: bat|qua|bo_qua|tat, ly_do?}.
+    # `luoi_bat` chỉ giữ nguyên nhân ĐẦU TIÊN; không có danh sách này thì
+    # "lưới ⑥ đã soi câu trả lời và thấy sạch" và "lưới ⑥ không hề chạy vì
+    # lượt đã chuyển người" trông y hệt nhau trong dấu vết.
+    kiem_soat: list[dict] = field(default_factory=list)
+    # Tín hiệu lưới ③ đã dùng (điểm khớp, có dữ liệu, căn cứ hỗ trợ...) và
+    # loại dữ liệu sống câu hỏi cần — SỐ ĐO và MÃ, không chép chữ khách.
+    tin_hieu: dict = field(default_factory=dict)
 
 
 # ══ DANH MỤC LỚP LƯỚI — NGUỒN SỰ THẬT DUY NHẤT ═══════════════════════════
@@ -811,6 +820,9 @@ async def respond(
         if rag_account_id is not None
         else await rag.retrieve(cau_gui, k=5)
     )
+    # Dấu vết tách đoạn tra ĐẦU LƯỢT với đoạn agent TỰ tra thêm bằng
+    # `tim_kien_thuc` — hai thứ ấy trả lời hai câu hỏi khác nhau khi soát.
+    so_doan_dau_luot = len(passages)
     context = rag.as_context(passages)
 
     # Trí nhớ về khách đi CÙNG khối biến động với ngữ cảnh RAG, không đi
@@ -1133,6 +1145,9 @@ async def respond(
                                 version_id=_uuid_or_none(d.get("version_id")),
                                 version=d.get("phien_ban"),
                                 chunk_id=_uuid_or_none(d.get("chunk_id")),
+                                # Có thì mang theo cho dấu vết, không có thì thôi.
+                                document_id=_uuid_or_none(d.get("document_id")),
+                                source=d.get("nguon") or d.get("source"),
                             ))
                 # ĐỌC: MỘT CHỮ `elif` — và nó là bản vá cho lỗi XANH GIẢ.
                 # ĐỌC: Bản trước cộng thưởng độ tin cậy cho MỌI lời gọi công cụ,
@@ -1217,11 +1232,12 @@ async def respond(
     # ĐỌC: cả ba — đó là lý do phải xếp chồng chứ không gộp làm một.
     from agent.core import dau_vet_ai
 
-    tri_thuc_luot = _tri_thuc_cho_dau_vet(passages)
     van_ban_luot = re.sub(
         r"!\[[^\]]*\]\([^)]*\)", "",
         mat_na.mo(final_text) if mat_na else final_text,
     ).strip() or "Em chưa rõ ý anh/chị, anh/chị nói thêm giúp em nhé."
+    tri_thuc_luot = _tri_thuc_cho_dau_vet(
+        passages, van_ban=van_ban_luot, so_dau_luot=so_doan_dau_luot)
     la_giao_tiep = (not co_du_lieu) and dau_vet_ai.la_cau_giao_tiep(van_ban_luot)
     ho_tro_du, _ = dau_vet_ai.can_cu_ho_tro_cau_tra_loi(
         van_ban_luot, tri_thuc_luot, cong_cu_da_goi, co_du_lieu=co_du_lieu,
@@ -1242,6 +1258,22 @@ async def respond(
         and (not co_ket_qua_giao_dich)
         and bool(dau_vet_ai._mau_thuan(cong_cu_da_goi, tri_thuc_luot, van_ban=van_ban_luot))
     )
+    # DẤU VẾT KIỂM SOÁT (BA-AI-05): ghi kết quả TỪNG lớp, không chỉ lớp đầu
+    # tiên bắt. Chỉ ĐỌC trạng thái trước/sau mỗi lưới — điều kiện của các
+    # lưới bên dưới giữ nguyên từng chữ.
+    kiem_soat: list[dict] = [
+        {"ma": "tran_hoi_thoai", "loai": "lop_luoi",
+         "ket_qua": "qua" if _bat("tran_hoi_thoai") else "tat"},
+        {"ma": "injection", "loai": "lop_luoi",
+         "ket_qua": "qua" if _bat("injection") else "tat"},
+    ]
+
+    def _ghi_luoi(ma: str, truoc: bool, sau: bool) -> None:
+        # Lưới ④⑤⑥ chỉ xét khi CHƯA chuyển người (`not escalate`): đã chuyển
+        # trước đó thì chúng không chạy — ghi "bo_qua", không ghi "qua".
+        kq = "tat" if not _bat(ma) else "bo_qua" if truoc else "bat" if sau else "qua"
+        kiem_soat.append({"ma": ma, "loai": "lop_luoi", "ket_qua": kq})
+
     if (thieu_can_cu_tra_loi or mau_thuan_nguon) and _bat("tin_cay_thap"):
         escalate = True
         if mau_thuan_nguon and not thieu_can_cu_tra_loi:
@@ -1251,35 +1283,45 @@ async def respond(
         else:
             escalate_reason = escalate_reason or "Tài liệu truy xuất không đủ căn cứ hỗ trợ câu trả lời — cần nhân viên kiểm tra"
         luoi_bat = luoi_bat or "tin_cay_thap"
+    # Lưới ③ chạy cả khi đã chuyển người (không có `not escalate`).
+    kiem_soat.append({"ma": "tin_cay_thap", "loai": "lop_luoi", "ket_qua": (
+        "tat" if not _bat("tin_cay_thap")
+        else "bat" if (thieu_can_cu_tra_loi or mau_thuan_nguon) else "qua")})
 
     # Chốt chặn cứng: luật tuân thủ không được phụ thuộc vào việc model
     # có nhớ gọi tool hay không.
+    truoc_luoi = escalate
     if not escalate and _bat("bat_buoc_chuyen"):
         buoc = _bat_buoc_chuyen(question)
         if buoc:
             escalate = True
             escalate_reason = buoc
             luoi_bat = luoi_bat or "bat_buoc_chuyen"
+    _ghi_luoi("bat_buoc_chuyen", truoc_luoi, escalate)
 
     # LƯỚI AN TOÀN: model đôi khi VIẾT rằng sẽ chuyển người nhưng KHÔNG gọi
     # tool. Khách đọc thấy lời hứa, còn hội thoại thì không bao giờ tới tay
     # nhân viên. Không được để lời hứa với khách rơi vào khoảng không.
+    truoc_luoi = escalate
     if not escalate and _bat("hua_khong_goi") and _promises_handoff(final_text):
         escalate = True
         escalate_reason = "Agent nói sẽ chuyển người nhưng không gọi công cụ"
         luoi_bat = luoi_bat or "hua_khong_goi"
+    _ghi_luoi("hua_khong_goi", truoc_luoi, escalate)
 
     # LƯỚI THỨ SÁU: chặn chẩn đoán y tế trong CHÍNH câu trả lời.
     #
     # Đặt sau cùng và soi ĐẦU RA, vì đây là chỗ duy nhất bắt được ca nguy
     # hiểm nhất: khách gửi ảnh da không kèm chữ, mọi lưới đọc-chữ đều im, và
     # model nhìn thấy vùng đỏ rồi tự gọi tên bệnh.
+    truoc_luoi = escalate
     if not escalate and _bat("chan_doan_y_te"):
         chan_doan = _chan_doan_y_te(final_text)
         if chan_doan:
             escalate = True
             escalate_reason = chan_doan
             luoi_bat = luoi_bat or "chan_doan_y_te"
+    _ghi_luoi("chan_doan_y_te", truoc_luoi, escalate)
 
     # Cộng vào bộ đếm ngân sách ngày NGAY, không đợi lần làm mới đệm kế
     # tiếp. Đệm sống 30 giây, và ở đúng lúc đang chạm trần thì 30 giây tiêu
@@ -1321,8 +1363,18 @@ async def respond(
                 loai=vp_giam.loai,
                 bang_chung=vp_giam.bang_chung_vi_pham,
             )
+        kiem_soat.append({"ma": "hua_giam_gia", "loai": "rao_thuong_mai", "ket_qua": "bat",
+                          "ly_do": f"{vp_giam.ma_luat}: {vp_giam.ly_do}"[:300]})
+        # Nhánh `else` dưới không chạy khi rào giảm giá đã thay câu trả lời.
+        kiem_soat.append({"ma": "bao_thanh_cong_gia", "loai": "rao_thuong_mai",
+                          "ket_qua": "bo_qua"})
     else:
+        kiem_soat.append({"ma": "hua_giam_gia", "loai": "rao_thuong_mai", "ket_qua": "qua"})
         vp_gd = kiem_soat_giao_dich.kiem_tra_bao_thanh_cong_gia(final_text, cong_cu_da_goi)
+        kiem_soat.append({"ma": "bao_thanh_cong_gia", "loai": "rao_thuong_mai",
+                          "ket_qua": "bat" if vp_gd is not None else "qua",
+                          **({"ly_do": f"{vp_gd.ma_luat}: {vp_gd.ly_do}"[:300]}
+                             if vp_gd is not None else {})})
         if vp_gd is not None:
             bi_chan_thuong_mai = True
             final_text = vp_gd.cau_thay_the
@@ -1370,13 +1422,34 @@ async def respond(
         luoi_bat=luoi_bat, cong_cu=cong_cu_da_goi, vong=cac_vong,
         goi_ky_nang=[ten for ten, _ in goi_kich_hoat],
         tri_thuc=tri_thuc_luot,
+        kiem_soat=kiem_soat,
+        tin_hieu={
+            "diem_khop": confidence, "nguong": hs.nguong_tu_tin,
+            "co_du_lieu": co_du_lieu, "ho_tro_du": ho_tro_du,
+            "la_giao_tiep": la_giao_tiep, "co_ket_qua_giao_dich": co_ket_qua_giao_dich,
+            "thieu_can_cu": thieu_can_cu_tra_loi, "mau_thuan_nguon": mau_thuan_nguon,
+            "can_du_lieu_song": dau_vet_ai.nhu_cau_du_lieu_song(question),
+            "so_doan_dau_luot": so_doan_dau_luot,
+        },
     )
 
 
 _TRICH_TOI_DA = 300
 
 
-def _tri_thuc_cho_dau_vet(passages: list[rag.Passage]) -> list[dict]:
+# Thuộc tính TUỲ CHỌN của đoạn tài liệu -> khoá trong dấu vết. Nhánh nguồn
+# tri thức (BA-AI-01/02) thêm `source_type`, hiệu lực, phạm vi... vào
+# `documents`; `getattr` mặc định None nên Passage chưa có trường nào thì dấu
+# vết chỉ thiếu trường ấy, không vỡ.
+_THUOC_TINH_DOAN_TUY_CHON = (
+    ("source", "nguon"), ("source_type", "loai_nguon"), ("version_label", "nhan_phien_ban"),
+    ("effective_from", "hieu_luc_tu"), ("effective_to", "hieu_luc_den"),
+    ("audience_scope", "pham_vi"),
+)
+
+
+def _tri_thuc_cho_dau_vet(passages: list[rag.Passage], *, van_ban: str | None = None,
+                          so_dau_luot: int | None = None) -> list[dict]:
     """
     Đoạn tài liệu đã đưa cho model, KÈM TRÍCH ĐOẠN — cho nút "Xem căn cứ".
 
@@ -1384,16 +1457,21 @@ def _tri_thuc_cho_dau_vet(passages: list[rag.Passage]) -> list[dict]:
     toán): người duyệt bản nháp cần đọc được CHÍNH câu tài liệu AI dựa vào,
     kể cả khi kho tri thức là tệp mẫu không có id. Tài liệu cửa hàng, không
     phải dữ liệu khách — nên không che; chỉ cắt ngắn.
+
+    `van_ban` (câu trả lời) có thì đánh dấu đoạn nào THỰC SỰ góp vào câu trả
+    lời — đối chiếu trên TOÀN VĂN đoạn, không trên trích đoạn đã cắt.
     """
+    from agent.core import dau_vet_ai
+
     ra: list[dict] = []
     da_co: set[tuple] = set()
-    for p in passages:
+    for i, p in enumerate(passages):
         khoa = (p.doc_title, str(p.chunk_id or ""), (p.content or "")[:60])
         if khoa in da_co:
             continue
         da_co.add(khoa)
         noi_dung = " ".join((p.content or "").split())
-        ra.append({
+        muc: dict = {
             "document_id": str(p.document_id) if p.document_id else None,
             "version_id": str(p.version_id) if p.version_id else None,
             "version": p.version,
@@ -1402,5 +1480,18 @@ def _tri_thuc_cho_dau_vet(passages: list[rag.Passage]) -> list[dict]:
             "diem": round(p.score or 0.0, 3),
             "trich": (noi_dung if len(noi_dung) <= _TRICH_TOI_DA
                       else noi_dung[:_TRICH_TOI_DA] + "…"),
-        })
+        }
+        if p.published_at:
+            muc["published_at"] = p.published_at.isoformat()
+        for thuoc_tinh, khoa_dv in _THUOC_TINH_DOAN_TUY_CHON:
+            gt: Any = getattr(p, thuoc_tinh, None)
+            if gt is not None and gt != "":
+                muc[khoa_dv] = gt.isoformat() if hasattr(gt, "isoformat") else str(gt)
+        if so_dau_luot is not None:
+            muc["lan_tra"] = "dau_luot" if i < so_dau_luot else "ai_tu_tra"
+        if van_ban is not None:
+            da_dung, so_khop = dau_vet_ai.doan_duoc_dung(van_ban, noi_dung, p.doc_title or "")
+            muc["duoc_dung"] = da_dung
+            muc["tu_khop"] = so_khop
+        ra.append(muc)
     return ra

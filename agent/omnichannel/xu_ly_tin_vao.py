@@ -480,6 +480,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
             ly_do=kq_truoc_gui.ly_do,
             chi_phi=float(reply.cost_usd or 0.0),
             diem="truoc_phan_hoi",
+            dau_vet=_dau_vet_luot_khong_tin(reply, ho_so, "dung_do_tat"),
         )
         return
 
@@ -501,7 +502,8 @@ async def handle_inbound(msg: InboundMessage) -> None:
                 "UPDATE conversations SET cost_usd = cost_usd + $2 WHERE id = $1",
                 cid, reply.cost_usd)
             await db.log_event("agent.superseded", ref_id=cid, ly_do=ly_do_cu,
-                               cost_usd=reply.cost_usd, do_dai=len(reply.text or ""))
+                               cost_usd=reply.cost_usd, do_dai=len(reply.text or ""),
+                               dau_vet=_dau_vet_luot_khong_tin(reply, ho_so, "bo_loi_thoi"))
             return
 
     # Chế độ assist: soạn nhưng KHÔNG gửi, chờ người duyệt — theo chế độ
@@ -555,7 +557,9 @@ async def handle_inbound(msg: InboundMessage) -> None:
                 cid, reply.cost_usd)
             await db.log_event("agent.superseded", ref_id=cid,
                                ly_do=f"chặn lúc xếp hàng: {exc}"[:200],
-                               cost_usd=reply.cost_usd, do_dai=len(reply.text or ""))
+                               cost_usd=reply.cost_usd, do_dai=len(reply.text or ""),
+                               dau_vet=dau_vet_ai.tom_tat(
+                                   dau_vet_ai.doi_ket_cuc(dau_vet, "chan_luc_xep_hang")))
             return
         except Exception as exc:  # noqa: BLE001 — giữ draft để người gửi tay
             await db.log_event(
@@ -604,6 +608,8 @@ async def handle_inbound(msg: InboundMessage) -> None:
         # đúng điều đã xảy ra, không phải điều đã định.
         if dau_vet is not None and dau_vet.get("che_do", {}).get("tu_gui"):
             dau_vet = {**dau_vet, "che_do": {**dau_vet["che_do"], "tu_gui": False}}
+            if not reply.escalate:
+                dau_vet = dau_vet_ai.doi_ket_cuc(dau_vet, "ban_nhap")
         await db.execute(
             """
             INSERT INTO messages
@@ -721,12 +727,21 @@ async def _ghi_ket_qua_luot(cid: uuid.UUID, reply, kind: str,
     try:
         dv = dau_vet or {}
         che_do = dv.get("che_do") or {}
+        tc = dv.get("tin_cay") or {}
         detail = {
             "che_do": che_do.get("chung") or runtime.mode(),
             "duyet_rieng": bool(che_do.get("duyet_rieng")),
             "ho_so": (dv.get("ho_so") or {}).get("ten"),
-            "diem_tin_cay": round(float(getattr(reply, "confidence", 0) or 0), 3),
-            "nguong": (dv.get("tin_cay") or {}).get("nguong"),
+            # Điểm THEO BẰNG CHỨNG (dau_vet_ai.tinh_tin_cay). Dấu vết hỏng thì
+            # None — không lấy điểm khớp RAG điền thế dưới cùng tên: đó là hai
+            # con số khác nghĩa, và điền thế là xanh giả.
+            "diem_tin_cay": tc.get("diem"),
+            "muc_tin_cay": tc.get("muc"),
+            "diem_khop": round(float(getattr(reply, "confidence", 0) or 0), 3),
+            "ket_cuc": ((dv.get("kiem_soat") or {}).get("ket_cuc") or {}).get("ma"),
+            "giao_dich": [{"ten": g.get("ten"), "ket_qua": g.get("ket_qua")}
+                          for g in dv.get("giao_dich") or []],
+            "nguong": tc.get("nguong"),
             "co_can_cu": bool(getattr(reply, "grounded", False)),
             "luoi": getattr(reply, "luoi_bat", None),
             "chuyen_nguoi": bool(getattr(reply, "escalate", False)),
@@ -741,6 +756,26 @@ async def _ghi_ket_qua_luot(cid: uuid.UUID, reply, kind: str,
     except Exception as exc:  # noqa: BLE001 — nhật ký không được chặn lượt trả lời
         detail = {"loi_dung_chi_tiet": f"{type(exc).__name__}: {exc}"[:200]}
     await db.log_event(kind, actor="agent", ref_id=cid, **detail)
+
+
+def _dau_vet_luot_khong_tin(reply, ho_so, ket_cuc: str) -> dict | None:
+    """
+    Dấu vết GỌN cho lượt AI không để lại tin nhắn (bỏ vì lỗi thời, dừng vì
+    tắt AI) — gắn vào chính dòng nhật ký của lượt ấy.
+
+    Lượt bị bỏ vẫn có thể đã lên đơn hay tạo đề xuất trong `respond()`. Trước
+    bản này việc ấy chỉ còn ở các dòng `cong_cu.goi` rời rạc, và lượt hiện ra
+    như "không làm gì". Hỏng thì trả None: dấu vết không được chặn lối ra.
+    """
+    try:
+        dv = dau_vet_ai.dung(
+            reply, ho_so=ho_so,
+            che_do_chung=luot_ai.che_do_khong_nang_quyen(runtime.mode()),
+            duyet_rieng=False, tu_gui=False, luot=luot_ai.hien_tai(), ket_cuc=ket_cuc)
+        return dau_vet_ai.tom_tat(dv)
+    except Exception:  # noqa: BLE001
+        logger.warning("không dựng được dấu vết lượt không tin", exc_info=True)
+        return None
 
 
 LY_DO_TIN_NHOM = "Tin trong nhóm Zalo — AI không trả lời trong nhóm, cần nhân viên xem."

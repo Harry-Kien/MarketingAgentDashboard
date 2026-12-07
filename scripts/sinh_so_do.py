@@ -52,7 +52,7 @@ NHOM = {
                   "hoi_thoai_nhan", "hoi_thoai_ghi_chu", "tra_loi_nhanh", "csat",
                   "quy_tac_tu_dong", "quy_tac_lan_chay"],
     "Bán hàng": ["orders", "ton_kho", "kho_bien_dong", "shipping_waybill_requests"],
-    "Tri thức (RAG)": ["documents", "document_versions", "chunks"],
+    "Tri thức (RAG)": ["documents", "document_versions", "chunks", "nguon_tri_thuc"],
     # Video và đăng bài đã gỡ khỏi mã ngày 19.11.2026. Bảng còn trong CSDL
     # (có dữ liệu cũ, migration đã chốt checksum) nên vẫn phải có nhóm —
     # nhãn nói rõ để người đọc sơ đồ không tưởng đó là tính năng đang chạy.

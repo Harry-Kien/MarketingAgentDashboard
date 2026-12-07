@@ -130,7 +130,7 @@ thay đổi mới đi qua migration có version và checksum:
 |---|---|
 | **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` |
 | **Bán hàng** | `orders` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` |
-| **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` |
+| **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` · `nguon_tri_thuc` |
 | **Không còn dùng (video, bài đăng — gỡ 19.11.2026)** | `videos` · `video_assets` · `posts` · `post_metrics` |
 | **Quyền và vai trò** | `vai_tro` · `vai_tro_quyen` · `nguoi_dung_vai_tro` |
 | **Nhãn** | `nhan` · `hoi_thoai_gan_nhan` · `khach_gan_nhan` |
@@ -143,7 +143,6 @@ thay đổi mới đi qua migration có version và checksum:
 | **Inbox native** | `webhook_deliveries` · `webhook_nhan` · `tin_vao` · `attachments` · `media_tep` · `media_lan_don` · `outbox_jobs` · `inbox_events` · `conversation_reads` · `worker_heartbeats` |
 | **Customer 360** | `contacts` · `contact_points` · `contact_tags` · `contact_notes` · `contact_consents` · `contact_merges` · `data_retention_jobs` · `contact_owner_history` · `truong_khach` |
 | **Routing và SLA** | `teams` · `team_members` · `routing_rules` · `routing_cursors` · `conversation_assignments` · `sla_policies` · `sla_events` · `sla_muc_tieu` · `sla_chuyen_giao` · `lich_lam_viec` |
-| (chưa xếp nhóm) | `nguon_tri_thuc` |
 
 Invariant định tuyến quan trọng nhất là `(account_id, external_id)`, không
 phải `(channel, external_id)`. Hai Page có thể cùng nhìn thấy một external

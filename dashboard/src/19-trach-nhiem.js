@@ -47,6 +47,8 @@ function tenTacGia(m, nguoiGuiNhom, tenKhach) {
   if (nguoiGuiNhom) return nguoiGuiNhom;
   if (m.role === "staff" && tg.ten) return `Nhân viên (${tg.ten})`;
   if (m.role === "customer" && tenKhach) return `Khách hàng (${tenKhach})`;
+  // Tin tự động (BA-AI-06): nhãn do máy chủ đặt — «Tin tự động · Chào mừng»…
+  if (m.role === "system" && tg.tin_tu_dong) return tg.ten || "Tin tự động";
   return "";
 }
 

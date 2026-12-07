@@ -27,7 +27,7 @@ from agent.core import (
     agent_bat, agent_ho_so, anh_khach, dau_vet_ai, gio_lam_viec, luot_ai,
     thong_bao_noi_bo, tu_nhien,
 )
-from agent.omnichannel import giai_quyet, thong_bao_ai, tu_dong
+from agent.omnichannel import giai_quyet, thong_bao_ai, tin_tu_dong, tu_dong
 from agent.omnichannel.inbox_service import InboxService, PostgresInboxRepository
 from agent.omnichannel.outbound_service import (
     OutboundBlocked,
@@ -280,20 +280,35 @@ async def handle_inbound(msg: InboundMessage) -> None:
 
     # QUY TẮC TỰ ĐỘNG của cửa hàng (agent/omnichannel/tu_dong.py) — chạy
     # TRƯỚC agent: quy tắc "chuyển người" phải chặn được agent ngay ở tin
-    # này, không phải từ tin sau. Hỏng thì tự ghi nhật ký và không chặn gì.
-    tu_dong_kq = await tu_dong.chay_tin_khach(
-        msg, cid, nguoi_dang_tiep=conv.get("mode") == "human")
+    # này, không phải từ tin sau. Quy tắc không còn gửi tin (BA-AI-06) — chỉ
+    # gắn nhãn, tạo việc, chuyển người. Hỏng thì tự ghi nhật ký, không chặn.
+    tu_dong_kq = await tu_dong.chay_tin_khach(msg, cid)
+    # Agent có được trả lời hội thoại này không — ba nấc: công tắc toàn cục,
+    # bật/tắt theo TÀI KHOẢN KÊNH, và người đã tiếp quản hội thoại. Hỏi MỘT
+    # lần: tin tự động ngay dưới nhường AI theo đúng câu trả lời này.
+    cho_phep = (agent_bat.KetQua(False, "quy tắc tự động đã chuyển người")
+                if tu_dong_kq.dung_agent
+                else await agent_bat.agent_duoc_tra_loi(msg.account_id, conv))
+    doi_ngay = thong_bao_ai.khach_doi_gap_nguoi(msg.text or "")
+    doi_gap = cho_phep.duoc and (doi_ngay or await thong_bao_ai.da_doi_gap_nguoi(cid))
+    anh_khong_chu = bool(msg.attachments) and not msg.text.strip()
+    # TIN NHẮN TỰ ĐỘNG (agent/omnichannel/tin_tu_dong.py) — CHỖ GỌI DUY NHẤT.
+    # Sau quy tắc (câu báo chuyển người của quy tắc thắng), sau khi biết AI
+    # có trả lời không (để nhường), trước mọi nhánh còn lại. Khách đòi gặp
+    # người / gửi ảnh không chữ mà AI đang phụ trách thì nhánh dưới gửi câu
+    # báo chuyển người — tin tự động nhường câu ấy.
+    sap_chuyen = doi_gap or (cho_phep.duoc and anh_khong_chu)
+    tin_td = await tin_tu_dong.chay_tin_khach(
+        msg, cid, ai_phu_trach=cho_phep.duoc and not sap_chuyen,
+        cau_bao_chuyen_nguoi=tu_dong_kq.da_gui_khach or sap_chuyen,
+        tin_khach_id=getattr(ingested, "message_id", None))
     if tu_dong_kq.dung_agent:
         return
 
-    # Agent có được trả lời hội thoại này không — ba nấc: công tắc toàn cục,
-    # bật/tắt theo TÀI KHOẢN KÊNH, và người đã tiếp quản hội thoại.
-    #
     # TẮT KHÔNG PHẢI LÀ IM. Hội thoại chuyển sang người VÀ báo nhân viên
     # (thông báo nội bộ + tin báo ngoài). Bỏ vế thứ hai thì "agent là tuỳ
     # chọn" biến thành "kênh chết im lặng": tin vào, không ai trả lời, và
     # dashboard vẫn xanh vì không có gì hỏng cả.
-    cho_phep = await agent_bat.agent_duoc_tra_loi(msg.account_id, conv)
     if not cho_phep.duoc:
         await db.execute(
             "UPDATE conversations SET status = 'escalated', mode = 'human', "
@@ -314,8 +329,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
     # (thong_bao_ai.py) hứa "nhắn gặp nhân viên là gặp người"; lời hứa ấy
     # giữ bằng mã — NĐ 356/2025 Điều 10 khoản 3 cho khách quyền không bị xử
     # lý tự động, và để model tự hiểu là có lúc nó "dạ em hỗ trợ mình luôn".
-    doi_ngay = thong_bao_ai.khach_doi_gap_nguoi(msg.text or "")
-    if doi_ngay or await thong_bao_ai.da_doi_gap_nguoi(cid):
+    if doi_gap:
         if doi_ngay:
             await db.log_event(thong_bao_ai.SU_KIEN_DOI_GAP_NGUOI, ref_id=cid)
         await db.execute(
@@ -345,7 +359,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
     #
     # Ảnh CÓ kèm chữ thì đi đường thường: câu chữ cho agent đủ căn cứ để
     # biết mình có đủ thẩm quyền hay không, và các lớp lưới cũ vẫn chạy.
-    if msg.attachments and not msg.text.strip():
+    if anh_khong_chu:
         await db.execute(
             "UPDATE conversations SET status = 'escalated', mode = 'human', "
             "version = version + 1, "
@@ -364,14 +378,13 @@ async def handle_inbound(msg: InboundMessage) -> None:
             await adapter_bao_nguoi(msg, cid, bao_khach=not tu_dong_kq.da_gui_khach)
         return
 
-    # QUY TẮC ĐÃ TRẢ LỜI TIN NÀY -> AI NHƯỜNG (mục 7.7). Đặt SAU các nhánh
-    # chuyển người ở trên chứ không ngay sau `chay_tin_khach`: agent tắt theo
+    # TIN TỰ ĐỘNG ĐÃ TRẢ LỜI TIN NÀY -> AI NHƯỜNG (chỉ câu từ khoá bật «Trả
+    # lời thay AI»). Đặt SAU các nhánh chuyển người ở trên: agent tắt theo
     # kênh, khách đòi gặp người, ảnh không kèm chữ vẫn phải giao người và
-    # báo nhân viên — một câu chào tự động không được nuốt mất việc ấy.
-    # Đặt TRƯỚC "em là trợ lý AI": AI không nói gì thì câu ấy là nói sai.
-    if tu_dong_kq.ai_nhuong:
-        await db.log_event("tu_dong.ai_nhuong", ref_id=cid,
-                           quy_tac=(tu_dong_kq.quy_tac_gui or "")[:80])
+    # báo nhân viên — một câu tự động không được nuốt mất việc ấy. Đặt
+    # TRƯỚC "em là trợ lý AI": AI không nói gì thì câu ấy là nói sai.
+    if tin_td.ai_nhuong:
+        await db.log_event("tin_tu_dong.ai_nhuong", ref_id=cid, tin=(tin_td.ten or "")[:80])
         return
 
     # TỪ ĐÂY LÀ MỘT LƯỢT AI: mọi dòng nhật ký bên dưới — tra tài liệu, gọi

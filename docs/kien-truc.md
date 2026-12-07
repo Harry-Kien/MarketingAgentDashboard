@@ -123,12 +123,12 @@ flowchart LR
 
 ## 4. Cơ sở dữ liệu
 
-84 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
+86 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
 thay đổi mới đi qua migration có version và checksum:
 
 | Nhóm | Bảng |
 |---|---|
-| **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` |
+| **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` · `tin_tu_dong` · `tin_tu_dong_lan_gui` |
 | **Bán hàng** | `orders` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` |
 | **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` · `nguon_tri_thuc` |
 | **Không còn dùng (video, bài đăng — gỡ 19.11.2026)** | `videos` · `video_assets` · `posts` · `post_metrics` |
@@ -902,6 +902,28 @@ erDiagram
         TEXT che_do_xuat_ban
         _ con_14_cot_nua
     }
+    tin_tu_dong {
+        UUID id
+        TEXT loai
+        TEXT ten
+        TEXT noi_dung
+        BOOLEAN bat
+        INT thu_tu
+        TEXT tu_khoa
+        TEXT kenh
+        _ con_8_cot_nua
+    }
+    tin_tu_dong_lan_gui {
+        BIGSERIAL id
+        UUID tin_tu_dong_id
+        TEXT loai
+        UUID conversation_id
+        UUID tin_khach_id
+        TEXT ket_qua
+        TEXT ly_do
+        TEXT khoa
+        _ con_2_cot_nua
+    }
     channel_accounts ||--o{ account_health_events : ""
     channel_accounts ||--o{ account_memberships : ""
     nguoi_dung ||--o{ account_memberships : ""
@@ -1006,6 +1028,9 @@ erDiagram
     nguoi_dung ||--o{ thong_bao : ""
     orders ||--o{ thong_bao : ""
     outbox_jobs ||--o{ thong_bao : ""
+    nguoi_dung ||--o{ tin_tu_dong : ""
+    conversations ||--o{ tin_tu_dong_lan_gui : ""
+    tin_tu_dong ||--o{ tin_tu_dong_lan_gui : ""
     nguoi_dung ||--o{ tra_loi_nhanh : ""
     vai_tro ||--o{ vai_tro_quyen : ""
     videos ||--o{ video_assets : ""

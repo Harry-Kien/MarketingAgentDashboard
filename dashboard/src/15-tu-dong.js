@@ -1,8 +1,10 @@
 /* ---------------- Quy tắc tự động ---------------- */
 /* Khi khách nhắn → nếu thoả điều kiện → làm hành động. Máy chủ kiểm lại
- * MỌI thứ (danh sách đóng, mẫu tồn tại, mẫu sạch cụm cấm); ở đây chỉ dựng
- * biểu mẫu cho dễ điền. Biểu mẫu là phần HTML tĩnh, không dựng lại theo vòng
- * làm mới — chữ đang gõ không mất.
+ * MỌI thứ (danh sách đóng, nhãn trong danh mục); ở đây chỉ dựng biểu mẫu
+ * cho dễ điền. Quy tắc KHÔNG gửi tin cho khách (BA-AI-06): không có khối
+ * «Gửi mẫu» — gửi tin tự động ở tab «Tin nhắn tự động» (15b-tin-tu-dong.js),
+ * và máy chủ trả 422 nếu bản cũ nào còn gửi `gui_mau`. Biểu mẫu là phần
+ * HTML tĩnh, không dựng lại theo vòng làm mới — chữ đang gõ không mất.
  *
  * Biểu mẫu KHI – NẾU – THÌ (UX-07-01): mỗi điều kiện / hành động là một
  * KHỐI ẩn sẵn trong HTML, hiện ra khi bấm "+ Thêm điều kiện" / "+ Thêm hành
@@ -35,7 +37,6 @@ const QT_DK = [
   { o: "nhan_khach_khong", ten: "Khách CHƯA có thẻ khách hàng" },
 ];
 const QT_HD = [
-  { o: "hd_gui_mau", loai: "gui_mau", ten: "Gửi mẫu trả lời nhanh" },
   { o: "hd_gan_nhan_hoi_thoai", loai: "gan_nhan_hoi_thoai", ten: "Gắn thẻ hội thoại" },
   { o: "hd_gan_nhan_khach", loai: "gan_nhan_khach", ten: "Gắn thẻ khách hàng" },
   { o: "hd_tao_viec", loai: "tao_viec", ten: "Tạo công việc" },
@@ -44,14 +45,13 @@ const QT_HD = [
 const QT_NHAN_O = ["nhan_hoi_thoai_co", "nhan_hoi_thoai_khong", "nhan_khach_co", "nhan_khach_khong"];
 
 const _tuKhoa = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
-const _maTat = (s) => String(s || "").trim().replace(/^\//, "");
 
 /* Giá trị biểu mẫu (đối tượng phẳng) + tập khối đang hiện -> thân gửi máy chủ.
  *
  * Khối ẨN không bao giờ vào quy tắc, kể cả khi ô bên trong còn giá trị:
  * `form.reset()` đưa <select> về lựa chọn đầu, và một ô ẩn mang "chỉ ngoài
  * giờ" là điều kiện người dùng không nhìn thấy mà quy tắc vẫn xét. Thứ tự
- * hành động giữ đúng như bản cũ (nhãn → mẫu → việc → chuyển người). */
+ * hành động giữ đúng như bản cũ (nhãn → việc → chuyển người). */
 function quyTacTuGiaTri(v, hien) {
   const co = (o) => hien.has(o);
   const dk = {};
@@ -64,7 +64,6 @@ function quyTacTuGiaTri(v, hien) {
   const hd = [];
   if (co("hd_gan_nhan_hoi_thoai") && v.hd_gan_nhan_hoi_thoai) hd.push({ loai: "gan_nhan_hoi_thoai", nhan_id: v.hd_gan_nhan_hoi_thoai });
   if (co("hd_gan_nhan_khach") && v.hd_gan_nhan_khach) hd.push({ loai: "gan_nhan_khach", nhan_id: v.hd_gan_nhan_khach });
-  if (co("hd_gui_mau") && _maTat(v.hd_gui_mau)) hd.push({ loai: "gui_mau", ma_tat: _maTat(v.hd_gui_mau) });
   if (co("hd_tao_viec") && String(v.hd_tao_viec || "").trim()) {
     hd.push({ loai: "tao_viec", tieu_de: String(v.hd_tao_viec).trim(),
               ...(v.hd_tao_viec_tu_giao ? { giao_tu_dong: true } : {}) });
@@ -75,7 +74,7 @@ function quyTacTuGiaTri(v, hien) {
   return {
     ten: String(v.ten || "").trim(), su_kien: "tin_khach", dieu_kien: dk, hanh_dong: hd,
     bat: !!v.bat, thu_tu: Number(v.thu_tu === "" || v.thu_tu == null ? 100 : v.thu_tu),
-    dung_xet_sau: !!v.dung_xet_sau, cho_ai_tra_loi: !!v.cho_ai_tra_loi,
+    dung_xet_sau: !!v.dung_xet_sau,
   };
 }
 
@@ -87,13 +86,12 @@ function giaTriTuQuyTac(q) {
   const lay = (loai) => (q.hanh_dong || []).find((h) => h.loai === loai);
   const v = {
     ten: q.ten || "", thu_tu: String(q.thu_tu ?? 100), bat: q.bat !== false,
-    dung_xet_sau: !!q.dung_xet_sau, cho_ai_tra_loi: !!q.cho_ai_tra_loi,
+    dung_xet_sau: !!q.dung_xet_sau,
     kenh: [...(dk.kenh || [])], chua_tu: (dk.chua_tu || []).join(", "),
     ngoai_gio: dk.ngoai_gio == null ? "" : String(dk.ngoai_gio),
     lan_dau: dk.lan_dau == null ? "" : String(dk.lan_dau),
     hd_gan_nhan_hoi_thoai: (lay("gan_nhan_hoi_thoai") || {}).nhan_id || "",
     hd_gan_nhan_khach: (lay("gan_nhan_khach") || {}).nhan_id || "",
-    hd_gui_mau: (lay("gui_mau") || {}).ma_tat || "",
     hd_tao_viec: (lay("tao_viec") || {}).tieu_de || "",
     hd_tao_viec_tu_giao: !!(lay("tao_viec") || {}).giao_tu_dong,
     hd_chuyen_nguoi: (lay("chuyen_nguoi") || {}).ly_do || "",
@@ -113,7 +111,6 @@ function giaTriTuQuyTac(q) {
 function khoiTrong(v, hien) {
   const gop = {
     kenh: (v.kenh || []).length, chua_tu: _tuKhoa(v.chua_tu).length,
-    hd_gui_mau: _maTat(v.hd_gui_mau),
     hd_tao_viec: String(v.hd_tao_viec || "").trim(),
     hd_chuyen_nguoi: String(v.hd_chuyen_nguoi || "").trim(),
   };
@@ -145,7 +142,7 @@ function _moTaQuyTacPhan(q) {
     gan_nhan: "gắn nhãn " + h.nhan,
     gan_nhan_hoi_thoai: "gắn thẻ hội thoại " + tenNhanTheoId(h.nhan_id),
     gan_nhan_khach: "gắn thẻ khách hàng " + tenNhanTheoId(h.nhan_id),
-    gui_mau: "gửi mẫu /" + h.ma_tat,
+    gui_mau: "gửi mẫu /" + h.ma_tat + " (đã ngừng — không còn gửi)",
     tao_viec: "tạo việc «" + h.tieu_de + "»" + (h.giao_tu_dong ? " (tự phân công)" : ""),
     chuyen_nguoi: "chuyển cho nhân viên",
   }[h.loai] || h.loai));
@@ -180,8 +177,7 @@ function _dongQuyTac(q, i, n, sua) {
   const tinh = b.hong ? `<span class="pill pill--halt">${b.hong} lần hỏng</span> ` : "";
   const lan = b.da_lam ? `${b.da_lam} lần làm trong 7 ngày` + (b.lan_cuoi ? `, gần nhất ${clock(b.lan_cuoi)}` : "")
     : (q.bat ? "chưa khớp lần nào trong 7 ngày" : "");
-  const co = [q.dung_xet_sau ? "dừng xét quy tắc sau" : "",
-              q.cho_ai_tra_loi ? "AI vẫn trả lời sau mẫu" : ""].filter(Boolean);
+  const co = [q.dung_xet_sau ? "dừng xét quy tắc sau" : ""].filter(Boolean);
   const c = q.lan_chay_cuoi;
   const cuoi = c ? `Lần chạy cuối ${clock(c.luc)}: ${c.tom_tat}` : "";
   // Lỗi cuối hiện NGAY trên dòng quy tắc, không chỉ trong nhật ký chung:
@@ -248,17 +244,6 @@ async function loadQuyTac() {
     o.innerHTML = kenh.map((k) => `<label><input type="checkbox" data-qt-kenh value="${esc(k)}"> ${
       esc(TEN_KENH[k] || k)}</label>`).join("");
   }
-  // Gợi ý mã tắt từ mẫu trả lời nhanh. Không đọc được (thiếu quyền) thì ô
-  // vẫn gõ tay được — máy chủ vẫn chặn mã không tồn tại lúc lưu.
-  // Trang Cấu hình làm mới 6 giây một lần: chỉ thay khi nội dung đổi, không
-  // thì danh sách gợi ý đang mở dưới ô nhập bị đóng giữa chừng.
-  api("/tra-loi-nhanh").then((m) => {
-    const html = m.mau.map((x) =>
-      `<option value="${esc(x.ma_tat)}">${esc(x.noi_dung.slice(0, 60))}</option>`).join("");
-    const dl = $("#qtMauDs");
-    if (dl && dl.innerHTML !== html) dl.innerHTML = html;
-  }).catch(() => {});
-
   const html = r.quy_tac.length
     ? r.quy_tac.map((q, i) => _dongQuyTac(q, i, r.quy_tac.length, sua)).join("")
     : `<p class="empty">Chưa có quy tắc nào — agent và định tuyến chạy như thường.${
@@ -301,12 +286,12 @@ async function loadQuyTacLanChay() {
 function _docForm(f) {
   const v = {
     ten: f.ten.value, thu_tu: f.thu_tu.value, bat: f.bat.checked,
-    dung_xet_sau: f.dung_xet_sau.checked, cho_ai_tra_loi: f.cho_ai_tra_loi.checked,
+    dung_xet_sau: f.dung_xet_sau.checked,
     kenh: $$("[data-qt-kenh]:checked", f).map((c) => c.value),
     hd_tao_viec_tu_giao: !!(f.hd_tao_viec_tu_giao && f.hd_tao_viec_tu_giao.checked),
   };
   for (const k of ["chua_tu", "ngoai_gio", "lan_dau", ...QT_NHAN_O, "hd_gan_nhan_hoi_thoai",
-                   "hd_gan_nhan_khach", "hd_gui_mau", "hd_tao_viec", "hd_chuyen_nguoi"]) {
+                   "hd_gan_nhan_khach", "hd_tao_viec", "hd_chuyen_nguoi"]) {
     v[k] = f[k].value;
   }
   return v;
@@ -319,9 +304,9 @@ function _khoiHien(f) {
 function _datQuyTac(f, q) {
   const { v, hien } = giaTriTuQuyTac(q);
   f.qt_id.value = q.id; f.ten.value = v.ten; f.thu_tu.value = v.thu_tu; f.bat.checked = v.bat;
-  f.dung_xet_sau.checked = v.dung_xet_sau; f.cho_ai_tra_loi.checked = v.cho_ai_tra_loi;
+  f.dung_xet_sau.checked = v.dung_xet_sau;
   $$("[data-qt-kenh]", f).forEach((c) => { c.checked = v.kenh.includes(c.value); });
-  for (const k of ["chua_tu", "ngoai_gio", "lan_dau", "hd_gui_mau", "hd_tao_viec", "hd_chuyen_nguoi"]) {
+  for (const k of ["chua_tu", "ngoai_gio", "lan_dau", "hd_tao_viec", "hd_chuyen_nguoi"]) {
     f[k].value = v[k];
   }
   for (const k of [...QT_NHAN_O, "hd_gan_nhan_hoi_thoai", "hd_gan_nhan_khach"]) _datONhan(f[k], v[k]);
@@ -463,8 +448,8 @@ $("#qtDs")?.addEventListener("click", async (ev) => {
 });
 
 /* Công tắc Bật/Tắt: gửi lại CẢ quy tắc như nút cũ — máy chủ giữ cờ khi
- * thiếu khoá, nhưng giao diện vẫn gửi đủ (hai lớp). Hỏng (422: bật quy tắc
- * có mẫu đã xoá) thì vẽ lại theo máy chủ, công tắc không nói dối. */
+ * thiếu khoá, nhưng giao diện vẫn gửi đủ (hai lớp). Hỏng (422: nhãn đã
+ * ngừng) thì vẽ lại theo máy chủ, công tắc không nói dối. */
 $("#qtDs")?.addEventListener("change", async (ev) => {
   const b = ev.target.closest("[data-qt-bat]");
   if (!b) return;
@@ -474,7 +459,7 @@ $("#qtDs")?.addEventListener("change", async (ev) => {
     await api(`/tu-dong/${q.id}`, { method: "PUT", body: JSON.stringify({
       ten: q.ten, su_kien: q.su_kien, dieu_kien: q.dieu_kien, hanh_dong: q.hanh_dong,
       bat: !q.bat, thu_tu: q.thu_tu,
-      dung_xet_sau: q.dung_xet_sau, cho_ai_tra_loi: q.cho_ai_tra_loi }) });
+      dung_xet_sau: q.dung_xet_sau }) });
     toast(q.bat ? "Đã tắt quy tắc." : "Đã bật quy tắc.");
   } catch (e) { toast(e.message, true); }
   loadQuyTac();

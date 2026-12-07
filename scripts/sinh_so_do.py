@@ -50,7 +50,8 @@ RA = ROOT / "docs" / "kien-truc.md"
 NHOM = {
     "Hội thoại": ["conversations", "messages", "ho_so_khach", "processed_webhooks",
                   "hoi_thoai_nhan", "hoi_thoai_ghi_chu", "tra_loi_nhanh", "csat",
-                  "quy_tac_tu_dong", "quy_tac_lan_chay"],
+                  "quy_tac_tu_dong", "quy_tac_lan_chay", "tin_tu_dong",
+                  "tin_tu_dong_lan_gui"],
     "Bán hàng": ["orders", "ton_kho", "kho_bien_dong", "shipping_waybill_requests"],
     "Tri thức (RAG)": ["documents", "document_versions", "chunks", "nguon_tri_thuc"],
     # Video và đăng bài đã gỡ khỏi mã ngày 19.11.2026. Bảng còn trong CSDL

@@ -29,6 +29,7 @@ from agent.api.quyen import router as quyen_router
 from agent.api.nhan_su import router as nhan_su_router
 from agent.api.tra_loi_nhanh import router as tra_loi_nhanh_router
 from agent.api.tu_dong_api import router as tu_dong_router
+from agent.api.tin_tu_dong_api import router as tin_tu_dong_router
 from agent.api.lich_ca import router as lich_ca_router
 from agent.api.lich_ca import router_ca_truc as ca_truc_router
 from agent.api.hoi_thoai_nhan import router as hoi_thoai_nhan_router
@@ -607,6 +608,15 @@ async def lifespan(app: FastAPI):
         await db.log_event("tri_thuc.vong_loi", error=error)
 
     _nen(_vong_tri_thuc(worker_id=f"tri-thuc-{uuid.uuid4()}", log_error=log_tri_thuc_error))
+    # Tin nhắn tự động loại «vắng mặt»: không có tin khách nào kích nó (nó
+    # canh chính sự IM LẶNG của nhân viên), nên cần vòng riêng. Thiếu vòng
+    # này thì câu vắng mặt bật trên dashboard mà không bao giờ gửi.
+    from agent.omnichannel import tin_tu_dong as _tin_tu_dong
+
+    async def log_tin_tu_dong_error(error: str) -> None:
+        await db.log_event("tin_tu_dong.loi_vong", error=error)
+
+    _nen(_tin_tu_dong.vang_mat_loop(log_error=log_tin_tu_dong_error))
     _nen(backup_loop())
 
     # Vòng đời của MCP phải chạy TRONG vòng đời app, không tự chạy được.
@@ -926,6 +936,7 @@ app.include_router(oauth_zalo_oa_router)
 app.include_router(tich_hop.router)
 app.include_router(tra_loi_nhanh_router)
 app.include_router(tu_dong_router)
+app.include_router(tin_tu_dong_router)
 app.include_router(lich_ca_router)
 app.include_router(ca_truc_router)
 app.include_router(hoi_thoai_nhan_router)

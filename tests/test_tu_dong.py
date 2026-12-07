@@ -2,8 +2,10 @@
 Quy tắc tự động hoá (agent/omnichannel/tu_dong.py).
 
 Canh ba chốt ghi ở đầu mô-đun:
-  1. gửi tin CHỈ bằng mẫu trả lời nhanh, mẫu soi lại cụm cấm LÚC GỬI;
-  2. gửi mẫu / tạo việc tối đa MỘT lần mỗi hội thoại cho mỗi quy tắc;
+  1. quy tắc KHÔNG gửi tin cho khách (BA-AI-06): `gui_mau` bị từ chối lúc
+     lưu, dòng cũ còn sót bị bỏ qua lúc chạy kèm lý do — gửi tin tự động ở
+     agent/omnichannel/tin_tu_dong.py (tests/test_tin_tu_dong.py);
+  2. tạo việc tối đa MỘT lần mỗi hội thoại cho mỗi quy tắc;
   3. hỏng không chặn tin khách — nhưng cũng không im lặng.
 Và một điều không ghi ở đó: danh sách ĐÓNG — khoá lạ là lỗi lúc lưu.
 """
@@ -55,11 +57,14 @@ def test_hanh_dong_danh_sach_dong():
         kiem_hanh_dong([{"loai": "gan_nhan", "nhan": "a", "url": "http://x"}])
     with pytest.raises(QuyTacHong):
         kiem_hanh_dong([{"loai": "gan_nhan", "nhan": "a"}] * 6)
-    with pytest.raises(QuyTacHong):
-        kiem_hanh_dong([{"loai": "gui_mau"}])        # thiếu mã tắt
-    assert kiem_hanh_dong([{"loai": "gan_nhan", "nhan": " Ngoài Giờ "},
-                           {"loai": "gui_mau", "ma_tat": "Chao"}]) == [
-        {"loai": "gan_nhan", "nhan": "ngoài giờ"}, {"loai": "gui_mau", "ma_tat": "chao"}]
+    # BA-AI-06: quy tắc không gửi tin — lỗi chỉ sang màn Tin nhắn tự động.
+    with pytest.raises(QuyTacHong, match="Tin nhắn tự động"):
+        kiem_hanh_dong([{"loai": "gui_mau", "ma_tat": "chao"}])
+    with pytest.raises(QuyTacHong, match="Tin nhắn tự động"):
+        kiem_hanh_dong([{"loai": "gan_nhan", "nhan": "a"}, {"loai": "gui_mau", "ma_tat": "chao"}])
+    assert "gui_mau" not in tu_dong.HANH_DONG and "gui_mau" in tu_dong.HANH_DONG_DA_GO
+    assert kiem_hanh_dong([{"loai": "gan_nhan", "nhan": " Ngoài Giờ "}]) == [
+        {"loai": "gan_nhan", "nhan": "ngoài giờ"}]
 
 
 def test_moi_hanh_dong_mot_lan_deu_co_trong_danh_sach():
@@ -93,9 +98,13 @@ def test_khop_gio_lan_dau_nhan():
 def test_hook_chay_truoc_agent():
     """Quy tắc 'chuyển người' phải chặn agent ngay ở tin này."""
     src = (ROOT / "agent" / "omnichannel" / "xu_ly_tin_vao.py").read_text(encoding="utf-8")
-    i = src.index("tu_dong.chay_tin_khach(")
+    i = src.index("tu_dong.chay_tin_khach(msg, cid)")
     assert i < src.index("agent_bat.agent_duoc_tra_loi(")
-    assert "if tu_dong_kq.dung_agent:" in src[i:i + 200]
+    # Quy tắc đã chuyển người thì không hỏi lại AI có được trả lời không, và
+    # dừng trước mọi nhánh AI.
+    assert "if tu_dong_kq.dung_agent" in src[i:i + 900]
+    j = src.index("if tu_dong_kq.dung_agent:\n")
+    assert i < j < src.index("if not cho_phep.duoc:")
 
 
 # ------------------------------------------------------------ chạy (Postgres thật)
@@ -180,7 +189,11 @@ def kenh(monkeypatch):
     return k
 
 
-def test_gui_mau_mot_lan_moi_hoi_thoai(csdl_kiem_thu, gio_lam, kenh):
+def test_gui_mau_con_sot_khong_gui_va_ghi_ly_do(csdl_kiem_thu, gio_lam, kenh):
+    """
+    Dòng cũ còn `gui_mau` (sửa thẳng CSDL, hoặc migration 0078 không chuyển
+    được): lúc chạy KHÔNG gửi, hành động khác vẫn làm, lý do nằm trong nhật ký.
+    """
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
         try:
@@ -190,25 +203,20 @@ def test_gui_mau_mot_lan_moi_hoi_thoai(csdl_kiem_thu, gio_lam, kenh):
                            [{"loai": "gan_nhan", "nhan": "ngoài giờ"},
                             {"loai": "gui_mau", "ma_tat": "ngoaigio"}])
             gio_lam["v"] = False
-            kq1 = await tu_dong.chay_tin_khach(_msg(tk), cid)
-            kq2 = await tu_dong.chay_tin_khach(_msg(tk, "còn đó không"), cid)
-            so_tin = await _v(db, 
-                "SELECT count(*) FROM outbox_jobs WHERE conversation_id = $1", cid)
-            nhan = await _v(db, 
-                "SELECT count(*) FROM hoi_thoai_gan_nhan WHERE conversation_id = $1", cid)
-            lan = await db.fetch("SELECT ket_qua, chi_tiet FROM quy_tac_lan_chay ORDER BY id")
-            return kq1, kq2, so_tin, nhan, lan
+            kq = await tu_dong.chay_tin_khach(_msg(tk), cid)
+            so_tin = await _v(db, "SELECT count(*) FROM outbox_jobs WHERE conversation_id = $1", cid)
+            nhan = await _v(db, "SELECT count(*) FROM hoi_thoai_gan_nhan WHERE conversation_id = $1", cid)
+            lan = await db.fetchrow("SELECT ket_qua, chi_tiet FROM quy_tac_lan_chay")
+            return kq, so_tin, nhan, lan
         finally:
             await _dong(db)
 
-    kq1, kq2, so_tin, nhan, lan = asyncio.run(chay())
-    assert "gửi mẫu /ngoaigio" in kq1.da_lam and not kq1.dung_agent
-    assert not any("gửi mẫu" in x for x in kq2.da_lam)
-    assert so_tin == 1                    # mười tin khách không thành mười câu chào
+    kq, so_tin, nhan, lan = asyncio.run(chay())
+    assert so_tin == 0 and not kq.da_gui_khach and not kq.dung_agent
     assert nhan == 1
-    assert [r["ket_qua"] for r in lan] == ["da_lam", "da_lam"]
-    assert lan[0]["chi_tiet"]["mot_lan"] is True
-
+    assert lan["ket_qua"] == "da_lam"
+    assert lan["chi_tiet"]["bo_qua"][0].startswith("bỏ hành động gửi mẫu /ngoaigio")
+    assert "Tin nhắn tự động" in lan["chi_tiet"]["bo_qua"][0]
 
 def test_khong_khop_thi_khong_lam_gi(csdl_kiem_thu, gio_lam, kenh):
     async def chay():
@@ -258,49 +266,11 @@ def test_chuyen_nguoi_dung_agent_va_bao_nhan_vien(csdl_kiem_thu, gio_lam, kenh):
     assert su_kien == 1                   # tin thứ hai không ghi thêm "chuyển người" giả
 
 
-def test_mau_bi_sua_thanh_cau_cam_thi_khong_gui(csdl_kiem_thu, gio_lam, kenh):
-    """Chốt 1: mẫu được soi LÚC GỬI, không chỉ lúc tạo quy tắc."""
-    async def chay():
-        db, tk, cid = await _mo(csdl_kiem_thu)
-        try:
-            await db.execute("INSERT INTO tra_loi_nhanh (ma_tat, noi_dung) VALUES "
-                             "('chao','Serum này đặc trị mụn ạ')")   # sửa thẳng CSDL, lọt qua API
-            await _quy_tac(db, "Chào", {}, [{"loai": "gui_mau", "ma_tat": "chao"}])
-            kq = await tu_dong.chay_tin_khach(_msg(tk), cid)
-            so_tin = await _v(db, "SELECT count(*) FROM outbox_jobs")
-            lan = await db.fetchrow("SELECT ket_qua, chi_tiet FROM quy_tac_lan_chay")
-            loi = await _v(db, "SELECT count(*) FROM events WHERE kind = 'tu_dong.loi'")
-            return kq, so_tin, lan, loi
-        finally:
-            await _dong(db)
-
-    kq, so_tin, lan, loi = asyncio.run(chay())
-    assert so_tin == 0 and kq.da_lam == []
-    assert lan["ket_qua"] == "hong" and "cấm" in lan["chi_tiet"]["loi"]
-    assert loi == 1                       # hỏng mà không ai biết là hỏng tệ nhất
-
-
-def test_ngoai_cua_so_gui_thi_ghi_hong(csdl_kiem_thu, gio_lam, kenh):
-    async def chay():
-        db, tk, cid = await _mo(csdl_kiem_thu)
-        try:
-            await db.execute("INSERT INTO tra_loi_nhanh (ma_tat, noi_dung) VALUES ('chao','Dạ chào chị')")
-            await _quy_tac(db, "Chào", {}, [{"loai": "gui_mau", "ma_tat": "chao"}])
-            kenh.duoc = False
-            await tu_dong.chay_tin_khach(_msg(tk), cid)
-            return (await _v(db, "SELECT count(*) FROM outbox_jobs"),
-                    await _v(db, "SELECT ket_qua FROM quy_tac_lan_chay"))
-        finally:
-            await _dong(db)
-
-    assert asyncio.run(chay()) == (0, "hong")
-
-
 def test_mot_quy_tac_hong_khong_chan_quy_tac_sau(csdl_kiem_thu, gio_lam, kenh):
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
         try:
-            await _quy_tac(db, "Hỏng", {}, [{"loai": "gui_mau", "ma_tat": "khongco"}], thu_tu=1)
+            await _quy_tac(db, "Hỏng", {}, [{"loai": "gan_nhan", "nhan": "chưa từng tạo"}], thu_tu=1)
             await _quy_tac(db, "Gắn nhãn", {}, [{"loai": "gan_nhan", "nhan": "mới"}], thu_tu=2)
             kq = await tu_dong.chay_tin_khach(_msg(tk), cid)
             return kq, await _v(db, "SELECT count(*) FROM hoi_thoai_gan_nhan")
@@ -421,10 +391,11 @@ def test_khoa_cu_nhan_chu_khong_co_trong_danh_muc_thi_ghi_hong(csdl_kiem_thu, gi
 
 # ------------------------------------------------------------------ rà soát 28.10.2026
 
-def test_mau_hong_van_chuyen_nguoi(csdl_kiem_thu, gio_lam, kenh):
+def test_gui_mau_con_sot_van_chuyen_nguoi(csdl_kiem_thu, gio_lam, kenh):
     """
     Bản cũ: mẫu bị xoá → cả quy tắc huỷ → "chuyển người" không chạy → AGENT
-    trả lời đúng người cửa hàng muốn giao cho nhân viên.
+    trả lời đúng người cửa hàng muốn giao cho nhân viên. Giờ `gui_mau` còn
+    sót bị bỏ qua — chuyển người vẫn phải chạy.
     """
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
@@ -440,24 +411,7 @@ def test_mau_hong_van_chuyen_nguoi(csdl_kiem_thu, gio_lam, kenh):
     kq, lan = asyncio.run(chay())
     assert kq.dung_agent is True
     assert lan["ket_qua"] == "da_lam" and "chuyển người" in lan["chi_tiet"]["lam"]
-    assert "da_bi_xoa" in lan["chi_tiet"]["loi"]
-
-
-def test_nguoi_dang_tiep_thi_khong_gui_mau(csdl_kiem_thu, gio_lam, kenh):
-    async def chay():
-        db, tk, cid = await _mo(csdl_kiem_thu)
-        try:
-            await db.execute("INSERT INTO tra_loi_nhanh (ma_tat, noi_dung) VALUES ('chao','Dạ chào chị')")
-            await _quy_tac(db, "Chào", {}, [{"loai": "gui_mau", "ma_tat": "chao"}])
-            await tu_dong.chay_tin_khach(_msg(tk), cid, nguoi_dang_tiep=True)
-            return (await _v(db, "SELECT count(*) FROM outbox_jobs"),
-                    await db.fetchrow("SELECT ket_qua, chi_tiet FROM quy_tac_lan_chay"))
-        finally:
-            await _dong(db)
-
-    so, lan = asyncio.run(chay())
-    assert so == 0 and lan["ket_qua"] == "bo_qua" and lan["chi_tiet"]["bo_qua"]
-
+    assert "da_bi_xoa" in lan["chi_tiet"]["bo_qua"][0]
 
 def test_tao_viec_dung_tieu_de_va_nguon_tu_dong(csdl_kiem_thu, gio_lam, kenh):
     async def chay():
@@ -539,71 +493,75 @@ async def _lan(db, qid):
     return None if r is None else (r["ket_qua"], r["chi_tiet"])
 
 
+async def _nhan(db, cid):
+    return sorted(r["ten"] for r in await db.fetch(
+        "SELECT n.ten FROM hoi_thoai_gan_nhan g JOIN nhan n ON n.id = g.nhan_id "
+        "WHERE g.conversation_id = $1", cid))
+
+
 async def _tin_tu_dong(db, cid):
     return [r["content"] for r in await db.fetch(
         "SELECT content FROM messages WHERE conversation_id = $1 AND role = 'system' "
         "ORDER BY created_at", cid)]
 
 
-def test_nhieu_quy_tac_khop_khach_nhan_mot_tin_nhan_gop(csdl_kiem_thu, gio_lam, kenh):
+def test_nhieu_quy_tac_khop_nhan_viec_gop_khong_gui_tin(csdl_kiem_thu, gio_lam, kenh):
     """
-    Chính sách a + b: hai quy tắc cùng khớp, cùng muốn gửi — khách nhận
-    MỘT tin (của quy tắc ưu tiên hơn); nhãn của cả hai đều được gắn; quy
-    tắc bị nhường ghi rõ VÌ SAO không gửi.
+    Chính sách a: hai quy tắc cùng khớp — nhãn và việc của CẢ HAI đều làm
+    (gộp). Quy tắc không gửi tin nào cho khách (BA-AI-06).
     """
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
         try:
-            await _mau(db, chao="Dạ shop chào chị ạ.", gia="Dạ giá serum 350.000đ ạ.")
             ht = await _v(db, "INSERT INTO nhan (loai, ten) VALUES ('hoi_thoai','hỏi giá') "
                               "RETURNING id::text")
             b = await _quy_tac2(db, "Hỏi giá", {"chua_tu": ["giá"]},
-                                [{"loai": "gui_mau", "ma_tat": "gia"},
-                                 {"loai": "gan_nhan_hoi_thoai", "nhan_id": ht}], thu_tu=20)
-            a = await _quy_tac2(db, "Chào", {}, [{"loai": "gui_mau", "ma_tat": "chao"},
-                                                 {"loai": "gan_nhan", "nhan": "mới"}], thu_tu=10)
+                                [{"loai": "gan_nhan_hoi_thoai", "nhan_id": ht},
+                                 {"loai": "tao_viec", "tieu_de": "Gửi báo giá"}], thu_tu=20)
+            a = await _quy_tac2(db, "Chào", {}, [{"loai": "gan_nhan", "nhan": "mới"}], thu_tu=10)
             kq = await tu_dong.chay_tin_khach(_msg(tk, "shop ơi giá serum"), cid)
             return (kq, await _tin_tu_dong(db, cid), await _lan(db, a), await _lan(db, b),
                     await _v(db, "SELECT count(*) FROM hoi_thoai_gan_nhan WHERE conversation_id = $1",
-                             cid))
+                             cid),
+                    await _v(db, "SELECT count(*) FROM cong_viec WHERE conversation_id = $1", cid))
         finally:
             await _dong(db)
 
-    kq, tin, lan_a, lan_b, so_nhan = asyncio.run(chay())
-    assert tin == ["Dạ shop chào chị ạ."], "hai quy tắc cùng khớp mà khách nhận hai câu"
-    assert kq.da_gui_khach and kq.quy_tac_gui == "Chào" and kq.ai_nhuong
-    assert so_nhan == 2, "nhãn của quy tắc bị nhường phải vẫn được gắn (gộp)"
-    assert lan_a[0] == "da_lam" and lan_a[1]["ai_nhuong"] is True
-    assert lan_b[0] == "da_lam" and "Chào" in lan_b[1]["bo_qua"][0]
-    # Mẫu của B CHƯA gửi — tin sau nó vẫn còn quyền gửi (một-lần theo từng loại).
-    assert "gui_mau" not in lan_b[1].get("mot_lan_loai", [])
-
+    kq, tin, lan_a, lan_b, so_nhan, so_viec = asyncio.run(chay())
+    assert tin == [] and not kq.da_gui_khach and kq.quy_tac_gui is None
+    assert so_nhan == 2 and so_viec == 1
+    assert lan_a[0] == "da_lam" and lan_b[0] == "da_lam"
 
 def test_thu_tu_on_dinh_cung_so_uu_tien(csdl_kiem_thu, gio_lam, kenh):
     """Cùng `thu_tu`: tạo trước chạy trước; cùng lúc tạo: theo id."""
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
         try:
-            await _mau(db, mot="Một.", hai="Hai.", ba="Ba.")
-            await _quy_tac2(db, "Tạo sau", {}, [{"loai": "gui_mau", "ma_tat": "mot"}], thu_tu=5)
-            await _quy_tac2(db, "Tạo trước", {}, [{"loai": "gui_mau", "ma_tat": "hai"}], thu_tu=5,
+            # «Dừng xét quy tắc sau» làm thứ tự lộ ra: chỉ quy tắc chạy ĐẦU gắn nhãn.
+            await _quy_tac2(db, "Tạo sau", {}, [{"loai": "gan_nhan", "nhan": "mới"}], thu_tu=5,
+                            dung_xet_sau=True)
+            await _quy_tac2(db, "Tạo trước", {}, [{"loai": "gan_nhan", "nhan": "x"}], thu_tu=5,
+                            dung_xet_sau=True,
                             tao_luc=datetime.now(timezone.utc) - timedelta(hours=1))
-            kq1 = await tu_dong.chay_tin_khach(_msg(tk), cid)
+            await tu_dong.chay_tin_khach(_msg(tk), cid)
+            nhan1 = await _nhan(db, cid)
             await db.execute("DELETE FROM quy_tac_tu_dong")
+            await db.execute("DELETE FROM hoi_thoai_gan_nhan")
             luc = datetime.now(timezone.utc)
-            await _quy_tac2(db, "id lớn", {}, [{"loai": "gui_mau", "ma_tat": "mot"}], thu_tu=1,
-                            tao_luc=luc, id=UUID("ffffffff-ffff-ffff-ffff-ffffffffffff"))
-            await _quy_tac2(db, "id nhỏ", {}, [{"loai": "gui_mau", "ma_tat": "ba"}], thu_tu=1,
-                            tao_luc=luc, id=UUID("00000000-0000-0000-0000-00000000000a"))
-            kq2 = await tu_dong.chay_tin_khach(_msg(tk), cid)
-            return kq1, kq2
+            await _quy_tac2(db, "id lớn", {}, [{"loai": "gan_nhan", "nhan": "mới"}], thu_tu=1,
+                            dung_xet_sau=True, tao_luc=luc,
+                            id=UUID("ffffffff-ffff-ffff-ffff-ffffffffffff"))
+            await _quy_tac2(db, "id nhỏ", {}, [{"loai": "gan_nhan", "nhan": "khách mới"}], thu_tu=1,
+                            dung_xet_sau=True, tao_luc=luc,
+                            id=UUID("00000000-0000-0000-0000-00000000000a"))
+            await tu_dong.chay_tin_khach(_msg(tk), cid)
+            return nhan1, await _nhan(db, cid)
         finally:
             await _dong(db)
 
-    kq1, kq2 = asyncio.run(chay())
-    assert kq1.quy_tac_gui == "Tạo trước"
-    assert kq2.quy_tac_gui == "id nhỏ"
-
+    nhan1, nhan2 = asyncio.run(chay())
+    assert nhan1 == ["x"]
+    assert nhan2 == ["khách mới"]
 
 def test_dung_xet_quy_tac_sau(csdl_kiem_thu, gio_lam, kenh):
     async def chay():
@@ -625,10 +583,12 @@ def test_dung_xet_quy_tac_sau(csdl_kiem_thu, gio_lam, kenh):
     assert lan_b2 is not None and lan_b2[0] == "da_lam", "không khớp thì cờ dừng không có tác dụng"
 
 
-def test_mau_cua_quy_tac_chuyen_nguoi_la_cau_bao(csdl_kiem_thu, gio_lam, kenh, monkeypatch):
+def test_quy_tac_chuyen_nguoi_con_gui_mau_thi_khach_nhan_cau_bao(csdl_kiem_thu, gio_lam, kenh,
+                                                                monkeypatch):
     """
-    Quy tắc [chuyển người, gửi mẫu] — thứ tự nào cũng vậy: khách nhận MẪU,
-    không nhận thêm câu báo chuyển người cố định; nhân viên vẫn được báo.
+    Trước BA-AI-06, mẫu của quy tắc [chuyển người, gửi mẫu] THAY câu báo
+    chuyển người. Giờ mẫu không gửi nữa — nên khách phải nhận câu báo cố
+    định, không thì khách bị chuyển người mà không ai nói gì.
     """
     from agent.omnichannel import xu_ly_tin_vao
 
@@ -654,52 +614,11 @@ def test_mau_cua_quy_tac_chuyen_nguoi_la_cau_bao(csdl_kiem_thu, gio_lam, kenh, m
             await _dong(db)
 
     kq, tin = asyncio.run(chay())
+    # `da_gui_khach` = khách đã nhận câu báo chuyển người cho tin này — tin
+    # tự động dựa vào cờ này để không gửi thêm câu thứ hai.
     assert kq.dung_agent and kq.da_gui_khach
-    assert tin == ["Dạ em chuyển chị sang bạn phụ trách đổi trả ạ."]
-    assert goi == ["nhan_vien"], "khách nhận cả mẫu lẫn câu báo chuyển người"
-
-
-@pytest.mark.parametrize("chuyen_truoc", [True, False])
-def test_chuyen_nguoi_uu_tien_hon_thi_mau_sau_nhuong(csdl_kiem_thu, gio_lam, kenh, monkeypatch,
-                                                    chuyen_truoc):
-    """
-    Quy tắc chuyển người xếp TRƯỚC: câu báo chuyển người là tin duy nhất;
-    mẫu chào của quy tắc xếp sau nhường. Và ngược lại: mẫu xếp trước thì
-    quy tắc chuyển người sau KHÔNG gửi thêm câu báo (ghi lý do).
-    """
-    from agent.omnichannel import xu_ly_tin_vao
-
-    goi: list[str] = []
-
-    async def bao_nv(*a, **k):
-        goi.append("nhan_vien")
-
-    async def bao_khach(*a, **k):
-        goi.append("khach")
-    monkeypatch.setattr(xu_ly_tin_vao, "bao_nhan_vien_tiep_quan", bao_nv)
-    monkeypatch.setattr(xu_ly_tin_vao, "bao_khach_dang_chuyen_nguoi", bao_khach)
-
-    async def chay():
-        db, tk, cid = await _mo(csdl_kiem_thu)
-        try:
-            await _mau(db, chao="Dạ shop chào chị ạ.")
-            c = await _quy_tac2(db, "Chuyển", {}, [{"loai": "chuyen_nguoi"}],
-                                thu_tu=1 if chuyen_truoc else 2)
-            m = await _quy_tac2(db, "Chào", {}, [{"loai": "gui_mau", "ma_tat": "chao"}],
-                                thu_tu=2 if chuyen_truoc else 1)
-            kq = await tu_dong.chay_tin_khach(_msg(tk), cid)
-            return kq, await _tin_tu_dong(db, cid), await _lan(db, c), await _lan(db, m)
-        finally:
-            await _dong(db)
-
-    kq, tin, lan_c, lan_m = asyncio.run(chay())
-    assert kq.dung_agent
-    if chuyen_truoc:
-        assert goi == ["nhan_vien", "khach"] and tin == []
-        assert lan_m[0] == "bo_qua" and "Chuyển" in lan_m[1]["bo_qua"][0]
-    else:
-        assert goi == ["nhan_vien"] and tin == ["Dạ shop chào chị ạ."]
-        assert "Chào" in lan_c[1]["bo_qua"][0]
+    assert tin == [], "mẫu cũ của quy tắc vẫn được gửi"
+    assert goi == ["nhan_vien", "khach"], "chuyển người mà khách không được báo"
 
 
 def test_viec_cung_tieu_de_chi_tao_mot(csdl_kiem_thu, gio_lam, kenh):
@@ -718,27 +637,28 @@ def test_viec_cung_tieu_de_chi_tao_mot(csdl_kiem_thu, gio_lam, kenh):
     assert asyncio.run(chay()) == ["Gọi lại khách", "Gửi báo giá"]
 
 
-def test_cho_ai_tra_loi_thi_ai_khong_nhuong(csdl_kiem_thu, gio_lam, kenh):
+def test_co_cho_ai_tra_loi_khong_con_tac_dung(csdl_kiem_thu, gio_lam, kenh):
+    """Cờ chỉ có nghĩa khi quy tắc gửi mẫu; dòng cũ mang cờ vẫn chạy như thường."""
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
         try:
-            await _mau(db, chao="Dạ shop chào chị ạ.")
-            await _quy_tac2(db, "Chào", {}, [{"loai": "gui_mau", "ma_tat": "chao"}],
+            await _quy_tac2(db, "Chào", {}, [{"loai": "gan_nhan", "nhan": "mới"}],
                             cho_ai_tra_loi=True)
             return await tu_dong.chay_tin_khach(_msg(tk), cid)
         finally:
             await _dong(db)
 
     kq = asyncio.run(chay())
-    assert kq.da_gui_khach and not kq.ai_nhuong
-
+    assert kq.da_lam == ["gắn nhãn hội thoại mới"] and not kq.dung_agent
+    assert not hasattr(kq, "ai_nhuong"), "quy tắc không còn làm AI nhường tin"
 
 @pytest.mark.parametrize("tinh_huong", ["cho_nguoi", "duyet_rieng", "doi_gap_nguoi",
                                         "da_doi_gap_nguoi", "nhom"])
 def test_khong_gui_mau_nhung_van_gan_nhan(csdl_kiem_thu, gio_lam, kenh, tinh_huong):
     """
-    Năm lúc quy tắc không được NÓI với khách. Việc không nói ra (gắn nhãn)
-    vẫn làm — để quy tắc phân loại hội thoại không ngừng chỉ vì có người.
+    Năm tình huống trước đây chặn gửi mẫu. Giờ quy tắc không gửi trong MỌI
+    tình huống; việc không nói ra (gắn nhãn) vẫn làm — để quy tắc phân loại
+    hội thoại không ngừng chỉ vì có người.
     """
     from agent.omnichannel import thong_bao_ai
 
@@ -767,16 +687,15 @@ def test_khong_gui_mau_nhung_van_gan_nhan(csdl_kiem_thu, gio_lam, kenh, tinh_huo
 
     kq, so_tin, lan = asyncio.run(chay())
     assert so_tin == 0, tinh_huong
-    assert not kq.da_gui_khach and not kq.ai_nhuong
+    assert not kq.da_gui_khach
     assert lan[0] == "da_lam" and lan[1]["lam"] == ["gắn nhãn hội thoại mới"]
-    assert lan[1]["bo_qua"][0].startswith("không gửi mẫu: ")
+    assert lan[1]["bo_qua"][0].startswith("bỏ hành động gửi mẫu /chao")
 
 
 def test_mot_lan_tinh_theo_tung_loai_hanh_dong(csdl_kiem_thu, gio_lam, kenh):
     """
-    Lần đầu mẫu bị bỏ qua (người đang tiếp) mà việc đã tạo: lần sau mẫu vẫn
-    gửi được, việc KHÔNG tạo lại. Bản trước ghi "một lần" cho cả quy tắc —
-    mẫu ấy không bao giờ được gửi nữa.
+    Việc tạo một lần mỗi hội thoại; dòng `gui_mau` còn sót trong cùng quy
+    tắc không gửi lần nào và không làm việc bị tạo lại.
     """
     async def chay():
         db, tk, cid = await _mo(csdl_kiem_thu)
@@ -784,7 +703,7 @@ def test_mot_lan_tinh_theo_tung_loai_hanh_dong(csdl_kiem_thu, gio_lam, kenh):
             await _mau(db, chao="Dạ shop chào chị ạ.")
             await _quy_tac2(db, "Chào + việc", {}, [{"loai": "gui_mau", "ma_tat": "chao"},
                                                     {"loai": "tao_viec", "tieu_de": "Gọi lại"}])
-            await tu_dong.chay_tin_khach(_msg(tk), cid, nguoi_dang_tiep=True)
+            await tu_dong.chay_tin_khach(_msg(tk), cid)
             await tu_dong.chay_tin_khach(_msg(tk, "tin 2"), cid)
             await tu_dong.chay_tin_khach(_msg(tk, "tin 3"), cid)
             return (await _tin_tu_dong(db, cid),
@@ -793,8 +712,7 @@ def test_mot_lan_tinh_theo_tung_loai_hanh_dong(csdl_kiem_thu, gio_lam, kenh):
             await _dong(db)
 
     tin, viec = asyncio.run(chay())
-    assert tin == ["Dạ shop chào chị ạ."] and viec == 1
-
+    assert tin == [] and viec == 1
 
 def test_dong_cu_mot_lan_khong_loai_van_tinh_ca_hai(csdl_kiem_thu, gio_lam, kenh):
     """Nhật ký trước 0060 chỉ có `mot_lan: true` — không được gửi lại lần nữa."""
@@ -818,8 +736,6 @@ def test_dong_cu_mot_lan_khong_loai_van_tinh_ca_hai(csdl_kiem_thu, gio_lam, kenh
 
 def test_kiem_luc_luu_chan_mau_thuan():
     a = "11111111-1111-1111-1111-111111111111"
-    with pytest.raises(QuyTacHong, match="MỘT hành động gui_mau"):
-        kiem_hanh_dong([{"loai": "gui_mau", "ma_tat": "a"}, {"loai": "gui_mau", "ma_tat": "b"}])
     with pytest.raises(QuyTacHong, match="chuyen_nguoi"):
         kiem_hanh_dong([{"loai": "chuyen_nguoi"}, {"loai": "chuyen_nguoi"}])
     with pytest.raises(QuyTacHong, match="hai lần"):
@@ -831,22 +747,25 @@ def test_kiem_luc_luu_chan_mau_thuan():
     kiem_dieu_kien({"nhan_hoi_thoai_co": [a], "nhan_khach_khong": [a]})
     # Đủ bốn loại hành động trong một quy tắc là hợp lệ (mục 7.4).
     assert len(kiem_hanh_dong([{"loai": "gan_nhan_hoi_thoai", "nhan_id": a},
-                               {"loai": "gui_mau", "ma_tat": "chao"},
+                               {"loai": "gan_nhan_khach", "nhan_id": a},
                                {"loai": "tao_viec", "tieu_de": "Gọi lại"},
                                {"loai": "chuyen_nguoi"}])) == 4
 
 
 def test_ai_nhuong_dat_sau_cac_nhanh_chuyen_nguoi():
     """
-    AI nhường tin cho quy tắc — nhưng KHÔNG được nuốt các nhánh giao người
-    (agent tắt theo kênh, khách đòi gặp người, ảnh không chữ): một câu chào
-    tự động không thay được việc báo nhân viên. Và phải TRƯỚC "em là trợ lý
-    AI" cùng lời gọi model.
+    AI nhường tin cho tin tự động «trả lời thay AI» — nhưng KHÔNG được nuốt
+    các nhánh giao người (agent tắt theo kênh, khách đòi gặp người, ảnh
+    không chữ): một câu tự động không thay được việc báo nhân viên. Và phải
+    TRƯỚC "em là trợ lý AI" cùng lời gọi model.
     """
     src = (ROOT / "agent" / "omnichannel" / "xu_ly_tin_vao.py").read_text(encoding="utf-8")
-    i = src.index("if tu_dong_kq.ai_nhuong:")
+    i = src.index("if tin_td.ai_nhuong:")
     for truoc in ("agent_bat.agent_duoc_tra_loi(", "thong_bao_ai.khach_doi_gap_nguoi(",
-                  "msg.attachments and not msg.text.strip()"):
+                  "if not cho_phep.duoc:", "if doi_gap:", "if anh_khong_chu:"):
         assert src.index(truoc) < i, truoc
     for sau in ("await thong_bao_ai.gui_neu_chua(", "reply = await brain.respond("):
         assert i < src.index(sau), sau
+    # Quy tắc tự động không còn làm AI nhường (không gửi tin nữa).
+    assert "tu_dong_kq.ai_nhuong" not in src
+

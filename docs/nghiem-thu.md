@@ -2,7 +2,7 @@
 
 <!-- SINH TỰ ĐỘNG bởi scripts/sinh_nghiem_thu.py — đừng sửa tay. -->
 
-Chạy lúc 2026-11-25 18:14 UTC trên commit `4235d35`. **22/22 kịch bản đạt.**
+Chạy lúc 2026-12-07 03:21 UTC trên commit `84985cb`. **21/22 kịch bản đạt.**
 
 Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + lifespan) và Postgres thật, không kho giả, không gọi model. Các bước dưới đây là docstring của chính test — bảng không mô tả luồng nào khác luồng đã kiểm.
 
@@ -29,7 +29,7 @@ Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + life
 | 19 | Đổi ưu tiên hội thoại và xem màn Phân tích | đạt |
 | 20 | Quản lý nhãn: hai loại độc lập, gắn đúng màn, ngừng thay vì xoá | đạt |
 | 21 | Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông | đạt |
-| 22 | Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại | đạt |
+| 22 | Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại | **KHÔNG ĐẠT** |
 
 ## 1. Đăng nhập và phiên
 
@@ -157,11 +157,11 @@ Kết quả: **đạt** · `test_12_giao_nhieu_khach_mot_luot_va_thu_hoi`
 
 Kết quả: **đạt** · `test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi`
 
-1. Quản trị tạo mẫu /doitra và nhãn hội thoại «đổi trả»; quy tắc gửi mẫu KHÔNG tồn tại bị từ chối lúc lưu (422).
-2. Tạo quy tắc «có từ đổi trả → gắn nhãn hội thoại, gửi mẫu /doitra, chuyển người».
+1. Quản trị tạo mẫu /doitra và nhãn hội thoại «đổi trả»; quy tắc GỬI MẪU bị từ chối lúc lưu (422) — gửi tin tự động thuộc màn «Tin nhắn tự động».
+2. Tạo quy tắc «có từ đổi trả → gắn nhãn hội thoại, chuyển người».
 3. Kênh BẬT agent; khách nhắn "em muốn DOI TRA" (không dấu) → khớp, agent không chạy.
-4. Hội thoại chuyển người, có nhãn "đổi trả", MỘT thông báo chuyển giao (không sinh việc), mẫu đã vào hàng gửi.
-5. Nhật ký lần chạy ghi "đã làm"; khách nhắn tiếp không sinh mẫu thứ hai.
+4. Hội thoại chuyển người, có nhãn "đổi trả", MỘT thông báo chuyển giao (không sinh việc), khách nhận MỘT câu báo chuyển người, không có mẫu nào.
+5. Nhật ký lần chạy ghi "đã làm"; khách nhắn tiếp không sinh câu báo thứ hai.
 6. Nhân viên XEM được quy tắc nhưng không sửa được — thiếu quyền sửa định tuyến (403).
 
 ## 14. Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca
@@ -247,7 +247,7 @@ Kết quả: **đạt** · `test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_li
 
 ## 22. Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại
 
-Kết quả: **đạt** · `test_22_uy_quyen_ai_de_xuat_va_phe_duyet`
+Kết quả: **KHÔNG ĐẠT** · `test_22_uy_quyen_ai_de_xuat_va_phe_duyet`
 
 1. Cấu hình AI Agent → Chính sách & Ủy quyền: tạo đơn mặc định «Tự động», huỷ đơn «Có phê duyệt», hoàn tiền «Chưa hỗ trợ»; nhân viên không sửa được (403).
 2. Chế độ Gợi ý: AI chốt đơn với khách → KHÔNG có đơn nào, kho không bị giữ; hội thoại có thẻ «Tạo đơn» chờ duyệt kèm căn cứ (giá danh mục, tồn sống) và rủi ro.

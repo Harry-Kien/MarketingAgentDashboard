@@ -29,6 +29,7 @@ from agent.core.nen_tang import (
     sql_la_tai_khoan_phong_thu,
     sql_nen_tang_tin_cay,
 )
+from agent.omnichannel import tin_tu_dong
 from agent.omnichannel.routing import (
     AssignmentDenied,
     ConversationConflict,
@@ -189,9 +190,17 @@ def tac_gia(message: dict[str, Any]) -> dict[str, Any]:
         ten = ((dv.get("ho_so") or {}).get("ten") if isinstance(dv, dict) else None)
     else:
         ten = None
+    # Tin tự động (BA-AI-06) là tin vai `system` mang khoá `ttd:<loại>:…` —
+    # đọc từ khoá idempotency vì outbox không lưu metadata vào messages.
+    # Không gắn nhãn thì nhân viên thấy một câu "Hệ thống" lạ trong hội
+    # thoại và không biết câu ấy từ đâu ra, tắt ở đâu.
+    ttd = tin_tu_dong.loai_tu_khoa_idempotency(message.get("client_idempotency_key"))
+    if role == "system" and ttd:
+        ten = f"Tin tự động · {tin_tu_dong.TEN_LOAI[ttd]}"
     return {
         "loai": _LOAI_TAC_GIA.get(role, role),
         "ten": ten,
+        "tin_tu_dong": ttd if role == "system" else None,
         "sua_boi": message.get("sua_boi_ten") or message.get("sua_boi"),
         "sua_luc": message.get("sua_luc"),
         "duyet_boi": message.get("duyet_boi_ten"),

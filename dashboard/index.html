@@ -1095,8 +1095,10 @@
       <section class="view" data-view="cauhinhchung">
         <div class="tabbar" role="tablist" aria-label="Cấu hình chung">
           <button type="button" role="tab" class="tabbar__nut" data-tab="cc-nhan" aria-controls="cc-nhan" aria-selected="false">Thẻ phân loại</button>
+          <button type="button" role="tab" class="tabbar__nut" data-tab="cc-tin-tu-dong" aria-controls="cc-tin-tu-dong"
+            aria-selected="false">Tin nhắn tự động</button>
           <button type="button" role="tab" class="tabbar__nut" data-tab="cc-tu-dong" aria-controls="cc-tu-dong"
-            aria-selected="false">Tin nhắn &amp; Quy tắc tự động</button>
+            aria-selected="false">Mẫu trả lời &amp; Quy tắc tự động</button>
           <button type="button" role="tab" class="tabbar__nut" data-tab="cc-ket-noi" aria-controls="cc-ket-noi"
             aria-selected="false">Kết nối &amp; Tích hợp</button>
           <button type="button" role="tab" class="tabbar__nut" data-tab="cc-sla" aria-controls="cc-sla"
@@ -1160,6 +1162,17 @@
             </div>
           </section>
         </section>
+        <!-- TIN NHẮN TỰ ĐỘNG (BA-AI-06): chào mừng, ngoài giờ, vắng mặt, từ khoá.
+           Mô-đun 15b-tin-tu-dong.js gắn vào đây (GAN_TAB); .tab__goc chỉ hiện
+           khi mô-đun không gắn được. -->
+        <section class="tabpanel" id="cc-tin-tu-dong" data-gan="cc-tin-tu-dong" role="tabpanel" hidden>
+          <div class="tab__goc">
+            <section class="panel">
+              <h2 class="panel__head">Tin nhắn tự động</h2>
+              <p class="empty">Đang tải…</p>
+            </section>
+          </div>
+        </section>
         <section class="tabpanel" id="cc-tu-dong" data-gan="cc-tu-dong" role="tabpanel" hidden>
           <div class="tab__goc">
             <!-- MẪU TRẢ LỜI NHANH. Người trực gõ "/" + mã tắt trong ô nhắn tin.
@@ -1189,11 +1202,11 @@
 
             <!-- QUY TẮC TỰ ĐỘNG: khi khách nhắn → nếu thoả điều kiện → làm hành động.
                Chỉ chọn trong danh sách đóng (agent/omnichannel/tu_dong.py) — không
-               gọi URL, không chạy mã. Gửi tin CHỈ bằng mẫu trả lời nhanh ở trên,
-               nên mọi câu tự động gửi đều đã qua bộ soi cụm cấm quảng cáo. -->
+               gọi URL, không chạy mã. Quy tắc KHÔNG gửi tin cho khách (BA-AI-06):
+               gửi tin tự động ở tab «Tin nhắn tự động». -->
             <section class="panel">
               <h2 class="panel__head qt-dau">Quy tắc tự động
-                <span class="panel__note">chạy trước AI, theo thứ tự từ trên xuống</span>
+                <span class="panel__note">gắn thẻ, tạo việc, chuyển người — không gửi tin cho khách</span>
                 <button type="button" class="btn btn--sm btn--primary" id="qtTaoMoi" hidden>+ Tạo quy tắc</button>
               </h2>
               <!-- Chính sách chạy viết ở agent/omnichannel/tu_dong.py (đầu mô-đun);
@@ -1202,12 +1215,13 @@
             <details class="chi-tiet">
               <summary>Cách quy tắc chạy</summary>
               <p id="qtChinhSach">
-                Mỗi tin khách nhận <b>tối đa một tin tự động</b> — của quy tắc khớp đầu tiên; nhãn
-                và công việc được gộp. Quy tắc đã gửi mẫu thì <b>AI không trả lời chính tin đó</b>
-                (trừ khi bật «Cho AI trả lời thêm»). Gửi mẫu, tạo việc: một lần mỗi hội thoại.
-                Không gửi mẫu vào nhóm, vào hội thoại nhân viên đang tiếp, hoặc khi khách đòi gặp
-                nhân viên.
+                Quy tắc chạy trước AI, từ trên xuống; mọi quy tắc khớp đều được làm (thẻ, công
+                việc gộp lại) trừ khi bật «dừng xét quy tắc sau». Tạo việc: một lần mỗi hội thoại.
+                Quy tắc <b>không gửi tin cho khách</b> — câu chào, báo ngoài giờ, báo vắng mặt, trả
+                lời theo từ khoá đặt ở tab <b>Tin nhắn tự động</b>. Quy tắc có «Chuyển cho nhân
+                viên» thì AI dừng; khách nhận một câu báo chuyển người.
               </p>
+            </details>
               <div id="qtDs" class="rows"></div>
               <!-- NGĂN SỬA QUY TẮC (UX-07-01/02): biểu mẫu KHI – NẾU – THÌ. Mỗi
                  điều kiện / hành động là một khối `data-qt-o` ẩn sẵn, hiện ra
@@ -1331,15 +1345,6 @@
                       <em class="hint">ít nhất một; thêm nhiều thì làm tất cả</em>
                     </h4>
                     <p class="hint qt-trong" data-qt-trong="thi">Chưa có hành động — thêm ít nhất một.</p>
-                    <div class="qt-o" data-qt-o="hd_gui_mau" hidden>
-                      <label class="field"><span>Gửi mẫu trả lời nhanh <em class="hint">mã tắt của mẫu</em></span>
-                        <input name="hd_gui_mau" maxlength="32" list="qtMauDs" placeholder="ngoaigio"></label>
-                      <datalist id="qtMauDs"></datalist>
-                      <label class="quyen__o"><input name="cho_ai_tra_loi" type="checkbox">
-                        Cho AI trả lời thêm tin đó</label>
-                      <button type="button" class="qt-o__bo" data-qt-bo="hd_gui_mau" aria-label="Bỏ hành động gửi mẫu"
-                        title="Bỏ hành động">×</button>
-                    </div>
                     <div class="qt-o" data-qt-o="hd_gan_nhan_hoi_thoai" hidden>
                       <label class="field"><span>Gắn thẻ hội thoại</span>
                         <select name="hd_gan_nhan_hoi_thoai" data-qt-nhan="hoi_thoai"></select></label>
@@ -1369,7 +1374,6 @@
                     <details class="qt-them" data-qt-them="thi">
                       <summary class="btn btn--sm">+ Thêm hành động</summary>
                       <div class="qt-them__menu" role="menu">
-                        <button type="button" role="menuitem" data-qt-mo="hd_gui_mau">Gửi mẫu trả lời nhanh</button>
                         <button type="button" role="menuitem" data-qt-mo="hd_gan_nhan_hoi_thoai">Gắn thẻ hội thoại</button>
                         <button type="button" role="menuitem" data-qt-mo="hd_gan_nhan_khach">Gắn thẻ khách hàng</button>
                         <button type="button" role="menuitem" data-qt-mo="hd_tao_viec">Tạo công việc</button>

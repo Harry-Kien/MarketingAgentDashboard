@@ -138,7 +138,7 @@ function knttO(m, vaultSanSang = true) {
     const tagBiMat = m.nguon === "csdl"
       ? '<span class="tag tag--auto">Đã lưu cấu hình</span>'
       : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
-    o = `<span class="kntt-bimat" data-kntt-bi-mat>
+    o = `<span data-kntt-bi-mat>
       ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
         ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
@@ -207,7 +207,7 @@ function knttCotTaiKhoanNenTang(tk) {
     lop = "knh-tt--tam_ngat";
     nhan = `${tong} tạm ngắt`;
   }
-  return `<span class="knh-dv__cot knh-dv__cot--tai-khoan">
+  return `<span class="knh-dv__cot" data-kntt-cot="tai-khoan">
     <span class="knh-dv__nhan">Tài khoản</span>
     <span class="knh-tt ${lop}">${esc(nhan)}</span>
   </span>`;
@@ -267,16 +267,16 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
   const mt = dv.moi_truong || null;
   const canProd = Boolean(laVanChuyen && sd && sd.can_chuyen_production);
   const cotTrangThai = [
-    kn ? `<span class="knh-dv__cot knh-dv__cot--ket-noi">
+    kn ? `<span class="knh-dv__cot" data-kntt-cot="ket-noi">
       <span class="knh-dv__nhan">${laNenTang ? "Cấu hình" : "Kết nối"}</span>
       <span class="knh-tt knh-tt--${KNTT_TT[kn.ma] || "chua_ket_noi"}">${esc(kn.nhan)}</span>
     </span>` : "",
     laNenTang && dv.tai_khoan_lien_quan ? knttCotTaiKhoanNenTang(dv.tai_khoan_lien_quan) : "",
-    sd ? `<span class="knh-dv__cot knh-dv__cot--su-dung">
+    sd ? `<span class="knh-dv__cot" data-kntt-cot="su-dung">
       <span class="knh-dv__nhan">Sử dụng</span>
       <span class="knh-tt ${sd.dang_dung ? "knh-tt--su-dung" : "knh-tt--tam_ngat"}">${esc(sd.nhan)}</span>
     </span>` : "",
-    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
+    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot" data-kntt-cot="moi-truong">
       <span class="knh-dv__nhan">Môi trường</span>
       <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
@@ -338,7 +338,7 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
           ${nutSuDung}
           ${knttTip(`Giải thích ${nhanKiem} và thao tác cấu hình`, tipCuoi)}
         </div>
-        <span class="row__sub kntt-kq" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
+        <span class="row__sub" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
       </div>
       ${webhook}
     </div>

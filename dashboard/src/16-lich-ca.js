@@ -195,7 +195,7 @@ function _veHoiThoaiChuY(ds, tong) {
             <span class="row__sub">${tags} · ${c.phu_trach ? `Phụ trách: ${esc(c.phu_trach)}` : "Chưa có người nhận"}</span>
           </span>
           <span class="row__side">
-            ${c.sla_qua_han ? '<span class="sla sla--qua">Quá hạn SLA</span>' : ""}
+            ${c.sla_qua_han ? '<span class="pill pill--halt">Quá hạn SLA</span>' : ""}
             <span class="row__time">${clock(c.cap_nhat_luc)}</span>
           </span>
         </button>`;

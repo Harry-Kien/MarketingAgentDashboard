@@ -227,7 +227,7 @@ async function ganChinhSachUyQuyen(goc) {
     );
     goc.innerHTML = `<section class="panel dx-chinh-sach dx-khung">
       <h2 class="panel__head"><span>Quyền thực thi nghiệp vụ</span>${tipNhom}</h2>
-      <div class="dx-ds">
+      <div>
         ${coTheCauHinh.map((h) => dxDongHanhDong(h, sua, aiBat, cheDo)).join("")}
         <div class="dx-muc">
           <div class="dx-hang">

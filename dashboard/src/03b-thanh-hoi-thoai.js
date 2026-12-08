@@ -163,7 +163,7 @@ const ICON_C360 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 function veThanhThongTin(c, hd) {
   const tt = typeof trangThaiChamHT === "function" ? trangThaiChamHT(c, state && state.toiId) : null;
   const trangThaiHtml = tt
-    ? `<span class="convo__tt" role="status"><span class="conv-dot conv-dot--${tt.lop}" aria-hidden="true"></span><span class="convo__tt-ten">${esc(tt.ten)}</span></span>`
+    ? `<span class="convo__tt" role="status"><span class="conv-dot conv-dot--${tt.lop}" aria-hidden="true"></span><span>${esc(tt.ten)}</span></span>`
     : "";
   const ten = c.customer_name || "Khách";
   return `<div class="convo__title">

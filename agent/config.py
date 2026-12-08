@@ -233,8 +233,12 @@ class Settings(BaseSettings):
     public_base_url: str = "http://host.docker.internal:8000"
 
     # --- Langfuse ---
-    langfuse_public_key: str = ""
-    langfuse_secret_key: str = ""
+    # LANGFUSE_PUBLIC_KEY/SECRET_KEY đã GỠ: không mã nào gửi trace (gói
+    # langfuse không còn trong requirements), nên điền hai khoá ấy không có
+    # gì xảy ra — một công tắc nói dối. Trước đây chúng chỉ "được đọc" bởi
+    # thuộc tính `langfuse_on` mà chính nó cũng không ai gọi. Số liệu token,
+    # chi phí, độ trễ lấy từ bảng `messages` (GET /api/cost). `.env` cũ còn
+    # hai khoá thì vô hại: `extra="ignore"` bỏ qua.
     langfuse_host: str = "http://localhost:3001"
 
     # --- Bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15, NĐ 356/2025/NĐ-CP) ---

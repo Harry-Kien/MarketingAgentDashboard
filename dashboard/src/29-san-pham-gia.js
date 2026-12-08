@@ -378,8 +378,8 @@
       nut.push(`<button type="button" class="btn btn--sm btn--ghost" ${attr}="${page + 1}"${page >= totalPages ? " disabled" : ""}>Sau →</button>`);
     }
     el.innerHTML = `
-      <span class="dh-pager__info">Hiển thị <b>${num(tu)}–${num(den)}</b> / <b>${num(total)}</b> bản ghi</span>
-      <div class="dh-pager__btns">${nut.join("")}</div>`;
+      <span>Hiển thị <b>${num(tu)}–${num(den)}</b> / <b>${num(total)}</b> bản ghi</span>
+      <div class="dh-pager__nav">${nut.join("")}</div>`;
   };
 
   /* ---------------- Modal Quản lý cây Danh mục sản phẩm 2 cột (Mục 5) ---------------- */

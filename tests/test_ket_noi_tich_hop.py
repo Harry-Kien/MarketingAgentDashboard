@@ -22,6 +22,22 @@ from agent.api.routes import nguoi_da_dang_nhap
 from agent.security.credential_vault import CredentialVault
 from conftest import nguoi_thu
 
+
+def _chay_node(node, ma, **kw):
+    """Chạy mã JS qua TỆP TẠM, không qua `node -e`: app.js nhúng vào mã dài hơn
+    giới hạn dòng lệnh của Windows (32.767 ký tự) → WinError 206."""
+    import os
+    import subprocess
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(ma)
+        duong = f.name
+    try:
+        return subprocess.run([node, duong], **kw)
+    finally:
+        os.unlink(duong)
+
 ROOT = Path(__file__).resolve().parent.parent
 _SAU_KHI_DOI_THAT = cd._sau_khi_doi
 
@@ -553,7 +569,7 @@ def test_luu_vao_dashboard_va_che_bi_mat():
         console.log(JSON.stringify({ envText, envSelect, envSecret, csdlSecret, emptySecret, csdlText, trongText, loiCsdl, noVaultEnv }));
         """
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = _chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert 'data-kntt-luu-env="ERPNEXT_URL"' in out["envText"] and "Lưu cấu hình" in out["envText"]
@@ -718,7 +734,7 @@ def test_kntt_thu_thap_va_sua_bi_mat_khong_gui_dau_che():
         run();
         """
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = _chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert out["reqSauLuuTrong"] == 0
@@ -835,7 +851,7 @@ def test_kn06_giao_dien_nha_cung_cap_ai_va_bao_toan_model_hard(kho, monkeypatch)
         console.log(JSON.stringify({ html, kqNcc, gom }));
         """
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = _chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     html = out["html"]
@@ -1078,7 +1094,7 @@ def test_kn03_giao_dien_hien_thi_doc_lap_ket_noi_va_su_dung(kho, so_kiem, monkey
         console.log(JSON.stringify({ tq, cards }));
         """
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = _chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
 
@@ -1088,7 +1104,7 @@ def test_kn03_giao_dien_hien_thi_doc_lap_ket_noi_va_su_dung(kho, so_kiem, monkey
     # ERPNext: Kết nối thành công + Không được chọn, không tự vẽ Môi trường
     assert "Kết nối thành công" in out["cards"]["erpnext"]
     assert "Không được chọn" in out["cards"]["erpnext"]
-    assert "knh-dv__cot--moi-truong" not in out["cards"]["erpnext"]
+    assert 'data-kntt-cot="moi-truong"' not in out["cards"]["erpnext"]
     # GHN: Kết nối thất bại + Đang sử dụng + cảnh báo Sandbox, không có ô chọn GHN_API_URL
     assert "Kết nối thất bại" in out["cards"]["ghn"]
     assert "Đang sử dụng" in out["cards"]["ghn"]

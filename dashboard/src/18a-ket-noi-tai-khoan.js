@@ -280,10 +280,10 @@ function knDongTaiKhoan(account) {
       </div>
       ${moTaSuCo ? `<p class="kn-bang__suco">${esc(moTaSuCo)}</p>` : ""}
     </td>
-    <td class="kn-bang__cot-kenh">${knBadgeKenh(account)}</td>
-    <td class="kn-bang__cot-tt">${knPillTT(h)}</td>
+    <td>${knBadgeKenh(account)}</td>
+    <td>${knPillTT(h)}</td>
     <td class="kn-bang__cot-tac">
-      <div class="kn-menu" data-kn-menu>
+      <div data-kn-menu>
         <button type="button" class="btn btn--sm btn--ghost kn-menu__nut" data-kn-menu-nut="${esc(account.id)}"
           aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác cho ${esc(account.display_name)}">⋮</button>
         <div class="kn-menu__ds" role="menu" hidden>${knMenuMuc(account, h)}</div>
@@ -360,7 +360,7 @@ function knChiTietTaiKhoan(account) {
   ].join("");
 
   return `<div class="kn-ct kn-ct--${esc(tt)}">
-    <div class="kn-ct__dau">
+    <div>
       <h3 class="kn-hop__ten" id="knChiTietTieuDe">${esc(account.display_name)}</h3>
       <div class="kn-ct__meta">${knBadgeKenh(account)} ${knPillTT(h)}${account.agent_bat === false && !laLegacyDaGo
         ? ` <span class="knh-tt knh-tt--ai-tat" title="${esc(account.agent_tat_ly_do || "không ghi lý do")}">AI đang tắt</span>` : ""}</div>

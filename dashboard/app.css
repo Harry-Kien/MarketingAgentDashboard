@@ -915,6 +915,14 @@ body.dh-khoa-cuon {
     min-width: 0;
   }
 
+  /* Hàng nút của thẻ (sản phẩm, khuyến mãi): dồn sang phải như cột Thao tác của bảng. */
+  .dh-card__acts {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
   .dh-toolbar {
     position: static;
   }
@@ -3968,8 +3976,18 @@ svg {
   border-bottom: 1px solid hsl(var(--border));
 }
 
-#khachLocWrap {
+/* Gốc định vị cho khung bật ra (.nhan-loc__khung là position:absolute). */
+.nhan-loc__wrap {
   position: relative;
+}
+
+/* Chấm màu thẻ trong danh sách chọn và trong chip đang lọc. */
+.nhan-loc__cham {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12);
 }
 
 .nhan-loc__khung.kh-loc__khung {
@@ -6011,6 +6029,28 @@ svg {
 .so--xau {
   color: hsl(var(--destructive));
   font-weight: 600;
+}
+
+/* Cột số tiền: chữ số cùng bề rộng để giá các dòng thẳng hàng theo hàng đơn vị. */
+.bang .bang__so {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bảng nhường AI / nhân viên của Tin nhắn tự động: ô là CÂU giải thích,
+ * không phải số. Kiểu chung của .bang (căn phải, không xuống dòng) đẩy bảng
+ * rộng hàng nghìn px và câu chữ dính lề phải. */
+.ttd-bang th,
+.ttd-bang td {
+  text-align: left;
+  white-space: normal;
+  vertical-align: top;
+  line-height: 1.45;
+}
+
+.ttd-bang tbody th {
+  min-width: 96px;
+  color: hsl(var(--foreground));
 }
 
 .order__qr {
@@ -12861,6 +12901,17 @@ body.is-ngan-mo {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.nhan-loc__mui {
+  font-size: 10px;
+  line-height: 1;
+  color: hsl(var(--muted-foreground));
+  transition: transform .15s;
+}
+
+.nhan-loc__nut[aria-expanded="true"] .nhan-loc__mui {
+  transform: rotate(180deg);
 }
 
 .nhan-loc__nut.is-on {

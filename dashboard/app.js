@@ -2575,7 +2575,7 @@ const ICON_C360 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 function veThanhThongTin(c, hd) {
   const tt = typeof trangThaiChamHT === "function" ? trangThaiChamHT(c, state && state.toiId) : null;
   const trangThaiHtml = tt
-    ? `<span class="convo__tt" role="status"><span class="conv-dot conv-dot--${tt.lop}" aria-hidden="true"></span><span class="convo__tt-ten">${esc(tt.ten)}</span></span>`
+    ? `<span class="convo__tt" role="status"><span class="conv-dot conv-dot--${tt.lop}" aria-hidden="true"></span><span>${esc(tt.ten)}</span></span>`
     : "";
   const ten = c.customer_name || "Khách";
   return `<div class="convo__title">
@@ -2840,8 +2840,10 @@ function _veChipLocKhach() {
     const n = map.get(String(id));
     const ten = n ? n.ten : "Nhãn";
     const mau = n ? n.mau : "#64748b";
-    return `<span class="nhanfilter__chip"><span class="nhan-loc__cham" style="background:${esc(mau)}"></span>`
-      + `${esc(ten)}<button type="button" class="nhanfilter__go" data-khl-bo="${esc(id)}" aria-label="Bỏ lọc ${esc(ten)}">×</button></span>`;
+    // Cùng kiểu chip với hộp thư (14-cskh.js): hai màn một bộ lọc thẻ thì
+    // chip đang lọc cũng phải trông như nhau.
+    return `<span class="nhan-loc__chip"><span class="nhan-loc__cham" style="background:${esc(mau)}"></span>`
+      + `${esc(ten)}<button type="button" class="nhan__go nhan-loc__bo" data-khl-bo="${esc(id)}" aria-label="Bỏ lọc ${esc(ten)}">×</button></span>`;
   }).join("");
 }
 
@@ -2859,7 +2861,7 @@ function _veKhungLocKhach() {
   const ds = khachLocUi.dm || [];
   khung.innerHTML = `
     <div class="nhan-loc__cot">
-      <div class="nhan-loc__tieu">Thẻ khách hàng</div>
+      <div class="nhan-loc__cot-dau">Thẻ khách hàng</div>
       <div class="nhan-loc__ds">${ds.length ? ds.map((n) => `
         <label class="nhan-loc__muc">
           <input type="checkbox" data-khl-chon="${esc(n.id)}"${chon.has(String(n.id)) ? " checked" : ""}>
@@ -3575,7 +3577,7 @@ function _veTabTongQuan(contact) {
 function _veTabHoiThoai(contact) {
   const ds = contact.conversations || [];
   if (!ds.length) return '<p class="empty">Khách hàng chưa có hội thoại nào trong phạm vi kênh của bạn.</p>';
-  return `<div class="timeline kh-conv-list">${ds.map((conv) => {
+  return `<div class="timeline">${ds.map((conv) => {
     const kenh = typeof tenKenhTiepNhan === "function"
       ? tenKenhTiepNhan(conv.channel, conv.nen_tang_chuan || conv.nen_tang, conv.conv_channel)
       : conv.channel;
@@ -3607,7 +3609,7 @@ function _veTabDonHang(contact) {
   }
   const ds = contact.orders || [];
   if (!ds.length) return '<p class="empty">Chưa có đơn hàng nào liên kết từ hội thoại của khách hàng này.</p>';
-  return `<div class="bang-cuon"><table class="bang kh-don-bang">
+  return `<div class="bang-cuon"><table class="bang">
     <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Giá trị</th><th>Trạng thái đơn</th><th>Vận chuyển</th><th></th></tr></thead>
     <tbody>${ds.map((o) => {
       const ttDon = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[o.trang_thai]) || o.trang_thai || "—";
@@ -3634,7 +3636,7 @@ function _veTabLichSu(id) {
   if (!ds.length) return '<p class="kh-empty">Chưa có sự kiện phân công, hợp nhất hoặc cập nhật nào.</p>';
   const loaiNhan = { phan_cong: "Phân công", hop_nhat: "Hợp nhất", cap_nhat: "Cập nhật" };
   return `<div class="kh-timeline">${ds.map((ev) => `
-    <article class="contact-note kh-tl-item">
+    <article class="contact-note">
       <div class="kh-tl-item__head">
         <span class="pill">${esc(loaiNhan[ev.loai] || ev.loai)}</span>
         <b>${esc(ev.tieu_de)}</b>
@@ -12867,7 +12869,7 @@ function _veHoiThoaiChuY(ds, tong) {
             <span class="row__sub">${tags} · ${c.phu_trach ? `Phụ trách: ${esc(c.phu_trach)}` : "Chưa có người nhận"}</span>
           </span>
           <span class="row__side">
-            ${c.sla_qua_han ? '<span class="sla sla--qua">Quá hạn SLA</span>' : ""}
+            ${c.sla_qua_han ? '<span class="pill pill--halt">Quá hạn SLA</span>' : ""}
             <span class="row__time">${clock(c.cap_nhat_luc)}</span>
           </span>
         </button>`;
@@ -13900,10 +13902,10 @@ function knDongTaiKhoan(account) {
       </div>
       ${moTaSuCo ? `<p class="kn-bang__suco">${esc(moTaSuCo)}</p>` : ""}
     </td>
-    <td class="kn-bang__cot-kenh">${knBadgeKenh(account)}</td>
-    <td class="kn-bang__cot-tt">${knPillTT(h)}</td>
+    <td>${knBadgeKenh(account)}</td>
+    <td>${knPillTT(h)}</td>
     <td class="kn-bang__cot-tac">
-      <div class="kn-menu" data-kn-menu>
+      <div data-kn-menu>
         <button type="button" class="btn btn--sm btn--ghost kn-menu__nut" data-kn-menu-nut="${esc(account.id)}"
           aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác cho ${esc(account.display_name)}">⋮</button>
         <div class="kn-menu__ds" role="menu" hidden>${knMenuMuc(account, h)}</div>
@@ -13980,7 +13982,7 @@ function knChiTietTaiKhoan(account) {
   ].join("");
 
   return `<div class="kn-ct kn-ct--${esc(tt)}">
-    <div class="kn-ct__dau">
+    <div>
       <h3 class="kn-hop__ten" id="knChiTietTieuDe">${esc(account.display_name)}</h3>
       <div class="kn-ct__meta">${knBadgeKenh(account)} ${knPillTT(h)}${account.agent_bat === false && !laLegacyDaGo
         ? ` <span class="knh-tt knh-tt--ai-tat" title="${esc(account.agent_tat_ly_do || "không ghi lý do")}">AI đang tắt</span>` : ""}</div>
@@ -17646,7 +17648,7 @@ function knttO(m, vaultSanSang = true) {
     const tagBiMat = m.nguon === "csdl"
       ? '<span class="tag tag--auto">Đã lưu cấu hình</span>'
       : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
-    o = `<span class="kntt-bimat" data-kntt-bi-mat>
+    o = `<span data-kntt-bi-mat>
       ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
         ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
@@ -17715,7 +17717,7 @@ function knttCotTaiKhoanNenTang(tk) {
     lop = "knh-tt--tam_ngat";
     nhan = `${tong} tạm ngắt`;
   }
-  return `<span class="knh-dv__cot knh-dv__cot--tai-khoan">
+  return `<span class="knh-dv__cot" data-kntt-cot="tai-khoan">
     <span class="knh-dv__nhan">Tài khoản</span>
     <span class="knh-tt ${lop}">${esc(nhan)}</span>
   </span>`;
@@ -17775,16 +17777,16 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
   const mt = dv.moi_truong || null;
   const canProd = Boolean(laVanChuyen && sd && sd.can_chuyen_production);
   const cotTrangThai = [
-    kn ? `<span class="knh-dv__cot knh-dv__cot--ket-noi">
+    kn ? `<span class="knh-dv__cot" data-kntt-cot="ket-noi">
       <span class="knh-dv__nhan">${laNenTang ? "Cấu hình" : "Kết nối"}</span>
       <span class="knh-tt knh-tt--${KNTT_TT[kn.ma] || "chua_ket_noi"}">${esc(kn.nhan)}</span>
     </span>` : "",
     laNenTang && dv.tai_khoan_lien_quan ? knttCotTaiKhoanNenTang(dv.tai_khoan_lien_quan) : "",
-    sd ? `<span class="knh-dv__cot knh-dv__cot--su-dung">
+    sd ? `<span class="knh-dv__cot" data-kntt-cot="su-dung">
       <span class="knh-dv__nhan">Sử dụng</span>
       <span class="knh-tt ${sd.dang_dung ? "knh-tt--su-dung" : "knh-tt--tam_ngat"}">${esc(sd.nhan)}</span>
     </span>` : "",
-    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
+    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot" data-kntt-cot="moi-truong">
       <span class="knh-dv__nhan">Môi trường</span>
       <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
@@ -17846,7 +17848,7 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
           ${nutSuDung}
           ${knttTip(`Giải thích ${nhanKiem} và thao tác cấu hình`, tipCuoi)}
         </div>
-        <span class="row__sub kntt-kq" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
+        <span class="row__sub" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
       </div>
       ${webhook}
     </div>
@@ -18517,7 +18519,7 @@ function aiOBiMat(d, m) {
     : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
   return `<div class="field kntt-o field--wide" data-ai-khoa-cua="${esc(m.khoa)}">
     ${aiNhanTruong(m.da_dat ? "" : id, m.nhan, tipParts.join(""))}
-    <span class="kntt-bimat" data-kntt-bi-mat>
+    <span data-kntt-bi-mat>
       ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
         ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
@@ -18620,7 +18622,7 @@ function aiTheNhaCungCap(d, nangCaoMo = false) {
         <button type="button" class="btn btn--sm" data-kntt-kiem="ai">Kiểm tra kết nối</button>
         <button type="button" class="btn btn--sm btn--go" data-kntt-luu="ai">Lưu thay đổi</button>
       </div>
-      <span class="row__sub kntt-kq" data-kntt-kq="ai" aria-live="polite"></span>
+      <span class="row__sub" data-kntt-kq="ai" aria-live="polite"></span>
     </div>
   </section>`;
 }
@@ -18657,7 +18659,7 @@ function aiTheThongBao(d) {
         <button type="button" class="btn btn--sm btn--go" data-kntt-luu="thong_bao_ai">Lưu thay đổi</button>
         ${nd.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="TIN_THONG_BAO_AI">Về câu mặc định</button>' : ""}
       </div>
-      <span class="row__sub kntt-kq" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
+      <span class="row__sub" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
     </div>
   </section>`;
 }
@@ -23490,7 +23492,7 @@ async function ganChinhSachUyQuyen(goc) {
     );
     goc.innerHTML = `<section class="panel dx-chinh-sach dx-khung">
       <h2 class="panel__head"><span>Quyền thực thi nghiệp vụ</span>${tipNhom}</h2>
-      <div class="dx-ds">
+      <div>
         ${coTheCauHinh.map((h) => dxDongHanhDong(h, sua, aiBat, cheDo)).join("")}
         <div class="dx-muc">
           <div class="dx-hang">
@@ -24152,8 +24154,8 @@ document.addEventListener("click", async (e) => {
       nut.push(`<button type="button" class="btn btn--sm btn--ghost" ${attr}="${page + 1}"${page >= totalPages ? " disabled" : ""}>Sau →</button>`);
     }
     el.innerHTML = `
-      <span class="dh-pager__info">Hiển thị <b>${num(tu)}–${num(den)}</b> / <b>${num(total)}</b> bản ghi</span>
-      <div class="dh-pager__btns">${nut.join("")}</div>`;
+      <span>Hiển thị <b>${num(tu)}–${num(den)}</b> / <b>${num(total)}</b> bản ghi</span>
+      <div class="dh-pager__nav">${nut.join("")}</div>`;
   };
 
   /* ---------------- Modal Quản lý cây Danh mục sản phẩm 2 cột (Mục 5) ---------------- */

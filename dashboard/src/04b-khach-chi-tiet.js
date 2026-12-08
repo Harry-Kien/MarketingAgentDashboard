@@ -102,7 +102,7 @@ function _veTabTongQuan(contact) {
 function _veTabHoiThoai(contact) {
   const ds = contact.conversations || [];
   if (!ds.length) return '<p class="empty">Khách hàng chưa có hội thoại nào trong phạm vi kênh của bạn.</p>';
-  return `<div class="timeline kh-conv-list">${ds.map((conv) => {
+  return `<div class="timeline">${ds.map((conv) => {
     const kenh = typeof tenKenhTiepNhan === "function"
       ? tenKenhTiepNhan(conv.channel, conv.nen_tang_chuan || conv.nen_tang, conv.conv_channel)
       : conv.channel;
@@ -134,7 +134,7 @@ function _veTabDonHang(contact) {
   }
   const ds = contact.orders || [];
   if (!ds.length) return '<p class="empty">Chưa có đơn hàng nào liên kết từ hội thoại của khách hàng này.</p>';
-  return `<div class="bang-cuon"><table class="bang kh-don-bang">
+  return `<div class="bang-cuon"><table class="bang">
     <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Giá trị</th><th>Trạng thái đơn</th><th>Vận chuyển</th><th></th></tr></thead>
     <tbody>${ds.map((o) => {
       const ttDon = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[o.trang_thai]) || o.trang_thai || "—";
@@ -161,7 +161,7 @@ function _veTabLichSu(id) {
   if (!ds.length) return '<p class="kh-empty">Chưa có sự kiện phân công, hợp nhất hoặc cập nhật nào.</p>';
   const loaiNhan = { phan_cong: "Phân công", hop_nhat: "Hợp nhất", cap_nhat: "Cập nhật" };
   return `<div class="kh-timeline">${ds.map((ev) => `
-    <article class="contact-note kh-tl-item">
+    <article class="contact-note">
       <div class="kh-tl-item__head">
         <span class="pill">${esc(loaiNhan[ev.loai] || ev.loai)}</span>
         <b>${esc(ev.tieu_de)}</b>

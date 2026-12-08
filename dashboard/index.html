@@ -488,7 +488,7 @@
               </div>
               <button type="button" class="btn btn--sm btn--ghost" id="btn-xoa-loc-khach" hidden>Xóa lọc</button>
             </div>
-            <div id="khachLocChips" class="nhanfilter" hidden></div>
+            <div id="khachLocChips" class="filterbar filterbar--nhan" hidden></div>
             <!-- Thanh chọn hàng loạt: chỉ hiện khi bật chế độ Phân công hoặc Gộp khách hàng. -->
             <div class="chonbar is-hidden" id="chonbar">
               <span id="chonDem">Đã chọn 0</span>
@@ -763,7 +763,7 @@
          vận hành, Hiệu quả bán hàng, Hiệu quả AI Agent. Dùng chung thanh điều
          hướng, khoảng thời gian (giờ Việt Nam) và Popover Bộ lọc. -->
       <section class="view" data-view="sohieu">
-        <div class="tabbar pt-tabs" id="ptTabbar" role="tablist" aria-label="Nhóm báo cáo phân tích">
+        <div class="tabbar" id="ptTabbar" role="tablist" aria-label="Nhóm báo cáo phân tích">
           <button type="button" role="tab" class="pt-tab is-on" data-pt-tab="khach" aria-controls="pt-tab-khach"
             aria-selected="true">Khách hàng &amp; Hội thoại</button>
           <button type="button" role="tab" class="pt-tab" data-pt-tab="van_hanh" aria-controls="pt-tab-van_hanh"
@@ -799,7 +799,7 @@
                 <span>Bộ lọc</span>
                 <span class="nhan-loc__dem" id="ptLocDem" hidden>0</span>
               </button>
-              <div class="nhan-loc__khung nk-loc-pop pt-loc-pop" id="ptLocPop" role="dialog"
+              <div class="nhan-loc__khung nk-loc-pop" id="ptLocPop" role="dialog"
                 aria-label="Bộ lọc báo cáo phân tích" hidden>
                 <div class="nk-loc-grid">
                   <label class="field"><span>Nền tảng</span><select name="kenh">
@@ -1422,7 +1422,7 @@
               <div id="kn-suckhoe" class="rows" aria-live="polite"></div>
             </section>
             <div id="kn-ketqua"></div>
-            <section class="panel kn-tk-panel">
+            <section class="panel">
               <div class="kn-tk-dau">
                 <div class="kn-tk-dau__trai">
                   <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Tài khoản kết nối

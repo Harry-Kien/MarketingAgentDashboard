@@ -129,10 +129,40 @@ def test_dashboard_khong_cat_hang_doi_o_muc_thap():
     """
     Trước đây khung trực gọi `limit=12`. Hơn 12 khách chờ thì phần dư biến
     mất — và sau khi đảo thứ tự, phần biến mất chính là người mới nhắn.
+
+    Từ BA-CV-01 hàng đợi dài trên tab Tổng quan ca trực được thay bằng khối
+    "Hội thoại cần chú ý": cố ý chỉ hiện 5 dòng gấp nhất. Năm dòng không phải
+    là cắt im lặng CHỪNG NÀO ba điều sau còn đúng — test canh cả ba:
+
+    1. Tổng số đếm ở máy chủ bằng `count(*)`, không phải độ dài danh sách 5
+       dòng — không thì "5" là con số nói dối khi có 30 khách đang đợi.
+    2. Khối NÓI ra phần còn lại ("hiện 5/30", "Xem tất cả (30)").
+    3. "Xem tất cả" mở hộp thư ở bộ lọc RỘNG NHẤT (Tất cả, bỏ mọi lọc kênh,
+       loại, thẻ) và hộp thư phân trang theo con trỏ — không trần cứng nào
+       làm người mới nhắn rơi khỏi danh sách.
     """
     js = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
     assert "status=can_nguoi&limit=12" not in js, "hàng đợi vẫn đang cắt ở 12"
-    assert "status=can_nguoi&limit=200" in js
+
+    py = (ROOT / "agent" / "api" / "lich_ca.py").read_text(encoding="utf-8")
+    assert "AS can_chu_y" in py and "so_hoi_thoai_can_chu_y = int(dem_ht" in py, (
+        "tổng số hội thoại cần chú ý phải đếm ở máy chủ, không lấy độ dài danh sách 5 dòng"
+    )
+
+    i = js.index("function _veHoiThoaiChuY")
+    ve = js[i:js.index("\nfunction ", i + 1)]
+    assert "hiện ${hien.length}/${tongSo}" in ve, "khối không nói còn bao nhiêu hội thoại chưa hiện"
+    assert "Xem tất cả (${tongSo})" in ve
+
+    i = js.index('$("#cvXemTatCaHt")?.addEventListener')
+    xem = js[i:js.index("});", i)]
+    assert 'state.convFilter = "all"' in xem, "Xem tất cả phải mở hộp thư ở bộ lọc Tất cả"
+    assert "nhanHoiThoai: []" in xem and 'kenh: ""' in xem, "Xem tất cả phải bỏ lọc kênh/thẻ cũ"
+    assert 'doiMan("hoithoai")' in xem
+
+    assert "state.convNextCursor = result.next_cursor" in js, (
+        "hộp thư phải phân trang theo con trỏ — trần cứng là cắt người đang đợi"
+    )
 
 
 def test_nguong_mau_tren_dashboard_khop_voi_nguong_canh_gac():

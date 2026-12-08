@@ -74,8 +74,10 @@ function _veChipLocKhach() {
     const n = map.get(String(id));
     const ten = n ? n.ten : "Nhãn";
     const mau = n ? n.mau : "#64748b";
-    return `<span class="nhanfilter__chip"><span class="nhan-loc__cham" style="background:${esc(mau)}"></span>`
-      + `${esc(ten)}<button type="button" class="nhanfilter__go" data-khl-bo="${esc(id)}" aria-label="Bỏ lọc ${esc(ten)}">×</button></span>`;
+    // Cùng kiểu chip với hộp thư (14-cskh.js): hai màn một bộ lọc thẻ thì
+    // chip đang lọc cũng phải trông như nhau.
+    return `<span class="nhan-loc__chip"><span class="nhan-loc__cham" style="background:${esc(mau)}"></span>`
+      + `${esc(ten)}<button type="button" class="nhan__go nhan-loc__bo" data-khl-bo="${esc(id)}" aria-label="Bỏ lọc ${esc(ten)}">×</button></span>`;
   }).join("");
 }
 
@@ -93,7 +95,7 @@ function _veKhungLocKhach() {
   const ds = khachLocUi.dm || [];
   khung.innerHTML = `
     <div class="nhan-loc__cot">
-      <div class="nhan-loc__tieu">Thẻ khách hàng</div>
+      <div class="nhan-loc__cot-dau">Thẻ khách hàng</div>
       <div class="nhan-loc__ds">${ds.length ? ds.map((n) => `
         <label class="nhan-loc__muc">
           <input type="checkbox" data-khl-chon="${esc(n.id)}"${chon.has(String(n.id)) ? " checked" : ""}>

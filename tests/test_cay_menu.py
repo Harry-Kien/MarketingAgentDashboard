@@ -30,7 +30,8 @@ CAI_DAT = [("cauhinhchung", "Cấu hình chung"), ("cauhinhai", "Cấu hình AI 
 TAB = {
     "sanpham": ["sp-danh-sach", "sp-khuyen-mai"],
     "congviec": ["cv-ca-truc", "cv-danh-sach"],
-    "cauhinhchung": ["cc-nhan", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
+    # `cc-tin-tu-dong` (d8aa244): Tin nhắn tự động tách khỏi Quy tắc tự động.
+    "cauhinhchung": ["cc-nhan", "cc-tin-tu-dong", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
     "cauhinhai": ["ai-co-ban", "ai-tri-thuc", "ai-ky-nang", "ai-chinh-sach", "ai-phong-thu"],
     # Bốn khu (UX-13-08): tài khoản, vai trò, lịch sử, lịch ca.
     "nhansu": ["ns-nhan-vien", "ns-vai-tro", "ns-lich-su", "ns-lich-ca"],

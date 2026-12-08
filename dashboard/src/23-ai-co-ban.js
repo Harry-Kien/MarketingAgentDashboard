@@ -55,7 +55,7 @@ function aiOBiMat(d, m) {
     : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
   return `<div class="field kntt-o field--wide" data-ai-khoa-cua="${esc(m.khoa)}">
     ${aiNhanTruong(m.da_dat ? "" : id, m.nhan, tipParts.join(""))}
-    <span class="kntt-bimat" data-kntt-bi-mat>
+    <span data-kntt-bi-mat>
       ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
         ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
@@ -158,7 +158,7 @@ function aiTheNhaCungCap(d, nangCaoMo = false) {
         <button type="button" class="btn btn--sm" data-kntt-kiem="ai">Kiểm tra kết nối</button>
         <button type="button" class="btn btn--sm btn--go" data-kntt-luu="ai">Lưu thay đổi</button>
       </div>
-      <span class="row__sub kntt-kq" data-kntt-kq="ai" aria-live="polite"></span>
+      <span class="row__sub" data-kntt-kq="ai" aria-live="polite"></span>
     </div>
   </section>`;
 }
@@ -195,7 +195,7 @@ function aiTheThongBao(d) {
         <button type="button" class="btn btn--sm btn--go" data-kntt-luu="thong_bao_ai">Lưu thay đổi</button>
         ${nd.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="TIN_THONG_BAO_AI">Về câu mặc định</button>' : ""}
       </div>
-      <span class="row__sub kntt-kq" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
+      <span class="row__sub" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
     </div>
   </section>`;
 }

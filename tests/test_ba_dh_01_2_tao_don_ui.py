@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("GCP_PROJECT_ID", "test")
 
 from conftest import co_bat_trinh_duyet  # noqa: E402
+from tests.node_tam import chay_node  # noqa: E402
 
 SRC_03 = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
 SRC_03B = (ROOT / "dashboard" / "src" / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
@@ -46,7 +47,7 @@ HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 def _chay_node(script: str) -> dict:
     node = shutil.which("node")
     assert node, "Cần node để chạy kiểm thử logic JS"
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, f"Node lỗi:\n{r.stderr}"
     return json.loads(r.stdout)
 

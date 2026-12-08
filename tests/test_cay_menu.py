@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -187,7 +188,7 @@ def test_gan_khe_chay_that_trong_node():
     ra.hongKhongGan = daGan("cc-nhan") === false;
     console.log(JSON.stringify(ra));
     """.replace("__MA__", ma)
-    kq = subprocess.run(["node", "-e", kich_ban], capture_output=True, text=True,
+    kq = chay_node("node", kich_ban, capture_output=True, text=True,
                         encoding="utf-8", timeout=60)
     assert kq.returncode == 0, kq.stderr
     import json

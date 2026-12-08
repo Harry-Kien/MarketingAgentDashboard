@@ -119,7 +119,7 @@ async function _veTinTuDong(el) {
   const khung = thu.map((loai, k) => {
     const ds = r.tin.filter((t) => t.loai === loai);
     const so = loai === "vang_mat" ? "" : `<span class="qt-dong__so" title="Ưu tiên ${k + 1}">${k + 1}</span> `;
-    return `<section class="panel" data-ttd-loai="${esc(loai)}">
+    return `<section class="panel">
       <h2 class="panel__head qt-dau">${so}${esc(ten[loai] || loai)}
         <span class="panel__note">${esc(TTD_MO_TA[loai] || "")}</span>
         ${sua ? `<button type="button" class="btn btn--sm btn--primary" data-ttd-tao="${esc(loai)}">+ Thêm</button>` : ""}

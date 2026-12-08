@@ -149,7 +149,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 19 — Đổ
 | 4.9 | Khổ hẹp: thanh bên thu gọn, mở bằng ☰ | Đạt | `test_cay_menu::test_thanh_ben_thu_gon_o_kho_hep` |
 | 4.10 (bảng 4.8) | Ẩn CSAT và cấu hình VietQR khỏi giao diện, giữ mã nguồn và API *Bảng ghi tạm hoãn — đã ẩn đúng như bảng, có test canh.* | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con`<br>`test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **100** hàm test.
+Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **101** hàm test.
 
 **Cây menu đọc từ `dashboard/index.html`:**
 
@@ -257,7 +257,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 13 — Quy t
 | 7.13 | Biểu mẫu ba nhóm Thông tin · Nếu · Thì; câu chính sách; lần chạy cuối, lỗi cuối, nhật ký từng quy tắc | Đạt | `test_tu_dong_giao_dien::test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o`<br>`test_tu_dong_giao_dien::test_chinh_sach_hien_cho_nguoi_van_hanh`<br>`test_tu_dong_giao_dien::test_dong_quy_tac_hien_dau_vet_chay` |
 | 7.14 | Quy tắc cấu hình trên dashboard chạy đúng trên luồng tin vào thật (đầu–cuối) | Đạt | `test_tu_dong_dau_cuoi::test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao` |
 
-Test canh nêu tên: **42**; các tệp test ấy (6 tệp) có tổng **91** hàm test.
+Test canh nêu tên: **42**; các tệp test ấy (6 tệp) có tổng **92** hàm test.
 
 **Nơi hiện thực**
 
@@ -485,7 +485,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 14.9 | Quy tắc tự động tạo việc có tuỳ chọn tự phân công | Đạt | `test_he_thong_giao_viec::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la` |
 | 14.10 (bảng 14.3) | AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không tạo thêm; tối đa 3 việc mở; việc kiểu "trả lời khách" bị từ chối (14.2); Resolve không đóng hộ, huỷ đơn không ghi đè | Đạt | `test_ai_tao_viec_van_don_csdl::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung`<br>`test_ai_tao_viec_van_don_csdl::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi`<br>`test_ai_tao_viec_van_don_csdl::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho`<br>`test_ai_tao_viec_van_don::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra` |
 
-Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **104** hàm test.
+Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **105** hàm test.
 
 **Nơi hiện thực**
 
@@ -522,7 +522,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 19 — Đổ
 | 15.8 | Chỉ số SLA ở Phân tích: đúng hạn, vi phạm, xu hướng; mục tiêu sau chuyển giao; giải quyết AI / nhân viên | Đạt | `test_sla_muc_tieu_lich::test_phan_tich_muc_tieu_chuyen_giao_va_giai_quyet_ai_nhan_vien` |
 | 15.9 | Tab SLA & Giờ làm việc; lịch và mục tiêu lưu trên dashboard có hiệu lực ở mọi nơi | Đạt | `test_sla_muc_tieu_lich::test_giao_dien_sla_gan_tab_va_khong_trung_o_cau_hinh`<br>`test_sla_muc_tieu_lich::test_api_lich_va_muc_tieu_co_hieu_luc_o_moi_noi` |
 
-Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **70** hàm test.
+Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **71** hàm test.
 
 Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** thời hạn.
 
@@ -674,7 +674,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 19.5 | API chỉ trả thông báo của chính người đăng nhập; đánh dấu đã đọc không làm xong việc gì | Đạt | `test_thong_bao_noi_bo::test_api_chi_thay_cua_minh_doc_khong_lam_xong_viec_gi`<br>`test_thong_bao_noi_bo::test_api_doi_dang_nhap`<br>`test_thong_bao_noi_bo::test_moi_duong_thong_bao_duoc_khai_mien_tru_tung_cai` |
 | 19.6 | Sinh thông báo hỏng không bao giờ làm hỏng lượt trả lời khách, nhưng ghi lỗi | Đạt | `test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
 
-Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **59** hàm test.
+Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **60** hàm test.
 
 **Loại thông báo đọc từ `agent/core/thong_bao_noi_bo.py`** (12): Được giao hội thoại, AI chuyển giao, Cần duyệt, Được giao việc, SLA sắp trễ, SLA đã trễ, Việc chưa phân công, Việc bị hủy, Việc quá hạn, Kênh cần xác thực lại, Tin nhắn gửi thất bại, Được giao khách hàng.
 
@@ -837,24 +837,24 @@ Toàn repo: **430+** tệp test, **4500+** hàm test (đếm `def test_` bằng 
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
-| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 100 |
+| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 101 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 98 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
-| 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 91 |
+| 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 105 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 61 |
 | 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
-| 14. Phân công công việc | 5 | 104 |
-| 15. SLA | 3 | 70 |
+| 14. Phân công công việc | 5 | 105 |
+| 15. SLA | 3 | 71 |
 | 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 61 |
 | 17. Ba cấp ủy quyền hành động của AI | 4 | 75 |
 | 18. Trách nhiệm giải trình của AI | 3 | 36 |
-| 19. Thông báo nội bộ (chuông) | 2 | 59 |
+| 19. Thông báo nội bộ (chuông) | 2 | 60 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 671 |
+| Phi chức năng (Phần B) | 40 | 673 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

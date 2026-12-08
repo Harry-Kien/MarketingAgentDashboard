@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -112,7 +113,7 @@ def test_customer_360_loc_va_dem_chua_phan_cong_ke_ca_khach_cu():
         console.log(JSON.stringify({ truoc, sau, cuaToi }));
       })().catch(e => { console.error(e); process.exitCode = 1; });
     '''
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+    r = chay_node(node, script, capture_output=True, text=True, timeout=20)
     assert r.returncode == 0, r.stderr
     kq = json.loads(r.stdout)
     assert (kq["truoc"]["so"], kq["truoc"]["tong"], kq["truoc"]["cuaToi"]) == (" 1", " 3", " 1")

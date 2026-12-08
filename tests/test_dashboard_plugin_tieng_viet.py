@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from agent.ky_nang.ban_mo_ta import _TEN_RE, LOAI_PLUGIN, doc_ban_mo_ta  # noqa: E402
+from tests.node_tam import chay_node  # noqa: E402
 
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
@@ -63,7 +64,7 @@ def _hang_so(ten: str) -> str:
 def _node(ma: str) -> str:
     node = shutil.which("node")
     assert node, "cần node trên PATH — dự án đã yêu cầu Node 22+ cho sidecar"
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True,
+    r = chay_node(node, ma, capture_output=True, text=True,
                        encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()

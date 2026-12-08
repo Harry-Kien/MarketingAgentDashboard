@@ -62,7 +62,7 @@ def test_phieu_het_han_thi_tu_choi():
 
     kho = oauth_meta.KhoChonTrang()
     phieu = kho.tao("user-1", [{"id": "1", "name": "A", "access_token": "T"}])
-    kho._cho[phieu] = (0.0, "user-1", [{"id": "1"}])
+    kho._cho[phieu] = (0.0, "user-1", [{"id": "1"}], "")
     assert kho.dung(phieu) is None
 
 

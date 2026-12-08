@@ -22,6 +22,7 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 GOC = Path(__file__).resolve().parent.parent
 APP_JS = GOC / "dashboard" / "app.js"
@@ -298,7 +299,7 @@ def test_c360_5_tab_popover_checkbox_an_mac_dinh_va_khong_giat_khi_polling():
         run();
         """
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["w1"] == 1

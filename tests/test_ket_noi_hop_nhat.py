@@ -36,6 +36,7 @@ from agent.omnichannel import suc_khoe_kenh as skk
 from agent.omnichannel.account_service import AccountAlreadyExists
 from agent.omnichannel.accounts import AccountStatus
 from conftest import nguoi_thu
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "dashboard" / "src"
@@ -223,7 +224,7 @@ def _node(ma: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("máy không có node")
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    r = chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 

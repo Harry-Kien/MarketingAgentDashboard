@@ -70,7 +70,7 @@ không ai kiểm.
 
 ```bash
 python -m scripts.san_sang        # sẵn sàng chạy với khách thật chưa
-python -m pytest -q               # ~4330 test, 20–60 phút tuỳ máy, không gọi API model
+python -m pytest -q               # ~5640 test, 40–70 phút tuỳ máy, không gọi API model
 ruff check .                      # chỉ bắt lỗi, không bắt phong cách
 mypy                              # kiểm kiểu agent/ — phải 0 lỗi (pyproject.toml)
 ```

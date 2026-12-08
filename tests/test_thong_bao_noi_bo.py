@@ -25,6 +25,7 @@ from tests.test_nghiem_thu_saas import (  # noqa: E402
     Nguoi, _kenh_webchat, _khach_nhan, _nhan_vien_moi, _quan_tri_vao, _sql,
     _them_thanh_vien,
 )
+from tests.node_tam import chay_node  # noqa: E402
 
 
 # ------------------------------------------------------------------ helpers
@@ -589,7 +590,7 @@ def test_ux19_03_frontend_lam_sach_va_huong_dan():
         console.log(JSON.stringify({ h1, h2 }));
         """
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    r = chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     res = json.loads(r.stdout)
     assert "tool_calls" not in res["h1"]

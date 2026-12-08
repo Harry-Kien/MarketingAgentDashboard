@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient
 
 from conftest import nguoi_thu
 from tests.test_nhan_dong import QT, _app, _dung, _sql, _tao
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
@@ -286,7 +287,7 @@ def _node(ma: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("không có node trên PATH")
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    r = chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
 

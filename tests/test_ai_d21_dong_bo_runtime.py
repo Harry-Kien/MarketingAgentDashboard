@@ -630,7 +630,7 @@ def test_07_loi_doc_cau_hinh_hong_dong_khong_mo_luot_ai_nhung_van_luu_tin(
     from agent.channels.base import InboundMessage
     from agent.core import agent as brain
     from agent.core import agent_bat, uy_quyen
-    from agent.omnichannel import tu_dong, xu_ly_tin_vao
+    from agent.omnichannel import xu_ly_tin_vao
 
     ids = _chuan_bi_csdl(csdl_kiem_thu)
     tk = uuid.UUID(ids["tk_bat"])
@@ -730,9 +730,10 @@ def test_07_loi_doc_cau_hinh_hong_dong_khong_mo_luot_ai_nhung_van_luu_tin(
             assert conv["mode"] == "human" and conv["status"] == "escalated"
             assert tb >= 1, "Phải báo nhân viên tiếp nhận"
 
-            # 4) tu_dong._ly_do_khong_gui cũng hỏng-đóng (chặn gửi mẫu tự động).
-            ly_do_td = await tu_dong._ly_do_khong_gui(db, msg, cid, False)
-            assert ly_do_td is not None and "không đọc được trạng thái hoạt động AI" in ly_do_td
+            # 4) Quy tắc tự động không còn gửi mẫu (BA-AI-06) nên không còn
+            # chốt riêng ở tu_dong. Tin nhắn tự động nhường AI theo ĐÚNG câu
+            # trả lời của agent_duoc_tra_loi — đọc hỏng thì câu ấy là "không",
+            # nên AI không trả lời (tin_ai == 0 ở trên) và không có hai câu.
         finally:
             monkeypatch.setattr(db, "fetch", fetch_goc)
             await pool.close()

@@ -230,10 +230,17 @@ def test_cong_khong_boc_thao_tac_ghi_nao():
     #   sua_dong_don
     #              GHI DUY NHẤT trên cổng — nằm đây vì phải đi qua adapter đã
     #              chọn, nhưng KHÔNG qua `_goi_co_thu_lai`: ca dưới canh việc đó
+    #   gia_song, ton_kho_song
+    #              đọc giá/tồn TRỰC TIẾP từ ERPNext v2, bỏ cache (chỉ đọc)
+    #   bao_gia_song
+    #              `quote_order` — báo giá stateless, gọi RPC với
+    #              `la_thao_tac_ghi=False`, không tạo chứng từ nào
+    #   xoa_cache  chỉ xoá bộ đệm trong tiến trình, không gọi ERP
     assert cong_khai == {
         "gia", "ton_kho", "suc_khoe", "danh_muc", "trang_thai",
         "doc_don", "lo_hang", "han_dung",
         "doc_don_day_du", "chung_tu_phu_thuoc", "sua_dong_don",
+        "gia_song", "ton_kho_song", "bao_gia_song", "xoa_cache",
     }
 
 

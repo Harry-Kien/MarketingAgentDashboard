@@ -23,20 +23,7 @@ from agent.security.credential_vault import CredentialVault
 from conftest import nguoi_thu
 
 
-def _chay_node(node, ma, **kw):
-    """Chạy mã JS qua TỆP TẠM, không qua `node -e`: app.js nhúng vào mã dài hơn
-    giới hạn dòng lệnh của Windows (32.767 ký tự) → WinError 206."""
-    import os
-    import subprocess
-    import tempfile
-
-    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
-        f.write(ma)
-        duong = f.name
-    try:
-        return subprocess.run([node, duong], **kw)
-    finally:
-        os.unlink(duong)
+from tests.node_tam import chay_node as _chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 _SAU_KHI_DOI_THAT = cd._sau_khi_doi

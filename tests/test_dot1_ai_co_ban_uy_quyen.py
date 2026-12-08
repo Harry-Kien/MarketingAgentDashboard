@@ -47,6 +47,7 @@ from tests.test_nghiem_thu_saas import (  # noqa: E402
     _sql,
     _them_thanh_vien,
 )
+from tests.node_tam import chay_node  # noqa: E402
 
 JS_SRC28 = (ROOT / "dashboard" / "src" / "28-uy-quyen-ai.js").read_text(encoding="utf-8")
 
@@ -86,7 +87,7 @@ def test_logic_quyen_hieu_luc_khop_bang_chuan():
         console.log(JSON.stringify(kq));
         """
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert out["goi_y_tu_dong"] == "Chờ phê duyệt"

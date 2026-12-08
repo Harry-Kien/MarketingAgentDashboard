@@ -42,6 +42,7 @@ from agent.core import (  # noqa: E402
     xac_thuc,
 )
 from agent.ky_nang import ban_mo_ta  # noqa: E402
+from tests.node_tam import chay_node  # noqa: E402
 
 
 def chay(coro):
@@ -256,7 +257,7 @@ class TestUnitUyQuyenAI3CapVaTienDieuKien:
         );
         console.log(JSON.stringify({{ chuaHoTro, daHoTro }}));
         """
-        cp = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        cp = chay_node("node", script, capture_output=True, text=True, check=True)
         out = json.loads(cp.stdout)
         assert out["chuaHoTro"]["flag"] == "halt"
         assert "Chưa kích hoạt dịch vụ" in out["chuaHoTro"]["nhan"]

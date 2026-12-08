@@ -24,6 +24,7 @@ import asyncpg
 import pytest
 
 from conftest import co_bat_trinh_duyet
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 JS_NAV = (ROOT / "dashboard" / "src" / "01b-dieu-huong.js").read_text(encoding="utf-8")
@@ -112,7 +113,7 @@ def test_node_hash_routing_parser_va_chong_trung():
         console.log(JSON.stringify({ rCu, rTabCu, rSai, rRongId, rHopLe, pSau, hcSau, hash: location.hash }));
         """
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert out["rCu"] == {"view": "congviec", "tab": "cv-ca-truc", "conv": "", "contact": "", "order": "", "otab": "tong_quan", "task": ""}

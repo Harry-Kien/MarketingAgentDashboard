@@ -63,68 +63,76 @@ def test_khong_cat_theo_24_gio():
     )
 
 
-def test_customer_360_loc_va_dem_chua_phan_cong_ke_ca_khach_cu():
-    """Chạy hàm JS thật: số đếm khớp danh sách và cập nhật sau phân công.
+def _cat_ham(nguon: str, ten: str) -> str:
+    m = re.search(r"(?:async )?function " + ten + r"\(.*?\n\}", nguon, re.S)
+    assert m, f"Không tìm thấy hàm {ten}"
+    return m.group(0)
 
-    Test BA-KH-01 ở test_man_khach_giu_chu_dang_go đã bảo vệ nhãn
-    Chưa phân công. Ở đây bảo vệ hành vi lọc/đếm, không lặp test nhãn đó.
+
+def test_customer_360_loc_va_dem_chua_phan_cong_ke_ca_khach_cu():
+    """Chạy hàm JS thật: KPI và danh sách lấy từ MỘT phản hồi Backend (Phương án C).
+
+    Customer 360 chỉ giữ 2 KPI (`Tổng khách hàng`, `Khách hàng đa kênh`),
+    lọc theo kênh/nhãn gửi lên `/contacts/bang` và không tự lọc/cắt khách cũ
+    theo thời gian ở trình duyệt. Định nghĩa SQL vô chủ phía Backend vẫn giữ
+    ở các test bên trên để tương thích.
     """
     node = shutil.which("node")
     assert node, "Cần Node.js để kiểm thử hành vi Customer 360"
     nguon = (ROOT / "dashboard/src/04-khach-hang.js").read_text(encoding="utf-8")
-    ham = re.search(r"async function loadContacts\(\) \{.*?\n\}", nguon, re.S)
-    assert ham, "Không tìm thấy hàm nạp Customer 360"
+    ham = "\n".join(_cat_ham(nguon, t) for t in ("khLucTruoc", "khVeKpi", "khCoLoc", "loadContacts"))
     script = r'''
       const dom = {};
       function $(sel) {
-        return dom[sel] ||= { textContent: '', innerHTML: '', scrollTop: 0,
-          count: { textContent: '' }, querySelector() { return this.count; } };
+        return dom[sel] ||= { textContent: '', innerHTML: '', hidden: false, disabled: false };
       }
-      const state = { view: 'khachhang', chuLoc: 'vo_chu', toiId: 'nv1',
-        toiQuyen: new Set(), khachDaChon: new Set() };
-      const contacts = [
-        { id: 'cu', display_name: 'Khách chờ lâu', owner_user_id: null,
-          first_seen: '2020-01-01T00:00:00Z', last_seen: '2020-01-01T00:00:00Z' },
-        { id: 'toi', display_name: 'Khách của tôi', owner_user_id: 'nv1' },
-        { id: 'khac', display_name: 'Khách người khác', owner_user_id: 'nv2' }
-      ];
-      async function api() { return contacts; }
-      function _taiDanhMucNhanKhach() {}
-      function _khachNhanDangLoc() { return []; }
-      function gopDoO() {}
-      function _veChipLocKhach() {}
+      const state = { view: 'khachhang', toiId: 'nv1', contactQuery: '',
+        toiQuyen: new Set(['khach.doc']), khachDaChon: new Set() };
+      const khachBang = { offset: 0, limit: 25, loc: { channels: ['zalo_oa'], nhan_ids: [] },
+        kenh: [], nhan: [], pop: {}, sig: '', daTaiDm: true };
+      const urls = [];
+      let phanHoi = null;
+      async function api(u) { urls.push(u); return JSON.parse(JSON.stringify(phanHoi)); }
+      function khDamBaoLoc() {}
       function veChonBar() {}
+      function coQuyen(q) { return state.toiQuyen.has(q); }
+      function khCoTaoDon() { return false; }
+      function chipNhan() { return ''; }
+      function _chuVietTat() { return 'K'; }
       function _kenhKhachTomTat() { return ''; }
-      function esc(v) { return v; }
+      function num(n) { return String(n); }
+      function esc(v) { return String(v ?? ''); }
       function clock(v) { return v || ''; }
-      function snapshot() {
-        return { html: $('#contactlist').innerHTML,
-          so: $('[data-chuloc="vo_chu"]').count.textContent,
-          tong: $('[data-chuloc="tat_ca"]').count.textContent,
-          cuaToi: $('[data-chuloc="cua_toi"]').count.textContent };
-      }
-    ''' + ham.group(0) + r'''
+      const kpi = (tong, daKenh) => ({ tong_khach_hang: tong, da_kenh: daKenh });
+    ''' + ham + r'''
       (async () => {
-        await loadContacts(); const truoc = snapshot();
-        contacts[0].owner_user_id = 'nv1';
-        await loadContacts(); const sau = snapshot();
-        state.chuLoc = 'cua_toi'; await loadContacts(); const cuaToi = snapshot();
-        console.log(JSON.stringify({ truoc, sau, cuaToi }));
+        phanHoi = { items: [{ id: 'cu', display_name: 'Khách từ 2020',
+          first_seen: '2020-01-01T00:00:00Z', last_seen: '2020-01-01T00:00:00Z' }],
+          total: 1, offset: 0, has_more: false, kenh_co: [], kpi: kpi(3, 1) };
+        await loadContacts();
+        const truoc = { url: urls.at(-1), kpi: $('#khachKpi').innerHTML, html: $('#contactlist').innerHTML };
+        phanHoi = { items: [], total: 0, offset: 0, has_more: false, kenh_co: [], kpi: kpi(3, 0) };
+        khachBang.sig = ''; await loadContacts();
+        const sau = { kpi: $('#khachKpi').innerHTML, html: $('#contactlist').innerHTML };
+        console.log(JSON.stringify({ truoc, sau }));
       })().catch(e => { console.error(e); process.exitCode = 1; });
     '''
     r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
     assert r.returncode == 0, r.stderr
     kq = json.loads(r.stdout)
-    assert (kq["truoc"]["so"], kq["truoc"]["tong"], kq["truoc"]["cuaToi"]) == (" 1", " 3", " 1")
+    url = kq["truoc"]["url"]
+    assert url.startswith("/contacts/bang?") and "channels=zalo_oa" in url
+    assert "owners=" not in url
+    assert "limit=25" in url and "offset=0" in url
+    # KPI hiện đúng số Backend trả (2 KPI), không còn KPI Tôi phụ trách / Chưa phân công.
+    assert re.search(r"Tổng khách hàng</span>\s*<span class=\"readout__value\">3<", kq["truoc"]["kpi"])
+    assert re.search(r"Khách hàng đa kênh</span>\s*<span class=\"readout__value\">1<", kq["truoc"]["kpi"])
+    assert "Chưa phân công" not in kq["truoc"]["kpi"] and "Tôi phụ trách" not in kq["truoc"]["kpi"]
+    # Khách từ 2020 vẫn hiện: giao diện không cắt theo thời gian.
     assert 'data-contact="cu"' in kq["truoc"]["html"]
-    assert 'data-contact="toi"' not in kq["truoc"]["html"]
-    assert 'data-contact="khac"' not in kq["truoc"]["html"]
-    assert (kq["sau"]["so"], kq["sau"]["tong"], kq["sau"]["cuaToi"]) == ("", " 3", " 2")
-    assert 'data-contact=' not in kq["sau"]["html"]
-    assert "Mọi khách trong phạm vi của bạn đều đã có người phụ trách." in kq["sau"]["html"]
-    assert 'data-contact="cu"' in kq["cuaToi"]["html"]
-    assert 'data-contact="toi"' in kq["cuaToi"]["html"]
-    assert 'data-contact="khac"' not in kq["cuaToi"]["html"]
+    assert re.search(r"Khách hàng đa kênh</span>\s*<span class=\"readout__value\">0<", kq["sau"]["kpi"])
+    assert "data-contact=" not in kq["sau"]["html"]
+    assert "data-kh-xoa-loc" in kq["sau"]["html"], "đang lọc mà rỗng phải có lối đặt lại bộ lọc"
 
 
 def test_co_ham_doi_ngay():

@@ -57,8 +57,10 @@ def test_customer360_co_thao_tac_tag_ghi_chu_va_consent():
     # Nhãn khách: chọn từ danh mục (0056) qua `/contacts/{id}/nhan`.
     for endpoint_fragment in ("/contacts/${dich}/nhan", "/notes", "/consents/"):
         assert endpoint_fragment in js
-    for form_id in ("contact-nhan", "contact-note-form", "contact-consent-form"):
-        assert form_id in js
+    # WP-CM-04 Phase 3: ghi chú và consent nhập qua hộp hoiHop dùng chung thay
+    # cho form nhúng; vẫn phải còn đủ ba lối thao tác trong modal hồ sơ.
+    for moc in ("contact-nhan", 'data-kh-note="them"', "data-kh-consent"):
+        assert moc in js
 
 
 def test_inbox_dung_sse_va_van_giu_polling_fallback():

@@ -872,7 +872,9 @@ class PostgresContactRepository:
                     ref_id=row["id"],
                     conn=connection,
                     contact_id=str(contact_id),
-                    kind=kind,
+                    # Tham số vị trí đầu của `db.log_event` cũng tên `kind`, nên
+                    # truyền loại yêu cầu lưu trữ bằng `job_kind` để tránh TypeError.
+                    job_kind=kind,
                     dry_run=dry_run,
                 )
         return dict(row)

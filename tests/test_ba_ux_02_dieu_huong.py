@@ -430,7 +430,8 @@ def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
 
             # TC-NAV-08: Filters, search, dropdown, modal do NOT push history
             h_before_filter = page.evaluate("_NAV.idx")
-            page.click('#contactloc [data-chuloc="cua_toi"]')
+            page.click("#btn-loc-khach")
+            page.click("#khachLocKhung [data-sp-loc-apply]")
             page.fill('#contactsearch [name="q"]', "Test")
             page.click("#gopMo")
             page.click("#gopDong")

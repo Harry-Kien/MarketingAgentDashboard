@@ -243,7 +243,7 @@ def test_ten_man_cu_van_dan_toi_dung_tab():
     ("ai-phong-thu", ["phongthu-form", "phongthu-chat"]),
     ("ns-nhan-vien", ["nsNguoi", "nsFormNguoi", "nsPanelGiaiThich"]),
     ("ns-lich-ca", ["lcPanel", "lcNguoi", "lcNghi"]),
-    ("ns-vai-tro", ["nsVaiTro", "nsFormVaiTro", "tamnhin"]),
+    ("ns-vai-tro", ["nsVaiTro", "nsFormVaiTro"]),
     ("ht-suc-khoe", ["hethong", "health", "healthrun"]),
     ("ht-sao-luu", ["ycPanel", "pdpdform", "dsRetention", "api-nhom-bvdlcn"]),
     ("ht-nhat-ky", ["events"]),
@@ -256,9 +256,9 @@ def test_noi_dung_cu_nam_dung_tab(tid, ids):
 
 def test_khoi_luon_o_lai_nam_ngoai_phan_bi_thay():
     """
-    Mô-đun gắn vào chỉ thay `.tab__goc`. Kênh chat, lịch ca, mức tầm nhìn,
-    trường thông tin khách KHÔNG được nằm trong đó — gắn mô-đun Tích hợp
-    hay Nhân sự vào là chúng biến mất mà không ai thay.
+    Mô-đun gắn vào chỉ thay `.tab__goc`. Kênh chat, lịch ca, trường thông
+    tin khách KHÔNG được nằm trong đó — gắn mô-đun Tích hợp hay Nhân sự
+    vào là chúng biến mất mà không ai thay (#tamnhin đã gỡ theo Phương án C).
     """
     from html.parser import HTMLParser
 
@@ -286,7 +286,7 @@ def test_khoi_luon_o_lai_nam_ngoai_phan_bi_thay():
                 self.depth_tg -= 1
 
     for tid, oid in [("cc-ket-noi", "connectiongrid"), ("ns-lich-ca", "lcPanel"),
-                     ("ns-vai-tro", "tamnhin"), ("cc-nhan", "truong-ds"), ("ai-chinh-sach", "aiBat"),
+                     ("cc-nhan", "truong-ds"), ("ai-chinh-sach", "aiBat"),
                      # Ngưỡng SLA chung / khi trễ: mô-đun 26-sla.js thay .tab__goc.
                      ("cc-sla", "api-nhom-sla")]:
         t = _tab(tid)

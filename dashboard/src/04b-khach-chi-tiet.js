@@ -1,102 +1,246 @@
-/* ---------------- Customer 360: Chi tiết 5 tab & Chống giật polling (BA-KH-01) ---------------- */
-
-const KH_TABS = [
-  { id: "tong_quan", nhan: "Tổng quan" },
-  { id: "hoi_thoai", nhan: "Hội thoại" },
-  { id: "don_hang", nhan: "Đơn hàng" },
-  { id: "lich_su", nhan: "Lịch sử" },
-  { id: "rieng_tu", nhan: "Quyền riêng tư" },
-];
-
-const KH_TRANG_THAI = {
-  active: "Đang hoạt động",
-  merged: "Đã hợp nhất",
-  deleted: "Đã xóa",
+/* Customer 360 — modal bốn tab, dùng lại ngăn xếp modal CM-08. */
+const KH_TABS = [{id:"tong_quan",nhan:"Tổng quan"},{id:"hoi_thoai",nhan:"Tương tác"},{id:"don_hang",nhan:"Đơn hàng"},{id:"lich_su",nhan:"Lịch sử & quyền riêng tư"}];
+const KH_TRANG_THAI = {active:"Đang hoạt động",merged:"Đã hợp nhất",deleted:"Đã xóa"};
+const KH_AI_NGUON = {hanh_dong:"Từ hành động AI",don_hang:"Từ đơn hàng",khach_noi:"Khách cung cấp",agent_ghi:"AI ghi nhận"};
+const KH_CONSENT_NHAN = {granted:"Đồng ý",denied:"Từ chối",withdrawn:"Rút lại"};
+const KH_RT_TRANG_THAI = {pending_approval:"Chờ người khác duyệt",approved:"Đã duyệt",running:"Đang chờ xử lý tiếp",completed:"Hoàn tất",cancelled:"Đã hủy",failed:"Lỗi thực hiện"};
+const KH_RT_LOAI = {delete:"Xóa dữ liệu",export:"Xuất dữ liệu",retention:"Hết hạn lưu giữ"};
+const KH_ERP_TRANG_THAI = {active:"Đang dùng",inactive:"Ngừng dùng"};
+const KH_ERP_NGUON = {jit_order_confirm:"Tạo khi xác nhận đơn",customer_override:"Chọn khi lên đơn",historical_backfill:"Đối chiếu dữ liệu cũ",contact_merge:"Chuyển từ lần gộp",manual_reconcile:"Đối soát thủ công"};
+const KH_CONSENT_MUC_DICH = {cham_soc:"Chăm sóc khách hàng",cskh:"Chăm sóc khách hàng",ai_memory:"Ghi nhớ thông tin phục vụ AI tư vấn",tu_van:"Tư vấn sản phẩm",khuyen_mai:"Gửi ưu đãi & khuyến mãi",marketing:"Thông tin tiếp thị"};
+const KH_TEN_TRUONG_NHAT_KY = {
+  display_name:"Tên khách hàng",
+  phone:"Số điện thoại",
+  email:"Email",
+  status:"Trạng thái",
+  label:"Nhãn địa chỉ",
+  receiver_name:"Tên người nhận",
+  receiver_phone:"Số điện thoại người nhận",
+  full_address:"Địa chỉ đầy đủ",
+  province_name:"Tỉnh / Thành phố",
+  ward_name:"Phường / Xã",
+  street_address:"Số nhà, tên đường",
+  is_default:"Địa chỉ mặc định",
+  notes:"Ghi chú",
+  visibility:"Phạm vi hiển thị",
 };
-
-const KH_AI_NGUON = {
-  hanh_dong: "Từ hành động AI",
-  don_hang: "Từ đơn hàng",
-  khach_noi: "Khách cung cấp",
-  agent_ghi: "AI ghi nhận",
-};
-
-const KH_CONSENT_NHAN = {
-  granted: "Đồng ý",
-  denied: "Từ chối",
-  withdrawn: "Rút lại",
-};
-
-const KH_RT_TRANG_THAI = {
-  pending_approval: "Chờ phê duyệt",
-  approved: "Đã duyệt",
-  completed: "Đã thực hiện",
-  rejected: "Từ chối",
-  failed: "Lỗi thực hiện",
-};
-
-function _veTabTongQuan(contact) {
-  const coGiao = state.toiQuyen.has("khach.giao");
-  const coSua = state.toiQuyen.has("khach.sua");
-  const points = (contact.contact_points || []).map((point) => {
-    const tenNenTang = typeof tenKenhTiepNhan === "function"
-      ? tenKenhTiepNhan(point.channel, point.nen_tang_chuan || point.nen_tang, point.conv_channel)
-      : point.channel;
-    const tenKhachKenh = point.platform_name || point.handle || point.external_user_id || contact.display_name || "Khách";
-    const phu = [tenNenTang, point.account_name, point.handle && point.handle !== tenKhachKenh ? point.handle : ""]
-      .filter(Boolean).join(" · ");
-    return `<div class="identity-card kh-id-card">
-      <div class="kh-id-card__main">
-        <b>${esc(tenKhachKenh)}</b>
-        <small>${esc(phu)}</small>
-      </div>
-      <span>${clock(point.last_seen)}</span>
-    </div>`;
-  }).join("");
-
-  const aiMem = contact.an_noi_dung
-    ? '<p class="kh-empty">Thông tin AI ghi nhớ đang ẩn theo mức tầm nhìn khách hàng.</p>'
-    : (contact.ai_memory || []).length
-      ? `<div class="kh-mem-list">${contact.ai_memory.map((m) => `
-          <div class="kh-mem-item">
-            <p>${esc(m.noi_dung)}</p>
-            <small>${esc(KH_AI_NGUON[m.nguon] || m.nguon)} · ${esc(typeof tenKenhTiepNhan === "function" ? tenKenhTiepNhan(m.channel, m.nen_tang_chuan) : (m.channel || ""))}${m.luc ? ` · ${clock(m.luc)}` : ""}</small>
-          </div>`).join("")}</div>`
-      : '<p class="kh-empty">AI chưa ghi nhớ thông tin nào về khách hàng này.</p>';
-
-  const notes = contact.an_noi_dung
-    ? '<p class="kh-empty">Ghi chú nội bộ đang ẩn theo mức tầm nhìn khách hàng.</p>'
-    : (contact.notes || []).length
-      ? `<div class="contact-notes">${contact.notes.map((note) => `
-          <article class="contact-note"><p>${esc(note.body)}</p>
-          <small>${note.visibility === "manager" ? "Quản lý" : "Cả đội"} · ${clock(note.created_at)}</small></article>`).join("")}</div>`
-      : '<p class="kh-empty">Chưa có ghi chú nội bộ.</p>';
-
-  return `
-    <div class="profile-grid kh-grid">
-      <div><span>Người phụ trách</span>
-        <div class="kh-owner-box">${chuKhach(contact)}${coGiao
-          ? ` <button type="button" class="btn btn--sm btn--ghost" data-contact-giao="${esc(contact.id)}" data-chu="${esc(contact.owner_ten_dang_nhap || "")}">Phân công</button>`
-          : ""}</div>
-      </div>
-      <div><span>Lần đầu tương tác</span><b>${clock(contact.first_seen)}</b></div>
-      <div><span>Tương tác gần nhất</span><b>${clock(contact.last_seen)}</b></div>
-      <div><span>Trạng thái</span><b>${esc(KH_TRANG_THAI[contact.status] || contact.status)}</b></div>
-    </div>
-    <section class="kh-sec">${nhanKhachHtml(contact)}</section>
-    ${oTruongKhach(contact)}
-    <section class="kh-sec"><h3 class="subhead">Kênh liên hệ</h3>
-      ${points ? `<div class="identity-grid">${points}</div>` : '<p class="kh-empty">Chưa có kênh liên hệ.</p>'}</section>
-    <section class="kh-sec"><h3 class="subhead">Thông tin AI ghi nhớ</h3>${aiMem}</section>
-    <section class="kh-sec"><h3 class="subhead">Ghi chú nội bộ</h3>
-      ${notes}
-      ${coSua && !contact.an_noi_dung ? `<form id="contact-note-form" class="note-form">
-        <textarea name="body" maxlength="5000" required placeholder="Thông tin cần bàn giao cho đội chăm sóc…"></textarea>
-        <div class="kh-note-act">
-          <select name="visibility" aria-label="Ai đọc được ghi chú này"><option value="team">Cả đội</option><option value="manager">Quản lý</option></select>
-          <button class="btn btn--sm" type="submit">Lưu ghi chú</button>
-        </div></form>` : ""}
-    </section>`;
+function khDuocSua(c) { return coQuyen("khach.sua") && !c.an_noi_dung && c.status === "active"; }
+function khCoPii(c) { return !c.pii_masked && !c.an_noi_dung; }
+function khLaQuanTri() { return typeof coQuyen === "function" && coQuyen("nguoi_dung.sua") && coQuyen("cau_hinh.sua"); }
+function khNgayGioCuThe(iso) {
+  if (!iso) return "—";
+  if (typeof dhFullTime === "function") return dhFullTime(iso);
+  try {
+    return new Date(iso).toLocaleString("vi-VN", {
+      timeZone:"Asia/Ho_Chi_Minh",
+      day:"2-digit", month:"2-digit", year:"numeric",
+      hour:"2-digit", minute:"2-digit",
+    });
+  } catch { return String(iso); }
+}
+function _vietHoaMoTaLichSu(moTa) {
+  if (!moTa) return "";
+  const dm = {...KH_TEN_TRUONG_NHAT_KY};
+  (typeof truongKhach !== "undefined" && Array.isArray(truongKhach.ds) ? truongKhach.ds : [])
+    .forEach((t) => { if (t?.ma && t?.nhan) dm[t.ma] = t.nhan; });
+  return String(moTa).replace(/\b[a-z][a-z0-9_]*\b/g, (tu) => (Object.hasOwn(dm, tu) ? dm[tu] : tu));
+}
+function khDongChiTiet() { window.spDongModalLop($("#khachModal"), true); }
+function khMoChiTiet() {
+  const m = $("#khachModal");
+  if (!m.classList.contains("is-off")) return;
+  m.hidden = false;
+  window.spMoModalLop(m, { onClose: () => {
+    m.hidden = true; state.openContact = null; state.contactData = null; state.khachNhapTam = {};
+    state.contactDetailSeq = (state.contactDetailSeq || 0) + 1;
+    _dongBoUrl("replace");
+  }});
+}
+function khDongGiaTri(nhan, gia) { return `<div class="kh-gia-tri"><span>${esc(nhan)}</span><div>${gia || "—"}</div></div>`; }
+function _veTabTongQuan(c) {
+  const points = (c.contact_points || []).map(p => `<div class="kh-dong-phang"><b>${esc(p.platform_name || p.handle || p.external_user_id || "Định danh")}</b>
+    <span>${esc(tenKenhTiepNhan(p.channel,p.nen_tang_chuan || p.nen_tang,p.conv_channel))} · ${esc(p.account_name || "Chưa có tên tài khoản")}</span><small>${khLucTruoc(p.last_seen)}</small></div>`).join("");
+  return `<section class="kh-sec">
+    <div class="kh-sec__head"><h3 class="subhead">Thông tin hồ sơ</h3>${khDuocSua(c) ? '<button class="btn btn--sm" data-kh-sua> Sửa hồ sơ</button>' : ""}</div>
+    ${khDongGiaTri("Tên khách hàng",esc(c.display_name))}
+    ${khDongGiaTri("Số điện thoại",esc(c.phone || "Chưa có"))}${khDongGiaTri("Email",esc(c.email || "Chưa có"))}
+    ${khDongGiaTri("Trạng thái",esc(KH_TRANG_THAI[c.status] || c.status))}
+    ${khDongGiaTri("Tương tác đầu tiên",khLucTruoc(c.first_seen))}${khDongGiaTri("Tương tác gần nhất",khLucTruoc(c.last_seen))}
+    ${c.pii_masked ? '<p class="panel__note">Dữ liệu cá nhân đang được che theo quyền.</p>' : ""}
+    </section><section class="kh-sec">${nhanKhachHtml(c)}</section>
+    <section class="kh-sec"><h3 class="subhead">Các định danh kênh liên kết</h3>${points || '<p class="kh-empty">Chưa có định danh kênh.</p>'}</section>
+    ${khVeDiaChi(c)}${oTruongKhach(c)}`;
+}
+function khVeDiaChi(c) {
+  return `<section class="kh-sec"><div class="kh-sec__head"><h3 class="subhead">Sổ địa chỉ</h3>
+    ${khDuocSua(c) && khCoPii(c) ? '<button class="btn btn--sm" data-kh-address="them">Thêm địa chỉ</button>' : ""}</div>
+    ${(c.addresses || []).map(a => `<div class="kh-dong-phang">
+      <div><b>${esc(a.label)}</b> ${a.is_default ? '<span class="pill pill--toi">Mặc định</span>' : ""}</div>
+      <span>${esc(a.receiver_name)} · ${esc(a.receiver_phone)}</span><span>${esc(a.full_address)}</span>
+      ${khDuocSua(c) && !a.pii_masked ? `<div class="row__nut">
+        <button class="btn btn--sm btn--ghost" data-kh-address="${esc(a.id)}">Sửa</button>
+        ${!a.is_default ? `<button class="btn btn--sm btn--ghost" data-kh-default="${esc(a.id)}">Đặt mặc định</button>` : ""}
+        <button class="btn btn--sm btn--ghost" data-kh-del-address="${esc(a.id)}">Xóa</button></div>` : ""}
+    </div>`).join("") || '<p class="kh-empty">Chưa có địa chỉ đã lưu.</p>'}</section>`;
+}
+function khVeTuongTac(c) {
+  const mem = c._memory;
+  const sua = khDuocSua(c);
+  const basis = {
+    explicit_consent:"Khách đã đồng ý cho phép AI ghi nhớ",
+    cskh_operational_minimization:"Lưu thông tin cơ bản phục vụ CSKH (không lưu thông tin nhạy cảm)",
+    scope_restricted:"Khách nằm ngoài phạm vi kênh phụ trách",
+    blocked_by_withdrawal:"Khách đã yêu cầu ngừng ghi nhớ thông tin",
+  };
+  const trangThaiGhiNho = mem?.ai_memory_enabled
+    ? "AI được dùng thông tin dưới đây để hỗ trợ tư vấn"
+    : "AI tạm ngừng sử dụng thông tin ghi nhớ";
+  return `<section class="kh-sec"><h3 class="subhead">Lịch sử hội thoại</h3>${_veTabHoiThoai(c)}</section>
+    <section class="kh-sec"><h3 class="subhead">Thông tin AI ghi nhớ</h3>
+    ${mem?.loi ? `<p class="kh-err" role="alert">${esc(mem.loi)}</p>` : mem ? `
+      <p class="panel__note">${esc(trangThaiGhiNho)} · Căn cứ: ${esc(basis[mem.processing_basis] || "Theo chính sách bảo vệ dữ liệu")}</p>
+      ${mem.items.map(m => `<div class="kh-dong-phang"><p>${esc(m.noi_dung)}</p>
+        <small>${esc(KH_AI_NGUON[m.nguon] || m.nguon)} · ${khLucTruoc(m.luc)} · ${m.nhan_vien_xac_nhan ? "Nhân viên đã xác nhận" : "Chưa được nhân viên xác nhận"}</small>
+        ${sua && !m.pii_redacted ? `<div class="row__nut"><button class="btn btn--sm" data-kh-memory="${esc(m.id)}">Sửa</button>
+          ${!m.nhan_vien_xac_nhan ? `<button class="btn btn--sm" data-kh-confirm-memory="${esc(m.id)}">Xác nhận</button>` : ""}
+          <button class="btn btn--sm btn--ghost" data-kh-del-memory="${esc(m.id)}">Xóa</button></div>` : ""}</div>`).join("") || '<p class="kh-empty">Chưa có thông tin ghi nhớ.</p>'}` : '<p class="kh-empty">Đang tải thông tin AI ghi nhớ…</p>'}</section>
+    <section class="kh-sec"><div class="kh-sec__head"><h3 class="subhead">Ghi chú khách hàng</h3>
+      ${sua ? '<button class="btn btn--sm" data-kh-note="them">Thêm ghi chú</button>' : ""}</div>
+      <p class="panel__note">Ghi chú nội bộ để nhân viên bàn giao chăm sóc; không đưa vào thông tin AI ghi nhớ.</p>
+      ${(c.notes || []).map(n => `<article class="kh-dong-phang"><p>${esc(n.body)}</p>
+        <small>${esc(n.author_name || n.author_username || "Hệ thống")} · ${khLucTruoc(n.created_at)} · ${n.visibility === "manager" ? "Chỉ quản lý" : "Cả đội"}</small>
+        ${sua && !n.pii_redacted && (khCoPii(c) || n.created_by === state.toiId) ? `<div class="row__nut">
+          <button class="btn btn--sm" data-kh-note="${esc(n.id)}">Sửa</button><button class="btn btn--sm btn--ghost" data-kh-del-note="${esc(n.id)}">Xóa</button></div>` : ""}
+      </article>`).join("") || '<p class="kh-empty">Chưa có ghi chú khách hàng.</p>'}</section>`;
+}
+function _veTabDonHang(c) {
+  let don;
+  if (c.an_noi_dung || !c.can_view_orders) don = '<p class="empty">Bạn không có quyền xem đơn hàng trong hồ sơ này.</p>';
+  else if (c._orders?.loi) don = `<p class="kh-err" role="alert">${esc(c._orders.loi)}</p>`;
+  else {
+    const r = c._orders || {items:c.orders || [],total:c.orders_total,offset:0,has_more:(c.orders_total || 0)>50};
+    don = r.items.length ? `<div class="bang-cuon"><table class="bang"><thead><tr><th>Mã đơn</th><th>Ngày</th><th>Tổng tiền</th><th>Đơn hàng</th><th>Thanh toán</th><th>Vận chuyển</th><th></th></tr></thead>
+      <tbody>${r.items.map(o => `<tr><td>${esc(o.ma_don)}</td><td>${esc(khNgayGioCuThe(o.created_at))}</td><td>${vnd(o.payable_total_vnd ?? o.tong_tien)}</td>
+      <td>${dhTheTruc("thuong_mai",o.axes?.thuong_mai || o.trang_thai)}</td><td>${dhTheTruc("thanh_toan",o.axes?.thanh_toan)}</td>
+      <td>${dhTheTruc("van_chuyen",o.axes?.van_chuyen)}</td><td><button class="btn btn--sm" data-open-order="${esc(o.id)}">Xem</button></td></tr>`).join("")}</tbody></table></div>
+      <div class="kh-phan-trang"><span>${r.offset+1}–${r.offset+r.items.length} / ${r.total} đơn</span>
+      <button class="btn btn--sm" data-kh-orders="${Math.max(0,r.offset-50)}" ${!r.offset ? "disabled" : ""}>Trước</button>
+      <button class="btn btn--sm" data-kh-orders="${r.offset+50}" ${!r.has_more ? "disabled" : ""}>Sau</button></div>` : '<p class="kh-empty">Chưa có đơn hàng trong phạm vi quyền.</p>';
+  }
+  const erpSection = khLaQuanTri() ? `<section class="kh-sec"><h3 class="subhead">Hồ sơ khách hàng trên ERPNext</h3>
+    ${khDongGiaTri("Hồ sơ chính trên ERPNext",esc(c.primary_erp_customer_id || "Chưa có liên kết"))}
+    ${(c.erp_links || []).map(l => `<div class="kh-dong-phang"><b>${esc(l.erp_customer_id)} ${l.is_primary ? "· Chính" : ""}</b>
+    <small>${esc(KH_ERP_TRANG_THAI[l.status] || l.status)} · ${esc(KH_ERP_NGUON[l.link_source] || l.link_source)} · ${khNgayGioCuThe(l.created_at)}</small></div>`).join("")}</section>` : "";
+  return `<section class="kh-sec"><h3 class="subhead">Lịch sử đơn hàng</h3>${don}</section>${erpSection}`;
+}
+function _veTabRiengTu(c) {
+  const sua = khDuocSua(c);
+  return `<section class="kh-sec"><div class="kh-sec__head"><h3 class="subhead">Sự đồng ý sử dụng dữ liệu</h3>
+    ${sua ? '<button class="btn btn--sm" data-kh-consent>Ghi nhận sự đồng ý</button>' : ""}</div>
+    ${(c.consents || []).map(s => `<div class="kh-dong-phang"><b>${esc(KH_CONSENT_MUC_DICH[s.purpose] || s.purpose)} · ${esc(KH_CONSENT_NHAN[s.status] || s.status)}</b>
+      <span>Phạm vi: ${esc(s.account_id ? ((c.contact_points || []).find(p => p.channel_account_id === s.account_id)?.account_name || s.account_id) : "Toàn hồ sơ")}</span>
+      <span>Nguồn ghi nhận: ${esc(s.source || "Chưa có")}</span><small>Bằng chứng: ${esc(s.evidence?.description || (khCoPii(c) ? "Không có mô tả" : "Đã che theo quyền"))} · ${khLucTruoc(s.updated_at || s.captured_at)}</small></div>`).join("") || '<p class="kh-empty">Chưa ghi nhận sự đồng ý.</p>'}</section>
+    <section class="kh-sec"><h3 class="subhead">Yêu cầu xử lý dữ liệu cá nhân</h3>
+    ${coQuyen("khach.xoa") ? `<div class="row__nut"><button class="btn btn--sm" data-contact-rt="${esc(c.id)}">Kiểm đếm dữ liệu sẽ xóa</button>
+      <button class="btn btn--sm" data-kh-pdpl>Quy trình xóa theo SĐT</button></div>
+      <p class="panel__note">Yêu cầu xóa cần người thứ hai phê duyệt. Hệ thống kiểm tra các đơn hàng liên quan trước khi xử lý yêu cầu xóa.</p>` : '<p class="kh-empty">Bạn không có quyền xử lý yêu cầu xóa dữ liệu.</p>'}
+    ${(c.retention_jobs || []).map(j => `<div class="kh-dong-phang"><b>${esc(KH_RT_LOAI[j.kind] || j.kind)} · ${esc(KH_RT_TRANG_THAI[j.status] || j.status)}${j.dry_run ? " · Kiểm đếm" : ""}</b>
+      <span>${esc(j.reason)} · ${khLucTruoc(j.requested_at)}</span>
+      ${coQuyen("khach.xoa") && j.status === "running" && !j.dry_run ? `<button class="btn btn--sm" data-kh-continue="${esc(j.id)}">Chạy tiếp phiếu đang treo</button>` : ""}
+    </div>`).join("")}</section>
+    <section class="kh-sec"><h3 class="subhead">Nhật ký thay đổi & lịch sử gộp</h3>${_veTabLichSu(c.id)}</section>`;
+}
+function _htmlChiTietKhach(c, tab) {
+  const nd = tab === "hoi_thoai" ? khVeTuongTac(c) : tab === "don_hang" ? _veTabDonHang(c) : tab === "lich_su" ? _veTabRiengTu(c) : _veTabTongQuan(c);
+  return `<div class="sp-modal__dau"><div class="kh-head"><span class="avatar">${esc(_chuVietTat(c.display_name))}</span>
+    <div><h2 class="sp-modal__tieu-de">${esc(c.display_name || "Khách hàng")}</h2><p class="sp-modal__phu">${esc(c.phone || "Chưa có SĐT")}</p></div></div>
+    <button class="btn btn--sm btn--ghost" data-kh-close aria-label="Đóng hồ sơ">✕</button></div>
+    <div class="tabbar kh-tabs" role="tablist">${KH_TABS.map(t => `<button class="tabbar__nut${t.id===tab ? " is-on" : ""}" role="tab" aria-selected="${t.id===tab}" data-khtab="${t.id}">${esc(t.nhan)}</button>`).join("")}</div>
+    <div class="sp-modal__than kh-tab-body" role="tabpanel">${nd}</div>
+    <div class="sp-modal__chan"><button class="btn btn--sm" data-kh-close>Đóng</button>
+      ${khCoTaoDon() && !c.an_noi_dung && c.status==="active" ? '<button class="btn btn--sm btn--primary" data-kh-don>Tạo đơn hàng</button>' : ""}</div>`;
+}
+function _veChiTietKhach(c, epVe=false) {
+  if (!c || state.openContact !== c.id) return;
+  const oGoc = $("#contactdetail"), tab = state.contactTab || "tong_quan";
+  const sig = JSON.stringify([c,tab,truongKhach.ds,state.khachLichSu?.[c.id], [...state.toiQuyen]]);
+  if (!epVe && oGoc.dataset.contactSig === sig) return;
+  const cungKhach = oGoc.dataset.contactId === c.id;
+  const nhap = cungKhach ? _luuDangGo(oGoc) : null;
+  const cuon = cungKhach ? oGoc.querySelector(".kh-tab-body")?.scrollTop || 0 : 0;
+  oGoc.innerHTML = _htmlChiTietKhach(c,tab); oGoc.dataset.contactId=c.id; oGoc.dataset.contactSig=sig;
+  if (nhap) _traDangGo(oGoc,nhap);
+  oGoc.querySelector(".kh-tab-body").scrollTop=cuon;
+  _ganFormChiTietKhach(c.id);
+}
+async function loadContactDetail(id) {
+  khMoChiTiet();
+  const seq = state.contactDetailSeq = (state.contactDetailSeq || 0) + 1;
+  if ($("#contactdetail").dataset.contactId !== id) {
+    $("#contactdetail").innerHTML='<p class="empty">Đang tải hồ sơ…</p><button class="btn" data-kh-close>Đóng</button>';
+  }
+  try {
+    const c = await api("/contacts/"+id);
+    if (seq !== state.contactDetailSeq || state.openContact !== id || state.view !== "khachhang") return;
+    // Dữ liệu phụ chỉ thuộc đúng hồ sơ; không mang bản nháp hoặc PII sang khách khác.
+    const cu = state.contactData?.id === id ? state.contactData : {};
+    if (!c.an_noi_dung && c.pii_masked === cu.pii_masked) c._memory=cu._memory;
+    state.contactData=c;
+    _veChiTietKhach(c);
+    if (state.contactTab === "lich_su") await _taiLichSuKhach(id);
+    if (state.contactTab === "hoi_thoai") await khTaiMemory(id);
+  } catch(e) {
+    if (seq !== state.contactDetailSeq || state.openContact !== id) return;
+    state.contactData=null;
+    $("#contactdetail").innerHTML=`<p class="kh-err" role="alert">${esc(e.message)}</p><button class="btn" data-kh-retry>Thử lại</button><button class="btn" data-kh-close>Đóng</button>`;
+    $("#contactdetail").dataset.contactId=""; $("#contactdetail").dataset.contactSig="";
+  }
+}
+async function _taiLichSuKhach(id, batBuoc=false) {
+  state.khachLichSu ||= {};
+  if (state.khachLichSu[id] && !batBuoc) return;
+  try { state.khachLichSu[id]=await api("/contacts/"+id+"/lich-su"); }
+  catch(e) { state.khachLichSu[id]={loi:e.message}; }
+  if (state.openContact===id) _veChiTietKhach(state.contactData);
+}
+async function khTaiMemory(id) {
+  try {
+    const r = await api("/contacts/"+id+"/ai-memory");
+    if (state.contactData?.id===id) state.contactData._memory=r;
+  } catch(e) { if (state.contactData?.id===id) state.contactData._memory={loi:e.message}; }
+  if (state.openContact===id) _veChiTietKhach(state.contactData);
+}
+async function khTaiDon(offset) {
+  const c=state.contactData, id=c.id;
+  try { const r=await api(`/contacts/${id}/orders?offset=${offset}&limit=50`); if (state.contactData?.id===id) state.contactData._orders=r; }
+  catch(e) { if (state.contactData?.id===id) state.contactData._orders={loi:e.message}; }
+  if (state.openContact===id) _veChiTietKhach(state.contactData);
+}
+async function khSauGhi(id) {
+  state.khachLichSu={}; khachBang.sig="";
+  if (state.contactData?.id===id) { delete state.contactData._memory; delete state.contactData._orders; }
+  if (state.view==="khachhang") await loadContacts();
+}
+async function khGhi(id, path, method, body) {
+  const r=await api(path,{method,...(body === undefined ? {} : {body:JSON.stringify(body)})});
+  await khSauGhi(id); return r;
+}
+function _ganFormChiTietKhach(id) {
+  $("#contact-truong-form")?.addEventListener("reset", () => {
+    delete state.khachNhapTam?.[id+":tong_quan"];
+  });
+  $("#contact-truong-form")?.addEventListener("submit", async e => {
+    e.preventDefault(); const gia_tri={}, form=e.currentTarget, nut=form.querySelector('[type="submit"]');
+    $$("[data-tk]:not(:disabled)",form).forEach(o => { gia_tri[o.dataset.tk]=o.type==="checkbox" ? o.checked : o.value; });
+    $$("[data-tk-nhieu]:not(:disabled)",form).forEach(o => { gia_tri[o.dataset.tkNhieu] ||= []; if(o.checked) gia_tri[o.dataset.tkNhieu].push(o.value); });
+    nut.disabled=true;
+    try {
+      await api("/contacts/"+id+"/truong",{method:"PUT",body:JSON.stringify({gia_tri})});
+      form.reset(); delete state.khachNhapTam?.[id+":tong_quan"];
+      await khSauGhi(id); toast("Đã lưu trường thông tin.");
+    } catch(err) { toast(err.message,true); }
+    finally { nut.disabled=false; }
+  });
 }
 
 function _veTabHoiThoai(contact) {
@@ -118,334 +262,165 @@ function _veTabHoiThoai(contact) {
         <span class="convo__tt" title="${esc(tt.ten)}"><span class="conv-dot conv-dot--${esc(tt.lop)}" aria-hidden="true"></span><span>${esc(tt.ten)}</span></span>
       </span>
       <span class="kh-conv-item__right">
-        <time>${clock(conv.updated_at)}</time>
+        <time>${khLucTruoc(conv.updated_at)}</time>
         <span class="kh-link">Mở hội thoại →</span>
       </span>
     </button>`;
   }).join("")}</div>`;
 }
 
-function _veTabDonHang(contact) {
-  if (contact.an_noi_dung) {
-    return '<p class="empty">Đơn hàng đang ẩn theo mức tầm nhìn khách hàng.</p>';
-  }
-  if (contact.can_view_orders === false) {
-    return '<p class="empty">Bạn không có quyền xem đơn hàng (cần quyền <code>don.doc</code>).</p>';
-  }
-  const ds = contact.orders || [];
-  if (!ds.length) return '<p class="empty">Chưa có đơn hàng nào liên kết từ hội thoại của khách hàng này.</p>';
-  return `<div class="bang-cuon"><table class="bang kh-don-bang">
-    <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Giá trị</th><th>Trạng thái đơn</th><th>Vận chuyển</th><th></th></tr></thead>
-    <tbody>${ds.map((o) => {
-      const ttDon = (typeof ORDER_LABEL !== "undefined" && ORDER_LABEL[o.trang_thai]) || o.trang_thai || "—";
-      const ttVc = (o.trang_thai_giao_hang && typeof NHAN_GIAO !== "undefined" && NHAN_GIAO[o.trang_thai_giao_hang])
-        || (o.van_don_trang_thai_yeucau && typeof VAN_DON_YEU_CAU_LABEL !== "undefined" && VAN_DON_YEU_CAU_LABEL[o.van_don_trang_thai_yeucau])
-        || "Chưa tạo vận đơn";
-      const tien = typeof vnd === "function" ? vnd(o.tong_tien) : `${Number(o.tong_tien || 0).toLocaleString("vi-VN")}đ`;
-      return `<tr>
-        <td><b>${esc(o.ma_don)}</b></td>
-        <td>${clock(o.created_at)}</td>
-        <td>${esc(tien)}</td>
-        <td><span class="pill">${esc(ttDon)}</span></td>
-        <td>${esc(ttVc)}</td>
-        <td><button type="button" class="btn btn--sm btn--ghost" data-open-order="${esc(o.id)}">Chi tiết</button></td>
-      </tr>`;
-    }).join("")}</tbody></table></div>`;
-}
 
 function _veTabLichSu(id) {
   const st = (state.khachLichSu || {})[id];
   if (!st || st.dangTai) return '<p class="kh-empty">Đang tải lịch sử khách hàng…</p>';
   if (st.loi) return `<p class="kh-err" role="alert">Không tải được lịch sử: ${esc(st.loi)}</p>`;
   const ds = st.su_kien || [];
-  if (!ds.length) return '<p class="kh-empty">Chưa có sự kiện phân công, hợp nhất hoặc cập nhật nào.</p>';
+  if (!ds.length) return '<p class="kh-empty">Chưa có lịch sử cập nhật hoặc hợp nhất nào.</p>';
   const loaiNhan = { phan_cong: "Phân công", hop_nhat: "Hợp nhất", cap_nhat: "Cập nhật" };
-  return `<div class="kh-timeline">${ds.map((ev) => `
-    <article class="contact-note kh-tl-item">
+  return `<div class="kh-timeline">${ds.map((ev) => {
+    const moTa = _vietHoaMoTaLichSu(ev.mo_ta);
+    const nguoiLam = ev.nguoi_thuc_hien === "system" ? "Hệ thống" : (ev.nguoi_thuc_hien || "Hệ thống");
+    return `<article class="contact-note kh-tl-item">
       <div class="kh-tl-item__head">
         <span class="pill">${esc(loaiNhan[ev.loai] || ev.loai)}</span>
         <b>${esc(ev.tieu_de)}</b>
-        <time>${clock(ev.luc)}</time>
+        <time>${khLucTruoc(ev.luc)}</time>
       </div>
-      ${ev.mo_ta ? `<p>${esc(ev.mo_ta)}</p>` : ""}
+      ${moTa ? `<p>${esc(moTa)}</p>` : ""}
       <div class="kh-tl-item__foot">
-        <small>${esc(ev.nguoi_thuc_hien || "Hệ thống")}</small>
+        <small>${esc(nguoiLam)}</small>
         ${ev.can_undo && ev.merge_id
           ? `<button type="button" class="btn btn--sm btn--ghost" data-merge-undo="${esc(ev.merge_id)}">Hoàn tác gộp</button>`
           : ""}
       </div>
-    </article>`).join("")}</div>`;
-}
-
-function _veTabRiengTu(contact) {
-  const coSua = state.toiQuyen.has("khach.sua");
-  const coXoa = state.toiQuyen.has("khach.xoa");
-  const consents = (contact.consents || []).map((consent) => `
-    <span class="consent consent--${esc(consent.status)}">${esc(consent.purpose)} · ${esc(KH_CONSENT_NHAN[consent.status] || consent.status)}${consent.source ? ` (${esc(consent.source)})` : ""}</span>`).join("");
-  const jobs = (contact.retention_jobs || []).map((j) => `
-    <article class="contact-note">
-      <p><b>${esc(j.kind)}</b> · ${esc(KH_RT_TRANG_THAI[j.status] || j.status)}${j.dry_run ? " (kiểm đếm)" : ""}</p>
-      <small>${esc(j.reason || "")} · ${clock(j.requested_at)}</small>
-    </article>`).join("");
-  return `
-    <div class="profile-grid kh-grid">
-      <div><span>Quyền xem dữ liệu cá nhân</span><b>${contact.pii_masked ? "Đang ẩn theo quyền" : "Được phép xem dữ liệu cá nhân"}</b></div>
-      <div><span>Phiên bản hồ sơ</span><b>v${esc(String(contact.version || 1))}</b></div>
-      <div><span>Trạng thái hồ sơ</span><b>${esc(KH_TRANG_THAI[contact.status] || contact.status)}</b></div>
-      <div><span>Lần cập nhật đầu</span><b>${clock(contact.first_seen)}</b></div>
-    </div>
-    <section class="kh-sec">
-      <h3 class="subhead">Sự đồng ý sử dụng dữ liệu</h3>
-      ${consents ? `<div class="consent-row">${consents}</div>` : '<p class="kh-empty">Chưa ghi nhận sự đồng ý nào.</p>'}
-      ${coSua ? `<form id="contact-consent-form" class="consent-form">
-        <input name="purpose" maxlength="80" required placeholder="Mục đích, ví dụ: chăm sóc đơn hàng">
-        <select name="status" aria-label="Trạng thái đồng ý"><option value="granted">Đồng ý</option><option value="denied">Từ chối</option><option value="withdrawn">Rút lại</option></select>
-        <input name="source" maxlength="300" required placeholder="Nguồn bằng chứng">
-        <button class="btn btn--sm" type="submit">Ghi nhận</button>
-      </form>` : ""}
-    </section>
-    <section class="kh-sec">
-      <h3 class="subhead">Kiểm đếm & yêu cầu xử lý dữ liệu cá nhân</h3>
-      ${coXoa
-        ? `<div class="inline-action"><button type="button" class="btn btn--sm" data-contact-rt="${esc(contact.id)}">Kiểm đếm dữ liệu sẽ xóa</button>
-           <span class="panel__note">Thực hiện theo quy trình phê duyệt hai người (Luật Bảo vệ dữ liệu cá nhân).</span></div>`
-        : '<p class="kh-empty">Bạn không có quyền gửi yêu cầu xử lý xóa dữ liệu cá nhân (cần quyền <code>khach.xoa</code>).</p>'}
-      ${jobs ? `<div class="contact-notes kh-rt-list">${jobs}</div>` : ""}
-    </section>`;
-}
-
-function _htmlChiTietKhach(contact, tab) {
-  const id = String(contact.id);
-  const coGiao = state.toiQuyen.has("khach.giao");
-  const coGop = state.toiQuyen.has("khach.gop");
-  const coXoa = state.toiQuyen.has("khach.xoa");
-  const menuItems = [
-    coGiao ? `<button type="button" class="kh-menu__item" id="contact-giao" data-contact-giao="${esc(id)}" data-chu="${esc(contact.owner_ten_dang_nhap || "")}">Phân công / Thu hồi</button>` : "",
-    coGop ? `<button type="button" class="kh-menu__item" data-contact-gop="${esc(id)}">Gộp với khách khác</button>` : "",
-    coXoa ? `<button type="button" class="kh-menu__item" data-contact-rt="${esc(id)}">Kiểm đếm dữ liệu sẽ xóa</button>` : "",
-  ].filter(Boolean).join("");
-
-  const soHoiThoai = (contact.conversations || []).length;
-  const soDon = contact.can_view_orders ? (contact.orders || []).length : 0;
-  const tabBar = `<div class="tabbar kh-tabs" role="tablist" aria-label="Chi tiết khách hàng">${KH_TABS.map((t) => {
-    const dem = t.id === "hoi_thoai" && soHoiThoai ? ` (${soHoiThoai})`
-      : t.id === "don_hang" && soDon ? ` (${soDon})` : "";
-    const on = tab === t.id;
-    return `<button type="button" class="tabbar__nut${on ? " is-on" : ""}" role="tab" aria-selected="${on ? "true" : "false"}" data-khtab="${t.id}">${esc(t.nhan)}${dem}</button>`;
+    </article>`;
   }).join("")}</div>`;
-
-  const noiDung = tab === "hoi_thoai" ? _veTabHoiThoai(contact)
-    : tab === "don_hang" ? _veTabDonHang(contact)
-    : tab === "lich_su" ? _veTabLichSu(id)
-    : tab === "rieng_tu" ? _veTabRiengTu(contact)
-    : _veTabTongQuan(contact);
-
-  return `
-    <div class="kh-sticky-top">
-      <div class="profile-head kh-head">
-        <span class="avatar avatar--lg">${esc(_chuVietTat(contact.display_name))}</span>
-        <div class="kh-head__info">
-          <h2>${esc(contact.display_name || "Khách")}</h2>
-          <p>${esc(contact.phone || "Chưa có số điện thoại")} · ${esc(contact.email || "Chưa có email")}</p>
-        </div>
-        ${menuItems ? `<div class="kh-head__right"><details class="kh-menu"><summary class="btn btn--sm">Thao tác ▾</summary><div class="kh-menu__box">${menuItems}</div></details></div>` : ""}
-      </div>
-      ${tabBar}
-    </div>
-    <div class="kh-tab-body" role="tabpanel">${noiDung}</div>`;
 }
 
-async function _taiLichSuKhach(id, batBuoc = false) {
-  state.khachLichSu = state.khachLichSu || {};
-  const cu = state.khachLichSu[id];
-  if (cu && !cu.loi && !batBuoc) return;
-  state.khachLichSu[id] = { dangTai: true, su_kien: cu ? cu.su_kien : [], loi: "" };
+/* Hộp nhập dùng lại hoiHop; giữ giá trị người dùng khi API từ chối. */
+async function khNhapVaLuu(cauHinh, luu) {
+  let gia = {}, loi = "";
+  for (;;) {
+    const d = await hoiHop({...cauHinh, phu: loi || cauHinh.phu || "",
+      truong: cauHinh.truong.map(t => ({...t,value:gia[t.name] ?? t.value}))});
+    if (!d) return null;
+    try { return await luu(d); }
+    catch(e) { gia=d; loi=(e.ma === 409 ? "Xung đột 409: " : "")+e.message; }
+  }
+}
+async function khSuaHoSo(id) {
   try {
-    const r = await api(`/contacts/${id}/lich-su`);
-    state.khachLichSu[id] = { dangTai: false, su_kien: r.su_kien || [], loi: "" };
-  } catch (e) {
-    state.khachLichSu[id] = { dangTai: false, su_kien: [], loi: e.message || "Lỗi tải lịch sử" };
-  }
-  if (state.openContact === id && state.contactTab === "lich_su" && state.contactData?.id === id) {
-    _veChiTietKhach(state.contactData, true);
-  }
-}
-
-function _veChiTietKhach(contact, epVe = false) {
-  const oGoc = $("#contactdetail");
-  if (!oGoc || !contact) return;
-  const id = String(contact.id);
-  const tab = KH_TABS.some((t) => t.id === state.contactTab) ? state.contactTab : "tong_quan";
-  state.contactTab = tab;
-  const lsData = tab === "lich_su" ? (state.khachLichSu || {})[id] : null;
-  const sig = JSON.stringify({
-    c: contact, tab, tr: truongKhach.ds,
-    q: [...(state.toiQuyen || [])].sort(), ls: lsData,
-  });
-  if (!epVe && oGoc.dataset.contactId === id && oGoc.dataset.contactSig === sig) return;
-  const bodyCu = oGoc.querySelector(".kh-tab-body");
-  const cuonCu = bodyCu ? bodyCu.scrollTop : oGoc.scrollTop;
-  const dangGo = _luuDangGo(oGoc);
-  oGoc.innerHTML = _htmlChiTietKhach(contact, tab);
-  oGoc.dataset.contactId = id;
-  oGoc.dataset.contactSig = sig;
-  _traDangGo(oGoc, dangGo);
-  const bodyMoi = oGoc.querySelector(".kh-tab-body");
-  if (bodyMoi) bodyMoi.scrollTop = cuonCu;
-  else oGoc.scrollTop = cuonCu;
-  _ganFormChiTietKhach(id);
-}
-
-function _ganFormChiTietKhach(id) {
-  $("#contact-truong-form")?.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const gia_tri = {};
-    $$("[data-tk]", ev.currentTarget).forEach((o) => {
-      gia_tri[o.dataset.tk] = o.type === "checkbox" ? o.checked : o.value;
+    const c = await api("/contacts/"+id);
+    if (!khDuocSua(c)) return;
+    const truong=[{name:"display_name",label:"Tên khách hàng",value:c.display_name,required:true,maxlength:160}];
+    if (khCoPii(c)) truong.push(
+      {name:"phone",label:"Số điện thoại",value:c.phone || "",maxlength:40},
+      {name:"email",label:"Email",type:"email",value:c.email || "",maxlength:254});
+    const r = await khNhapVaLuu({tieu_de:"Sửa hồ sơ",phu:khCoPii(c) ? "Số điện thoại và email không bắt buộc." : "Dữ liệu cá nhân bị che không được dùng làm giá trị chỉnh sửa.",truong,nut:"Lưu"}, async d => {
+      const kq=await api("/contacts/"+id,{method:"PATCH",body:JSON.stringify({...d,expected_version:c.version})});
+      await khSauGhi(id); return kq;
     });
-    const daGom = new Set();
-    $$("[data-tk-nhieu]", ev.currentTarget).forEach((o) => {
-      const ma = o.dataset.tkNhieu;
-      if (!daGom.has(ma)) { gia_tri[ma] = []; daGom.add(ma); }
-      if (o.checked) gia_tri[ma].push(o.value);
-    });
-    try {
-      await api(`/contacts/${id}/truong`, { method: "PUT", body: JSON.stringify({ gia_tri }) });
-      toast("Đã lưu thông tin thêm.");
-      state.khachLichSu = {};
-      await loadContactDetail(id);
-    } catch (e) { toast(e.message, true); }
-  });
-  $("#contact-note-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = Object.fromEntries(new FormData(form));
-    values.body = String(values.body || "").trim();
-    if (!values.body) return;
-    try {
-      await api(`/contacts/${id}/notes`, { method: "POST", body: JSON.stringify(values) });
-      toast("Đã lưu ghi chú nội bộ.");
-      form.reset();
-      state.khachLichSu = {};
-      await loadContactDetail(id);
-    } catch (error) { toast(error.message, true); }
-  });
-  $("#contact-consent-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = Object.fromEntries(new FormData(form));
-    const purpose = String(values.purpose || "").trim();
-    if (!purpose) return;
-    try {
-      await api(`/contacts/${id}/consents/${encodeURIComponent(purpose)}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          status: values.status,
-          source: String(values.source || "").trim(),
-          evidence: { captured_via: "dashboard" },
-        }),
-      });
-      toast("Đã cập nhật consent và nhật ký kiểm toán.");
-      form.reset();
-      state.khachLichSu = {};
-      await loadContactDetail(id);
-    } catch (error) { toast(error.message, true); }
-  });
+    if (!r) return;
+    toast("Đã lưu hồ sơ.");
+    if (r.warnings?.length) await hoiHop({tieu_de:"Đã lưu — cần kiểm tra nghi trùng",
+      phu:r.warnings.map(w=>w.message).join("\n"),nut:"Đã hiểu",truong:[]});
+  } catch(e) { toast(e.message,true); }
 }
-
-async function loadContactDetail(id) {
-  const detailSeq = (state.contactDetailSeq = (state.contactDetailSeq || 0) + 1);
-  let contact;
-  try { contact = await api(`/contacts/${id}`); }
-  catch (e) {
-    if (detailSeq !== state.contactDetailSeq || state.view !== "khachhang") return;
-    const oLoi = $("#contactdetail");
-    if (oLoi) {
-      oLoi.dataset.contactId = "";
-      oLoi.dataset.contactSig = "";
-      oLoi.innerHTML = `<p class="empty">${esc(e.message)}</p>`;
-    }
-    if (state.openContact === id && (e.ma === 404 || e.ma === 403 || e.ma === 422)) {
-      state.openContact = null;
-      toast(e.message, true);
-      if (typeof _dongBoUrl === "function") _dongBoUrl("replace");
-    }
-    return;
-  }
-  if (detailSeq !== state.contactDetailSeq || state.openContact !== id || state.view !== "khachhang") return;
-  state.contactData = contact;
-  const oGoc = $("#contactdetail");
-  if (!oGoc) return;
-  const tab = KH_TABS.some((t) => t.id === state.contactTab) ? state.contactTab : "tong_quan";
-  state.contactTab = tab;
-  const lsData = tab === "lich_su" ? (state.khachLichSu || {})[String(id)] : null;
-  const sig = JSON.stringify({
-    c: contact, tab, tr: truongKhach.ds,
-    q: [...(state.toiQuyen || [])].sort(), ls: lsData,
-  });
-  // Chống giật qua polling 6s: không đụng DOM khi dữ liệu và tab không thay đổi.
-  if (oGoc.dataset.contactId === String(id) && oGoc.dataset.contactSig === sig) {
-    if (tab === "lich_su" && !lsData) _taiLichSuKhach(String(id));
-    return;
-  }
-  const cuonCu = oGoc.scrollTop;
-  const dangGo = _luuDangGo(oGoc);
-  oGoc.innerHTML = _htmlChiTietKhach(contact, tab);
-  oGoc.dataset.contactId = String(id);
-  oGoc.dataset.contactSig = sig;
-  _traDangGo(oGoc, dangGo);
-  oGoc.scrollTop = cuonCu;
-  _ganFormChiTietKhach(id);
-  $("#contact-note-form")?.addEventListener("reset", () => {});
-  $("#contact-consent-form")?.addEventListener("reset", () => {});
-  if (tab === "lich_su") _taiLichSuKhach(String(id));
+function khTruongDiaChi(a={}) {
+  return [
+    {name:"label",label:"Nhãn",type:"select",value:a.label || "Nhà riêng",options:["Nhà riêng","Cơ quan","Khác"].map(v=>({value:v,label:v}))},
+    ...[["receiver_name","Tên người nhận",160],["receiver_phone","SĐT người nhận",40],["province_name","Tỉnh/thành phố",120],
+      ["ward_name","Phường/xã",120],["district_name","Quận/huyện (tùy chọn)",120],["street_address","Địa chỉ chi tiết",300]]
+      .map(([name,label,maxlength])=>({name,label,maxlength,required:name!=="district_name",value:a[name] || ""})),
+    {name:"is_default",label:"Địa chỉ mặc định",type:"select",value:a.is_default ? "true" : "false",options:[{value:"false",label:"Không"},{value:"true",label:"Đặt làm mặc định"}]}
+  ];
 }
-
-/* Ủy quyền sự kiện click 1 lần trên #contactdetail (chuyển tab, thao tác, mở hội thoại/đơn). */
-$("#contactdetail")?.addEventListener("click", (ev) => {
-  const tabNut = ev.target.closest("[data-khtab]");
-  if (tabNut && state.contactData) {
-    const moi = tabNut.dataset.khtab;
-    if (moi !== state.contactTab) {
-      state.khachNhapTam = state.khachNhapTam || {};
-      const oGoc = $("#contactdetail");
-      const key = `${state.contactData.id}:${state.contactTab}`;
-      state.khachNhapTam[key] = _luuDangGo(oGoc);
-      state.contactTab = moi;
-      _veChiTietKhach(state.contactData, true);
-      const nhapCu = state.khachNhapTam[`${state.contactData.id}:${moi}`];
-      if (nhapCu) _traDangGo(oGoc, nhapCu);
-      if (moi === "lich_su") _taiLichSuKhach(String(state.contactData.id), true);
+async function khSuaDiaChi(id, a=null, giaTriMoi=null) {
+  const r = await khNhapVaLuu({tieu_de:a ? "Sửa địa chỉ" : "Thêm địa chỉ",phu:"Thông tin người nhận độc lập với tên và SĐT trong hồ sơ khách hàng.",
+    truong:khTruongDiaChi(a || giaTriMoi || {}),nut:"Lưu địa chỉ",modal_kho:true}, async d => {
+    const body={...d,is_default:d.is_default==="true"};
+    if (a) body.expected_version=a.version;
+    return khGhi(id,"/contacts/"+id+"/addresses"+(a ? "/"+a.id : ""),a ? "PATCH" : "POST",body);
+  });
+  if (r) toast("Đã lưu địa chỉ."); return r;
+}
+async function khSuaGhiChu(c,n=null) {
+  if (n?.pii_redacted) return;
+  const opts=[{value:"team",label:"Cả đội"}];
+  if (khCoPii(c)) opts.push({value:"manager",label:"Chỉ quản lý"});
+  const r=await khNhapVaLuu({tieu_de:n ? "Sửa ghi chú khách hàng" : "Thêm ghi chú khách hàng",
+    phu:"Ghi chú không được đưa vào ngữ cảnh AI.",nut:"Lưu ghi chú",truong:[
+      {name:"body",label:"Nội dung",type:"textarea",value:n?.body || "",required:true,maxlength:5000},
+      {name:"visibility",label:"Phạm vi hiển thị",type:"select",value:n?.visibility || "team",options:opts}
+    ]}, d=>khGhi(c.id,"/contacts/"+c.id+"/notes"+(n ? "/"+n.id : ""),n ? "PATCH" : "POST",d));
+  if (r) toast("Đã lưu ghi chú khách hàng.");
+}
+async function khSuaMemory(c,m,xacNhan=false) {
+  if (!m || m.pii_redacted) return;
+  const r=await khNhapVaLuu({tieu_de:xacNhan ? "Xác nhận thông tin AI ghi nhớ" : "Sửa thông tin AI ghi nhớ",
+    phu:"Nội dung sau khi lưu được đánh dấu nhân viên đã xác nhận.",nut:"Lưu và xác nhận",
+    truong:[{name:"noi_dung",label:"Nội dung",type:"textarea",required:true,maxlength:500,value:m.noi_dung}]
+  },d=>khGhi(c.id,"/contacts/"+c.id+"/ai-memory/"+encodeURIComponent(m.id),"PATCH",d));
+  if (r) toast("Đã xác nhận thông tin AI ghi nhớ.");
+}
+async function khXoaMuc(c,duong,ten) {
+  if (!await hoiHop({tieu_de:"Xóa "+ten+"?",phu:"Thao tác được ghi vào nhật ký.",nut:"Xóa",nguy_hiem:true,truong:[]})) return;
+  await khGhi(c.id,"/contacts/"+c.id+"/"+duong,"DELETE"); toast("Đã xóa "+ten+".");
+}
+async function khConsent(c) {
+  const accounts=[...new Map((c.contact_points || []).filter(p=>p.channel_account_id).map(p=>[p.channel_account_id,p])).values()];
+  await khNhapVaLuu({tieu_de:"Ghi nhận sự đồng ý sử dụng dữ liệu",nut:"Lưu",truong:[
+    {name:"purpose",label:"Mục đích",required:true,maxlength:80},
+    {name:"account_id",label:"Phạm vi",type:"select",options:[{value:"",label:"Toàn hồ sơ"},...accounts.map(p=>({value:p.channel_account_id,label:p.account_name || tenKenhTiepNhan(p.channel)}))]},
+    {name:"status",label:"Trạng thái",type:"select",options:Object.entries(KH_CONSENT_NHAN).map(([value,label])=>({value,label}))},
+    {name:"source",label:"Nguồn bằng chứng",required:true,minlength:2,maxlength:300},
+    {name:"evidence",label:"Mô tả bằng chứng",type:"textarea",required:true,maxlength:2000}
+  ]},d=>khGhi(c.id,"/contacts/"+c.id+"/consents/"+encodeURIComponent(d.purpose),"PUT",{
+    status:d.status,source:d.source,account_id:d.account_id || null,evidence:{captured_via:"dashboard",description:d.evidence}
+  }));
+}
+async function khTaoDon(id,trigger=null) {
+  if (!khCoTaoDon()) return;
+  window.donTaoMoTuDanhSach(trigger);
+  donForm.contactId=id;
+  await _donTaiChiTietKhach(id,true);
+}
+$("#contactdetail")?.addEventListener("click", async e => {
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.hasAttribute("data-kh-close")) { khDongChiTiet(); return; }
+  if(b.hasAttribute("data-kh-retry")) { loadContactDetail(state.openContact); return; }
+  const c=state.contactData; if(!c) return;
+  try {
+    if(b.dataset.khtab) {
+      state.khachNhapTam ||= {};
+      state.khachNhapTam[c.id+":"+state.contactTab]=_luuDangGo($("#contactdetail"));
+      state.contactTab=b.dataset.khtab; _veChiTietKhach(c,true);
+      const nhap=state.khachNhapTam[c.id+":"+state.contactTab]; if(nhap) _traDangGo($("#contactdetail"),nhap);
+      if(state.contactTab==="lich_su") await _taiLichSuKhach(c.id,true);
+      if(state.contactTab==="hoi_thoai") await khTaiMemory(c.id);
+    } else if(b.hasAttribute("data-kh-sua")) await khSuaHoSo(c.id);
+    else if(b.hasAttribute("data-kh-don")) await khTaoDon(c.id,b);
+    else if(b.dataset.khAddress) await khSuaDiaChi(c.id,(c.addresses || []).find(a=>a.id===b.dataset.khAddress));
+    else if(b.dataset.khDefault) await khGhi(c.id,"/contacts/"+c.id+"/addresses/"+b.dataset.khDefault+"/default","POST");
+    else if(b.dataset.khDelAddress) await khXoaMuc(c,"addresses/"+b.dataset.khDelAddress,"địa chỉ");
+    else if(b.dataset.khNote) await khSuaGhiChu(c,(c.notes || []).find(n=>n.id===b.dataset.khNote));
+    else if(b.dataset.khDelNote) await khXoaMuc(c,"notes/"+b.dataset.khDelNote,"ghi chú");
+    else if(b.dataset.khMemory || b.dataset.khConfirmMemory) await khSuaMemory(c,c._memory?.items.find(m=>m.id===(b.dataset.khMemory || b.dataset.khConfirmMemory)),!!b.dataset.khConfirmMemory);
+    else if(b.dataset.khDelMemory) await khXoaMuc(c,"ai-memory/"+encodeURIComponent(b.dataset.khDelMemory),"thông tin ghi nhớ");
+    else if(b.hasAttribute("data-kh-consent")) await khConsent(c);
+    else if(b.dataset.khContinue) {
+      if(await hoiHop({tieu_de:"Chạy tiếp phiếu xóa dữ liệu?",phu:"Tiếp tục phiếu đã qua quy trình hai người phê duyệt. Hệ thống kiểm tra lại phạm vi, các đơn hàng liên quan và trạng thái trên ERPNext.",nut:"Chạy tiếp",nguy_hiem:true,truong:[]})) {
+        const r=await khGhi(c.id,"/data-retention/jobs/"+b.dataset.khContinue+"/continue-pending","POST");
+        toast(r.da_xoa ? "Đã hoàn tất phiếu xóa." : "Đã xử lý lượt tiếp theo. Kiểm tra trạng thái phiếu.");
+      }
+    } else if(b.hasAttribute("data-kh-pdpl")) {
+      const sdt = khCoPii(c) && !String(c.phone || "").includes("*") ? c.phone : "";
+      khDongChiTiet(); doiMan("hethong","ht-sao-luu");
+      if (sdt && $("#pdpdform [name=sdt]")) $("#pdpdform [name=sdt]").value = sdt;
     }
-    return;
-  }
-  const nutGiao = ev.target.closest("[data-contact-giao]");
-  if (nutGiao) {
-    nutGiao.closest("details")?.removeAttribute("open");
-    giaoKhach(nutGiao.dataset.contactGiao, nutGiao.dataset.chu);
-    return;
-  }
-  const nutGop = ev.target.closest("[data-contact-gop]");
-  if (nutGop) {
-    nutGop.closest("details")?.removeAttribute("open");
-    _datCheDoKhach("gop", nutGop.dataset.contactGop);
-    return;
-  }
-  const nutUndo = ev.target.closest("[data-merge-undo]");
-  if (nutUndo) {
-    _hoanTacGopNut(nutUndo);
-    return;
-  }
-  const nutConv = ev.target.closest("[data-open-conv]");
-  if (nutConv) {
-    state.openConv = nutConv.dataset.openConv;
-    doiMan("hoithoai");
-    return;
-  }
-  const nutDon = ev.target.closest("[data-open-order]");
-  if (nutDon) {
-    const oid = nutDon.dataset.openOrder;
-    doiMan("donhang");
-    if (typeof dhTaiChiTiet === "function") dhTaiChiTiet(oid, true);
-  }
+    else if(b.dataset.mergeUndo) await _hoanTacGopNut(b);
+    else if(b.dataset.openConv) { khDongChiTiet(); state.openConv=b.dataset.openConv; doiMan("hoithoai"); }
+    else if(b.dataset.openOrder) await dhTaiChiTiet(b.dataset.openOrder,true);
+    else if(b.hasAttribute("data-kh-orders")) await khTaiDon(Number(b.dataset.khOrders));
+  } catch(err) { toast((err.ma===409 ? "Xung đột 409: " : "")+err.message,true); }
 });

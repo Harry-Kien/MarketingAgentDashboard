@@ -98,6 +98,10 @@ function _donDatLaiState() {
   donForm.conversationInfo = null;
   donForm.dsKhachTim = [];
   donForm.dsConvTim = [];
+  donForm.phienDiaChi = (donForm.phienDiaChi || 0) + 1;
+  donForm.nguoiNhanDaSua = false;
+  donForm.diaChiDaChon = "";
+  donForm.loiDiaChi = "";
   donForm.khachTen = "";
   donForm.khachSdt = "";
   donForm.khachDiaChi = "";
@@ -208,29 +212,54 @@ async function _donDamBaoDanhMucSp(batBuoc = false) {
 
 async function _donTaiChiTietKhach(contactId, dienNguoiNhan = false) {
   if (!contactId || !coQuyen("khach.doc")) return;
+  const phien = donForm.phienDiaChi;
   try {
     const ct = await api(`/contacts/${encodeURIComponent(contactId)}`);
+    if (!donForm.mo || donForm.contactId !== contactId || phien !== donForm.phienDiaChi) return;
     const prof = ct.profile || {};
-    const dc = String(prof.dia_chi || prof.address || prof.shipping_address || "").trim();
-    const convs = (ct.conversations || []).filter((cv) => cv.channel !== "phong_thu" && Number(cv.thread_type || 0) !== 1);
+    const dcTho = String(prof.dia_chi || prof.address || prof.shipping_address || "").trim();
+    const dc = !ct.pii_masked && !ct.an_noi_dung && !dcTho.includes("*") ? dcTho : "";
+    const convs = (ct.conversations || []).filter(cv => cv.channel !== "phong_thu" && Number(cv.thread_type || 0) !== 1);
     donForm.contactInfo = {
-      id: String(ct.id),
-      display_name: ct.display_name || "Khách hàng",
-      phone: ct.phone || "",
-      address: dc,
-      conversations: convs,
+      id: String(ct.id), display_name: ct.display_name || "Khách hàng",
+      phone: !ct.pii_masked && !ct.an_noi_dung ? ct.phone || "" : "",
+      address: dc, conversations: convs,
+      addresses: (ct.addresses || []).filter(a => !a.pii_masked && ![a.receiver_name,a.receiver_phone,a.full_address].some(v => String(v || "").includes("*"))),
+      luuDiaChiDuoc: coQuyen("khach.sua") && !ct.pii_masked && !ct.an_noi_dung && ct.status === "active",
     };
-    if (dienNguoiNhan) {
-      if (!donForm.khachTen && ct.display_name) donForm.khachTen = String(ct.display_name);
-      if (!donForm.khachSdt && ct.phone && !String(ct.phone).includes("*")) donForm.khachSdt = String(ct.phone);
-      if (!donForm.khachDiaChi && dc) donForm.khachDiaChi = dc;
+    donForm.loiDiaChi = "";
+    if (dienNguoiNhan && donForm.cheDo === "create" && !donForm.nguoiNhanDaSua) {
+      const macDinh = donForm.contactInfo.addresses.find(a => a.is_default);
+      if (macDinh) _donDienDiaChi(macDinh.id);
+      else {
+        if (!donForm.khachTen && ct.display_name) donForm.khachTen = String(ct.display_name);
+        if (!donForm.khachSdt && donForm.contactInfo.phone) donForm.khachSdt = donForm.contactInfo.phone;
+        if (!donForm.khachDiaChi && dc) donForm.khachDiaChi = dc;
+      }
     }
-    if (!donForm.conversationId && convs.length === 1) {
-      donForm.conversationId = String(convs[0].id);
-      donForm.conversationInfo = convs[0];
+    if (!donForm.conversationId && convs.length === 1 && donForm.cheDo === "create") {
+      donForm.conversationId = String(convs[0].id); donForm.conversationInfo = convs[0];
     }
     _donVeGiaoDienHienHanh();
-  } catch { /* giữ thông tin hiện có nếu tài khoản bị giới hạn PII */ }
+  } catch(e) {
+    if (donForm.contactId !== contactId || phien !== donForm.phienDiaChi) return;
+    donForm.loiDiaChi = e.message;
+    _donVeGiaoDienHienHanh();
+  }
+}
+function _donDienDiaChi(id) {
+  const a = donForm.contactInfo?.addresses?.find(x => x.id === id);
+  donForm.diaChiDaChon = a ? a.id : "";
+  if (!a) return;
+  donForm.khachTen = a.receiver_name;
+  donForm.khachSdt = a.receiver_phone;
+  donForm.khachDiaChi = a.full_address;
+}
+async function _donLuuDiaChiMoi() {
+  if (!donForm.contactInfo?.luuDiaChiDuoc) return;
+  const id = donForm.contactId, phien = donForm.phienDiaChi;
+  const r = await khSuaDiaChi(id,null,{receiver_name:donForm.khachTen,receiver_phone:donForm.khachSdt,street_address:donForm.khachDiaChi});
+  if (r && id === donForm.contactId && phien === donForm.phienDiaChi) await _donTaiChiTietKhach(id,false);
 }
 
 async function _donTaiTinNhanKhach() {

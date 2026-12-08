@@ -268,28 +268,6 @@
       </figure>
     </div>
 
-    <!-- Giao khách cho nhân viên: CHỌN từ danh sách, không gõ tên.
-       Trước đây là prompt() liệt kê tên đăng nhập rồi bắt gõ lại — gõ sai
-       một chữ là "Không có nhân viên tên…", và không có gì trên màn hình
-       cho biết tên đúng viết thế nào. Dùng lại lớp phủ của màn đăng nhập. -->
-    <div class="cong is-off" id="congGiao">
-      <form class="cong__form" id="giaoform">
-        <h1 class="cong__ten">Giao khách</h1>
-        <p class="cong__phu" id="giaoKhachTen"></p>
-        <label class="field">
-          <span>Người chịu trách nhiệm</span>
-          <select name="ai" id="giaoAi" required></select>
-        </label>
-        <label class="field">
-          <span>Lý do <em class="hint">ghi vào lịch sử giao khách</em></span>
-          <input name="ly_do" id="giaoLyDo" required minlength="3" maxlength="500" value="Phân công ca trực"
-            autocomplete="off">
-        </label>
-        <button type="submit" class="btn btn--primary">Giao</button>
-        <p class="cong__note"><a href="#" id="giaoHuy">← Quay lại</a></p>
-      </form>
-    </div>
-
     <!-- Đổi mật khẩu. Dùng lại đúng lớp phủ của màn đăng nhập thay vì dựng
        một kiểu hộp thoại thứ hai cho riêng nó.
 
@@ -437,74 +415,42 @@
       </section>
 
       <section class="view" data-view="khachhang">
-        <!-- GỘP KHÁCH TRÙNG.
-           Một người nhắn Zalo rồi nhắn Facebook là HAI contact, và không có
-           gì tự nối chúng lại. API gộp (xem trước / gộp / hoàn tác) đã có
-           đủ từ lâu nhưng không màn hình nào gọi tới — nên trên thực tế
-           lịch sử của một khách nằm rải ở hai chỗ, vĩnh viễn.
-
-           Panel ẩn mặc định: nó là việc thỉnh thoảng mới làm, và để mở sẵn
-           thì hai ô chọn chiếm chỗ của thứ người ta nhìn hằng ngày. -->
-        <section class="panel is-hidden" id="pnGop">
-          <h2 class="panel__head">Gộp hai khách làm một
-            <span class="panel__note">hội thoại và danh tính dồn về bên GIỮ LẠI</span>
+        <div class="readout dh-kpi" id="khachKpi"></div>
+        <section class="panel">
+          <h2 class="panel__head">Khách hàng
+            <span class="kh-head-nut">
+              <button type="button" class="btn btn--sm" id="gopMo" hidden>Gộp trùng</button>
+            </span>
           </h2>
-          <div class="form__row">
-            <label class="field"><span>Gộp khách này…</span>
-              <select id="gopNguon"></select></label>
-            <label class="field"><span>…vào khách này (giữ lại)</span>
-              <select id="gopDich"></select></label>
-          </div>
-          <div class="row__nut">
-            <button type="button" class="btn btn--sm" id="gopXem">Xem trước</button>
-            <button type="button" class="btn btn--sm btn--ghost" id="gopDong">Đóng</button>
-          </div>
-          <div id="gopKetQua" class="rows"></div>
-        </section>
-        <div class="customer360">
-          <aside class="panel customer360__list">
-            <h2 class="panel__head">Khách hàng
-              <span class="kh-head-nut">
-                <button type="button" class="btn btn--sm btn--ghost" id="khachChonMo" hidden>Phân công</button>
-                <button type="button" class="btn btn--sm btn--ghost" id="gopMo">Gộp trùng</button>
-              </span>
-            </h2>
+          <div class="kh-thanh-cong-cu">
             <form id="contactsearch" class="searchline">
-              <input name="q" maxlength="120" placeholder="Tìm theo tên, SĐT, email…" aria-label="Tìm khách hàng">
+              <input name="q" maxlength="120" placeholder="Tìm tên, SĐT, email…" aria-label="Tìm khách hàng">
               <button class="btn btn--sm" type="submit">Tìm</button>
             </form>
-            <div class="filterbar" id="contactloc" role="group" aria-label="Lọc khách theo người phụ trách">
-              <button type="button" class="chip is-on" data-chuloc="tat_ca">Tất cả<b class="chip__dem"></b></button>
-              <button type="button" class="chip" data-chuloc="cua_toi">Của tôi<b class="chip__dem"></b></button>
-              <button type="button" class="chip" data-chuloc="vo_chu">Chưa phân công<b class="chip__dem"></b></button>
+            <div class="nhan-loc__wrap nk-loc-wrap" id="khachLocWrap">
+              <button type="button" class="btn btn--sm" id="btn-loc-khach" aria-expanded="false" aria-controls="khachLocKhung">Bộ lọc <b id="khach-loc-dem" class="nhan-loc__dem" hidden></b></button>
+              <div id="khachLocKhung" class="nhan-loc__khung nk-loc-pop sp-loc-pop" role="dialog" aria-label="Lọc khách hàng" hidden></div>
             </div>
-            <!-- Bộ lọc nhãn khách hàng đặt trong popover tái sử dụng .nhan-loc__khung (BA-KH-01). -->
-            <div class="kh-loc-hang">
-              <div class="nhan-loc__wrap" id="khachLocWrap">
-                <button type="button" class="btn btn--sm btn--ghost nhan-loc__nut" id="btn-loc-khach"
-                  aria-expanded="false" aria-controls="khachLocKhung">Bộ lọc<b id="khach-loc-dem" class="nhan-loc__dem" hidden></b></button>
-                <div id="khachLocKhung" class="nhan-loc__khung kh-loc__khung" role="dialog" aria-label="Lọc khách hàng theo nhãn" hidden></div>
-              </div>
-              <button type="button" class="btn btn--sm btn--ghost" id="btn-xoa-loc-khach" hidden>Xóa lọc</button>
-            </div>
-            <div id="khachLocChips" class="nhanfilter" hidden></div>
-            <!-- Thanh chọn hàng loạt: chỉ hiện khi bật chế độ Phân công hoặc Gộp khách hàng. -->
-            <div class="chonbar is-hidden" id="chonbar">
-              <span id="chonDem">Đã chọn 0</span>
-              <span class="row__nut">
-                <button type="button" class="btn btn--sm btn--primary" id="chonGiao">Giao cho…</button>
-                <button type="button" class="btn btn--sm btn--ghost" id="chonHuy">Hủy chọn</button>
-              </span>
-            </div>
-            <div id="contactlist" class="rows">
-              <p class="empty">Đang tải hồ sơ…</p>
-            </div>
-          </aside>
-          <section class="panel customer360__detail" id="contactdetail">
-            <p class="empty">Chọn một khách hàng ở danh sách bên trái để xem hồ sơ Customer 360.</p>
-          </section>
-        </div>
+            <button type="button" class="btn btn--sm btn--ghost" id="khachLamMoi">Làm mới</button>
+          </div>
+          <div class="chonbar is-hidden" id="chonbar"><span id="chonDem"></span><span class="row__nut">
+            <button type="button" class="btn btn--sm btn--primary" id="chonGop" disabled>Gộp hai hồ sơ</button>
+            <button type="button" class="btn btn--sm btn--ghost" id="chonHuy">Hủy chọn</button>
+          </span></div>
+          <div id="contactlist" class="bang-cuon"><p class="empty">Đang tải hồ sơ…</p></div>
+          <div class="kh-phan-trang">
+            <span id="khachTrang" aria-live="polite"></span>
+            <button type="button" class="btn btn--sm" id="khachTruoc" disabled>Trước</button>
+            <button type="button" class="btn btn--sm" id="khachSau" disabled>Sau</button>
+          </div>
+        </section>
       </section>
+      <div id="khachModal" class="cong cong--hop sp-modal-hop dh-modal-lon is-off" role="dialog" aria-modal="true" aria-label="Hồ sơ khách hàng" hidden>
+        <div class="cong__form" id="contactdetail"></div>
+      </div>
+      <div id="khachGopModal" class="cong cong--hop sp-modal-hop dh-modal-lon is-off" role="dialog" aria-modal="true" aria-label="Gộp khách hàng" hidden>
+        <div class="cong__form" id="pnGop"></div>
+      </div>
 
       <!-- ============ ĐƠN HÀNG (WP-CM-08 GĐ3 B1-Lean) ============ -->
       <section class="view" data-view="donhang">
@@ -2459,20 +2405,6 @@
               </form>
             </section>
           </div>
-          <section class="panel">
-            <h2 class="panel__head">Nhân viên thấy khách của nhau tới đâu
-              <span class="panel__note">áp dụng ngay, không cần khởi động lại</span>
-            </h2>
-            <p class="panel__note">
-              Chỉ có tác dụng với khách <b>đã được giao</b> cho ai đó. Khách chưa
-              giao luôn là của chung — mọi nhân viên đều thấy và trả lời được, ở
-              cả bốn mức. Quản trị và người có quyền <code>khach.xem_tat_ca</code>
-              không bị mức nào hạn chế.
-            </p>
-            <div id="tamnhin" class="rows">
-              <p class="empty">Đang tải…</p>
-            </div>
-          </section>
         </section>
         <!-- Lịch sử: mô-đun 24c gắn vào (GAN_TAB["ns-lich-su"]). Không có nội
            dung mặc định — bản lịch sử cũ vẫn nằm trong tab Nhân viên cho màn

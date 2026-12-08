@@ -172,11 +172,11 @@ def test_gan_vai_tro_la_bang_tick_khong_phai_prompt():
 
 
 def test_giao_khach_chon_nguoi_tu_danh_sach():
-    doan = JS[JS.index("async function giaoKhach"):JS.index("function oTruongKhach")]
+    # Phương án C: bỏ giao/thu hồi người phụ trách khách ở UI (#congGiao, giaoKhach),
+    # giữ giao hội thoại bằng ô chọn thật từ `/inbox/conversations/{id}/nguoi-nhan-duoc`.
+    assert 'id="giaoAi"' not in HTML and 'id="congGiao"' not in HTML
+    assert "function giaoKhach" not in JS
+    doan = JS[JS.index("async function giaoHoiThoai"):JS.index("function dongChiTietHT")]
     assert "prompt(" not in doan
-    assert '#giaoAi' in doan
-    assert 'id="giaoAi"' in HTML and 'id="congGiao"' in HTML
-    # Người đã khoá không được xuất hiện trong danh sách giao.
-    assert "filter((n) => !n.khoa)" in doan
-    # Vẫn thu hồi được (giá trị rỗng = thu hồi) — không mất tính năng cũ.
-    assert 'method: "DELETE"' in doan
+    assert "/nguoi-nhan-duoc" in doan
+    assert 'type: "select"' in doan and "hoiHop(" in doan

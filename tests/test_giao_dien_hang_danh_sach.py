@@ -40,18 +40,18 @@ def test_row_mac_dinh_van_giu_cot_3px_cho_thanh_trang_thai():
 
 
 def test_co_bien_the_rieng_cho_dong_khach_hai_hang():
-    """BA-KH-01: danh sách khách bỏ avatar, dùng dòng 2 hàng `.row.kh-row` không bị bó bởi cột 3px."""
-    assert ".row.kh-row {" in CSS, "chưa có biến thể .row.kh-row cho danh sách khách hàng"
-    khoi = CSS.split(".row.kh-row {", 1)[1].split("}", 1)[0]
-    assert "display: flex" in khoi and "flex-direction: column" in khoi
-    assert "grid-template-columns" not in khoi
+    """Phase 3 & Phương án C: Customer 360 dùng bảng `.kh-bang` và `.kh-khach-nut` flex, không bó `.row` 3px."""
+    assert ".kh-khach-nut {" in CSS, "chưa có style .kh-khach-nut cho nút mở hồ sơ trong bảng khách hàng"
+    khoi = CSS.split(".kh-khach-nut {", 1)[1].split("}", 1)[0]
+    assert "display: flex" in khoi and "align-items: center" in khoi
+    assert ".kh-bang {" in CSS
 
 
 def test_danh_sach_khach_hang_gon_hai_hang_khong_avatar():
     khoi = JS.split("async function loadContacts", 1)[1].split("\n}\n", 1)[0]
-    assert "kh-row" in khoi, "danh sách khách hàng chưa dùng class kh-row"
-    assert '<span class="avatar">' not in khoi, "danh sách khách hàng phải bỏ avatar (BA-KH-01)"
-    assert "chuKhach(" not in khoi, "danh sách khách hàng phải bỏ nhãn trạng thái phân công (BA-KH-01)"
+    assert "kh-bang" in khoi and "kh-khach-nut" in khoi, "danh sách khách hàng phải dùng bảng .kh-bang và .kh-khach-nut"
+    assert 'class="row' not in khoi, "bảng khách hàng không dùng class .row 3px"
+    assert "chuKhach(" not in khoi, "danh sách khách hàng đã bỏ nhãn người phụ trách (Phương án C)"
     assert "danh tính" not in khoi, "danh sách khách hàng phải bỏ số lượng danh tính (BA-KH-01)"
 
 

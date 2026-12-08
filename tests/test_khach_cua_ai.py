@@ -1,24 +1,13 @@
 """
-Nhân viên đăng nhập vào phải biết NGAY khách nào là của mình.
+Canh ranh giới Phương án C tại Customer 360.
 
-VÌ SAO
-------
-Chủ dự án hỏi đúng câu này: "đăng nhập vào thì sao biết đâu là khách hàng
-của mình, đâu là của người khác". Màn hình vốn đã hiện tên người phụ trách
-trên mỗi dòng — nhưng khi người ấy là CHÍNH MÌNH thì nó cũng chỉ là một cái
-tên, phải đọc rồi tự đối chiếu. Ở danh sách trăm khách thì không ai làm.
-
-Ba trạng thái, ba màu, đọc được bằng cách liếc:
-
-    của mình        xanh · "Bạn phụ trách"
-    của người khác  xám  · tên người ấy
-    chưa giao       vàng · "chưa có chủ" — của chung, ai cũng trả lời được
-
-Và số ngay trên chip lọc: "Khách của tôi" rỗng trông hệt như bộ lọc hỏng.
-
-Lưu ý ranh giới: đây là lớp NHÌN THẤY. Lớp chặn thật nằm ở máy chủ —
-`account_memberships` (kênh) và mức tầm nhìn trong `agent/core/pham_vi.py`.
-Bộ lọc chip chỉ thu hẹp thứ máy chủ đã cho phép thấy.
+Chủ dự án chốt đơn giản hóa Customer 360 (Phương án C):
+- Bỏ hoàn toàn nghiệp vụ/giao diện phân công khách hàng lâu dài khỏi màn vận
+  hành (`chuKhach`, chip `data-chuloc`, KPI "Tôi phụ trách" / "Chưa phân công",
+  bộ lọc người phụ trách, menu `data-kh-giao`, `#tamnhin`).
+- Quản lý khách hàng dùng chung theo RBAC và phạm vi kênh.
+- Giữ `state.toiId = nguoi.id` (cho Inbox/ghi chú tác giả), `.pill--toi` (dùng
+  cho badge "Mặc định" ở sổ địa chỉ) và giữ tương thích Backend API/lịch sử.
 """
 from __future__ import annotations
 
@@ -30,44 +19,39 @@ sys.path.insert(0, str(ROOT))
 
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
+KH_JS = (ROOT / "dashboard" / "src" / "04-khach-hang.js").read_text(encoding="utf-8")
+CT_JS = (ROOT / "dashboard" / "src" / "04b-khach-chi-tiet.js").read_text(encoding="utf-8")
 CSS = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
 
 
 def test_khach_cua_minh_khac_mau_khong_chi_khac_ten():
-    doan = JS[JS.index("function chuKhach"):JS.index("function chuKhach") + 1400]
-    assert "contact.owner_user_id === state.toiId" in doan
-    assert "pill--toi" in doan and "Bạn phụ trách" in doan
-    # Thứ tự quan trọng: nhánh "của mình" phải đứng TRƯỚC nhánh hiện tên,
-    # không thì khách của mình rơi vào nhánh chung và mất màu.
-    assert doan.index("pill--toi") < doan.index("if (contact.owner_ho_ten")
+    # Phương án C: không còn hàm/nhãn `chuKhach`, nhưng giữ `.pill--toi` cho địa chỉ mặc định.
+    assert "function chuKhach" not in JS
     assert ".pill--toi {" in CSS
 
 
 def test_ba_trang_thai_deu_co_nhan_rieng():
-    doan = JS[JS.index("function chuKhach"):JS.index("function chuKhach") + 1400]
-    assert "pill--warn" in doan and "Chưa phân công" in doan
+    # Đảm bảo không còn rò rỉ nhãn hay menu phân công khách trên Customer 360.
+    assert 'data-kh-giao' not in JS
+    for src in (KH_JS, CT_JS):
+        assert "Bạn phụ trách" not in src
+        assert "Chưa phân công" not in src
 
 
 def test_chip_loc_hien_so_luong():
     for loc in ("tat_ca", "cua_toi", "vo_chu"):
-        assert f'data-chuloc="{loc}"' in HTML
-    assert HTML.count('<b class="chip__dem"></b>') == 3
-    assert ".chip__dem:empty { display: none; }" in " ".join(CSS.split())
-    doan = JS[JS.index("async function loadContacts"):]
-    doan = doan[:doan.index("\n}\n")]
-    assert "demToi" in doan and "demVoChu" in doan
+        assert f'data-chuloc="{loc}"' not in HTML
+    assert 'id="tamnhin"' not in HTML and "loadTamNhin" not in JS
 
 
 def test_loc_khach_cua_toi_so_voi_id_that():
-    """`state.toiId` lấy từ /api/toi lúc đăng nhập; thiếu nó bộ lọc luôn rỗng."""
+    """`state.toiId` lấy từ /api/toi lúc đăng nhập vẫn phải giữ cho Inbox & tác giả ghi chú."""
     assert "state.toiId = nguoi.id;" in JS
-    doan = JS[JS.index("async function loadContacts"):]
-    assert 'loc === "cua_toi" ? c.owner_user_id && c.owner_user_id === state.toiId' in doan[:900]
 
 
 def test_man_hinh_noi_ro_loc_rong_nghia_la_gi():
-    """Rỗng mà không có chữ thì người dùng tưởng hệ thống hỏng."""
+    """Rỗng khi lọc trên bảng khách vẫn phải giải thích rõ và có nút đặt lại."""
     doan = JS[JS.index("async function loadContacts"):]
     doan = doan[:doan.index("\n}\n")]
-    assert "Chưa có khách nào được giao cho bạn." in doan
-    assert "Mọi khách trong phạm vi của bạn đều đã có người phụ trách." in doan
+    assert "Không có khách hàng khớp từ khóa hoặc bộ lọc hiện tại." in doan
+    assert "data-kh-xoa-loc" in doan

@@ -218,6 +218,10 @@ function _donVe8PhanDoan() {
         <span>2. Thông tin người nhận trên đơn <em class="hint">độc lập với hồ sơ gốc Customer 360</em></span>
         ${donForm.contactInfo ? `<button type="button" class="btn btn--sm btn--ghost" data-don-dien-tu-c360="1">Điền từ hồ sơ khách</button>` : ""}
       </div>
+      ${donForm.contactInfo?.addresses?.length ? `<label class="field"><span>Địa chỉ đã lưu</span>
+        <select data-don-dia-chi><option value="">Nhập địa chỉ mới / giữ thông tin trên đơn</option>
+        ${donForm.contactInfo.addresses.map(a => `<option value="${esc(a.id)}" ${donForm.diaChiDaChon === a.id ? "selected" : ""}>${esc(a.label)}${a.is_default ? " · Mặc định" : ""} · ${esc(a.receiver_name)} · ${esc(a.full_address)}</option>`).join("")}</select></label>` : ""}
+      ${donForm.loiDiaChi ? `<p class="kh-err">Không tải được sổ địa chỉ: ${esc(donForm.loiDiaChi)}</p>` : ""}
       <div class="dh-form-luoi-2">
         <label class="field"><span>Họ tên người nhận *</span>
           <input type="text" name="khach_ten" maxlength="120" value="${esc(donForm.khachTen)}" data-don-truong="khachTen" placeholder="Nguyễn Minh Anh"></label>
@@ -226,6 +230,8 @@ function _donVe8PhanDoan() {
       </div>
       <label class="field"><span>Địa chỉ giao hàng chi tiết *</span>
         <input type="text" name="khach_dia_chi" maxlength="300" value="${esc(donForm.khachDiaChi)}" data-don-truong="khachDiaChi" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố"></label>
+      ${donForm.contactInfo?.luuDiaChiDuoc ? '<button type="button" class="btn btn--sm btn--ghost" data-don-luu-dia-chi>Lưu thành địa chỉ mới trong hồ sơ…</button>' : ""}
+      <p class="panel__note">Sửa thông tin giao hàng chỉ thay đổi đơn này. Sổ địa chỉ chỉ được lưu khi bạn xác nhận riêng.</p>
     </section>
 
     <section class="dh-form-muc">
@@ -311,6 +317,10 @@ function _donGanSuKienVungForm(rootEl) {
     const t = e.target;
     if (t.dataset.donTruong) {
       donForm[t.dataset.donTruong] = t.value;
+      if (["khachTen","khachSdt","khachDiaChi"].includes(t.dataset.donTruong)) {
+        donForm.nguoiNhanDaSua = true; donForm.diaChiDaChon = "";
+        const chon = rootEl.querySelector("[data-don-dia-chi]"); if (chon) chon.value = "";
+      }
       return;
     }
     if (t.dataset.donGhiChuXacnhan || t.hasAttribute("data-don-ghichu-xacnhan")) {
@@ -358,7 +368,14 @@ function _donGanSuKienVungForm(rootEl) {
 
   rootEl.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.hasAttribute("data-don-dia-chi")) {
+      _donDienDiaChi(t.value); donForm.nguoiNhanDaSua = true; _donVeGiaoDienHienHanh(); return;
+    }
     if (t.hasAttribute("data-don-chon-khach")) {
+      donForm.phienDiaChi = (donForm.phienDiaChi || 0) + 1;
+      donForm.nguoiNhanDaSua = false; donForm.diaChiDaChon = "";
+      donForm.khachTen = ""; donForm.khachSdt = ""; donForm.khachDiaChi = "";
+      donForm.conversationId = ""; donForm.conversationInfo = null;
       donForm.contactId = t.value || "";
       donForm.contactInfo = null;
       _donHuyHieuLucQuote(true);
@@ -404,6 +421,9 @@ function _donGanSuKienVungForm(rootEl) {
     }
   });
 
+  rootEl.addEventListener("click", e => {
+    if (e.target.closest("[data-don-luu-dia-chi]")) _donLuuDiaChiMoi();
+  });
   rootEl.addEventListener("click", (e) => {
     if (e.target === rootEl && rootEl.id === "donTao") {
       donTaoYeuCauDong();
@@ -652,6 +672,7 @@ window.donTaoKhoiTaoSuaTuChiTiet = function (ct) {
     soLuongTheoSku,
   };
 
+  if (donForm.contactId) _donTaiChiTietKhach(donForm.contactId, false);
   _donDamBaoDanhMucSp(true).then(() => {
     const mapSp = new Map((donForm.danhMucSp || []).map((s) => [s.item_code, s]));
     for (const row of donForm.items) {

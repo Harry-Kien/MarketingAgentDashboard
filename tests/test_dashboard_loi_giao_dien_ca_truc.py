@@ -167,7 +167,6 @@ console.log(JSON.stringify(kq));
 
 @pytest.mark.parametrize("ham, o", [
     ("loadDinhTuyen", ["#dtChonDoi", "#dtLuatDoi", "#dtChonNguoi", "#dtChonKenh", "#dtSlaKenh"]),
-    ("gopDoO", ["#gopDich"]),
 ])
 def test_o_chon_dinh_ky_khong_gan_innerhtml_tran(ham, o):
     than = _than_ham(ham)
@@ -176,6 +175,19 @@ def test_o_chon_dinh_ky_khong_gan_innerhtml_tran(ham, o):
             f"{ham} gán trần {sel}.innerHTML — chạy lại mỗi 6 giây là ô chọn "
             "nhảy về đầu, bấm Thêm là thêm NHẦM. Dùng ganLuaChon().")
     assert "ganLuaChon(" in than
+
+
+def test_gop_khach_khong_bi_vong_lam_moi_dung_lai():
+    """
+    WP-CM-04 Phase 3 bỏ hai ô chọn `#gopNguon/#gopDich` (gopDoO) — chọn hồ
+    sơ gộp nằm trong modal riêng, trạng thái ở `khGop`. Cùng rủi ro cũ: nếu
+    vòng 6 giây dựng lại khung gộp thì cặp hồ sơ vừa chọn đổi chỗ/mất và
+    người dùng gộp NHẦM chiều giữ lại.
+    """
+    nap = _than_ham("loadContacts")
+    for sel in ("#pnGop", "#gopLuaChon", "#gopKetQua", "khGop."):
+        assert sel not in nap, f"loadContacts không được đụng {sel}"
+    assert "#gopLuaChon" not in _than_ham("refresh")
 
 
 @pytest.mark.parametrize("ham, goc", [
@@ -317,12 +329,15 @@ def test_release_hien_ghi_chu_thanh_loi():
 # ------------------------------------------------- 6. hoàn tác gộp
 
 def test_gop_xong_co_nut_hoan_tac_goi_route_undo():
-    assert 'data-merge-undo="${esc(r.merge_id)}"' in JS, (
+    # WP-CM-04 Phase 3: nút hoàn tác nằm ở Lịch sử gộp trong modal hồ sơ (_veTabLichSu),
+    # xử lý ở _hoanTacGopNut — cùng bốn điều kiện như bản cũ.
+    assert 'data-merge-undo="${esc(ev.merge_id)}"' in _than_ham("_veTabLichSu"), (
         "nút hoàn tác phải giữ ĐỦ merge_id, không phải tám ký tự đầu")
-    doan = _doan('const nut = e.target.closest("[data-merge-undo]")', 1500)
+    doan = _than_ham("_hoanTacGopNut")
     assert "hoiHop(" in doan, "hoàn tác phải hỏi xác nhận"
+    assert doan.index("hoiHop(") < doan.index("await api("), "phải hỏi TRƯỚC khi gọi"
     assert "/contacts/merges/${encodeURIComponent(nut.dataset.mergeUndo)}/undo" in doan
-    assert "reason:" in doan
+    assert 'name:"reason"' in doan and "required:true" in doan
     assert "Hoàn tác được bằng mã" not in _bo_chu_thich(JS)
 
 
@@ -330,13 +345,23 @@ def test_gop_xong_co_nut_hoan_tac_goi_route_undo():
 
 # `#contact-tag-form` (gõ nhãn chữ tự do) đã thay bằng ô chọn từ danh mục nhãn
 # (0056, 21-nhan.js) — không còn ô gõ nào để reset.
-@pytest.mark.parametrize("form", ["#contact-note-form", "#contact-consent-form"])
-def test_form_khach_reset_truoc_khi_nap_lai(form):
-    assert f'$("{form}")' in _than_ham("loadContactDetail")
-    khoi = _khoi_handler(f'$("{form}")')
-    assert "form.reset()" in khoi, f"{form}: không reset là chữ còn trong ô, gửi trùng"
-    assert khoi.index("form.reset()") < khoi.index("await loadContactDetail(id)"), (
-        "reset phải TRƯỚC khi nạp lại — loadContactDetail giữ mọi ô lệch defaultValue")
+# WP-CM-04 Phase 3: ghi chú và consent nhập qua hộp hoiHop (đóng sau khi lưu,
+# lần Thêm sau mở rỗng); form nhúng còn lại trong modal là trường tùy chỉnh.
+def test_form_khach_reset_truoc_khi_nap_lai():
+    khoi = _than_ham("_ganFormChiTietKhach")
+    assert '$("#contact-truong-form")' in khoi
+    assert "form.reset()" in khoi, "không reset là chữ còn trong ô, gửi trùng"
+    assert khoi.index("form.reset()") < khoi.index("await khSauGhi(id)"), (
+        "reset phải TRƯỚC khi nạp lại — _veChiTietKhach giữ mọi ô lệch defaultValue")
+
+
+@pytest.mark.parametrize("ham", ["khSuaGhiChu", "khConsent"])
+def test_ghi_chu_consent_nhap_qua_hop_dung_chung(ham):
+    than = _than_ham(ham)
+    assert "khNhapVaLuu(" in than, f"{ham} phải dùng hộp nhập chung, không form nhúng bị vòng 6 giây vẽ lại"
+    # Giữ giá trị khi API từ chối, chỉ đóng hộp khi lưu thành công.
+    luu = _than_ham("khNhapVaLuu")
+    assert "gia=d" in luu and "return await luu(d)" in luu
 
 
 # ------------------------------------------------- 8. bắt lỗi + xác nhận
@@ -376,11 +401,15 @@ def test_o_verify_token_muc_kenh_khong_trung_o_suc_khoe():
     Ô token mức kênh từng mang `data-tokenslot` TRÙNG id với ô Sức khoẻ của
     Trang đầu tiên, và chuỗi vừa hiện bị vòng 6 giây xoá.
     """
-    # Ô token mức kênh nay nằm trong "Chi tiết nâng cao của kênh" (UX-08-03),
-    # dựng ở knNangCaoKenh — loadKetNoi chỉ ghép thẻ.
-    than = _than_ham("knNangCaoKenh") + _than_ham("loadKetNoi")
-    assert 'data-tokenslot="${items[0].id}"' not in than
-    assert "data-tokenslot-kenh=" in than and "oTokenDaHien(channel)" in than
-    assert "knNangCaoKenh(channel, items, p)" in _than_ham("loadKetNoi")
+    # Từ KN-02.2, chi tiết nâng cao nằm trong modal ở `knNangCaoTaiKhoan`
+    # gọi từ `knChiTietTaiKhoan`, còn click nằm ở `knXuLyClick`.
+    nang_cao = _than_ham("knNangCaoTaiKhoan")
+    chi_tiet = _than_ham("knChiTietTaiKhoan")
+    click = _than_ham("knXuLyClick")
+    assert 'data-tokenslot="' not in nang_cao
+    assert "data-tokenslot-kenh=" in nang_cao and "oTokenDaHien(account.channel)" in nang_cao
+    assert "knNangCaoTaiKhoan(account, h, t, p)" in chi_tiet
+    assert 'data-tokenslot="${esc(account.id)}"' in chi_tiet
+    assert "state.tokenHien[kenh]" in click
     assert "state.tokenHien" in _than_ham("oTokenDaHien")
     assert "het" in _than_ham("oTokenDaHien"), "token phải tự ẩn, không nằm mãi trên màn"

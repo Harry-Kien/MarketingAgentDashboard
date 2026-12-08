@@ -457,6 +457,7 @@ function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
     if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
   }
   if (truView !== "khachhang" || !giuIds.contact) {
+    if (typeof khDongChiTiet === "function") khDongChiTiet();
     state.openContact = null;
     $$("#contactlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
     const kd = $("#contactdetail");

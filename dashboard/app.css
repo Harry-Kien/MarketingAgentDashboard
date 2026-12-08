@@ -961,11 +961,13 @@ body.dh-khoa-cuon {
   margin-bottom: 18px;
 }
 
-.kho-kpi .readout__cell--tinh {
+.kho-kpi .readout__cell--tinh,
+.dh-kpi .readout__cell--tinh {
   cursor: default;
 }
 
-.kho-kpi .readout__cell--tinh:hover {
+.kho-kpi .readout__cell--tinh:hover,
+.dh-kpi .readout__cell--tinh:hover {
   border-color: hsl(var(--border));
   background: hsl(var(--card));
 }
@@ -1236,6 +1238,7 @@ body.dh-khoa-cuon {
    ============================================================ */
 
 :root {
+  color-scheme: light;
   --background: 210 40% 98%;
   --foreground: 222 47% 11%;
   --card: 0 0% 100%;
@@ -1276,6 +1279,7 @@ body.dh-khoa-cuon {
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --background: 222 47% 8%;
   --foreground: 210 40% 96%;
   --card: 222 41% 11%;
@@ -3671,38 +3675,6 @@ svg {
   font-weight: 700;
 }
 
-.customer360 {
-  display: grid;
-  grid-template-columns: minmax(280px, 34%) 1fr;
-  gap: 12px;
-  height: calc(100vh - 116px);
-}
-
-.customer360>.panel {
-  min-height: 0;
-  overflow: auto;
-  margin: 0;
-}
-
-.customer360>.customer360__detail {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-}
-
-.customer360>.customer360__list {
-  display: flex;
-  flex-direction: column;
-  overflow: visible;
-}
-
-.customer360__list .rows {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-}
-
 .searchline {
   display: flex;
   gap: 6px;
@@ -3934,88 +3906,6 @@ svg {
   gap: 4px;
 }
 
-.kh-loc-hang {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px 8px;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-#khachLocWrap {
-  position: relative;
-}
-
-.nhan-loc__khung.kh-loc__khung {
-  width: min(296px, calc(100vw - 32px));
-  left: 0;
-  top: calc(100% + 4px);
-}
-
-.kh-loc__khung .nhan-loc__cot {
-  border-right: 0;
-  padding-right: 0;
-}
-
-/* Dòng danh sách khách hàng 2 hàng gọn: tên + thời gian, nền tảng dạng chữ thường */
-.row.kh-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
-  padding: 10px 12px;
-  text-align: left;
-}
-
-.kh-row__top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.kh-row__top .row__title,
-.kh-row__kenh {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.kh-row__kenh {
-  font-size: 11.5px;
-  color: hsl(var(--muted-foreground));
-}
-
-.kh-row.is-on {
-  background: hsl(var(--primary) / .08);
-  box-shadow: inset 3px 0 0 hsl(var(--primary));
-}
-
-/* Cố định thanh tiêu đề + 5 tab; chỉ cuộn .kh-tab-body bên dưới */
-.kh-sticky-top {
-  flex: none;
-  padding: 14px 20px 0;
-  border-bottom: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-}
-
-.kh-sticky-top .kh-head {
-  padding-bottom: 10px;
-  border-bottom: 0;
-}
-
-.kh-head__info {
-  min-width: 0;
-  flex: 1;
-}
-
-.kh-head__right {
-  margin-left: auto;
-  flex: none;
-}
-
 .kh-menu {
   position: relative;
 }
@@ -4079,15 +3969,6 @@ svg {
   padding: 24px;
 }
 
-.kh-grid {
-  margin-top: 0;
-  gap: 6px;
-}
-
-.kh-grid>div {
-  padding: 8px 10px;
-}
-
 .kh-sec {
   margin-top: 10px;
 }
@@ -4125,70 +4006,9 @@ svg {
   font-size: 12px;
 }
 
-.kh-owner-box {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 3px;
-}
-
-.kh-id-card {
-  grid-template-columns: 1fr auto;
-}
-
-.kh-id-card__main {
-  min-width: 0;
-}
-
-.kh-id-card__main b {
-  display: block;
-  font-size: 12.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kh-mem-list,
 .kh-timeline {
   display: grid;
   gap: 6px;
-}
-
-.kh-mem-item {
-  padding: 7px 10px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  background: hsl(var(--muted) / .25);
-}
-
-.kh-mem-item p {
-  margin: 0 0 2px;
-  font-size: 12px;
-}
-
-.kh-mem-item small {
-  color: hsl(var(--muted-foreground));
-  font-size: 10.5px;
-}
-
-.kh-tab-body .note-form {
-  margin-top: 6px;
-  align-items: stretch;
-}
-
-.kh-tab-body .note-form textarea {
-  min-height: 40px;
-}
-
-.kh-note-act {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-
-.kh-tab-body .consent-form {
-  margin-top: 6px;
 }
 
 .kh-tab-body #contact-truong-form {
@@ -4251,17 +4071,6 @@ svg {
 .kh-tl-item__head time {
   font-size: 10.5px;
   color: hsl(var(--muted-foreground));
-}
-
-.kh-rt-list {
-  margin-top: 8px;
-}
-
-@media (max-width: 720px) {
-  .kh-head__right {
-    width: 100%;
-    justify-content: space-between;
-  }
 }
 
 .timeline {
@@ -4413,28 +4222,6 @@ svg {
 }
 
 @media (max-width: 900px) {
-  .customer360 {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-  }
-
-  .customer360>.panel {
-    min-width: 0;
-  }
-
-  .customer360__list {
-    max-height: 42vh;
-  }
-
-  .customer360>.customer360__detail {
-    min-height: 45vh !important;
-    overflow: visible;
-  }
-
-  .kh-tab-body {
-    overflow: visible;
-  }
-
   .connection-form {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -4869,8 +4656,7 @@ svg {
 #cc-sla .rows .row__sub,
 #cc-dieu-phoi .rows .row__sub,
 #api-panel .rows .row__sub,
-#ht-sao-luu [data-api-cac-nhom] .row__sub,
-#tamnhin .row__sub {
+#ht-sao-luu [data-api-cac-nhom] .row__sub {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
@@ -5145,17 +4931,6 @@ svg {
   margin-top: 4px;
 }
 
-/* Mỗi mức tầm nhìn là một hàng chọn được, không phải một mục trong <select>.
-   <select> giấu ba lựa chọn còn lại và giấu luôn hệ quả của chúng — mà hệ
-   quả mới là thứ người quản trị cần đọc trước khi chọn. */
-.tamnhin__o {
-  cursor: pointer;
-}
-
-.tamnhin__o input {
-  margin-right: 6px;
-}
-
 /* Ô nhập của trường khách tuỳ biến. Vẽ theo KIỂU chứ không đổ hết thành ô
    chữ: ô đúng kiểu là lớp phòng thứ nhất (người trực không gõ sai được),
    máy chủ là lớp thứ hai. Bỏ lớp thứ nhất thì họ gõ sai rồi mới biết, mỗi
@@ -5377,7 +5152,7 @@ svg {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  margin: 0 0 8px;
+  margin: 0 14px 8px;
   border: 1px solid hsl(var(--primary) / .35);
   border-radius: var(--radius);
   background: hsl(var(--primary) / .08);
@@ -15120,5 +14895,213 @@ body.is-ngan-mo {
     width: auto;
     max-width: none;
     max-height: 78vh;
+  }
+}
+
+/* WP-CM-04 Phase 3 — bảng toàn chiều rộng và modal phẳng theo CM-08. */
+.kh-thanh-cong-cu,
+.kh-phan-trang {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.kh-thanh-cong-cu .searchline {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  min-width: 210px;
+}
+
+.kh-phan-trang {
+  justify-content: flex-end;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.kh-phan-trang>span {
+  margin-right: auto;
+  color: hsl(var(--muted-foreground));
+}
+
+.kh-bang {
+  min-width: 900px;
+}
+
+/* Bảng nằm trong khung cuộn ngang riêng: tiêu đề dính theo viewport của Đơn hàng sẽ lệch vị trí. */
+.kh-bang thead th {
+  position: static;
+}
+
+.kh-khach-nut {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kh-khach-nut small {
+  display: block;
+  color: hsl(var(--muted-foreground));
+  margin-top: 4px;
+}
+
+#contactlist {
+  min-height: 260px;
+}
+
+.kh-bang .kh-menu__box {
+  position: fixed;
+  top: auto;
+  right: 30px;
+}
+
+#khachModal .cong__form,
+#khachGopModal .cong__form {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(92vw, 940px);
+  max-width: 940px;
+  height: auto;
+  max-height: min(86vh, 780px);
+}
+
+#khachModal .sp-modal__dau,
+#khachGopModal .sp-modal__dau {
+  padding: 14px 20px 12px;
+}
+
+#khachModal .kh-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+#khachModal .kh-tabs {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 20px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+#khachModal .kh-tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 20px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+
+#khachModal .kh-tab-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+#khachModal .kh-tab-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#khachModal .kh-tab-body::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 999px;
+}
+
+#khachModal .kh-tab-body::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / .45);
+}
+
+#khachModal .sp-modal__chan,
+#khachGopModal .sp-modal__chan {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+}
+
+#khachModal .kh-sec {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+#khachModal .kh-sec:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.kh-gia-tri {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.kh-gia-tri>span {
+  color: hsl(var(--muted-foreground));
+}
+
+.kh-dong-phang {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 10px 0;
+  border-bottom: 1px solid hsl(var(--border));
+  overflow-wrap: anywhere;
+}
+
+.kh-dong-phang:last-child {
+  border-bottom: 0;
+}
+
+.kh-dong-phang p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.kh-dong-phang small {
+  color: hsl(var(--muted-foreground));
+}
+
+#khachGopModal #gopTimKetQua {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 0;
+}
+
+#khachGopModal #gopTimKetQua p {
+  width: 100%;
+}
+
+@media (max-width: 680px) {
+
+  #khachModal .cong__form,
+  #khachGopModal .cong__form {
+    width: calc(100vw - 16px);
+    max-height: 94vh;
+  }
+
+  .kh-gia-tri {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  #khachModal .kh-tab-body {
+    padding: 10px 14px;
+  }
+
+  .kh-thanh-cong-cu .searchline {
+    flex-basis: 100%;
   }
 }

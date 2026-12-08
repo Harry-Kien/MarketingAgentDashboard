@@ -1603,11 +1603,15 @@ def test_ba_kenh_01_2_cach_ly_phong_thu_toan_dien(csdl_kiem_thu, monkeypatch):
         assert any(x["kind"] == "cong_cu.goi" and (x.get("chi_tiet") or {}).get("thu_nghiem") is True for x in nk["items"])
         assert {str(x["id"]) for x in k.get("/api/contacts").json()} == {d["ct_real"], d["ct_mix"], d["ct_no_conv"]}
 
-    # 8. RBAC: nhân viên thường chỉ thấy dữ liệu trên kênh được phân quyền (tk_zl), không thấy c_unlinked_acc hay dh_ngoai_ht
+    # 8. RBAC: nhân viên thường chỉ thấy dữ liệu trên kênh được phân quyền (tk_zl), không thấy c_unlinked_acc hay dh_mix_real;
+    # riêng đơn trực tiếp (conversation_id IS NULL, dh_ngoai_ht) là đơn nội bộ dùng chung theo F-02 nên có don.doc là xem được.
     with TestClient(_app_cach_ly(csdl_kiem_thu, nv1)) as k_nv:
         assert {str(x["id"]) for x in k_nv.get("/api/contacts").json()} == {d["ct_real"], d["ct_no_conv"]}
         assert {str(x["id"]) for x in k_nv.get("/api/inbox/conversations").json()["items"]} == {d["c_real"]}
         assert {x["ma"] for x in k_nv.get("/api/inbox/bo-loc").json()["nen_tang"]} == {"zalo_personal"}
-        assert {str(x["id"]) for x in k_nv.get("/api/orders").json()} == {d["dh_real"]}
+        assert {str(x["id"]) for x in k_nv.get("/api/orders").json()} == {d["dh_real"], d["dh_ngoai_ht"]}
+        assert k_nv.get(f"/api/orders/{d['dh_mix_real']}").status_code == 404
+        assert k_nv.get(f"/api/orders/{d['dh_pt_leak']}").status_code == 404
+        assert k_nv.get(f"/api/orders/{d['dh_mix_pt']}").status_code == 404
         ov_nv = k_nv.get("/api/overview").json()
         assert ov_nv["conversations"]["total"] == 1 and ov_nv["cost"]["total_usd"] == 0.05

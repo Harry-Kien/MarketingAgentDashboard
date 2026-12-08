@@ -308,37 +308,6 @@ $("#loginform").addEventListener("submit", async (e) => {
   }
 });
 
-/* ---------------- tầm nhìn khách của người khác ---------------- */
-
-async function loadTamNhin() {
-  const d = await api("/tam-nhin-khach");
-  /* Mỗi mức hiện kèm HỆ QUẢ, không chỉ tên.
-   *
-   * Một ô chọn bốn giá trị mà không giải thích thì người ta chọn bừa rồi
-   * không hiểu vì sao nhân viên kêu mất khách — và người bị gọi đầu tiên
-   * là người vừa triển khai. */
-  $("#tamnhin").innerHTML = d.cac_muc.map((m) => `
-    <label class="row tamnhin__o">
-      <span class="row__flag row__flag--${m.ma === d.muc ? "auto" : "assist"}"></span>
-      <span class="row__main">
-        <b><input type="radio" name="tamnhin" value="${esc(m.ma)}"${m.ma === d.muc ? " checked" : ""}> ${esc(m.nhan)}${m.ma === d.mac_dinh ? ' <span class="pill">mặc định</span>' : ""}</b>
-        <span class="row__sub">${esc(m.he_qua)}</span>
-      </span>
-    </label>`).join("");
-}
-
-$("#tamnhin")?.addEventListener("change", async (e) => {
-  const o = e.target.closest('input[name="tamnhin"]');
-  if (!o) return;
-  try {
-    await api("/tam-nhin-khach", {
-      method: "PUT", body: JSON.stringify({ muc: o.value }),
-    });
-    toast("Đã đổi. Áp dụng từ lần tải màn Khách hàng kế tiếp.");
-    await loadTamNhin();
-  } catch (err) { toast(err.message, true); await loadTamNhin(); }
-});
-
 /* ---------------- công việc ---------------- */
 
 const congViec = { trangThai: [], uuTien: [], ds: [], banNhap: {} };

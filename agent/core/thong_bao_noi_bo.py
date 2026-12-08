@@ -1079,14 +1079,19 @@ async def ket_thuc_duyet_de_xuat(conn: Any, de_xuat_id: UUID | str) -> None:
     if conn is None and getattr(db, "_pool", None) is None:
         return
     dx_id = _uuid(de_xuat_id)
-    async with _ket_noi(conn) as c:
-        await c.execute(
-            "UPDATE thong_bao SET khoa_chong_trung = NULL, "
-            "da_xu_ly_luc = coalesce(da_xu_ly_luc, now()) "
-            "WHERE loai = 'can_duyet' AND ("
-            "  de_xuat_id = $1 OR khoa_chong_trung = 'can_duyet_de_xuat:' || $1::text"
-            ")",
-            dx_id)
+    try:
+        async with _ket_noi(conn) as c:
+            await c.execute(
+                "UPDATE thong_bao SET khoa_chong_trung = NULL, "
+                "da_xu_ly_luc = coalesce(da_xu_ly_luc, now()) "
+                "WHERE loai = 'can_duyet' AND ("
+                "  de_xuat_id = $1 OR khoa_chong_trung = 'can_duyet_de_xuat:' || $1::text"
+                ")",
+                dx_id)
+    except Exception as exc:
+        if conn is not None:
+            raise  # trong giao dịch của người gọi: để giao dịch tự quyết
+        await _loi_chot_thong_bao("de_xuat", dx_id, exc)
 
 
 async def ket_thuc_duyet_don(conn: Any, order_id: UUID | str) -> None:
@@ -1094,12 +1099,36 @@ async def ket_thuc_duyet_don(conn: Any, order_id: UUID | str) -> None:
     if conn is None and getattr(db, "_pool", None) is None:
         return
     oid = _uuid(order_id)
-    async with _ket_noi(conn) as c:
-        await c.execute(
-            "UPDATE thong_bao SET khoa_chong_trung = NULL, "
-            "da_xu_ly_luc = coalesce(da_xu_ly_luc, now()) "
-            "WHERE order_id = $1 AND loai = 'can_duyet'",
-            oid)
+    try:
+        async with _ket_noi(conn) as c:
+            await c.execute(
+                "UPDATE thong_bao SET khoa_chong_trung = NULL, "
+                "da_xu_ly_luc = coalesce(da_xu_ly_luc, now()) "
+                "WHERE order_id = $1 AND loai = 'can_duyet'",
+                oid)
+    except Exception as exc:
+        if conn is not None:
+            raise
+        await _loi_chot_thong_bao("don", oid, exc)
+
+
+async def _loi_chot_thong_bao(loai: str, doi_tuong: Any, exc: Exception) -> None:
+    """
+    Chốt thông báo `can_duyet` hỏng SAU khi việc duyệt đã ghi xong: không được
+    làm hỏng theo việc duyệt.
+
+    Hai hàm trên chạy (khi `conn is None`) sau khi đề xuất/đơn đã đổi trạng
+    thái. Để lỗi nổ ra ngoài thì người duyệt nhận 500, còn đề xuất nằm ở
+    `da_duyet` mà phần thi hành phía sau không bao giờ chạy — tệ hơn nhiều so
+    với một chuông "cần duyệt" còn sót. Nhưng cũng không im: ghi sự kiện để
+    chuông sót có dấu vết.
+    """
+    try:
+        await db.log_event("thong_bao.loi_chot_can_duyet", loai=loai,
+                           doi_tuong=str(doi_tuong), loi=f"{type(exc).__name__}: {exc}"[:300])
+    except Exception:  # noqa: BLE001 — ghi nhật ký hỏng thì in ra stderr
+        import sys
+        print(f"[thong_bao] chốt can_duyet {loai} {doi_tuong} hỏng: {exc}", file=sys.stderr)
 
 
 async def ket_thuc_tin_nhan_that_bai(conn: Any, outbox_job_id: UUID | str) -> None:

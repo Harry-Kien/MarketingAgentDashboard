@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from conftest import bo_qua_neu_khong_co_erpnext_kiemthu
+
 ROOT = Path(__file__).resolve().parents[1]
 POC_DIR = ROOT / "docs" / "requirements-audit" / "erpnext-poc"
 sys.path.insert(0, str(POC_DIR))
@@ -47,6 +49,7 @@ RUN_TAG = f"WPPE02-{int(time.time()) % 100000}"
 
 
 def _require_live_kiemthu() -> None:
+    bo_qua_neu_khong_co_erpnext_kiemthu()
     try:
         assert_poc_isolation(
             url=EXPECTED_URL,
@@ -385,6 +388,7 @@ finally:
 
 def test_04_td01_precision_6_local_only_and_global_unchanged() -> None:
     """Xác minh 10 Property Setter precision=6 (TD-01) chỉ tác động đơn giá, không đổi global precision."""
+    _require_live_kiemthu()
     info = container_python(
         """
 import json, os, frappe
@@ -431,6 +435,7 @@ finally:
 
 def test_05_stock_settings_and_standard_warehouses() -> None:
     """Xác minh bật giữ hàng, tắt giữ hàng một phần (OPEN-06), tạo đủ WH_MAIN/WH_DAMAGED và giữ nguyên POC-WH-*."""
+    _require_live_kiemthu()
     info = container_python(
         """
 import json, os, frappe

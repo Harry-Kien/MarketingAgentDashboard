@@ -290,8 +290,36 @@ async def bang_chung_sua_don(ma_don: str, conversation_id: Any) -> dict:
     }
 
 
-async def de_xuat_sua_don(args: dict, conversation_id: Any) -> dict:
+def van_tay(bang_chung: dict) -> str:
+    """Vân tay của đơn lúc đề xuất: sổ đơn (dòng, trạng thái, `updated_at`)
+    và Sales Order (`docstatus`, `status`, `modified`).
+
+    Lúc duyệt tính lại và SO KHỚP mới thi hành. Đơn đã bị ai đó sửa trong
+    lúc đề xuất nằm chờ — nhân viên khác, ERP, một đề xuất khác vừa chạy —
+    thì người duyệt đã duyệt một bức ảnh cũ; thi hành là ghi đè thay đổi
+    của người kia mà không ai biết.
+    """
+    return hashlib.sha256(json.dumps(
+        bang_chung, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+# Đề xuất tạo TRƯỚC bản sửa-đơn-tự-động không mang vân tay: nó được viết ra với
+# lời hứa "nhân viên xử lý tay", nên duyệt nó vẫn đi đường tay.
+PHIEN_BAN_DE_XUAT_SUA = 2
+
+
+async def de_xuat_sua_don(args: dict, conversation_id: Any, quyet: Any = None) -> dict:
     from agent.core import uy_quyen
+
+    # Gọi qua `tools.run_tool` thì chốt ủy quyền ở đó đã quyết và chặn mức
+    # Không sử dụng. Gọi thẳng (test, mã khác) thì tự quyết ở đây — không có
+    # lối nào tạo đề xuất mà bỏ qua chính sách.
+    if quyet is None:
+        quyet = await uy_quyen.quyet_dinh("sua_don", conversation_id)
+    if quyet.bi_cam:
+        return await uy_quyen.chan_chuyen_nguoi(
+            "de_xuat_sua_don", "Chính sách ủy quyền: AI không được «Sửa đơn đã xác nhận»",
+            conversation_id, hanh_dong="sua_don", muc_uy_quyen=quyet.muc)
 
     ma = str(args.get("ma_don") or "").strip()
     sp = str(args.get("ma_san_pham") or "").strip()
@@ -312,22 +340,29 @@ async def de_xuat_sua_don(args: dict, conversation_id: Any) -> dict:
     if len(dong) != 1 or dong[0].get("so_luong") == sl:
         return {"da_de_xuat": False, "da_sua": False,
                 "ghi_chu": "Sản phẩm không xác định duy nhất hoặc số lượng không đổi; hỏi lại khách."}
-    sau = {"items": [dict(it, so_luong=sl) if it.get("ma") == sp else dict(it)
-                      for it in truoc["items"]],
-           "ghi_chu": "Số lượng khách yêu cầu, chưa thực thi; giá và tồn kho cần nhân viên kiểm tra."}
-    tham_so = {"ma_don": ma, "ma_san_pham": sp, "so_luong": sl, "ly_do": ly_do[:500]}
+    sau_items = [dict(it, so_luong=sl, thanh_tien=int(it.get("don_gia") or 0) * sl)
+                 if it.get("ma") == sp else dict(it) for it in truoc["items"]]
+    sau = {"items": sau_items,
+           "tong_tien": sum(int(it.get("don_gia") or 0) * int(it.get("so_luong") or 0)
+                            for it in sau_items),
+           "ghi_chu": "Khách yêu cầu — CHƯA sửa. Duyệt thì hệ thống kiểm lại giá danh mục, "
+                      "tồn kho, trạng thái giao/hoá đơn rồi mới sửa."}
+    tham_so = {"ma_don": ma, "ma_san_pham": sp, "so_luong": sl, "ly_do": ly_do[:500],
+               "van_tay": van_tay(truoc), "phien_ban": PHIEN_BAN_DE_XUAT_SUA}
     digest = hashlib.sha256(json.dumps(
         [truoc, tham_so], sort_keys=True, default=str).encode()).hexdigest()
     did, _ = await uy_quyen.tao_de_xuat(
         conversation_id=conversation_id,
-        quyet=uy_quyen.QuyetDinh("sua_don", "goi_y", "co_phe_duyet"),
-        ly_do_can_duyet="Chỉ đề xuất; nhân viên có quyền duyệt và xử lý ERP thủ công.",
+        quyet=quyet,
+        ly_do_can_duyet=(quyet.ly_do_duyet()
+                         or "Sửa đơn đã xác nhận luôn cần người có thẩm quyền duyệt"),
         tham_so=tham_so,
         de_xuat={"tieu_de": f"Đề xuất sửa đơn {ma}", "ly_do": ly_do[:500],
                  "truoc": truoc, "sau": sau, "tao_boi": "agent"},
         can_cu={"nguon": ["Sổ đơn cùng hội thoại; ERP đọc sống nếu đã liên kết"],
-                "thieu": ["Adapter chưa hỗ trợ sửa Sales Order; không tự động thực thi"],
-                "rui_ro": ["Nhân viên phải kiểm lại giá, tồn kho và điều kiện giao hàng"]},
+                "thieu": ["Giá danh mục, tồn kho và chứng từ giao/hoá đơn được kiểm LẠI lúc duyệt"],
+                "rui_ro": ["Đơn đổi sau lúc đề xuất thì không thi hành — cần đề xuất mới",
+                           "Đơn đã có vận đơn, phiếu giao hay hoá đơn thì chuyển xử lý tay"]},
         khoa_trung=f"sua_don:{digest}", order_id=truoc["order_id"],
     )
     return {"da_de_xuat": True, "da_sua": False, "de_xuat_id": str(did),

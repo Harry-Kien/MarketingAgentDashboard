@@ -12,9 +12,9 @@ from fastapi import (APIRouter, Depends, Header, HTTPException, Query, Response)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StrictInt
 
+from agent.core.xac_thuc import duoc_phep
 from agent import db
 from agent.core import cong_viec as cong_viec_core, kho
-from agent.core.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
     ADAPTER_CU,
     TEN_NEN_TANG,
@@ -24,6 +24,7 @@ from agent.core.nen_tang import (
     sql_nen_tang_tin_cay,
 )
 from agent.erp.hop_dong import LoiERP
+from agent.shipping.service import HANG_THAT as _HANG_THAT_DICH_VU
 
 from .phu_thuoc import (
     _nguoi_id,
@@ -1072,18 +1073,9 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
     if don is None:
         raise HTTPException(404, "Không có đơn này")
     ma_don = don["ma_don"]
-    tok_vt = service._VAN_TAY_XAC_NHAN.set(vt_yeu_cau)
-    try:
-        async with db.pool().acquire() as conn:
-            if not await conn.fetchval(
-                    "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don):
-                raise HTTPException(409, "Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.")
-            try:
-                kq = await service.tao_van_don_cho_don(ma_don, hang)
-            finally:
-                await conn.execute("SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don)
-    finally:
-        service._VAN_TAY_XAC_NHAN.reset(tok_vt)
+    kq = await service.tao_van_don_co_khoa(ma_don, hang, vt_yeu_cau)
+    if kq is None:
+        raise HTTPException(409, "Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.")
     if not kq.ok:
         ma_loi = (kq.thong_tin_them or {}).get("ma_loi")
         if ma_loi == "cau_hinh_van_chuyen_da_doi":
@@ -1117,6 +1109,11 @@ async def tao_van_don(order_id: str, body: VanDonIn | None = None,
         await db.log_event("shipping.tao_that_bai", ref_id=oid, ma_don=ma_don, hang=hang,
                            loi=(kq.loi or "")[:300], boi=nguoi.get("ten_dang_nhap"))
         raise HTTPException(422, kq.loi or "Hãng từ chối tạo vận đơn.")
+    # Đề xuất «Tạo vận đơn» của AI còn chờ trên đơn này hết nghĩa: để nguyên
+    # là thẻ còn nút Duyệt cho một việc người đã làm xong.
+    from agent.core import uy_quyen
+
+    await uy_quyen.dong_theo_don(oid, "van_don", boi=str(nguoi.get("ten_dang_nhap") or "?"))
     return {"ok": True, "ma_don": ma_don, "ma_van_don": kq.ma_van_don, "hang": hang,
             "phi_van_chuyen": kq.phi_van_chuyen,
             "client_order_code": kq.client_order_code or ma_don,
@@ -1255,8 +1252,8 @@ async def thu_lai_dong_bo_van_don_erp(
     return await dong_bo_ngay(don["ma_don"])
 
 
-# Hãng có bộ nối thật. `mock` cố ý KHÔNG có ở đây — xem `tao_van_don`.
-HANG_THAT = ("ghn", "ghtk")
+# Hãng có bộ nối thật — MỘT tập, cùng với công cụ `tao_van_don` của AI.
+HANG_THAT = _HANG_THAT_DICH_VU
 
 
 # ---------------------------------------------------------------

@@ -1157,8 +1157,8 @@ def test_06_migration_0078_backfill_bao_thu_ai_memory(csdl_kiem_thu: str) -> Non
     """
     luoc_do = (ROOT / "agent" / "schema.sql").read_text(encoding="utf-8")
     all_migs = discover_migrations(VERSIONS_DIR)
-    truoc_0078 = [m for m in all_migs if m.version < "0078"]
-    chi_0078 = [m for m in all_migs if m.version == "0078"]
+    truoc_0078 = [m for m in all_migs if m.version < "0083"]
+    chi_0078 = [m for m in all_migs if m.version == "0083"]
     assert len(chi_0078) == 1
 
     async def _chay_backfill() -> None:

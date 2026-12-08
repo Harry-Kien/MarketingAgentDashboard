@@ -124,6 +124,10 @@ def test_moi_class_dung_trong_giao_dien_deu_co_CSS():
         dung.add(m.group(1))
 
     co = set(re.findall(r"\.([a-zA-Z][\w-]*)", css))
+    # Móc cho JS, không phải kiểu: `tab__goc` chỉ để 01b-dieu-huong.js tìm
+    # phần nội dung mặc định của tab rồi ẩn bằng `[hidden]` (luật chung có
+    # !important). Thêm tên vào đây phải kèm lý do như thế.
+    moc_js = {"tab__goc"}
     # `is-*` là cờ trạng thái, luôn đi kèm một class gốc đã có kiểu.
-    thieu = sorted(c for c in dung - co if not c.startswith("is-"))
+    thieu = sorted(c for c in dung - co - moc_js if not c.startswith("is-"))
     assert not thieu, "class dùng nhưng không có CSS: " + ", ".join(thieu)

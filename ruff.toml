@@ -17,6 +17,13 @@
 # không đáng, để đỏ thì người ta tắt cả linter.
 line-length = 100
 
+# Kịch bản khảo sát / POC một lần của KN-05.2 (gate0, erpnext-poc) nằm trong
+# docs/ làm hồ sơ bằng chứng, không chạy trên máy chủ. 128 cảnh báo B023 ở
+# đó là lambda trong vòng lặp của script đã chạy xong — sửa là đổi bằng chứng,
+# để đỏ thì `ruff check .` luôn đỏ và người ta thôi đọc. Mã sản phẩm (agent/,
+# scripts/, tests/) vẫn quét đủ.
+extend-exclude = ["docs/requirements-audit"]
+
 [lint]
 select = ["F", "E9", "B", "PLE", "RUF006"]
 

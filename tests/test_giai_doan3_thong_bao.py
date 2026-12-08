@@ -30,6 +30,7 @@ from tests.test_thong_bao_noi_bo import (  # noqa: E402
     _mot,
     _tb,
 )
+from tests.node_tam import chay_node  # noqa: E402
 
 SRC = ROOT / "dashboard" / "src"
 
@@ -486,7 +487,7 @@ def test_node_dieu_huong_chuong_don_hang_va_khong_quyen():
         })();
         """
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     calls = json.loads(r.stdout)
     assert ["doiMan", "donhang"] in calls
@@ -945,7 +946,7 @@ def test_bug_tb_07_ngu_nghia_trang_thai_de_xuat_ai(app_that):
         + json.dumps([ds[tt] for tt, _ in cac_ca])
         + ".map(dongThongBao)));"
     )
-    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    out = chay_node(node, script, capture_output=True, text=True, check=True).stdout
     htmls = json.loads(out)
     for (_, nhan), h in zip(cac_ca, htmls, strict=True):
         assert nhan in h

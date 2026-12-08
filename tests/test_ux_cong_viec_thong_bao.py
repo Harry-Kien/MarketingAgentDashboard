@@ -38,6 +38,7 @@ from conftest import nguoi_thu  # noqa: E402
 from tests.test_he_thong_giao_viec import (  # noqa: E402
     SEP_ID, _app, _chay, _dung, _sep,
 )
+from tests.node_tam import chay_node  # noqa: E402
 
 SRC = ROOT / "dashboard" / "src"
 TB_JS = (SRC / "19-thong-bao.js").read_text(encoding="utf-8")
@@ -52,7 +53,7 @@ _ESC = ("function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp
 def _node(ma: str):
     node = shutil.which("node")
     assert node, "Cần node để kiểm giao diện"
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True,
+    r = chay_node(node, ma, capture_output=True, text=True,
                        encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)

@@ -90,6 +90,12 @@ def test_erp_errors_fail_closed(context, failure):
 
 @pytest.mark.parametrize("changed", [None, "local", "erp", "owner"])
 def test_approval_revalidates_and_never_claims_success(context, changed):
+    """
+    Cổng giả chỉ có `doc_don` (không có năng lực sửa) — dù `.env` của máy
+    đặt ERP_LOAI=erpnext, đề xuất còn hiệu lực vẫn rơi về xử lý tay, còn đề
+    xuất đã cũ (đơn đổi, sai hội thoại) thì KHÔNG thi hành và không giao
+    việc sửa tay theo một bức ảnh cũ.
+    """
     cid, order, args, proposal, erp = context
 
     async def run():
@@ -104,8 +110,11 @@ def test_approval_revalidates_and_never_claims_success(context, changed):
         if changed == "owner":
             dx["conversation_id"] = uuid4()
         ok, result, error, _ = await api._thi_hanh(dx, {"ten_dang_nhap": "tester"})
-        assert not ok and error
-        assert result == {"can_xu_ly_thu_cong": True, "da_sua": False}
+        assert not ok and error and result["da_sua"] is False
+        if changed is None:
+            assert result["can_xu_ly_thu_cong"] is True
+        else:
+            assert not result.get("can_xu_ly_thu_cong")
     asyncio.run(run())
 
 
@@ -120,9 +129,12 @@ def test_business_permission_required(monkeypatch):
 
 
 def test_support_flag_and_dispatch(monkeypatch):
-    assert not uy_quyen.DANH_MUC["sua_don"].ho_tro
-    assert uy_quyen.DANH_MUC["sua_don"].quyen_thi_hanh == "don.sua"
-    assert asyncio.run(uy_quyen.phan_loai_cong_cu("de_xuat_sua_don")) == "de_xuat_thu_cong"
+    hd = uy_quyen.DANH_MUC["sua_don"]
+    assert hd.ho_tro and hd.cau_hinh_duoc and hd.mac_dinh == "co_phe_duyet"
+    assert "tu_dong" not in hd.muc_cho_phep
+    assert hd.quyen_thi_hanh == "don.sua"
+    assert uy_quyen.CONG_CU_HANH_DONG["de_xuat_sua_don"] == "sua_don"
+    assert asyncio.run(uy_quyen.phan_loai_cong_cu("de_xuat_sua_don")) == "hanh_dong"
     assert any(t["name"] == "de_xuat_sua_don" for t in tools.TOOLS)
 
 
@@ -160,7 +172,7 @@ def test_erp_timeout_during_approval(context):
         ok, result, error, _ = await api._thi_hanh(dict(
             hanh_dong="sua_don", conversation_id=cid, order_id=order["id"],
             tham_so=data["tham_so"], de_xuat=data["de_xuat"]), {})
-        assert not ok and not result and "sensitive" not in error
+        assert not ok and result == {"da_sua": False} and "sensitive" not in error
         assert "đối soát" in error
     asyncio.run(run())
 
@@ -173,11 +185,16 @@ def test_ineligible_erp_status(context, status):
     proposal.assert_not_awaited()
 
 
-@pytest.mark.parametrize("docstatus,status", [(0, "Draft"), (1, "To Deliver and Bill")])
-def test_5b_no_verified_capability_requires_manual(context, docstatus, status):
-    """Not a test of successful ERP edits: the supported fallback must not lie."""
+@pytest.mark.parametrize("loai", ["tep", "odoo", "erpnext"])
+def test_khong_co_duong_tu_dong_thi_xu_ly_tay(context, monkeypatch, loai):
+    """
+    ERP không phải ERPNext, hoặc là ERPNext mà cổng không có năng lực sửa:
+    duyệt chỉ chuyển sang chờ xử lý tay — không giả thành công, không ghi gì.
+    """
+    from agent.config import settings
+
     cid, order, args, proposal, erp = context
-    erp.return_value.update(docstatus=docstatus, status=status)
+    monkeypatch.setattr(settings, "erp_loai", loai)
 
     async def run():
         assert (await service.de_xuat_sua_don(args, cid))["da_de_xuat"]
@@ -186,9 +203,28 @@ def test_5b_no_verified_capability_requires_manual(context, docstatus, status):
             hanh_dong="sua_don", conversation_id=cid, order_id=order["id"],
             tham_so=data["tham_so"], de_xuat=data["de_xuat"]), {})
         assert not ok and result["can_xu_ly_thu_cong"] and not result["da_sua"]
-        assert ("Draft" if docstatus == 0 else "Update Items") in reason
-        for dependency in ("Delivery Note", "Sales Invoice", "Payment", "Stock Reservation"):
-            assert dependency in reason
-        assert "amendment" in reason if docstatus == 1 else "validation" in reason
-        assert erp.await_count == 2  # read at proposal and at approval; no write method exists
+        assert reason.startswith("CHƯA sửa đơn")
+        assert (loai in reason) if loai != "erpnext" else ("năng lực sửa" in reason)
+        assert erp.await_count == 2  # đọc lúc đề xuất và lúc duyệt; cổng giả không có hàm ghi
     asyncio.run(run())
+
+
+def test_de_xuat_mang_van_tay_va_phien_ban(context):
+    cid, order, args, proposal, _ = context
+    asyncio.run(service.de_xuat_sua_don(args, cid))
+    ts = proposal.call_args.kwargs["tham_so"]
+    assert ts["phien_ban"] == service.PHIEN_BAN_DE_XUAT_SUA
+    assert ts["van_tay"] == service.van_tay(proposal.call_args.kwargs["de_xuat"]["truoc"])
+    assert proposal.call_args.kwargs["de_xuat"]["sau"]["tong_tien"] == 200
+
+
+def test_muc_khong_su_dung_chan_de_xuat(context, monkeypatch):
+    """Quản trị đặt «Sửa đơn» = Không sử dụng: AI không tạo đề xuất, chuyển người."""
+    cid, _, args, proposal, _ = context
+    chan = AsyncMock(return_value={"bi_chan": True, "can_chuyen_nhan_vien": True})
+    monkeypatch.setattr(uy_quyen, "chan_chuyen_nguoi", chan)
+    kq = asyncio.run(service.de_xuat_sua_don(
+        args, cid, quyet=uy_quyen.QuyetDinh("sua_don", "tu_dong", "khong_su_dung")))
+    assert kq["can_chuyen_nhan_vien"]
+    proposal.assert_not_awaited()
+    chan.assert_awaited_once()

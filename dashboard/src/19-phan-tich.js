@@ -889,8 +889,7 @@ document.addEventListener("click", async (ev) => {
   const cid = b.dataset.doiUuTien;
   const d = await hoiHop({
     tieu_de: "Đổi mức ưu tiên",
-    phu: "Nâng ưu tiên rút hạn SLA đang chạy (tính từ bây giờ, không trễ hơn hạn cũ). "
-      + "Hạ ưu tiên KHÔNG kéo dài hạn của lượt này — mức mới áp dụng khi hội thoại mở lại.",
+    phu: "Nâng ưu tiên rút ngắn hạn SLA. Hạ ưu tiên không kéo dài hạn hiện tại.",
     truong: [
       {
         name: "uu_tien", label: "Mức mới", type: "select", value: b.dataset.uuTien,

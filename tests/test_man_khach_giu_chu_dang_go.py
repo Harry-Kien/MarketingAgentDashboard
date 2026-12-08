@@ -22,6 +22,7 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 GOC = Path(__file__).resolve().parent.parent
 APP_JS = GOC / "dashboard" / "app.js"
@@ -318,7 +319,7 @@ def test_c360_modal_4_tab_khong_giat_khi_polling_va_ton_trong_quyen():
         run().catch(e => { console.error(e); process.exitCode = 1; });
         """
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout.strip().splitlines()[-1])
     # Lần mở đầu: khung "Đang tải" + một lần vẽ hồ sơ; polling sau đó không vẽ lại.

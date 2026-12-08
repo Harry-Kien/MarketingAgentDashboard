@@ -522,6 +522,104 @@ class NguonErpNext(TapPhuongThucErpNextV2):
         )
         return dict(co[0]) if co else None
 
+    # --- SỬA đơn đã submit ("Update Items") -----------------------------
+    #
+    # Ba hàm dưới là năng lực `NguonSuaDonERP` (hop_dong.py). Đã chạy thật
+    # trên ERPNext 15.120 TEST ngày 03.12.2026: đổi số lượng, thêm dòng, bỏ
+    # dòng đều cập nhật `reserved_qty` của Bin và `grand_total`; lỗi kiểm
+    # (dòng/mã không có) trả 4xx và KHÔNG ghi nửa chừng — Frappe cuộn lại
+    # cả yêu cầu.
+
+    async def doc_don_day_du(self, erp_ma_don: str) -> dict:
+        """Sales Order đầy đủ, kèm bảng `items` (tên dòng, đã giao, đã lập HĐ).
+
+        Khác `doc_don` (danh sách 4 trường): sửa đơn cần TÊN DÒNG con để
+        "Update Items" sửa đúng dòng ấy thay vì xoá rồi thêm — xoá dòng đã
+        giữ chỗ rồi thêm lại là mất dấu `delivered_qty` của dòng cũ.
+        """
+        ma = str(erp_ma_don or "").strip()
+        if not ma:
+            raise TuChoiERP("Thiếu mã Sales Order ERPNext")
+        try:
+            res = await self._client.get(
+                f"/api/resource/Sales%20Order/{quote(ma, safe='')}",
+                headers=self._headers,
+            )
+        except httpx.HTTPError as exc:
+            raise LoiERP(f"Không gọi được ERPNext: {exc}") from exc
+        if res.status_code == 404:
+            raise TuChoiERP(f"ERPNext không có Sales Order {ma}")
+        if res.status_code in (408, 429) or res.status_code >= 500:
+            raise LoiERP(f"ERPNext trả {res.status_code} khi đọc Sales Order")
+        if res.status_code >= 400:
+            raise TuChoiERP(_thong_diep_loi(res))
+        return _doc_json_dict(res, "đọc Sales Order")
+
+    async def chung_tu_phu_thuoc(self, erp_ma_don: str) -> dict[str, list[str]]:
+        """Phiếu giao / hoá đơn (kể cả NHÁP) đang trỏ vào Sales Order này.
+
+        Kể cả nháp: "Update Items" không nhìn phiếu nháp, nên sửa đơn xong
+        thì phiếu giao nháp vẫn mang số lượng CŨ — kho đóng gói theo phiếu
+        ấy và khách nhận sai số hàng. `per_delivered = 0` không bắt được
+        chuyện này vì nháp chưa tính vào đó.
+        """
+        giao = await self._lay(
+            "Delivery Note",
+            [["Delivery Note Item", "against_sales_order", "=", erp_ma_don],
+             ["docstatus", "<", 2]],
+            ["name"],
+        )
+        hoa_don = await self._lay(
+            "Sales Invoice",
+            [["Sales Invoice Item", "sales_order", "=", erp_ma_don],
+             ["docstatus", "<", 2]],
+            ["name"],
+        )
+        return {
+            "phieu_giao": sorted({str(r["name"]) for r in giao if r.get("name")}),
+            "hoa_don": sorted({str(r["name"]) for r in hoa_don if r.get("name")}),
+        }
+
+    async def sua_dong_don(self, erp_ma_don: str, dong: list[dict]) -> None:
+        """Gọi "Update Items" của ERPNext cho một Sales Order ĐÃ SUBMIT.
+
+        `dong` là TOÀN BỘ dòng sau khi sửa: dòng có `docname` là dòng cũ
+        được sửa; dòng không có là dòng mới; dòng cũ vắng mặt bị XOÁ. Đó là
+        luật của chính ERPNext (`validate_and_delete_children`), nên tầng
+        trên phải gửi đủ, không gửi "chỉ phần đổi".
+
+        VÌ SAO KHÔNG PUT THẲNG `items` NHƯ ĐƠN NHÁP
+        ------------------------------------------
+        Đơn đã submit thì PUT bị từ chối ("Cannot edit submitted document"),
+        và huỷ-rồi-sửa bản sửa đổi (amend) đẻ ra MỘT SALES ORDER MỚI tên
+        khác — mọi thứ trỏ về tên cũ (vận đơn, đối soát, `orders.erp_ma_don`)
+        đứt. "Update Items" sửa tại chỗ, giữ tên, và tự cập nhật giữ chỗ kho.
+
+        NÉM, KHÔNG TRẢ THẤT BẠI: 4xx là ERP từ chối (TuChoiERP — câu trả lời,
+        thử lại vẫn vậy); mạng đứt / 5xx là KHÔNG BIẾT đã ghi chưa (LoiERP) —
+        tầng trên phải ĐỌC LẠI đơn để biết, không được gửi lại mù.
+        """
+        ma = str(erp_ma_don or "").strip()
+        if not ma or not dong:
+            raise TuChoiERP("Thiếu mã Sales Order hoặc dòng hàng để sửa")
+        try:
+            res = await self._client.post(
+                "/api/method/erpnext.controllers.accounts_controller.update_child_qty_rate",
+                data={
+                    "parent_doctype": "Sales Order",
+                    "trans_items": json.dumps(dong, ensure_ascii=False),
+                    "parent_doctype_name": ma,
+                    "child_docname": "items",
+                },
+                headers=self._headers,
+            )
+        except httpx.HTTPError as exc:
+            raise LoiERP(f"Mất kết nối khi sửa Sales Order {ma}: {exc}") from exc
+        if res.status_code in (408, 429) or res.status_code >= 500:
+            raise LoiERP(f"ERPNext {res.status_code} khi sửa Sales Order {ma}")
+        if res.status_code >= 400:
+            raise TuChoiERP(_thong_diep_loi(res))
+
     async def doc_van_don(self, erp_ma_don: str) -> dict:
         """Đọc các custom field vận chuyển của đúng một Sales Order.
 

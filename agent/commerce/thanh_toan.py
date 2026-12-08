@@ -4,7 +4,7 @@ Dịch vụ Sổ thanh toán vận hành append-only & Hợp đồng đối soá
 NGUYÊN TẮC BẤT BIẾN TÀI CHÍNH & PHÂN TÁCH TRỤC TRẠNG THÁI
 ---------------------------------------------------------
 1. Bảng `payment_transactions` là sổ giao dịch **append-only** (cưỡng chế bởi cả trigger PostgreSQL
-   `payment_transactions_chi_them` trong migration `0075` lẫn tầng dịch vụ: không `UPDATE`, không `DELETE`).
+   `payment_transactions_chi_them` trong migration `0080` lẫn tầng dịch vụ: không `UPDATE`, không `DELETE`).
 2. `amount_vnd` bắt buộc là số nguyên dương (`StrictInt > 0`); dưới khóa `orders FOR UPDATE`, kiểm tra cứng
    `amount_vnd <= remaining_payable_vnd` (`payable_total_vnd - actual_received_vnd`) để chặn tuyệt đối thu vượt
    tổng khách phải trả hoặc cộng trùng đồng thời.

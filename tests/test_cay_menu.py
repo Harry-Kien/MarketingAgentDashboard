@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -30,7 +31,8 @@ CAI_DAT = [("cauhinhchung", "Cấu hình chung"), ("cauhinhai", "Cấu hình AI 
 TAB = {
     "sanpham": ["sp-danh-sach", "sp-khuyen-mai"],
     "congviec": ["cv-ca-truc", "cv-danh-sach"],
-    "cauhinhchung": ["cc-nhan", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
+    # `cc-tin-tu-dong` (d8aa244): Tin nhắn tự động tách khỏi Quy tắc tự động.
+    "cauhinhchung": ["cc-nhan", "cc-tin-tu-dong", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
     "cauhinhai": ["ai-co-ban", "ai-tri-thuc", "ai-ky-nang", "ai-chinh-sach", "ai-phong-thu"],
     # Bốn khu (UX-13-08): tài khoản, vai trò, lịch sử, lịch ca.
     "nhansu": ["ns-nhan-vien", "ns-vai-tro", "ns-lich-su", "ns-lich-ca"],
@@ -186,7 +188,7 @@ def test_gan_khe_chay_that_trong_node():
     ra.hongKhongGan = daGan("cc-nhan") === false;
     console.log(JSON.stringify(ra));
     """.replace("__MA__", ma)
-    kq = subprocess.run(["node", "-e", kich_ban], capture_output=True, text=True,
+    kq = chay_node("node", kich_ban, capture_output=True, text=True,
                         encoding="utf-8", timeout=60)
     assert kq.returncode == 0, kq.stderr
     import json
@@ -368,13 +370,19 @@ def test_moi_nhom_khoa_moi_deu_co_cho_hien():
     Nhóm khoá chỉ hiện khi có ô `data-api-cac-nhom` nhận nó. Thêm một nhóm
     mới vào cau_hinh_dong mà quên chỗ hiện thì khoá ấy không ai sửa được từ
     dashboard — và không có gì báo. Chỉ csat/thanh_toan được cố ý vắng.
+    Nhóm `nhan` có khối RIÊNG trong tab Thẻ phân loại — test canh rằng khối
+    ấy vẽ đủ từng khoá của nhóm.
     """
     from agent import cau_hinh_dong
 
     o = re.findall(r'data-api-cac-nhom="([^"]+)"', HTML)
     co_cho = {x.strip() for ds in o for x in ds.split(",")}
     nhom = {m.nhom for m in cau_hinh_dong.DANH_MUC.values()}
-    assert nhom - co_cho == {"csat", "thanh_toan"}, nhom - co_cho
+    assert nhom - co_cho == {"csat", "thanh_toan", "nhan"}, nhom - co_cho
+    khoi = JS[JS.index("function _tuyChonNhanHtml"):JS.index("async function _doiTuyChonNhan")]
+    for m in cau_hinh_dong.DANH_MUC.values():
+        if m.nhom == "nhan":
+            assert f'data-ql-tuy="{m.khoa}"' in khoi, m.khoa
 
 
 # ------------------------------------------------------------ vòng làm mới theo tab

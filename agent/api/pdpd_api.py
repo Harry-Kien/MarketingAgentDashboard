@@ -11,9 +11,9 @@ from uuid import UUID
 from fastapi import (APIRouter, Depends, HTTPException)
 from pydantic import BaseModel, Field
 
+from agent.core.xac_thuc import duoc_phep
 from agent.config import settings
 from agent.core import du_lieu_ca_nhan, yeu_cau_chu_the
-from agent.core.xac_thuc import duoc_phep
 
 from .phu_thuoc import (
     can_quyen,

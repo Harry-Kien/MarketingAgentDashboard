@@ -14,6 +14,9 @@ chọn là mời người ta bấm vào một lỗi 422.
 
 Gắn/gỡ nhãn KHÔNG nằm ở đây: nhãn hội thoại ở `hoi_thoai_nhan.py` (chốt
 kênh của hội thoại), nhãn khách ở `contacts.py` (chốt kênh của khách).
+
+Trên giao diện hai loại mang tên "Thẻ hội thoại" và "Thẻ khách hàng" (kiểu
+"Phân loại" của Zalo); mã nội bộ giữ `hoi_thoai`/`khach`.
 """
 from __future__ import annotations
 
@@ -26,7 +29,11 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import nhan as nhan_loi
+from agent.core import pham_vi
+from agent.core.lien_he_nhom import sql_khong_phai_nhom
+from agent.core.xac_thuc import duoc_phep
 
+from .contacts import get_muc_tam_nhin
 from .routes import can_quyen
 
 router = APIRouter(prefix="/api/nhan", tags=["nhan"])
@@ -37,7 +44,18 @@ class NhanTaoIn(BaseModel):
     ten: str = Field(min_length=1, max_length=200)
     mau: str | None = None
     mo_ta: str = Field("", max_length=nhan_loi.MO_TA_TOI_DA)
-    thu_tu: int = Field(100, ge=0, le=10000)
+    # Bỏ trống = đứng cuối danh sách đã xếp.
+    thu_tu: int | None = Field(None, ge=0, le=10000)
+
+
+class ThuTuIn(BaseModel):
+    """Thứ tự MỚI của TOÀN BỘ thẻ một loại, từ trên xuống."""
+    loai: str
+    ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+class BoGoiYIn(BaseModel):
+    loai: str
 
 
 class NhanSuaIn(BaseModel):
@@ -46,10 +64,13 @@ class NhanSuaIn(BaseModel):
     mọi chỗ đã gắn thành sai chỗ — khoá ngoại hai cột (nhan_id, loai) của
     0056 cũng chặn việc ấy ở CSDL.
     """
-    ten: str = Field(min_length=1, max_length=200)
-    mau: str
-    mo_ta: str = Field("", max_length=nhan_loi.MO_TA_TOI_DA)
-    thu_tu: int = Field(100, ge=0, le=10000)
+    # Trường bỏ trống = GIỮ NGUYÊN. Đổi tên/đổi màu ngay trên dòng chỉ gửi
+    # đúng thứ đổi; trước đây `thu_tu` mặc định 100 nên mỗi lần đổi màu là
+    # thẻ nhảy khỏi chỗ người ta vừa kéo nó tới.
+    ten: str | None = Field(None, min_length=1, max_length=200)
+    mau: str | None = None
+    mo_ta: str | None = Field(None, max_length=nhan_loi.MO_TA_TOI_DA)
+    thu_tu: int | None = Field(None, ge=0, le=10000)
 
 
 def _actor(nguoi: dict) -> str:
@@ -67,6 +88,11 @@ def _loi(exc: Exception) -> HTTPException:
 _SQL_DANH_MUC = """
     SELECT n.*,
            (SELECT count(*) FROM hoi_thoai_gan_nhan g WHERE g.nhan_id = n.id) AS so_hoi_thoai,
+           -- "Đang mở" là con số người quản lý cần khi đổi tên hay ngừng
+           -- một thẻ: bao nhiêu vụ việc CÒN chạy đang mang nó.
+           (SELECT count(*) FROM hoi_thoai_gan_nhan g
+              JOIN conversations cv ON cv.id = g.conversation_id
+             WHERE g.nhan_id = n.id AND cv.state IN ('open', 'pending')) AS so_hoi_thoai_mo,
            (SELECT count(*) FROM khach_gan_nhan g WHERE g.nhan_id = n.id) AS so_khach,
            (SELECT count(*) FROM quy_tac_tu_dong q
              WHERE strpos(q.dieu_kien::text, n.id::text) > 0
@@ -90,28 +116,135 @@ async def danh_muc(
         "nhan": [nhan_loi.dong(r) for r in rows],
         "loai": [{"ma": k, "ten": nhan_loi.TEN_LOAI[k]} for k in nhan_loi.LOAI],
         "bang_mau": list(nhan_loi.BANG_MAU),
+        "bang_mau_chon": [{"ten": t, "mau": m} for t, m in nhan_loi.BANG_MAU_CHON],
+        "bo_goi_y": {k: [t for t, _ in v] for k, v in nhan_loi.BO_GOI_Y.items()},
     }
 
 
-async def _dang_dung(loai: str) -> dict[str, Any]:
+def _cai_dat(nguoi: dict, loai: str) -> dict[str, Any]:
+    """
+    Tuỳ chọn thẻ người trực CẦN BIẾT để vẽ đúng — đọc được bằng quyền đọc
+    hội thoại/khách, không đòi `cau_hinh.doc`. `duoc_tao` tính bằng chính
+    hàm máy chủ dùng để chặn (`duoc_tao_khi_gan`).
+    """
+    return {
+        "duoc_tao": nhan_loi.duoc_tao_khi_gan(nguoi.get("quyen"), loai),
+        "toi_da_hoi_thoai": nhan_loi.toi_da_hoi_thoai(),
+        "hien_the_khach": nhan_loi.hien_the_khach(),
+        "bang_mau_chon": [{"ten": t, "mau": m} for t, m in nhan_loi.BANG_MAU_CHON],
+    }
+
+
+async def _dang_dung(loai: str) -> list[dict[str, Any]]:
     rows = await db.fetch(
         "SELECT id, loai, ten, mau, mo_ta, dang_dung, thu_tu FROM nhan "
         "WHERE loai = $1 AND dang_dung ORDER BY thu_tu, lower(ten)", loai)
-    return {"nhan": [nhan_loi.dong(r) for r in rows]}
+    return [nhan_loi.dong(r) for r in rows]
 
 
 @router.get("/hoi-thoai")
 async def nhan_hoi_thoai_dang_dung(
-    _q: dict = Depends(can_quyen("hoi_thoai.doc")),
+    nguoi: dict = Depends(can_quyen("hoi_thoai.doc")),
 ) -> dict[str, Any]:
-    return await _dang_dung("hoi_thoai")
+    return {"nhan": await _dang_dung("hoi_thoai"), "cai_dat": _cai_dat(nguoi, "hoi_thoai")}
 
 
 @router.get("/khach")
 async def nhan_khach_dang_dung(
-    _q: dict = Depends(can_quyen("khach.doc")),
+    nguoi: dict = Depends(can_quyen("khach.doc")),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
-    return await _dang_dung("khach")
+    """
+    Thẻ khách đang dùng, kèm `so` = số khách NGƯỜI NÀY THẤY mang thẻ — nuôi
+    ô lọc của màn Khách hàng. Đếm toàn cửa hàng là để nhân viên thấy "VIP
+    (40)", bấm vào ra 3 dòng, và nghĩ bộ lọc hỏng.
+    """
+    xem_het = duoc_phep(nguoi, "khach.xem_tat_ca")
+    loc, them = pham_vi.dieu_kien_khach(nguoi=nguoi, muc=muc, so_tham_so=3,
+                                        bi_danh="contact")
+    rows = await db.fetch(
+        f"""
+        SELECT n.id, n.loai, n.ten, n.mau, n.mo_ta, n.dang_dung, n.thu_tu,
+               (SELECT count(*) FROM khach_gan_nhan g
+                  JOIN contacts contact ON contact.id = g.contact_id
+                 WHERE g.nhan_id = n.id AND contact.status <> 'deleted'
+                   AND {loc} AND {sql_khong_phai_nhom("contact")}
+                   AND EXISTS (
+                       SELECT 1 FROM contact_points vp
+                       LEFT JOIN account_memberships vm
+                         ON vm.account_id = vp.channel_account_id AND vm.user_id = $2
+                       WHERE vp.contact_id = contact.id
+                         AND ($3 OR vm.user_id IS NOT NULL))) AS so
+        FROM nhan n
+        WHERE n.loai = $1 AND n.dang_dung
+        ORDER BY n.thu_tu, lower(n.ten)
+        """, "khach", UUID(str(nguoi["id"])), xem_het, *them)
+    return {"nhan": [nhan_loi.dong(r) for r in rows], "cai_dat": _cai_dat(nguoi, "khach")}
+
+
+@router.patch("/thu-tu")
+async def sap_xep_nhan(body: ThuTuIn,
+                       nguoi: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str, Any]:
+    """
+    Xếp lại thứ tự hiển thị của MỘT loại thẻ (kéo thả / ↑↓ ở Quản lý thẻ).
+
+    Chỉ đổi `thu_tu` — id giữ nguyên, nên quy tắc tự động (tham chiếu id)
+    không gãy. Đòi ĐỦ mọi thẻ của loại ấy: gửi thiếu nghĩa là màn hình đang
+    cầm danh sách cũ (người khác vừa thêm thẻ) — xếp theo nó là đẩy thẻ mới
+    về một chỗ không ai chọn. 409 để tải lại, không đoán.
+    """
+    if body.loai not in nhan_loi.LOAI:
+        raise HTTPException(422, f"loai phải là một trong: {', '.join(nhan_loi.LOAI)}")
+    if len(set(body.ids)) != len(body.ids):
+        raise HTTPException(422, "Danh sách thứ tự có thẻ lặp lại.")
+    async with db.pool().acquire() as conn:
+        async with conn.transaction():
+            cu = await conn.fetch(
+                "SELECT id, ten, thu_tu FROM nhan WHERE loai = $1 "
+                "ORDER BY thu_tu, lower(ten) FOR UPDATE", body.loai)
+            if {r["id"] for r in cu} != set(body.ids):
+                raise HTTPException(409, "Danh sách thẻ vừa thay đổi — tải lại rồi xếp lại.")
+            ten = {r["id"]: r["ten"] for r in cu}
+            await conn.executemany(
+                "UPDATE nhan SET thu_tu = $2, sua_luc = now() WHERE id = $1",
+                [(i, min(10000, (k + 1) * 10)) for k, i in enumerate(body.ids)])
+            await nhan_loi.ghi_su_kien(conn, "nhan.sap_xep", _actor(nguoi), None, {
+                "loai": body.loai,
+                "truoc": [r["ten"] for r in cu],
+                "sau": [ten[i] for i in body.ids],
+            })
+    return {"nhan": await _dang_dung(body.loai)}
+
+
+@router.post("/bo-goi-y", status_code=201)
+async def tao_bo_goi_y(body: BoGoiYIn,
+                       nguoi: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str, Any]:
+    """
+    Thêm bộ thẻ gợi ý cho CSKH. Chỉ tạo tên CHƯA có (không phân biệt hoa
+    thường, tính cả thẻ đang ngừng) — bấm lần hai không tạo gì, và "vip"
+    sẵn có không thành hai thẻ "VIP"/"vip".
+    """
+    if body.loai not in nhan_loi.LOAI:
+        raise HTTPException(422, f"loai phải là một trong: {', '.join(nhan_loi.LOAI)}")
+    tao_moi: list[dict[str, Any]] = []
+    async with db.pool().acquire() as conn:
+        async with conn.transaction():
+            # Khoá theo loại: hai quản trị bấm cùng lúc thì người sau thấy
+            # tên đã có, không đâm vào chỉ mục duy nhất giữa chừng.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 56))",
+                               "nhan.bo_goi_y." + body.loai)
+            co = {str(r["t"]) for r in await conn.fetch(
+                "SELECT lower(ten) AS t FROM nhan WHERE loai = $1", body.loai)}
+            thu_tu = await nhan_loi.thu_tu_cuoi(conn, body.loai)
+            for ten, mau in nhan_loi.BO_GOI_Y[body.loai]:
+                if ten.lower() in co:
+                    continue
+                r = await nhan_loi.tao(
+                    conn, loai=body.loai, ten=ten, mau=mau, mo_ta="", thu_tu=thu_tu,
+                    tao_boi=UUID(str(nguoi["id"])), actor=_actor(nguoi), nguon="bo_goi_y")
+                thu_tu = min(10000, thu_tu + 10)
+                tao_moi.append(nhan_loi.dong(r))
+    return {"tao": tao_moi, "bo_qua": len(nhan_loi.BO_GOI_Y[body.loai]) - len(tao_moi)}
 
 
 async def _trung_ten(conn, loai: str, ten: str, tru_id: UUID | None = None) -> None:
@@ -144,17 +277,15 @@ async def tao_nhan(body: NhanTaoIn,
             if mau is None:
                 so = await conn.fetchval("SELECT count(*) FROM nhan WHERE loai = $1", body.loai)
                 mau = nhan_loi.BANG_MAU[int(so) % len(nhan_loi.BANG_MAU)]
+            thu_tu = (body.thu_tu if body.thu_tu is not None
+                      else await nhan_loi.thu_tu_cuoi(conn, body.loai))
             try:
-                r = await conn.fetchrow(
-                    "INSERT INTO nhan (loai, ten, mau, mo_ta, thu_tu, tao_boi) "
-                    "VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
-                    body.loai, ten, mau, body.mo_ta.strip(), body.thu_tu,
-                    UUID(str(nguoi["id"])))
+                r = await nhan_loi.tao(
+                    conn, loai=body.loai, ten=ten, mau=mau, mo_ta=body.mo_ta.strip(),
+                    thu_tu=thu_tu, tao_boi=UUID(str(nguoi["id"])), actor=_actor(nguoi))
             except asyncpg.UniqueViolationError as exc:
                 # Hai người tạo cùng lúc: kiểm ở trên không thấy, chỉ mục bắt.
                 raise HTTPException(409, f"Đã có nhãn «{ten}».") from exc
-            await nhan_loi.ghi_su_kien(conn, "nhan.tao", _actor(nguoi), r["id"],
-                                        {"loai": body.loai, "ten": ten, "mau": mau})
     return nhan_loi.dong(r)
 
 
@@ -162,8 +293,8 @@ async def tao_nhan(body: NhanTaoIn,
 async def sua_nhan(nhan_id: UUID, body: NhanSuaIn,
                    nguoi: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str, Any]:
     try:
-        ten = nhan_loi.chuan_ten(body.ten)
-        mau = nhan_loi.chuan_mau(body.mau)
+        ten = nhan_loi.chuan_ten(body.ten) if body.ten is not None else None
+        mau = nhan_loi.chuan_mau(body.mau) if body.mau is not None else None
     except nhan_loi.NhanHong as exc:
         raise _loi(exc) from exc
     async with db.pool().acquire() as conn:
@@ -171,12 +302,15 @@ async def sua_nhan(nhan_id: UUID, body: NhanSuaIn,
             cu = await conn.fetchrow("SELECT * FROM nhan WHERE id = $1 FOR UPDATE", nhan_id)
             if cu is None:
                 raise HTTPException(404, "Không có nhãn này.")
+            ten = ten if ten is not None else cu["ten"]
             await _trung_ten(conn, cu["loai"], ten, nhan_id)
             try:
                 r = await conn.fetchrow(
                     "UPDATE nhan SET ten=$2, mau=$3, mo_ta=$4, thu_tu=$5, sua_luc=now() "
                     "WHERE id=$1 RETURNING *",
-                    nhan_id, ten, mau, body.mo_ta.strip(), body.thu_tu)
+                    nhan_id, ten, mau if mau is not None else cu["mau"],
+                    body.mo_ta.strip() if body.mo_ta is not None else cu["mo_ta"],
+                    body.thu_tu if body.thu_tu is not None else cu["thu_tu"])
             except asyncpg.UniqueViolationError as exc:
                 raise HTTPException(409, f"Đã có nhãn «{ten}».") from exc
             # Ghi CẢ giá trị cũ: "nhãn này trước kia tên gì" là câu hỏi

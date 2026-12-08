@@ -53,7 +53,7 @@ NHOM = ("tu_van", "don_hang", "sau_ban", "con_nguoi")
 KHONG_TAT_DUOC = frozenset({"chuyen_nhan_vien"})
 
 
-# ĐỌC: ══ 11 NĂNG LỰC CỦA AGENT — đọc bảng này là hiểu ý đồ nghiệp vụ ═════
+# ĐỌC: ══ 13 NĂNG LỰC CỦA AGENT — đọc bảng này là hiểu ý đồ nghiệp vụ ═════
 # ĐỌC:
 # ĐỌC: Mỗi kỹ năng khai báo HAI CHỖ, và có test bắt hai chỗ phải khớp:
 # ĐỌC:   TOOLS trong core/tools.py  → viết cho MÔ HÌNH đọc (tham số, khi nào dùng)
@@ -62,12 +62,13 @@ KHONG_TAT_DUOC = frozenset({"chuyen_nhan_vien"})
 # ĐỌC: Trường đáng đọc nhất là `tat_thi_mat_gi` — nó nói hậu quả bằng tiếng
 # ĐỌC: Việt cho người bấm nút, không phải cho lập trình viên.
 # ĐỌC:
-# ĐỌC: Đếm theo nhóm: 4 tư vấn · 4 sau bán · 1 đơn hàng · 1 marketing · 1 con người
-# ĐỌC: Đếm theo rủi ro: 6 `doc` · 4 `ghi_nhan` · ĐÚNG MỘT `hanh_dong` (tao_don_hang)
+# ĐỌC: Đếm theo nhóm: 4 tư vấn · 5 sau bán · 2 đơn hàng · 2 con người
+# ĐỌC: Đếm theo rủi ro: 6 `doc` · 5 `ghi_nhan` · HAI `hanh_dong` (tao_don_hang,
+# ĐỌC: tao_van_don — hai việc ra ngoài hệ thống, không đảo ngược được)
 SO_DANG_KY: tuple[KyNang, ...] = (
     KyNang(
         ten="de_xuat_sua_don", nhom="sau_ban", muc_rui_ro="ghi_nhan",
-        tom_tat="Đề xuất sửa số lượng, chờ duyệt và xử lý thủ công; KHÔNG sửa đơn.",
+        tom_tat="Đề xuất sửa số lượng chờ người duyệt; AI KHÔNG tự sửa đơn.",
         tat_thi_mat_gi="Yêu cầu sửa đơn chuyển nhân viên, không tạo thẻ đề xuất.",
     ),
     KyNang(
@@ -159,6 +160,28 @@ SO_DANG_KY: tuple[KyNang, ...] = (
         can_erp=True,
     ),
     KyNang(
+        ten="tao_van_don",
+        nhom="don_hang",
+        # `hanh_dong`: vận đơn thật ra NGOÀI hệ thống, tốn phí hãng và không
+        # xoá được — đúng nghĩa mức này. Xếp thấp hơn là màu cảnh báo nói dối.
+        muc_rui_ro="hanh_dong",
+        tom_tat="Gửi đơn đã chốt của chính khách sang hãng GHN/GHTK, qua bốn chốt của nút «Tạo vận đơn».",
+        tat_thi_mat_gi=(
+            "Agent không tự tạo vận đơn nữa — mọi vận đơn do nhân viên bấm ở màn "
+            "Đơn hàng. Đơn đã chốt nằm chờ tới khi có người rảnh tay."
+        ),
+    ),
+    KyNang(
+        ten="tao_cong_viec",
+        nhom="con_nguoi",
+        muc_rui_ro="ghi_nhan",
+        tom_tat="Tạo việc nội bộ cho nhân viên khi có việc ngoài nhắn tin cần người làm.",
+        tat_thi_mat_gi=(
+            "Việc ngoài nhắn tin (gọi lại khách, kiểm hàng) chỉ còn nằm trong đoạn "
+            "chat — không vào màn Công việc, không ai được báo."
+        ),
+    ),
+    KyNang(
         ten="chuyen_nhan_vien",
         nhom="con_nguoi",
         muc_rui_ro="ghi_nhan",
@@ -182,5 +205,5 @@ def khai_bao(ten: str) -> KyNang | None:
 
 
 def ten_ky_nang_co_san() -> frozenset[str]:
-    """Tên của 11 kỹ năng viết sẵn trong mã — dùng để chặn plugin trùng tên."""
+    """Tên của các kỹ năng viết sẵn trong mã — dùng để chặn plugin trùng tên."""
     return frozenset(k.ten for k in SO_DANG_KY)

@@ -94,6 +94,7 @@ function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
     tao_van_don: "Chỉ tạo vận đơn khi thoả trọn bộ tiền điều kiện cứng OPEN-08.",
     huy_van_don: "Chỉ gửi yêu cầu huỷ vận đơn trước điểm bàn giao vận chuyển (OPEN-09).",
     tiep_nhan_doi_tra: "Chỉ tiếp nhận hồ sơ đổi trả cho đơn đã giao; không tự duyệt đổi trả hay hoàn tiền.",
+    tao_cong_viec: "Tự tạo việc nội bộ gắn hội thoại (chưa phân công); trùng tiêu đề với việc đang mở thì không tạo thêm.",
   };
   return {
     nhan: "Tự động có điều kiện",
@@ -106,10 +107,11 @@ function dxTinhQuyenHieuLuc(h, mucCauHinh, aiBat, cheDo) {
 const DX_DIEU_KIEN_NGAN = {
   tao_don: "Lên đơn từ giá danh mục và tồn kho sống khi khách đã xác nhận. Ở mức Tự động, đơn từ hạn mức trở lên vẫn chờ duyệt.",
   huy_don: "Huỷ đơn và trả kho với đơn chưa giao; không tự huỷ bên hệ thống kho/hãng vận chuyển. Ở mức Không sử dụng chỉ ghi nhận yêu cầu rồi chuyển nhân viên.",
-  sua_don: "Sửa đơn khi khách đã xác nhận, chưa có vận đơn hoạt động và chưa qua điểm bàn giao vận chuyển (OPEN-09).",
+  sua_don: "AI chỉ đề xuất. Người duyệt bấm Duyệt thì hệ thống sửa Sales Order trên ERPNext nếu đủ điều kiện (khách đã xác nhận, chưa có vận đơn, chưa qua bàn giao vận chuyển); không đủ thì chuyển xử lý thủ công.",
   tao_van_don: "Tạo vận đơn khi đơn đã xác nhận, giữ đủ tồn kho, địa chỉ hợp lệ và không trùng vận đơn hay kẹt đối soát (OPEN-08).",
   huy_van_don: "Yêu cầu huỷ vận đơn trước khi bưu tá lấy hàng (OPEN-09); sau bàn giao luôn chuyển nhân viên.",
   tiep_nhan_doi_tra: "Tiếp nhận yêu cầu đổi trả cho đơn đã giao; tuyệt đối không tự duyệt đổi trả hoặc hoàn tiền.",
+  tao_cong_viec: "Tạo việc nội bộ khi có việc ngoài nhắn tin cần người làm; không tạo khi chỉ chuyển hội thoại cho người.",
 };
 
 function dxTip(nhan, thanHtml) {
@@ -125,7 +127,10 @@ function dxHieuLucHtml(hl) {
 
 function dxDongHanhDong(h, sua, aiBat, cheDo) {
   const mucChon = h.muc_cau_hinh || h.muc;
-  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${["khong_su_dung", "co_phe_duyet", "tu_dong"].map((m) => `<option value="${m}"${m === mucChon ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
+  /* Chỉ mời những mức máy chủ nhận (`muc_cho_phep`): «Sửa đơn đã xác nhận»
+     không có Tự động — chọn rồi mới nhận 422 là mời người ta thử sai. */
+  const mucs = h.muc_cho_phep || ["khong_su_dung", "co_phe_duyet", "tu_dong"];
+  const o = `<select class="dx-chon" data-dx-muc="${esc(h.ma)}"${sua ? "" : " disabled"} aria-label="Quyền cấu hình cho ${esc(h.ten)}">${mucs.map((m) => `<option value="${m}"${m === mucChon ? " selected" : ""}>${esc(DX_NHAN_MUC[m])}</option>`).join("")}
   </select>`;
   const hl = dxTinhQuyenHieuLuc(h, mucChon, aiBat, cheDo);
   const moTa = DX_DIEU_KIEN_NGAN[h.ma] || [h.mo_ta, h.ghi_chu].filter(Boolean).join(" ");
@@ -222,7 +227,7 @@ async function ganChinhSachUyQuyen(goc) {
     );
     goc.innerHTML = `<section class="panel dx-chinh-sach dx-khung">
       <h2 class="panel__head"><span>Quyền thực thi nghiệp vụ</span>${tipNhom}</h2>
-      <div class="dx-ds">
+      <div>
         ${coTheCauHinh.map((h) => dxDongHanhDong(h, sua, aiBat, cheDo)).join("")}
         <div class="dx-muc">
           <div class="dx-hang">
@@ -339,6 +344,16 @@ function dxKetQua(d) {
   }
   if (d.trang_thai === "da_thuc_hien" && d.ket_qua) {
     const k = d.ket_qua;
+    if (k.qua === "tu_dong_erp") {
+      const t = k.truoc || {};
+      const s = k.sau || {};
+      const dongERP = [
+        `<b>Đã sửa Sales Order ${esc(k.erp_ma_don || "?")} trên ERPNext</b> — duyệt bởi ${esc(k.boi || "?")}`,
+        k.ma_don ? `Mã đơn ${esc(k.ma_don)}` : "",
+        t.tong_tien != null && s.tong_tien != null ? `Tổng: ${esc(dxTien(t.tong_tien))} → ${esc(dxTien(s.tong_tien))}` : "",
+      ].filter(Boolean);
+      return `<p class="row__sub">${dongERP.join("<br>")}</p>`;
+    }
     if (k.qua === "xu_ly_thu_cong") {
       const dongTC = [
         `<b>Đã xử lý thủ công bởi ${esc(k.boi || "?")}</b> (không tự động sửa ERPNext)`,
@@ -350,6 +365,10 @@ function dxKetQua(d) {
     }
     const dong = [
       k.ma_don ? `Mã đơn ${esc(k.ma_don)}` : "",
+      /* Tạo vận đơn / tạo công việc (GAP-17-02): người duyệt phải thấy CÁI
+         đã ra đời, không chỉ chữ "Đã thực hiện". */
+      k.ma_van_don ? `Mã vận đơn ${esc(k.ma_van_don)}${k.hang ? ` (${esc(String(k.hang).toUpperCase())})` : ""}` : "",
+      k.cong_viec_id ? `Đã tạo công việc «${esc(k.tieu_de || "")}» — xem ở màn Công việc` : "",
       k.qua === "man_don_hang" ? `Đã ${esc(k.viec || "xử lý")} ở màn Đơn hàng bởi ${esc(k.boi || "?")}` : "",
       k.can_huy_tay ? `⚠ ${esc(k.can_huy_tay)}` : "",
       k.can_hoan_tien ? `⚠ ${esc(k.can_hoan_tien)}` : "",
@@ -391,7 +410,8 @@ function veTheDeXuat(d) {
       <p class="row__sub"><b>Vì sao cần duyệt:</b> ${esc(d.ly_do_can_duyet)}</p>
       <div class="dx-the__hai">
         <div><h4 class="ctt__dau">Trước</h4>${dxTrangThaiDon(dx.truoc)}</div>
-        <div><h4 class="ctt__dau">${d.hanh_dong === "sua_don" ? "Khách yêu cầu — chưa sửa đơn" : "Sau khi thực hiện"}</h4>${dxTrangThaiDon(dx.sau)}</div>
+        <div><h4 class="ctt__dau">${d.hanh_dong !== "sua_don" ? "Sau khi thực hiện"
+          : d.trang_thai === "da_thuc_hien" ? "Sau khi sửa" : "Khách yêu cầu — chưa sửa đơn"}</h4>${dxTrangThaiDon(dx.sau)}</div>
       </div>
       <h4 class="ctt__dau">Căn cứ hệ thống đã kiểm</h4>
       ${(cc.nguon || []).length ? `<ul class="ctt__ds">${ds(cc.nguon)}</ul>` : '<p class="hint">Không có.</p>'}

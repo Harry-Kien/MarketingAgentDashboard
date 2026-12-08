@@ -9,7 +9,7 @@ Bộ kiểm thử xác minh gia cố mục tiêu (Targeted Acceptance Hardening)
 - V05: Phân loại kết quả giao dịch (`409 Stock Hold` đã commit so với `4xx` rollback xác định và timeout,
        cả thực thi trực tiếp lẫn đối soát `lookup_idempotency` / replay cùng key).
 - V07: Xác minh giới hạn an toàn kiến trúc (lịch chạy job đối soát voucher, khóa gửi `dh29:%` trước `WP-CM-01a`,
-       cấu hình `DA-03`/`DA-04`, không trùng số migration và nguyên vẹn checksum `0074`).
+       cấu hình `DA-03`/`DA-04`, không trùng số migration và nguyên vẹn checksum `0079` (trước tích hợp BA-AI là `0074`)).
 
 Môi trường bắt buộc: CSDL tạm `kt_wppe07a_*` trên PostgreSQL `:5433` + ERPNext sandbox `:8081` (`poc.kiemthu.local`).
 """
@@ -1067,9 +1067,9 @@ def test_v07_kiem_chung_gioi_han_an_toan_kien_truc_lich_voucher_outbox_uat_da04_
     2. `commerce_dh29_dispatch_enabled=False` mặc định chặn `PostgresOutboxRepository.claim` bốc job `dh29:%`
        gửi ra ngoài khi `D-02` chưa đóng, nhưng vẫn bốc bình thường job tin nhắn nhân viên.
     3. Tham số `DA-03` / `DA-04` đúng mặc định (`1800s`, `60s`, `max_attempts=5`, `backoff=2..300s`) & cấu hình được.
-    4. Không trùng số migration `0001..0074` và checksum SHA-256 của `0074` bất biến."""
+    4. Không trùng số migration `0001..0083` và checksum SHA-256 của `0079` bất biến."""
 
-    # Kiểm tra tĩnh cấu hình DA-03 / DA-04 & Migration 0074
+    # Kiểm tra tĩnh cấu hình DA-03 / DA-04 & Migration 0079
     assert settings.commerce_quote_ttl_seconds == 1800
     assert settings.commerce_command_lease_seconds == 60.0
     assert settings.commerce_command_max_attempts == 5
@@ -1081,7 +1081,7 @@ def test_v07_kiem_chung_gioi_han_an_toan_kien_truc_lich_voucher_outbox_uat_da04_
     prefixes = [p.name.split("_", 1)[0] for p in sorted(mig_dir.glob("*.sql"))]
     dups = {k: v for k, v in Counter(prefixes).items() if v > 1}
     assert not dups, f"Phát hiện migration trùng số: {dups}"
-    p74 = mig_dir / "0074_don_hang_quote_va_commerce_commands.sql"
+    p74 = mig_dir / "0079_don_hang_quote_va_commerce_commands.sql"
     assert hashlib.sha256(p74.read_bytes()).hexdigest() == (
         "22d7fd5e9a306496f321b84c2629e0e159fe25a09338a6544542c1e216d590c5"
     )

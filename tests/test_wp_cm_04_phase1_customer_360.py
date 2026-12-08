@@ -187,9 +187,9 @@ def test_01_migration_0076_tren_du_lieu_hien_co_va_idempotent(csdl_kiem_thu: str
         try:
             await conn.execute(LUOC_DO.read_text(encoding="utf-8"))
             all_migs = discover_migrations(VERSIONS_DIR)
-            truoc_0076 = [m for m in all_migs if m.version < "0076"]
-            mig_0076 = [m for m in all_migs if m.version >= "0076"]
-            assert any(m.version == "0076" for m in mig_0076)
+            truoc_0076 = [m for m in all_migs if m.version < "0081"]
+            mig_0076 = [m for m in all_migs if m.version >= "0081"]
+            assert any(m.version == "0081" for m in mig_0076)
 
             await apply_migrations(conn, truoc_0076)
 
@@ -2409,9 +2409,9 @@ def test_17_hardening_f03_migration_0077_contact_merged_xung_dot_cheo_va_dong_bo
         try:
             await conn.execute(LUOC_DO.read_text(encoding="utf-8"))
             all_migs = discover_migrations(VERSIONS_DIR)
-            upto_0076 = [m for m in all_migs if m.version <= "0076"]
-            from_0077 = [m for m in all_migs if m.version >= "0077"]
-            assert any(m.version == "0077" for m in from_0077)
+            upto_0076 = [m for m in all_migs if m.version <= "0081"]
+            from_0077 = [m for m in all_migs if m.version >= "0082"]
+            assert any(m.version == "0082" for m in from_0077)
 
             # Chạy tới hết 0076 (mô phỏng chính xác trạng thái `kiemthu` trước khi áp 0077!)
             await apply_migrations(conn, upto_0076)

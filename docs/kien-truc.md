@@ -123,14 +123,14 @@ flowchart LR
 
 ## 4. Cơ sở dữ liệu
 
-83 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
+86 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
 thay đổi mới đi qua migration có version và checksum:
 
 | Nhóm | Bảng |
 |---|---|
-| **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` |
+| **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` · `tin_tu_dong` · `tin_tu_dong_lan_gui` |
 | **Bán hàng** | `orders` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` |
-| **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` |
+| **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` · `nguon_tri_thuc` |
 | **Không còn dùng (video, bài đăng — gỡ 19.11.2026)** | `videos` · `video_assets` · `posts` · `post_metrics` |
 | **Quyền và vai trò** | `vai_tro` · `vai_tro_quyen` · `nguoi_dung_vai_tro` |
 | **Nhãn** | `nhan` · `hoi_thoai_gan_nhan` · `khach_gan_nhan` |
@@ -180,6 +180,7 @@ erDiagram
         TEXT source
         INT chunk_count
         UUID account_id
+        TEXT source_type
     }
     chunks {
         UUID id
@@ -626,7 +627,7 @@ erDiagram
         TEXT trang_thai
         TEXT uu_tien
         TIMESTAMPTZ han
-        _ con_10_cot_nua
+        _ con_11_cot_nua
     }
     agent_ho_so {
         UUID id
@@ -736,7 +737,7 @@ erDiagram
         TEXT index_status
         TEXT index_error
         INT chunk_count
-        _ con_4_cot_nua
+        _ con_5_cot_nua
     }
     shipping_waybill_requests {
         UUID id
@@ -890,6 +891,39 @@ erDiagram
         UUID order_id
         _ con_16_cot_nua
     }
+    nguon_tri_thuc {
+        UUID id
+        UUID account_id
+        TEXT ten
+        TEXT loai
+        TEXT ma_ngoai
+        TEXT url_goc
+        TEXT pham_vi_sheet
+        TEXT che_do_xuat_ban
+        _ con_14_cot_nua
+    }
+    tin_tu_dong {
+        UUID id
+        TEXT loai
+        TEXT ten
+        TEXT noi_dung
+        BOOLEAN bat
+        INT thu_tu
+        TEXT tu_khoa
+        TEXT kenh
+        _ con_8_cot_nua
+    }
+    tin_tu_dong_lan_gui {
+        BIGSERIAL id
+        UUID tin_tu_dong_id
+        TEXT loai
+        UUID conversation_id
+        UUID tin_khach_id
+        TEXT ket_qua
+        TEXT ly_do
+        TEXT khoa
+        _ con_2_cot_nua
+    }
     channel_accounts ||--o{ account_health_events : ""
     channel_accounts ||--o{ account_memberships : ""
     nguoi_dung ||--o{ account_memberships : ""
@@ -944,6 +978,7 @@ erDiagram
     nguoi_dung ||--o{ document_versions : ""
     channel_accounts ||--o{ documents : ""
     document_versions ||--o{ documents : ""
+    nguon_tri_thuc ||--o{ documents : ""
     conversations ||--o{ hoi_thoai_gan_nhan : ""
     nguoi_dung ||--o{ hoi_thoai_gan_nhan : ""
     nhan ||--o{ hoi_thoai_gan_nhan : ""
@@ -960,6 +995,7 @@ erDiagram
     nguoi_dung ||--o{ messages : ""
     nguoi_dung ||--o{ nguoi_dung_vai_tro : ""
     vai_tro ||--o{ nguoi_dung_vai_tro : ""
+    channel_accounts ||--o{ nguon_tri_thuc : ""
     nguoi_dung ||--o{ nhan : ""
     conversations ||--o{ orders : ""
     nguoi_dung ||--o{ orders : ""
@@ -992,6 +1028,9 @@ erDiagram
     nguoi_dung ||--o{ thong_bao : ""
     orders ||--o{ thong_bao : ""
     outbox_jobs ||--o{ thong_bao : ""
+    nguoi_dung ||--o{ tin_tu_dong : ""
+    conversations ||--o{ tin_tu_dong_lan_gui : ""
+    tin_tu_dong ||--o{ tin_tu_dong_lan_gui : ""
     nguoi_dung ||--o{ tra_loi_nhanh : ""
     vai_tro ||--o{ vai_tro_quyen : ""
     videos ||--o{ video_assets : ""

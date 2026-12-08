@@ -38,6 +38,7 @@ from agent.config import settings
 from agent.security.credential_vault import CredentialVault
 from agent.shipping import service as shipping_service
 from agent.shipping.models import CreateWaybillResult, InternalShippingStatus, TrackingResult
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -477,7 +478,7 @@ def test_05_phan_quyen_rbac_va_render_giao_dien_kn05_1(env_vc):
         + f"\nconst d = {json.dumps(payload, ensure_ascii=False)};\n"
         + "console.log(JSON.stringify({ tq: knttTongQuanVanHanh(d.van_hanh), ghn: knttTheDichVu(d.dich_vu[1]), ghtk: knttTheDichVu(d.dich_vu[2]) }));\n"
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
 

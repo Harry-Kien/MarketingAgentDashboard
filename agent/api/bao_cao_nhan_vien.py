@@ -209,10 +209,10 @@ def kiem_ho_so(ho_so: str | None) -> str | None:
 
 
 def _hom_nay_vn() -> date:
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
+    from agent.core.lich_lam_viec import gio_vn
 
-    return datetime.now(ZoneInfo(MUI_GIO)).date()
+    # UTC+7 cố định, không zoneinfo: Windows không có dữ liệu múi giờ IANA.
+    return gio_vn().date()
 
 
 def _khoang(tu: date | None, den: date | None) -> tuple[date, date]:

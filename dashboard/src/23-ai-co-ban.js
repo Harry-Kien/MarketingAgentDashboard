@@ -46,8 +46,8 @@ function aiOBiMat(d, m) {
   if (m.y_nghia) tipParts.push(`<span class="sla-tip__y">${esc(m.y_nghia)}</span>`);
   if (m.loi_csdl) tipParts.push(`<span class="sla-tip__y">${esc(m.loi_csdl)}</span>`);
   tipParts.push(`<span class="sla-tip__y">${d.vault_san_sang
-    ? "Khóa được mã hóa trong CSDL và không hiển thị lại đầy đủ sau khi lưu."
-    : "Vault chưa cấu hình — chỉ xem được trạng thái khóa hiện có."}</span>`);
+    ? "Khoá được mã hoá, không hiện lại sau khi lưu."
+    : "Chưa bật mã hoá khoá — chỉ xem được trạng thái khoá hiện có."}</span>`);
   const sua = knttTipSua(m);
   if (sua) tipParts.push(sua);
   const tagBiMat = m.nguon === "csdl"
@@ -55,7 +55,7 @@ function aiOBiMat(d, m) {
     : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
   return `<div class="field kntt-o field--wide" data-ai-khoa-cua="${esc(m.khoa)}">
     ${aiNhanTruong(m.da_dat ? "" : id, m.nhan, tipParts.join(""))}
-    <span class="kntt-bimat" data-kntt-bi-mat>
+    <span data-kntt-bi-mat>
       ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
         ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
@@ -75,7 +75,7 @@ function aiOXacThucGcloud(d) {
   return `<div class="field kntt-o field--wide" data-ai-xac-thuc-gcloud hidden>
     ${aiNhanTruong("", "Xác thực máy chủ (gcloud)", '<span class="sla-tip__y" data-ai-gcloud-tip></span>')}
     <div class="ai-ncc__gcloud">
-      <span>Dùng <code>gcloud</code> trên máy chủ và biến môi trường <code>.env</code> — không nhập API Key tại đây.</span>
+      <span>Dùng <code>gcloud</code> và cấu hình trên máy chủ — không nhập API Key tại đây.</span>
       <span class="tag ${d.gcp_san_sang ? "tag--auto" : "tag--halt"}">${d.gcp_san_sang ? "Đã cấu hình GCP" : "Chưa cấu hình GCP_PROJECT_ID"}</span>
     </div>
   </div>`;
@@ -113,7 +113,7 @@ function aiHienTheoNhaCungCap(the, d) {
     note.hidden = !ncc.ghi_chu;
   }
   const gtip = the.querySelector("[data-ai-gcloud-tip]");
-  if (gtip) gtip.textContent = ncc.ghi_chu || "Xác thực bằng gcloud trên máy chủ và GCP_PROJECT_ID trong .env.";
+  if (gtip) gtip.textContent = ncc.ghi_chu || "Xác thực bằng gcloud và GCP_PROJECT_ID trên máy chủ.";
 }
 
 function aiTheNhaCungCap(d, nangCaoMo = false) {
@@ -158,7 +158,7 @@ function aiTheNhaCungCap(d, nangCaoMo = false) {
         <button type="button" class="btn btn--sm" data-kntt-kiem="ai">Kiểm tra kết nối</button>
         <button type="button" class="btn btn--sm btn--go" data-kntt-luu="ai">Lưu thay đổi</button>
       </div>
-      <span class="row__sub kntt-kq" data-kntt-kq="ai" aria-live="polite"></span>
+      <span class="row__sub" data-kntt-kq="ai" aria-live="polite"></span>
     </div>
   </section>`;
 }
@@ -195,7 +195,7 @@ function aiTheThongBao(d) {
         <button type="button" class="btn btn--sm btn--go" data-kntt-luu="thong_bao_ai">Lưu thay đổi</button>
         ${nd.nguon === "csdl" ? '<button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="TIN_THONG_BAO_AI">Về câu mặc định</button>' : ""}
       </div>
-      <span class="row__sub kntt-kq" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
+      <span class="row__sub" data-kntt-kq="thong_bao_ai" aria-live="polite"></span>
     </div>
   </section>`;
 }
@@ -217,7 +217,7 @@ async function ganAiCoBan(goc) {
       <h2 class="panel__head kntt-dau-panel"><span class="kntt-dau-panel__trai">Nhà cung cấp và model
         ${knttTip("Giải thích Nhà cung cấp và model",
           '<span class="sla-tip__y">Khóa API được mã hóa trong CSDL và không hiển thị lại đầy đủ sau khi lưu. Đổi cấu hình tự đồng bộ và áp dụng từ lượt xử lý tiếp theo.</span>')}
-        ${duLieu.vault_san_sang ? "" : '<span class="tag tag--halt">Vault chưa cấu hình — chỉ xem được</span>'}</span></h2>
+        ${duLieu.vault_san_sang ? "" : '<span class="tag tag--halt">Chưa bật mã hoá khoá — chỉ xem được</span>'}</span></h2>
       ${aiTheNhaCungCap(duLieu, nangCaoMo)}
       ${aiTheThongBao(duLieu)}
     </section>`;

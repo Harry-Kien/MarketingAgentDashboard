@@ -64,7 +64,7 @@ async function refresh() {
       if (coQuyen("agent.doc")) await loadHoSoAgent();
     }
     if (tabDangHien("ai-co-ban") && !daGan("ai-co-ban-nha-cung-cap")) await loadCaiDatApi();
-    if (dangMo("ai-tri-thuc")) await loadDocs();
+    if (dangMo("ai-tri-thuc")) { await loadDocs(); await loadNguonGoogle(); await loadCaiDatApi(); }
     if (dangMo("ai-ky-nang")) await loadKyNang();
     if (dangMo("ai-phong-thu") && !state.phongThuDaTai) await loadPhongThu();
     if (dangMo("ns-nhan-vien") || dangMo("ns-vai-tro")) await loadNhanSu();
@@ -416,9 +416,8 @@ function veFormKenh(kenh) {
       khoi_tay.open = false;
       khoi_tay.querySelector("summary").textContent =
         "Nhập thủ công (nâng cao — chỉ khi không dùng được đăng nhập)";
-      nhac.textContent = "Kênh này nối bằng nút \"Kết nối Facebook / Instagram "
-        + "bằng đăng nhập\" ở trên: chọn Trang, hệ thống tự nhận token và tự "
-        + "gia hạn. Chỉ mở phần nhập thủ công khi bạn có lý do riêng.";
+      nhac.textContent = "Nên dùng nút \"Kết nối Facebook / Instagram bằng "
+        + "đăng nhập\" ở trên — token tự gia hạn.";
       nhac.classList.remove("is-hidden");
     } else {
       khoi_tay.open = true;

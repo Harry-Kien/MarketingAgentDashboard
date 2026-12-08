@@ -12,7 +12,7 @@ XÁC NHẬN TỰ ĐỘNG (KHÔNG tính) = mọi tin vai `system`:
   * thông báo minh bạch AI (`thong_bao_ai.gui_neu_chua`);
   * câu báo chuyển người, và câu báo NGOÀI GIỜ "mấy giờ có người"
     (`xu_ly_tin_vao._queue_handover_notice`);
-  * tin mẫu tự gửi của quy tắc tự động (`tu_dong`, hành động `gui_mau`);
+  * tin nhắn tự động (`tin_tu_dong`: chào mừng, ngoài giờ, vắng mặt, từ khoá);
   * câu hỏi chấm điểm CSAT và lời cảm ơn (`giai_quyet`);
   * báo mã vận đơn (`shipping/service.py`).
 Những câu ấy là câu cố định, không trả lời điều khách hỏi. Đếm chúng là

@@ -24,6 +24,8 @@ from typing import Any
 import httpx
 import pytest
 
+from conftest import bo_qua_neu_khong_co_erpnext_kiemthu
+
 from agent.erp.cong import Cong
 from agent.erp.erpnext import NguonErpNext
 from agent.erp.hop_dong import TuChoiERP
@@ -71,6 +73,7 @@ def _chay(coro: Any) -> Any:
 
 
 def _kiem_co_lap_kiemthu() -> Any:
+    bo_qua_neu_khong_co_erpnext_kiemthu()
     try:
         return assert_poc_isolation(
             url=EXPECTED_URL,

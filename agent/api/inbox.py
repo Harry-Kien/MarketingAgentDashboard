@@ -29,6 +29,7 @@ from agent.core.nen_tang import (
     sql_la_tai_khoan_phong_thu,
     sql_nen_tang_tin_cay,
 )
+from agent.omnichannel import tin_tu_dong
 from agent.omnichannel.routing import (
     AssignmentDenied,
     ConversationConflict,
@@ -73,6 +74,22 @@ class InboxFilters:
 def _ten_nguoi_sql(dieu_kien: str) -> str:
     return ("(SELECT coalesce(nullif(nd.ho_ten, ''), nd.ten_dang_nhap) "
             f"FROM nguoi_dung nd WHERE {dieu_kien})")
+
+
+def _sql_the_khach(bat: bool) -> str:
+    """
+    Thẻ KHÁCH HÀNG của người đứng sau hội thoại — chỉ để XEM trên danh sách
+    và trong ô Phân loại (sửa ở Customer 360). `bat` là hằng Python do route
+    tính (công tắc NHAN_HIEN_THE_KHACH + quyền `khach.doc`), không bao giờ
+    là chữ người dùng gửi; tắt thì trả mảng rỗng, không chạy truy vấn con.
+    """
+    if not bat:
+        return "'[]'::jsonb"
+    return nhan_loi.sql_nhan_da_gan("khach_gan_nhan", "contact_id", "conversation.contact_id")
+
+
+def _the_khach_cho(user: dict) -> bool:
+    return nhan_loi.hien_the_khach() and duoc_phep(user, "khach.doc")
 
 
 _LOAI_TAC_GIA = {"customer": "khach", "agent": "ai", "staff": "nhan_vien",
@@ -173,9 +190,17 @@ def tac_gia(message: dict[str, Any]) -> dict[str, Any]:
         ten = ((dv.get("ho_so") or {}).get("ten") if isinstance(dv, dict) else None)
     else:
         ten = None
+    # Tin tự động (BA-AI-06) là tin vai `system` mang khoá `ttd:<loại>:…` —
+    # đọc từ khoá idempotency vì outbox không lưu metadata vào messages.
+    # Không gắn nhãn thì nhân viên thấy một câu "Hệ thống" lạ trong hội
+    # thoại và không biết câu ấy từ đâu ra, tắt ở đâu.
+    ttd = tin_tu_dong.loai_tu_khoa_idempotency(message.get("client_idempotency_key"))
+    if role == "system" and ttd:
+        ten = f"Tin tự động · {tin_tu_dong.TEN_LOAI[ttd]}"
     return {
         "loai": _LOAI_TAC_GIA.get(role, role),
         "ten": ten,
+        "tin_tu_dong": ttd if role == "system" else None,
         "sua_boi": message.get("sua_boi_ten") or message.get("sua_boi"),
         "sua_luc": message.get("sua_luc"),
         "duyet_boi": message.get("duyet_boi_ten"),
@@ -294,6 +319,7 @@ class PostgresInboxQueryRepository:
         filters: InboxFilters,
         cursor: tuple[datetime, UUID] | None,
         limit: int,
+        the_khach: bool = False,
     ) -> list[dict[str, Any]]:
         args: list[Any] = [user_id, is_admin]
 
@@ -391,6 +417,9 @@ class PostgresInboxQueryRepository:
                    account.channel, account.display_name AS account_name,
                    conversation.nen_tang, conversation.customer_name,
                    conversation.customer_ref, conversation.status,
+                   -- Ô "Phân loại" mở từ dòng danh sách có lối "Sửa trong
+                   -- Customer 360" — cần biết khách nào đứng sau.
+                   conversation.contact_id,
                    -- Nhóm Zalo (1): dashboard gắn nhãn "Nhóm" — người trực
                    -- phải biết trước khi mở là mình sắp nói với cả nhóm.
                    conversation.thread_type,
@@ -419,6 +448,7 @@ class PostgresInboxQueryRepository:
                    ) AS nhan,
                    {nhan_loi.sql_nhan_da_gan("hoi_thoai_gan_nhan", "conversation_id", "conversation.id")}
                        AS nhan_chi_tiet,
+                   {_sql_the_khach(the_khach)} AS nhan_khach_chi_tiet,
                    (
                        SELECT count(*)
                        FROM messages unread_message
@@ -454,10 +484,12 @@ class PostgresInboxQueryRepository:
         conversation_id: UUID,
         user_id: UUID,
         is_admin: bool,
+        the_khach: bool = False,
     ) -> dict[str, Any] | None:
         sql = f"""
             SELECT conversation.*, account.display_name AS account_name,
                    account.channel AS account_channel,
+                   {_sql_the_khach(the_khach)} AS nhan_khach_chi_tiet,
                    account.agent_bat AS account_agent_bat,
                    {_ten_nguoi_sql("nd.id = conversation.assigned_to")} AS assigned_to_ten,
                    (SELECT team.name FROM teams team
@@ -519,7 +551,10 @@ class PostgresInboxQueryRepository:
         result["messages"] = []
         for row in messages:
             message = dict(row)
-            message["dau_vet_ai"] = _doc_json(message.get("dau_vet_ai"))
+            # Mọi dạng đã từng ghi (chuỗi JSON, bản 1, bản 2) -> một hình dạng.
+            from agent.core import dau_vet_ai
+
+            message["dau_vet_ai"] = dau_vet_ai.doc(message.get("dau_vet_ai"))
             message["tac_gia"] = tac_gia(message)
             result["messages"].append(message)
         return result
@@ -951,6 +986,7 @@ async def list_inbox_conversations(
                              nhan_khach_ids=kh_ids),
         cursor=decoded,
         limit=limit + 1,
+        the_khach=_the_khach_cho(user),
     )
     has_more = len(rows) > limit
     visible = rows[:limit]
@@ -972,6 +1008,9 @@ async def inbox_conversation_detail(
         conversation_id=conversation_id,
         user_id=user_id,
         is_admin=is_admin,
+        # Ô Phân loại hiện thẻ khách (chỉ đọc) theo quyền, KHÔNG theo công
+        # tắc danh sách — công tắc chỉ dọn chỗ trên dòng danh sách.
+        the_khach=duoc_phep(user, "khach.doc"),
     )
     if conversation is None:
         raise HTTPException(404, "Không tìm thấy hội thoại")

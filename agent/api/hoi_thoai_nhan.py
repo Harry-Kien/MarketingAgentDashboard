@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -65,25 +66,69 @@ async def _tim_id(conn, khoa: str | UUID | None, ten: str | None) -> UUID:
     return UUID(str(n["id"]))
 
 
+class TaoVaGanIn(BaseModel):
+    ten: str = Field(min_length=1, max_length=200)
+    mau: str | None = None
+
+
+# Hội thoại người này THẤY — cùng mệnh đề với danh sách hộp thư
+# (`inbox.py::list_conversations`). Đếm rộng hơn danh sách là "Khiếu nại (9)"
+# mà bấm vào ra 2 dòng: người trực nghĩ bộ lọc hỏng.
+_SQL_THAY = ("($1 OR EXISTS (SELECT 1 FROM account_memberships am "
+             "WHERE am.account_id = cv.account_id AND am.user_id = $2))")
+_SQL_MO = "cv.state IN ('open', 'pending')"
+
+
+def _dong_loc(r: Any) -> dict[str, Any]:
+    # `nhan` (tên) giữ cho mã cũ đọc chip lọc theo tên.
+    return {"id": str(r["id"]), "nhan": r["ten"], "ten": r["ten"], "mau": r["mau"],
+            "mo_ta": r["mo_ta"], "mau_chu": nhan_loi.mau_chu(r["mau"]),
+            "dang_dung": r["dang_dung"], "so": int(r["so"]), "so_mo": int(r["so_mo"])}
+
+
 @router.get("/nhan")
 async def liet_ke_nhan(nguoi: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict[str, Any]:
     """
-    Nhãn hội thoại đang GẮN, kèm số hội thoại — chỉ đếm hội thoại người này
-    thấy. Nuôi hàng chip lọc của hộp thư; nhãn đã ngừng mà còn gắn vẫn hiện,
-    vì vẫn lọc được.
+    Nuôi ô "Phân loại ▾" của hộp thư: mọi THẺ HỘI THOẠI đang dùng (kể cả
+    chưa gắn đâu — Zalo cũng liệt kê đủ, chọn rồi thấy 0 là thông tin), cộng
+    thẻ đã ngừng mà còn gắn (vẫn lọc được). `so` = mọi hội thoại người này
+    thấy mang thẻ, `so_mo` = trong đó còn mở. Theo THỨ TỰ danh mục, không
+    theo số đếm: thứ tự người quản lý đã kéo là thứ tự ở mọi nơi.
+
+    `nhan_khach`: thẻ KHÁCH HÀNG, đếm hội thoại (người này thấy) của khách
+    mang thẻ. Chỉ có khi có `khach.doc` — tên thẻ khách là thông tin về con
+    người, cùng hàng rào với Customer 360.
     """
+    xem_het = duoc_phep(nguoi, "hoi_thoai.xem_tat_ca")
+    uid = UUID(str(nguoi["id"]))
     rows = await db.fetch(
-        "SELECT n.id, n.ten, n.mau, n.dang_dung, count(*) AS so "
-        "FROM hoi_thoai_gan_nhan g JOIN nhan n ON n.id = g.nhan_id "
-        "JOIN conversations cv ON cv.id = g.conversation_id "
-        "WHERE $1 OR EXISTS (SELECT 1 FROM account_memberships am "
-        "  WHERE am.account_id = cv.account_id AND am.user_id = $2) "
-        "GROUP BY n.id ORDER BY so DESC, lower(n.ten) LIMIT 200",
-        duoc_phep(nguoi, "hoi_thoai.xem_tat_ca"), UUID(str(nguoi["id"])))
-    # `nhan` (tên) giữ cho mã cũ đọc chip lọc theo tên.
-    return {"nhan": [{"id": str(r["id"]), "nhan": r["ten"], "ten": r["ten"], "mau": r["mau"],
-                      "mau_chu": nhan_loi.mau_chu(r["mau"]), "dang_dung": r["dang_dung"],
-                      "so": r["so"]} for r in rows]}
+        f"""
+        SELECT n.id, n.ten, n.mau, n.mo_ta, n.dang_dung, n.thu_tu,
+               count(cv.id) AS so, count(cv.id) FILTER (WHERE {_SQL_MO}) AS so_mo
+        FROM nhan n
+        LEFT JOIN hoi_thoai_gan_nhan g ON g.nhan_id = n.id
+        LEFT JOIN conversations cv ON cv.id = g.conversation_id AND {_SQL_THAY}
+        WHERE n.loai = 'hoi_thoai'
+        GROUP BY n.id
+        HAVING n.dang_dung OR count(cv.id) > 0
+        ORDER BY n.thu_tu, lower(n.ten) LIMIT 200
+        """, xem_het, uid)
+    ra: dict[str, Any] = {"nhan": [_dong_loc(r) for r in rows]}
+    if duoc_phep(nguoi, "khach.doc"):
+        rows = await db.fetch(
+            f"""
+            SELECT n.id, n.ten, n.mau, n.mo_ta, n.dang_dung, n.thu_tu,
+                   count(cv.id) AS so, count(cv.id) FILTER (WHERE {_SQL_MO}) AS so_mo
+            FROM nhan n
+            LEFT JOIN khach_gan_nhan g ON g.nhan_id = n.id
+            LEFT JOIN conversations cv ON cv.contact_id = g.contact_id AND {_SQL_THAY}
+            WHERE n.loai = 'khach'
+            GROUP BY n.id
+            HAVING n.dang_dung OR count(cv.id) > 0
+            ORDER BY n.thu_tu, lower(n.ten) LIMIT 200
+            """, xem_het, uid)
+        ra["nhan_khach"] = [_dong_loc(r) for r in rows]
+    return ra
 
 
 @router.get("/conversations/{conversation_id}/nhan")
@@ -116,6 +161,55 @@ async def gan_nhan(conversation_id: UUID, body: NhanIn,
                 raise HTTPException(422, str(exc)) from exc
     return {"nhan_id": str(n["id"]), "nhan": n["ten"], "ten": n["ten"], "mau": n["mau"],
             "moi_gan": moi}
+
+
+@router.post("/conversations/{conversation_id}/nhan/tao", status_code=201)
+async def tao_va_gan_nhan(conversation_id: UUID, body: TaoVaGanIn,
+                          nguoi: dict = Depends(can_quyen("hoi_thoai.ghi_chu"))) -> dict[str, Any]:
+    """
+    "+ Thêm phân loại" trong ô Phân loại: tạo THẺ HỘI THOẠI rồi gắn luôn,
+    MỘT giao dịch — hai lời gọi rời thì hỏng ở giữa là có thẻ mồ côi trong
+    danh mục mà hội thoại không mang.
+
+    Ai được tạo: `nhan.duoc_tao_khi_gan` (cấu hình, hoặc công tắc
+    NHAN_NV_TAO_THE). Tên đã có (đang dùng) thì GẮN thẻ sẵn có — người trực
+    gõ "khiếu nại" khi đã có "Khiếu nại" là muốn gắn nó, không phải 409.
+    """
+    if not nhan_loi.duoc_tao_khi_gan(nguoi.get("quyen"), "hoi_thoai"):
+        raise HTTPException(403, "Chỉ người có quyền sửa cấu hình tạo được thẻ mới "
+                                 "(hoặc bật «Cho nhân viên tạo thẻ» ở Thẻ phân loại).")
+    try:
+        ten = nhan_loi.chuan_ten(body.ten)
+        mau = nhan_loi.chuan_mau(body.mau) if body.mau else nhan_loi.BANG_MAU[0]
+    except nhan_loi.NhanHong as exc:
+        raise HTTPException(422, str(exc)) from exc
+    await chan_neu_ngoai_kenh(conversation_id, nguoi)
+    async with db.pool().acquire() as conn:
+        async with conn.transaction():
+            if not await conn.fetchval("SELECT 1 FROM conversations WHERE id = $1",
+                                       conversation_id):
+                raise HTTPException(404, "Không thấy hội thoại")
+            cu = await nhan_loi.tim_theo_ten(conn, "hoi_thoai", ten)
+            moi_tao = cu is None
+            if cu is None:
+                try:
+                    cu = await nhan_loi.tao(
+                        conn, loai="hoi_thoai", ten=ten, mau=mau, mo_ta="",
+                        thu_tu=await nhan_loi.thu_tu_cuoi(conn, "hoi_thoai"),
+                        tao_boi=UUID(str(nguoi["id"])), actor=_actor(nguoi), nguon="khi_gan")
+                except asyncpg.UniqueViolationError as exc:
+                    raise HTTPException(409, f"Vừa có người tạo thẻ «{ten}» — thử lại.") from exc
+            try:
+                n, moi = await nhan_loi.gan_hoi_thoai(
+                    conn, conversation_id=conversation_id, nhan_id=UUID(str(cu["id"])),
+                    gan_boi=UUID(str(nguoi["id"])), actor=_actor(nguoi))
+            except nhan_loi.NhanHong as exc:
+                # Gồm cả "đã ngừng dùng" (tên trùng một thẻ đang ngừng) và
+                # vượt giới hạn — giao dịch huỷ, thẻ vừa tạo không ở lại.
+                raise HTTPException(422, str(exc)) from exc
+    ra = nhan_loi.dong({k: n[k] for k in ("id", "loai", "ten", "mau", "mo_ta", "dang_dung",
+                                          "thu_tu")})
+    return {**ra, "moi_tao": moi_tao, "moi_gan": moi}
 
 
 @router.delete("/conversations/{conversation_id}/nhan/{khoa}", status_code=204)

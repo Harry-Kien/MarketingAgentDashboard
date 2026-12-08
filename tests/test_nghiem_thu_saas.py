@@ -632,11 +632,11 @@ def test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi(app_that):
     """
     Quy tắc tự động: khi khách nhắn → nếu … → thì ….
 
-    BƯỚC 1  Quản trị tạo mẫu /doitra và nhãn hội thoại «đổi trả»; quy tắc gửi mẫu KHÔNG tồn tại bị từ chối lúc lưu (422).
-    BƯỚC 2  Tạo quy tắc «có từ đổi trả → gắn nhãn hội thoại, gửi mẫu /doitra, chuyển người».
+    BƯỚC 1  Quản trị tạo mẫu /doitra và nhãn hội thoại «đổi trả»; quy tắc GỬI MẪU bị từ chối lúc lưu (422) — gửi tin tự động thuộc màn «Tin nhắn tự động».
+    BƯỚC 2  Tạo quy tắc «có từ đổi trả → gắn nhãn hội thoại, chuyển người».
     BƯỚC 3  Kênh BẬT agent; khách nhắn "em muốn DOI TRA" (không dấu) → khớp, agent không chạy.
-    BƯỚC 4  Hội thoại chuyển người, có nhãn "đổi trả", MỘT thông báo chuyển giao (không sinh việc), mẫu đã vào hàng gửi.
-    BƯỚC 5  Nhật ký lần chạy ghi "đã làm"; khách nhắn tiếp không sinh mẫu thứ hai.
+    BƯỚC 4  Hội thoại chuyển người, có nhãn "đổi trả", MỘT thông báo chuyển giao (không sinh việc), khách nhận MỘT câu báo chuyển người, không có mẫu nào.
+    BƯỚC 5  Nhật ký lần chạy ghi "đã làm"; khách nhắn tiếp không sinh câu báo thứ hai.
     BƯỚC 6  Nhân viên XEM được quy tắc nhưng không sửa được — thiếu quyền sửa định tuyến (403).
     """
     from agent import db
@@ -650,10 +650,10 @@ def test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi(app_that):
     doi_tra = r.json()["id"]
     quy_tac = {"ten": "Đổi trả", "dieu_kien": {"chua_tu": ["đổi trả"]},
                "hanh_dong": [{"loai": "gan_nhan_hoi_thoai", "nhan_id": doi_tra},
-                             {"loai": "gui_mau", "ma_tat": "khongco"}]}
-    assert qt.post("/api/tu-dong", json=quy_tac).status_code == 422
+                             {"loai": "gui_mau", "ma_tat": "doitra"}]}
+    r = qt.post("/api/tu-dong", json=quy_tac)
+    assert r.status_code == 422 and "Tin nhắn tự động" in r.text
     quy_tac["hanh_dong"] = [{"loai": "gan_nhan_hoi_thoai", "nhan_id": doi_tra},
-                            {"loai": "gui_mau", "ma_tat": "doitra"},
                             {"loai": "chuyen_nguoi", "ly_do": "khách hỏi đổi trả"}]
     assert qt.post("/api/tu-dong", json=quy_tac).status_code == 201
 
@@ -673,13 +673,16 @@ def test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi(app_that):
                                       "AND loai = 'ai_chuyen_giao'", cid))["n"],
             "mau": (await db.fetchrow("SELECT count(*) n FROM messages WHERE conversation_id = $1 "
                                       "AND content LIKE 'Dạ shop hỗ trợ đổi trả%'", cid))["n"],
+            "may": (await db.fetchrow("SELECT count(*) n FROM messages WHERE conversation_id = $1 "
+                                      "AND role = 'system'", cid))["n"],
         }
-    assert _sql(app_that, dem, c["id"]) == {"nhan": ["đổi trả"], "viec": 0, "bao": 1, "mau": 1}
+    assert _sql(app_that, dem, c["id"]) == {"nhan": ["đổi trả"], "viec": 0, "bao": 1, "mau": 0,
+                                            "may": 1}
 
     lc = qt.get("/api/tu-dong/lan-chay").json()["lan_chay"]
     assert lc and lc[0]["ket_qua"] == "da_lam" and "chuyển người" in lc[0]["chi_tiet"]["lam"]
     _khach_nhan(app_that, tk, "Chị Hoa", "đổi trả giúp em với")
-    assert _sql(app_that, dem, c["id"])["mau"] == 1
+    assert _sql(app_that, dem, c["id"])["may"] == 1
 
     assert lan.get("/api/tu-dong").status_code == 200
     assert lan.post("/api/tu-dong", json=quy_tac).status_code == 403
@@ -1117,6 +1120,14 @@ def test_22_uy_quyen_ai_de_xuat_va_phe_duyet(app_that, monkeypatch):
     assert cs["hoan_tien"]["ho_tro"] is False
     assert lan.put("/api/ai-uy-quyen", json={"hanh_dong": {"tao_don": {"muc": "tu_dong"}}}).status_code == 403
 
+    # Chốt giữa lượt (AI-Đ2.2) dừng công cụ khi hội thoại đã chuyển người —
+    # canh riêng ở tests/test_ai_d22_kiem_soat_giua_luot.py. Ở đây giả lập
+    # lượt AI đã bắt đầu TRƯỚC khi chuyển người để canh luồng phía sau.
+    from agent.core import agent_bat as _agent_bat
+
+    async def _khong_chan(**_kw):
+        return None
+    monkeypatch.setattr(_agent_bat, "bao_dam_ai_con_bat", _khong_chan)
     async def cong_cu(ten, args):
         return await tools.run_tool(ten, args, cid)
     don = {"khach_da_xac_nhan": True, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",

@@ -222,6 +222,15 @@ def _phan_tich_moc_vn(gia_tri: Any) -> datetime | None:
     return dt.astimezone(MUI_GIO_VN)
 
 
+def _policy_tu(chi_tiet: Mapping[str, Any], kq: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Bản chính sách đọc lại sau khi ghi; ERP không trả thì lấy bản kèm kết quả ghi."""
+    p = chi_tiet.get("policy")
+    if isinstance(p, Mapping):
+        return p
+    p = kq.get("policy")
+    return p if isinstance(p, Mapping) else {}
+
+
 def _lam_giau_trang_thai_khuyen_mai(
     pol: Mapping[str, Any],
     *,
@@ -1329,7 +1338,7 @@ async def tao_khuyen_mai_quan_tri(
     if kq.get("idempotent_replay"):
         response.status_code = 200
 
-    pol = chi_tiet.get("policy") if isinstance(chi_tiet.get("policy"), Mapping) else (kq.get("policy") or {})
+    pol: Mapping[str, Any] = _policy_tu(chi_tiet, kq)
     await db.log_event(
         "khuyen_mai.tao",
         actor=ten_nv,
@@ -1366,7 +1375,7 @@ async def cap_nhat_khuyen_mai_quan_tri(
     except Exception as exc:  # noqa: BLE001
         raise _nem_loi_http_tu_erp(exc) from exc
 
-    pol = chi_tiet.get("policy") if isinstance(chi_tiet.get("policy"), Mapping) else (kq.get("policy") or {})
+    pol: Mapping[str, Any] = _policy_tu(chi_tiet, kq)
     await db.log_event(
         "khuyen_mai.cap_nhat",
         actor=ten_nv,
@@ -1412,7 +1421,7 @@ async def doi_trang_thai_khuyen_mai_quan_tri(
     except Exception as exc:  # noqa: BLE001
         raise _nem_loi_http_tu_erp(exc) from exc
 
-    pol = chi_tiet.get("policy") if isinstance(chi_tiet.get("policy"), Mapping) else (kq.get("policy") or {})
+    pol: Mapping[str, Any] = _policy_tu(chi_tiet, kq)
     await db.log_event(
         "khuyen_mai.doi_trang_thai",
         actor=ten_nv,

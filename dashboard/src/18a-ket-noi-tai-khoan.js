@@ -162,12 +162,15 @@ function knLoiDeDoc(g) {
     <span><em>Cách xử lý:</em> ${esc(g.cach_sua)}</span></div>`;
 }
 
+/* Lời giải thích nằm trong ⓘ (title); chỉ nhóm NGUY HIỂM giữ dòng chữ nhìn
+ * thấy — năm dòng xám dưới năm nhóm là năm dòng người ta thôi đọc. */
 function knNhomNut(ten, ghi, nut, nguyHiem = false) {
   if (!nut.trim()) return "";
   return `<div class="knh-nhom${nguyHiem ? " knh-nhom--nguy" : ""}">
-    <span class="knh-nhom__ten">${esc(ten)}</span>
+    <div class="knh-nhom__dau"><span class="knh-nhom__ten">${esc(ten)}</span>${nguyHiem ? ""
+      : `<span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(ghi)}" title="${esc(ghi)}">i</span>`}</div>
     <div class="knh-nhom__nut">${nut}</div>
-    <p class="knh-nhom__ghi">${esc(ghi)}</p></div>`;
+    ${nguyHiem ? `<p class="knh-nhom__ghi">${esc(ghi)}</p>` : ""}</div>`;
 }
 
 /* "Khả năng được nền tảng hỗ trợ" — đặt trong chi tiết tài khoản thay vì lặp
@@ -177,8 +180,7 @@ function knKhaNang(p) {
   const co = p.kha_nang.filter((k) => k.co).length;
   return `<details class="knh-khanang" data-kn-mo="kn:${esc(p.ma)}"${knMo("kn:" + p.ma)}>
     <summary>Khả năng được nền tảng hỗ trợ <span class="hint">${co}/${p.kha_nang.length}</span></summary>
-    <p class="knh-ghi">Đây là khả năng của nền tảng, KHÔNG phải trạng thái tài khoản — tài khoản chỉ dùng được
-      khi ở trạng thái <b>Hoạt động</b>.</p>
+    <p class="knh-ghi">Khả năng của nền tảng, KHÔNG phải trạng thái tài khoản.</p>
     <ul class="knh-khanang__ds">${p.kha_nang.map((k) => `<li class="${k.co ? "is-co" : "is-khong"}"
       aria-label="${esc(k.nhan)}: ${k.co ? "có" : "chưa hỗ trợ"}"><span aria-hidden="true">${k.co ? "✓" : "—"}</span> ${esc(k.nhan)}</li>`).join("")}</ul>
   </details>`;
@@ -278,10 +280,10 @@ function knDongTaiKhoan(account) {
       </div>
       ${moTaSuCo ? `<p class="kn-bang__suco">${esc(moTaSuCo)}</p>` : ""}
     </td>
-    <td class="kn-bang__cot-kenh">${knBadgeKenh(account)}</td>
-    <td class="kn-bang__cot-tt">${knPillTT(h)}</td>
+    <td>${knBadgeKenh(account)}</td>
+    <td>${knPillTT(h)}</td>
     <td class="kn-bang__cot-tac">
-      <div class="kn-menu" data-kn-menu>
+      <div data-kn-menu>
         <button type="button" class="btn btn--sm btn--ghost kn-menu__nut" data-kn-menu-nut="${esc(account.id)}"
           aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác cho ${esc(account.display_name)}">⋮</button>
         <div class="kn-menu__ds" role="menu" hidden>${knMenuMuc(account, h)}</div>
@@ -350,7 +352,7 @@ function knChiTietTaiKhoan(account) {
     fb ? knNhomNut("Tuỳ chọn Trang", "Áp dụng riêng cho Trang này.", fb) : "",
     suaKenh ? knNhomNut("Quản lý tài khoản", laLegacyDaGo
       ? "Tài khoản thuộc adapter cũ đã ngừng hỗ trợ — chỉ lưu giữ dữ liệu lịch sử, không thể kích hoạt lại."
-      : "Tạm ngắt: ngừng nhận và gửi tin, giữ dữ liệu. Xoá: vĩnh viễn, chỉ khi chưa có hội thoại.", [
+      : "Tạm ngắt giữ dữ liệu; Xoá là vĩnh viễn, chỉ khi chưa có hội thoại.", [
       nutBatTat,
       `<button type="button" class="btn btn--sm btn--halt" data-xoa-tk="${esc(account.id)}"
         data-ten-tk="${esc(account.display_name)}">Xoá</button>`,
@@ -358,7 +360,7 @@ function knChiTietTaiKhoan(account) {
   ].join("");
 
   return `<div class="kn-ct kn-ct--${esc(tt)}">
-    <div class="kn-ct__dau">
+    <div>
       <h3 class="kn-hop__ten" id="knChiTietTieuDe">${esc(account.display_name)}</h3>
       <div class="kn-ct__meta">${knBadgeKenh(account)} ${knPillTT(h)}${account.agent_bat === false && !laLegacyDaGo
         ? ` <span class="knh-tt knh-tt--ai-tat" title="${esc(account.agent_tat_ly_do || "không ghi lý do")}">AI đang tắt</span>` : ""}</div>

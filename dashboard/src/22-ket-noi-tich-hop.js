@@ -111,7 +111,7 @@ function knttDongNguon(m, vaultSanSang = true) {
          title="Lưu giá trị dự phòng hiện tại vào CSDL">Lưu cấu hình</button>` : "";
   const xoa = m.nguon === "csdl"
     ? ` <button type="button" class="btn btn--sm btn--ghost" data-kntt-xoa="${esc(m.khoa)}"
-         title="Xóa bản lưu trong CSDL để quay về cấu hình dự phòng (.env)">Khôi phục cấu hình dự phòng</button>` : "";
+         title="Xóa bản lưu trong CSDL để quay về cấu hình dự phòng (mặc định máy chủ)">Khôi phục cấu hình dự phòng</button>` : "";
   return `<span class="row__sub"><span>${esc(nguon)}</span>${luuEnv}${xoa}</span>`;
 }
 
@@ -138,7 +138,7 @@ function knttO(m, vaultSanSang = true) {
     const tagBiMat = m.nguon === "csdl"
       ? '<span class="tag tag--auto">Đã lưu cấu hình</span>'
       : '<span class="tag tag--plain">Cấu hình dự phòng</span>';
-    o = `<span class="kntt-bimat" data-kntt-bi-mat>
+    o = `<span data-kntt-bi-mat>
       ${m.da_dat ? `<span class="kntt-bimat-luu" data-kntt-da-luu><span aria-hidden="true">••••••••</span>
         ${tagBiMat}
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-sua-bi-mat
@@ -207,7 +207,7 @@ function knttCotTaiKhoanNenTang(tk) {
     lop = "knh-tt--tam_ngat";
     nhan = `${tong} tạm ngắt`;
   }
-  return `<span class="knh-dv__cot knh-dv__cot--tai-khoan">
+  return `<span class="knh-dv__cot" data-kntt-cot="tai-khoan">
     <span class="knh-dv__nhan">Tài khoản</span>
     <span class="knh-tt ${lop}">${esc(nhan)}</span>
   </span>`;
@@ -228,14 +228,14 @@ function knttTongQuanVanHanh(vh) {
   if (!vh || !vh.erp || !vh.van_chuyen) return "";
   const erp = vh.erp;
   const vc = vh.van_chuyen;
-  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong tệp <code>.env</code> (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
+  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong mặc định máy chủ (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
     + '<span class="sla-tip__y">Kiểm tra kết nối thành công hoặc thất bại không tự đổi nguồn dữ liệu ERP.</span>';
   const vcNguon = vc.nguon === "csdl" ? "Đã lưu cấu hình trong CSDL"
-    : (vc.nguon === "env" ? "Đang đọc cấu hình dự phòng (.env)" : "Chưa kích hoạt hãng nào");
+    : (vc.nguon === "env" ? "Đang dùng mặc định máy chủ" : "Chưa kích hoạt hãng nào");
   const vcTip = `<span class="sla-tip__y">${esc(vcNguon)}. Chỉ sử dụng một hãng vận chuyển tại một thời điểm cho các vận đơn tạo mới (GHN, GHTK hoặc Không sử dụng).</span>`
     + '<span class="sla-tip__y">Vận hành thực tế sử dụng máy chủ Production chính thức. Chuyển đổi hoặc ngừng sử dụng không xóa thông tin kết nối và vẫn bảo toàn vận đơn cũ để tra cứu, nhận webhook và đối soát.</span>'
     + (vc.la_mo_phong
-      ? '<span class="sla-tip__y">Tệp <code>.env</code> dự phòng đang đặt <code>mock</code> (dành cho kiểm thử kỹ thuật) — trên giao diện vận hành được coi là chưa sử dụng dịch vụ vận chuyển.</span>'
+      ? '<span class="sla-tip__y">Mặc định máy chủ đang đặt <code>mock</code> (dành cho kiểm thử kỹ thuật) — trên giao diện vận hành được coi là chưa sử dụng dịch vụ vận chuyển.</span>'
       : "");
   const vcMt = vc.moi_truong && vc.moi_truong.ma === "sandbox"
     ? ` <span class="knh-tt knh-tt--canh-bao">${esc(vc.moi_truong.nhan)}</span>`
@@ -267,16 +267,16 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
   const mt = dv.moi_truong || null;
   const canProd = Boolean(laVanChuyen && sd && sd.can_chuyen_production);
   const cotTrangThai = [
-    kn ? `<span class="knh-dv__cot knh-dv__cot--ket-noi">
+    kn ? `<span class="knh-dv__cot" data-kntt-cot="ket-noi">
       <span class="knh-dv__nhan">${laNenTang ? "Cấu hình" : "Kết nối"}</span>
       <span class="knh-tt knh-tt--${KNTT_TT[kn.ma] || "chua_ket_noi"}">${esc(kn.nhan)}</span>
     </span>` : "",
     laNenTang && dv.tai_khoan_lien_quan ? knttCotTaiKhoanNenTang(dv.tai_khoan_lien_quan) : "",
-    sd ? `<span class="knh-dv__cot knh-dv__cot--su-dung">
+    sd ? `<span class="knh-dv__cot" data-kntt-cot="su-dung">
       <span class="knh-dv__nhan">Sử dụng</span>
       <span class="knh-tt ${sd.dang_dung ? "knh-tt--su-dung" : "knh-tt--tam_ngat"}">${esc(sd.nhan)}</span>
     </span>` : "",
-    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot knh-dv__cot--moi-truong">
+    mt && mt.ma === "sandbox" ? `<span class="knh-dv__cot" data-kntt-cot="moi-truong">
       <span class="knh-dv__nhan">Môi trường</span>
       <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
@@ -338,7 +338,7 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
           ${nutSuDung}
           ${knttTip(`Giải thích ${nhanKiem} và thao tác cấu hình`, tipCuoi)}
         </div>
-        <span class="row__sub kntt-kq" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
+        <span class="row__sub" data-kntt-kq="${esc(dv.ma)}" aria-live="polite"></span>
       </div>
       ${webhook}
     </div>
@@ -350,7 +350,7 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
 function knttKenhCu(ds) {
   if (!ds.length) return "";
   return `<details class="panel knh-kenh-cu" data-kn-mo="kenh-cu"${knMo("kenh-cu")}>
-    <summary class="panel__head">Kênh cũ (kế thừa) <span class="panel__note">${ds.length} plugin · cấu hình trong .env</span></summary>
+    <summary class="panel__head">Kênh cũ (kế thừa) <span class="panel__note">${ds.length} kênh · cấu hình trên máy chủ</span></summary>
     <div class="rows">${ds.map((p) => `<div class="row"><span class="row__flag row__flag--assist"></span>
       <span class="row__body"><span class="row__title">${esc(p.ten)}</span>
         <span class="row__sub">${esc(p.cach_noi)} · ${p.tai_khoan.map((t) => esc(t.display_name)).join(", ") || "không có tài khoản"}</span></span></div>`).join("")}</div>
@@ -632,7 +632,7 @@ function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
         const dvMa = the.dataset.knttDv;
         const ok = await hoiHop({
           tieu_de: `Khôi phục cấu hình dự phòng cho ${khoaXoa}?`,
-          phu: "Xóa giá trị đang lưu trong CSDL để quay về cấu hình dự phòng (.env). Nếu không có giá trị dự phòng, trường sẽ về trạng thái Chưa cấu hình cho tới khi bạn nhập lại. Thao tác này không tắt dịch vụ hay xóa tài khoản kênh hiện có.",
+          phu: "Xóa giá trị đang lưu trong CSDL để quay về cấu hình dự phòng (mặc định máy chủ). Nếu không có giá trị dự phòng, trường sẽ về trạng thái Chưa cấu hình cho tới khi bạn nhập lại. Thao tác này không tắt dịch vụ hay xóa tài khoản kênh hiện có.",
           nut: "Khôi phục cấu hình dự phòng",
         });
         if (!ok) return;
@@ -688,7 +688,7 @@ async function ganKetNoiTichHop(goc) {
           ${knttTip("Giải thích Tích hợp hệ thống ngoài",
             '<span class="sla-tip__y"><b>Kết nối</b> phản ánh tình trạng cấu hình và kết quả kiểm tra gần nhất; <b>Sử dụng</b> phản ánh dịch vụ đang được kích hoạt trong nghiệp vụ — hai trạng thái này độc lập nhau.</span>'
             + '<span class="sla-tip__y">Bấm vào từng dịch vụ để mở cấu hình. Bí mật được mã hóa trong CSDL và không hiển thị lại đầy đủ.</span>')}
-          ${d.vault_san_sang ? "" : '<span class="tag tag--halt">Vault chưa cấu hình — chỉ xem được</span>'}
+          ${d.vault_san_sang ? "" : '<span class="tag tag--halt">Chưa bật mã hoá bí mật — chỉ xem được</span>'}
         </span>
         <button type="button" class="btn btn--sm btn--ghost" data-kntt-tai-lai="1">Tải lại</button>
       </h2>
@@ -703,7 +703,7 @@ async function ganKetNoiTichHop(goc) {
       }
       const ntEl = $("#kn-tlnt-forms");
       if (ntEl) {
-        ntEl.innerHTML = `${d.vault_san_sang ? "" : '<p class="knh-thieu"><b>Vault chưa cấu hình</b> — chỉ xem được trạng thái, chưa thể lưu vào CSDL.</p>'}
+        ntEl.innerHTML = `${d.vault_san_sang ? "" : '<p class="knh-thieu"><b>Chưa bật mã hoá bí mật</b> — chỉ xem được trạng thái, chưa thể lưu vào CSDL.</p>'}
           <div class="knh-dv-ds">${d.nen_tang.map((dv) => knttTheDichVu(dv, d.vault_san_sang, "nen_tang")).join("")}</div>`;
         ntEl.hidden = false;
         const docEl = $("#kn-tlnt-doc");

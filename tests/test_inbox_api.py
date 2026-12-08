@@ -90,7 +90,9 @@ def test_list_scope_membership_filter_va_cursor_on_dinh():
     _kind, sql, args = connection.calls[0]
     assert "account_memberships" in sql
     assert "conversation.account_id = $" in sql
-    assert "account.channel = $" in sql
+    # Lọc theo NỀN TẢNG (zalo_oa → zalo) qua biểu thức tin cậy gộp ba cột
+    # (conversation.nen_tang, account.channel, conversation.channel).
+    assert "account.channel" in sql and "zalo_oa" in args
     assert "conversation.status = $" in sql
     assert "conversation.assigned_to = $" in sql
     assert "(conversation.updated_at, conversation.id) <" in sql

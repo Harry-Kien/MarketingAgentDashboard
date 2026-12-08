@@ -64,6 +64,8 @@ def test_trong_sandbox_khong_cham_csdl(monkeypatch, ten):
         "de_xuat_sua_don": {"ma_don": "DH-1", "ma_san_pham": "SP1",
                             "so_luong": 2, "ly_do": "thêm hàng"},
         "xin_doi_tra": {"ma_don": "DH-1", "ly_do": "lỗi", "loai": "doi"},
+        "tao_van_don": {"ma_don": "DH-1"},
+        "tao_cong_viec": {"tieu_de": "Gọi lại khách", "mo_ta": "Khách hẹn gọi lại sau 18h."},
     }[ten]
     with thu_nghiem.bat_thu():
         kq = chay(tools.run_tool(ten, args, conversation_id=None))

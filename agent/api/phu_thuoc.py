@@ -14,6 +14,7 @@ from agent import db
 from agent.core import pham_vi, xac_thuc
 from agent.core.quyen import QUYEN
 from agent.omnichannel.cua_so_gui import xet_tin_nhan_vien
+from agent.core.xac_thuc import duoc_phep
 
 
 
@@ -136,7 +137,7 @@ def _nguoi_id(nguoi: dict) -> uuid.UUID | None:
 
 
 def _xem_tat_ca_kenh(nguoi: dict) -> bool:
-    return xac_thuc.duoc_phep(nguoi, "hoi_thoai.xem_tat_ca")
+    return duoc_phep(nguoi, "hoi_thoai.xem_tat_ca")
 
 
 async def chan_neu_ngoai_kenh(cid: uuid.UUID, nguoi: dict) -> None:

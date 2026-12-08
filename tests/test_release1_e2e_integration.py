@@ -285,6 +285,14 @@ def test_e2e_01_to_07_inbox_handover_pending_action_resolve_and_reopen(
     oid_s, ma_don = _don(app_that, "da_chot", conversation_id=conv_id, erp_ma_don="SAL-E2E-1")
     oid = uuid.UUID(oid_s)
 
+    # Chốt giữa lượt (AI-Đ2.2) dừng công cụ khi hội thoại đã chuyển người —
+    # canh riêng ở tests/test_ai_d22_kiem_soat_giua_luot.py. Ở đây giả lập
+    # lượt AI đã bắt đầu TRƯỚC khi chuyển người để canh luồng phía sau.
+    from agent.core import agent_bat as _agent_bat
+
+    async def _khong_chan(**_kw):
+        return None
+    monkeypatch.setattr(_agent_bat, "bao_dam_ai_con_bat", _khong_chan)
     async def _ai_xin_huy():
         # Pending Action (việc xử lý đơn) là đường của mức "Không sử dụng"
         # (mục 17). Mặc định "Có phê duyệt" thay nó bằng thẻ đề xuất huỷ —

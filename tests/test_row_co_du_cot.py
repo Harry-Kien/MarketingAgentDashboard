@@ -30,6 +30,7 @@ import re
 import sys
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -195,7 +196,7 @@ def test_ve_su_co_tren_5_kenh_co_row_flag():
         "_veSuCo({ tin_nhan_loi: { muc: [], so_luong: 0 }, kenh_can_xac_thuc: kenh, so_kenh_can_xac_thuc: 7 });\n"
         "console.log(JSON.stringify({ html: dom['#dsKenhLoi'].innerHTML }));\n"
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     html = json.loads(r.stdout)["html"]
     assert "Còn 2 kênh cần xác thực khác." in html

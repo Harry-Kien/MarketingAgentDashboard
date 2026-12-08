@@ -297,7 +297,7 @@ def test_csdl_khoi_tao_moi_orders_channel_default_khong_ro(csdl_kiem_thu, monkey
     """BA-KENH-01.3: CSDL khởi tạo mới (schema.sql + migrations) dùng DEFAULT 'khong_ro' cho orders.channel."""
     root = Path(__file__).resolve().parents[1]
     schema_sql = (root / "agent" / "schema.sql").read_text(encoding="utf-8")
-    mig_0073 = (root / "agent" / "migrations" / "versions" / "0073_nguon_mac_dinh_don_hang.sql").read_text(encoding="utf-8")
+    mig_0073 = (root / "agent" / "migrations" / "versions" / "0075_nguon_mac_dinh_don_hang.sql").read_text(encoding="utf-8")
 
     assert "channel         TEXT NOT NULL DEFAULT 'khong_ro'" in schema_sql
     assert "DEFAULT 'zalocrm'" not in schema_sql
@@ -333,7 +333,7 @@ def test_csdl_khoi_tao_moi_orders_channel_default_khong_ro(csdl_kiem_thu, monkey
             assert inserted["channel"] == "khong_ro"
 
             mig_row = await db.fetchrow(
-                "SELECT version, name FROM schema_migrations WHERE version = '0073'"
+                "SELECT version, name FROM schema_migrations WHERE version = '0075'"
             )
             assert mig_row is not None
         finally:
@@ -369,8 +369,8 @@ def test_nang_cap_migration_0073_bao_toan_lich_su_va_giu_hanh_vi(csdl_kiem_thu, 
         await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
         try:
             await conn.execute(schema_sql)
-            # Mô phỏng CSDL trước BA-KENH-01.3: áp mọi migration < 0073 và giữ DEFAULT cũ 'zalocrm'
-            pre_migs = [m for m in discover_migrations() if m.version < "0073"]
+            # Mô phỏng CSDL trước BA-KENH-01.3: áp mọi migration < 0075 và giữ DEFAULT cũ 'zalocrm'
+            pre_migs = [m for m in discover_migrations() if m.version < "0075"]
             await apply_migrations(conn, pre_migs)
             await conn.execute("ALTER TABLE orders ALTER COLUMN channel SET DEFAULT 'zalocrm'")
 

@@ -130,5 +130,8 @@ def test_chot_dat_o_MOT_cho_dung_chung():
     là bảo đảm sẽ có một bản quên — và bản quên không nổ, nó chỉ cho qua.
     """
     nguon = nguon_api()
-    assert nguon.count("await chan_neu_khong_duoc_tra_loi(") == 3
-    assert "async def chan_neu_khong_duoc_tra_loi(" in nguon
+    # Ít nhất ba route gốc (gửi tin, duyệt nháp, gửi mẫu); route mới gửi ra
+    # khách (tạo đơn thủ công từ hội thoại) gọi cùng hàm là ĐÚNG ý test —
+    # điều cấm là một bản chép thứ hai của chốt, không phải thêm người gọi.
+    assert nguon.count("await chan_neu_khong_duoc_tra_loi(") >= 3
+    assert nguon.count("async def chan_neu_khong_duoc_tra_loi(") == 1

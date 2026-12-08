@@ -357,10 +357,10 @@ async def list_channels(_quyen: dict = Depends(can_quyen("kenh.doc"))) -> dict:
 @router.get("/cost")
 async def cost_report(ngay: int = 7, _quyen: dict = Depends(can_quyen("bao_cao.doc"))) -> dict:
     """Chi phí theo ngày, theo model, và các hội thoại tốn nhất (theo phạm vi quyền & giờ VN)."""
-    from zoneinfo import ZoneInfo
+    from agent.core.lich_lam_viec import VN
 
     so_ngay = max(1, min(int(ngay), 366))
-    vn_tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    vn_tz = VN  # UTC+7 cố định — xem gio_lam_viec.py, mục MÚI GIỜ
     hom_nay = datetime.now(vn_tz).date()
     tu_ngay = hom_nay - timedelta(days=so_ngay - 1)
     xem_het = _xem_tat_ca_kenh(_quyen)

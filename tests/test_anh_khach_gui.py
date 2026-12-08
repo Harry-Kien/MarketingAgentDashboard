@@ -46,7 +46,10 @@ def test_anh_khong_kem_chu_thi_chuyen_nguoi():
     gửi ảnh là đi vòng qua được.
     """
     src = inspect.getsource(xu_ly_tin_vao.handle_inbound)
-    assert "msg.attachments and not msg.text.strip()" in src
+    # Điều kiện tính MỘT lần thành `anh_khong_chu` (tin tự động cũng cần nó
+    # để nhường câu báo chuyển người), rồi nhánh thoát sớm rẽ theo biến ấy.
+    assert "anh_khong_chu = bool(msg.attachments) and not msg.text.strip()" in src
+    assert "if anh_khong_chu:" in src
 
 
 def test_chuyen_nguoi_vi_anh_van_bao_cho_khach():
@@ -56,7 +59,7 @@ def test_chuyen_nguoi_vi_anh_van_bao_cho_khach():
     rơi, chỉ khác là nay có bản ghi để sau này truy ra.
     """
     src = inspect.getsource(xu_ly_tin_vao.handle_inbound)
-    truoc_return = src.split("msg.attachments and not msg.text.strip()")[1]
+    truoc_return = src.split("if anh_khong_chu:")[1]
     assert "adapter_bao_nguoi" in truoc_return.split("history = await")[0]
 
 

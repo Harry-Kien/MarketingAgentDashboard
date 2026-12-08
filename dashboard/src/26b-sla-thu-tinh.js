@@ -19,21 +19,16 @@ function slaVeThuTu(d, cs) {
   const coKenhRieng = cs.some((p) => p.account_id);
   const dang = (chu) => `<span class="tag tag--auto">${chu}</span>`;
   const muc = [
-    ["Giờ mở cửa", `Lịch lưu ở khu <b>Giờ làm việc</b> → nếu chưa lưu thì <code>.env</code> (GIO_LAM_VIEC_*).
-      Tắt "tính theo giờ mở cửa" = mọi đồng hồ chạy 24/7.`,
-      dang(coLich ? (l.bat ? "đang dùng lịch dashboard" : "lịch dashboard đang TẮT — trực 24/7") : "đang dùng .env")],
-    ["Đồng hồ của từng mục tiêu", `Chọn ở khu <b>Mục tiêu &amp; Thời hạn</b> → nếu chưa chọn thì
-      <code>.env</code> SLA_THEO_GIO_LAM_VIEC (một công tắc cho cả ba).`, `<span class="sla-mo-ta">${dongHo}</span>`],
-    ["Số phút cho phép", `Chính sách của <b>đúng kênh</b> thắng chính sách <b>mọi kênh</b>; <b>đúng mức ưu tiên</b>
-      thắng mức <b>thường</b> (thiếu mức ấy thì dùng mức thường). Không có chính sách nào → hội thoại không có hạn.`,
+    ["Giờ mở cửa", `Lịch ở khu <b>Giờ làm việc</b> → chưa lưu thì giờ mặc định.`,
+      dang(coLich ? (l.bat ? "đang dùng lịch dashboard" : "lịch dashboard đang TẮT — trực 24/7") : "đang dùng mặc định")],
+    ["Đồng hồ của từng mục tiêu", `Chọn ở khu <b>Mục tiêu &amp; Thời hạn</b> → chưa chọn thì mặc định.`, `<span class="sla-mo-ta">${dongHo}</span>`],
+    ["Số phút cho phép", `<b>Đúng kênh</b> thắng <b>mọi kênh</b>; <b>đúng mức</b> thắng mức <b>thường</b>. Không có chính sách → không có hạn.`,
       dang(`${cs.length} chính sách${coKenhRieng ? ", có chính sách riêng theo kênh" : ""}`)],
-    ["Giờ riêng của một chính sách", `Chỉ còn tác dụng khi <b>chưa</b> lưu lịch trên dashboard. Đã có lịch chung thì
-      lịch chung là nguồn duy nhất.`,
+    ["Giờ riêng của một chính sách", `Chỉ có tác dụng khi <b>chưa</b> lưu lịch chung.`,
       dang(d.gio_rieng_chinh_sach.con_tac_dung ? "đang có tác dụng" : "không còn tác dụng")],
     ["Ngưỡng cảnh báo", "Ngưỡng riêng của mục tiêu → ngưỡng chung → 80%.",
       dang(`chung ${esc(d.nguong_chung)}%`)],
-    ["Khi nào áp dụng", `Hội thoại mới bắt đầu ở mức <b>thường</b>. Đổi ưu tiên chỉ <b>rút ngắn</b> hạn đang chạy
-      (tính từ lúc đổi). Lịch và số phút mới áp cho hạn đặt SAU khi lưu — hội thoại đang chạy giữ hạn cũ.`, ""],
+    ["Khi nào áp dụng", `Đổi ưu tiên chỉ <b>rút ngắn</b> hạn đang chạy; cấu hình mới áp cho hạn đặt sau khi lưu.`, ""],
   ];
   return `<details class="panel nang-cao sla-thu-tu-gop">
     <summary class="panel__head sla-thu-tu-gop__dau">
@@ -79,8 +74,7 @@ function slaVeThuTinh(kenh) {
 function slaVeKetQuaThu(r) {
   const cs = r.chinh_sach;
   if (!cs) {
-    return `<p class="dx-canh-bao">Không có chính sách SLA nào áp cho kênh và mức này — hội thoại sẽ <b>không có hạn</b>.
-      Thêm thời hạn ở khu Mục tiêu &amp; Thời hạn.</p>`;
+    return `<p class="dx-canh-bao">Không có chính sách SLA nào áp cho kênh và mức này — hội thoại sẽ <b>không có hạn</b>.</p>`;
   }
   const nguon = `Áp chính sách <b>${cs.pham_vi === "kenh" ? "riêng của kênh" : "mọi kênh"}</b>, mức
     <b>${esc(SLA_UU_TIEN[cs.muc] || cs.muc)}</b>${cs.lui_ve_thuong

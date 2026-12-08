@@ -113,8 +113,7 @@ function nsvTomTatVai(ids) {
   return `<div class="nsv-tt-quyen">
     <div><b>Quyền hiệu lực: ${co.size}</b> · từ ${dung.map((v) => esc(v.ten)).join(" + ") || "—"}</div>
     ${qt.length ? `<div class="nsv-canh" role="alert"><b>“${esc(qt[0].ten)}” cấp TOÀN BỘ quyền</b> — kể
-      cả cấp quyền cho người khác, đổi cấu hình AI và xoá vĩnh viễn dữ liệu khách. Chỉ gán cho
-      người chịu trách nhiệm cả hệ thống.</div>`
+      cả xoá vĩnh viễn dữ liệu khách. Chỉ gán cho người chịu trách nhiệm cả hệ thống.</div>`
     : nc.length ? `<div class="nsv-canh" role="alert"><b>${nc.length} quyền nhạy cảm:</b><ul>${
       nc.map((m) => `<li>${esc(nsvNhanQuyen(m))} — ${esc(nsv.nhayCam[m])}</li>`).join("")}</ul></div>` : ""}
     <div class="nsv-tt-quyen__nhom">${nhom}</div>
@@ -142,7 +141,7 @@ function nsvFormNguoi(n) {
     <div class="form__row">
       ${moi ? `<label class="field"><span>Tên đăng nhập</span>
         <input name="ten_dang_nhap" required minlength="3" maxlength="64" autocomplete="off" placeholder="lan.nv"></label>`
-        : `<label class="field"><span>Tên đăng nhập <em class="hint">không đổi được — nhật ký cũ trỏ vào nó</em></span>
+        : `<label class="field"><span>Tên đăng nhập <em class="hint">không đổi được</em></span>
         <input value="${esc(n.ten_dang_nhap)}" disabled></label>`}
       <label class="field"><span>Họ tên</span>
         <input name="ho_ten" required maxlength="120" value="${esc(n ? n.ho_ten : "")}" autocomplete="off"></label>
@@ -155,8 +154,8 @@ function nsvFormNguoi(n) {
     </div>
     ${moi ? `<label class="quyen__o"><input type="checkbox" name="phai_doi_mat_khau" value="1" checked>
       <span>Bắt đổi mật khẩu ở lần đăng nhập đầu</span>
-      <small>mật khẩu ban đầu là thứ bạn biết — bỏ tick chỉ khi họ tự gõ nó ngay trước mặt bạn</small></label>` : ""}
-    <fieldset class="quyen__nhom"><legend>Vai trò <em class="hint">quyền = hợp quyền mọi vai trò đang dùng</em></legend>
+      <small>chỉ bỏ tick khi họ tự đặt mật khẩu trước mặt bạn</small></label>` : ""}
+    <fieldset class="quyen__nhom"><legend>Vai trò</legend>
       ${vaiO}
     </fieldset>
     <div data-nsv-tom-tat>${nsvTomTatVai([...dangCo])}</div>

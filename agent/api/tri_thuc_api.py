@@ -1,6 +1,8 @@
 """API Knowledge Base: Draft/Published, versioning, rollback và probe RAG."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -8,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.core import rag
+from agent.core.lich_lam_viec import VN
 from agent.core.nen_tang import sql_khong_phai_tai_khoan_phong_thu
 from agent.core.xac_thuc import duoc_phep
 
@@ -118,16 +121,22 @@ async def list_documents(
         """
         SELECT d.id, d.title, d.source, d.chunk_count, d.lifecycle_status,
                d.created_at, d.updated_at,
+               d.source_type, d.source_ref, d.external_source_uri,
+               d.audience_scope, d.item_codes, d.effective_from, d.effective_to,
+               d.nguon_tri_thuc_id, nguon.ten AS nguon_ten,
                draft.id AS draft_version_id,
                draft.version AS draft_version,
                draft.index_status, draft.index_error,
+               draft.source_version AS draft_source_version,
                published.id AS published_version_id,
                published.version AS published_version,
-               published.published_at
+               published.published_at,
+               published.source_version AS published_source_version
         FROM documents d
         LEFT JOIN document_versions draft ON draft.id=d.current_draft_version_id
         LEFT JOIN document_versions published
           ON published.id=d.current_published_version_id
+        LEFT JOIN nguon_tri_thuc nguon ON nguon.id=d.nguon_tri_thuc_id
         WHERE d.account_id IS NOT DISTINCT FROM $1
           AND d.lifecycle_status <> 'archived'
         ORDER BY d.updated_at DESC
@@ -152,9 +161,44 @@ async def list_documents(
             "published_at": row["published_at"].isoformat() if row["published_at"] else None,
             "created_at": row["created_at"].isoformat(),
             "updated_at": row["updated_at"].isoformat(),
+            **_metadata(row),
         }
         for row in rows
     ]
+
+
+def _hieu_luc(tu: datetime | None, den: datetime | None) -> str:
+    bay_gio = datetime.now(timezone.utc)
+    if tu is not None and tu > bay_gio:
+        return "chua_toi"
+    if den is not None and den <= bay_gio:
+        return "het_han"
+    return "dang_hieu_luc"
+
+
+def _metadata(row: dict) -> dict:
+    """Metadata INT-01 cho dashboard: nguồn gốc, đối tượng, hiệu lực, chỉ mục."""
+    if row.get("draft_version"):
+        indexing = rag.trang_thai_lap_chi_muc("draft", row.get("index_status"))
+    elif row.get("published_version"):
+        indexing = "da_xuat_ban"
+    else:
+        indexing = "nhap"
+    return {
+        "source_type": row["source_type"],
+        "source_ref": row["source_ref"],
+        "external_source_uri": row["external_source_uri"],
+        "nguon_tri_thuc_id": str(row["nguon_tri_thuc_id"]) if row["nguon_tri_thuc_id"] else None,
+        "nguon_ten": row.get("nguon_ten"),
+        "audience_scope": row["audience_scope"],
+        "item_codes": list(row["item_codes"] or []),
+        "effective_from": row["effective_from"].isoformat() if row["effective_from"] else None,
+        "effective_to": row["effective_to"].isoformat() if row["effective_to"] else None,
+        "hieu_luc": _hieu_luc(row["effective_from"], row["effective_to"]),
+        "indexing_status": indexing,
+        "source_version": row.get("draft_source_version") or row.get("published_source_version"),
+        "dong_bo_tu_google": row["source_type"] in rag.NGUON_GOOGLE,
+    }
 
 
 @router.get("/knowledge/{document_id}")
@@ -167,6 +211,9 @@ async def document_detail(
     row = await db.fetchrow(
         """
         SELECT d.id, d.title, d.source, d.lifecycle_status,
+               d.source_type, d.source_ref, d.external_source_uri,
+               d.audience_scope, d.item_codes, d.effective_from, d.effective_to,
+               d.nguon_tri_thuc_id,
                draft.id AS draft_version_id, draft.version AS draft_version,
                draft.content AS draft_content, draft.index_status,
                draft.index_error,
@@ -184,10 +231,13 @@ async def document_detail(
     )
     if row is None:
         raise HTTPException(404, "Không tìm thấy tài liệu")
-    return {
+    ra = {
         key: (str(value) if key.endswith("_id") and value is not None else value)
         for key, value in dict(row).items()
     }
+    ra["item_codes"] = list(row["item_codes"] or [])
+    ra["dong_bo_tu_google"] = row["source_type"] in rag.NGUON_GOOGLE
+    return ra
 
 
 @router.get("/knowledge/{document_id}/versions")
@@ -200,7 +250,8 @@ async def document_versions(
     rows = await db.fetch(
         """
         SELECT id, version, status, content, index_status, index_error,
-               chunk_count, created_at, published_at
+               chunk_count, created_at, published_at, content_hash,
+               source_version, superseded_at
         FROM document_versions
         WHERE document_id=$1 ORDER BY version DESC
         """,
@@ -212,24 +263,66 @@ async def document_versions(
             "id": str(row["id"]),
             "created_at": row["created_at"].isoformat(),
             "published_at": row["published_at"].isoformat() if row["published_at"] else None,
+            "superseded_at": row["superseded_at"].isoformat() if row["superseded_at"] else None,
+            "indexing_status": rag.trang_thai_lap_chi_muc(row["status"], row["index_status"]),
         }
         for row in rows
     ]
+
+
+_META_TAY = ("audience_scope", "item_codes", "effective_from", "effective_to")
 
 
 class DocBody(BaseModel):
     account_id: UUID
     title: str = Field(min_length=1, max_length=200)
     text: str = Field(min_length=20)
+    # Metadata INT-01 cho tài liệu nhập tay. Không gửi trường nào = giữ
+    # nguyên metadata đang có (client cũ không vô tình xoá hiệu lực).
+    audience_scope: Literal["customer_public", "internal_only"] | None = None
+    item_codes: list[str] | None = Field(default=None, max_length=200)
+    effective_from: datetime | None = None
+    effective_to: datetime | None = None
+
+
+def _gio_vn(t: datetime | None) -> datetime | None:
+    if t is None or t.tzinfo is not None:
+        return t
+    return t.replace(tzinfo=VN)
+
+
+def _meta_tay(body: DocBody, document: dict | None) -> rag.MetaNguon | None:
+    if document is not None and document.get("source_type") in rag.NGUON_GOOGLE:
+        # Cùng chốt với rag.save_draft, nói sớm và rõ hơn cho dashboard.
+        raise HTTPException(
+            409, "Tài liệu này đồng bộ từ Google — sửa ở tài liệu gốc rồi bấm Đồng bộ ngay"
+        )
+    if not (set(_META_TAY) & body.model_fields_set):
+        return None
+    tu, den = _gio_vn(body.effective_from), _gio_vn(body.effective_to)
+    if tu and den and den <= tu:
+        raise HTTPException(422, "Ngày hết hiệu lực phải sau ngày bắt đầu hiệu lực")
+    loai = str(document.get("source_type") or "nhap_tay") if document else "nhap_tay"
+    return rag.MetaNguon(
+        source_type=loai,
+        source_ref=document.get("source_ref") if document else None,
+        external_source_uri=document.get("external_source_uri") if document else None,
+        audience_scope=body.audience_scope or "customer_public",
+        item_codes=[m.strip() for m in body.item_codes or [] if m.strip()],
+        effective_from=tu,
+        effective_to=den,
+    )
 
 
 async def _save(body: DocBody, user: dict, document_id: UUID | None = None) -> dict:
     scope = await _account_scope(body.account_id, user)
     actor, actor_id = _actor(user)
     source = f"dashboard:{uuid4()}"
+    document: dict | None = None
     if document_id is not None:
         document, scope = await _document_scope(document_id, body.account_id, user)
         source = str(document["source"])
+    meta = _meta_tay(body, document)
     try:
         result = await rag.save_draft(
             document_id=document_id,
@@ -239,9 +332,12 @@ async def _save(body: DocBody, user: dict, document_id: UUID | None = None) -> d
             account_id=scope,
             actor=actor,
             actor_id=actor_id,
+            meta=meta,
         )
     except rag.KnowledgeConflict as exc:
         raise HTTPException(409, str(exc)) from exc
+    except (LookupError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             503, f"Đã lưu Draft nhưng lập chỉ mục thất bại: {type(exc).__name__}: {exc}"
@@ -345,6 +441,8 @@ async def delete_document(
 class ProbeBody(BaseModel):
     account_id: UUID
     question: str = Field(min_length=2)
+    # Mặc định thử ĐÚNG góc nhìn của khách (không thấy tài liệu nội bộ).
+    gom_noi_bo: bool = False
 
 
 @router.post("/knowledge/probe")
@@ -353,10 +451,13 @@ async def probe(
     user: dict = Depends(can_quyen("cau_hinh.doc")),
 ) -> dict:
     scope = await _account_scope(body.account_id, user)
+    # Chỉ truyền cờ khi bật: giữ nguyên lời gọi cũ cho mọi bản giả lập
+    # `retrieve(q, k=5, account_id=...)` đang có.
+    them: dict = {"gom_noi_bo": True} if body.gom_noi_bo else {}
     hits = (
-        await rag.retrieve(body.question, k=5, account_id=scope)
+        await rag.retrieve(body.question, k=5, account_id=scope, **them)
         if scope is not None
-        else await rag.retrieve(body.question, k=5)
+        else await rag.retrieve(body.question, k=5, **them)
     )
     return {
         "hits": [

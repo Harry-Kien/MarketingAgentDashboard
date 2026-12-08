@@ -246,7 +246,7 @@ function _ganFormChiTietKhach(id) {
 function _veTabHoiThoai(contact) {
   const ds = contact.conversations || [];
   if (!ds.length) return '<p class="empty">Khách hàng chưa có hội thoại nào trong phạm vi kênh của bạn.</p>';
-  return `<div class="timeline kh-conv-list">${ds.map((conv) => {
+  return `<div class="timeline">${ds.map((conv) => {
     const kenh = typeof tenKenhTiepNhan === "function"
       ? tenKenhTiepNhan(conv.channel, conv.nen_tang_chuan || conv.nen_tang, conv.conv_channel)
       : conv.channel;
@@ -280,7 +280,7 @@ function _veTabLichSu(id) {
   return `<div class="kh-timeline">${ds.map((ev) => {
     const moTa = _vietHoaMoTaLichSu(ev.mo_ta);
     const nguoiLam = ev.nguoi_thuc_hien === "system" ? "Hệ thống" : (ev.nguoi_thuc_hien || "Hệ thống");
-    return `<article class="contact-note kh-tl-item">
+    return `<article class="contact-note">
       <div class="kh-tl-item__head">
         <span class="pill">${esc(loaiNhan[ev.loai] || ev.loai)}</span>
         <b>${esc(ev.tieu_de)}</b>

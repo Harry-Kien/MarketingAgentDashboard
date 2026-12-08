@@ -31,6 +31,8 @@ import asyncpg
 import httpx
 import pytest
 
+from conftest import bo_qua_neu_khong_co_erpnext_kiemthu
+
 from agent import db
 from agent.api import phu_thuoc
 from agent.config import settings
@@ -80,6 +82,7 @@ def _chay(coro: Any) -> Any:
 def _kiem_co_lap_moi_truong() -> None:
     parsed = urlparse(KIEMTHU_DB_URL)
     assert parsed.path.lstrip("/") != "marketing_agent", "CẤM chạy kiểm thử trên CSDL chính marketing_agent!"
+    bo_qua_neu_khong_co_erpnext_kiemthu()
     try:
         assert_poc_isolation(
             url=EXPECTED_URL,
@@ -93,6 +96,8 @@ def _kiem_co_lap_moi_truong() -> None:
 
 
 def _doc_token_api() -> tuple[str, str]:
+    # Tệp token chỉ có trên máy có ERPNext kiểm thử.
+    bo_qua_neu_khong_co_erpnext_kiemthu()
     if not CSKH_TOKEN_FILE.is_file():
         pytest.fail(f"Thiếu tệp token kiểm thử ngoài repo: {CSKH_TOKEN_FILE}")
     du_lieu = json.loads(CSKH_TOKEN_FILE.read_text(encoding="utf-8"))

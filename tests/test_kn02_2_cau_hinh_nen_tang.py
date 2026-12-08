@@ -40,6 +40,7 @@ from agent.api import oauth_meta, oauth_zalo_oa, routes, zalo_oa_webhook
 from agent.channels import webhook_app_meta
 from agent.config import settings
 from agent.security.credential_vault import CredentialVault
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -664,7 +665,7 @@ def test_09_giao_dien_thiet_lap_nen_tang_va_vong_lam_moi_6s(moi_truong_nen_tang)
         + "const out = Object.fromEntries(d.nen_tang.map((dv) => [dv.ma, knttTheDichVu(dv, d.vault_san_sang, 'nen_tang')]));\n"
         + "console.log(JSON.stringify(out));\n"
     )
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     cards = json.loads(r.stdout)
 

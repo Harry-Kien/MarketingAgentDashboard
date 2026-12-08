@@ -210,9 +210,15 @@ def test_api_khong_nhan_ten_bang_gia_tu_client():
                 and node.name == "ghi_xac_nhan_bang_gia"):
             continue
         nguon = ast.unparse(node)
-        assert "settings.erp_pricelist" in nguon, (
+        # Cấu hình đang chạy: `settings` (.env) hoặc cấu hình động trong CSDL
+        # (sửa trên dashboard, đọc lại ngay trước khi ghi xác nhận).
+        assert ("settings.erp_pricelist" in nguon
+                or 'cau_hinh_dong.lay("ERP_PRICELIST")' in nguon
+                or "cau_hinh_dong.lay('ERP_PRICELIST')" in nguon), (
             "phải lấy tên bảng giá từ cấu hình đang chạy"
         )
+        # Và không có tham số nào ngoài người dùng — không thân request.
+        assert [a.arg for a in node.args.args] == ["nguoi"]
         # Không có tham số nào ngoài dependency xác thực.
         ten_tham_so = [a.arg for a in node.args.args]
         assert ten_tham_so == ["nguoi"], f"nhận thêm tham số: {ten_tham_so}"

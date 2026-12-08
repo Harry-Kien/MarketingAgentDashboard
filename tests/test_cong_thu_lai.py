@@ -225,7 +225,30 @@ def test_cong_khong_boc_thao_tac_ghi_nao():
     #   doc_don    đọc một Sales Order sống phục vụ đối soát DEV-09 (chỉ đọc)
     #   lo_hang    đọc DocType `Batch` — lấy hạn dùng
     #   han_dung   thuần tính toán trên kết quả `lo_hang`, không gọi ERP
+    #   doc_don_day_du, chung_tu_phu_thuoc
+    #              đọc Sales Order + chứng từ con trước khi sửa đơn (chỉ đọc)
+    #   sua_dong_don
+    #              GHI DUY NHẤT trên cổng — nằm đây vì phải đi qua adapter đã
+    #              chọn, nhưng KHÔNG qua `_goi_co_thu_lai`: ca dưới canh việc đó
+    #   gia_song, ton_kho_song
+    #              đọc giá/tồn TRỰC TIẾP từ ERPNext v2, bỏ cache (chỉ đọc)
+    #   bao_gia_song
+    #              `quote_order` — báo giá stateless, gọi RPC với
+    #              `la_thao_tac_ghi=False`, không tạo chứng từ nào
+    #   xoa_cache  chỉ xoá bộ đệm trong tiến trình, không gọi ERP
     assert cong_khai == {
         "gia", "ton_kho", "suc_khoe", "danh_muc", "trang_thai",
         "doc_don", "lo_hang", "han_dung",
+        "doc_don_day_du", "chung_tu_phu_thuoc", "sua_dong_don",
+        "gia_song", "ton_kho_song", "bao_gia_song", "xoa_cache",
     }
+
+
+def test_ghi_tren_cong_khong_bao_gio_qua_thu_lai():
+    """Thử lại mù một lời ghi = dòng mới thêm hai lần vào Sales Order."""
+    import inspect
+
+    src = inspect.getsource(Cong.sua_dong_don)
+    than = src.split('"""')[-1]
+    assert "_goi_co_thu_lai" not in than
+    assert "wait_for" not in than

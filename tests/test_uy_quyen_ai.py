@@ -79,12 +79,15 @@ def _che_do(monkeypatch, che_do: str):
     ngay trước khi lưu đơn trong `tools._tao_don_hang` yêu cầu `runtime.STATE['mode'] == 'auto'`
     khi kiểm thử kịch bản Tự động, thay vì dựa vào `.env` bên ngoài.
     """
-    monkeypatch.setitem(runtime.STATE, "mode", "auto" if che_do == "tu_dong" else "assist")
 
     async def gia(conversation_id):
         return che_do, ("Chế độ AI đang là Gợi ý" if che_do == "goi_y" else "")
 
     monkeypatch.setattr(uy_quyen, "che_do_hieu_luc", gia)
+    # Chốt sát ranh giới giao dịch (AI-Đ2.2) đọc lại chế độ toàn cục ngay trước
+    # khi lưu đơn: "Tự động" của hội thoại mà runtime đang Gợi ý thì hạ xuống
+    # đề xuất. Giả lập phải khớp cả hai nơi.
+    monkeypatch.setitem(runtime.STATE, "mode", "auto" if che_do == "tu_dong" else "assist")
 
 
 # ══ 1 · Danh mục: mọi công cụ đều được xếp chỗ ═══════════════════════════
@@ -96,7 +99,7 @@ def test_moi_cong_cu_viet_san_deu_duoc_xep_loai():
     """
     for t in tools.TOOLS:
         loai = chay(uy_quyen.phan_loai_cong_cu(t["name"]))
-        assert loai in ("doc", "chuyen_nguoi", "hanh_dong", "de_xuat_thu_cong"), (t["name"], loai)
+        assert loai in ("doc", "chuyen_nguoi", "hanh_dong"), (t["name"], loai)
 
 
 def test_cong_cu_hanh_dong_tro_vao_hanh_dong_co_duong_thi_hanh():
@@ -116,8 +119,12 @@ def test_mac_dinh_dung_phieu_viec():
     assert uy_quyen.DANH_MUC["tao_don"].mac_dinh == "tu_dong"
     assert uy_quyen.DANH_MUC["huy_don"].mac_dinh == "co_phe_duyet"
     assert uy_quyen.DANH_MUC["chuyen_nhan_vien"].mac_dinh == "tu_dong"
-    for ma in ("sua_don", "hoan_tien", "giam_gia", "doi_tra"):
+    for ma in ("hoan_tien", "giam_gia", "doi_tra"):
         assert not uy_quyen.DANH_MUC[ma].ho_tro, f"{ma}: hệ thống chưa có đường thi hành"
+    # GAP-17-01: sửa đơn có đường thi hành (Update Items ERPNext) nhưng mặc
+    # định LUÔN Có phê duyệt và không bao giờ Tự động.
+    assert uy_quyen.DANH_MUC["sua_don"].ho_tro
+    assert uy_quyen.DANH_MUC["sua_don"].mac_dinh == "co_phe_duyet"
 
 
 def test_mo_ta_khong_co_phan_tram():
@@ -142,6 +149,24 @@ def test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong(monkeypatch):
     assert chay(uy_quyen.muc_cua("hoan_tien")) == "khong_su_dung"
 
 
+def test_sua_don_doc_ra_tu_dong_van_ve_co_phe_duyet(monkeypatch):
+    """Dòng chèn tay `sua_don = tu_dong` (trước khi có CHECK 0070) không được có hiệu lực."""
+    async def bang():
+        return {"sua_don": {"muc": "tu_dong"}}
+    monkeypatch.setattr(uy_quyen, "doc_chinh_sach", bang)
+    assert chay(uy_quyen.muc_cua("sua_don")) == "co_phe_duyet"
+    assert "tu_dong" not in uy_quyen.DANH_MUC["sua_don"].muc_cho_phep
+
+
+def test_migration_0070_chan_sua_don_tu_dong_o_csdl():
+    """Ràng buộc nằm HAI chỗ: mã (muc_cho_phep) và CSDL (CHECK của 0070)."""
+    sql = (ROOT / "agent/migrations/versions/0070_sua_don_khong_tu_dong.sql").read_text(
+        encoding="utf-8")
+    assert re.search(r"CHECK \(hanh_dong <> 'sua_don' OR muc <> 'tu_dong'\)", sql)
+    # Siết dòng cũ TRƯỚC khi thêm CHECK, kẻo ALTER hỏng và app không lên.
+    assert sql.index("UPDATE ai_uy_quyen") < sql.index("ADD CONSTRAINT")
+
+
 def test_chuyen_nhan_vien_khong_tat_duoc(monkeypatch):
     async def bang():
         return {"chuyen_nhan_vien": {"muc": "khong_su_dung"}}
@@ -161,6 +186,8 @@ def test_muc_rac_trong_csdl_ve_mac_dinh_khong_ve_tu_dong(monkeypatch):
 @pytest.mark.parametrize("ma,muc,nguong", [
     ("khong_co", "tu_dong", None), ("hoan_tien", "tu_dong", None),
     ("tao_don", "tat_ca", None), ("huy_don", "tu_dong", 5),
+    # Sửa đơn đã vào sổ KHÔNG BAO GIỜ tự động (GAP-17-01, chủ dự án chốt).
+    ("sua_don", "tu_dong", None),
 ])
 def test_luu_chinh_sach_tu_choi_truoc_khi_ghi(monkeypatch, ma, muc, nguong):
     async def khong_duoc_ghi(*a, **k):  # pragma: no cover

@@ -392,7 +392,7 @@ document.addEventListener("click", (e) => {
 
 /* ---------------- cài đặt API ---------------- */
 
-const API_NHOM = { model: "Model ngôn ngữ", erp: "ERP (ERPNext)", van_chuyen: "Vận chuyển (GHN / GHTK)", thanh_toan: "Thanh toán (VietQR)", binh_luan: "Bình luận Facebook", csat: "Khảo sát hài lòng (CSAT)", bvdlcn: "Bảo vệ dữ liệu cá nhân", sla: "SLA — khi trễ hạn", media: "Media khách gửi — lưu trữ" };
+const API_NHOM = { model: "Model ngôn ngữ", erp: "ERP (ERPNext)", van_chuyen: "Vận chuyển (GHN / GHTK)", thanh_toan: "Thanh toán (VietQR)", binh_luan: "Bình luận Facebook", csat: "Khảo sát hài lòng (CSAT)", bvdlcn: "Bảo vệ dữ liệu cá nhân", sla: "SLA — khi trễ hạn", media: "Media khách gửi — lưu trữ", google: "Google — khoá service account (chỉ đọc)" };
 
 /* Ô nhập cho một khoá. Ô BÍ MẬT là password và KHÔNG có value: giá trị
  * không có ở client để mà dựng — máy chủ chỉ gửi bốn ký tự cuối. */
@@ -410,7 +410,7 @@ function oNhapApi(m) {
 }
 
 function trangThaiApi(m) {
-  const nguon = { csdl: "từ dashboard", env: "đang dùng .env", trong: "chưa đặt" }[m.nguon] || "";
+  const nguon = { csdl: "từ dashboard", env: "mặc định máy chủ", trong: "chưa đặt" }[m.nguon] || "";
   const kiem = m.kiem_ket_qua ? ` · kiểm ${new Date(m.kiem_luc).toLocaleString("vi-VN")}: ${esc(m.kiem_ket_qua)}` : "";
   return `<span class="row__sub">${nguon}${kiem}</span>`;
 }
@@ -430,7 +430,7 @@ async function loadCaiDatApi() {
   }
   const d = await api("/cai-dat-api");
   const vault = $("#api-vault");
-  if (vault) vault.textContent = d.vault_san_sang ? "mã hoá AES-256 trong CSDL" : "vault chưa cấu hình — chỉ xem được";
+  if (vault) vault.textContent = d.vault_san_sang ? "khoá được mã hoá" : "chưa bật mã hoá khoá — chỉ xem được";
   const nhom = {};
   for (const m of d.muc) (nhom[m.nhom] ||= []).push(m);
   /* Giữ khoá đang dán dở qua mỗi lần dựng lại.
@@ -452,7 +452,9 @@ async function loadCaiDatApi() {
       // Tách riêng biến này: giá trị từ máy chủ chỉ được nhắc tới trong
       // template SAU khi đã qua esc() — không để điều kiện rẽ nhánh nằm
       // ngay trong dấu ${...} kèm giá trị thô.
-      const yNghia = m.y_nghia ? ` — ${esc(m.y_nghia)}` : "";
+      // Ý nghĩa dài vào ⓘ (title) — mặc định chỉ thấy nhãn ô.
+      const yNghia = m.y_nghia
+        ? ` <span class="i-goi-y" tabindex="0" role="img" aria-label="${esc(m.y_nghia)}" title="${esc(m.y_nghia)}">i</span>` : "";
       return `<div class="rows" style="margin:.35rem 0" data-api-row="${esc(m.khoa)}">
           <label class="row__sub">${esc(m.nhan)}${yNghia}</label>
           ${oNhapApi(m)} ${trangThaiApi(m)}

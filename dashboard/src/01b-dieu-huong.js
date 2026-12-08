@@ -29,6 +29,7 @@ const QUYEN_TAB = {
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
   "cc-nhan": ["cau_hinh.doc"],
+  "cc-tin-tu-dong": ["dinh_tuyen.doc"],
   "cc-tu-dong": ["tra_loi_nhanh.sua", "dinh_tuyen.doc"],
   "cc-ket-noi": ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"],
   "cc-sla": ["dinh_tuyen.doc"],

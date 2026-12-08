@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
@@ -78,7 +79,7 @@ def _node(ma: str) -> dict:
     node = shutil.which("node")
     if not node:
         pytest.skip("không có node trên PATH")
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True,
+    r = chay_node(node, ma, capture_output=True, text=True,
                        encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -401,15 +402,17 @@ def test_o_verify_token_muc_kenh_khong_trung_o_suc_khoe():
     Ô token mức kênh từng mang `data-tokenslot` TRÙNG id với ô Sức khoẻ của
     Trang đầu tiên, và chuỗi vừa hiện bị vòng 6 giây xoá.
     """
-    # Từ KN-02.2, chi tiết nâng cao nằm trong modal ở `knNangCaoTaiKhoan`
-    # gọi từ `knChiTietTaiKhoan`, còn click nằm ở `knXuLyClick`.
+    # Màn kết nối làm lại (KN-01): ô token mức kênh nằm trong "Chi tiết nâng
+    # cao & webhook" của cửa sổ Chi tiết tài khoản, dựng ở knNangCaoTaiKhoan;
+    # ô Sức khoẻ (`data-tokenslot=<id tài khoản>`) ở knChiTietTaiKhoan.
     nang_cao = _than_ham("knNangCaoTaiKhoan")
-    chi_tiet = _than_ham("knChiTietTaiKhoan")
-    click = _than_ham("knXuLyClick")
-    assert 'data-tokenslot="' not in nang_cao
+    assert 'data-tokenslot="' not in nang_cao, "ô token mức kênh lại dùng chung thuộc tính với ô Sức khoẻ"
     assert "data-tokenslot-kenh=" in nang_cao and "oTokenDaHien(account.channel)" in nang_cao
-    assert "knNangCaoTaiKhoan(account, h, t, p)" in chi_tiet
+    chi_tiet = _than_ham("knChiTietTaiKhoan")
     assert 'data-tokenslot="${esc(account.id)}"' in chi_tiet
-    assert "state.tokenHien[kenh]" in click
+    assert "knNangCaoTaiKhoan(account, h, t, p)" in chi_tiet
+    # Nút "Xem verify token" mức kênh ghi vào ô token của CHÍNH cửa sổ ấy,
+    # không vào ô `[data-tokenslot=...]` (ô Sức khoẻ, bị vòng làm mới ghi đè).
+    assert 'vt.closest(".kn-ct")?.querySelector("[data-tokenslot-kenh]")' in _bo_chu_thich(JS)
     assert "state.tokenHien" in _than_ham("oTokenDaHien")
     assert "het" in _than_ham("oTokenDaHien"), "token phải tự ẩn, không nằm mãi trên màn"

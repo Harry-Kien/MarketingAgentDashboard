@@ -53,14 +53,14 @@ const SLA_GIAI_THICH = {
   },
 };
 const SLA_CHE_DO_GIAI_THICH = {
-  gio_lam_viec: "Đồng hồ dừng ngoài giờ mở cửa và ngày nghỉ — khách nhắn 22:00 thì hạn tính từ giờ mở cửa hôm sau.",
-  "24_7": "Đồng hồ chạy liên tục, kể cả ban đêm và ngày lễ — hợp với việc AI trực đêm.",
+  gio_lam_viec: "Dừng ngoài giờ mở cửa và ngày nghỉ.",
+  "24_7": "Chạy liên tục, kể cả ban đêm và ngày lễ.",
 };
 
 function slaLuc(iso) { return iso ? new Date(iso).toLocaleString("vi-VN") : "—"; }
 
 function slaNguon(n) {
-  return n === "csdl" ? "lưu trên dashboard" : "đang lấy từ .env";
+  return n === "csdl" ? "đã lưu" : "mặc định";
 }
 
 /* 90 → "1 giờ 30 phút", 1440 → "1 ngày". Số phút nhập vào là số thật lưu
@@ -319,8 +319,8 @@ function slaGomLich(el) {
 /* ---------------- khu 3: cảnh báo ---------------- */
 
 const SLA_KHI_TRE = {
-  bao: ["Chỉ báo", "Chuông thông báo tới người phụ trách và quản lý; hội thoại giữ nguyên mức ưu tiên."],
-  bao_va_nang_uu_tien: ["Báo + nâng ưu tiên", "Như trên, và hội thoại lên một bậc ưu tiên để nổi lên đầu hàng chờ. Hạn không bị rút thêm."],
+  bao: ["Chỉ báo", "Giữ nguyên mức ưu tiên."],
+  bao_va_nang_uu_tien: ["Báo + nâng ưu tiên", "Hội thoại lên một bậc ưu tiên."],
 };
 
 function slaVeCanhBao(d, suaMt) {
@@ -387,7 +387,7 @@ function slaVeCanhBao(d, suaMt) {
         </div>
       </div>
       <details class="nang-cao sla-nang-cao">
-        <summary>Nâng cao — khoá cấu hình kỹ thuật (SLA_NGUONG_CANH_BAO, SLA_KHI_TRE)</summary>
+        <summary>Chi tiết nâng cao — khoá cấu hình kỹ thuật (SLA_NGUONG_CANH_BAO, SLA_KHI_TRE)</summary>
         <div data-sla-nang-cao></div>
       </details>
     </div>
@@ -594,7 +594,7 @@ async function ganSla(el) {
     } else if (e.target.closest("[data-sla-bo-lich]")) {
       const ok = await hoiHop({
         tieu_de: "Bỏ lịch làm việc trên dashboard?",
-        phu: "Mọi nơi quay về giờ trong .env (cùng một khung cho mọi ngày, không ngày lễ).",
+        phu: "Quay về giờ mặc định của máy chủ (một khung cho mọi ngày, không ngày lễ).",
         nut: "Bỏ lịch", nguy_hiem: true,
       });
       if (!ok) return;

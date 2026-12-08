@@ -54,7 +54,6 @@ async function loadHeThong(dangCho = false) {
                <a class="btn btn--sm btn--ghost" href="${esc(x.url)}" target="_blank" rel="noopener" title="Mở tab mới">↗</a>`
             : `<a class="btn btn--sm" href="${esc(x.url)}" target="_blank" rel="noopener">Mở</a>`}
       </div>`).join("");
-    $("#hethongvisao").textContent = "Các thành phần vận hành dùng chung một dashboard, cùng xác thực và nhật ký kiểm toán.";
   } catch (e) {
     box.innerHTML = `<p class="empty">Không kiểm được: ${esc(e.message)}</p>`;
   } finally {
@@ -146,12 +145,15 @@ async function loadDocs() {
       <span class="row__body">
         <span class="row__title">${esc(d.title)}
           <span class="tag tag--${d.status === "published" ? "auto" : "assist"}">${d.status === "published" ? `Published v${d.published_version}` : "Draft"}</span>
+          ${d.audience_scope === "internal_only" ? '<span class="tag tag--halt">Chỉ nội bộ</span>' : ""}
+          ${d.hieu_luc && d.hieu_luc !== "dang_hieu_luc" ? `<span class="tag tag--halt">${d.hieu_luc === "het_han" ? "Hết hiệu lực" : "Chưa tới hiệu lực"}</span>` : ""}
         </span>
         <span class="row__sub">${d.chunks} đoạn · ${d.draft_version ? `Draft v${d.draft_version} · index ${esc(d.index_status)}` : "không có Draft"}${d.index_error ? ` · ${esc(d.index_error)}` : ""}</span>
+        <span class="row__sub">${nguonGocTaiLieu(d)}</span>
       </span>
       <span class="row__side">
         <span class="row__nut">
-          ${canEdit ? `<button type="button" class="btn btn--sm" data-doc-edit="${d.id}">Sửa Draft</button>` : ""}
+          ${canEdit && !d.dong_bo_tu_google ? `<button type="button" class="btn btn--sm" data-doc-edit="${d.id}">Sửa Draft</button>` : ""}
           ${canEdit && d.draft_version_id && d.index_status === "ready" ? `<button type="button" class="btn btn--sm btn--go" data-doc-publish="${d.id}" data-version="${d.draft_version_id}">Publish v${d.draft_version}</button>` : ""}
           <button type="button" class="btn btn--sm" data-doc-history="${d.id}" data-published="${d.published_version_id || ""}">Lịch sử</button>
           ${canEdit ? `<button type="button" class="btn btn--sm btn--halt" data-doc-archive="${d.id}">Lưu trữ</button>` : ""}
@@ -168,6 +170,10 @@ async function loadDocs() {
       f.elements.document_id.value = d.id;
       f.elements.title.value = d.title;
       f.elements.text.value = d.draft_content || d.published_content || "";
+      f.elements.audience_scope.value = d.audience_scope || "customer_public";
+      f.elements.item_codes.value = (d.item_codes || []).join(", ");
+      f.elements.effective_from.value = ngayVn(d.effective_from);
+      f.elements.effective_to.value = ngayVn(d.effective_to);
       $("#docsave").textContent = d.draft_version ? `Lưu Draft v${d.draft_version}` : "Tạo Draft mới";
       f.elements.title.focus();
     })
@@ -237,7 +243,13 @@ $("#docform").addEventListener("submit", async (ev) => {
   try {
     const r = await api(documentId ? `/knowledge/${documentId}/draft` : "/knowledge", {
       method: documentId ? "PUT" : "POST",
-      body: JSON.stringify({ account_id: f.get("account_id"), title: f.get("title"), text: f.get("text") }),
+      body: JSON.stringify({
+        account_id: f.get("account_id"), title: f.get("title"), text: f.get("text"),
+        audience_scope: f.get("audience_scope") || "customer_public",
+        item_codes: String(f.get("item_codes") || "").split(",").map((x) => x.trim()).filter(Boolean),
+        effective_from: f.get("effective_from") ? `${f.get("effective_from")}T00:00:00` : null,
+        effective_to: f.get("effective_to") ? `${f.get("effective_to")}T00:00:00` : null,
+      }),
     });
     toast(`Đã lưu Draft v${r.version} (${r.chunks} đoạn). Chưa dùng trong RAG cho tới khi Publish.`);
     ev.target.reset();
@@ -257,10 +269,12 @@ $("#docnew").addEventListener("click", () => {
 
 $("#probeform").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const q = new FormData(ev.target).get("question");
+  const fd = new FormData(ev.target);
+  const q = fd.get("question");
   try {
     const r = await api("/knowledge/probe", {
-      method: "POST", body: JSON.stringify({ account_id: state.knowledgeAccount, question: q }),
+      method: "POST",
+      body: JSON.stringify({ account_id: state.knowledgeAccount, question: q, gom_noi_bo: fd.get("gom_noi_bo") === "1" }),
     });
     $("#probe").innerHTML = r.hits.length ? r.hits.map((h) => `<div class="row">
         <span class="row__flag row__flag--spend"></span>

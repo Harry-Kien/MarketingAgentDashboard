@@ -21,12 +21,13 @@ import os
 import random
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import pytest
+
+from conftest import bo_qua_neu_khong_co_erpnext_kiemthu
 
 ROOT = Path(__file__).resolve().parents[1]
 POC_DIR = ROOT / "docs" / "requirements-audit" / "erpnext-poc"
@@ -41,7 +42,8 @@ from poc_safety import (  # noqa: E402
     assert_poc_isolation,
 )
 
-VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+# UTC+7 cố định: máy Windows không có tzdata (xem test_khong_dung_zoneinfo)
+VN_TZ = timezone(timedelta(hours=7))
 
 
 def _now_vn() -> datetime:
@@ -61,6 +63,7 @@ RUN_TAG = f"WPPE03F-{int(time.time()) % 100000}"
 
 
 def _require_live_kiemthu() -> None:
+    bo_qua_neu_khong_co_erpnext_kiemthu()
     try:
         assert_poc_isolation(
             url=EXPECTED_URL,

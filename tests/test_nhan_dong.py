@@ -616,7 +616,7 @@ def test_quan_ly_nhan_dang_ky_mo_dun_va_khung_tab_co_khe():
     `ganKhe`). Thiếu một trong hai đầu là tính năng có mã mà không có đường
     vào — đúng kiểu "có endpoint mà không có màn hình".
     """
-    nhan = _src("21-nhan.js")
+    nhan = _src("21b-nhan-quan-ly.js")
     assert "window.GAN_TAB = window.GAN_TAB || {};" in nhan
     assert 'GAN_TAB["cc-nhan"] = (el) => moQuanLyNhan(el);' in nhan
     assert 'data-gan="cc-nhan"' in (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -631,7 +631,8 @@ def test_dau_hoi_thoai_chi_co_nhan_hoi_thoai():
     assert "${nhanKhachHtml(contact)}" in (_src("04-khach-hang.js") + _src("04b-khach-chi-tiet.js"))
     nhan = _src("21-nhan.js")
     dau = nhan[nhan.index("function nhanHoiThoaiHtml"):nhan.index("function nhanKhachHtml")]
-    assert 'data-nhan-them="hoi_thoai"' in dau and "+ Nhãn" in dau
+    # Đầu hội thoại mở ô "Phân loại" (kiểu Zalo), không còn hộp chọn một nhãn.
+    assert 'data-phan-loai="${esc(c.id)}"' in dau and "Phân loại" in dau
 
 
 def test_o_chon_chi_lay_nhan_dang_dung_va_chip_nhan_da_ngung_hien_xam():

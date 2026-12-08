@@ -168,8 +168,10 @@ $("#mauNhanhHuy")?.addEventListener("click", () => {
  * 360. Thêm nhãn và ghi chú bằng hộp hỏi (`hoiHop`) chứ không bằng ô trong
  * panel: vòng làm mới 6 giây dựng lại cả panel, chữ đang gõ trong đó sẽ mất. */
 
-/* Lọc hộp thư 3 cột: Trạng thái đọc | Nhãn hội thoại | Nhãn khách hàng.
- * Mở/đóng dropdown, chọn và áp dụng KHÔNG đẩy Browser History entry. */
+/* Lọc hộp thư 3 cột: Trạng thái đọc | Thẻ hội thoại | Thẻ khách hàng.
+ * Mở/đóng dropdown, chọn và áp dụng KHÔNG đẩy Browser History entry.
+ * Đây là bộ lọc thẻ DUY NHẤT của hộp thư (chọn nhiều, lọc ở máy chủ theo
+ * ID); gắn/gỡ thẻ là ô "Phân loại" ở 21-nhan.js. */
 const locHopThuUi = {
   mo: false,
   nhap: { doc: "", nhanHoiThoai: [], nhanKhach: [] },
@@ -198,7 +200,7 @@ function _thongTinNhanLoc(id, loai) {
   const sId = String(id);
   const cu = locHopThuUi.nhanTheoId[sId];
   if (cu) return cu;
-  return { id: sId, loai, ten: "(nhãn)", mau: MAU_NHAN_MAC_DINH, dang_dung: true };
+  return { id: sId, loai, ten: "(thẻ)", mau: MAU_NHAN_MAC_DINH, dang_dung: true };
 }
 
 function _veNutMoLocNhan() {
@@ -247,7 +249,7 @@ function _veKhungLocNhan() {
     </div>`;
 
   const veDsNhan = (ds, attr, daChon) => {
-    if (!ds.length) return '<p class="nhan-loc__trong">Chưa có nhãn nào.</p>';
+    if (!ds.length) return '<p class="nhan-loc__trong">Chưa có thẻ nào.</p>';
     return ds.map((n) => `
       <label class="nhan-loc__muc" title="${esc(n.mo_ta || n.ten)}">
         <input type="checkbox" ${attr}="${esc(n.id)}" value="${esc(n.id)}"${daChon.has(String(n.id)) ? " checked" : ""}>
@@ -257,7 +259,7 @@ function _veKhungLocNhan() {
 
   const cotHoiThoai = `
     <div class="nhan-loc__cot">
-      <div class="nhan-loc__cot-dau">Nhãn hội thoại</div>
+      <div class="nhan-loc__cot-dau">Thẻ hội thoại</div>
       <div class="nhan-loc__ds">${locHopThuUi.daTaiHoiThoai
       ? veDsNhan(locHopThuUi.dmHoiThoai, "data-loc-ht", htSet)
       : '<p class="nhan-loc__trong">Đang tải…</p>'
@@ -266,9 +268,9 @@ function _veKhungLocNhan() {
 
   const cotKhach = `
     <div class="nhan-loc__cot${coQuyenKhach ? "" : " is-khoa"}">
-      <div class="nhan-loc__cot-dau">Nhãn khách hàng</div>
+      <div class="nhan-loc__cot-dau">Thẻ khách hàng</div>
       <div class="nhan-loc__ds">${!coQuyenKhach
-      ? '<p class="nhan-loc__quyen-tb">Đã khoá: cần quyền xem khách hàng (<code>khach.doc</code>) để lọc theo nhãn khách hàng.</p>'
+      ? '<p class="nhan-loc__quyen-tb">Đã khoá: cần quyền xem khách hàng (<code>khach.doc</code>) để lọc theo thẻ khách hàng.</p>'
       : locHopThuUi.daTaiKhach
         ? veDsNhan(locHopThuUi.dmKhach, "data-loc-kh", khSet)
         : '<p class="nhan-loc__trong">Đang tải…</p>'
@@ -278,7 +280,7 @@ function _veKhungLocNhan() {
   const html = `
     <div class="nhan-loc__cot-ds">${cotDoc}${cotHoiThoai}${cotKhach}</div>
     <div class="nhan-loc__chan">
-      <span class="nhan-loc__goi-y">Chọn nhiều nhãn để lọc hoặc trong nhóm, kết hợp giữa các cột.</span>
+      <span class="nhan-loc__goi-y">Chọn nhiều thẻ: trong một cột là «hoặc», giữa các cột là «và».</span>
       <div class="nhan-loc__chan-nut">
         <button type="button" class="btn btn--sm btn--ghost" data-loc-xoa="1">Xoá bộ lọc</button>
         <button type="button" class="btn btn--sm btn--primary" data-loc-ap-dung="1">Áp dụng</button>
@@ -333,17 +335,17 @@ function veLocNhan(ds) {
     if (state.convNhan) {
       const n = _thongTinNhanLoc(state.convNhan, "hoi_thoai");
       chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
-        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(n.id)}" aria-label="Bỏ lọc nhãn ${esc(n.ten)}">×</button></span>`);
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(n.id)}" aria-label="Bỏ lọc thẻ ${esc(n.ten)}">×</button></span>`);
     }
     l.nhanHoiThoai.forEach((id) => {
       const n = _thongTinNhanLoc(id, "hoi_thoai");
       chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
-        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(id)}" aria-label="Bỏ lọc nhãn hội thoại ${esc(n.ten)}">×</button></span>`);
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-ht="${esc(id)}" aria-label="Bỏ lọc thẻ hội thoại ${esc(n.ten)}">×</button></span>`);
     });
     l.nhanKhach.forEach((id) => {
       const n = _thongTinNhanLoc(id, "khach");
       chips.push(`<span class="nhan-loc__chip nhan-loc__chip--nhan">${chipNhan(n)}
-        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-kh="${esc(id)}" aria-label="Bỏ lọc nhãn khách hàng ${esc(n.ten)}">×</button></span>`);
+        <button type="button" class="nhan__go nhan-loc__bo" data-bo-loc-kh="${esc(id)}" aria-label="Bỏ lọc thẻ khách hàng ${esc(n.ten)}">×</button></span>`);
     });
     k.hidden = !chips.length;
     k.innerHTML = chips.length
@@ -382,7 +384,7 @@ function dongBoDanhMucLocNhan(htDs, khDs, khoaKhach) {
     locHopThuUi.daTaiKhach = true;
     if (l.nhanKhach.length) {
       l.nhanKhach = [];
-      biGo.push("nhãn khách hàng (thiếu quyền)");
+      biGo.push("thẻ khách hàng (thiếu quyền)");
     }
     locHopThuUi.nhap.nhanKhach = [];
   } else if (Array.isArray(khDs)) {
@@ -402,7 +404,7 @@ function dongBoDanhMucLocNhan(htDs, khDs, khoaKhach) {
   veLocNhan();
   if (biGo.length) {
     const duyNhat = [...new Set(biGo)];
-    toast(`Nhãn «${duyNhat.join(", ")}» không còn hiệu lực — đã gỡ khỏi bộ lọc.`, true);
+    toast(`Thẻ «${duyNhat.join(", ")}» không còn hiệu lực — đã gỡ khỏi bộ lọc.`, true);
     return true;
   }
   return false;
@@ -552,7 +554,7 @@ $("#convtim")?.addEventListener("input", (ev) => {
   }, 300);
 });
 
-// Gắn/gỡ NHÃN hội thoại: chọn từ danh mục — xem 21-nhan.js. Ghi chú nội bộ
+// Gắn/gỡ THẺ hội thoại: ô "Phân loại" — xem 21-nhan.js. Ghi chú nội bộ
 // là một kiểu soạn trong ô soạn tin — xem 03b-thanh-hoi-thoai.js.
 
 /* ---------------- Hiệu suất nhân viên ---------------- */

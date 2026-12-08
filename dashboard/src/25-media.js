@@ -29,8 +29,8 @@ function mediaVe(d, coSua) {
   const tt = d.trang_thai || {};
   const cho = (tt.cho || 0) + (tt.dang_tai || 0);
   const hong = (tt.loi || 0) + (tt.het_han || 0) + (tt.qua_lon || 0) + (tt.mat_tep || 0);
-  const nhip = d.worker_luc ? `vòng tải đập lần cuối ${esc(clock(d.worker_luc))}${clock(d.worker_luc).match(/^\d/) ? " trước" : ""}`
-    : "vòng tải CHƯA chạy lần nào trên máy chủ này";
+  const nhip = d.worker_luc ? `tải lần cuối ${esc(clock(d.worker_luc))}${clock(d.worker_luc).match(/^\d/) ? " trước" : ""}`
+    : "<b>vòng tải CHƯA chạy lần nào trên máy chủ này</b>";
   const lan = d.lan_don_cuoi;
   const dongLan = lan
     ? `${esc(new Date(lan.bat_dau).toLocaleString("vi-VN"))} (${lan.nguon === "thu_cong" ? `bấm tay bởi ${esc(lan.boi || "?")}` : "tự động"})
@@ -46,8 +46,7 @@ function mediaVe(d, coSua) {
         <span class="row__sub">${esc(r.ly_do || "—")} · ${esc(r.nguon || "không có link")} · thử ${esc(r.so_lan_thu)} lần</span></span>
       <span class="row__time">${esc(clock(r.luc))}</span></div>`).join("");
   return `
-    <p class="row__sub">${nhip}. Giữ <b>${esc(d.thoi_han_ngay)} ngày</b> kể từ lần gửi gần nhất
-      (${d.nguon_thoi_han === "csdl" ? "đặt trên dashboard" : "mặc định .env"}) · trần mỗi tệp <b>${esc(d.toi_da_mb)} MB</b>.</p>
+    <p class="row__sub">Giữ <b>${esc(d.thoi_han_ngay)} ngày</b>${d.nguon_thoi_han === "csdl" ? "" : " (mặc định)"} · tối đa <b>${esc(d.toi_da_mb)} MB</b>/tệp · ${nhip}.</p>
     <div class="readout">
       <div class="readout__cell"><span class="readout__label">Media khách gửi</span>
         <span class="readout__value">${mediaCo(d.so_byte)}</span><span class="readout__unit">${d.so_tep} tệp</span></div>
@@ -60,8 +59,8 @@ function mediaVe(d, coSua) {
     </div>
     ${loai ? `<p class="chips">${loai}</p>` : ""}
     <p class="row__sub"><b>Lượt dọn gần nhất:</b> ${dongLan}</p>
-    ${d.so_mat_tep ? `<p class="row__sub row__sub--loi"><b>${d.so_mat_tep} tệp có trong CSDL nhưng không còn trên đĩa.</b>
-      Vừa chuyển máy? Chép lại thư mục data/media từ bản sao lưu — dòng tự hết đánh dấu ở lượt dọn sau.</p>` : ""}
+    ${d.so_mat_tep ? `<p class="row__sub row__sub--loi"><b>${d.so_mat_tep} tệp có trong CSDL nhưng không còn trên đĩa</b>
+      — chép lại thư mục data/media từ bản sao lưu.</p>` : ""}
     ${hongDs ? `<h3 class="row__title">Không giữ được gần đây</h3><div class="rows">${hongDs}</div>` : ""}
     <div class="rowbtns">
       <button type="button" class="btn btn--sm" data-media="lam-moi">Làm mới</button>
@@ -102,9 +101,8 @@ async function ganMedia(goc, ctx) {
         } else {
           const ok = await hoiHop({
             tieu_de: `Xoá ${tong} tệp, giải phóng ${mediaCo(xem.byte_giai_phong)}?`,
-            phu: `${xem.so_tep_xoa} tệp media không còn đính kèm nào trong ${xem.thoi_han_ngay} ngày gần đây, `
-              + `${xem.so_mo_coi} tệp mồ côi (không dòng CSDL nào nhận, tệp tạm bỏ dở, tệp nhân viên của hội thoại đã xoá). `
-              + "Không hoàn tác được. Ảnh sản phẩm và tài liệu công ty không bao giờ bị đụng.",
+            phu: `${xem.so_tep_xoa} tệp quá ${xem.thoi_han_ngay} ngày, ${xem.so_mo_coi} tệp mồ côi. `
+              + "Không hoàn tác được. Ảnh sản phẩm và tài liệu công ty không bị đụng.",
             nut: "Xoá", nguy_hiem: true,
           });
           if (ok) {

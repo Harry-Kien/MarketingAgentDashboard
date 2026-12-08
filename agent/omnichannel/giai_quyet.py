@@ -80,7 +80,9 @@ async def kiem_tra_dieu_kien_resolve(conn: Any, cid: UUID) -> bool:
           -- trả lời khách, và Resolve đóng nó ngay trong cùng giao dịch
           -- (`dong_viec_tu_sinh`). Việc xử lý ĐƠN (huỷ/đổi trả) cũng mang
           -- nguon='agent' nhưng có `loai_xu_ly_don` — việc đó PHẢI chặn.
-          AND NOT (nguon = 'agent' AND loai_xu_ly_don IS NULL)
+          -- Việc AI CHỦ ĐỘNG tạo (`ai_chu_dong`, 0071) là việc thật như việc
+          -- người giao tay: cũng PHẢI chặn.
+          AND NOT (nguon = 'agent' AND loai_xu_ly_don IS NULL AND NOT ai_chu_dong)
         ORDER BY tao_luc, id
         """,
         cid,
@@ -140,6 +142,10 @@ async def dong_viec_tu_sinh(conn, cid: UUID) -> None:
     xin đổi/trả). Chúng cũng mang nguon='agent', nhưng phải được xác nhận
     kết quả và đối soát ERP (`cong_viec.xac_nhan_ket_qua_don`); đóng hộ ở
     đây là yêu cầu huỷ đơn của khách biến mất khi nhân viên trả lại cho agent.
+
+    KHÔNG đóng việc AI chủ động tạo (`ai_chu_dong`, GAP-17-02): "gọi lại
+    khách hẹn giao" vẫn phải làm sau khi hội thoại xong — đóng hộ là ghi
+    "Hoàn thành" cho một việc chưa ai làm.
     """
     # Lịch sử việc (0061) ghi lý do thay vì một dòng "Hệ thống đổi trạng thái"
     # không giải thích. Nơi gọi luôn ở trong giao dịch (xem docstring); kết
@@ -152,7 +158,7 @@ async def dong_viec_tu_sinh(conn, cid: UUID) -> None:
     await conn.execute(
         "UPDATE cong_viec SET trang_thai = 'xong', xong_luc = now(), sua_luc = now() "
         "WHERE conversation_id = $1 AND nguon = 'agent' AND loai_xu_ly_don IS NULL "
-        "AND trang_thai IN ('moi', 'dang_lam')", cid)
+        "AND NOT ai_chu_dong AND trang_thai IN ('moi', 'dang_lam')", cid)
 
 
 async def giai_quyet(cid: UUID, nguoi_id: UUID | None) -> dict[str, Any]:

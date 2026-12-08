@@ -15,7 +15,7 @@ async function loadGoiKyNang() {
         <button type="button" class="btn btn--sm" data-goi-lichsu="${esc(g.ten)}">Lịch sử</button>
         <button type="button" class="btn btn--sm btn--halt" data-goi-xoa="${esc(g.ten)}">Xoá</button>
       </span>
-    </div>`).join("") : `<p class="empty">Chưa có gói nào. Tối đa ${d.goi_toi_da}. Mẫu: data/goi-ky-nang/tu-van-da-nhay-cam.example.json</p>`;
+    </div>`).join("") : `<p class="empty">Chưa có gói nào. Tối đa ${d.goi_toi_da} gói.</p>`;
 }
 
 function docFormGoi() {

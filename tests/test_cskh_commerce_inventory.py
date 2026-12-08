@@ -38,6 +38,8 @@ from typing import Any
 import asyncpg
 import pytest
 
+from conftest import bo_qua_neu_khong_co_erpnext_kiemthu
+
 ROOT = Path(__file__).resolve().parents[1]
 POC_DIR = ROOT / "docs" / "requirements-audit" / "erpnext-poc"
 sys.path.insert(0, str(POC_DIR))
@@ -71,6 +73,7 @@ RUN_TAG = f"WPPE04-{int(time.time()) % 100000}"
 
 
 def _require_live_kiemthu() -> None:
+    bo_qua_neu_khong_co_erpnext_kiemthu()
     try:
         assert_poc_isolation(
             url=EXPECTED_URL,

@@ -15,6 +15,7 @@ Bao gồm:
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -46,6 +47,7 @@ from tests.test_nghiem_thu_saas import (  # noqa: E402
     _sql,
     _them_thanh_vien,
 )
+from tests.node_tam import chay_node  # noqa: E402
 
 JS_SRC28 = (ROOT / "dashboard" / "src" / "28-uy-quyen-ai.js").read_text(encoding="utf-8")
 
@@ -85,7 +87,7 @@ def test_logic_quyen_hieu_luc_khop_bang_chuan():
         console.log(JSON.stringify(kq));
         """
     )
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert out["goi_y_tu_dong"] == "Chờ phê duyệt"
@@ -212,7 +214,7 @@ def test_uy_quyen_api_runtime_cong_cu_va_luong_huy_don(app_that, monkeypatch):
     reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1)",
 )
 def test_dot1_playwright_desktop_mobile_light_dark(monkeypatch):
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử trình duyệt Đợt 1")
 

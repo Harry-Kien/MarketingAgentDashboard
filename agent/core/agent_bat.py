@@ -160,7 +160,8 @@ async def bao_dam_ai_con_bat(*, diem: str = "", conversation_id: Any = None) -> 
 
 
 async def ghi_nhan_dung_luot(
-    cid: Any, *, ly_do: str, chi_phi: float = 0.0, diem: str = ""
+    cid: Any, *, ly_do: str, chi_phi: float = 0.0, diem: str = "",
+    dau_vet: dict | None = None,
 ) -> None:
     """
     Kết thúc sạch một lượt AI bị dừng giữa chừng do tắt AI, tiếp quản hoặc lỗi đọc runtime.
@@ -170,6 +171,9 @@ async def ghi_nhan_dung_luot(
       tắt công tắc hoặc lỗi đọc CSDL; khi nhân viên đã tiếp quản hoặc hội thoại đã
       giải quyết thì không bắn chuông thừa và không ghi đè trạng thái hội thoại.
     - Không ném ngoại lệ ra ngoài để hộp thư bền không retry lượt đã dừng.
+    - `dau_vet` (bản gọn `dau_vet_ai.tom_tat`) đi kèm dòng nhật ký: lượt dừng
+      ở chốt cuối có thể đã gọi công cụ thật — không có nó thì việc AI đã làm
+      trong lượt không nối được về lượt (BA-AI-05).
     """
     from contextlib import suppress
 
@@ -190,6 +194,7 @@ async def ghi_nhan_dung_luot(
             ly_do=ly_do[:300],
             diem=diem,
             cost_usd=chi_phi,
+            **({"dau_vet": dau_vet} if dau_vet else {}),
         )
     if "đã tiếp quản" not in ly_do and "đã được giải quyết" not in ly_do:
         await thong_bao_noi_bo.bao_ai_chuyen_giao(

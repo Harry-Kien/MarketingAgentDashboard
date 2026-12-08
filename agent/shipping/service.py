@@ -375,27 +375,16 @@ async def tao_van_don_van_hanh(
             ),
         )
 
-    tok = _VAN_TAY_XAC_NHAN.set(vt_xn or vt_hien)
-    try:
-        async with db.pool().acquire() as conn:
-            if not await conn.fetchval(
-                "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don
-            ):
-                return CreateWaybillResult(
-                    ok=False,
-                    khong_ro_ket_qua=True,
-                    don_vi=hang_dung,
-                    thong_tin_them={"ma_loi": "dang_tao_van_don"},
-                    loi="Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.",
-                )
-            try:
-                return await tao_van_don_cho_don(ma_don, hang_dung)
-            finally:
-                await conn.execute(
-                    "SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don
-                )
-    finally:
-        _VAN_TAY_XAC_NHAN.reset(tok)
+    kq = await tao_van_don_co_khoa(ma_don, hang_dung, vt_xn or vt_hien)
+    if kq is None:
+        return CreateWaybillResult(
+            ok=False,
+            khong_ro_ket_qua=True,
+            don_vi=hang_dung,
+            thong_tin_them={"ma_loi": "dang_tao_van_don"},
+            loi="Đang tạo vận đơn cho đơn này — đợi vài giây rồi tải lại.",
+        )
+    return kq
 
 
 async def _dong_bo_erp_sau_luu(
@@ -426,6 +415,39 @@ async def _dong_bo_erp_sau_luu(
             "shipping.erp_sync_dispatch_failed", ref_id=order.get("id"),
             ma_don=order.get("ma_don"), ma_van_don=result.ma_van_don,
         )
+
+
+def hang_cau_hinh() -> str:
+    """Hãng đang dùng — CSDL trước, `.env` sau (`hang_van_chuyen_hien_hanh`)."""
+    return hang_van_chuyen_hien_hanh()
+
+
+async def tao_van_don_co_khoa(ma_don: str, hang: str,
+                              van_tay_xac_nhan: str = "") -> CreateWaybillResult | None:
+    """
+    `tao_van_don_cho_don` dưới khoá advisory theo mã đơn. None = đang có
+    tiến trình khác tạo vận đơn cho đơn này.
+
+    Chốt "chưa có mã vận đơn" chỉ ĐỌC: hai lời gọi cùng lúc (hai tab, nút
+    của người cùng lúc AI chạy) đều thấy chưa có. MỘT bản khoá cho mọi lối
+    gọi — nút của nhân viên, công cụ AI, `tao_van_don_van_hanh` — hai bản
+    thì bản ít người đọc hơn sẽ mục.
+
+    `van_tay_xac_nhan` rỗng = không đối chiếu cấu hình hãng lúc claim.
+    """
+    tok = _VAN_TAY_XAC_NHAN.set(van_tay_xac_nhan)
+    try:
+        async with db.pool().acquire() as conn:
+            if not await conn.fetchval(
+                    "SELECT pg_try_advisory_lock(hashtext('van_don:' || $1))", ma_don):
+                return None
+            try:
+                return await tao_van_don_cho_don(ma_don, hang)
+            finally:
+                await conn.execute(
+                    "SELECT pg_advisory_unlock(hashtext('van_don:' || $1))", ma_don)
+    finally:
+        _VAN_TAY_XAC_NHAN.reset(tok)
 
 
 def _st_giao_tu_don(order: dict[str, Any] | None) -> InternalShippingStatus:

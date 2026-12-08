@@ -84,7 +84,11 @@ def test_nguoi_tao_khong_thay_nut_duyet():
 
 
 def test_the_kenh_co_nut_suc_khoe_goi_dung_duong():
-    assert 'data-health="${account.id}"' in JS
+    # Màn kết nối làm lại (KN-01): nút nằm ở nhóm "Kiểm tra" của cửa sổ Chi
+    # tiết tài khoản, tên hiện là "Lần kiểm gần nhất".
+    assert 'data-health="${esc(account.id)}"' in JS
+    assert 'closest("[data-health]")' in JS and "await kenhSucKhoe(health)" in JS, (
+        "nút sức khoẻ có trên màn nhưng không ai bắt cú bấm")
     assert "/channel-accounts/${id}/health" in JS
 
 

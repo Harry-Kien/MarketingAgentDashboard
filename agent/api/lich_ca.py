@@ -16,12 +16,12 @@ import re
 from datetime import datetime
 from typing import Any
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import db
+from agent.core.lich_lam_viec import gio_vn
 from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
 from agent.core.xac_thuc import duoc_phep
 
@@ -277,7 +277,7 @@ async def tong_quan_ca_truc(nguoi: dict = Depends(can_quyen("cong_viec.doc"))) -
 
     # A. Ca trực của tôi (dùng chung `_lay_ca_cua_toi`)
     ca_toi = await _lay_ca_cua_toi(uid)
-    thu_hom_nay = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).isoweekday()
+    thu_hom_nay = gio_vn().isoweekday()
     co_lich = ca_toi["co_lich"]
     dang_nghi = ca_toi["dang_nghi"]
     trong_ca_that = bool(ca_toi["trong_ca_db"] and co_lich and not dang_nghi)

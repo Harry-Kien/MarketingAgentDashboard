@@ -155,6 +155,18 @@ DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
     MoTa("MEDIA_TOI_DA_MB", "media", "Trần dung lượng một tệp media (MB)", False,
          y_nghia="Số nguyên 1–200, mặc định 25. Tệp lớn hơn không tải về — đánh dấu "
                  "'quá lớn', link gốc của hãng vẫn còn tới khi hết hạn."),
+    # Ba tuỳ chọn thẻ phân loại — sửa ở khối riêng trong tab Thẻ phân loại
+    # (21b-nhan-quan-ly.js), không ở ô chung `data-api-cac-nhom`: chúng là
+    # công tắc vận hành, không phải khoá API cần nút "Kiểm tra".
+    MoTa("NHAN_HIEN_THE_KHACH", "nhan", "Hiện thẻ khách hàng trên danh sách hội thoại",
+         False, ("bat", "tat"),
+         "Bật (mặc định): mỗi dòng hội thoại kèm thẻ khách hàng (VIP, Khách sỉ…) chỉ để xem."),
+    MoTa("NHAN_TOI_DA_HOI_THOAI", "nhan", "Số thẻ tối đa trên một hội thoại", False,
+         y_nghia="Số nguyên 1–10, mặc định 5. Gắn thẻ vượt số này bị từ chối kèm lý do."),
+    MoTa("NHAN_NV_TAO_THE", "nhan", "Cho nhân viên tạo thẻ hội thoại mới khi gắn", False,
+         ("bat", "tat"),
+         "Tắt (mặc định): chỉ người có quyền sửa cấu hình tạo thẻ mới. Bật: ai gắn được "
+         "thẻ hội thoại cũng tạo được thẻ hội thoại mới. Thẻ khách hàng luôn cần quyền cấu hình."),
     MoTa("PUBLIC_BASE_URL", "nen_tang", "Địa chỉ HTTPS công khai", False,
          y_nghia="Tên miền HTTPS công khai mà Meta, Zalo OA gọi webhook / OAuth callback "
                  "và website tải mã nhúng khung chat (ví dụ https://cskh.tenmien.vn)."),
@@ -166,6 +178,10 @@ DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
          y_nghia="App ID trong Zalo for Developers dùng chung để cấp quyền và kết nối Zalo OA qua OAuth."),
     MoTa("ZALO_OA_SECRET_KEY", "nen_tang", "Zalo OA Secret Key", True,
          y_nghia="Secret Key của ứng dụng Zalo — chỉ dùng phía máy chủ, được mã hóa trong CSDL."),
+    MoTa("GOOGLE_SERVICE_ACCOUNT_JSON", "google", "Khoá service account Google (JSON)", True,
+         y_nghia="Google Cloud Console → IAM → Service accounts → Keys → Add key → JSON. "
+                 "Dán NGUYÊN tệp JSON. Bật Google Drive API và Google Sheets API cho dự án, "
+                 "rồi chia sẻ tài liệu/thư mục cho email của service account (quyền Xem)."),
 )}
 
 
@@ -274,11 +290,15 @@ _DOC_ENV: dict[str, Callable[[], str]] = {
     "VIETQR_TEN_TK": lambda: settings.vietqr_ten_tk,
     "MEDIA_LUU_NGAY": lambda: str(settings.media_luu_ngay),
     "MEDIA_TOI_DA_MB": lambda: str(settings.media_toi_da_mb),
+    "NHAN_HIEN_THE_KHACH": lambda: settings.nhan_hien_the_khach,
+    "NHAN_TOI_DA_HOI_THOAI": lambda: str(settings.nhan_toi_da_hoi_thoai),
+    "NHAN_NV_TAO_THE": lambda: settings.nhan_nv_tao_the,
     "PUBLIC_BASE_URL": lambda: settings.public_base_url,
     "META_APP_ID": lambda: settings.meta_app_id,
     "META_APP_SECRET": lambda: settings.meta_app_secret,
     "ZALO_OA_APP_ID": lambda: settings.zalo_oa_app_id,
     "ZALO_OA_SECRET_KEY": lambda: settings.zalo_oa_secret_key,
+    "GOOGLE_SERVICE_ACCOUNT_JSON": lambda: settings.google_service_account_json,
 }
 
 
@@ -684,6 +704,16 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
         if any(ch.isspace() for ch in gia_tri):
             raise KhoaKhongHopLe(f"{mo_ta.nhan}: không được chứa khoảng trắng hoặc ký tự xuống dòng")
         return gia_tri
+    if khoa == "GOOGLE_SERVICE_ACCOUNT_JSON":
+        # Kiểm hình dạng NGAY lúc lưu: dán nhầm khoá API (một chuỗi) thì lưu
+        # vẫn "thành công", và đồng bộ chỉ hỏng ở lượt sau — cách xa chỗ gõ.
+        from agent.tri_thuc import google_api
+
+        try:
+            google_api.doc_khoa(gia_tri)
+        except google_api.GoogleChuaCauHinh as exc:
+            raise KhoaKhongHopLe(f"{mo_ta.nhan}: {exc}") from exc
+        return gia_tri
     if khoa == "ERPNEXT_URL":
         return _kiem_url_ket_noi(mo_ta, gia_tri, chi_https=False, chan_noi_bo=False)
     if khoa == "SLA_NGUONG_CANH_BAO" and not (gia_tri.isdigit() and 10 <= int(gia_tri) <= 95):
@@ -692,6 +722,8 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
         raise KhoaKhongHopLe(f"{mo_ta.nhan}: số nguyên từ 1 tới 3650")
     if khoa == "MEDIA_TOI_DA_MB" and not (gia_tri.isdigit() and 1 <= int(gia_tri) <= 200):
         raise KhoaKhongHopLe(f"{mo_ta.nhan}: số nguyên từ 1 tới 200")
+    if khoa == "NHAN_TOI_DA_HOI_THOAI" and not (gia_tri.isdigit() and 1 <= int(gia_tri) <= 10):
+        raise KhoaKhongHopLe(f"{mo_ta.nhan}: số nguyên từ 1 tới 10")
     if khoa == "VIETQR_BIN" and not (gia_tri.isdigit() and len(gia_tri) == 6):
         raise KhoaKhongHopLe(f"{mo_ta.nhan}: phải gồm đúng 6 chữ số")
     if khoa == "VIETQR_SO_TK" and not (gia_tri.isalnum() and gia_tri.isascii()
@@ -730,6 +762,10 @@ def _huy_cache_theo_khoa(cac_khoa: Iterable[str]) -> None:
         from agent.erp import nha_may
 
         nha_may.bo_cong_sau_doi_cau_hinh()
+    if "GOOGLE_SERVICE_ACCOUNT_JSON" in ds:
+        from agent.tri_thuc import google_api
+
+        google_api.xoa_cache_token()
     if "GHN_API_URL" in ds:
         from agent.shipping import ghn
 

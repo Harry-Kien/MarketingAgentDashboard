@@ -25,10 +25,9 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 import asyncpg
 import pytest
@@ -40,7 +39,8 @@ from conftest import nguoi_thu
 
 ROOT = Path(__file__).resolve().parent.parent
 LUOC_DO = ROOT / "agent" / "schema.sql"
-VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+# UTC+7 cố định: máy Windows không có tzdata (xem test_khong_dung_zoneinfo)
+VN_TZ = timezone(timedelta(hours=7))
 
 QT = UUID("00000000-0000-0000-0000-000000000001")
 NV_A = UUID("00000000-0000-0000-0000-0000000000a1")

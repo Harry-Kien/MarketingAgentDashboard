@@ -35,14 +35,13 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 import asyncpg
 
 from agent import db
 from agent.channels.base import THREAD_NHOM, TIEN_TO_NHOM
 from agent.config import settings
-from agent.core import kiem_soat_giao_dich, thao_tac_don, thong_bao_noi_bo, uy_quyen
+from agent.core import kiem_soat_giao_dich, lich_lam_viec, thao_tac_don, thong_bao_noi_bo, uy_quyen
 from agent.core.lien_he_nhom import sql_la_nhom
 from agent.core.nen_tang import (
     sql_khong_phai_don_phong_thu,
@@ -68,7 +67,7 @@ from agent.omnichannel.outbound_service import (
     PostgresOutboundTransaction,
 )
 
-MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
+MUI_GIO_VN = lich_lam_viec.VN
 
 # DA-03: TTL mặc định 30 phút (1800 giây) cho Quote Snapshot, cho phép cấu hình trong biên an toàn.
 QUOTE_TTL_MAC_DINH_GIAY = 1800
@@ -4344,23 +4343,20 @@ async def sua_don_truoc_ban_giao(
     if caller_type == "staff":
         _kiem_quyen_nhan_vien(nguoi_thuc_hien, ("don.sua",), hanh_dong_mo_ta="sửa đơn hàng")
     elif caller_type == "ai_tool":
-        # WP-CM-02: `sua_don` hiện có `ho_tro=False` cho tới WP-CM-10 -> `muc_cua('sua_don') == 'khong_su_dung'`.
-        muc_sua = await uy_quyen.muc_cua("sua_don")
-        if muc_sua == "khong_su_dung":
-            await db.log_event(
-                "commerce.security.blocked",
-                actor="agent",
-                ref_id=oid,
-                ly_do="AI cố thực thi sua_don_truoc_ban_giao khi dịch vụ AI Tool chưa mở ở WP-CM-02",
-            )
-            raise LoiNghiepVuThuongMai(
-                403,
-                "AI_AMEND_EXECUTION_DISABLED",
-                "Chính sách WP-CM-02 chưa cho phép AI trực tiếp thực thi sửa đơn trên ERPNext.",
-            )
-        quyet = await uy_quyen.quyet_dinh("sua_don", conv_uuid)
-        if quyet.bi_cam or quyet.can_duyet:
-            raise LoiNghiepVuThuongMai(403, "AI_APPROVAL_REQUIRED", quyet.ly_do_duyet())
+        # WP-CM-02 / B1-Lean: nhánh main đã mở `sua_don` cho luồng đề xuất thủ công (GAP-17-01),
+        # nhưng AI Tool chưa được phép trực tiếp thực thi `sua_don_truoc_ban_giao` trên đơn B1-Lean
+        # cho tới WP-CM-10 — chặn cứng kể cả khi cấu hình đề xuất ở `co_phe_duyet`.
+        await db.log_event(
+            "commerce.security.blocked",
+            actor="agent",
+            ref_id=oid,
+            ly_do="AI cố thực thi sua_don_truoc_ban_giao khi dịch vụ AI Tool chưa mở ở WP-CM-02",
+        )
+        raise LoiNghiepVuThuongMai(
+            403,
+            "AI_AMEND_EXECUTION_DISABLED",
+            "Chính sách WP-CM-02 chưa cho phép AI trực tiếp thực thi sửa đơn trên ERPNext.",
+        )
     else:
         raise LoiNghiepVuThuongMai(403, "INVALID_CALLER_TYPE", f"caller_type không hợp lệ: {caller_type!r}")
 

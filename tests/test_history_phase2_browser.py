@@ -2,6 +2,7 @@
 
 RUN_HISTORY_BROWSER=1 DATABASE_URL=.../kiemthu pytest this_file -q
 """
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -33,7 +34,7 @@ def test_history_phase2_desktop_mobile_rbac(monkeypatch, tmp_path):
     from agent.main import app
     from agent.api.routes import TEN_COOKIE
 
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     assert urlsplit(dsn).path == '/kiemthu'
     admin, limited, kid, oid, role = [uuid4() for _ in range(5)]
     token, lowtoken = uuid4().hex + uuid4().hex, uuid4().hex + uuid4().hex
@@ -271,7 +272,7 @@ def test_ba_ls_01_desktop_mobile_and_permission_filters(monkeypatch, tmp_path):
     from agent.core.xac_thuc import bam_token
     from agent.main import app
 
-    dsn = os.getenv('TEST_DATABASE_URL', 'postgresql://agent:agent@127.0.0.1:5433/kiemthu')
+    dsn = dsn_kiemthu_trinh_duyet()
     assert urlsplit(dsn).path == '/kiemthu'
     marker = 'LS01-' + uuid4().hex[:8]
     admin, employee, role = uuid4(), uuid4(), uuid4()

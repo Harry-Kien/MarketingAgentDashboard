@@ -87,6 +87,9 @@ NHAN_TRANG_THAI = {
 }
 CHE_DO = ("goi_y", "tu_dong")
 MUC_HANH_DONG_LA = "khong_su_dung"
+# `ket_qua.qua` của một đề xuất sửa đơn đã được hệ thống sửa THẬT trên ERP —
+# phân biệt với `xu_ly_thu_cong` (người sửa tay, hệ thống chỉ đối soát).
+QUA_SUA_ERP = "tu_dong_erp"
 
 # Hạn chờ duyệt mặc định. Đơn vị GIỜ: đề xuất là việc trong ca, không phải
 # việc trong tuần — để lâu thì tồn kho, giá, ý khách đều đã khác.
@@ -115,6 +118,10 @@ class HanhDong:
     quyen_thi_hanh: str | None = None
     co_nguong: bool = False
     ghi_chu: str = ""
+    # Các mức quản trị được chọn. Mặc định cả ba; hành động nào không được
+    # tự động (sửa đơn đã vào sổ) thì bỏ `tu_dong` ở đây — và CSDL cũng chặn
+    # (migration 0070), vì một ràng buộc chỉ nằm ở một chỗ là ràng buộc trượt.
+    muc_cho_phep: tuple[str, ...] = ("khong_su_dung", "co_phe_duyet", "tu_dong")
     wp_phu_thuoc: str = ""
     tien_dieu_kien: tuple[str, ...] = ()
 
@@ -156,32 +163,20 @@ DANH_MUC: dict[str, HanhDong] = {
                 "người. Tắt nó là để các lớp ấy phán đúng rồi không còn chỗ giao việc."),
     "sua_don": HanhDong(
         "sua_don", "Sửa đơn đã xác nhận",
-        "Đổi sản phẩm, số lượng, giá trị hay thông tin giao hàng quan trọng.",
-        ho_tro=False, mac_dinh="co_phe_duyet", cho_phep_cau_hinh_muc=True,
-        quyen_thi_hanh="don.sua",
-        ghi_chu="AI chỉ đề xuất sửa số lượng để nhân viên duyệt. Chưa có API sửa "
-                "Sales Order tương thích; sau duyệt vẫn cần xử lý thủ công.",
+        "Đổi số lượng sản phẩm trên đơn đã chốt, theo yêu cầu của khách.",
+        ho_tro=True, mac_dinh="co_phe_duyet", quyen_thi_hanh="don.sua",
+        muc_cho_phep=("khong_su_dung", "co_phe_duyet"),
+        ghi_chu="AI chỉ ĐỀ XUẤT; không bao giờ tự sửa. Người duyệt bấm Duyệt thì hệ "
+                "thống kiểm lại (đơn chưa giao, chưa có vận đơn, chưa lập hoá đơn, "
+                "giá danh mục, tồn kho) rồi sửa Sales Order trên ERPNext bằng "
+                "«Update Items». Không đủ điều kiện, hoặc ERP không phải ERPNext, "
+                "thì đề xuất chuyển sang chờ nhân viên xử lý tay.",
         wp_phu_thuoc="WP-PE-03, WP-PE-07a, WP-CM-10",
         tien_dieu_kien=(
             "thuoc_khach_hien_tai",
             "khach_da_xac_nhan",
             "open09_chua_ban_giao_van_chuyen",
             "khong_co_van_don_hoat_dong",
-        )),
-    "tao_van_don": HanhDong(
-        "tao_van_don", "Tạo vận đơn", "Gửi đơn sang hãng vận chuyển.",
-        ho_tro=False, mac_dinh="co_phe_duyet", cho_phep_cau_hinh_muc=True,
-        quyen_thi_hanh="van_chuyen.tao",
-        ghi_chu="AI chưa có công cụ này — nhân viên tạo ở màn Đơn hàng. "
-                "Khi kích hoạt phải thoả trọn bộ tiền điều kiện cứng OPEN-08.",
-        wp_phu_thuoc="WP-CM-05, WP-CM-10",
-        tien_dieu_kien=(
-            "thuoc_khach_hien_tai",
-            "open08_don_da_xac_nhan",
-            "open08_du_giu_hang",
-            "open08_dia_chi_hop_le",
-            "open08_khong_trung_van_don",
-            "open08_khong_unknown_timeout",
         )),
     "huy_van_don": HanhDong(
         "huy_van_don", "Yêu cầu huỷ vận đơn",
@@ -223,11 +218,31 @@ DANH_MUC: dict[str, HanhDong] = {
         "doi_tra", "Đổi / trả hàng ngoài chính sách", "Duyệt đổi mẫu hoặc nhận trả hàng.",
         ho_tro=False, mac_dinh="co_phe_duyet",
         ghi_chu="AI chỉ ghi nhận yêu cầu lên đơn (xin_doi_tra) rồi chuyển nhân viên."),
+    "tao_van_don": HanhDong(
+        "tao_van_don", "Tạo vận đơn",
+        "Gửi một đơn đã chốt của chính khách đang nhắn sang hãng vận chuyển.",
+        ho_tro=True, mac_dinh="tu_dong", quyen_thi_hanh="don.sua",
+        ghi_chu="Chỉ đơn ĐÃ CHỐT thuộc đúng hội thoại đang chat, qua đủ bốn chốt của "
+                "nút «Tạo vận đơn» (trạng thái đơn, thông tin người nhận, kho, chống "
+                "trùng), và chỉ khi đã nối hãng thật GHN/GHTK. Thiếu điều kiện nào thì "
+                "AI chuyển nhân viên. Vận đơn thật không xoá được — muốn người xem "
+                "trước thì chọn Có phê duyệt.",
+        wp_phu_thuoc="WP-CM-05, WP-CM-10",
+        tien_dieu_kien=(
+            "thuoc_khach_hien_tai",
+            "open08_don_da_xac_nhan",
+            "open08_du_giu_hang",
+            "open08_dia_chi_hop_le",
+            "open08_khong_trung_van_don",
+            "open08_khong_unknown_timeout",
+        )),
     "tao_cong_viec": HanhDong(
-        "tao_cong_viec", "Tạo công việc", "Giao một việc cho nhân viên.",
-        ho_tro=False, mac_dinh="tu_dong",
-        ghi_chu="AI không tự tạo việc rời; việc xử lý đơn chỉ sinh kèm khi AI "
-                "chuyển một yêu cầu huỷ cho nhân viên."),
+        "tao_cong_viec", "Tạo công việc",
+        "Tạo một việc nội bộ gắn hội thoại khi có việc ngoài nhắn tin cần người làm.",
+        ho_tro=True, mac_dinh="tu_dong", quyen_thi_hanh="cong_viec.sua",
+        ghi_chu="Việc ra đời chưa phân công, người điều phối được báo. KHÔNG tạo khi "
+                "chỉ chuyển hội thoại cho người (mục 14.2). Trùng tiêu đề với một việc "
+                "đang mở thì không tạo thêm; mỗi hội thoại tối đa 3 việc AI đang mở."),
 }
 
 # Sáu hành động thương mại thuộc khung ủy quyền 3 cấp (WP-CM-02).
@@ -245,6 +260,13 @@ HANH_DONG_6_NGHIEP_VU: tuple[str, ...] = (
 CONG_CU_HANH_DONG: dict[str, str] = {
     "tao_don_hang": "tao_don",
     "xin_huy_don": "huy_don",
+    # Công cụ này CHỈ tạo đề xuất, ở mọi mức — mức chỉ quyết AI được đề
+    # xuất hay phải chuyển người (Không sử dụng). Xếp ở đây để chốt ở
+    # `tools.run_tool` chặn nó như mọi hành động khác, không có lối riêng.
+    "de_xuat_sua_don": "sua_don",
+    # GAP-17-02 (mục 14.3, 17.5): chủ dự án đã duyệt hai hành động này.
+    "tao_van_don": "tao_van_don",
+    "tao_cong_viec": "tao_cong_viec",
 }
 # Chỉ đọc. Không cần dòng chính sách nào (phiếu việc 17.5).
 CONG_CU_DOC = frozenset({
@@ -341,7 +363,10 @@ def muc_hop_le(hd: HanhDong, muc: str | None) -> str:
         return "khong_su_dung"
     if not hd.cau_hinh_duoc:
         return hd.mac_dinh
-    return muc if muc in MUC else hd.mac_dinh
+    # Giá trị ngoài `muc_cho_phep` (dòng chèn tay, bản mã cũ) về MẶC ĐỊNH,
+    # không giữ nguyên: "sửa đơn" đọc ra `tu_dong` mà vẫn dùng là đúng thứ
+    # chủ dự án cấm.
+    return muc if muc in MUC and muc in hd.muc_cho_phep else hd.mac_dinh
 
 
 async def muc_cua(ma: str) -> str:
@@ -402,7 +427,8 @@ async def mo_ta_chinh_sach() -> dict[str, Any]:
             "dich_vu_san_sang": hd.ho_tro,
             "cau_hinh_duoc": hd.ho_tro and hd.cau_hinh_duoc,
             "cho_phep_cau_hinh_muc": cho_phep_doi_muc(hd),
-            "ho_tro_de_xuat": hd.ho_tro or hd.ma == "sua_don",
+            "ho_tro_de_xuat": hd.ho_tro,
+            "muc_cho_phep": [m for m in MUC if m in hd.muc_cho_phep],
             "muc": muc, "nhan_muc": NHAN_MUC[muc],
             "muc_cau_hinh": muc_ch, "nhan_muc_cau_hinh": NHAN_MUC[muc_ch],
             "trang_thai_thuc_thi": trang_thai_thuc_thi,
@@ -449,6 +475,8 @@ async def luu_chinh_sach(ma: str, muc: str, *, nguong_vnd: int | None = None,
         raise ValueError(f"«{hd.ten}» không đổi được: {hd.ghi_chu}")
     if muc not in MUC:
         raise ValueError(f"Mức không hợp lệ: {muc!r}.")
+    if muc not in hd.muc_cho_phep:
+        raise ValueError(f"«{hd.ten}» không đặt được mức {NHAN_MUC[muc]}.")
     if nguong_vnd is not None and not hd.co_nguong:
         raise ValueError(f"«{hd.ten}» không có ngưỡng giá trị.")
     if nguong_vnd is not None and nguong_vnd < 0:
@@ -537,8 +565,6 @@ async def che_do_hieu_luc(conversation_id: Any) -> tuple[str, str]:
 
 
 async def phan_loai_cong_cu(ten: str) -> str:
-    if ten == "de_xuat_sua_don":
-        return "de_xuat_thu_cong"
     """`doc` | `chuyen_nguoi` | `hanh_dong` | `mcp_ghi` | `la`."""
     if ten in CONG_CU_DOC:
         return "doc"
@@ -665,10 +691,7 @@ async def tao_de_xuat(
     if cid is None:
         raise ValueError("Đề xuất phải thuộc một hội thoại (phiếu việc 17.14).")
     hd = DANH_MUC.get(quyet.hanh_dong)
-    chi_de_xuat = (quyet.hanh_dong == "sua_don" and quyet.muc == "co_phe_duyet"
-                  and quyet.che_do == "goi_y")
-    if hd is None or (not hd.ho_tro and not chi_de_xuat):
-        # Ngoại lệ sửa đơn chỉ duyệt yêu cầu xử lý thủ công, không thi hành ERP.
+    if hd is None or not hd.ho_tro:
         raise ValueError(f"Hành động {quyet.hanh_dong!r} không có đường thi hành.")
     gio = await han_gio()
     dong = await db.fetchrow(
@@ -755,9 +778,7 @@ async def nhan_duyet(de_xuat_id: UUID, nguoi: dict) -> dict:
                                 + NHAN_TRANG_THAI.get(dong["trang_thai"], dong["trang_thai"]))
             # Chính sách đổi SAU khi đề xuất ra đời: quản trị đã nói AI không
             # được làm việc này nữa, thì đề xuất cũ cũng không chạy.
-            # Sửa đơn là duyệt yêu cầu thủ công; ho_tro=False vẫn khóa thực thi.
-            if (dong["hanh_dong"] != "sua_don"
-                    and await muc_cua(dong["hanh_dong"]) == "khong_su_dung"):
+            if await muc_cua(dong["hanh_dong"]) == "khong_su_dung":
                 raise LoiDeXuat(409, "Chính sách hiện tại không cho AI làm việc này "
                                      "(Không sử dụng) — đề xuất không còn hiệu lực.")
             # Chống tạo đơn trùng sau khi nhân viên đã tạo đơn thủ công (BA-DH-01.1):
@@ -923,8 +944,10 @@ async def dong_theo_don(order_id: Any, su_kien: str, *, boi: str) -> int:
 
       duyet  -> đề xuất `tao_don` của đơn: đã thực hiện (qua màn Đơn hàng)
       huy    -> đề xuất `huy_don` của đơn: đã thực hiện; `tao_don`: từ chối
+      van_don -> đề xuất `tao_van_don` của đơn: đã thực hiện (nhân viên đã
+                 bấm «Tạo vận đơn»; thẻ còn nút Duyệt là mời tạo lần hai)
     """
-    if su_kien not in ("duyet", "huy"):
+    if su_kien not in ("duyet", "huy", "van_don"):
         raise ValueError(su_kien)
     try:
         return await _dong_theo_don(order_id, su_kien, boi=boi)
@@ -949,6 +972,13 @@ async def _dong_theo_don(order_id: Any, su_kien: str, *, boi: str) -> int:
                "AND trang_thai='cho_duyet' RETURNING id, conversation_id, hanh_dong, "
                "muc_uy_quyen, trang_thai")
         rows = await db.fetch(sql, oid, {"qua": "man_don_hang", "boi": boi, "viec": "duyệt đơn"})
+    elif su_kien == "van_don":
+        rows = await db.fetch(
+            "UPDATE ai_de_xuat SET trang_thai='da_thuc_hien', thuc_hien_luc=now(), "
+            "ket_qua=$2, cap_nhat_luc=now() WHERE order_id=$1 AND hanh_dong='tao_van_don' "
+            "AND trang_thai='cho_duyet' RETURNING id, conversation_id, hanh_dong, "
+            "muc_uy_quyen, trang_thai",
+            oid, {"qua": "man_don_hang", "boi": boi, "viec": "tạo vận đơn"})
     elif su_kien == "huy":
         rows = await db.fetch(
             "UPDATE ai_de_xuat SET trang_thai = CASE WHEN hanh_dong='huy_don' "
@@ -1021,6 +1051,8 @@ async def liet_ke(conversation_id: UUID, *, nguoi: dict | None = None) -> list[d
         nhan_tt = (
             "Đã xử lý thủ công"
             if da_thu_cong
+            else "Đã sửa đơn trên ERPNext"
+            if r["trang_thai"] == "da_thuc_hien" and kq_obj.get("qua") == QUA_SUA_ERP
             else NHAN_TRANG_THAI.get(r["trang_thai"], r["trang_thai"])
         )
         ra.append({

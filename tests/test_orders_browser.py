@@ -5,6 +5,7 @@ Chỉ tạo fixture đơn hàng cục bộ theo marker riêng và dọn sạch 1
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -35,7 +36,7 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
     from agent.core.xac_thuc import bam_token
     from agent.main import app
 
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     assert urlsplit(dsn).path == "/kiemthu", "Never run UI fixtures on production"
     marker = "UX-ORD-B1-" + uuid.uuid4().hex[:6].upper()
     uid, token = uuid.uuid4(), uuid.uuid4().hex + uuid.uuid4().hex

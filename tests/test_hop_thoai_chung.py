@@ -121,30 +121,29 @@ def test_o_cau_hinh_co_nhan_cho_bo_doc_man_hinh():
 
 
 def test_kho_dien_thoai_nut_du_cao_va_nhan_khong_tran():
-    khoi_mobile = []
-    pos = 0
-    marker = "@media (max-width: 560px)"
-    while True:
-        idx = CSS.find(marker, pos)
-        if idx == -1:
-            break
-        start = CSS.index("{", idx) + 1
-        depth = 1
-        i = start
-        while i < len(CSS) and depth > 0:
-            if CSS[i] == "{":
-                depth += 1
-            elif CSS[i] == "}":
-                depth -= 1
-            i += 1
-        khoi_mobile.append(CSS[start:i - 1])
-        pos = i
-    mobile = " ".join("\n".join(khoi_mobile).split())
-    assert ".btn--sm, .chip { padding: 7px 12px; min-height: 34px; }" in mobile
-    assert ".row__side { max-width: 46%; flex-wrap: wrap; }" in mobile
-    assert ".tag, .src, .pill { white-space: normal;" in mobile
+    # app.css của nhánh gộp có nhiều khối 560px (khối đầu là .ls-hai-cot): gom MỌI khối, không chỉ khối đầu.
+    khoi, pos = [], 0
+    while (i := CSS.find("@media (max-width: 560px)", pos)) != -1:
+        j = sau = CSS.index("{", i) + 1
+        sau_dem = 1
+        while sau_dem:
+            sau_dem += {"{": 1, "}": -1}.get(CSS[j], 0)
+            j += 1
+        khoi.append(CSS[sau:j - 1])
+        pos = j
+    mobile = "\n".join(khoi)
+    # So trên bản ép khoảng trắng: một luật viết một dòng hay viết kiểu
+    # Prettier (mỗi thuộc tính một dòng) phải cùng đạt.
+    gon = _gon(mobile)
+    assert _gon(".btn--sm, .chip { padding: 7px 12px; min-height: 34px; }") in gon
+    assert _gon(".row__side { max-width: 46%; flex-wrap: wrap; }") in gon
+    assert _gon(".tag, .src, .pill { white-space: normal;") in gon
     # Nhãn nằm trong tiêu đề một dòng: tiêu đề phải xuống dòng ở khổ hẹp.
-    assert ".row__title { white-space: normal;" in mobile
+    assert _gon(".row__title { white-space: normal;") in gon
+
+
+def _gon(css: str) -> str:
+    return re.sub(r"\s*([{}:;,])\s*", r"\1", css)
 
 
 def test_khong_con_chu_PII_trong_danh_sach_khach():

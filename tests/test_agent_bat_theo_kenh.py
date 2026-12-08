@@ -218,7 +218,10 @@ def test_main_py_that_su_goi_va_bao_nhan_vien():
     """
     noi_dung = (ROOT / "agent" / "omnichannel" / "xu_ly_tin_vao.py").read_text(encoding="utf-8")
     assert "agent_bat.agent_duoc_tra_loi(" in noi_dung
-    vt = noi_dung.index("agent_bat.agent_duoc_tra_loi(")
+    # Neo ở nhánh "AI không được trả lời" — giữa lời gọi và nhánh này còn
+    # khâu tin nhắn tự động (BA-AI-06), không được đẩy việc báo người đi xa.
+    vt = noi_dung.index("if not cho_phep.duoc:")
+    assert noi_dung.index("agent_bat.agent_duoc_tra_loi(") < vt
     doan = noi_dung[vt:vt + 1400]
     assert "thong_bao_noi_bo.bao_ai_chuyen_giao(" in doan, (
         "agent bị chặn mà không báo ai — tin khách rơi vào hư không")

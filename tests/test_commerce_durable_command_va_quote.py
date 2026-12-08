@@ -409,7 +409,7 @@ async def _codec_pg(conn: asyncpg.Connection) -> None:
 
 @pytest.fixture(scope="module")
 def moi_truong_module():
-    """Khởi tạo 1 CSDL tạm `kt_wppe07a_*` chạy đủ migration `0001..0074` + bộ SKU dùng chung trên sandbox."""
+    """Khởi tạo 1 CSDL tạm `kt_wppe07a_*` chạy đủ migration `0001..0083` + bộ SKU dùng chung trên sandbox."""
     _kiem_co_lap_erpnext()
     base_pg = dia_chi_csdl_kiem_thu()
     if not base_pg:
@@ -2804,6 +2804,22 @@ def test_d03_khong_nang_quyen_ai_vuot_wp_cm_02(moi_truong_module):
                         adapter=adapter,
                     )
                 assert e3.value.ma_http == 403 and e3.value.ma_loi == "AI_AMEND_EXECUTION_DISABLED"
+
+                from agent.api import uy_quyen_ai
+
+                ok_dx_sua, kq_dx_sua, loi_dx_sua, _ = await uy_quyen_ai._thi_hanh(
+                    {
+                        "id": uuid4(),
+                        "hanh_dong": "sua_don",
+                        "conversation_id": ctx["conv_a"],
+                        "order_id": oid,
+                        "tham_so": {"ma_don": "ANY"},
+                    },
+                    ctx["nv_a"],
+                )
+                assert ok_dx_sua is False
+                assert kq_dx_sua["ma_loi"] == "B1_LEAN_LEGACY_AI_PROPOSAL_BLOCKED"
+                assert "WP-CM-10" in str(loi_dx_sua)
 
                 with pytest.raises(LoiNghiepVuThuongMai) as e4:
                     await ban_giao_xuat_kho(

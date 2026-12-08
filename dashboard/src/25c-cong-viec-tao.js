@@ -237,7 +237,7 @@ async function cvxTaoNapNguCanh() {
     cvxTao.moTaGoiY = d.mo_ta_goi_y || "";
     if (o && !o.value.trim() && cvxTao.moTaGoiY) {
       o.value = cvxTao.moTaGoiY;
-      $("#cvxTaoMoTaGoiY").innerHTML = `trích nguyên văn tin khách — sửa lại cho gọn
+      $("#cvxTaoMoTaGoiY").innerHTML = `trích từ tin khách
         <button type="button" class="cvx-tao__bo-trich" data-cvx-tao-bo-trich>Bỏ trích dẫn</button>`;
     }
     if (o) o.placeholder = "Chi tiết cần lưu ý để xử lý";

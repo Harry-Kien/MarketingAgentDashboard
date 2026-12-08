@@ -161,12 +161,14 @@ function convRow(c, hangDoi) {
     : `<span class="conv-row__msg">${ai ? `<b class="row__ai">${esc(ai)}:</b> ` : ""}${esc(c.last_message || "—")}</span>`;
   const phuPhai = `${slaBadge(c)}${hangDoi === true ? choBadge(c.cho_bao_lau_phut) : unread ? `<span class="unread">${unread}</span>` : ""}`;
   /* Hạn SLA KHÔNG hiện thường trực trên dòng (mục 15.7): chỉ còn huy hiệu khi
-   * SẮP hoặc ĐÃ quá hạn (`slaBadge`), và chuông báo người trực. */
-  return `<button type="button" class="row conv-row ${state.openConv === c.id ? "is-on" : ""}${unread ? " is-unread" : ""}" data-conv="${c.id}">
+   * SẮP hoặc ĐÃ quá hạn (`slaBadge`), và chuông báo người trực.
+   * Dòng bọc trong `.row-boc` để nút "Phân loại" đứng CẠNH nút dòng, không
+   * lồng bên trong (21-nhan.js `nutPhanLoaiDong`). */
+  return `<div class="row-boc"><button type="button" class="row conv-row ${state.openConv === c.id ? "is-on" : ""}${unread ? " is-unread" : ""}" data-conv="${c.id}">
     <span class="conv-row__top">
       <span class="conv-row__id">
         <span class="conv-dot conv-dot--${tt.lop}" title="${esc(tt.ten)}" aria-label="${esc(tt.ten)}"></span>
-        <span class="conv-row__name" title="${esc(customer)}">${esc(customer)}</span>
+        ${dauMauDong(c)}<span class="conv-row__name" title="${esc(customer)}">${esc(customer)}</span>
         ${nhomBadge(c)}
       </span>
       <span class="row__time">${clock(c.updated_at)}</span>
@@ -180,7 +182,7 @@ function convRow(c, hangDoi) {
       ${phuPhai ? `<span class="conv-row__meta">${phuPhai}</span>` : ""}
     </span>
     ${chipNhanDong(c)}
-  </button>`;
+  </button>${nutPhanLoaiDong(c)}</div>`;
 }
 
 function wireConvRows(scope) {
@@ -347,6 +349,8 @@ async function loadConversations(tuyChon = {}) {
     gop = [...state.convItems, ...moi.filter((x) => !daCo.has(String(x.id)))];
   }
   state.convItems = gop;
+  // Ô "Phân loại" mở từ một dòng cần thẻ đang gắn của đúng dòng ấy.
+  state.convTheoId = Object.fromEntries(gop.map((c) => [String(c.id), c]));
   state.convNextCursor = result.next_cursor || null;
   _veDanhSachHoiThoai(gop, state.convNextCursor);
   if (state.openConv && !taiThem) await loadThread(state.openConv);
@@ -847,8 +851,7 @@ async function loadThread(id) {
             const dong_y = confirm(
               "Nội dung có cụm bị cấm trong quảng cáo mỹ phẩm:\n\n    "
               + (ct.cum || []).join(", ")
-              + "\n\nAgent bị chặn không được nói những cụm này với khách.\n"
-              + "Vẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
+            + "\n\nVẫn gửi? Lần bỏ qua này sẽ vào nhật ký."
             );
             if (!dong_y) return;
             r = await gui(true);

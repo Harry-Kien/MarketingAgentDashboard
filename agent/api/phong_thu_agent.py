@@ -73,11 +73,20 @@ class HoiBody(BaseModel):
 
 
 def reply_thanh_dict(r: brain.Reply) -> dict:
+    # Điểm tin cậy theo bằng chứng (BA-AI-05) — cùng công thức với tin thật,
+    # để phòng thử không hiện một con số khác nghĩa với hộp thư.
+    try:
+        tin_cay: dict | None = dau_vet_ai.dung(
+            r, ho_so=agent_ho_so.mac_dinh(), che_do_chung="thu", duyet_rieng=False,
+            tu_gui=False)["tin_cay"]
+    except Exception as exc:  # noqa: BLE001 — phòng thử vẫn trả câu trả lời
+        tin_cay = {"diem": None, "loi": f"{type(exc).__name__}: {exc}"[:200]}
     return {
         "tra_loi": r.text, "escalate": r.escalate, "escalate_reason": r.escalate_reason,
         "luoi_bat": r.luoi_bat, "nhan_luoi": NHAN_LUOI.get(r.luoi_bat or "", ""),
         "grounded": r.grounded, "confidence": r.confidence, "sources": r.sources,
         "can_cu": dau_vet_ai._phan_loai_an_toan(r, agent_ho_so.mac_dinh()),
+        "tin_cay": tin_cay,
         "cong_cu": r.cong_cu, "vong": r.vong, "cost_usd": r.cost_usd,
         "latency_ms": r.latency_ms, "model": r.model,
         "tokens_in": r.tokens_in, "tokens_out": r.tokens_out,

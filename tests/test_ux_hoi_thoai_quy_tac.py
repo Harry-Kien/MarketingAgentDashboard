@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
@@ -50,7 +51,7 @@ def _node(ma: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("không có node trên PATH")
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True,
+    r = chay_node(node, ma, capture_output=True, text=True,
                        encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -60,28 +61,27 @@ def _node(ma: str):
 
 def _ma_quy_tac() -> str:
     return (_hang("QT_DK") + _hang("QT_HD") + _hang("QT_NHAN_O") + _hang("_tuKhoa")
-            + _hang("_maTat") + _ham("quyTacTuGiaTri") + _ham("giaTriTuQuyTac") + _ham("khoiTrong"))
+            + _ham("quyTacTuGiaTri") + _ham("giaTriTuQuyTac") + _ham("khoiTrong"))
 
 
 # Mỗi loại điều kiện và hành động máy chủ hiểu, viết đúng dạng máy chủ trả về.
 QUY_TAC_MAU = [
     {"ten": "Chào ngoài giờ", "su_kien": "tin_khach", "bat": True, "thu_tu": 10,
-     "dung_xet_sau": False, "cho_ai_tra_loi": True,
+     "dung_xet_sau": False,
      "dieu_kien": {"ngoai_gio": True, "lan_dau": True},
-     "hanh_dong": [{"loai": "gui_mau", "ma_tat": "ngoaigio"}]},
+     "hanh_dong": [{"loai": "tao_viec", "tieu_de": "Gọi lại khách nhắn ngoài giờ"}]},
     {"ten": "Khiếu nại", "su_kien": "tin_khach", "bat": False, "thu_tu": 0,
-     "dung_xet_sau": True, "cho_ai_tra_loi": False,
+     "dung_xet_sau": True,
      "dieu_kien": {"kenh": ["zalo_personal", "facebook"], "chua_tu": ["đổi trả", "hoàn tiền"],
                    "ngoai_gio": False, "lan_dau": False,
                    "nhan_hoi_thoai_co": ["00000000-0000-4000-8000-000000000001"], "nhan_hoi_thoai_khong": ["00000000-0000-4000-8000-000000000002"],
                    "nhan_khach_co": ["00000000-0000-4000-8000-000000000011"], "nhan_khach_khong": ["00000000-0000-4000-8000-000000000012"]},
      "hanh_dong": [{"loai": "gan_nhan_hoi_thoai", "nhan_id": "00000000-0000-4000-8000-000000000003"},
                    {"loai": "gan_nhan_khach", "nhan_id": "00000000-0000-4000-8000-000000000013"},
-                   {"loai": "gui_mau", "ma_tat": "doitra"},
                    {"loai": "tao_viec", "tieu_de": "Gọi lại khách", "giao_tu_dong": True},
                    {"loai": "chuyen_nguoi", "ly_do": "khách hỏi đổi trả"}]},
     {"ten": "Mọi tin", "su_kien": "tin_khach", "bat": True, "thu_tu": 100,
-     "dung_xet_sau": False, "cho_ai_tra_loi": False, "dieu_kien": {},
+     "dung_xet_sau": False, "dieu_kien": {},
      "hanh_dong": [{"loai": "tao_viec", "tieu_de": "Xem tin"}]},
 ]
 
@@ -113,14 +113,14 @@ def test_khoi_an_khong_vao_quy_tac_va_khoi_trong_bi_bao():
     """
     kq = _node(_ma_quy_tac() + """
 const v = { ten: "x", thu_tu: "100", bat: true, kenh: ["facebook"], chua_tu: "  ,  ",
-  ngoai_gio: "true", lan_dau: "true", nhan_khach_co: "n1", hd_gui_mau: "/chao",
-  hd_tao_viec: "", hd_chuyen_nguoi: "", hd_gan_nhan_hoi_thoai: "", hd_gan_nhan_khach: "" };
-const an = quyTacTuGiaTri(v, new Set(["hd_gui_mau"]));
-const trong = khoiTrong(v, new Set(["chua_tu", "hd_gui_mau", "hd_tao_viec"]));
+  ngoai_gio: "true", lan_dau: "true", nhan_khach_co: "n1",
+  hd_tao_viec: "", hd_chuyen_nguoi: "  khách gấp  ", hd_gan_nhan_hoi_thoai: "", hd_gan_nhan_khach: "" };
+const an = quyTacTuGiaTri(v, new Set(["hd_chuyen_nguoi"]));
+const trong = khoiTrong(v, new Set(["chua_tu", "hd_chuyen_nguoi", "hd_tao_viec"]));
 console.log(JSON.stringify({ an, trong }));
 """)
     assert kq["an"]["dieu_kien"] == {}, "khối ẩn lọt vào quy tắc"
-    assert kq["an"]["hanh_dong"] == [{"loai": "gui_mau", "ma_tat": "chao"}], "mã tắt bỏ dấu /"
+    assert kq["an"]["hanh_dong"] == [{"loai": "chuyen_nguoi", "ly_do": "khách gấp"}], "lý do cắt khoảng trắng"
     assert kq["trong"] == ["Tin có chứa từ", "Tạo công việc"]
 
 
@@ -134,7 +134,9 @@ def test_moi_khoi_co_nut_them_nut_bo_va_an_san():
     assert re.findall(r'data-qt-nhom="([a-z-]+)"', f) == ["thong-tin", "khi", "neu", "thi"]
     khoa = re.findall(r'const QT_(?:DK|HD) = \[(.*?)\n\];', JS, re.S)
     o = re.findall(r'\{ o: "([a-z_]+)"', "".join(khoa))
-    assert len(o) == 13, o
+    # 8 điều kiện + 4 hành động. Không còn «Gửi mẫu» (BA-AI-06).
+    assert len(o) == 12, o
+    assert "hd_gui_mau" not in o
     for k in o:
         khoi = re.search(r'<div class="qt-o" data-qt-o="%s"( hidden)?>' % k, f)
         assert khoi and khoi.group(1), f"khối {k} phải có và ẩn sẵn (tiết lộ dần)"
@@ -168,8 +170,10 @@ console.log(JSON.stringify({ dau: _dongQuyTac(q, 0, 2, true), cuoi: _dongQuyTac(
     assert "Đang tắt" in dau
     assert re.search(r'data-qt-len="q1"\s+disabled', dau), "quy tắc đầu không đưa lên được nữa"
     assert re.search(r'data-qt-xuong="q1"\s+disabled', kq["cuoi"])
-    assert "Nếu</b> ngoài giờ và hội thoại có nhãn Chờ hàng" in dau
-    assert "Thì</b> gửi mẫu /chao" in dau
+    assert "Nếu</b> ngoài giờ và hội thoại có thẻ Chờ hàng" in dau
+    # Dòng cũ còn sót `gui_mau` (máy chủ đã bỏ qua lúc chạy) phải NÓI là đã
+    # ngừng — hiện "gửi mẫu /chao" trơn là nói dối người vận hành.
+    assert "Thì</b> gửi mẫu /chao (đã ngừng — không còn gửi)" in dau
     # Không có quyền sửa: thấy công tắc (bị khoá) nhưng không có nút sửa/xếp.
     assert "disabled" in kq["xem"] and "data-qt-sua" not in kq["xem"] and "data-qt-len" not in kq["xem"]
     # Đổi chỗ đi đường sắp xếp riêng, không PUT từng quy tắc.
@@ -212,6 +216,9 @@ def test_dau_nhom_chi_o_danh_sach_canh_bao_o_o_soan():
 
 def _ma_can_cu() -> str:
     return (ESC + _hang("TRICH_NGAN") + _hang("TAG_CAN_CU") + _hang("TRANG_THAI_TIN")
+            + _hang("TAG_TIN_CAY") + _hang("TAG_KQ_GIAO_DICH") + _hang("TAG_KQ_LUOI")
+            + _ham("soVN") + _ham("veTinCay") + _ham("veTaiLieu") + _ham("veDuLieuSong")
+            + _ham("veGiaoDich") + _ham("veKiemSoat") + _ham("dauVetTuNhatKy")
             + _ham("sapXepNguon") + _ham("veTrich") + _ham("dongCT") + _ham("nhanCanCu")
             + _ham("veCanCuPhanLoai") + _ham("veChiTietTin") + _ham("veCanCuDayDu")
             + "function gioTin(x) { return 'hh:mm'; }\nfunction usd(x) { return '$' + x; }\n")

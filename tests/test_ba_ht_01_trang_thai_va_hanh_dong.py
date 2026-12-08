@@ -26,6 +26,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from conftest import nguoi_thu
+from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LUOC_DO = ROOT / "agent" / "schema.sql"
@@ -40,7 +41,7 @@ def _node(ma: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("cần node để kiểm tra JS BA-HT-01")
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    r = chay_node(node, ma, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -61,6 +62,9 @@ def test_ba_ht_01_dong_bo_trang_thai_va_ma_tran_hanh_dong():
         "const esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n"
         "const clock = () => '2 phút';\n"
         "const chipNhanDong = () => '';\n"
+        # Dòng hội thoại nay có dấu màu thẻ và nút Phân loại (21-nhan.js) — ngoài phạm vi test này.
+        "const dauMauDong = () => '';\n"
+        "const nutPhanLoaiDong = () => '';\n"
         "const nhanHoiThoaiHtml = () => '<span class=\"tag\">VIP</span>';\n"
         "const state = { toiId: 'u1', openConv: 'c1', moChiTietHT: null, moHanhDong: null, dangXuLyHT: null, toiQuyen: new Set(['hoi_thoai.nhan', 'hoi_thoai.xem_tat_ca', 'khach.doc']) };\n"
         + chunk_ht + "\n" + chunk_thanh + "\n"

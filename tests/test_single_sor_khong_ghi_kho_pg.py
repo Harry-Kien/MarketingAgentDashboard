@@ -7,7 +7,7 @@ Kiểm chứng đủ hai tầng theo định nghĩa chính thức của `WP-B-01
      trong `agent/core/kho.py` đều bị khóa bởi `chan_ghi_kho_legacy_single_sor` khi `ERP_LOAI=erpnext`.
    - Phân loại đầy đủ mọi tham chiếu `catalog.json` / `catalog.example.json` / `_catalog()` / `ho_so.doc()` còn lại;
      chứng minh `0` đường fallback `catalog.json` trên runtime thương mại B1-Lean (`DS-08`, `INV-18`).
-   - Bảo toàn bảng lịch sử `ton_kho`, `kho_bien_dong`, tệp mẫu `data/catalog.example.json` và toàn bộ migration `0001..0075`.
+   - Bảo toàn bảng lịch sử `ton_kho`, `kho_bien_dong`, tệp mẫu `data/catalog.example.json` và toàn bộ migration `0001..0080` (sau tích hợp BA-AI: 0074→0079, 0075→0080).
    - `NguonErpNext` ngừng ánh xạ `Delivery Note` sang trạng thái giao vận hãng vận chuyển (`TB-M02`, `BR-VC-11`).
 2. Tầng Runtime Thực Tế (`test_r01..r05` — PostgreSQL test `:5433` + ERPNext sandbox thật `:8081`, `0` mock giao dịch ERPNext):
    - Kích hoạt PostgreSQL `BEFORE INSERT/UPDATE/DELETE` + `BEFORE TRUNCATE` trigger trên `ton_kho` và `kho_bien_dong`
@@ -273,6 +273,8 @@ def test_s01_khong_con_sql_ghi_kho_pg_ngoai_kho_py_va_moi_ham_ghi_deu_co_chot_si
         "nhap_hang",
         "nhap_hang_hoan",
         "dieu_chinh",
+        # Sửa đơn GAP-17-01 (nhánh main) giữ thêm/trả bớt hàng — cũng phải qua chốt.
+        "dieu_chinh_theo_sua_don",
     }
 
 
@@ -340,16 +342,16 @@ def test_s02_phan_loai_day_du_tham_chieu_catalog_json_va_cam_fallback_b1_lean() 
 
 
 def test_s03_bao_toan_schema_migrations_va_du_lieu_nguon_doi_chieu() -> None:
-    """Bảo toàn `ton_kho`, `kho_bien_dong`, tệp mẫu `data/catalog.example.json` và bất biến migrations `0001..0075`."""
+    """Bảo toàn `ton_kho`, `kho_bien_dong`, tệp mẫu `data/catalog.example.json` và bất biến migrations `0001..0080`."""
     schema_sql = (ROOT / "agent" / "schema.sql").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS ton_kho" in schema_sql
     assert "CREATE TABLE IF NOT EXISTS kho_bien_dong" in schema_sql
 
     mig_dir = ROOT / "agent" / "migrations" / "versions"
     mig_files = sorted(mig_dir.glob("*.sql"))
-    mig_files_0075 = [mf for mf in mig_files if mf.name.split("_", 1)[0] <= "0075"]
-    assert len(mig_files_0075) == 72
-    assert len(mig_files) >= 72
+    mig_files_0080 = [mf for mf in mig_files if mf.name.split("_", 1)[0] <= "0080"]
+    assert len(mig_files_0080) == 76
+    assert len(mig_files) >= 76
     seen_prefixes: set[str] = set()
     re_destructive = re.compile(
         r"\b(?:DROP\s+TABLE|TRUNCATE(?:\s+TABLE)?)\b[^;]*\b(?:ton_kho|kho_bien_dong)\b",
@@ -364,8 +366,8 @@ def test_s03_bao_toan_schema_migrations_va_du_lieu_nguon_doi_chieu() -> None:
         txt = raw.decode("utf-8")
         assert not re_destructive.search(txt), f"Migration {mf.name} xóa/truncate bảng kho lịch sử!"
 
-    assert (mig_dir / "0074_don_hang_quote_va_commerce_commands.sql").is_file()
-    assert (mig_dir / "0075_kho_bang_chung_kiem_ke_va_so_thanh_toan.sql").is_file()
+    assert (mig_dir / "0079_don_hang_quote_va_commerce_commands.sql").is_file()
+    assert (mig_dir / "0080_kho_bang_chung_kiem_ke_va_so_thanh_toan.sql").is_file()
 
     # Giữ nguyên tệp danh mục mẫu / đối chiếu cho migration WP-PE-08
     cat_example = ROOT / "data" / "catalog.example.json"

@@ -11,6 +11,7 @@ Chủ dự án chốt đơn giản hóa Customer 360 (Phương án C):
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 

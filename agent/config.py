@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
 
+    # --- Google: nguồn tri thức (BA-AI-01) ---
+    # Toàn bộ tệp khoá JSON của service account. Thường nhập trên dashboard
+    # (mã hoá trong CSDL); đặt ở đây chỉ để máy chủ có sẵn. Trống = tính
+    # năng đồng bộ Google TẮT, và dashboard/san_sang nói rõ là chưa cấu hình.
+    google_service_account_json: str = ""
+
     # --- Zalo cá nhân: bí mật CỦA MÁY CHỦ, không hỏi người dùng ---
     # Mọi tài khoản Zalo cá nhân dùng chung đúng hai giá trị này. Trước đây
     # form kết nối bắt người dùng tự mở `.env` chép `ZALO_SIDECAR_SECRET`
@@ -227,8 +233,12 @@ class Settings(BaseSettings):
     public_base_url: str = "http://host.docker.internal:8000"
 
     # --- Langfuse ---
-    langfuse_public_key: str = ""
-    langfuse_secret_key: str = ""
+    # LANGFUSE_PUBLIC_KEY/SECRET_KEY đã GỠ: không mã nào gửi trace (gói
+    # langfuse không còn trong requirements), nên điền hai khoá ấy không có
+    # gì xảy ra — một công tắc nói dối. Trước đây chúng chỉ "được đọc" bởi
+    # thuộc tính `langfuse_on` mà chính nó cũng không ai gọi. Số liệu token,
+    # chi phí, độ trễ lấy từ bảng `messages` (GET /api/cost). `.env` cũ còn
+    # hai khoá thì vô hại: `extra="ignore"` bỏ qua.
     langfuse_host: str = "http://localhost:3001"
 
     # --- Bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15, NĐ 356/2025/NĐ-CP) ---
@@ -249,6 +259,11 @@ class Settings(BaseSettings):
     # Trần dung lượng MỘT tệp tải về (MB). Video điện thoại vài phút đã quá
     # 25MB; tệp vượt trần được đánh dấu `qua_lon`, link gốc vẫn còn để xem.
     media_toi_da_mb: int = 25
+    # Thẻ phân loại (agent/core/nhan.py). Ba giá trị dưới đây chỉ là mặc
+    # định khi chưa ai đặt trên dashboard (NHAN_*, agent/cau_hinh_dong.py).
+    nhan_hien_the_khach: str = "bat"
+    nhan_toi_da_hoi_thoai: int = 5
+    nhan_nv_tao_the: str = "tat"
 
     # --- Canh gác ---
     # Hỏi sức khoẻ đều đặn và báo khi trạng thái ĐỔI sang hỏng. Báo mỗi lần

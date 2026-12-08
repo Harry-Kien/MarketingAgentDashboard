@@ -53,7 +53,7 @@ function knVeThietLapNenTang(dieuKien) {
     <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false" aria-label="Giải thích Thiết lập nền tảng">?</button>
     <span class="sla-tip" role="tooltip">
       <span class="sla-tip__y">Cấu hình địa chỉ công khai và ứng dụng Meta / Zalo OA dùng cho đăng nhập OAuth và nhận webhook.</span>
-      <span class="sla-tip__y">Dữ liệu ưu tiên lưu mã hóa trong CSDL và tự đồng bộ cho mọi tiến trình; tệp <code>.env</code> chỉ là nguồn dự phòng.</span>
+      <span class="sla-tip__y">Dữ liệu ưu tiên lưu mã hóa trong CSDL và tự đồng bộ cho mọi tiến trình; mặc định máy chủ chỉ là nguồn dự phòng.</span>
     </span>
   </span>`;
   return `<details class="kn-tlnt" data-kn-mo="dieukien"${knMo("dieukien", false)}>
@@ -266,11 +266,11 @@ function knKiemDieuKienNenTang(ma) {
   const luuY = [];
   if (p.can === "meta" && dn.meta === false) {
     const m = dk.find((x) => /meta/i.test(x.ten || ""));
-    chan.push((m && m.viec) || "Chưa khai META_APP_ID / META_APP_SECRET trong Thiết lập nền tảng (hoặc .env) — chưa thể kết nối bằng đăng nhập Facebook.");
+    chan.push((m && m.viec) || "Chưa khai META_APP_ID / META_APP_SECRET trong Thiết lập nền tảng (hoặc mặc định máy chủ) — chưa thể kết nối bằng đăng nhập Facebook.");
   }
   if (p.can === "zalo_oa" && dn.zalo_oa === false) {
     const z = dk.find((x) => /zalo oa/i.test(x.ten || ""));
-    chan.push((z && z.viec) || "Chưa khai ZALO_OA_APP_ID / ZALO_OA_SECRET_KEY trong Thiết lập nền tảng (hoặc .env) — chưa thể cấp quyền Zalo OA.");
+    chan.push((z && z.viec) || "Chưa khai ZALO_OA_APP_ID / ZALO_OA_SECRET_KEY trong Thiết lập nền tảng (hoặc mặc định máy chủ) — chưa thể cấp quyền Zalo OA.");
   }
   if (p.can_cong_khai) {
     const dc = dk.find((x) => /địa chỉ công khai/i.test(x.ten || ""));
@@ -426,7 +426,7 @@ async function knNoiWebsite() {
 async function knNoiZaloCaNhan() {
   const d = await hoiHop({
     tieu_de: "Nối Zalo cá nhân",
-    phu: "Zalo không có API chính thức cho tài khoản cá nhân — Zalo có thể khoá nick dùng cách này. Kênh bền lâu dài là Zalo OA.",
+    phu: "Không chính thức — Zalo có thể khoá nick. Kênh bền lâu dài là Zalo OA.",
     truong: [{ name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120, placeholder: "Zalo shop — Lan" }],
     nut: "Tạo và quét QR",
   });

@@ -720,12 +720,29 @@ MUC: tuple[Muc, ...] = (
                "xoá liên kết", DAT,
                (T + "test_nhan_dong.py::test_gop_khach_gop_nhan_va_hoan_tac_go_dung_phan_chep",
                 T + "test_nhan_dong.py::test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket")),
+        YeuCau("Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một "
+               "chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ khách chỉ xem trên dòng danh "
+               "sách, tạo thẻ ngay khi gắn theo quyền", DAT,
+               (T + "test_nhan_kieu_zalo.py::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc",
+                T + "test_nhan_kieu_zalo.py::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han",
+                T + "test_nhan_kieu_zalo.py::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai",
+                T + "test_nhan_kieu_zalo.py::test_tao_va_gan_theo_cong_tac_nhan_vien")),
+        YeuCau("Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; "
+               "xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình",
+               DAT, (T + "test_nhan_kieu_zalo.py::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo",
+                     T + "test_nhan_kieu_zalo.py::test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung",
+                     T + "test_nhan_kieu_zalo.py::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten",
+                     T + "test_nhan_kieu_zalo.py::test_gioi_han_the_tren_mot_hoi_thoai",
+                     T + "test_nhan_kieu_zalo.py::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen")),
     ),
         ma=("agent/core/nhan.py", "agent/api/nhan.py", "agent/api/hoi_thoai_nhan.py",
-            "agent/migrations/versions/0056_danh_muc_nhan.sql", "dashboard/src/21-nhan.js"),
+            "agent/migrations/versions/0056_danh_muc_nhan.sql", "dashboard/src/21-nhan.js",
+            "dashboard/src/21a-nhan-loc.js", "dashboard/src/21b-nhan-quan-ly.js"),
         api=("GET /api/nhan", "POST /api/nhan", "PUT /api/nhan/{nhan_id}",
              "POST /api/nhan/{nhan_id}/ngung", "GET /api/nhan/hoi-thoai", "GET /api/nhan/khach",
-             "POST /api/inbox/conversations/{conversation_id}/nhan"),
+             "PATCH /api/nhan/thu-tu", "POST /api/nhan/bo-goi-y",
+             "POST /api/inbox/conversations/{conversation_id}/nhan",
+             "POST /api/inbox/conversations/{conversation_id}/nhan/tao"),
         giao_dien=("tab:cc-nhan",),
         nghiem_thu=("test_20_quan_ly_nhan_va_gan_nhan_hai_loai",),
         lech=("Bảng cũ `contact_tags`, `hoi_thoai_nhan` giữ nguyên trong CSDL (dữ liệu thật, "
@@ -859,36 +876,64 @@ MUC: tuple[Muc, ...] = (
                DAT, (T + "test_api_tra_loi_nhanh.py::test_tao_tim_sua_xoa",
                      T + "test_api_tra_loi_nhanh.py::test_ma_trung_la_409",
                      T + "test_api_tra_loi_nhanh.py::test_nhan_vien_dung_duoc_khong_sua_duoc")),
-        YeuCau("Cụm cấm của luật quảng cáo mỹ phẩm bị chặn cả lúc tạo lẫn lúc sửa mẫu; mẫu bị sửa "
-               "thành câu cấm thì quy tắc không gửi", DAT,
+        YeuCau("Cụm cấm của luật quảng cáo mỹ phẩm bị chặn cả lúc tạo lẫn lúc sửa mẫu và tin tự "
+               "động; tin tự động bị sửa thẳng thành câu cấm thì không gửi (soi lại lúc gửi)", DAT,
                (T + "test_api_tra_loi_nhanh.py::test_cum_cam_quang_cao_khong_luu_duoc",
                 T + "test_api_tra_loi_nhanh.py::test_sua_mau_thanh_cau_cam_cung_bi_chan",
-                T + "test_tu_dong.py::test_mau_bi_sua_thanh_cau_cam_thi_khong_gui")),
+                T + "test_tin_tu_dong.py::test_api_422_cum_cam_tu_khoa_rong_kenh_la",
+                T + "test_tin_tu_dong.py::test_noi_dung_bi_sua_thanh_cau_cam_thi_hong_va_bao")),
         YeuCau("Chèn mẫu bằng \"/\" trong ô soạn", DAT,
                (T + "test_tu_dong_giao_dien.py::test_go_gach_cheo_chen_mau_tra_loi_nhanh",
                 T + "test_tu_dong_giao_dien.py::test_o_nhan_tin_gan_khung_mau")),
         YeuCau("Thứ tự ưu tiên ổn định (thứ tự → lúc tạo → id); \"dừng xét quy tắc sau\"", DAT,
                (T + "test_tu_dong.py::test_thu_tu_on_dinh_cung_so_uu_tien",
                 T + "test_tu_dong.py::test_dung_xet_quy_tac_sau")),
-        YeuCau("Xung đột: tối đa MỘT tin tự động mỗi tin khách; nhãn/việc gộp; chuyển người "
-               "quy tắc đầu thắng; mẫu của quy tắc chuyển người thay câu báo cố định", DAT,
-               (T + "test_tu_dong.py::test_nhieu_quy_tac_khop_khach_nhan_mot_tin_nhan_gop",
-                T + "test_tu_dong.py::test_chuyen_nguoi_uu_tien_hon_thi_mau_sau_nhuong",
-                T + "test_tu_dong.py::test_mau_cua_quy_tac_chuyen_nguoi_la_cau_bao",
+        YeuCau("Xung đột: tối đa MỘT tin tự động mỗi tin khách, ưu tiên Từ khoá → Ngoài giờ → "
+               "Chào mừng (câu đã gửi thì câu kế tiếp được xét); nhãn/việc của mọi quy tắc khớp "
+               "gộp; quy tắc chuyển người thì khách nhận câu báo chuyển người", DAT,
+               (T + "test_tin_tu_dong.py::test_uu_tien_tu_khoa_roi_ngoai_gio_roi_chao_mung",
+                T + "test_tin_tu_dong.py::test_cau_da_gui_thi_cau_ke_tiep_duoc_xet_va_khong_ghi_nhieu",
+                T + "test_tu_dong.py::test_nhieu_quy_tac_khop_nhan_viec_gop_khong_gui_tin",
+                T + "test_tu_dong.py::test_quy_tac_chuyen_nguoi_con_gui_mau_thi_khach_nhan_cau_bao",
                 T + "test_tu_dong.py::test_viec_cung_tieu_de_chi_tao_mot")),
         YeuCau("Kiểm lúc lưu chặn quy tắc mâu thuẫn; \"một lần\" tính theo từng loại hành động", DAT,
                (T + "test_tu_dong.py::test_kiem_luc_luu_chan_mau_thuan",
                 T + "test_tu_dong.py::test_mot_lan_tinh_theo_tung_loai_hanh_dong")),
-        YeuCau("Chống trùng với AI: AI nhường đúng tin quy tắc đã gửi mẫu (trừ khi bật \"cho AI "
-               "trả lời\"); nhường đặt sau các nhánh giao người", DAT,
-               (T + "test_tu_dong.py::test_cho_ai_tra_loi_thi_ai_khong_nhuong",
+        YeuCau("Chống trùng với AI: AI phụ trách thì chào mừng, ngoài giờ, từ khoá NHƯỜNG AI; từ "
+               "khoá bật \"trả lời thay AI\" thì gửi và AI bỏ qua đúng tin đó; bảng nhường trên "
+               "màn hình khớp luật trong mã; nhường đặt sau các nhánh giao người", DAT,
+               (T + "test_tin_tu_dong.py::test_nhuong_ai",
+                T + "test_tin_tu_dong.py::test_tu_khoa_tra_loi_thay_ai_va_khong_lap_trong_24_gio",
+                T + "test_tin_tu_dong.py::test_bang_nhuong_tren_man_hinh_khop_luat_trong_ma",
                 T + "test_tu_dong.py::test_ai_nhuong_dat_sau_cac_nhanh_chuyen_nguoi")),
-        YeuCau("Không gửi mẫu khi nhân viên đang tiếp, đang duyệt trước khi gửi, khách đòi gặp "
-               "người, hội thoại nhóm — gắn nhãn/tạo việc vẫn chạy", DAT,
-               (T + "test_tu_dong.py::test_nguoi_dang_tiep_thi_khong_gui_mau",
+        YeuCau("Tin tự động không gửi khi hội thoại đã chuyển nhân viên (trừ báo vắng), nhân viên "
+               "vừa nhắn, nhóm Zalo, Phòng thử, ngoài cửa sổ 24 giờ — có lý do trong nhật ký; quy "
+               "tắc vẫn gắn nhãn/tạo việc", DAT,
+               (T + "test_tin_tu_dong.py::test_cho_nhan_vien_va_nhan_vien_vua_nhan",
+                T + "test_tin_tu_dong.py::test_nhom_zalo_va_phong_thu_khong_bao_gio_gui",
+                T + "test_tin_tu_dong.py::test_ngoai_cua_so_24_gio_thi_bo_qua_co_ly_do",
                 T + "test_tu_dong.py::test_khong_gui_mau_nhung_van_gan_nhan")),
-        YeuCau("Mẫu đang được quy tắc bật dùng thì không đổi mã / xoá được (409)", DAT,
-               (T + "test_api_tra_loi_nhanh.py::test_doi_ma_hoac_xoa_mau_quy_tac_dang_dung_la_409",)),
+        YeuCau("Quy tắc KHÔNG gửi tin cho khách: hành động gửi mẫu bị từ chối lúc lưu (422) và dòng "
+               "cũ còn sót bị bỏ qua lúc chạy kèm lý do; mẫu trả lời nhanh đổi/xoá tự do", DAT,
+               (T + "test_api_tu_dong.py::test_gui_mau_la_422_chi_sang_tin_nhan_tu_dong",
+                T + "test_tu_dong.py::test_gui_mau_con_sot_khong_gui_va_ghi_ly_do",
+                T + "test_api_tra_loi_nhanh.py::test_doi_ma_hoac_xoa_mau_khong_con_bi_quy_tac_chan")),
+        YeuCau("Tin nhắn tự động bốn loại (chào mừng, ngoài giờ, vắng mặt, từ khoá); chống gửi lặp "
+               "theo từng loại; đi qua outbox vai hệ thống; hiện trong hội thoại với nhãn \"Tin tự "
+               "động\"", DAT,
+               (T + "test_tin_tu_dong.py::test_chao_mung_qua_outbox_mot_lan_moi_khach",
+                T + "test_tin_tu_dong.py::test_ngoai_gio_mot_lan_moi_dot_nghi_va_nhuong_ai",
+                T + "test_tin_tu_dong.py::test_vang_mat_mot_lan_moi_luot_cho",
+                T + "test_tin_tu_dong.py::test_khoa_idempotency_dung_dinh_nghia_mot_lan",
+                T + "test_tin_tu_dong.py::test_tin_tu_dong_hien_nhan_trong_hoi_thoai")),
+        YeuCau("Quy tắc gửi mẫu cũ được chuyển sang Tin nhắn tự động, giữ nội dung; mất điều kiện "
+               "thì tắt kèm lý do; chạy lại không nhân bản", DAT,
+               (T + "test_tin_tu_dong.py::test_migration_0078_chuyen_quy_tac_gui_mau_va_chay_lai_khong_nhan_ban",)),
+        YeuCau("Màn Tin nhắn tự động: thêm/sửa/bật tắt/xếp/xoá có phân quyền, nhật ký gửi kèm lý "
+               "do, chính sách và bảng nhường vẽ từ mã", DAT,
+               (T + "test_tin_tu_dong.py::test_api_tao_liet_ke_sua_sap_xep_xoa",
+                T + "test_tin_tu_dong.py::test_api_phan_quyen",
+                T + "test_tin_tu_dong.py::test_tab_tin_nhan_tu_dong_tren_dashboard")),
         YeuCau("Biểu mẫu ba nhóm Thông tin · Nếu · Thì; câu chính sách; lần chạy cuối, lỗi cuối, "
                "nhật ký từng quy tắc", DAT,
                (T + "test_tu_dong_giao_dien.py::test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o",
@@ -898,11 +943,15 @@ MUC: tuple[Muc, ...] = (
                (T + "test_tu_dong_dau_cuoi.py::test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao",)),
     ),
         ma=("agent/omnichannel/tu_dong.py", "agent/api/tu_dong_api.py", "agent/api/tra_loi_nhanh.py",
+            "agent/omnichannel/tin_tu_dong.py", "agent/api/tin_tu_dong_api.py",
             "agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql",
-            "dashboard/src/15-tu-dong.js"),
+            "agent/migrations/versions/0078_tin_nhan_tu_dong.sql",
+            "dashboard/src/15-tu-dong.js", "dashboard/src/15b-tin-tu-dong.js"),
         api=("GET /api/tu-dong", "POST /api/tu-dong", "PUT /api/tu-dong/{quy_tac_id}",
-             "GET /api/tu-dong/lan-chay", "GET /api/tra-loi-nhanh", "POST /api/tra-loi-nhanh"),
-        giao_dien=("tab:cc-tu-dong",),
+             "GET /api/tu-dong/lan-chay", "GET /api/tra-loi-nhanh", "POST /api/tra-loi-nhanh",
+             "GET /api/tin-tu-dong", "POST /api/tin-tu-dong", "PUT /api/tin-tu-dong/{tin_id}",
+             "GET /api/tin-tu-dong/lan-gui"),
+        giao_dien=("tab:cc-tin-tu-dong", "tab:cc-tu-dong"),
         nghiem_thu=("test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi",),
     ),
     Muc(8, "Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, "
@@ -1201,6 +1250,15 @@ MUC: tuple[Muc, ...] = (
                 T + "test_lich_ca.py::test_bo_dinh_tuyen_khong_giao_cho_nguoi_bi_khoa")),
         YeuCau("Quy tắc tự động tạo việc có tuỳ chọn tự phân công", DAT,
                (T + "test_he_thong_giao_viec.py::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la",)),
+        YeuCau("AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm "
+               "hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không "
+               "tạo thêm; tối đa 3 việc mở; việc kiểu \"trả lời khách\" bị từ chối (14.2); "
+               "Resolve không đóng hộ, huỷ đơn không ghi đè", DAT,
+               (T + "test_ai_tao_viec_van_don_csdl.py::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho",
+                T + "test_ai_tao_viec_van_don.py::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra"),
+               bang="14.3"),
     ),
         ma=("agent/core/cong_viec.py", "agent/core/giao_viec.py", "agent/api/cong_viec.py",
             "agent/api/lich_ca.py", "agent/migrations/versions/0061_he_thong_giao_viec.sql",
@@ -1212,8 +1270,9 @@ MUC: tuple[Muc, ...] = (
         giao_dien=("view:congviec", "tab:cv-ca-truc", "tab:cv-danh-sach"),
         nghiem_thu=("test_07_chuyen_giao_bao_nguoi_va_giao_viec", "test_14_lich_ca_va_lich_nghi",
                     "test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su"),
-        lech=("Việc do AI đề xuất (yêu cầu huỷ đơn chuyển cho người) giữ nguồn agent, chưa phân "
-              "công và báo người điều phối — AI không tự tạo việc rời.",),
+        lech=("Việc AI tạo (công cụ tạo công việc, yêu cầu huỷ đơn chuyển cho người) giữ nguồn "
+              "agent, chưa phân công và báo người điều phối — không tự giao theo ca. Chuyển người "
+              "vẫn KHÔNG sinh việc (14.2).",),
     ),
     Muc(15, "SLA", (
         YeuCau("Ba mục tiêu: phản hồi đầu, phản hồi sau chuyển giao, giải quyết; mỗi mục tiêu chế "
@@ -1342,13 +1401,35 @@ MUC: tuple[Muc, ...] = (
                DAT, (T + "test_uy_quyen_ai.py::test_chuyen_nhan_vien_khong_tat_duoc",)),
         YeuCau("Từ chối bản nháp AI: bản nháp thành huỷ, không gửi được nữa", DAT,
                (T + "test_uy_quyen_ai_csdl.py::test_tu_choi_ban_nhap_ai_khong_gui_duoc_nua",)),
+        YeuCau("AI tạo vận đơn: chỉ đơn của chính hội thoại, qua đủ bốn chốt và CÙNG khoá với "
+               "nút người bấm; hãng chưa cấu hình thì báo lỗi rõ và chuyển nhân viên; Có phê duyệt "
+               "thì duyệt mới kiểm lại rồi tạo; tạo ở màn Đơn hàng đóng thẻ đề xuất", DAT,
+               (T + "test_ai_tao_viec_van_don_csdl.py::test_tu_dong_tao_van_don_qua_bon_chot_va_chong_trung",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_don_cua_khach_khac_khong_tao_van_don",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_hang_chua_cau_hinh_thi_loi_ro_va_chuyen_nguoi",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_bon_chot_chan_va_khong_goi_hang",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_co_phe_duyet_duyet_thi_kiem_lai_roi_tao_mot_lan",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_duyet_khi_dieu_kien_da_doi_thi_khong_tao",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_tu_choi_de_xuat_van_don_khong_goi_hang",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_nhan_vien_tao_van_don_o_man_don_hang_dong_the_de_xuat"),
+               bang="17.5"),
+        YeuCau("AI tạo công việc theo ba mức; Có phê duyệt / Gợi ý thì duyệt mới tạo, từ chối "
+               "thì không có việc; duyệt đi qua bảng thi hành CHUNG", DAT,
+               (T + "test_ai_tao_viec_van_don_csdl.py::test_muc_khong_su_dung_khong_tao_viec",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_co_phe_duyet_de_xuat_roi_duyet_moi_tao_viec",
+                T + "test_ai_tao_viec_van_don_csdl.py::test_goi_y_de_xuat_tu_choi_thi_khong_co_viec",
+                T + "test_ai_tao_viec_van_don.py::test_moi_hanh_dong_duyet_duoc_deu_co_duong_thi_hanh",
+                T + "test_ai_tao_viec_van_don.py::test_khung_thi_hanh_la_bang_khong_phai_chuoi_if"),
+               bang="17.5"),
         YeuCau("Mọi hành động trong danh mục áp được ba mức", MOT_PHAN,
                (T + "test_uy_quyen_ai.py::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong",),
                ghi_chu="Hành động chưa có đường thi hành hiện \"Chưa hỗ trợ — chuyển nhân viên\", "
                        "không đặt mức được — xem bảng bên dưới."),
     ),
         ma=("agent/core/uy_quyen.py", "agent/core/tools.py", "agent/core/thao_tac_don.py",
+            "agent/core/ai_van_don.py", "agent/core/ai_cong_viec.py",
             "agent/api/uy_quyen_ai.py", "agent/migrations/versions/0065_uy_quyen_ai.sql",
+            "agent/migrations/versions/0071_ai_tao_viec.sql",
             "dashboard/src/28-uy-quyen-ai.js"),
         api=("GET /api/ai-uy-quyen", "PUT /api/ai-uy-quyen", "GET /api/ai-de-xuat",
              "POST /api/ai-de-xuat/{de_xuat_id}/duyet", "POST /api/ai-de-xuat/{de_xuat_id}/tu-choi",
@@ -1357,8 +1438,8 @@ MUC: tuple[Muc, ...] = (
         nghiem_thu=("test_22_uy_quyen_ai_de_xuat_va_phe_duyet",),
         lech=("Huỷ đơn qua AI chỉ huỷ trong hệ thống và trả hàng về kho — KHÔNG huỷ bên ERP hay hãng "
               "vận chuyển; kết quả thi hành nói rõ phần cần huỷ tay.",),
-        hoi=("Thứ tự làm tiếp cho các hành động \"Chưa hỗ trợ\" (sửa đơn, hoàn tiền, giảm giá, đổi "
-             "trả, tạo vận đơn, tạo công việc) — làm hành động nào trước?",),
+        hoi=("Hoàn tiền, giảm giá, đổi trả ngoài chính sách vẫn \"Chưa hỗ trợ — chuyển nhân "
+             "viên\" (17.6). Có làm đường thi hành cho hành động nào trong ba cái này không?",),
         them=_bang_hanh_dong_ai,
     ),
     Muc(18, "Trách nhiệm giải trình của AI", (

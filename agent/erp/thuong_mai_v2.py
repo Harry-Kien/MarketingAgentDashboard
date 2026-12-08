@@ -19,12 +19,12 @@ import json
 import secrets
 from collections.abc import Mapping, Sequence
 from datetime import datetime as _datetime, timedelta as _timedelta, timezone as _timezone
+from datetime import timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import quote
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -41,7 +41,9 @@ from agent.erp.loi_v2 import (
     tinh_request_hash_chuan,
 )
 
-MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
+# UTC+7 cố định, KHÔNG zoneinfo: máy chủ Windows không có dữ liệu múi giờ
+# IANA, và hằng này chạy lúc import — thiếu `tzdata` là cả mô-đun ERP không nạp được.
+MUI_GIO_VN = timezone(timedelta(hours=7))
 
 # 6 Custom Fields tư vấn mỹ phẩm chuẩn SP-10 trên DocType Item (WP-PE-02)
 TRUONG_TU_VAN_SP10: tuple[str, ...] = (

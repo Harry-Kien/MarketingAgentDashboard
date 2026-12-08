@@ -6,6 +6,7 @@ Chạy:
 """
 from __future__ import annotations
 
+from conftest import dsn_kiemthu_trinh_duyet
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -35,7 +36,15 @@ JS_APP = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
 def _node(ma: str) -> dict:
     node = shutil.which("node")
     assert node, "Cần node"
-    r = subprocess.run([node, "-e", ma], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    # Chạy từ tệp tạm, không qua `-e`: mã ghép cả mấy tệp src vượt giới hạn
+    # 32 767 ký tự dòng lệnh của Windows (WinError 206).
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(ma)
+    try:
+        r = subprocess.run([node, f.name], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    finally:
+        os.unlink(f.name)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -141,8 +150,7 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
       const hd = hanhDongXuLy({{ id: "c1", mode: "human", status: "escalated" }}, {{ toiId: "u1", quyen: new Set(["hoi_thoai.nhan"]), giaoDuoc: false }});
       const thanhHtml = veThanhThongTin({{ id: "c1", customer_name: "Khách", mode: "human", status: "escalated" }}, hd);
 
-      // 5. chonNhan hỗ trợ chọn nhiều nhãn và loại bỏ trùng / nhãn đã gắn
-      const daChon = await chonNhan("hoi_thoai", ["n-0"]);
+      // 5. (bỏ) hộp chọn nhiều nhãn chonNhan đã thay bằng ô Phân loại kiểu Zalo — canh ở test_nhan_kieu_zalo.py.
 
       console.log(JSON.stringify({{
         thayChiSuaKhach,
@@ -156,7 +164,6 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
         xoaAnKhiCo,
         toasts,
         thanhHtml,
-        daChonIds: daChon ? daChon.ids : [],
         pushed: pushed.length,
       }}));
     }}
@@ -178,7 +185,6 @@ def test_node_quyen_tab_va_bo_loc_ba_cot():
     assert any("gỡ khỏi bộ lọc" in m[0] for m in out["toasts"])
     assert "conv-dot--wait" in out["thanhHtml"] and "Chờ tiếp quản" in out["thanhHtml"]
     assert 'class="tag ' not in out["thanhHtml"]
-    assert out["daChonIds"] == ["n-1", "n-2"]
     assert out["pushed"] == 0
 
 
@@ -392,7 +398,7 @@ def test_api_bo_loc_ba_cot_va_phan_quyen_va_hai_nguoi(csdl_kiem_thu):
     reason="Opt-in Playwright E2E (đặt RUN_BROWSER_E2E=1 hoặc RUN_UX01_BROWSER=1)",
 )
 def test_ba_ux_01_playwright_desktop_va_mobile(monkeypatch, tmp_path):
-    dsn = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or "postgresql://agent:agent@127.0.0.1:5433/kiemthu"
+    dsn = dsn_kiemthu_trinh_duyet()
     if urlsplit(dsn).path != "/kiemthu":
         pytest.skip("Cần Postgres kiemthu để chạy kiểm thử trình duyệt BA-UX-01")
 
@@ -980,8 +986,11 @@ def test_ba_ux_01_compact_inbox_va_bo_loc_mot_hang():
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const clock = () => '5 phút';
     const chipNhanDong = () => '';
-    const fn = new Function('state', 'esc', 'clock', 'chipNhanDong', chunk + '; return { tenKenhTiepNhan, trangThaiChamHT, nhomBadge, convRow };');
-    const m = fn(state, esc, clock, chipNhanDong);
+    // Dòng hội thoại nay có dấu màu thẻ và nút Phân loại (21-nhan.js) — ngoài phạm vi test này nên để rỗng.
+    const dauMauDong = () => '';
+    const nutPhanLoaiDong = () => '';
+    const fn = new Function('state', 'esc', 'clock', 'chipNhanDong', 'dauMauDong', 'nutPhanLoaiDong', chunk + '; return { tenKenhTiepNhan, trangThaiChamHT, nhomBadge, convRow };');
+    const m = fn(state, esc, clock, chipNhanDong, dauMauDong, nutPhanLoaiDong);
 
     const rowAi = m.convRow({
       id: 'c1', customer_name: 'Nguyễn Văn A', channel: 'zalo_personal', account_name: 'Zalo Shop 1',

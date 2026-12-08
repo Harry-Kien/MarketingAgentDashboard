@@ -9,10 +9,14 @@ from typing import Any
 
 from .base import BaseShippingProvider
 from .models import (
+    CancelWaybillResult,
     ClientCodeLookupResult,
     CreateWaybillRequest,
     CreateWaybillResult,
     InternalShippingStatus,
+    ShippingFeeRequest,
+    ShippingFeeResult,
+    TRANG_THAI_DA_LAY_HANG,
     TrackingResult,
     TrackingTimelineItem,
     WebhookEventResult,
@@ -77,6 +81,77 @@ class MockShippingProvider(BaseShippingProvider):
             thong_tin_them={"note": "Đơn thử nghiệm Mock Carrier"},
             client_order_code=client_code,
         )
+
+    async def tinh_phi(self, req: ShippingFeeRequest) -> ShippingFeeResult:
+        addr = str(req.khach_dia_chi or "").strip()
+        if len(addr) < 5:
+            return ShippingFeeResult(
+                ok=False,
+                don_vi=self._code,
+                can_nguoi_xac_nhan=True,
+                loi="Địa chỉ giao hàng quá ngắn để tính phí vận chuyển.",
+            )
+        weight = max(1, int(req.tong_khoi_luong_gram or 500))
+        extra_steps = max(0, (weight - 500 + 499) // 500)
+        ship_fee = 25000 + extra_steps * 5000
+        return ShippingFeeResult(
+            ok=True,
+            don_vi=self._code,
+            phi_van_chuyen_vnd=ship_fee,
+            phi_dich_vu_vnd=ship_fee,
+            phi_bao_hiem_vnd=0,
+            phi_cod_vnd=0,
+            dich_vu_ap_dung="Chuẩn Mock",
+            du_lieu_goc={"weight_gram": weight, "transport": req.transport},
+        )
+
+    async def huy_van_don_chi_tiet(self, ma_van_don: str) -> CancelWaybillResult:
+        ma_sach = str(ma_van_don or "").strip()
+        if not ma_sach:
+            return CancelWaybillResult(
+                trang_thai="rejected",
+                ok=False,
+                ma_van_don="",
+                don_vi=self._code,
+                loi="Thiếu mã vận đơn để hủy.",
+            )
+        data = self._storage.get(ma_sach)
+        if data is not None:
+            st = data.get("trang_thai_noi_bo")
+            if st in TRANG_THAI_DA_LAY_HANG:
+                return CancelWaybillResult(
+                    trang_thai="rejected",
+                    ok=False,
+                    ma_van_don=ma_sach,
+                    don_vi=self._code,
+                    loi="Vận đơn mock đã bàn giao lấy hàng, không thể hủy.",
+                    du_lieu_goc=dict(data),
+                )
+            now = datetime.now(timezone.utc)
+            data["trang_thai_goc"] = "cancel"
+            data["trang_thai_noi_bo"] = InternalShippingStatus.CANCELLED
+            lich_su = list(data.get("lich_su") or [])
+            lich_su.append(
+                {
+                    "thoi_gian": now,
+                    "trang_thai_hang": "cancel",
+                    "trang_thai_noi_bo": InternalShippingStatus.CANCELLED,
+                    "dia_diem": "Kho Aurora Skin - TP.HCM",
+                    "mo_ta": "Đã hủy vận đơn theo yêu cầu trước bàn giao.",
+                }
+            )
+            data["lich_su"] = lich_su
+        return CancelWaybillResult(
+            trang_thai="cancelled",
+            ok=True,
+            ma_van_don=ma_sach,
+            don_vi=self._code,
+            du_lieu_goc={"order_code": ma_sach, "cancelled": True},
+        )
+
+    async def huy_van_don(self, ma_van_don: str) -> tuple[bool, str]:
+        kq = await self.huy_van_don_chi_tiet(ma_van_don)
+        return kq.ok, kq.loi
 
     async def tra_cuu_theo_ma_tham_chieu(
         self, client_order_code: str

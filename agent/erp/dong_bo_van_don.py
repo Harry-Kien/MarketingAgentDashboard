@@ -220,6 +220,16 @@ async def dong_bo_ngay(
 ) -> dict[str, Any]:
     """Thử một lần sau khi lưu GHN; thất bại được giữ lại cho worker."""
     viec = await _nhan_viec(ma_don)
+    return await _thuc_thi_dong_bo_viec(ma_don, viec, nguon=nguon, _da_dong_bo=_da_dong_bo)
+
+
+async def _thuc_thi_dong_bo_viec(
+    ma_don: str,
+    viec: dict[str, Any] | None,
+    *,
+    nguon=None,
+    _da_dong_bo: bool = False,
+) -> dict[str, Any]:
     if viec is None:
         row = await db.fetchrow(
             "SELECT erp_van_chuyen_trang_thai, erp_van_chuyen_loi "
@@ -248,6 +258,60 @@ async def dong_bo_ngay(
     finally:
         if tu_tao is not None:
             await _dong_nguon(tu_tao)
+
+
+async def _nhan_viec_b1_lean(ma_don: str) -> dict[str, Any] | None:
+    """Nhận nguyên tử việc đồng bộ mã vận đơn tham chiếu cho đơn `b1_lean` (`D-2`)."""
+    khoa = uuid.uuid4().hex
+    async with db.pool().acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            WITH viec AS (
+                SELECT id
+                FROM orders
+                WHERE ma_don = $1
+                  AND che_do_giao_dich = 'b1_lean'
+                  AND NULLIF(TRIM(ma_van_don), '') IS NOT NULL
+                  AND NULLIF(TRIM(erp_ma_don), '') IS NOT NULL
+                  AND trang_thai <> 'da_huy'
+                  AND COALESCE(trang_thai_thuong_mai, 'nhap') <> 'da_huy'
+                  AND (
+                    erp_van_chuyen_trang_thai = 'pending'
+                    OR (erp_van_chuyen_trang_thai = 'retry'
+                        AND COALESCE(erp_van_chuyen_thu_lai_luc, now()) <= now())
+                    OR (erp_van_chuyen_trang_thai = 'processing'
+                        AND erp_van_chuyen_khoa_luc <
+                            now() - ($2::int * interval '1 minute'))
+                  )
+                FOR UPDATE SKIP LOCKED
+                LIMIT 1
+            )
+            UPDATE orders o
+            SET erp_van_chuyen_trang_thai = 'processing',
+                erp_van_chuyen_khoa_luc = now(),
+                erp_van_chuyen_khoa_boi = $3,
+                erp_van_chuyen_so_lan_thu = erp_van_chuyen_so_lan_thu + 1,
+                erp_van_chuyen_loi = NULL
+            FROM viec
+            WHERE o.id = viec.id
+            RETURNING o.id, o.ma_don, o.erp_ma_don, o.ma_van_don,
+                      o.don_vi_van_chuyen, o.trang_thai_giao_hang,
+                      o.cap_nhat_van_chuyen_luc,
+                      o.erp_van_chuyen_so_lan_thu, o.erp_van_chuyen_khoa_boi
+            """,
+            ma_don,
+            KHOA_QUA_HAN_PHUT,
+            khoa,
+        )
+    return dict(row) if row else None
+
+
+async def dong_bo_b1_lean_ngay(
+    ma_don: str, nguon=None, *, _da_dong_bo: bool = False
+) -> dict[str, Any]:
+    """Đồng bộ `ma_van_don` + `don_vi` sang Sales Order ERPNext cho đơn B1-Lean theo D-2."""
+    viec = await _nhan_viec_b1_lean(ma_don)
+    return await _thuc_thi_dong_bo_viec(ma_don, viec, nguon=nguon, _da_dong_bo=_da_dong_bo)
 
 
 async def quet_dong_bo_van_don(

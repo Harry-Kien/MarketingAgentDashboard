@@ -1628,7 +1628,7 @@ def test_b08_huy_don_truoc_ban_giao_giai_phong_100_phan_tram_sre_hoan_voucher_va
                     nguoi_thuc_hien=ctx["nv_a"],
                 )
 
-                # Nếu đang có vận đơn active -> chặn hủy (`409 ACTIVE_WAYBILL_MUST_BE_CANCELLED_FIRST`)
+                # WP-CM-05 (D-1): Nếu đang có vận đơn trước bàn giao mà thiếu hãng / hãng từ chối hủy -> KHÔNG được hủy đơn!
                 await conn.execute(
                     "UPDATE orders SET ma_van_don = 'GHN-ACTIVE-01', trang_thai_van_chuyen = 'cho_lay_hang' WHERE id = $1",
                     oid,
@@ -1643,11 +1643,13 @@ def test_b08_huy_don_truoc_ban_giao_giai_phong_100_phan_tram_sre_hoan_voucher_va
                         adapter=adapter,
                     )
                 assert exc_wb.value.ma_http == 409
-                assert exc_wb.value.ma_loi == "ACTIVE_WAYBILL_MUST_BE_CANCELLED_FIRST"
+                assert exc_wb.value.ma_loi == "WAYBILL_CARRIER_UNKNOWN"
 
-                # Sau khi vận đơn đã hủy trước bàn giao -> cho phép hủy đơn
+                # Khi có hãng mock xác nhận hủy vận đơn thành công -> hủy luôn vận đơn + hủy đơn + giải phóng SRE/voucher!
+                from agent.shipping.mock import MockShippingProvider  # noqa: PLC0415
+
                 await conn.execute(
-                    "UPDATE orders SET trang_thai_giao_hang = 'cancelled', trang_thai_van_chuyen = 'da_huy_van_don' WHERE id = $1",
+                    "UPDATE orders SET don_vi_van_chuyen = 'mock' WHERE id = $1",
                     oid,
                 )
                 kq_huy = await huy_don_truoc_ban_giao(
@@ -1657,8 +1659,11 @@ def test_b08_huy_don_truoc_ban_giao_giai_phong_100_phan_tram_sre_hoan_voucher_va
                     caller_type="staff",
                     nguoi_thuc_hien=ctx["nv_a"],
                     adapter=adapter,
+                    shipping_provider=MockShippingProvider(),
                 )
                 assert kq_huy["ok"] is True
+                assert kq_huy["waybill_cancelled"] is True
+                assert kq_huy["axes"]["van_chuyen"] == "da_huy_van_don"
                 assert kq_huy["refund_auto_marked"] is False
                 assert kq_huy["axes"]["thuong_mai"] == "da_huy"
                 assert kq_huy["axes"]["giu_hang"] == "da_giai_phong"

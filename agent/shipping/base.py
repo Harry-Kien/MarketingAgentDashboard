@@ -18,10 +18,13 @@ from abc import ABC, abstractmethod
 from typing import Any, ClassVar
 
 from .models import (
+    CancelWaybillResult,
     ClientCodeLookupResult,
     CreateWaybillRequest,
     CreateWaybillResult,
     InternalShippingStatus,
+    ShippingFeeRequest,
+    ShippingFeeResult,
     TrackingResult,
     WebhookEventResult,
 )
@@ -173,9 +176,28 @@ class BaseShippingProvider(ABC):
     def chi_thong_tin(self, carrier_status: str) -> bool:
         return str(carrier_status or "").strip().lower() in self.MA_CHI_THONG_TIN
 
+    async def tinh_phi(self, req: ShippingFeeRequest) -> ShippingFeeResult:
+        """Tính phí vận chuyển dự kiến trực tiếp từ API hãng (chỉ ghi đè nếu hãng hỗ trợ)."""
+        return ShippingFeeResult(
+            ok=False,
+            don_vi=self.code,
+            loi="Hãng này chưa hỗ trợ tính phí vận chuyển qua API",
+        )
+
     async def huy_van_don(self, ma_van_don: str) -> tuple[bool, str]:
         """Mặc định: hãng không cho huỷ qua API. Ghi đè nếu hãng hỗ trợ."""
         return False, "Hãng này không cho huỷ vận đơn qua API"
+
+    async def huy_van_don_chi_tiet(self, ma_van_don: str) -> CancelWaybillResult:
+        """Hủy vận đơn có phân biệt rõ đã hủy / từ chối rõ / chưa rõ kết quả."""
+        ok, loi = await self.huy_van_don(ma_van_don)
+        return CancelWaybillResult(
+            trang_thai="cancelled" if ok else "rejected",
+            ok=ok,
+            ma_van_don=str(ma_van_don or "").strip(),
+            don_vi=self.code,
+            loi=loi,
+        )
 
     async def san_sang(self) -> tuple[bool, str]:
         """Dùng được chưa? Trả (được/không, lý do) — dashboard hiện lý do."""

@@ -262,6 +262,11 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "commerce.cod.carrier_reported": ("Hãng vận chuyển báo đã thu COD chờ đối soát", _V),
     "commerce.security.blocked": ("Chặn thao tác thương mại trái thẩm quyền", _N),
     "shipping.b1_lean_legacy_webhook_blocked": ("Chặn webhook vận chuyển cũ ghi đè đơn B1-Lean", _K),
+    "shipping.b1_lean_fee_calculated": ("Tính phí vận chuyển qua API hãng", _K),
+    "shipping.b1_lean_tracking_checked": ("Tra cứu hành trình vận đơn B1-Lean", _K),
+    "shipping.waybill_cancelled": ("Đã hủy vận đơn trước bàn giao", _N),
+    "shipping.waybill_cancel_rejected": ("Hãng từ chối hủy vận đơn", _N),
+    "shipping.waybill_cancel_indeterminate": ("Chưa rõ kết quả hủy vận đơn phía hãng", _V),
 
     # ------------------------------------------------------------ công việc
     "cong_viec.tao": ("Tạo công việc", _N),

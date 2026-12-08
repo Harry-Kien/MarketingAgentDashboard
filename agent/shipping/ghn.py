@@ -15,10 +15,13 @@ import httpx
 
 from .base import BaseShippingProvider
 from .models import (
+    CancelWaybillResult,
     ClientCodeLookupResult,
     CreateWaybillRequest,
     CreateWaybillResult,
     InternalShippingStatus,
+    ShippingFeeRequest,
+    ShippingFeeResult,
     TrackingResult,
     TrackingTimelineItem,
     WebhookEventResult,
@@ -26,6 +29,7 @@ from .models import (
 
 _DISTRICTS_CACHE: list[dict[str, Any]] | None = None
 _WARDS_CACHE: dict[int, list[dict[str, Any]]] = {}
+_SHOP_ORIGIN_CACHE: dict[tuple[int, str, str], tuple[int, str]] = {}
 # Mốc thế hệ đệm: tăng mỗi khi đổi GHN_API_URL để phản hồi in-flight cũ
 # không ghi đè ngược vào cache sau khi đã chuyển môi trường (KN-08).
 _CACHE_EPOCH: int = 0
@@ -40,6 +44,7 @@ def xoa_cache_dia_chi() -> None:
     _CACHE_EPOCH += 1
     _DISTRICTS_CACHE = None
     _WARDS_CACHE.clear()
+    _SHOP_ORIGIN_CACHE.clear()
 
 
 # Tiền tố hành chính cần bỏ khi so khớp. Phải khớp NGUYÊN TỪ.
@@ -210,6 +215,408 @@ class GHNShippingProvider(BaseShippingProvider):
             # Mạng hỏng KHÔNG được biến thành "gửi về Quận 1". Trả None để
             # lớp trên báo lỗi và chuyển người.
             return None, None
+
+    async def _lay_dia_chi_shop(
+        self,
+        *,
+        api_url: str,
+        token: str,
+        shop_id: str,
+    ) -> tuple[int | None, str | None, str, bool]:
+        """Lấy `(from_district_id, from_ward_code)` của shop từ `shop/all` để tính phí chuẩn GHN."""
+        epoch = _CACHE_EPOCH
+        cache_key = (epoch, api_url, str(shop_id))
+        cached = _SHOP_ORIGIN_CACHE.get(cache_key)
+        if cached is not None:
+            return cached[0], cached[1], "", False
+
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    f"{api_url}/shop/all",
+                    headers={"Token": token, "Content-Type": "application/json"},
+                    json={"offset": 0, "limit": 50},
+                )
+        except Exception as exc:  # noqa: BLE001
+            return None, None, f"Lỗi mạng khi đọc địa chỉ kho GHN: {type(exc).__name__}: {exc}", True
+
+        try:
+            data = resp.json()
+        except Exception as exc:  # noqa: BLE001
+            return None, None, f"GHN shop/all trả HTTP {resp.status_code} không phải JSON: {exc}", True
+
+        if not isinstance(data, dict):
+            return None, None, "GHN shop/all phản hồi không hợp lệ.", True
+        if resp.status_code in (408, 429) or resp.status_code >= 500:
+            msg = data.get("message") or resp.text[:120]
+            return None, None, f"GHN tạm gián đoạn khi đọc shop/all (HTTP {resp.status_code}): {msg}", True
+        if resp.status_code != 200 or data.get("code") != 200:
+            msg = data.get("message") or resp.text[:120]
+            return None, None, f"GHN từ chối đọc thông tin shop ({shop_id}): {msg}", False
+
+        shops = ((data.get("data") or {}).get("shops") or []) if isinstance(data.get("data"), dict) else []
+        matched = next((s for s in shops if isinstance(s, dict) and str(s.get("_id")) == str(shop_id)), None)
+        if matched is None:
+            return None, None, f"Shop ID {shop_id} không thuộc tài khoản GHN hiện tại.", False
+
+        from_dist_raw = matched.get("district_id")
+        from_ward = str(matched.get("ward_code") or "").strip()
+        try:
+            from_dist = int(from_dist_raw) if from_dist_raw else None
+        except (TypeError, ValueError):
+            from_dist = None
+
+        if (not from_dist or not from_ward) and str(matched.get("address") or "").strip():
+            res_dist, res_ward = await self._resolve_address(str(matched.get("address") or ""))
+            from_dist = from_dist or res_dist
+            from_ward = from_ward or (res_ward or "")
+
+        if not from_dist or not from_ward:
+            return (
+                None,
+                None,
+                "Không xác định được quận/phường kho lấy hàng của shop từ GHN; "
+                "vui lòng kiểm tra địa chỉ cửa hàng trên cổng GHN.",
+                False,
+            )
+
+        if _CACHE_EPOCH == epoch:
+            _SHOP_ORIGIN_CACHE[cache_key] = (int(from_dist), str(from_ward))
+        return int(from_dist), str(from_ward), "", False
+
+    async def tinh_phi(self, req: ShippingFeeRequest) -> ShippingFeeResult:
+        """Tính phí vận chuyển dự kiến trực tiếp từ GHN Open API v2 (`available-services` + `shipping-order/fee`)."""
+        api_url = self._api_url
+        token = self._token
+        shop_id = self._shop_id
+        thieu = [ten for ten, gia_tri in (("GHN_TOKEN", token), ("GHN_SHOP_ID", shop_id)) if not str(gia_tri or "").strip()]
+        if thieu:
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                can_nguoi_xac_nhan=True,
+                loi="Chưa cấu hình " + " và ".join(thieu) + " để tính phí GHN.",
+            )
+
+        if not str(req.khach_dia_chi or "").strip():
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                can_nguoi_xac_nhan=True,
+                loi="Thiếu địa chỉ người nhận để tính phí GHN.",
+            )
+
+        tok_ctx = _GHN_PHIEN_CHUP.set((api_url, token))
+        try:
+            from_dist, from_ward, err_origin, origin_indet = await self._lay_dia_chi_shop(
+                api_url=api_url,
+                token=token,
+                shop_id=shop_id,
+            )
+            if not from_dist or not from_ward:
+                return ShippingFeeResult(
+                    ok=False,
+                    don_vi="ghn",
+                    can_nguoi_xac_nhan=not origin_indet,
+                    khong_ro_ket_qua=origin_indet,
+                    loi=err_origin,
+                )
+            to_dist, to_ward = await self._resolve_address(req.khach_dia_chi)
+        finally:
+            _GHN_PHIEN_CHUP.reset(tok_ctx)
+
+        if not to_dist or not to_ward:
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                can_nguoi_xac_nhan=True,
+                loi=(
+                    "Không xác định được quận/huyện và phường/xã từ địa chỉ: "
+                    f"'{req.khach_dia_chi}'. Cần địa chỉ chi tiết hơn để hỏi giá cước GHN."
+                ),
+            )
+
+        chosen_service_id = req.service_id
+        chosen_service_type = int(req.service_type_id or 2)
+        chosen_service_name = ""
+
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                if chosen_service_id is None:
+                    svc_body = {
+                        "shop_id": int(shop_id) if str(shop_id).strip().isdigit() else shop_id,
+                        "from_district": int(from_dist),
+                        "to_district": int(to_dist),
+                    }
+                    svc_resp = await client.post(
+                        f"{api_url}/shipping-order/available-services",
+                        headers={"Content-Type": "application/json", "Token": token},
+                        json=svc_body,
+                    )
+                    try:
+                        svc_data = svc_resp.json()
+                    except Exception as exc:  # noqa: BLE001
+                        return ShippingFeeResult(
+                            ok=False,
+                            don_vi="ghn",
+                            khong_ro_ket_qua=True,
+                            loi=f"GHN available-services HTTP {svc_resp.status_code} JSON không hợp lệ: {exc}",
+                        )
+                    if svc_resp.status_code in (408, 429) or svc_resp.status_code >= 500:
+                        return ShippingFeeResult(
+                            ok=False,
+                            don_vi="ghn",
+                            khong_ro_ket_qua=True,
+                            loi=f"GHN tạm gián đoạn khi lấy gói dịch vụ (HTTP {svc_resp.status_code}).",
+                            du_lieu_goc=svc_data if isinstance(svc_data, dict) else {},
+                        )
+                    if not isinstance(svc_data, dict) or svc_resp.status_code != 200 or svc_data.get("code") != 200:
+                        msg = svc_data.get("message") if isinstance(svc_data, dict) else svc_resp.text[:160]
+                        return ShippingFeeResult(
+                            ok=False,
+                            don_vi="ghn",
+                            loi=f"GHN không lấy được dịch vụ vận chuyển khả dụng: {msg}",
+                            du_lieu_goc=svc_data if isinstance(svc_data, dict) else {},
+                        )
+                    ds_svc = [s for s in (svc_data.get("data") or []) if isinstance(s, dict) and s.get("service_id")]
+                    if not ds_svc:
+                        return ShippingFeeResult(
+                            ok=False,
+                            don_vi="ghn",
+                            loi="GHN không có gói dịch vụ vận chuyển khả dụng cho tuyến địa chỉ này.",
+                            du_lieu_goc=svc_data,
+                        )
+                    svc_chon = next(
+                        (s for s in ds_svc if int(s.get("service_type_id") or 0) == chosen_service_type),
+                        ds_svc[0],
+                    )
+                    chosen_service_id = int(svc_chon["service_id"])
+                    chosen_service_type = int(svc_chon.get("service_type_id") or chosen_service_type)
+                    chosen_service_name = str(svc_chon.get("short_name") or "")
+
+                fee_payload: dict[str, Any] = {
+                    "service_id": int(chosen_service_id),
+                    "service_type_id": int(chosen_service_type),
+                    "insurance_value": max(0, int(req.gia_tri_don_vnd or 0)),
+                    "from_district_id": int(from_dist),
+                    "from_ward_code": str(from_ward),
+                    "to_district_id": int(to_dist),
+                    "to_ward_code": str(to_ward),
+                    "weight": max(1, int(req.tong_khoi_luong_gram or 500)),
+                }
+                if str(req.coupon or "").strip():
+                    fee_payload["coupon"] = str(req.coupon).strip()
+                resp = await client.post(
+                    f"{api_url}/shipping-order/fee",
+                    headers={
+                        "Content-Type": "application/json",
+                        "Token": token,
+                        "ShopId": str(shop_id),
+                    },
+                    json=fee_payload,
+                )
+        except Exception as exc:  # noqa: BLE001
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                khong_ro_ket_qua=True,
+                loi=f"Lỗi mạng/timeout khi tính phí GHN: {type(exc).__name__}: {exc}",
+            )
+
+        try:
+            data = resp.json()
+        except Exception as exc:  # noqa: BLE001
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                khong_ro_ket_qua=True,
+                loi=f"GHN tính phí trả HTTP {resp.status_code} JSON không hợp lệ: {exc}",
+            )
+
+        if not isinstance(data, dict):
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                khong_ro_ket_qua=True,
+                loi=f"GHN tính phí phản hồi cấu trúc không hợp lệ (HTTP {resp.status_code}).",
+            )
+        if resp.status_code in (408, 429) or resp.status_code >= 500:
+            msg = data.get("message") or data.get("code_message_value") or resp.text[:160]
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                khong_ro_ket_qua=True,
+                loi=f"GHN tạm gián đoạn khi tính phí (HTTP {resp.status_code}): {msg}",
+                du_lieu_goc=data,
+            )
+        if resp.status_code != 200 or data.get("code") != 200:
+            msg = data.get("message") or data.get("code_message_value") or resp.text[:160]
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                loi=f"GHN từ chối tính phí: {msg}",
+                du_lieu_goc=data,
+            )
+
+        res_data = data.get("data") or {}
+        if not isinstance(res_data, dict):
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghn",
+                khong_ro_ket_qua=True,
+                loi="GHN trả 200 nhưng thiếu chi tiết cước phí.",
+                du_lieu_goc=data,
+            )
+        service_fee = max(0, int(res_data.get("service_fee") or 0))
+        total_fee = max(0, int(res_data.get("total") or service_fee))
+        insurance_fee = max(0, int(res_data.get("insurance_fee") or 0))
+        cod_fee = max(0, int(res_data.get("cod_fee") or 0))
+        return ShippingFeeResult(
+            ok=True,
+            don_vi="ghn",
+            phi_van_chuyen_vnd=total_fee,
+            phi_dich_vu_vnd=service_fee,
+            phi_bao_hiem_vnd=insurance_fee,
+            phi_cod_vnd=cod_fee,
+            dich_vu_ap_dung=chosen_service_name or f"GHN #{chosen_service_id}",
+            du_lieu_goc=res_data,
+        )
+
+    async def huy_van_don_chi_tiet(self, ma_van_don: str) -> CancelWaybillResult:
+        """Hủy vận đơn GHN qua `POST /switch-status/cancel` và kiểm tra kết quả từng mã."""
+        ma_sach = str(ma_van_don or "").strip()
+        if not ma_sach:
+            return CancelWaybillResult(
+                trang_thai="rejected",
+                ok=False,
+                ma_van_don="",
+                don_vi="ghn",
+                loi="Thiếu mã vận đơn GHN để hủy.",
+            )
+        api_url = self._api_url
+        token = self._token
+        shop_id = self._shop_id
+        if not str(token or "").strip() or not str(shop_id or "").strip():
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi="Chưa cấu hình đầy đủ GHN_TOKEN hoặc GHN_SHOP_ID để gọi hủy vận đơn.",
+            )
+
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    f"{api_url}/switch-status/cancel",
+                    headers={
+                        "Content-Type": "application/json",
+                        "Token": token,
+                        "ShopId": str(shop_id),
+                    },
+                    json={"order_codes": [ma_sach]},
+                )
+        except Exception as exc:  # noqa: BLE001
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi=f"Lỗi mạng/timeout khi hủy vận đơn GHN: {type(exc).__name__}: {exc}",
+            )
+
+        try:
+            data = resp.json()
+        except Exception as exc:  # noqa: BLE001
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi=f"GHN hủy vận đơn HTTP {resp.status_code} JSON không hợp lệ: {exc}",
+            )
+
+        if not isinstance(data, dict):
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi=f"GHN phản hồi cấu trúc không hợp lệ khi hủy vận đơn (HTTP {resp.status_code}).",
+            )
+
+        if resp.status_code in (408, 429) or resp.status_code >= 500:
+            msg = data.get("message") or data.get("code_message_value") or resp.text[:160]
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi=f"GHN trả HTTP {resp.status_code} khi hủy vận đơn (chưa rõ kết quả): {msg}",
+                du_lieu_goc=data,
+            )
+
+        if resp.status_code != 200 or data.get("code") != 200:
+            msg = data.get("message") or data.get("code_message_value") or resp.text[:160]
+            return CancelWaybillResult(
+                trang_thai="rejected",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi=f"GHN không hủy được vận đơn {ma_sach}: {msg}",
+                du_lieu_goc=data,
+            )
+
+        items = data.get("data")
+        if not isinstance(items, list) or not items:
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi="GHN trả 200 nhưng thiếu danh sách kết quả hủy vận đơn.",
+                du_lieu_goc=data,
+            )
+
+        matched = next(
+            (
+                it for it in items
+                if isinstance(it, dict) and str(it.get("order_code") or "").strip() == ma_sach
+            ),
+            items[0] if len(items) == 1 and isinstance(items[0], dict) and not str(items[0].get("order_code") or "").strip() else None,
+        )
+        if not isinstance(matched, dict):
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                loi=f"GHN không trả về trạng thái hủy khớp với mã {ma_sach}.",
+                du_lieu_goc=data,
+            )
+
+        if matched.get("result") is True:
+            return CancelWaybillResult(
+                trang_thai="cancelled",
+                ok=True,
+                ma_van_don=ma_sach,
+                don_vi="ghn",
+                du_lieu_goc=data,
+            )
+
+        err_msg = str(matched.get("message") or data.get("message") or "Hãng từ chối hủy vận đơn").strip()
+        return CancelWaybillResult(
+            trang_thai="rejected",
+            ok=False,
+            ma_van_don=ma_sach,
+            don_vi="ghn",
+            loi=f"GHN từ chối hủy vận đơn {ma_sach}: {err_msg}",
+            du_lieu_goc=data,
+        )
+
+    async def huy_van_don(self, ma_van_don: str) -> tuple[bool, str]:
+        kq = await self.huy_van_don_chi_tiet(ma_van_don)
+        return kq.ok, kq.loi
 
     async def tao_van_don(self, req: CreateWaybillRequest) -> CreateWaybillResult:
         client_code = str(req.client_order_code or req.ma_don).strip()

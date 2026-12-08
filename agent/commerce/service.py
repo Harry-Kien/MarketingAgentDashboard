@@ -31,7 +31,7 @@ import unicodedata
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -923,10 +923,13 @@ async def _kiem_ranh_gioi_truoc_ban_giao_trong_tx(
     don: Mapping[str, Any],
     *,
     hanh_dong: str,
+    cho_phep_huy_van_don_hoat_dong: bool = False,
 ) -> dict[str, Any]:
-    """Kiểm soát chặt ranh giới trước bàn giao & vận đơn (`OPEN-09`, `INV-08`, `D-07`).
+    """Kiểm soát chặt ranh giới trước bàn giao & vận đơn (`OPEN-09`, `INV-08`, `D-07`, `D-1`).
 
     Trả về ngữ cảnh vận đơn chuẩn để truyền sang RPC `cskh_commerce` đối chiếu lớp thứ hai.
+    Khi `cho_phep_huy_van_don_hoat_dong=True` (luồng hủy đơn theo D-1), nếu đơn có vận đơn
+    trước bàn giao chưa hủy thì trả kèm thông tin để gọi hủy vận đơn phía hãng trước khi hủy ERPNext.
     """
     tt_tm = str(don.get("trang_thai_thuong_mai") or "")
     tt_gh = str(don.get("trang_thai_giu_hang") or "")
@@ -966,13 +969,17 @@ async def _kiem_ranh_gioi_truoc_ban_giao_trong_tx(
         )
 
     yc_vd = await conn.fetchrow(
-        "SELECT trang_thai, ma_van_don FROM shipping_waybill_requests WHERE order_id = $1 FOR SHARE",
+        "SELECT id, provider, trang_thai, trang_thai_truoc_huy, ma_van_don FROM shipping_waybill_requests WHERE order_id = $1 FOR SHARE",
         don["id"],
     )
     tt_yc_vd = str((yc_vd or {}).get("trang_thai") or "").strip().lower()
-    if tt_yc_vd in {"sending", "unknown_timeout", "reconciling", "manual_required", "cancel_pending"} or (
-        tt_vc == "cho_doi_soat_van_don"
-    ):
+    chan_treo_van_don = tt_yc_vd in {"sending", "unknown_timeout", "reconciling", "manual_required"}
+    if not cho_phep_huy_van_don_hoat_dong:
+        chan_treo_van_don = chan_treo_van_don or tt_yc_vd == "cancel_pending" or tt_vc == "cho_doi_soat_van_don"
+    elif tt_vc == "cho_doi_soat_van_don" and tt_yc_vd != "cancel_pending":
+        chan_treo_van_don = True
+
+    if chan_treo_van_don:
         raise LoiNghiepVuThuongMai(
             409,
             "WAYBILL_STATUS_UNCERTAIN",
@@ -982,17 +989,31 @@ async def _kiem_ranh_gioi_truoc_ban_giao_trong_tx(
 
     ma_vd = str(don.get("ma_van_don") or (yc_vd or {}).get("ma_van_don") or "").strip()
     tt_giao = str(don.get("trang_thai_giao_hang") or "").strip().lower()
-    if (
-        (ma_vd and tt_giao not in {"cancelled", "cancel", "failed_create"})
+    co_van_don_dang_hoat_dong = bool(
+        (ma_vd and tt_giao not in {"cancelled", "cancel", "failed_create"} and tt_vc != "da_huy_van_don")
         or tt_vc == "cho_lay_hang"
-    ):
-        raise LoiNghiepVuThuongMai(
-            409,
-            "ACTIVE_WAYBILL_MUST_BE_CANCELLED_FIRST",
-            f"Đơn hàng {don['ma_don']} đang có vận đơn hoạt động ({ma_vd or 'chờ lấy hàng'}); "
-            "phải hủy vận đơn trước bàn giao trước khi sửa hoặc hủy đơn.",
-            chi_tiet={"ma_van_don": ma_vd or None},
-        )
+        or tt_yc_vd == "cancel_pending"
+    )
+    if co_van_don_dang_hoat_dong:
+        if not cho_phep_huy_van_don_hoat_dong:
+            raise LoiNghiepVuThuongMai(
+                409,
+                "ACTIVE_WAYBILL_MUST_BE_CANCELLED_FIRST",
+                f"Đơn hàng {don['ma_don']} đang có vận đơn hoạt động ({ma_vd or 'chờ lấy hàng'}); "
+                "phải hủy vận đơn trước bàn giao trước khi sửa hoặc hủy đơn.",
+                chi_tiet={"ma_van_don": ma_vd or None},
+            )
+        return {
+            "waybill_status": tt_giao or "ready_to_pick",
+            "tracking_number": ma_vd,
+            "has_active_waybill": True,
+            "provider_code": str((yc_vd or {}).get("provider") or don.get("don_vi_van_chuyen") or "").strip().lower(),
+            "waybill_request_id": (yc_vd or {}).get("id"),
+            "waybill_req_status": tt_yc_vd,
+            "trang_thai_truoc_huy": str((yc_vd or {}).get("trang_thai_truoc_huy") or ""),
+            "stock_out_status": "not_started",
+            "reconcile_pending": False,
+        }
 
     return {
         "waybill_status": tt_giao or ("cancelled" if ma_vd else ""),
@@ -4854,6 +4875,126 @@ def _dung_payload_sua_don(
 # ==============================================================================
 
 
+async def _chon_idempotency_key_huy_don_mac_dinh(conn: Any, oid: UUID, exp_rev: int) -> str:
+    """Chọn `idempotency_key` mặc định khi hủy đơn; mở khóa thử lại nếu lần trước đã rollback (`rejected`)."""
+    co_ban = f"cmd:cancel:{oid}:r{exp_rev}"
+    da_co = await conn.fetchrow(
+        "SELECT status FROM commerce_commands WHERE idempotency_key = $1",
+        co_ban,
+    )
+    if da_co is None or str(da_co["status"]) != "rejected":
+        return co_ban
+    so_lan = int(
+        await conn.fetchval(
+            "SELECT COUNT(*) FROM commerce_commands WHERE order_id = $1 AND command_type = 'cancel_order'",
+            oid,
+        )
+        or 0
+    )
+    return f"{co_ban}:try{so_lan + 1}"
+
+
+async def _khoi_tao_lenh_huy_don_trong_tx(
+    conn: Any,
+    *,
+    don_tx: Mapping[str, Any],
+    exp_rev: int,
+    ly_do: str,
+    actor_name: str,
+    actor_type_db: str,
+    idem_input: str,
+    wb_ctx: Mapping[str, Any],
+    max_attempts: int,
+    send_notification: bool,
+) -> tuple[Any, UUID, dict[str, Any], str]:
+    """Ghi lệnh `cancel_order` vào `commerce_commands` và đánh dấu `dang_huy` trong TX ngắn (dùng chung cho cả 2 nhánh hủy)."""
+    oid = don_tx["id"]
+    ma_don = str(don_tx["ma_don"])
+    idem_final = idem_input or await _chon_idempotency_key_huy_don_mac_dinh(conn, oid, exp_rev)
+    wb_ctx_rpc = {
+        k: wb_ctx[k]
+        for k in ("waybill_status", "tracking_number", "has_active_waybill", "stock_out_status", "reconcile_pending")
+    }
+    canonical_payload = {
+        "idempotency_key": idem_final,
+        "cskh_order_id": ma_don,
+        "expected_revision": exp_rev,
+        "cancel_reason": ly_do,
+        "cskh_actor": actor_name,
+        **wb_ctx_rpc,
+    }
+    req_hash = tinh_request_hash_chuan(canonical_payload)
+    snap_truoc = _anh_chup_truoc_lenh(don_tx)
+    cmd_id = uuid4()
+    try:
+        cmd_row = await conn.fetchrow(
+            """
+            INSERT INTO commerce_commands (
+                id, command_type, order_id, cskh_order_id, contact_id, conversation_id,
+                idempotency_key, canonical_payload, request_hash, expected_revision,
+                order_snapshot_before, status, fencing_token,
+                lease_owner, leased_at, lease_expires_at, max_attempts,
+                actor, actor_type, send_notification
+            ) VALUES (
+                $1,'cancel_order',$2,$3,$4,$5,
+                $6,$7,$8,$9,
+                $10,'dispatched',1,
+                $11,now(),now() + make_interval(secs => $16::double precision),$12,
+                $13,$14,$15
+            )
+            RETURNING *
+            """,
+            cmd_id,
+            oid,
+            ma_don,
+            don_tx.get("contact_id"),
+            don_tx.get("conversation_id"),
+            idem_final,
+            canonical_payload,
+            req_hash,
+            exp_rev,
+            snap_truoc,
+            f"inline:{actor_name}",
+            max(
+                1,
+                int(
+                    settings.commerce_command_max_attempts
+                    if max_attempts == MAX_ATTEMPTS_MAC_DINH
+                    else max_attempts
+                ),
+            ),
+            actor_name,
+            actor_type_db,
+            bool(send_notification),
+            max(1.0, float(settings.commerce_command_lease_seconds)),
+        )
+    except asyncpg.UniqueViolationError as exc:
+        cname = getattr(exc, "constraint_name", "") or ""
+        if "idempotency_key" in cname:
+            raise LoiNghiepVuThuongMai(
+                409,
+                "IDEMPOTENCY_PAYLOAD_MISMATCH",
+                f"Idempotency key '{idem_final}' đã dùng với nội dung khác.",
+            ) from exc
+        raise LoiNghiepVuThuongMai(
+            409,
+            "CONCURRENT_ORDER_COMMAND_IN_FLIGHT",
+            f"Đơn hàng {ma_don} đang có giao dịch khác đang xử lý.",
+        ) from exc
+
+    await conn.execute(
+        """
+        UPDATE orders
+        SET trang_thai_thuong_mai = 'dang_huy',
+            trang_thai_dong_bo = 'dang_xu_ly',
+            updated_at = now()
+        WHERE id = $1
+        """,
+        oid,
+    )
+    return cmd_row, cmd_id, canonical_payload, ma_don
+
+
 async def huy_don_truoc_ban_giao(
     *,
     order_id: UUID | str,
@@ -4868,13 +5009,15 @@ async def huy_don_truoc_ban_giao(
     confirmation_message_id: UUID | str | None = None,
     raw_args: Mapping[str, Any] | None = None,
     adapter: Any = None,
+    shipping_provider: Any = None,
     _truoc_khi_goi_erp: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     _sau_khi_erp_commit_truoc_projection: Callable[[dict[str, Any], dict[str, Any]], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     """Hủy đơn trước bàn giao, giải phóng `100%` `SRE` và hoàn đúng `1` lượt voucher theo kết quả ERPNext xác thực.
 
-    - Tách biệt hoàn toàn hủy đơn với hủy vận đơn (`ACTIVE_WAYBILL_MUST_BE_CANCELLED_FIRST`).
-    - Tuyệt đối không tự đánh dấu đã hoàn tiền (`NO_AUTO_REFUND`).
+    - Theo quyết định D-1 (WP-CM-05): nếu đơn đã có vận đơn trước bàn giao, tự động gọi API
+      hãng hủy vận đơn trước, chỉ gọi ERPNext hủy Sales Order sau khi hãng xác nhận hủy thành công.
+    - Tuyệt đối không giữ giao dịch PG qua HTTP và không tự đánh dấu đã hoàn tiền (`NO_AUTO_REFUND`).
     """
     _chan_co_xac_nhan_khong_tin_cay(raw_args, ngu_canh="hủy đơn trước bàn giao")
     _chan_contact_id_tu_llm(caller_type=caller_type, raw_args=raw_args)
@@ -4911,6 +5054,12 @@ async def huy_don_truoc_ban_giao(
     actor_name = _ten_nguoi_thuc_hien(nguoi_thuc_hien, caller_type=caller_type)
     actor_type_db = "ai_tool" if caller_type == "ai_tool" else "staff"
     idem_input = (idempotency_key or "").strip()
+
+    can_huy_van_don_truoc: dict[str, Any] | None = None
+    cmd_row: Any = None
+    cmd_id: UUID | None = None
+    canonical_payload: dict[str, Any] = {}
+    ma_don_final = ""
 
     # PG TX 1 ngắn: Kiểm tra trạng thái đơn, nhánh Order Request chưa lên ERP vs Commercial Order đã có Sales Order
     async with _giao_dich_pg_ngan() as conn:
@@ -5058,8 +5207,6 @@ async def huy_don_truoc_ban_giao(
                 "_hop_dong_giao_dich": hop_dong_req,
             }
 
-        wb_ctx = await _kiem_ranh_gioi_truoc_ban_giao_trong_tx(conn, don_tx, hanh_dong="hủy")
-
         if don_tx.get("trang_thai") == "da_huy" or don_tx.get("trang_thai_thuong_mai") == "da_huy":
             raise LoiNghiepVuThuongMai(409, "ALREADY_CANCELLED", f"Đơn hàng {don_tx['ma_don']} đã được hủy trước đó.")
 
@@ -5079,88 +5226,230 @@ async def huy_don_truoc_ban_giao(
                 chi_tiet={"expected_revision": exp_rev, "current_revision": cur_rev},
             )
 
-        idem_final = idem_input or f"cmd:cancel:{oid}:r{exp_rev}"
-        canonical_payload: dict[str, Any] = {
-            "idempotency_key": idem_final,
-            "cskh_order_id": str(don_tx["ma_don"]),
-            "expected_revision": exp_rev,
-            "cancel_reason": ly_do,
-            "cskh_actor": actor_name,
-            **wb_ctx,
-        }
-        req_hash = tinh_request_hash_chuan(canonical_payload)
-        snap_truoc = _anh_chup_truoc_lenh(don_tx)
-        cmd_id = uuid4()
+        wb_ctx = await _kiem_ranh_gioi_truoc_ban_giao_trong_tx(
+            conn,
+            don_tx,
+            hanh_dong="hủy",
+            cho_phep_huy_van_don_hoat_dong=True,
+        )
 
-        try:
-            cmd_row = await conn.fetchrow(
-                """
-                INSERT INTO commerce_commands (
-                    id, command_type, order_id, cskh_order_id, contact_id, conversation_id,
-                    idempotency_key, canonical_payload, request_hash, expected_revision,
-                    order_snapshot_before, status, fencing_token,
-                    lease_owner, leased_at, lease_expires_at, max_attempts,
-                    actor, actor_type, send_notification
-                ) VALUES (
-                    $1,'cancel_order',$2,$3,$4,$5,
-                    $6,$7,$8,$9,
-                    $10,'dispatched',1,
-                    $11,now(),now() + make_interval(secs => $16::double precision),$12,
-                    $13,$14,$15
-                )
-                RETURNING *
-                """,
-                cmd_id,
-                oid,
-                str(don_tx["ma_don"]),
-                don_tx.get("contact_id"),
-                don_tx.get("conversation_id"),
-                idem_final,
-                canonical_payload,
-                req_hash,
-                exp_rev,
-                snap_truoc,
-                f"inline:{actor_name}",
-                max(
-                    1,
-                    int(
-                        settings.commerce_command_max_attempts
-                        if max_attempts == MAX_ATTEMPTS_MAC_DINH
-                        else max_attempts
-                    ),
-                ),
-                actor_name,
-                actor_type_db,
-                bool(send_notification),
-                max(1.0, float(settings.commerce_command_lease_seconds)),
-            )
-        except asyncpg.UniqueViolationError as exc:
-            cname = getattr(exc, "constraint_name", "") or ""
-            if "idempotency_key" in cname:
+        if wb_ctx.get("has_active_waybill"):
+            ma_vd = str(wb_ctx.get("tracking_number") or "").strip()
+            provider_code = str(wb_ctx.get("provider_code") or "").strip().lower()
+            if not ma_vd or not provider_code:
                 raise LoiNghiepVuThuongMai(
                     409,
-                    "IDEMPOTENCY_PAYLOAD_MISMATCH",
-                    f"Idempotency key '{idem_final}' đã dùng với nội dung khác.",
-                ) from exc
-            raise LoiNghiepVuThuongMai(
-                409,
-                "CONCURRENT_ORDER_COMMAND_IN_FLIGHT",
-                f"Đơn hàng {don_tx['ma_don']} đang có giao dịch khác đang xử lý.",
-            ) from exc
+                    "WAYBILL_CARRIER_UNKNOWN",
+                    f"Đơn {don_tx['ma_don']} đang chờ lấy hàng nhưng thiếu mã vận đơn hoặc hãng vận chuyển; không thể hủy tự động.",
+                    chi_tiet={"ma_van_don": ma_vd or None, "provider": provider_code or None},
+                )
+            claim_token = uuid4().hex
+            st_req_cu = str(wb_ctx.get("waybill_req_status") or "")
+            truoc_huy = str(wb_ctx.get("trang_thai_truoc_huy") or "") or (
+                st_req_cu if st_req_cu and st_req_cu != "cancel_pending" else "confirmed"
+            )
+            wb_req_id = await conn.fetchval(
+                """
+                INSERT INTO shipping_waybill_requests (
+                    order_id, ma_don, provider, client_order_code, trang_thai,
+                    ma_van_don, trang_thai_truoc_huy, huy_ly_do, huy_boi, khoa_luc, khoa_boi
+                ) VALUES ($1,$2,$3,$4,'cancel_pending',$5,'confirmed',$6,$7,now(),$8)
+                ON CONFLICT (order_id) DO UPDATE
+                SET trang_thai = 'cancel_pending',
+                    trang_thai_truoc_huy = CASE
+                        WHEN shipping_waybill_requests.trang_thai = 'cancel_pending'
+                            THEN COALESCE(NULLIF(shipping_waybill_requests.trang_thai_truoc_huy, ''), 'confirmed')
+                        ELSE shipping_waybill_requests.trang_thai END,
+                    huy_ly_do = EXCLUDED.huy_ly_do,
+                    huy_boi = EXCLUDED.huy_boi,
+                    khoa_luc = now(),
+                    khoa_boi = EXCLUDED.khoa_boi,
+                    updated_at = now()
+                RETURNING id
+                """,
+                oid,
+                str(don_tx["ma_don"]),
+                provider_code,
+                str(don_tx["ma_don"]),
+                ma_vd,
+                ly_do,
+                actor_name,
+                claim_token,
+            )
+            await conn.execute(
+                """
+                UPDATE orders
+                SET trang_thai_van_chuyen = 'cho_doi_soat_van_don',
+                    updated_at = now()
+                WHERE id = $1
+                """,
+                oid,
+            )
+            from agent.shipping import doi_soat as _ship_doi_soat  # noqa: PLC0415
 
-        await conn.execute(
-            """
-            UPDATE orders
-            SET trang_thai_thuong_mai = 'dang_huy',
-                trang_thai_dong_bo = 'dang_xu_ly',
-                updated_at = now()
-            WHERE id = $1
-            """,
-            oid,
-        )
-        ma_don_final = str(don_tx["ma_don"])
+            await _ship_doi_soat.ghi_su_kien_van_chuyen(
+                conn,
+                order_id=oid,
+                waybill_request_id=wb_req_id,
+                ma_don=str(don_tx["ma_don"]),
+                provider=provider_code,
+                event_type="waybill_cancel_requested",
+                ma_van_don=ma_vd,
+                description=f"Yêu cầu hủy vận đơn trước hủy đơn: {ly_do}",
+                actor=actor_name,
+                payload={"cancel_reason": ly_do},
+            )
+            can_huy_van_don_truoc = {
+                "order_id": oid,
+                "ma_don": str(don_tx["ma_don"]),
+                "ma_van_don": ma_vd,
+                "provider_code": provider_code,
+                "was_cancel_pending": (st_req_cu == "cancel_pending"),
+                "trang_thai_truoc_huy": truoc_huy,
+                "waybill_request_id": wb_req_id,
+                "claim_token": claim_token,
+            }
+        else:
+            cmd_row, cmd_id, canonical_payload, ma_don_final = await _khoi_tao_lenh_huy_don_trong_tx(
+                conn,
+                don_tx=don_tx,
+                exp_rev=exp_rev,
+                ly_do=ly_do,
+                actor_name=actor_name,
+                actor_type_db=actor_type_db,
+                idem_input=idem_input,
+                wb_ctx=wb_ctx,
+                max_attempts=max_attempts,
+                send_notification=send_notification,
+            )
 
     # PG TX 1 ĐÃ ĐÓNG!
+    if can_huy_van_don_truoc is not None:
+        from agent.shipping import doi_soat as _ship_doi_soat  # noqa: PLC0415
+        from agent.shipping import service as _ship_service  # noqa: PLC0415
+
+        kq_huy_vd = await _ship_service.goi_hang_huy_van_don_truoc_huy_don(
+            order_id=can_huy_van_don_truoc["order_id"],
+            ma_don=can_huy_van_don_truoc["ma_don"],
+            ma_van_don=can_huy_van_don_truoc["ma_van_don"],
+            provider_code=can_huy_van_don_truoc["provider_code"],
+            was_cancel_pending=can_huy_van_don_truoc["was_cancel_pending"],
+            trang_thai_truoc_huy=can_huy_van_don_truoc["trang_thai_truoc_huy"],
+            waybill_request_id=can_huy_van_don_truoc["waybill_request_id"],
+            ly_do_huy=ly_do,
+            actor_name=actor_name,
+            claim_token=can_huy_van_don_truoc["claim_token"],
+            shipping_provider=shipping_provider,
+        )
+
+        # TX 1b: Khóa bền vững việc hãng ĐÃ hủy vận đơn thành công trước khi phát lệnh hủy ERPNext
+        # so that retry after ERPNext failure will skip carrier cancel safely.
+        now_huy = datetime.now(timezone.utc)
+        ev_huy_json = _ship_doi_soat._jsonb([{
+            "time": now_huy.isoformat(),
+            "status": "cancelled",
+            "description": f"Đã hủy vận đơn {can_huy_van_don_truoc['ma_van_don']} trước bàn giao: {ly_do}",
+            "carrier": can_huy_van_don_truoc["provider_code"],
+        }])
+        async with _giao_dich_pg_ngan() as conn1b:
+            await conn1b.execute(
+                """
+                UPDATE shipping_waybill_requests
+                SET trang_thai = 'cancelled',
+                    trang_thai_truoc_huy = NULL,
+                    huy_luc = now(),
+                    huy_boi = $2,
+                    huy_ly_do = $3,
+                    huy_loi_cuoi = NULL,
+                    khoa_luc = NULL,
+                    khoa_boi = NULL,
+                    du_lieu_phan_hoi = $4::jsonb,
+                    updated_at = now()
+                WHERE id = $1
+                """,
+                can_huy_van_don_truoc["waybill_request_id"],
+                actor_name,
+                ly_do,
+                _ship_doi_soat._jsonb(kq_huy_vd.get("du_lieu_goc") or {}),
+            )
+            await conn1b.execute(
+                """
+                UPDATE orders
+                SET trang_thai_giao_hang = 'cancelled',
+                    trang_thai_van_chuyen = 'da_huy_van_don',
+                    cap_nhat_van_chuyen_luc = now(),
+                    lich_su_giao_hang = COALESCE(lich_su_giao_hang, '[]'::jsonb) || $2::jsonb,
+                    erp_van_chuyen_trang_thai = CASE
+                        WHEN erp_ma_don IS NOT NULL THEN 'skipped_cancelled'
+                        ELSE erp_van_chuyen_trang_thai END,
+                    updated_at = now()
+                WHERE id = $1
+                """,
+                oid,
+                ev_huy_json,
+            )
+            await _ship_doi_soat.ghi_su_kien_van_chuyen(
+                conn1b,
+                order_id=oid,
+                waybill_request_id=can_huy_van_don_truoc["waybill_request_id"],
+                ma_don=can_huy_van_don_truoc["ma_don"],
+                provider=can_huy_van_don_truoc["provider_code"],
+                event_type="waybill_cancelled",
+                ma_van_don=can_huy_van_don_truoc["ma_van_don"],
+                carrier_status="cancelled",
+                internal_status="cancelled",
+                description=f"Đã hủy vận đơn thành công trước hủy đơn: {ly_do}",
+                actor=actor_name,
+                payload=kq_huy_vd.get("du_lieu_goc") or {},
+                occurred_at=now_huy,
+            )
+            await db.log_event(
+                "shipping.waybill_cancelled",
+                ref_id=oid,
+                actor=actor_name,
+                conn=conn1b,
+                ma_don=can_huy_van_don_truoc["ma_don"],
+                ma_van_don=can_huy_van_don_truoc["ma_van_don"],
+                carrier=can_huy_van_don_truoc["provider_code"],
+            )
+
+        # TX 1c: Ghi lệnh `cancel_order` vào `commerce_commands` với snapshot ĐÃ có `da_huy_van_don`.
+        async with _giao_dich_pg_ngan() as conn1c:
+            await _khoa_tu_van_don_trong_tx(conn1c, oid)
+            don_sau_vd = await _kiem_pham_vi_don_hien_hanh(
+                conn1c,
+                oid,
+                caller_type=caller_type,
+                nguoi=nguoi_thuc_hien,
+                conversation_id_ngu_canh=conv_uuid,
+                khoa_dong=True,
+            )
+            if don_sau_vd.get("trang_thai") == "da_huy" or don_sau_vd.get("trang_thai_thuong_mai") == "da_huy":
+                raise LoiNghiepVuThuongMai(409, "ALREADY_CANCELLED", f"Đơn hàng {don_sau_vd['ma_don']} đã được hủy.")
+            cur_rev2 = int(don_sau_vd.get("erp_order_revision") or 0)
+            exp_rev2 = int(expected_revision)
+            if exp_rev2 != cur_rev2:
+                raise LoiNghiepVuThuongMai(
+                    409,
+                    "STALE_ORDER_REVISION",
+                    f"Phiên bản đơn đã thay đổi (expected_revision={exp_rev2}, current_revision={cur_rev2}).",
+                    chi_tiet={"expected_revision": exp_rev2, "current_revision": cur_rev2},
+                )
+            wb_ctx2 = await _kiem_ranh_gioi_truoc_ban_giao_trong_tx(conn1c, don_sau_vd, hanh_dong="hủy")
+            cmd_row, cmd_id, canonical_payload, ma_don_final = await _khoi_tao_lenh_huy_don_trong_tx(
+                conn1c,
+                don_tx=don_sau_vd,
+                exp_rev=exp_rev2,
+                ly_do=ly_do,
+                actor_name=actor_name,
+                actor_type_db=actor_type_db,
+                idem_input=idem_input,
+                wb_ctx=wb_ctx2,
+                max_attempts=max_attempts,
+                send_notification=send_notification,
+            )
+
+    assert cmd_id is not None
     erp = await lay_nguon_erpnext_v2(adapter)
     if _truoc_khi_goi_erp is not None:
         await _truoc_khi_goi_erp(dict(cmd_row))
@@ -5272,6 +5561,9 @@ async def huy_don_truoc_ban_giao(
     out["released_coupon_policy"] = erp_resp.get("released_coupon_policy")
     out["refund_auto_marked"] = False
     out["so_tien_can_hoan_vnd"] = int(kq_ap["order"].get("so_tien_can_hoan_vnd") or 0)
+    if can_huy_van_don_truoc is not None:
+        out["waybill_cancelled"] = True
+        out["ma_van_don"] = can_huy_van_don_truoc["ma_van_don"]
     return out
 
 

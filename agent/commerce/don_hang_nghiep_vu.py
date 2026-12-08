@@ -361,8 +361,9 @@ async def huy_don_truoc_ban_giao_dashboard(
     nguoi_thuc_hien: Mapping[str, Any],
     raw_args: Mapping[str, Any] | None = None,
     adapter: Any = None,
+    shipping_provider: Any = None,
 ) -> dict[str, Any]:
-    """Hủy đơn trước bàn giao (`DH-09`, `DH-10`): giải phóng `SRE` + hoàn lượt voucher + ghi nghĩa vụ hoàn tiền nếu đã thu."""
+    """Hủy đơn trước bàn giao (`DH-09`, `DH-10`): hủy vận đơn trước nếu có (`D-1`), giải phóng `SRE` + hoàn lượt voucher."""
     return await huy_don_truoc_ban_giao(
         order_id=order_id,
         cancel_reason=cancel_reason,
@@ -373,6 +374,7 @@ async def huy_don_truoc_ban_giao_dashboard(
         nguoi_thuc_hien=nguoi_thuc_hien,
         raw_args=raw_args,
         adapter=adapter,
+        shipping_provider=shipping_provider,
     )
 
 

@@ -35,6 +35,13 @@ from agent.commerce.don_hang_nghiep_vu import (
 )
 from agent.commerce.don_hang_truy_van import chi_tiet_don_hang_thuong_mai, danh_sach_don_hang_thuong_mai
 from agent.commerce.thanh_toan import ghi_nhan_thanh_toan_don_hang, lay_so_thanh_toan_don
+from agent.commerce.service import _giao_dich_pg_ngan, _kiem_pham_vi_don_hien_hanh, _ten_nguoi_thuc_hien
+from agent.shipping import doi_soat as shipping_doi_soat
+from agent.shipping.service import (
+    tao_van_don_don_hang,
+    tinh_phi_van_chuyen,
+    tra_cuu_van_don_don_hang,
+)
 
 from .kho_quan_tri import _chuyen_loi_thuong_mai_sang_http
 from .phu_thuoc import can_mot_trong_quyen, can_quyen
@@ -144,6 +151,32 @@ class DoiSoatLenhDonBody(BaseModel):
     command_id: UUID | None = None
 
 
+class TinhPhiVanChuyenBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order_id: UUID | None = None
+    khach_dia_chi: str | None = Field(default=None, max_length=500)
+    items: list[DongBaoGiaIn] | None = None
+    tong_khoi_luong_gram: StrictInt | None = None
+    gia_tri_don_vnd: StrictInt | None = None
+    thu_ho_cod_vnd: StrictInt | None = None
+    service_id: StrictInt | None = None
+    service_type_id: StrictInt = 2
+    coupon: str = Field(default="", max_length=80)
+    transport: str = Field(default="road", max_length=20)
+    deliver_option: str = Field(default="", max_length=40)
+    hang: str = Field(default="", max_length=16)
+
+
+class TaoVanDonDonHangBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hang: str = Field(default="", max_length=16)
+    van_tay_van_hanh: str = Field(default="", max_length=32)
+    yeu_cau_giao: str = Field(default="KHONGCHOXEMHANG", max_length=32)
+    ghi_chu: str | None = Field(default=None, max_length=500)
+
+
 @router.get("")
 async def api_danh_sach_don_hang_thuong_mai(
     q: str = Query(default="", max_length=200),
@@ -186,6 +219,36 @@ async def api_danh_sach_don_hang_thuong_mai(
             limit=limit,
             offset=offset,
             nguoi_thuc_hien=nguoi,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+
+@router.post("/van-chuyen/tinh-phi")
+async def api_tinh_phi_van_chuyen(
+    body: TinhPhiVanChuyenBody,
+    nguoi: dict[str, Any] = Depends(
+        can_mot_trong_quyen("van_chuyen.doc", "van_chuyen.tao", "don.tao", "don.sua")
+    ),
+) -> dict[str, Any]:
+    """Tính phí vận chuyển dự kiến qua API hãng (GHN/GHTK), tuyệt đối không tự tính công thức tay."""
+    try:
+        items_dict = [it.model_dump() for it in body.items] if body.items is not None else None
+        return await tinh_phi_van_chuyen(
+            order_id=body.order_id,
+            khach_dia_chi=body.khach_dia_chi,
+            items=items_dict,
+            tong_khoi_luong_gram=body.tong_khoi_luong_gram,
+            gia_tri_don_vnd=body.gia_tri_don_vnd,
+            thu_ho_cod_vnd=body.thu_ho_cod_vnd,
+            service_id=body.service_id,
+            service_type_id=body.service_type_id,
+            coupon=body.coupon,
+            transport=body.transport,
+            deliver_option=body.deliver_option,
+            hang_yeu_cau=body.hang,
+            nguoi_thuc_hien=nguoi,
+            caller_type="staff",
         )
     except Exception as exc:  # noqa: BLE001
         raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
@@ -554,3 +617,68 @@ async def api_doi_soat_lenh_don(
         )
     except Exception as exc:  # noqa: BLE001
         raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+
+@router.get("/{order_id}/van-chuyen")
+async def api_tra_cuu_van_chuyen_don(
+    order_id: UUID,
+    refresh: bool = Query(default=False),
+    nguoi: dict[str, Any] = Depends(can_quyen("van_chuyen.doc")),
+) -> dict[str, Any]:
+    """Tra cứu thông tin vận đơn, lịch sử CSKH và hành trình mới nhất của đơn hàng."""
+    try:
+        return await tra_cuu_van_don_don_hang(
+            order_id=order_id,
+            refresh=refresh,
+            nguoi_thuc_hien=nguoi,
+            caller_type="staff",
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+
+@router.post("/{order_id}/van-chuyen", response_model=None)
+async def api_tao_van_don_don_thuong_mai(
+    order_id: UUID,
+    body: TaoVanDonDonHangBody | None = None,
+    nguoi: dict[str, Any] = Depends(can_quyen("van_chuyen.tao")),
+) -> dict[str, Any] | JSONResponse:
+    """Tạo vận đơn 1:1 cho đơn hàng đã xác nhận trên ERPNext."""
+    pl = body or TaoVanDonDonHangBody()
+    try:
+        kq = await tao_van_don_don_hang(
+            order_id=order_id,
+            hang_yeu_cau=pl.hang,
+            van_tay_xac_nhan=pl.van_tay_van_hanh,
+            yeu_cau_giao=pl.yeu_cau_giao,
+            ghi_chu=pl.ghi_chu,
+            nguoi_thuc_hien=nguoi,
+            caller_type="staff",
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+    if kq.get("khong_ro_ket_qua"):
+        return JSONResponse(status_code=int(kq.get("http_status") or 504), content=kq)
+    return kq
+
+
+@router.post("/{order_id}/van-chuyen/doi-soat", response_model=None)
+async def api_doi_soat_van_don_thuong_mai(
+    order_id: UUID,
+    nguoi: dict[str, Any] = Depends(can_quyen("van_chuyen.tao")),
+) -> dict[str, Any] | JSONResponse:
+    """Đối soát lại yêu cầu tạo vận đơn đang bị `unknown_timeout`/`manual_required`."""
+    try:
+        async with _giao_dich_pg_ngan() as conn:
+            await _kiem_pham_vi_don_hien_hanh(conn, order_id, caller_type="staff", nguoi=nguoi, khoa_dong=False)
+        kq = await shipping_doi_soat.kiem_tra_lai_thu_cong(
+            order_id,
+            actor=_ten_nguoi_thuc_hien(nguoi, caller_type="staff"),
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+    if not kq.get("ok") and kq.get("status_code"):
+        return JSONResponse(status_code=int(kq["status_code"]), content=kq)
+    return kq

@@ -550,16 +550,9 @@ async def doi_soat_mot_yeu_cau(
             client_order_code=client_order_code,
         )
         await service._dong_bo_erp_sau_luu(order_saved, sync_res)
-        if str(order_saved.get("che_do_giao_dich") or "legacy") != "b1_lean":
-            await service._bao_khach(
-                order_saved.get("conversation_id"),
-                f"Dạ đơn {ma_don} của mình đã được bàn giao cho "
-                f"{provider_code.upper()} rồi ạ.\n\n"
-                f"Mã vận đơn: {ma_van_don_san}\n"
-                "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu "
-                "nha. Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-                f"vandon-tao:{ma_van_don_san}",
-            )
+        await service._gui_thong_bao_tao_van_don(
+            order_saved, ma_van_don=ma_van_don_san, ten_hang=provider_code.upper(),
+        )
         await db.log_event(
             "shipping.reconcile_recovered_local",
             ref_id=order_id,
@@ -624,15 +617,23 @@ async def doi_soat_mot_yeu_cau(
             client_order_code=client_order_code,
         )
         await service._dong_bo_erp_sau_luu(order_saved, sync_res)
-        if str(order_saved.get("che_do_giao_dich") or "legacy") != "b1_lean":
-            await service._bao_khach(
-                order_saved.get("conversation_id"),
-                f"Dạ đơn {ma_don} của mình đã được bàn giao cho "
-                f"{prov.name} rồi ạ.\n\n"
-                f"Mã vận đơn: {lookup.ma_van_don}\n"
-                "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu "
-                "nha. Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-                f"vandon-tao:{lookup.ma_van_don}",
+        await service._gui_thong_bao_tao_van_don(
+            order_saved, ma_van_don=lookup.ma_van_don, ten_hang=prov.name,
+        )
+        if (
+            str(order_saved.get("che_do_giao_dich") or "legacy") == "b1_lean"
+            and lookup.trang_thai_noi_bo is not None
+            and lookup.trang_thai_noi_bo != InternalShippingStatus.READY_TO_PICK
+        ):
+            await service._xu_ly_nghiep_vu_sau_cap_nhat_van_chuyen(
+                order_saved,
+                lookup.trang_thai_noi_bo,
+                carrier_code=provider_code,
+                provider_name_hien=prov.name,
+                ma_van_don=lookup.ma_van_don,
+                trang_thai_goc=lookup.trang_thai_goc,
+                payload=lookup.du_lieu_goc,
+                actor=actor,
             )
         await db.log_event(
             "shipping.reconcile_found",
@@ -1034,16 +1035,9 @@ async def xac_nhan_thu_cong(
         client_order_code=client_code,
     )
     await service._dong_bo_erp_sau_luu(order_saved, sync_res)
-    if str(order_saved.get("che_do_giao_dich") or "legacy") != "b1_lean":
-        await service._bao_khach(
-            order_saved.get("conversation_id"),
-            f"Dạ đơn {ma_don} của mình đã được bàn giao cho "
-            f"{provider_code.upper()} rồi ạ.\n\n"
-            f"Mã vận đơn: {ma_moi}\n"
-            "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu "
-            "nha. Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-            f"vandon-tao:{ma_moi}",
-        )
+    await service._gui_thong_bao_tao_van_don(
+        order_saved, ma_van_don=ma_moi, ten_hang=provider_code.upper(),
+    )
     await db.log_event(
         "shipping.manual_confirm_found",
         ref_id=order_id,

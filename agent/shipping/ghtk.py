@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 import httpx
 
-from .base import BaseShippingProvider
+from .base import BaseShippingProvider, doc_thoi_gian_webhook
 from .models import (
     CancelWaybillResult,
     ClientCodeLookupResult,
@@ -772,7 +772,8 @@ class GHTKShippingProvider(BaseShippingProvider):
             trang_thai_noi_bo=None if self.chi_thong_tin(goc) else self.map_status(goc),
             chi_thong_tin=self.chi_thong_tin(goc),
             mo_ta=str(body.get("reason") or ""),
-            thoi_gian=datetime.now(timezone.utc), du_lieu_goc=body,
+            thoi_gian=doc_thoi_gian_webhook(body.get("action_time") or body.get("time")),
+            du_lieu_goc=body,
         )
 
 

@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from .base import BaseShippingProvider
+from .base import BaseShippingProvider, doc_thoi_gian_webhook
 from .models import (
     CancelWaybillResult,
     ClientCodeLookupResult,
@@ -1088,18 +1088,7 @@ class GHNShippingProvider(BaseShippingProvider):
         client_code = str(body.get("ClientOrderCode") or body.get("client_order_code") or "")
         status = str(body.get("Status") or body.get("status") or "")
         desc = str(body.get("Description") or body.get("description") or "")
-        thoi_gian = datetime.now(timezone.utc)
-        raw_time = body.get("Time") or body.get("time")
-        if raw_time:
-            try:
-                parsed = datetime.fromisoformat(str(raw_time).replace("Z", "+00:00"))
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-                thoi_gian = parsed
-            except (TypeError, ValueError):
-                # Thời gian lỗi không được làm mất cả webhook; dùng lúc nhận
-                # nhưng vẫn giữ payload gốc trong event để đối soát.
-                pass
+        thoi_gian = doc_thoi_gian_webhook(body.get("Time") or body.get("time"))
 
         return WebhookEventResult(
             hop_le=True,

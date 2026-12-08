@@ -267,6 +267,13 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "shipping.waybill_cancelled": ("Đã hủy vận đơn trước bàn giao", _N),
     "shipping.waybill_cancel_rejected": ("Hãng từ chối hủy vận đơn", _N),
     "shipping.waybill_cancel_indeterminate": ("Chưa rõ kết quả hủy vận đơn phía hãng", _V),
+    "shipping.bao_khach_bo_qua": ("Bỏ qua thông báo vận chuyển cho hội thoại không đủ điều kiện", _K),
+    "shipping.bao_khach_ngoai_cua_so": ("Hoãn thông báo vận chuyển do ngoài cửa sổ gửi tin của kênh", _K),
+    "shipping.webhook_handoff_triggered": ("Kích hoạt xuất kho bàn giao từ sự kiện vận chuyển", _V),
+    "shipping.webhook_handoff_failed": ("Xuất kho bàn giao từ sự kiện vận chuyển cần kiểm tra", _V),
+    "shipping.carrier_cancelled_outside_order_cancel": ("Hãng báo hủy vận đơn ngoài luồng hủy đơn hàng", _V),
+    "shipping.cod_discrepancy": ("Phát hiện lệch số tiền COD hãng báo thu hộ", _V),
+    "shipping.cod_unconfirmed_pending_reconcile": ("Đơn đã giao chưa có xác nhận thu COD từ hãng, chờ đối soát", _V),
 
     # ------------------------------------------------------------ công việc
     "cong_viec.tao": ("Tạo công việc", _N),

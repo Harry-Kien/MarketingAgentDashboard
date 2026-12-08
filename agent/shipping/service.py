@@ -214,52 +214,145 @@ def get_provider(name: str | None = None) -> BaseShippingProvider:
     return _PROVIDERS[key]
 
 
-async def _bao_khach(conversation_id, text: str, khoa: str) -> None:
+async def _bao_khach(conversation_id, text: str, khoa: str) -> dict[str, Any]:
     """
-    Gửi tin cho khách QUA OUTBOX. Không bao giờ gọi thẳng adapter.
+    Gửi tin thông báo vận chuyển cho khách QUA OUTBOX (VC-29/30). Không bao giờ gọi thẳng adapter.
 
-    VÌ SAO
-    ------
-    Bản trước gọi `adapter.send_text(...)` rồi `except Exception: pass`. Bốn
-    thứ mất cùng lúc:
-
-        thử lại      provider lỗi một giây là tin bay mất
-        chống trùng  webhook GHN phát lại là khách nhận hai lần
-        lưu vết      tin KHÔNG vào bảng `messages`, nên nó không hiện trong
-                     khung chat, Customer 360 không thấy, kiểm toán không có
-        báo lỗi      `except: pass` nuốt im
-
-    Mọi tin khác trong hệ thống đều đi qua outbox. Không có lý do gì để tin
-    vận chuyển là ngoại lệ.
-
-    Mục đích để mặc định `transactional`: báo mã đơn cho khách vừa đặt hàng
-    là tin giao dịch, không phải quảng cáo. Xếp nhầm sang `marketing` là
-    chốt chặn consent chặn luôn, và khách không nhận được mã đơn của chính
-    mình.
+    - Kiểm tra hội thoại hợp lệ (không phải phòng thử, không phải nhóm, có `account_id`).
+    - Tôn trọng điều kiện cửa sổ gửi tin của kênh (`cua_so_gui.xet_tin_nhan_vien`), gắn thẻ
+      `HUMAN_AGENT` khi kênh hỗ trợ, không xếp hàng tin chắc chắn bị nền tảng từ chối.
+    - Luôn dùng mục đích giao dịch (`purpose="transactional"`), tách biệt hoàn toàn với `BA-AI-06`.
+    - Lỗi gửi tin KHÔNG được làm hỏng giao dịch vận đơn nhưng luôn được ghi nhật ký.
     """
     if not conversation_id:
-        return
+        return {"queued": False, "reason": "no_conversation"}
+    from agent.channels.base import THREAD_NHOM, TIEN_TO_NHOM
+    from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu
+    from agent.omnichannel.cua_so_gui import xet_tin_nhan_vien
     from agent.omnichannel.outbound_service import (
         OutboundService, PostgresOutboundRepository,
     )
 
     try:
-        await OutboundService(PostgresOutboundRepository()).queue_text(
-            conversation_id=conversation_id,
+        cv = await db.fetchrow(
+            f"SELECT id, account_id, thread_type, external_id FROM conversations "
+            f"WHERE id = $1 AND {sql_khong_phai_hoi_thoai_phong_thu('conversations')}",
+            conversation_id,
+        )
+        if (
+            cv is None
+            or cv.get("account_id") is None
+            or cv.get("thread_type") == THREAD_NHOM
+            or str(cv.get("external_id") or "").startswith(TIEN_TO_NHOM)
+        ):
+            await db.log_event(
+                "shipping.bao_khach_bo_qua",
+                khoa=khoa[:80],
+                conversation_id=str(conversation_id),
+            )
+            return {"queued": False, "reason": "unroutable_or_group"}
+
+        qd = await xet_tin_nhan_vien(cv["id"], loai="chu")
+        if not qd.duoc:
+            await db.log_event(
+                "shipping.bao_khach_ngoai_cua_so",
+                khoa=khoa[:80],
+                conversation_id=str(cv["id"]),
+                ly_do=qd.ly_do[:200],
+            )
+            return {"queued": False, "reason": "outside_channel_window", "ly_do": qd.ly_do}
+
+        queued = await OutboundService(PostgresOutboundRepository()).queue_text(
+            conversation_id=cv["id"],
             role="system",
             text=text,
             idempotency_key=khoa,
+            purpose="transactional",
+            the=qd.the,
         )
+        return {"queued": True, "reason": "queued", "job_id": str(queued.job_id), "idempotency_key": khoa}
     except Exception as exc:  # noqa: BLE001
-        # Vận đơn ĐÃ tạo ở phía hãng. Để lỗi gửi tin làm cả hàm ném là hàng
-        # vẫn đi mà hệ thống tưởng chưa tạo — rồi có người tạo vận đơn thứ
-        # hai cho cùng một đơn.
-        #
-        # Nhưng KHÔNG nuốt im: ghi lại để người trực báo khách bằng tay.
         await db.log_event(
             "shipping.bao_khach_that_bai", khoa=khoa[:80],
             error=f"{type(exc).__name__}: {exc}"[:200],
         )
+        return {"queued": False, "reason": "error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def _noi_dung_thong_bao_van_chuyen(
+    moc: InternalShippingStatus | str,
+    *,
+    ma_don: str,
+    ma_van_don: str,
+    ten_hang: str = "",
+    trang_thai_goc: str = "",
+    mo_ta: str = "",
+) -> tuple[str, str] | None:
+    """Mẫu thông báo giao dịch xác định sẵn cho khách theo VC-29/30 (không gọi LLM, không hứa ngày giao)."""
+    if not ma_van_don:
+        return None
+    hang_hien = ten_hang or "đơn vị vận chuyển"
+    if moc == "created":
+        return (
+            f"Dạ đơn {ma_don} của mình đã được tạo vận đơn qua {hang_hien} rồi ạ.\n\n"
+            f"Mã vận đơn: {ma_van_don}\n"
+            "Mình tra mã này trên ứng dụng của hãng để theo dõi hành trình nha. "
+            "Có gì cần hỗ trợ mình cứ nhắn em ạ.",
+            f"vandon-tao:{ma_van_don}",
+        )
+    if moc == InternalShippingStatus.DELIVERING:
+        return (
+            f"Dạ đơn {ma_don} (mã vận đơn {ma_van_don} - {hang_hien}) đã được bàn giao cho "
+            "đơn vị vận chuyển và đang trên đường giao tới mình ạ.",
+            f"vandon-danggiao:{ma_van_don}",
+        )
+    if moc == InternalShippingStatus.DELIVERED:
+        return (
+            f"Dạ đơn {ma_don} đã giao thành công tới mình rồi ạ. "
+            "Cảm ơn mình đã tin tưởng shop nha. Sản phẩm có gì cần hỗ trợ "
+            "mình cứ nhắn em ạ.",
+            f"vandon-dagiao:{ma_van_don}",
+        )
+    if moc == InternalShippingStatus.DELIVERY_FAILED:
+        ly_do = f" ({mo_ta.strip()[:120]})" if (mo_ta or "").strip() else ""
+        ma_goc = (trang_thai_goc or "failed").strip()[:40]
+        return (
+            f"Dạ đơn {ma_don} (mã vận đơn {ma_van_don}) vừa giao chưa thành công{ly_do}. "
+            "Nhân viên shop sẽ liên hệ hỗ trợ mình hẹn lại thời gian giao phù hợp ạ.",
+            f"vandon-giaothatbai:{ma_van_don}:{ma_goc}",
+        )
+    if moc == InternalShippingStatus.RETURNING:
+        return (
+            f"Dạ đơn {ma_don} (mã vận đơn {ma_van_don}) hiện đang trên đường hoàn về kho shop. "
+            "Nếu mình vẫn muốn nhận lại đơn, mình nhắn em hỗ trợ ngay nha.",
+            f"vandon-danghoan:{ma_van_don}",
+        )
+    if moc == InternalShippingStatus.RETURNED:
+        return (
+            f"Dạ đơn {ma_don} (mã vận đơn {ma_van_don}) đã hoàn về tới kho shop rồi ạ. "
+            "Shop sẽ kiểm tra và liên hệ hỗ trợ mình các bước tiếp theo nha.",
+            f"vandon-dahoan:{ma_van_don}",
+        )
+    return None
+
+
+async def _gui_thong_bao_tao_van_don(
+    order: Mapping[str, Any],
+    *,
+    ma_van_don: str,
+    ten_hang: str,
+) -> dict[str, Any]:
+    """Gửi thông báo VC-29 (mã vận đơn) qua Outbox, chống trùng theo `vandon-tao:{ma_van_don}`."""
+    mau = _noi_dung_thong_bao_van_chuyen(
+        "created",
+        ma_don=str(order.get("ma_don") or ""),
+        ma_van_don=ma_van_don,
+        ten_hang=ten_hang,
+    )
+    if mau is None:
+        return {"queued": False, "reason": "missing_waybill"}
+    noi_dung, khoa = mau
+    return await _bao_khach(order.get("conversation_id"), noi_dung, khoa)
 
 
 def tien_thu_ho(order: dict) -> int:
@@ -935,15 +1028,6 @@ async def _thuc_thi_gui_van_don_sau_claim(
             phi=result.phi_van_chuyen, client_order_code=claimed_client_code,
         )
         await _dong_bo_erp_sau_luu(order_saved, result, erp_adapter=erp_adapter, _da_dong_bo=_da_dong_bo_erp)
-        if not la_don_thuong_mai:
-            await _bao_khach(
-                order_saved.get("conversation_id"),
-                f"Dạ đơn {ma_don} của mình đã được bàn giao cho {provider.name} rồi ạ.\n\n"
-                f"Mã vận đơn: {result.ma_van_don}\n"
-                "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu nha. "
-                "Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-                f"vandon-tao:{result.ma_van_don}",
-            )
         req_after = (
             await db.fetchrow("SELECT * FROM shipping_waybill_requests WHERE order_id = $1", oid)
             if la_don_thuong_mai else None
@@ -1148,23 +1232,241 @@ async def tao_van_don_cho_don(
         claim=claim, don_snapshot=order_locked, provider=provider, claim_token=claim_token,
         req_payload=req_payload, la_don_thuong_mai=False, _da_dong_bo_erp=(provider.code in _KHOA_THEO_HANG),
     )
-    return kq_gui["result"]
+    res_cuoi: CreateWaybillResult = kq_gui["result"]
+    if kq_gui["loai"] == "ok" and not kq_gui.get("idempotent_replay") and res_cuoi.ma_van_don:
+        mau_vc29 = _noi_dung_thong_bao_van_chuyen(
+            "created", ma_don=ma_don, ma_van_don=res_cuoi.ma_van_don, ten_hang=provider.name,
+        )
+        if mau_vc29 is not None:
+            await _bao_khach(
+                kq_gui["don"].get("conversation_id"), mau_vc29[0], f"vandon-tao:{res_cuoi.ma_van_don}",
+            )
+    return res_cuoi
 
 
-async def _cap_nhat_ket_qua_tra_cuu_don(
+def _cho_phep_chuyen_trang_thai_giao(
+    cu_raw: str | None,
+    moi: InternalShippingStatus,
+    *,
+    da_lay_hang_hien_tai: bool = False,
+) -> tuple[bool, str]:
+    """Chặn chuyển trạng thái vận chuyển trùng lặp, lùi mốc hoặc ghi đè trạng thái kết thúc."""
+    raw = str(cu_raw or "").strip()
+    if not raw:
+        return True, ""
+    try:
+        cu = InternalShippingStatus(raw)
+    except ValueError:
+        return True, ""
+    if cu == moi:
+        return False, "duplicate"
+    if cu == InternalShippingStatus.DELIVERED:
+        return False, "terminal_delivered"
+    if cu == InternalShippingStatus.RETURNED:
+        return False, "terminal_returned"
+    if cu == InternalShippingStatus.CANCELLED:
+        return False, "terminal_cancelled"
+    if moi == InternalShippingStatus.READY_TO_PICK and (da_lay_hang_hien_tai or cu in TRANG_THAI_DA_LAY_HANG):
+        return False, "rewind_ready_to_pick"
+    if cu == InternalShippingStatus.RETURNING and moi in (
+        InternalShippingStatus.READY_TO_PICK,
+        InternalShippingStatus.DELIVERING,
+        InternalShippingStatus.DELIVERY_FAILED,
+    ):
+        return False, "rewind_returning"
+    return True, ""
+
+
+def _doc_so_tien_nguyen_khong_am(val: Any) -> int | None:
+    if val is None or isinstance(val, bool) or str(val).strip() == "":
+        return None
+    try:
+        so = int(round(float(val)))
+        return so if so >= 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _trich_so_tien_cod_xac_nhan_tu_hang(
+    payload: Mapping[str, Any] | None,
+    *,
+    carrier_code: str = "",
+    trang_thai_goc: str = "",
+) -> int | None:
+    """
+    Chỉ trích số tiền COD khi payload từ hãng có dữ liệu xác nhận thực thu / đối soát COD.
+
+    - Không bao giờ fallback sang COD yêu cầu trên đơn (`cod_yeu_cau_thu_ho_vnd`).
+    - GHN: `CODAmount` chỉ là số tiền cấu hình cần thu hộ; chỉ coi là hãng xác nhận thu/đối soát
+      khi kèm `CODTransferDate` (mốc GHN chuyển tiền COD) không rỗng.
+    - GHTK: `pick_money` là số tiền cần thu hộ; `status_id = 5` mới là "Đã giao / Chưa đối soát",
+      chỉ khi `status_id = 6` ("Đã đối soát") mới có xác nhận COD từ hãng.
+    """
+    if not isinstance(payload, Mapping):
+        return None
+
+    for key in ("cod_collected_vnd", "cod_collected_amount", "actual_cod_amount"):
+        so = _doc_so_tien_nguyen_khong_am(payload.get(key))
+        if so is not None:
+            return so
+
+    hang = (carrier_code or "").strip().lower()
+    if hang == "ghn":
+        transfer_date = payload.get("CODTransferDate")
+        if transfer_date is None:
+            transfer_date = payload.get("cod_transfer_date")
+        has_transfer = (
+            transfer_date is not None
+            and not isinstance(transfer_date, bool)
+            and str(transfer_date).strip().lower() not in ("", "null", "none")
+        )
+        if has_transfer:
+            for key in ("CODAmount", "cod_amount"):
+                so = _doc_so_tien_nguyen_khong_am(payload.get(key))
+                if so is not None:
+                    return so
+        return None
+
+    if hang == "ghtk":
+        status_id = str(trang_thai_goc or payload.get("status_id") or "").strip()
+        if status_id == "6":
+            return _doc_so_tien_nguyen_khong_am(payload.get("pick_money"))
+        return None
+
+    return None
+
+
+async def _xu_ly_cod_sau_giao_thanh_cong(
     don: Mapping[str, Any],
-    tr: TrackingResult,
     *,
     carrier_code: str,
     ma_van_don: str,
+    trang_thai_goc: str = "",
+    payload: Mapping[str, Any] | None = None,
+    actor: str = "system",
+) -> dict[str, Any] | None:
+    """
+    Ghi nhận COD sau khi giao thành công: chỉ cập nhật `cod_hang_bao_da_thu_vnd` khi hãng có dữ liệu
+    xác nhận COD thực thu/đối soát; nếu thiếu dữ liệu thì giữ chưa xác nhận (`NULL` + `cho_thu_ho`)
+    và tuyệt đối không tự đánh dấu đã thanh toán.
+    """
+    oid = don["id"]
+    ma_don = str(don["ma_don"])
+    cod_yeu_cau = tien_thu_ho(dict(don))
+    cod_bao = _trich_so_tien_cod_xac_nhan_tu_hang(
+        payload,
+        carrier_code=carrier_code,
+        trang_thai_goc=trang_thai_goc,
+    )
+
+    if cod_bao is None:
+        if cod_yeu_cau > 0:
+            await db.execute(
+                """
+                UPDATE orders
+                SET trang_thai_doi_soat_cod = 'cho_thu_ho',
+                    updated_at = now()
+                WHERE id = $1
+                  AND trang_thai_doi_soat_cod IN ('khong_ap_dung', 'chua_thu_ho')
+                """,
+                oid,
+            )
+            await db.log_event(
+                "shipping.cod_unconfirmed_pending_reconcile",
+                ref_id=oid,
+                actor=actor,
+                ma_don=ma_don,
+                ma_van_don=ma_van_don,
+                carrier=carrier_code,
+                trang_thai_goc=trang_thai_goc,
+                cod_yeu_cau_vnd=cod_yeu_cau,
+            )
+            return {
+                "ok": True,
+                "confirmed": False,
+                "payment_auto_marked": False,
+                "cod_hang_bao_da_thu_vnd": None,
+                "trang_thai_doi_soat_cod": str(don.get("trang_thai_doi_soat_cod") or "")
+                if str(don.get("trang_thai_doi_soat_cod") or "")
+                in ("hang_bao_da_thu_cho_doi_soat", "da_doi_soat", "lech_doi_soat")
+                else "cho_thu_ho",
+                "reason": "missing_carrier_cod_confirmation",
+            }
+        return None
+
+    if not ma_van_don or (cod_bao == 0 and cod_yeu_cau <= 0):
+        return None
+
+    from agent.commerce.thanh_toan import cap_nhat_thong_bao_cod_tu_hang_van_chuyen
+
+    ket_qua = await cap_nhat_thong_bao_cod_tu_hang_van_chuyen(
+        order_id=oid,
+        cod_reported_vnd=cod_bao,
+        carrier_waybill_ref=ma_van_don,
+        actor=actor,
+    )
+    if cod_yeu_cau > 0 and cod_bao != cod_yeu_cau:
+        if cod_bao == 0:
+            await db.execute(
+                """
+                UPDATE orders
+                SET trang_thai_doi_soat_cod = 'lech_doi_soat',
+                    updated_at = now()
+                WHERE id = $1
+                  AND trang_thai_doi_soat_cod <> 'da_doi_soat'
+                """,
+                oid,
+            )
+            if ket_qua.get("trang_thai_doi_soat_cod") != "da_doi_soat":
+                ket_qua["trang_thai_doi_soat_cod"] = "lech_doi_soat"
+        await db.log_event(
+            "shipping.cod_discrepancy",
+            ref_id=oid,
+            actor=actor,
+            ma_don=ma_don,
+            ma_van_don=ma_van_don,
+            cod_yeu_cau_vnd=cod_yeu_cau,
+            cod_hang_bao_vnd=cod_bao,
+        )
+        await cong_viec.tao_tu_don_hang(
+            ma_don,
+            tieu_de=f"Lệch tiền COD đơn {ma_don} ({ma_van_don})",
+            mo_ta=(
+                f"Đơn {ma_don} yêu cầu thu hộ {cod_yeu_cau:,}đ nhưng hãng {carrier_code.upper()} "
+                f"báo thu {cod_bao:,}đ cho vận đơn {ma_van_don}. Đối soát công nợ COD trước khi chốt thanh toán."
+            ).replace(",", ".")[:1000],
+            khoa=f"don_hang:lech_cod:{ma_don}",
+            conversation_id=don.get("conversation_id"),
+            uu_tien="cao",
+        )
+    return ket_qua
+
+
+async def _cap_nhat_trang_thai_van_chuyen_don(
+    don: Mapping[str, Any],
+    st_enum: InternalShippingStatus,
+    *,
+    carrier_code: str,
+    ma_van_don: str,
+    trang_thai_goc: str = "",
+    mo_ta: str = "",
+    event_time: datetime | None = None,
+    ngay_du_kien_giao: datetime | None = None,
+    timeline_items: Sequence[Any] = (),
     req_row: Mapping[str, Any] | None = None,
     actor: str = "system",
-    live_tracking: dict[str, Any] | None = None,
+    payload: dict[str, Any] | None = None,
+    nguon: str = "tracking",
+    kiem_thu_tu_thoi_gian: bool = False,
     ghi_su_kien: bool = False,
-) -> tuple[dict[str, Any] | None, list[Any]]:
-    """Cập nhật trạng thái tra cứu thực tế vào `orders` (và `shipping_events` khi cần) — dùng chung cho mọi luồng."""
-    st_enum = tr.trang_thai_noi_bo
-    st_vc = doi_soat._VAN_CHUYEN_THEO_NOI_BO.get(st_enum, str(don.get("trang_thai_van_chuyen") or "cho_lay_hang"))
+    ghi_su_kien_neu_khong_doi: bool = False,
+) -> dict[str, Any]:
+    """
+    Cập nhật trạng thái & lịch sử vận chuyển nguyên tử trong TX ngắn — dùng chung cho
+    webhook, tra cứu chủ động và đối soát (`orders`, `shipping_waybill_requests`, `shipping_events`).
+    """
+    oid = don["id"]
+    ts = event_time or datetime.now(timezone.utc)
     da_lay = st_enum in TRANG_THAI_DA_LAY_HANG
     timeline_json = (
         _jsonb([
@@ -1176,66 +1478,199 @@ async def _cap_nhat_ket_qua_tra_cuu_don(
                 "description": it.mo_ta,
                 "carrier": carrier_code,
             }
-            for it in tr.lich_su
+            for it in timeline_items
         ])
-        if tr.lich_su
+        if timeline_items
         else None
     )
+    append_item_json = (
+        _jsonb([{
+            "time": ts.isoformat(),
+            "status": trang_thai_goc or st_enum.value,
+            "internal_status": st_enum.value,
+            "description": (mo_ta or "")[:300],
+            "carrier": carrier_code,
+        }])
+        if timeline_json is None
+        else None
+    )
+    payload_luu = {"source": nguon, **(payload or {})}
 
     ev_rows: list[Any] = []
+    changed = False
+    reason = ""
+    reconciled_from_pending = False
+    don_cuoi: dict[str, Any] = dict(don)
+
     async with db.pool().acquire() as conn:
         async with conn.transaction():
-            updated_don = await conn.fetchrow(
-                """
-                UPDATE orders
-                SET trang_thai_giao_hang = $2,
-                    trang_thai_van_chuyen = CASE
-                        WHEN che_do_giao_dich = 'b1_lean' THEN $3
-                        ELSE trang_thai_van_chuyen END,
-                    van_don_da_lay_hang = CASE
-                        WHEN van_don_da_lay_hang IS TRUE OR $4 THEN TRUE
-                        ELSE van_don_da_lay_hang END,
-                    ngay_du_kien_giao = COALESCE($5, ngay_du_kien_giao),
-                    lich_su_giao_hang = CASE
-                        WHEN $6::jsonb IS NOT NULL AND jsonb_array_length($6::jsonb) > 0 THEN $6::jsonb
-                        ELSE lich_su_giao_hang END,
-                    cap_nhat_van_chuyen_luc = now(),
-                    erp_van_chuyen_trang_thai = CASE
-                        WHEN erp_ma_don IS NOT NULL
-                         AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
-                         AND trang_thai_giao_hang IS DISTINCT FROM $2
-                        THEN 'pending' ELSE erp_van_chuyen_trang_thai END,
-                    erp_van_chuyen_thu_lai_luc = CASE
-                        WHEN erp_ma_don IS NOT NULL
-                         AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
-                         AND trang_thai_giao_hang IS DISTINCT FROM $2
-                        THEN now() ELSE erp_van_chuyen_thu_lai_luc END,
-                    updated_at = now()
-                WHERE id = $1
-                RETURNING *
-                """,
-                don["id"],
-                st_enum.value,
-                st_vc,
-                da_lay,
-                tr.ngay_du_kien_giao,
-                timeline_json,
+            don_tx = await conn.fetchrow("SELECT * FROM orders WHERE id = $1 FOR UPDATE", oid)
+            if don_tx is None:
+                return {"changed": False, "reason": "missing_order", "don": None, "ev_rows": []}
+            don_cuoi = dict(don_tx)
+            la_don_tm = str(don_tx.get("che_do_giao_dich") or "legacy") == "b1_lean"
+            ma_vd_cu = str(don_tx.get("ma_van_don") or "").strip()
+            ma_vd_chuan = ma_vd_cu or str(ma_van_don or "").strip()
+
+            ts_cu = don_tx.get("cap_nhat_van_chuyen_luc")
+            if kiem_thu_tu_thoi_gian and ts_cu is not None and ts < ts_cu:
+                return {"changed": False, "reason": "stale_timestamp", "don": don_cuoi, "ev_rows": []}
+
+            hop_le, ly_do_chan = _cho_phep_chuyen_trang_thai_giao(
+                don_tx.get("trang_thai_giao_hang"),
+                st_enum,
+                da_lay_hang_hien_tai=bool(don_tx.get("van_don_da_lay_hang")),
             )
-            if ghi_su_kien:
+            can_gan_ma_vd = (not ma_vd_cu) and bool(ma_vd_chuan)
+
+            if hop_le or (ly_do_chan == "duplicate" and can_gan_ma_vd):
+                st_vc = doi_soat._VAN_CHUYEN_THEO_NOI_BO.get(
+                    st_enum, str(don_tx.get("trang_thai_van_chuyen") or "cho_lay_hang")
+                )
+                updated_don = await conn.fetchrow(
+                    """
+                    UPDATE orders
+                    SET trang_thai_giao_hang = $2,
+                        trang_thai_van_chuyen = CASE
+                            WHEN che_do_giao_dich = 'b1_lean' THEN $3
+                            ELSE trang_thai_van_chuyen END,
+                        van_don_da_lay_hang = CASE
+                            WHEN van_don_da_lay_hang IS TRUE OR $4 THEN TRUE
+                            ELSE van_don_da_lay_hang END,
+                        ma_van_don = COALESCE(NULLIF(TRIM(ma_van_don), ''), $5),
+                        don_vi_van_chuyen = COALESCE(NULLIF(TRIM(don_vi_van_chuyen), ''), $6),
+                        ngay_du_kien_giao = COALESCE($7, ngay_du_kien_giao),
+                        lich_su_giao_hang = CASE
+                            WHEN $8::jsonb IS NOT NULL AND jsonb_array_length($8::jsonb) > 0 THEN $8::jsonb
+                            WHEN $9::jsonb IS NOT NULL THEN COALESCE(lich_su_giao_hang, '[]'::jsonb) || $9::jsonb
+                            ELSE lich_su_giao_hang END,
+                        cap_nhat_van_chuyen_luc = $10,
+                        erp_van_chuyen_trang_thai = CASE
+                            WHEN erp_ma_don IS NOT NULL
+                             AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
+                             AND (trang_thai_giao_hang IS DISTINCT FROM $2 OR ma_van_don IS NULL)
+                            THEN 'pending' ELSE erp_van_chuyen_trang_thai END,
+                        erp_van_chuyen_thu_lai_luc = CASE
+                            WHEN erp_ma_don IS NOT NULL
+                             AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
+                             AND (trang_thai_giao_hang IS DISTINCT FROM $2 OR ma_van_don IS NULL)
+                            THEN now() ELSE erp_van_chuyen_thu_lai_luc END,
+                        erp_van_chuyen_loi = CASE
+                            WHEN erp_ma_don IS NOT NULL
+                             AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
+                             AND (trang_thai_giao_hang IS DISTINCT FROM $2 OR ma_van_don IS NULL)
+                            THEN NULL ELSE erp_van_chuyen_loi END,
+                        updated_at = now()
+                    WHERE id = $1
+                    RETURNING *
+                    """,
+                    oid,
+                    st_enum.value,
+                    st_vc,
+                    da_lay,
+                    ma_vd_chuan or None,
+                    carrier_code or None,
+                    ngay_du_kien_giao,
+                    timeline_json,
+                    append_item_json,
+                    ts,
+                )
+                if updated_don is not None:
+                    don_cuoi = dict(updated_don)
+                changed = True
+
+                if st_enum == InternalShippingStatus.CANCELLED and la_don_tm:
+                    await conn.execute(
+                        """
+                        UPDATE shipping_waybill_requests
+                        SET trang_thai = 'cancelled',
+                            trang_thai_truoc_huy = NULL,
+                            huy_luc = COALESCE(huy_luc, now()),
+                            huy_boi = COALESCE(huy_boi, $2),
+                            huy_ly_do = COALESCE(huy_ly_do, $3),
+                            khoa_luc = NULL,
+                            khoa_boi = NULL,
+                            updated_at = now()
+                        WHERE order_id = $1 AND trang_thai <> 'cancelled'
+                        """,
+                        oid,
+                        actor,
+                        (mo_ta or "Hãng vận chuyển báo hủy vận đơn")[:500],
+                    )
+                elif ma_vd_chuan:
+                    rec_wb = await conn.fetchrow(
+                        """
+                        UPDATE shipping_waybill_requests
+                        SET trang_thai = 'reconciled',
+                            ma_van_don = COALESCE(NULLIF(TRIM(ma_van_don), ''), $2),
+                            khoa_luc = NULL,
+                            khoa_boi = NULL,
+                            doi_soat_tiep_luc = NULL,
+                            ly_do_chan = NULL,
+                            xac_nhan_luc = COALESCE(xac_nhan_luc, now()),
+                            xac_nhan_boi = COALESCE(xac_nhan_boi, $3),
+                            updated_at = now()
+                        WHERE order_id = $1
+                          AND trang_thai IN ('not_sent', 'sending', 'unknown_timeout', 'reconciling', 'manual_required')
+                        RETURNING id
+                        """,
+                        oid,
+                        ma_vd_chuan,
+                        actor,
+                    )
+                    reconciled_from_pending = rec_wb is not None
+            else:
+                reason = ly_do_chan
+                if ghi_su_kien_neu_khong_doi and (timeline_json is not None or ngay_du_kien_giao is not None):
+                    updated_tl = await conn.fetchrow(
+                        """
+                        UPDATE orders
+                        SET ngay_du_kien_giao = COALESCE($2, ngay_du_kien_giao),
+                            lich_su_giao_hang = CASE
+                                WHEN $3::jsonb IS NOT NULL AND jsonb_array_length($3::jsonb) > 0 THEN $3::jsonb
+                                ELSE lich_su_giao_hang END,
+                            cap_nhat_van_chuyen_luc = GREATEST(COALESCE(cap_nhat_van_chuyen_luc, $4), $4),
+                            updated_at = now()
+                        WHERE id = $1
+                        RETURNING *
+                        """,
+                        oid,
+                        ngay_du_kien_giao,
+                        timeline_json,
+                        ts,
+                    )
+                    if updated_tl is not None:
+                        don_cuoi = dict(updated_tl)
+
+            if ghi_su_kien and (changed or ghi_su_kien_neu_khong_doi):
+                req_id = req_row["id"] if req_row else await conn.fetchval(
+                    "SELECT id FROM shipping_waybill_requests WHERE order_id = $1", oid
+                )
+                client_code = (
+                    str(req_row["client_order_code"])
+                    if req_row and req_row.get("client_order_code")
+                    else str(don_cuoi["ma_don"])
+                )
+                ev_type = (
+                    "waybill_cancelled"
+                    if changed and st_enum == InternalShippingStatus.CANCELLED
+                    else ("waybill_reconciled" if reconciled_from_pending else "tracking_checked")
+                )
                 await doi_soat.ghi_su_kien_van_chuyen(
                     conn,
-                    order_id=don["id"],
-                    waybill_request_id=(req_row["id"] if req_row else None),
-                    ma_don=str(don["ma_don"]),
+                    order_id=oid,
+                    waybill_request_id=req_id,
+                    ma_don=str(don_cuoi["ma_don"]),
                     provider=carrier_code,
-                    event_type="tracking_checked",
-                    ma_van_don=ma_van_don,
-                    client_order_code=(req_row["client_order_code"] if req_row else str(don["ma_don"])),
-                    carrier_status=tr.trang_thai_goc,
+                    event_type=ev_type,
+                    ma_van_don=ma_vd_chuan or None,
+                    client_order_code=client_code,
+                    carrier_status=trang_thai_goc or st_enum.value,
                     internal_status=st_enum.value,
-                    description=tr.vi_tri_hien_tai or f"Cập nhật trạng thái {st_enum.value}",
+                    description=(mo_ta or f"Cập nhật trạng thái {st_enum.value}")[:500],
                     actor=actor,
-                    payload=live_tracking or {},
+                    payload=payload_luu,
+                    occurred_at=ts,
                 )
                 ev_rows = list(
                     await conn.fetch(
@@ -1247,10 +1682,330 @@ async def _cap_nhat_ket_qua_tra_cuu_don(
                         ORDER BY occurred_at DESC, created_at DESC
                         LIMIT 50
                         """,
-                        don["id"],
+                        oid,
                     )
                 )
-    return (dict(updated_don) if updated_don is not None else None), ev_rows
+
+    return {
+        "changed": changed,
+        "reason": reason,
+        "reconciled_from_pending": reconciled_from_pending,
+        "don": don_cuoi,
+        "ev_rows": ev_rows,
+    }
+
+
+async def _kich_hoat_ban_giao_neu_can(
+    don: Mapping[str, Any],
+    *,
+    carrier_code: str,
+    ma_van_don: str,
+    erp_adapter: Any = None,
+    actor: str = "shipping_webhook",
+) -> dict[str, Any]:
+    """Kích hoạt xuất kho bàn giao đúng 1 lần qua `ban_giao_xuat_kho` -> `deliver_order_atomic` (bên ngoài PG TX)."""
+    if str(don.get("che_do_giao_dich") or "legacy") != "b1_lean":
+        return {"triggered": False, "reason": "not_commercial_order"}
+    if don.get("erp_delivery_note") or str(don.get("trang_thai_giu_hang") or "") == "da_xuat_kho":
+        return {
+            "triggered": False,
+            "already_handed_off": True,
+            "erp_delivery_note": don.get("erp_delivery_note"),
+        }
+    if str(don.get("trang_thai_giu_hang") or "") == "cho_xuat_kho_ban_giao":
+        return {
+            "triggered": False,
+            "handoff_pending": True,
+            "trang_thai_dong_bo": don.get("trang_thai_dong_bo"),
+        }
+    if (
+        str(don.get("trang_thai_thuong_mai") or "") != "da_xac_nhan"
+        or str(don.get("trang_thai_giu_hang") or "") != "da_giu_du"
+        or not str(don.get("erp_ma_don") or "").strip()
+        or int(don.get("erp_order_revision") or 0) < 1
+    ):
+        return {
+            "triggered": False,
+            "reason": f"order_not_eligible:{don.get('trang_thai_thuong_mai')}:{don.get('trang_thai_giu_hang')}",
+        }
+
+    from agent.commerce.service import (
+        LoiNghiepVuThuongMai,
+        ban_giao_xuat_kho,
+        lay_nguon_erpnext_v2,
+    )
+
+    try:
+        erp_v2 = await lay_nguon_erpnext_v2(erp_adapter)
+    except LoiNghiepVuThuongMai as exc:
+        await db.log_event(
+            "shipping.webhook_handoff_failed",
+            ref_id=don["id"],
+            actor=actor,
+            ma_don=str(don["ma_don"]),
+            ma_van_don=ma_van_don,
+            ma_loi=exc.ma_loi,
+            loi=exc.thong_diep[:300],
+        )
+        return {"triggered": False, "ok": False, "ma_loi": exc.ma_loi, "loi": exc.thong_diep}
+    if not hasattr(erp_v2, "deliver_order_atomic"):
+        return {"triggered": False, "ok": False, "ma_loi": "ERP_DELIVER_RPC_UNSUPPORTED"}
+
+    exp_rev = int(don["erp_order_revision"])
+    try:
+        kq = await ban_giao_xuat_kho(
+            order_id=don["id"],
+            expected_revision=exp_rev,
+            bang_chung_ban_giao={
+                "handoff_source": "carrier_webhook_picked",
+                "handoff_ref": f"{carrier_code}:{ma_van_don}",
+            },
+            idempotency_key=f"cmd:deliver:{don['id']}:r{exp_rev}",
+            send_notification=False,
+            caller_type="system",
+            adapter=erp_v2,
+        )
+    except LoiNghiepVuThuongMai as exc:
+        if exc.ma_loi in ("ALREADY_HANDED_OFF", "CONCURRENT_ORDER_COMMAND_IN_FLIGHT"):
+            return {
+                "triggered": False,
+                "already_handed_off": exc.ma_loi == "ALREADY_HANDED_OFF",
+                "in_flight": exc.ma_loi == "CONCURRENT_ORDER_COMMAND_IN_FLIGHT",
+                "ma_loi": exc.ma_loi,
+            }
+        await db.log_event(
+            "shipping.webhook_handoff_failed",
+            ref_id=don["id"],
+            actor=actor,
+            ma_don=str(don["ma_don"]),
+            ma_van_don=ma_van_don,
+            ma_loi=exc.ma_loi,
+            loi=exc.thong_diep[:300],
+        )
+        await cong_viec.tao_tu_don_hang(
+            str(don["ma_don"]),
+            tieu_de=f"Kiểm tra xuất kho bàn giao đơn {don['ma_don']} ({exc.ma_loi})",
+            mo_ta=(
+                f"Hãng {carrier_code.upper()} đã xác nhận lấy vận đơn {ma_van_don}, "
+                f"nhưng bước xuất kho trên ERPNext chưa hoàn tất ({exc.ma_loi}: {exc.thong_diep}). "
+                "Kiểm tra chứng từ / Stock Hold và hoàn tất xuất kho bàn giao."
+            )[:1000],
+            khoa=f"don_hang:xuat_kho_van_chuyen:{don['ma_don']}",
+            conversation_id=don.get("conversation_id"),
+            uu_tien="cao",
+        )
+        return {"triggered": True, "ok": False, "ma_loi": exc.ma_loi, "loi": exc.thong_diep, "chi_tiet": exc.chi_tiet}
+
+    if kq.get("trang_thai_giao_dich") == "chua_ro_ket_qua":
+        await db.log_event(
+            "shipping.webhook_handoff_failed",
+            ref_id=don["id"],
+            actor=actor,
+            ma_don=str(don["ma_don"]),
+            ma_van_don=ma_van_don,
+            khong_ro_ket_qua=True,
+            command_id=kq.get("command_id"),
+        )
+        return {
+            "triggered": True,
+            "ok": False,
+            "khong_ro_ket_qua": True,
+            "trang_thai_giao_dich": "chua_ro_ket_qua",
+            "command_id": kq.get("command_id"),
+        }
+
+    await db.log_event(
+        "shipping.webhook_handoff_triggered",
+        ref_id=don["id"],
+        actor=actor,
+        ma_don=str(don["ma_don"]),
+        ma_van_don=ma_van_don,
+        erp_delivery_note=kq.get("erp_delivery_note"),
+        idempotent_replay=bool(kq.get("idempotent_replay")),
+    )
+    return {
+        "triggered": True,
+        "ok": True,
+        "idempotent_replay": bool(kq.get("idempotent_replay")),
+        "erp_delivery_note": kq.get("erp_delivery_note"),
+    }
+
+
+async def _xu_ly_nghiep_vu_sau_cap_nhat_van_chuyen(
+    don: Mapping[str, Any],
+    st_noi_bo: InternalShippingStatus,
+    *,
+    carrier_code: str,
+    provider_name_hien: str,
+    ma_van_don: str,
+    trang_thai_goc: str = "",
+    mo_ta: str = "",
+    payload: Mapping[str, Any] | None = None,
+    actor: str = "system",
+    erp_adapter: Any = None,
+) -> dict[str, Any]:
+    """
+    Điều phối các nghiệp vụ sau khi cập nhật trạng thái đơn thương mại (dùng chung cho
+    webhook, tra cứu chủ động và đối soát): xuất kho bàn giao, COD, công việc sự cố/hoàn/hủy
+    và thông báo Outbox VC-30.
+    """
+    ma_don = str(don["ma_don"])
+    oid = don["id"]
+    da_huy_don = str(don.get("trang_thai") or "") == "da_huy" or str(don.get("trang_thai_thuong_mai") or "") == "da_huy"
+    ket_qua: dict[str, Any] = {"handoff": None, "cod": None, "notification": None}
+
+    # 1. Đã lấy hàng -> xuất kho bàn giao đúng 1 lần trên ERPNext (`ban_giao_xuat_kho`).
+    if st_noi_bo in TRANG_THAI_DA_LAY_HANG and not da_huy_don:
+        ket_qua["handoff"] = await _kich_hoat_ban_giao_neu_can(
+            don,
+            carrier_code=carrier_code,
+            ma_van_don=ma_van_don,
+            erp_adapter=erp_adapter,
+            actor=actor,
+        )
+
+    # 2. Xử lý từng mốc trạng thái nghiệp vụ.
+    if st_noi_bo == InternalShippingStatus.DELIVERED:
+        if da_huy_don:
+            await db.log_event(
+                "shipping.giao_don_da_huy",
+                ref_id=oid,
+                ma_don=ma_don,
+                ma_van_don=ma_van_don,
+                carrier=carrier_code,
+            )
+            await cong_viec.tao_tu_don_hang(
+                ma_don,
+                tieu_de=f"Hãng báo ĐÃ GIAO đơn đã huỷ {ma_don}",
+                mo_ta=(
+                    f"Đơn {ma_don} đã huỷ nhưng {carrier_code.upper()} báo đã giao vận đơn {ma_van_don}. "
+                    "Liên hệ khách để thu tiền hoặc thu hồi hàng và đối chiếu chứng từ ERPNext."
+                )[:1000],
+                khoa=f"don_hang:giao_don_da_huy:{ma_van_don or ma_don}",
+                conversation_id=don.get("conversation_id"),
+                uu_tien="cao",
+            )
+            ket_qua["can_nguoi_xem"] = True
+            return ket_qua
+
+        await db.execute(
+            "UPDATE orders SET trang_thai = 'da_giao', updated_at = now() "
+            "WHERE id = $1 AND trang_thai <> 'da_huy'",
+            oid,
+        )
+        ket_qua["cod"] = await _xu_ly_cod_sau_giao_thanh_cong(
+            don,
+            carrier_code=carrier_code,
+            ma_van_don=ma_van_don,
+            trang_thai_goc=trang_thai_goc,
+            payload=payload,
+            actor=actor,
+        )
+
+    elif st_noi_bo == InternalShippingStatus.CANCELLED:
+        # Hãng báo hủy vận đơn ngoài luồng hủy đơn hàng: KHÔNG tự hủy đơn, KHÔNG giải phóng tồn/voucher.
+        if not da_huy_don:
+            await db.log_event(
+                "shipping.carrier_cancelled_outside_order_cancel",
+                ref_id=oid,
+                actor=actor,
+                ma_don=ma_don,
+                ma_van_don=ma_van_don,
+                carrier=carrier_code,
+                da_lay_hang=bool(don.get("van_don_da_lay_hang")),
+            )
+            nhac_erp = f" ({don['erp_ma_don']})" if don.get("erp_ma_don") else ""
+            await cong_viec.tao_tu_don_hang(
+                ma_don,
+                tieu_de=f"Hãng báo hủy vận đơn {ma_van_don} ngoài luồng hủy đơn ({ma_don})",
+                mo_ta=(
+                    f"Hãng {carrier_code.upper()} báo vận đơn {ma_van_don} của đơn {ma_don}{nhac_erp} đã hủy "
+                    f"ngoài luồng hủy đơn hàng (lý do: {mo_ta or 'không ghi'}). Hệ thống CHỈ ghi nhận trạng thái "
+                    "vận chuyển, KHÔNG tự hủy đơn, KHÔNG giải phóng tồn giữ hoặc hoàn voucher — nhân viên cần kiểm tra và xử lý."
+                )[:1000],
+                khoa=f"don_hang:van_don_huy_ngoai_luong:{ma_don}",
+                conversation_id=don.get("conversation_id"),
+                uu_tien="cao",
+            )
+            ket_qua["can_nguoi_xem"] = True
+        return ket_qua
+
+    elif st_noi_bo == InternalShippingStatus.DELIVERY_FAILED:
+        await db.log_event(
+            "shipping.delivery_alert",
+            ref_id=oid,
+            ma_don=ma_don,
+            ma_van_don=ma_van_don,
+            ly_do=mo_ta or "Giao hàng không thành công",
+        )
+        await cong_viec.tao_tu_van_chuyen(
+            ma_don,
+            tieu_de=f"Gọi khách hẹn giao lại đơn {ma_don}",
+            mo_ta=(
+                f"Hãng {carrier_code.upper()} báo giao không thành công (mã {trang_thai_goc or 'failed'}). "
+                f"Lý do hãng ghi: {mo_ta or 'không ghi'}. Gọi khách hẹn giao lại trước khi hãng hoàn hàng."
+            )[:1000],
+            khoa=f"van_chuyen:that_bai:{ma_van_don}:{trang_thai_goc or 'failed'}",
+            conversation_id=don.get("conversation_id"),
+        )
+
+    elif st_noi_bo == InternalShippingStatus.RETURNING:
+        await db.log_event(
+            "shipping.returning",
+            ref_id=oid,
+            ma_don=ma_don,
+            ma_van_don=ma_van_don,
+            carrier=carrier_code,
+            st_goc=trang_thai_goc,
+        )
+        await cong_viec.tao_tu_don_hang(
+            ma_don,
+            tieu_de=f"Theo dõi đơn đang hoàn về kho {ma_don}",
+            mo_ta=(
+                f"Hãng {carrier_code.upper()} báo vận đơn {ma_van_don} đang trên đường hoàn về kho "
+                f"(mã {trang_thai_goc or 'returning'}). Chưa tác động tồn kho hoặc hoàn tiền."
+            )[:1000],
+            khoa=f"don_hang:dang_hoan:{ma_don}",
+            conversation_id=don.get("conversation_id"),
+            uu_tien="thuong",
+        )
+
+    elif st_noi_bo == InternalShippingStatus.RETURNED:
+        # Không tự nhập lại tồn kho hay hoàn tiền (thuộc CM-06).
+        await db.log_event(
+            "shipping.returned_cho_kiem_hang",
+            ref_id=oid,
+            ma_don=ma_don,
+            ma_van_don=ma_van_don,
+            carrier=carrier_code,
+        )
+        nhac_erp = f" Chứng từ ERPNext: {don['erp_ma_don']}." if don.get("erp_ma_don") else ""
+        await cong_viec.tao_tu_don_hang(
+            ma_don,
+            tieu_de=f"Kiểm tra hàng hoàn đơn {ma_don}",
+            mo_ta=(
+                f"Hãng {carrier_code.upper()} xác nhận đã hoàn vận đơn {ma_van_don} về kho. "
+                "Kiểm tra hàng thực tế và xử lý hoàn hàng/hoàn tiền theo quy trình đổi trả — hệ thống "
+                f"KHÔNG tự nhập lại tồn kho hay hoàn tiền.{nhac_erp}"
+            )[:1000],
+            khoa=f"don_hang:kiem_hang_hoan:{ma_don}",
+            conversation_id=don.get("conversation_id"),
+            uu_tien="cao",
+        )
+
+    # 3. Thông báo khách hàng qua Outbox theo mốc VC-30 (xác định sẵn, chống trùng theo `ma_van_don`).
+    mau_vc30 = _noi_dung_thong_bao_van_chuyen(
+        st_noi_bo,
+        ma_don=ma_don,
+        ma_van_don=ma_van_don,
+        ten_hang=provider_name_hien or NHAN_HANG_VAN_CHUYEN.get(carrier_code, carrier_code.upper()),
+        trang_thai_goc=trang_thai_goc,
+        mo_ta=mo_ta,
+    )
+    if mau_vc30 is not None:
+        ket_qua["notification"] = await _bao_khach(don.get("conversation_id"), mau_vc30[0], mau_vc30[1])
+
+    return ket_qua
 
 
 async def tra_cuu_van_don(ma_tra_cuu: str) -> TrackingResult:
@@ -1311,11 +2066,16 @@ async def tra_cuu_van_don(ma_tra_cuu: str) -> TrackingResult:
                               trang_thai_goc="loi_cau_hinh_csdl", loi=str(exc))
     result = await provider.tra_cuu(ma_van_don)
     if result.ok:
-        await _cap_nhat_ket_qua_tra_cuu_don(
+        await _cap_nhat_trang_thai_van_chuyen_don(
             order,
-            result,
+            result.trang_thai_noi_bo,
             carrier_code=provider.code,
             ma_van_don=ma_van_don,
+            trang_thai_goc=result.trang_thai_goc,
+            mo_ta=result.vi_tri_hien_tai,
+            ngay_du_kien_giao=result.ngay_du_kien_giao,
+            timeline_items=result.lich_su,
+            nguon="tracking",
             ghi_su_kien=False,
         )
     return result
@@ -1706,6 +2466,10 @@ async def tao_van_don_don_hang(
     res_gui: CreateWaybillResult = kq_gui["result"]
 
     if loai == "ok":
+        if not kq_gui.get("idempotent_replay") and res_gui.ma_van_don:
+            await _gui_thong_bao_tao_van_don(
+                kq_gui["don"], ma_van_don=res_gui.ma_van_don, ten_hang=prov.name,
+            )
         return _dinh_dang_phan_hoi_tao_van_don_don_hang(
             don=kq_gui["don"],
             req_row=kq_gui.get("req_row"),
@@ -1849,18 +2613,42 @@ async def tra_cuu_van_don_don_hang(
             ],
         }
         if tr.ok:
-            updated_don, ev_rows = await _cap_nhat_ket_qua_tra_cuu_don(
+            cap_nhat = await _cap_nhat_trang_thai_van_chuyen_don(
                 don,
-                tr,
+                tr.trang_thai_noi_bo,
                 carrier_code=carrier_code,
                 ma_van_don=ma_vd,
+                trang_thai_goc=tr.trang_thai_goc,
+                mo_ta=tr.vi_tri_hien_tai,
+                ngay_du_kien_giao=tr.ngay_du_kien_giao,
+                timeline_items=tr.lich_su,
                 req_row=dict(req_row) if req_row else None,
                 actor=actor_name,
-                live_tracking=live_tracking,
+                payload=live_tracking,
+                nguon="tracking",
                 ghi_su_kien=True,
+                ghi_su_kien_neu_khong_doi=True,
             )
+            updated_don = cap_nhat.get("don")
+            ev_rows = cap_nhat.get("ev_rows") or ev_rows
             if updated_don is not None:
                 don = updated_don
+                if cap_nhat.get("changed") and str(don.get("che_do_giao_dich") or "legacy") == "b1_lean":
+                    await _xu_ly_nghiep_vu_sau_cap_nhat_van_chuyen(
+                        don,
+                        tr.trang_thai_noi_bo,
+                        carrier_code=carrier_code,
+                        provider_name_hien=prov.name,
+                        ma_van_don=ma_vd,
+                        trang_thai_goc=tr.trang_thai_goc,
+                        mo_ta=tr.vi_tri_hien_tai,
+                        payload=live_tracking,
+                        actor=actor_name,
+                        erp_adapter=erp_adapter,
+                    )
+                    don_refresh = await db.fetchrow("SELECT * FROM orders WHERE id = $1", oid)
+                    if don_refresh is not None:
+                        don = dict(don_refresh)
                 if don.get("erp_ma_don") and don.get("erp_van_chuyen_trang_thai") == "pending":
                     res_sync = CreateWaybillResult(
                         ok=True,
@@ -2090,13 +2878,15 @@ async def xu_ly_webhook_van_chuyen(
     payload: dict[str, Any],
     headers: dict[str, Any],
     query_token: str = "",
+    *,
+    erp_adapter: Any = None,
 ) -> dict[str, Any]:
     """
     Xử lý Webhook từ hãng vận chuyển gửi sang:
-      1. Parse & Xác thực chữ ký.
-      2. Ánh xạ về 4 trạng thái nội bộ.
-      3. Cập nhật đơn hàng trong DB.
-      4. Kích hoạt thông báo cho khách hoặc hoàn kho nếu đơn bị hoàn về.
+      1. Xác thực bí mật webhook và parse sự kiện từ adapter hãng.
+      2. Lọc mã chỉ thông tin và mã lạ (giữ nguyên trạng thái đơn).
+      3. Cập nhật trạng thái + lịch sử chống trùng/sai thứ tự; với đơn thương mại
+         nối xuất kho bàn giao (`ban_giao_xuat_kho`), COD, công việc và Outbox VC-30.
     """
     cho_qua, ly_do_chan = kiem_bi_mat_webhook(headers, query_token)
     if not cho_qua:
@@ -2130,23 +2920,6 @@ async def xu_ly_webhook_van_chuyen(
             ma_don=event.ma_don,
         )
         return {"ok": True, "note": "Không tìm thấy đơn hàng trong hệ thống"}
-
-    # Chặn đường webhook legacy tự sửa `orders` hoặc hoàn tồn PostgreSQL trên đơn B1-Lean trước WP-CM-05.
-    if str(order.get("che_do_giao_dich") or "legacy") == "b1_lean":
-        await db.log_event(
-            "shipping.b1_lean_legacy_webhook_blocked",
-            ref_id=order["id"],
-            ma_don=str(order["ma_don"]),
-            ma_van_don=str(order.get("ma_van_don") or event.ma_van_don or ""),
-            carrier=provider_name,
-            st_noi_bo=str(event.trang_thai_noi_bo),
-        )
-        return {
-            "ok": True,
-            "blocked_b1_lean_legacy": True,
-            "ma_don": str(order["ma_don"]),
-            "note": "Đơn B1-Lean chờ dịch vụ vận chuyển WP-CM-05; không tự sửa trạng thái đơn hoặc tồn kho PostgreSQL.",
-        }
 
     st_noi_bo = event.trang_thai_noi_bo
 
@@ -2203,8 +2976,6 @@ async def xu_ly_webhook_van_chuyen(
                     "(không tạo công việc vì đơn đã kết thúc hoặc thiếu thông tin vận đơn)."
                 ),
             }
-        # Nhật ký thôi là không ai biết: kiện có thể đang lạc. Sinh VIỆC cho
-        # người tra trên trang hãng (rà soát 29.10.2026).
         await cong_viec.tao_tu_van_chuyen(
             str(order.get("ma_don") or ""),
             tieu_de=f"Kiểm vận đơn {event.ma_van_don or order.get('ma_don')}: "
@@ -2224,9 +2995,183 @@ async def xu_ly_webhook_van_chuyen(
                 f"{provider_name}. Giữ nguyên trạng thái đơn, cần người kiểm."
             ),
         }
-    ma_don = order["ma_don"]
-    ma_van_don = order["ma_van_don"] or event.ma_van_don
+
+    ma_don = str(order["ma_don"])
+    ma_van_don = str(order.get("ma_van_don") or event.ma_van_don or "").strip()
     event_time = event.thoi_gian or datetime.now(timezone.utc)
+
+    # Đơn thương mại: dùng chung lõi cập nhật trạng thái + tích hợp bàn giao xuất kho, COD, Outbox VC-30.
+    if str(order.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        ma_vd_tren_don = str(order.get("ma_van_don") or "").strip()
+        ma_vd_su_kien = str(event.ma_van_don or "").strip()
+        if ma_vd_tren_don and ma_vd_su_kien and ma_vd_tren_don != ma_vd_su_kien:
+            await db.log_event(
+                "shipping.webhook_ignored",
+                ref_id=order["id"],
+                ma_don=ma_don,
+                ma_van_don=ma_vd_su_kien,
+                ly_do="waybill_mismatch",
+            )
+            return {
+                "ok": True,
+                "ignored": True,
+                "ly_do": "waybill_mismatch",
+                "note": "Mã vận đơn trong webhook không khớp vận đơn gắn trên đơn hàng",
+            }
+        actor_wh = f"webhook:{provider_name}"
+        da_huy_don = str(order.get("trang_thai") or "") == "da_huy" or str(order.get("trang_thai_thuong_mai") or "") == "da_huy"
+        if da_huy_don and st_noi_bo == InternalShippingStatus.DELIVERED:
+            kq_anom = await _xu_ly_nghiep_vu_sau_cap_nhat_van_chuyen(
+                order,
+                st_noi_bo,
+                carrier_code=provider_name,
+                provider_name_hien=provider.name,
+                ma_van_don=ma_van_don,
+                trang_thai_goc=event.trang_thai_goc,
+                mo_ta=event.mo_ta,
+                payload=event.du_lieu_goc,
+                actor=actor_wh,
+                erp_adapter=erp_adapter,
+            )
+            return {
+                "ok": True,
+                "can_nguoi_xem": True,
+                "ma_don": ma_don,
+                "ma_van_don": ma_van_don,
+                "note": "Đơn đã huỷ mà hãng báo đã giao — giữ trạng thái, đã sinh việc.",
+                **kq_anom,
+            }
+
+        cap_nhat = await _cap_nhat_trang_thai_van_chuyen_don(
+            order,
+            st_noi_bo,
+            carrier_code=provider_name,
+            ma_van_don=ma_van_don,
+            trang_thai_goc=event.trang_thai_goc,
+            mo_ta=event.mo_ta,
+            event_time=event_time,
+            actor=actor_wh,
+            payload=event.du_lieu_goc,
+            nguon="webhook",
+            kiem_thu_tu_thoi_gian=True,
+            ghi_su_kien=True,
+        )
+        if not cap_nhat["changed"]:
+            don_hien = cap_nhat.get("don") or order
+            # Trường hợp đơn đã chuyển `delivered` trước đó (chưa có xác nhận COD) và hãng gửi tiếp
+            # webhook xác nhận đối soát/chuyển tiền COD (VD: GHN kèm CODTransferDate, GHTK status_id=6).
+            if (
+                cap_nhat["reason"] == "duplicate"
+                and st_noi_bo == InternalShippingStatus.DELIVERED
+                and not da_huy_don
+                and don_hien.get("cod_hang_bao_da_thu_vnd") is None
+                and _trich_so_tien_cod_xac_nhan_tu_hang(
+                    event.du_lieu_goc,
+                    carrier_code=provider_name,
+                    trang_thai_goc=event.trang_thai_goc,
+                )
+                is not None
+            ):
+                cod_res = await _xu_ly_cod_sau_giao_thanh_cong(
+                    don_hien,
+                    carrier_code=provider_name,
+                    ma_van_don=ma_van_don,
+                    trang_thai_goc=event.trang_thai_goc,
+                    payload=event.du_lieu_goc,
+                    actor=actor_wh,
+                )
+                await doi_soat.ghi_su_kien_van_chuyen(
+                    db.pool(),
+                    order_id=don_hien["id"],
+                    ma_don=ma_don,
+                    provider=provider_name,
+                    event_type="tracking_checked",
+                    ma_van_don=ma_van_don or None,
+                    client_order_code=ma_don,
+                    carrier_status=event.trang_thai_goc or st_noi_bo.value,
+                    internal_status=st_noi_bo.value,
+                    description=(event.mo_ta or "Hãng xác nhận đối soát COD")[:500],
+                    actor=actor_wh,
+                    payload=dict(event.du_lieu_goc or {}),
+                    occurred_at=event_time,
+                )
+                return {
+                    "ok": True,
+                    "ignored": False,
+                    "ly_do": "cod_confirmation_recorded",
+                    "ma_don": ma_don,
+                    "ma_van_don": ma_van_don,
+                    "trang_thai_noi_bo": st_noi_bo.value,
+                    "trang_thai_van_chuyen": don_hien.get("trang_thai_van_chuyen"),
+                    "cod": cod_res,
+                }
+            # Trường hợp trạng thái đã cập nhật trước đó nhưng xuất kho chưa từng được phát lệnh (chưa có DN).
+            if (
+                cap_nhat["reason"] == "duplicate"
+                and st_noi_bo in TRANG_THAI_DA_LAY_HANG
+                and not da_huy_don
+                and str(don_hien.get("trang_thai_giu_hang") or "") == "da_giu_du"
+                and not don_hien.get("erp_delivery_note")
+            ):
+                handoff_retry = await _kich_hoat_ban_giao_neu_can(
+                    don_hien,
+                    carrier_code=provider_name,
+                    ma_van_don=ma_van_don,
+                    erp_adapter=erp_adapter,
+                    actor=actor_wh,
+                )
+                return {
+                    "ok": True,
+                    "ignored": True,
+                    "ly_do": "duplicate_status_handoff_checked",
+                    "ma_don": ma_don,
+                    "ma_van_don": ma_van_don,
+                    "handoff": handoff_retry,
+                }
+            await db.log_event(
+                "shipping.webhook_ignored",
+                ref_id=order["id"],
+                ma_don=ma_don,
+                ma_van_don=ma_van_don,
+                ly_do=cap_nhat["reason"] or "duplicate_or_stale",
+                event_time=event_time.isoformat(),
+            )
+            return {
+                "ok": True,
+                "ignored": True,
+                "ly_do": cap_nhat["reason"],
+                "note": "Webhook trùng, cũ hoặc chuyển trạng thái không hợp lệ",
+            }
+
+        don_sau = cap_nhat["don"]
+        await db.log_event(
+            "shipping.status_changed",
+            ref_id=order["id"],
+            ma_don=ma_don,
+            ma_van_don=ma_van_don,
+            st_goc=event.trang_thai_goc,
+            st_noi_bo=st_noi_bo.value,
+        )
+        kq_nv = await _xu_ly_nghiep_vu_sau_cap_nhat_van_chuyen(
+            don_sau,
+            st_noi_bo,
+            carrier_code=provider_name,
+            provider_name_hien=provider.name,
+            ma_van_don=ma_van_don,
+            trang_thai_goc=event.trang_thai_goc,
+            mo_ta=event.mo_ta,
+            payload=event.du_lieu_goc,
+            actor=actor_wh,
+            erp_adapter=erp_adapter,
+        )
+        return {
+            "ok": True,
+            "ma_don": ma_don,
+            "ma_van_don": ma_van_don,
+            "trang_thai_noi_bo": st_noi_bo.value,
+            "trang_thai_van_chuyen": don_sau.get("trang_thai_van_chuyen"),
+            **kq_nv,
+        }
 
     da_lay_hang = st_noi_bo in TRANG_THAI_DA_LAY_HANG
 

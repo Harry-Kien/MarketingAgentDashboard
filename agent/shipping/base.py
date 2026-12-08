@@ -15,6 +15,7 @@ Chúng khai ở `models.InternalShippingStatus`.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
 from typing import Any, ClassVar
 
 from .models import (
@@ -80,6 +81,19 @@ _nap(InternalShippingStatus.CANCELLED,
 _nap(InternalShippingStatus.DELIVERY_FAILED,
      "delivery_fail", "delivery_failed", "failed", "fail", "exception",
      "damage", "lost", "khach_hen_lai", "that_bai", "khong_giao_duoc")
+
+
+def doc_thoi_gian_webhook(raw_time: Any) -> datetime:
+    """Đọc mốc thời gian từ payload webhook hãng (fallback UTC hiện tại nếu thiếu/sai định dạng)."""
+    if raw_time:
+        try:
+            parsed = datetime.fromisoformat(str(raw_time).strip().replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed
+        except (TypeError, ValueError):
+            pass
+    return datetime.now(timezone.utc)
 
 
 def anh_xa_trang_thai(ma_hang: str) -> tuple[InternalShippingStatus | None, str]:

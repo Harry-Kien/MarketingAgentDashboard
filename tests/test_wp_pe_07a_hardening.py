@@ -808,7 +808,9 @@ def test_v04_co_lap_duong_ghi_legacy_khoi_don_b1_lean_va_giu_nguyen_don_legacy(m
                 {},
                 query_token="test-sec-v04",
             )
-            assert kq_wh.get("blocked_b1_lean_legacy") is True
+            assert kq_wh.get("ok") is True
+            assert kq_wh.get("trang_thai_van_chuyen") == "da_huy_van_don"
+            assert kq_wh.get("can_nguoi_xem") is True
             assert await dong_bo_van_don.cho_thu_lai(ma_don_conf_b1) is False
             assert await dong_bo_van_don._nhan_viec(ma_don_conf_b1) is None
 

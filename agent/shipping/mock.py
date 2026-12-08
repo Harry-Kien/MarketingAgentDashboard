@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .base import BaseShippingProvider
+from .base import BaseShippingProvider, doc_thoi_gian_webhook
 from .models import (
     CancelWaybillResult,
     ClientCodeLookupResult,
@@ -246,6 +246,6 @@ class MockShippingProvider(BaseShippingProvider):
             trang_thai_goc=carrier_status,
             trang_thai_noi_bo=internal_status,
             mo_ta=str(body.get("Description") or body.get("mo_ta") or ""),
-            thoi_gian=datetime.now(timezone.utc),
+            thoi_gian=doc_thoi_gian_webhook(body.get("Time") or body.get("time") or body.get("action_time")),
             du_lieu_goc=body,
         )

@@ -76,6 +76,7 @@ data/uvicorn.log.err
 
 # Ban sao luu: chua du lieu that, KHONG len repo cong khai
 data/backup/
+/backups/
 
 # Trạng thái và nhật ký người canh bên ngoài — dữ liệu chạy, không phải mã.
 data/.canh_gac_ngoai
@@ -93,6 +94,10 @@ node_modules/
 .playwright-cli/
 output/
 .ruff_cache/
+# File do do phu pytest-cov sinh tu dong, khong dua vao Git
+.coverage
+.coverage.*
+htmlcov/
 
 # Verify token đọc ra từ vault để dán vào Meta. Đọc xong nên xoá.
 data/verify-token.txt

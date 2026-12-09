@@ -127,7 +127,7 @@ DICH_VU_LICH_SU_KET_NOI: frozenset[str] = (
 
 def dich_vu_ket_noi_cua_khoa(khoa: str) -> str | None:
     """Khoá thuộc dịch vụ Kết nối & Tích hợp nào; khoá nghiệp vụ (SLA, CSAT...) trả None."""
-    if khoa == "SHIPPING_PROVIDER":
+    if khoa in ("SHIPPING_PROVIDER", "SHIPPING_WEBHOOK_SECRET"):
         return "van_chuyen"
     for d in DICH_VU.values():
         if khoa in d.khoa:
@@ -942,5 +942,35 @@ def url_cong_khai(duong: str) -> str:
 
 def bi_mat_webhook_van_chuyen() -> dict[str, Any]:
     """Trạng thái bí mật webhook vận chuyển — chỉ bốn ký tự cuối, không hơn."""
-    v = (settings.shipping_webhook_secret or "").strip()
-    return {"da_dat": bool(v), "hien": cau_hinh_dong.duoi(v) if v else ""}
+    v = (cau_hinh_dong.lay("SHIPPING_WEBHOOK_SECRET") or "").strip()
+    return {
+        "da_dat": bool(v),
+        "hien": cau_hinh_dong.duoi(v) if v else "",
+        "nguon": cau_hinh_dong.nguon("SHIPPING_WEBHOOK_SECRET"),
+    }
+
+
+def canh_bao_webhook_van_chuyen() -> list[str]:
+    """Cảnh báo vận hành khi PUBLIC_BASE_URL là localhost/không phải HTTPS hoặc thiếu webhook secret."""
+    canh_bao: list[str] = []
+    base = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip()
+    if not base:
+        canh_bao.append(
+            "Chưa thiết lập địa chỉ máy chủ công khai (PUBLIC_BASE_URL). "
+            "Hãng vận chuyển không thể gọi webhook vào localhost."
+        )
+    else:
+        low = base.lower()
+        la_local = any(h in low for h in ("localhost", "127.0.0.1", "0.0.0.0", "[::1]"))
+        if la_local or not low.startswith("https://"):
+            canh_bao.append(
+                "Địa chỉ máy chủ công khai đang dùng localhost hoặc chưa phải HTTPS — "
+                "hãng vận chuyển sẽ không thể gửi webhook về hệ thống."
+            )
+    bm = bi_mat_webhook_van_chuyen()
+    if not bm["da_dat"]:
+        canh_bao.append(
+            "Chưa thiết lập token bảo mật webhook (SHIPPING_WEBHOOK_SECRET) — "
+            "mọi webhook nhận vào đang bị từ chối."
+        )
+    return canh_bao

@@ -97,7 +97,8 @@ def test_node_hash_routing_parser_va_chong_trung():
         const rTabCu = _giaiMaHash("#/nhatky");
         const rSai = _giaiMaHash("#/khong-ton-tai/abc");
         const rRongId = _giaiMaHash("#/donhang?order=");
-        const rHopLe = _giaiMaHash("#/donhang?order=12345&otab=van_chuyen");
+        const rHopLe = _giaiMaHash("#/donhang?order=12345&otab=lich_su");
+        const rTabCuVanChuyen = _giaiMaHash("#/donhang?order=12345&otab=van_chuyen");
 
         // TC-NAV-12: gọi doiMan cùng màn 2 lần chỉ push 1 lần
         const pTruoc = pushed.length;
@@ -110,7 +111,7 @@ def test_node_hash_routing_parser_va_chong_trung():
         listeners.hashchange();
         const hcSau = replaced.length - hcTruoc;
 
-        console.log(JSON.stringify({ rCu, rTabCu, rSai, rRongId, rHopLe, pSau, hcSau, hash: location.hash }));
+        console.log(JSON.stringify({ rCu, rTabCu, rSai, rRongId, rHopLe, rTabCuVanChuyen, pSau, hcSau, hash: location.hash }));
         """
     )
     r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=20)
@@ -120,7 +121,8 @@ def test_node_hash_routing_parser_va_chong_trung():
     assert out["rTabCu"] == {"view": "hethong", "tab": "ht-nhat-ky", "conv": "", "contact": "", "order": "", "otab": "tong_quan", "task": ""}
     assert out["rSai"] == {"invalid": True}
     assert out["rRongId"] == {"invalid": True}
-    assert out["rHopLe"]["order"] == "12345" and out["rHopLe"]["otab"] == "van_chuyen"
+    assert out["rHopLe"]["order"] == "12345" and out["rHopLe"]["otab"] == "lich_su"
+    assert out["rTabCuVanChuyen"]["order"] == "12345" and out["rTabCuVanChuyen"]["otab"] == "tong_quan"
     assert out["pSau"] == 1
     assert out["hcSau"] == 0
     assert out["hash"] == "#/donhang"
@@ -469,14 +471,14 @@ def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
             page.wait_for_function("() => location.hash === '#/hethong/ht-nhat-ky'")
 
             # TC-NAV-05 + TC-NAV-02 Task detail: F5 reload restores deep URL (tab + detail)
-            page.goto(f"{base}/#/donhang?order={ord_a}&otab=van_chuyen", wait_until="load")
+            page.goto(f"{base}/#/donhang?order={ord_a}&otab=lich_su", wait_until="load")
             page.wait_for_function(f"() => typeof dhState !== 'undefined' && dhState.openId === '{ord_a}'")
-            expect(page.locator('#orderDetail .dh-tab[data-otab="van_chuyen"]')).to_have_class(
+            expect(page.locator('#orderDetail .dh-tab[data-otab="lich_su"]')).to_have_class(
                 __import__("re").compile(r"is-on")
             )
             page.reload(wait_until="load")
             page.wait_for_function(f"() => typeof dhState !== 'undefined' && dhState.openId === '{ord_a}'")
-            assert page.evaluate("location.hash") == f"#/donhang?order={ord_a}&otab=van_chuyen"
+            assert page.evaluate("location.hash") == f"#/donhang?order={ord_a}&otab=lich_su"
 
             page.goto(f"{base}/#/congviec/cv-danh-sach", wait_until="load")
             page.wait_for_function("() => typeof cvx !== 'undefined' && location.hash === '#/congviec/cv-danh-sach'")

@@ -17,6 +17,7 @@ LUẬT CỦA CẢ TỆP
 from __future__ import annotations
 
 import json
+import secrets
 import time
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -25,6 +26,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from agent import cau_hinh_dong, db
@@ -895,15 +897,27 @@ def the_dich_vu(
         the["ho_tro_xac_minh_truoc_oauth"] = ma != "ung_dung_zalo_oa"
     if d.webhook:
         bm = kn.bi_mat_webhook_van_chuyen() if d.webhook.bi_mat_url else None
+        base_url = (
+            "" if cau_hinh_dong.loi_doc("PUBLIC_BASE_URL")
+            else (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+        )
         url = kn.url_cong_khai(d.webhook.duong)
         if bm is not None:
             url += "?token=" + (bm["hien"] or "<chưa đặt SHIPPING_WEBHOOK_SECRET>")
+        canh_bao = kn.canh_bao_webhook_van_chuyen() if d.webhook.bi_mat_url else []
         the["webhook"] = {
-            "url": url, "xac_minh": d.webhook.xac_minh, "su_kien": list(d.webhook.su_kien),
-            "bi_mat": bm, "thong_ke": tk_webhook.get(ma, {}),
-            "lay_bi_mat": ("Bí mật đầy đủ không hiện trên dashboard. Lấy trong .env "
-                           "(SHIPPING_WEBHOOK_SECRET) hoặc sinh mới bằng: "
-                           "python -m scripts.sinh_token SHIPPING_WEBHOOK_SECRET"),
+            "url": url,
+            "duong_dan": d.webhook.duong,
+            "dia_chi_cong_khai": base_url,
+            "xac_minh": d.webhook.xac_minh,
+            "su_kien": list(d.webhook.su_kien),
+            "bi_mat": bm,
+            "canh_bao": canh_bao,
+            "co_the_sao_chep_url": bool(bm is not None and bm["da_dat"] and base_url),
+            "thong_ke": tk_webhook.get(ma, {}),
+            "lay_bi_mat": (
+                "Bí mật được mã hóa trong CSDL (hoặc .env) và không hiển thị lại đầy đủ trên màn hình."
+            ),
         }
     return the
 
@@ -1308,6 +1322,100 @@ async def dat_su_dung_van_chuyen(
         "truoc": hien_dung or "none",
         "nguon": cau_hinh_dong.nguon("SHIPPING_PROVIDER"),
     }
+
+
+class CapNhatWebhookVanChuyenIn(BaseModel):
+    public_base_url: str | None = None
+    webhook_secret: str | None = None
+    sinh_moi: bool = False
+
+
+class SaoChepUrlWebhookIn(BaseModel):
+    hang: Literal["ghn", "ghtk"]
+
+
+@router.put("/van-chuyen/webhook")
+async def cap_nhat_webhook_van_chuyen(
+    body: CapNhatWebhookVanChuyenIn,
+    user: dict = Depends(can_quyen("cau_hinh.sua")),
+) -> dict[str, Any]:
+    """Cấu hình địa chỉ công khai và/hoặc đặt/sinh token bảo mật webhook vận chuyển qua vault hiện có."""
+    await cau_hinh_dong.dong_bo(khoa=("PUBLIC_BASE_URL", "SHIPPING_WEBHOOK_SECRET"), nem_loi=False)
+    if not cau_hinh_dong.vault_san_sang():
+        raise HTTPException(
+            503,
+            "Máy chủ chưa bật mã hóa bí mật (thiếu CREDENTIAL_MASTER_KEYS) nên chưa thể lưu qua Dashboard.",
+        )
+
+    hop_le: dict[str, str] = {}
+    if body.public_base_url is not None and body.public_base_url.strip():
+        try:
+            hop_le["PUBLIC_BASE_URL"] = cau_hinh_dong.kiem_gia_tri("PUBLIC_BASE_URL", body.public_base_url)
+        except cau_hinh_dong.KhoaKhongHopLe as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    if body.sinh_moi:
+        hop_le["SHIPPING_WEBHOOK_SECRET"] = secrets.token_urlsafe(32)
+    elif body.webhook_secret is not None and body.webhook_secret.strip():
+        try:
+            hop_le["SHIPPING_WEBHOOK_SECRET"] = cau_hinh_dong.kiem_gia_tri(
+                "SHIPPING_WEBHOOK_SECRET", body.webhook_secret
+            )
+        except cau_hinh_dong.KhoaKhongHopLe as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    if not hop_le:
+        raise HTTPException(422, "Vui lòng nhập địa chỉ công khai, token bảo mật mới hoặc chọn sinh token mới.")
+
+    actor = _actor(user)
+    try:
+        da_luu = await cau_hinh_dong.dat_nhom(hop_le, sua_boi=actor)
+    except cau_hinh_dong.VaultChuaSanSang as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+    # Chỉ ghi tên trường đã đổi, tuyệt đối không ghi giá trị bí mật vào log/events.
+    await db.log_event(
+        "van_chuyen.cap_nhat_webhook",
+        actor=actor,
+        truong=sorted(da_luu),
+        sinh_moi=bool(body.sinh_moi),
+    )
+    bm = kn.bi_mat_webhook_van_chuyen()
+    return {
+        "ok": True,
+        "da_luu": da_luu,
+        "dia_chi_cong_khai": (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/"),
+        "bi_mat": bm,
+        "canh_bao": kn.canh_bao_webhook_van_chuyen(),
+    }
+
+
+@router.post("/van-chuyen/webhook/sao-chep-url")
+async def sao_chep_url_webhook_van_chuyen(
+    body: SaoChepUrlWebhookIn,
+    user: dict = Depends(can_quyen("cau_hinh.sua")),
+) -> JSONResponse:
+    """Ghép URL webhook đầy đủ theo hãng để quản trị viên sao chép (chỉ trả theo thao tác chủ động, không cache)."""
+    await cau_hinh_dong.dong_bo(khoa=("PUBLIC_BASE_URL", "SHIPPING_WEBHOOK_SECRET"), nem_loi=False)
+    base = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    secret = (cau_hinh_dong.lay("SHIPPING_WEBHOOK_SECRET") or "").strip()
+    if not base:
+        raise HTTPException(422, "Chưa cấu hình địa chỉ máy chủ công khai (PUBLIC_BASE_URL).")
+    if not secret:
+        raise HTTPException(422, "Chưa thiết lập token bảo mật webhook (SHIPPING_WEBHOOK_SECRET).")
+
+    d = kn.lay_dich_vu(body.hang)
+    assert d.webhook is not None
+    full_url = f"{base}{d.webhook.duong}?token={secret}"
+    await db.log_event(
+        "van_chuyen.sao_chep_url_webhook",
+        actor=_actor(user),
+        hang=body.hang,
+    )
+    return JSONResponse(
+        content={"ok": True, "hang": body.hang, "url": full_url},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.put("/dich-vu/{ma}")

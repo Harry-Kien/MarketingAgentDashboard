@@ -53,6 +53,7 @@ const QUYEN_MAN = {
   hoithoai: ["hoi_thoai.doc"],
   khachhang: ["khach.doc"],
   donhang: ["don.doc"],
+  vanchuyen: ["van_chuyen.doc"],
   kho: ["kho.doc"],        // quyền riêng từ 0058 (trước dùng don.doc)
   nhansu: ["nguoi_dung.doc"],
   sohieu: ["bao_cao.doc"],
@@ -345,6 +346,9 @@ function urlHashHienTai() {
     p.set("order", String(dhState.openId));
     if (dhState.tab && dhState.tab !== "tong_quan") p.set("otab", String(dhState.tab));
   }
+  if (ten === "vanchuyen" && typeof vcState !== "undefined" && vcState.openOrderId) {
+    p.set("order", String(vcState.openOrderId));
+  }
   if (ten === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && typeof cvx !== "undefined" && cvx.moId) {
     p.set("task", String(cvx.moId));
   }
@@ -389,7 +393,7 @@ function _giaiMaHash(rawHash) {
   const contact = _idHopLe(p.get("contact"));
   const order = _idHopLe(p.get("order"));
   const otabRaw = p.get("otab") || "";
-  const otab = otabRaw === "erp" ? "lich_su" : (["tong_quan", "van_chuyen", "lich_su"].includes(otabRaw) ? otabRaw : "tong_quan");
+  const otab = otabRaw === "erp" ? "lich_su" : (["tong_quan", "lich_su"].includes(otabRaw) ? otabRaw : "tong_quan");
   const task = _idHopLe(p.get("task"));
   if ((p.has("conv") && !conv) || (p.has("contact") && !contact)
     || (p.has("order") && !order) || (p.has("task") && !task)) {
@@ -441,6 +445,9 @@ function _dongNganHoacQuayLai(baseHash) {
 function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
   if (truView !== "donhang" || !giuIds.order) {
     if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none" });
+  }
+  if (truView !== "vanchuyen" || !giuIds.order) {
+    if (typeof window.vcDongChiTietVanDon === "function") window.vcDongChiTietVanDon({ lichSu: "none" });
   }
   if (truView !== "sanpham") {
     if (typeof window.spDongNganSanPham === "function") window.spDongNganSanPham();
@@ -536,6 +543,8 @@ function _apDungHash(rawHash, tuSuKien = false) {
           if (typeof dhVeChiTiet === "function") dhVeChiTiet();
         }
       });
+    } else if (r.view === "vanchuyen" && r.order && typeof window.vcMoChiTietVanDon === "function") {
+      window.vcMoChiTietVanDon(r.order, { lichSu: "none" });
     } else if (r.view === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && r.task) {
       if (typeof cvxTaiChiTiet === "function") {
         cvxTaiChiTiet(r.task, true, { lichSu: "none" });

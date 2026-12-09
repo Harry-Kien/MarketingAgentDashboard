@@ -161,6 +161,7 @@ const DH_TRUC_META = {
 const DH_DOI_SOAT_COD_LABEL = {
   khong_ap_dung: "Không áp dụng COD",
   chua_thu_ho: "Chưa thu hộ COD",
+  cho_thu_ho: "Chờ thu hộ / chưa xác nhận COD",
   hang_bao_da_thu_cho_doi_soat: "Hãng báo đã thu (chờ đối soát tiền thực nhận)",
   da_doi_soat: "Đã đối soát quyết toán COD",
   lech_doi_soat: "Lệch đối soát COD",
@@ -203,6 +204,12 @@ const dhState = {
   menuMoId: "",
   openId: null,
   detail: null,
+  detailFingerprint: "",
+  renderedOrderId: null,
+  renderedTab: null,
+  shipAccOpenOrderId: null,
+  erpAccOpenOrderId: null,
+  techAccOpenOrderId: null,
   tab: "tong_quan",
   cheDoSua: false,
   quayVe: null,
@@ -377,15 +384,39 @@ function dhCapNhatChieuCaoToolbar() {
 
 /* ---------------- 4 Thẻ thống kê KPI & Bảng 9 cột Đơn hàng (Mục 3.1) ---------------- */
 
+function dhGioNgan(iso) {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleTimeString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour: "2-digit", minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+function dhNgayNgan(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleDateString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      day: "2-digit", month: "2-digit", year: "numeric",
+    });
+  } catch {
+    return "";
+  }
+}
+
 function dhVeKpi(kpis) {
   const box = $("#orderKpi");
   if (!box) return;
   if (!kpis) {
     box.innerHTML = [
       ["Tổng đơn", "—", "Đang tải dữ liệu đơn hàng"],
-      ["Chờ duyệt", "—", "Chưa lập Sales Order · 0 giữ hàng"],
-      ["Đã chốt", "—", "Đã đồng bộ ERPNext ổn định"],
-      ["Cần xử lý", "—", "Chờ duyệt · đối soát · hoàn tiền · giao lỗi"],
+      ["Đã xác nhận", "—", "Đơn đã xác nhận đang xử lý"],
+      ["Đã giao hàng", "—", "Đã giao thành công tới khách"],
+      ["Cần xử lý", "—", "Đối soát · hoàn tiền · giao lỗi"],
     ].map(([nhan, val, phu]) => `
       <div class="readout__cell readout__cell--tinh">
         <span class="readout__label">${esc(nhan)}</span>
@@ -395,11 +426,15 @@ function dhVeKpi(kpis) {
     return;
   }
 
+  const phuCanXuLy = kpis.cho_doi_soat_lenh > 0
+    ? `${num(kpis.cho_doi_soat_lenh)} đơn chờ đối soát`
+    : (kpis.cho_duyet > 0 ? `${num(kpis.cho_duyet)} đơn chờ duyệt cũ` : "cần nhân viên kiểm tra");
+
   const the = [
     ["all", "Tổng đơn", num(kpis.tong_don), "trong phạm vi kênh được phân quyền", false],
-    ["cho_duyet", "Chờ duyệt", num(kpis.cho_duyet), "chưa giữ tồn · chờ phê duyệt", Number(kpis.cho_duyet) > 0],
-    ["da_chot", "Đã chốt", num(kpis.da_chot), "đã xác nhận & đồng bộ ERPNext", false],
-    ["can_xu_ly", "Cần xử lý", num(kpis.can_xu_ly), kpis.cho_doi_soat_lenh > 0 ? `${num(kpis.cho_doi_soat_lenh)} đơn chờ đối soát lệnh` : "cần nhân viên kiểm tra", Number(kpis.can_xu_ly) > 0],
+    ["da_chot", "Đã xác nhận", num(kpis.da_chot), "đơn đã xác nhận đang xử lý", false],
+    ["da_giao", "Đã giao hàng", num(kpis.da_giao), "đã giao thành công tới khách", false],
+    ["can_xu_ly", "Cần xử lý", num(kpis.can_xu_ly), phuCanXuLy, Number(kpis.can_xu_ly) > 0],
   ];
 
   box.innerHTML = the.map(([ma, nhan, val, phu, canhBao]) => {
@@ -423,18 +458,12 @@ function dhVeTrangThaiTongHop(o) {
     rowCls = "is-alert";
   } else if (ax.phe_duyet === "cho_duyet") {
     the.push('<span class="tag tag--duyet">Chờ duyệt</span>');
-    the.push('<span class="dh-sub">Chưa giữ hàng</span>');
     rowCls = "is-warn";
   } else if (ax.thuong_mai === "da_huy") {
     the.push('<span class="tag tag--huy">Đã hủy</span>');
   } else {
     the.push(dhTheTruc("thuong_mai", ax.thuong_mai || "da_xac_nhan"));
-    if (ax.giu_hang === "da_giu_du") {
-      the.push('<span class="dh-sub">Đã giữ 100% tồn</span>');
-    } else if (ax.giu_hang === "da_xuat_kho") {
-      the.push('<span class="dh-sub">Đã xuất kho</span>');
-    } else if (ax.giu_hang === "cho_xuat_kho_ban_giao") {
-      the.push('<span class="dh-sub">Chờ xuất kho bàn giao</span>');
+    if (ax.giu_hang === "cho_xuat_kho_ban_giao") {
       rowCls = rowCls || "is-warn";
     }
   }
@@ -462,11 +491,9 @@ function dhVeOThanhToan(o) {
   const conLai = Number(fin.remaining_payable_vnd || 0);
   const the = [dhTheTruc("thanh_toan", ax.thanh_toan || "chua_thanh_toan")];
   if (daThu > 0 && conLai > 0) {
-    the.push(`<span class="dh-sub">Đã thu ${esc(vnd0(daThu))} · Còn ${esc(vnd0(conLai))}</span>`);
-  } else if (daThu > 0) {
-    the.push(`<span class="dh-sub">Thực nhận ${esc(vnd0(daThu))}</span>`);
-  } else if (fin.trang_thai_doi_soat_cod === "hang_bao_da_thu_cho_doi_soat") {
-    the.push('<span class="dh-sub">Hãng báo đã thu COD · chờ đối soát</span>');
+    the.push(`<span class="dh-sub">Còn ${esc(vnd0(conLai))}</span>`);
+  } else if (daThu === 0 && fin.trang_thai_doi_soat_cod === "hang_bao_da_thu_cho_doi_soat") {
+    the.push('<span class="dh-sub">COD chờ đối soát</span>');
   }
   return `<div class="kho-tt-stack">${the.join("")}</div>`;
 }
@@ -480,8 +507,8 @@ function dhVeOVanChuyen(o) {
   }
   const the = [dhTheTruc("van_chuyen", ax.van_chuyen || "chua_tao_van_don")];
   if (sh.ma_van_don) {
-    const hang = sh.don_vi_van_chuyen ? `${String(sh.don_vi_van_chuyen).toUpperCase()} · ` : "";
-    the.push(`<span class="dh-sub mono">${esc(hang + sh.ma_van_don)}</span>`);
+    const hangTxt = sh.don_vi_van_chuyen ? `${String(sh.don_vi_van_chuyen).toUpperCase()} · ` : "";
+    the.push(`<span class="dh-sub dh-sub--ma-vd mono" title="${esc(hangTxt + sh.ma_van_don)}">${esc(sh.ma_van_don)}</span>`);
   }
   return `<div class="kho-tt-stack">${the.join("")}</div>`;
 }
@@ -572,13 +599,12 @@ function dhVeDanhSach() {
     return `
       <tr class="dh-tr ${tt.rowCls}${dhState.openId === o.id ? " is-on" : ""}" data-dh-row="${esc(o.id)}">
         <td class="dh-ma">
-          <button type="button" class="nk-act-btn mono" data-dh-xem="${esc(o.id)}">${esc(o.ma_don)}</button>
-          <div class="dh-sub">${o.erp_ma_don ? `${esc(o.erp_ma_don)} · rev ${num(o.erp_order_revision)}` : `${num(o.total_qty)} SP · chưa lập SO`}</div>
+          <button type="button" class="nk-act-btn mono" data-dh-xem="${esc(o.id)}" title="${esc(o.ma_don)}">${esc(o.ma_don)}</button>
+          <div class="dh-sub">${num(o.total_qty)} sản phẩm</div>
         </td>
-        <td>
+        <td class="dh-khach-col">
           <div class="dh-khach">${esc(rec.receiver_name || c360?.display_name || "Khách hàng")}</div>
           <div class="dh-sub mono">${esc(rec.receiver_phone || c360?.primary_phone || "—")}</div>
-          ${khacNguoiNhan ? `<div class="dh-sub">Hồ sơ: ${esc(c360.display_name)}</div>` : ""}
         </td>
         <td>${kenhHtml}</td>
         <td>${tt.html}</td>
@@ -589,12 +615,17 @@ function dhVeDanhSach() {
           ${uuDaiSub}
         </td>
         <td class="dh-time">
-          <div>${esc(typeof clock === "function" ? clock(o.created_at) : dhFullTime(o.created_at))}</div>
-          <div class="dh-sub">${esc(dhFullTime(o.created_at))}</div>
+          <div>${esc(dhGioNgan(o.created_at))}</div>
+          <div class="dh-sub">${esc(dhNgayNgan(o.created_at))}</div>
         </td>
-        <td class="is-act kho-act-col">
-          <div class="kho-act-wrap">
-            <button type="button" class="btn btn--sm btn--ghost" data-dh-xem="${esc(o.id)}">Xem chi tiết</button>
+        <td class="is-act dh-act-col">
+          <div class="kho-act-wrap dh-act-wrap">
+            <button type="button" class="btn btn--sm btn--ghost dh-act-icon" data-dh-xem="${esc(o.id)}" title="Xem chi tiết" aria-label="Xem chi tiết đơn ${esc(o.ma_don)}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
             ${act.can_amend && coSua ? `<button type="button" class="btn btn--sm" data-dh-sua="${esc(o.id)}">Sửa</button>` : ""}
             ${menuHtml}
           </div>
@@ -615,7 +646,7 @@ function dhVeDanhSach() {
         <div class="dh-card__top">
           <div>
             <b class="mono">${esc(o.ma_don)}</b>
-            <div class="dh-sub">${o.erp_ma_don ? `${esc(o.erp_ma_don)} · rev ${num(o.erp_order_revision)}` : "Chưa lập Sales Order"}</div>
+            <div class="dh-sub">${num(o.total_qty)} sản phẩm</div>
           </div>
           ${tt.html}
         </div>
@@ -639,19 +670,19 @@ function dhVeDanhSach() {
   }).join("");
 
   dsEl.innerHTML = `
-    <div class="dh-table-wrap">
-      <table class="dh-table">
+    <div class="dh-table-wrap dh-orders-wrap">
+      <table class="dh-table dh-orders-table">
         <thead>
           <tr>
-            <th>Mã đơn</th>
-            <th>Khách hàng</th>
-            <th>Kênh</th>
-            <th>Trạng thái</th>
-            <th>Thanh toán</th>
-            <th>Vận chuyển</th>
-            <th class="is-num">Tổng tiền</th>
-            <th>Thời gian</th>
-            <th class="is-act kho-act-col">Thao tác</th>
+            <th class="dh-col-ma">Mã đơn</th>
+            <th class="dh-col-khach">Khách hàng</th>
+            <th class="dh-col-kenh">Kênh</th>
+            <th class="dh-col-tt">Trạng thái</th>
+            <th class="dh-col-pay">Thanh toán</th>
+            <th class="dh-col-vc">Vận chuyển</th>
+            <th class="is-num dh-col-tong">Tổng tiền</th>
+            <th class="dh-col-tg">Thời gian</th>
+            <th class="is-act dh-act-col">Thao tác</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -699,6 +730,8 @@ async function loadOrders(tuyChon = {}) {
     p.append("thuong_mai", "da_ban_giao");
     p.append("thuong_mai", "hoan_tat");
     p.append("dong_bo", "da_dong_bo");
+  } else if (dhState.kpiNhanh === "da_giao") {
+    p.append("van_chuyen", "giao_thanh_cong");
   } else if (dhState.kpiNhanh === "can_xu_ly") {
     p.set("can_xu_ly", "true");
   }
@@ -725,9 +758,7 @@ async function loadOrders(tuyChon = {}) {
     if (cBadge) cBadge.textContent = (dhState.kpis && dhState.kpis.cho_duyet) ? String(dhState.kpis.cho_duyet) : "";
     const sum = $("#orderSummary");
     if (sum) {
-      sum.textContent = dhCoLoc()
-        ? `${num(dhState.total)} đơn khớp điều kiện lọc`
-        : "8 trục trạng thái · giữ hàng ERPNext · sổ thanh toán chỉ-thêm";
+      sum.textContent = dhCoLoc() ? `${num(dhState.total)} đơn khớp điều kiện lọc` : "";
     }
 
     dhDamBaoPopoverLoc()?.capNhatHuyHieu(dhState.boLoc);

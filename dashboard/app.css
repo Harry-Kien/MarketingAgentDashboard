@@ -15179,3 +15179,108 @@ body.is-ngan-mo {
 .the-ql__tuy-chon { margin-top: 16px; border: 1px solid hsl(var(--border)); border-radius: 8px; padding: 8px 16px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .the-ql__so { display: inline-flex; align-items: center; gap: 8px; }
 .the-ql__so input { width: 64px; height: 32px; padding: 4px 8px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--background)); color: inherit; font: inherit; }
+
+/* WP-CM-05 Phase 3: Hàng key-value vận đơn, accordion vận chuyển & cấu hình webhook nhận vào */
+.dh-tien-bang--kv { gap: 0; }
+.dh-tien-bang--kv .dh-tien-dong {
+  align-items: flex-start; padding: 6px 0; border-bottom: 1px solid hsl(var(--border) / .55);
+}
+.dh-tien-bang--kv .dh-tien-dong:first-child { padding-top: 2px; }
+.dh-tien-bang--kv .dh-tien-dong:last-child { border-bottom: 0; padding-bottom: 0; }
+.dh-tien-bang--kv .dh-tien-dong > span:first-child { flex: 0 0 auto; color: hsl(var(--muted-foreground)); }
+.dh-tien-bang--kv .dh-tien-dong > :last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+
+.dh-ship-khoi, .dh-ship-acc { margin-top: 12px; }
+.dh-ct-cot > .dh-ship-khoi, .dh-ct-cot > .dh-ship-acc { margin-top: 0; }
+.dh-ship-acc__dau {
+  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  cursor: pointer; user-select: none;
+}
+.dh-ship-acc__dau::-webkit-details-marker { display: none; }
+.dh-ship-acc__trai { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.dh-ship-acc__tieu { font-size: .82rem; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.dh-ship-acc__mui { flex: none; color: hsl(var(--muted-foreground)); transition: transform .15s ease; }
+.dh-ship-acc[open] > .dh-ship-acc__dau .dh-ship-acc__mui { transform: rotate(180deg); }
+.dh-ship-acc__than { margin-top: 12px; padding-top: 12px; border-top: 1px solid hsl(var(--border)); }
+.dh-ship-acc__ht { margin-top: 12px; }
+.dh-ship-acc__actions { margin-top: 12px; }
+
+.kntt-wh-than { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.kntt-wh-canhbao {
+  padding: 8px 10px; border-radius: var(--radius);
+  border: 1px solid hsl(var(--warn-fg, var(--border))); background: hsl(var(--muted));
+  font-size: .8rem; line-height: 1.45;
+}
+.kntt-wh-canhbao p { margin: 2px 0; }
+.kntt-wh-nhan-hang { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.kntt-wh-token-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kntt-wh-token-row input { flex: 1 1 240px; min-width: 0; }
+.kntt-wh-muc { display: flex; flex-direction: column; gap: 4px; }
+.kntt-wh-muc__nhan { font-size: .8rem; font-weight: 600; color: hsl(var(--foreground)); }
+.kntt-wh-url {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; border: 1px solid hsl(var(--border)); border-radius: var(--radius);
+  background: hsl(var(--muted) / .35);
+}
+.kntt-wh-url code { flex: 1 1 240px; min-width: 0; word-break: break-all; }
+.kntt-wh-lichsu {
+  padding-top: 10px; border-top: 1px solid hsl(var(--border));
+  display: flex; flex-direction: column; gap: 6px;
+}
+.kntt-wh-lichsu__dau { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+#waybillDetail.cong.cong--hop.sp-modal-hop { z-index: 113; }
+
+/* Form Tạo đơn hàng 5 nhóm: khách hàng autocomplete, bảng sản phẩm có ảnh & phí vận chuyển chỉ đọc */
+.dh-kh-chon {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid hsl(var(--border)); border-radius: var(--radius);
+  background: hsl(var(--muted) / .28);
+}
+.dh-kh-chon__thong-tin { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.dh-pop-rong { padding: 8px 10px; }
+.dh-form-muc .kho-sku-tim-boc > input[type="search"] { width: 100%; box-sizing: border-box; }
+.dh-sp-trong { margin: 0; }
+.dh-sp-bang__anh-col { width: 52px; }
+.dh-sp-bang th:nth-child(2), .dh-sp-bang td:nth-child(2) { text-align: left; white-space: normal; min-width: 180px; }
+.dh-sp-goi-y__trai { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.dh-sp-goi-y__phai { display: inline-flex; flex-direction: column; align-items: flex-end; flex: none; gap: 2px; }
+.dh-ship-fee-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid hsl(var(--border)); border-radius: var(--radius);
+  background: hsl(var(--muted) / .28);
+}
+.dh-ship-fee-row__gt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dh-ship-fee-row__so { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.dh-phi-cu { text-decoration: line-through; color: hsl(var(--muted-foreground)); }
+.dh-ship-manual-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.dh-ship-manual-row .field { flex: 1 1 220px; min-width: 0; }
+.dh-xac-nhan-khach { padding-top: 8px; border-top: 1px solid hsl(var(--border)); }
+.dh-ls-tt-bang th:not(.bang__so), .dh-ls-tt-bang td:not(.bang__so) { text-align: left; }
+
+/* Danh sách Đơn hàng: chống tràn ngang & cắt cột Thao tác trên desktop/laptop, giữ cỡ chữ dễ đọc */
+.dh-orders-wrap { overflow: visible; }
+.dh-orders-table { table-layout: fixed; width: 100%; }
+.dh-orders-table th, .dh-orders-table td { padding: 10px 6px; overflow-wrap: break-word; }
+.dh-orders-table th:first-child, .dh-orders-table td:first-child { padding-left: 12px; }
+.dh-orders-table th:last-child, .dh-orders-table td:last-child { padding-right: 12px; }
+.dh-orders-table .dh-col-ma { width: 15%; }
+.dh-orders-table .dh-col-khach { width: 15%; }
+.dh-orders-table .dh-col-kenh { width: 8.5%; }
+.dh-orders-table .dh-col-tt { width: 10.5%; }
+.dh-orders-table .dh-col-pay { width: 12%; }
+.dh-orders-table .dh-col-vc { width: 12%; }
+.dh-orders-table .dh-col-tong { width: 9.5%; }
+.dh-orders-table .dh-col-tg { width: 8.5%; }
+.dh-orders-table .dh-act-col { width: 9%; min-width: 96px; }
+.dh-orders-table .dh-ma .nk-act-btn { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dh-orders-table .dh-khach { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+.dh-orders-table .dh-sub { max-width: 100%; }
+.dh-orders-table .dh-sub--ma-vd { max-width: 100%; }
+.dh-orders-table .kho-tt-stack { max-width: 100%; }
+.dh-orders-table .kho-tt-stack .tag { white-space: normal; line-height: 1.25; }
+.dh-act-wrap { justify-content: flex-end; gap: 4px; flex-wrap: nowrap; }
+.dh-act-icon { padding: 4px 6px; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 1120px) {
+  .dh-orders-wrap { overflow-x: auto; }
+  .dh-orders-table { min-width: 960px; }
+}

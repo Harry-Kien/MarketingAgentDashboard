@@ -3439,73 +3439,10 @@ def _ket_qua_order_request_cho_duyet(don_row: Mapping[str, Any], *, idempotent_r
 # ==============================================================================
 # VI.4. Duyệt và xác nhận đơn hàng (`duyet_va_xac_nhan_don`) — Luồng 11 bước bắt buộc
 # ==============================================================================
-
-
-async def _kiem_khong_lach_duyet_bat_buoc_khi_chi_co_don_tao(
-    conn: Any,
-    *,
-    conversation_id: UUID | None,
-    contact_id: UUID | None,
-    nguoi_thuc_hien: Mapping[str, Any] | None,
-) -> None:
-    """Chặn người chỉ có `don.tao` (không có `don.duyet`) tạo đơn xác nhận trực tiếp để lách hàng đợi `cho_duyet` (`V01`)."""
-    if nguoi_thuc_hien and duoc_phep(dict(nguoi_thuc_hien), "don.duyet"):
-        return
-
-    don_cho = await conn.fetchrow(
-        """
-        SELECT id, ma_don, payable_total_vnd
-        FROM orders
-        WHERE (
-            ($1::uuid IS NOT NULL AND conversation_id = $1)
-            OR ($1::uuid IS NULL AND contact_id = $2)
-        )
-          AND trang_thai_phe_duyet = 'cho_duyet'
-          AND trang_thai_thuong_mai = 'yeu_cau_dat_hang'
-          AND COALESCE(trang_thai, '') <> 'da_huy'
-        ORDER BY created_at DESC
-        LIMIT 1
-        """,
-        conversation_id,
-        contact_id,
-    )
-    if don_cho is not None:
-        raise LoiNghiepVuThuongMai(
-            403,
-            "PENDING_ORDER_APPROVAL_REQUIRED",
-            f"Khách hàng/hội thoại đang có đơn chờ phê duyệt bắt buộc ({don_cho['ma_don']}); "
-            "tài khoản chỉ có quyền don.tao (chưa có don.duyet) không được xác nhận trực tiếp đơn mới để lách quy trình duyệt.",
-            chi_tiet={
-                "required_permission": "don.duyet",
-                "pending_order_id": str(don_cho["id"]),
-                "pending_ma_don": str(don_cho["ma_don"]),
-            },
-        )
-
-    if conversation_id is not None:
-        dx_cho = await conn.fetchrow(
-            """
-            SELECT id, order_id
-            FROM ai_de_xuat
-            WHERE conversation_id = $1
-              AND hanh_dong = 'tao_don'
-              AND trang_thai = 'cho_duyet'
-            ORDER BY tao_luc DESC
-            LIMIT 1
-            """,
-            conversation_id,
-        )
-        if dx_cho is not None:
-            raise LoiNghiepVuThuongMai(
-                403,
-                "PENDING_ORDER_APPROVAL_REQUIRED",
-                "Hội thoại đang có đề xuất tạo đơn chờ phê duyệt bắt buộc; "
-                "tài khoản không có quyền phê duyệt (don.duyet) không được lách qua xác nhận trực tiếp.",
-                chi_tiet={
-                    "required_permission": "don.duyet",
-                    "pending_proposal_id": str(dx_cho["id"]),
-                },
-            )
+# Ghi chú nghiệp vụ: Nhân viên có quyền `don.tao` được xác nhận đơn hàng mới trực tiếp
+# (không còn bước nhân viên gửi yêu cầu chờ quản lý duyệt ở luồng tạo đơn thông thường).
+# Phê duyệt đơn `cho_duyet` cũ (`order_id != None` hoặc `quote` đã gắn `order_request_pending`)
+# vẫn đòi `don.duyet`; quy trình phê duyệt đề xuất AI (`ai_de_xuat`, CM-10) giữ nguyên.
 
 
 async def duyet_va_xac_nhan_don(
@@ -3663,16 +3600,6 @@ async def duyet_va_xac_nhan_don(
         )
         if conv_filter_uuid is not None and ctx["conversation_id"] != conv_filter_uuid:
             raise LoiNghiepVuThuongMai(409, "QUOTE_CONVERSATION_MISMATCH", "Báo giá không thuộc hội thoại hiện hành.")
-
-        if caller_type == "staff" and not la_duyet_don_cho and existing_early is None:
-            if ctx["conversation_id"] is not None:
-                await uy_quyen.het_han_qua_han(ctx["conversation_id"])
-            await _kiem_khong_lach_duyet_bat_buoc_khi_chi_co_don_tao(
-                conn,
-                conversation_id=ctx["conversation_id"],
-                contact_id=ctx["contact_id"],
-                nguoi_thuc_hien=nguoi_thuc_hien,
-            )
 
         ten_nhan = khach_ten if khach_ten is not None else (don_goc["khach_ten"] if don_goc else ctx["contact_name"])
         sdt_nhan = khach_sdt if khach_sdt is not None else (don_goc["khach_sdt"] if don_goc else ctx["contact_phone"])
@@ -3966,17 +3893,6 @@ async def duyet_va_xac_nhan_don(
                 erp_customer_id,
             )
         else:
-            if caller_type == "staff":
-                await conn.execute(
-                    "SELECT pg_advisory_xact_lock(hashtext($1))",
-                    f"confirm_bypass_guard:{ctx['conversation_id'] or ctx['contact_id']}",
-                )
-                await _kiem_khong_lach_duyet_bat_buoc_khi_chi_co_don_tao(
-                    conn,
-                    conversation_id=ctx["conversation_id"],
-                    contact_id=ctx["contact_id"],
-                    nguoi_thuc_hien=nguoi_thuc_hien,
-                )
             tao_don_truc_tiep = True
             items_json_don = _dong_items_json_tu_quote(quote_items_snap)
             don_tx = None

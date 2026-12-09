@@ -331,6 +331,8 @@ function dxTrangThaiDon(x) {
   const phan = [];
   if (x.trang_thai) phan.push(`<div><b>Trạng thái:</b> ${esc(x.trang_thai)}</div>`);
   if (x.items && x.items.length) phan.push(`<ul class="ctt__ds">${dxDongHang(x.items)}</ul>`);
+  const phiShip = x.phi_van_chuyen ?? x.shipping_fee_vnd;
+  if (phiShip != null) phan.push(`<div><b>Phí vận chuyển:</b> ${esc(dxTien(phiShip))}</div>`);
   if (x.tong_tien != null) phan.push(`<div><b>Tổng:</b> ${esc(dxTien(x.tong_tien))}</div>`);
   if (x.nguoi_nhan) phan.push(`<div><b>Giao tới:</b> ${esc([x.nguoi_nhan, x.sdt, x.dia_chi].filter(Boolean).join(" · "))}</div>`);
   if (x.tra_kho && x.tra_kho.length) phan.push(`<div><b>Trả về kho:</b> ${esc(x.tra_kho.join(", "))}</div>`);
@@ -380,8 +382,11 @@ function dxKetQua(d) {
   return "";
 }
 
+window._dxDeXuatCache = window._dxDeXuatCache || {};
+
 /* Thẻ NỘI BỘ: phân biệt rõ với tin khách và tin đã gửi (17.10). */
 function veTheDeXuat(d) {
+  if (d && d.id) window._dxDeXuatCache[String(d.id)] = d;
   const dx = d.de_xuat || {};
   const cc = d.can_cu || {};
   const ai = [
@@ -389,11 +394,18 @@ function veTheDeXuat(d) {
     d.tu_choi_boi ? `từ chối bởi ${d.tu_choi_boi}` : "",
   ].filter(Boolean).join(" · ");
   const ds = (mang) => (mang || []).map((x) => `<li>${esc(typeof x === "string" ? x : `${x.ten}: ${x.chi_tiet}`)}</li>`).join("");
+  const nutTiepNhanForm = (
+    d.hanh_dong === "tao_don"
+    && d.trang_thai === "cho_duyet"
+    && dxCoQuyen("don.tao")
+    && dxCoQuyen("kho.doc")
+  ) ? `<button type="button" class="btn btn--sm" data-dx-tiep-nhan-don="${esc(d.id)}">Tiếp nhận vào form tạo đơn</button>` : "";
   const nut = d.trang_thai === "cho_duyet"
     ? (d.duoc_duyet
-      ? `<button type="button" class="btn btn--sm btn--go" data-dx-duyet="${esc(d.id)}">Phê duyệt</button>
+      ? `${nutTiepNhanForm}
+         <button type="button" class="btn btn--sm btn--go" data-dx-duyet="${esc(d.id)}">Phê duyệt</button>
          <button type="button" class="btn btn--sm btn--halt" data-dx-tu-choi="${esc(d.id)}" data-dx-loai="${esc(d.hanh_dong)}">Từ chối</button>`
-      : `<span class="row__sub hint">Cần quyền ${esc((d.thieu_quyen || []).join(" + "))} để duyệt.</span>`)
+      : `${nutTiepNhanForm}<span class="row__sub hint">Cần quyền ${esc((d.thieu_quyen || []).join(" + "))} để duyệt.</span>`)
     : d.trang_thai === "cho_xu_ly_thu_cong"
       ? (d.duoc_hoan_tat_thu_cong
         ? `<button type="button" class="btn btn--sm btn--go" data-dx-thu-cong="${esc(d.id)}">Xác nhận đã xử lý thủ công</button>`
@@ -451,6 +463,14 @@ document.addEventListener("click", async (e) => {
 });
 
 document.addEventListener("click", async (e) => {
+  const tiepNhanDon = e.target.closest("[data-dx-tiep-nhan-don]");
+  if (tiepNhanDon) {
+    const dxObj = window._dxDeXuatCache && window._dxDeXuatCache[String(tiepNhanDon.dataset.dxTiepNhanDon)];
+    if (dxObj && typeof window.donTaoMoTuDeXuatAI === "function") {
+      window.donTaoMoTuDeXuatAI(dxObj, state.convDangMo || null);
+    }
+    return;
+  }
   const duyet = e.target.closest("[data-dx-duyet]");
   const tuChoi = e.target.closest("[data-dx-tu-choi]");
   const thuCong = e.target.closest("[data-dx-thu-cong]");

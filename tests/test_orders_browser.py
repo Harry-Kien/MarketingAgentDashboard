@@ -158,6 +158,12 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
             page.goto(base)
             page.locator('button[data-view="donhang"]').click()
             expect(page.locator("#orderKpi .readout__cell")).to_have_count(4)
+            assert page.locator("#orderKpi .readout__label").all_inner_texts() == [
+                "Tổng đơn",
+                "Đã xác nhận",
+                "Đã giao hàng",
+                "Cần xử lý",
+            ]
             page.locator("#orderSearch").fill(marker)
             expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp điều kiện lọc", timeout=10000)
             expect(page.locator("#orders")).to_have_attribute("aria-busy", "false")
@@ -198,20 +204,23 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
             page.locator("#orderSearch").fill(marker)
             expect(page.locator("#orderSummary")).to_have_text("23 đơn khớp điều kiện lọc")
 
-            # Modal lớn Chi tiết đơn hàng đặt giữa 3 tab (Tổng quan, Vận chuyển, Lịch sử)
-            page.locator("#orders .dh-tr [data-dh-xem]").first.click()
+            # Modal lớn Chi tiết đơn hàng đặt giữa 2 tab (Tổng quan + accordion Vận chuyển, Lịch sử)
+            page.locator("#orders .dh-tr button.dh-act-icon[data-dh-xem]").first.click()
             expect(page.locator("#orderDetail")).to_be_visible()
             expect(page.locator("#orderDetailTitle")).to_be_visible()
             form_box = page.locator("#orderDetail .cong__form").bounding_box()
             assert form_box is not None and abs((form_box["x"] + form_box["width"] / 2) - 720) <= 24
-            for tab in ("tong_quan", "van_chuyen", "lich_su"):
+            expect(page.locator('#orderDetail [data-otab]')).to_have_count(2, timeout=10000)
+            page.locator('#orderDetail [data-dh-ship-acc] summary').click()
+            expect(page.locator('#orderDetail [data-dh-ship-acc]')).to_contain_text("Thông tin vận đơn")
+            for tab in ("tong_quan", "lich_su"):
                 page.locator(f'#orderDetail [data-otab="{tab}"]').click()
                 expect(page.locator(f'#orderDetail [data-otab="{tab}"]')).to_have_attribute("aria-selected", "true")
                 page.screenshot(path=str(shots / f"desktop-order-{tab}.png"))
             page.keyboard.press("Escape")
             expect(page.locator("#orderDetail")).to_be_hidden()
 
-            # Mobile 390x844 Light & Dark: hit-test card, chuyển đủ 3 tab chi tiết không tràn ngang
+            # Mobile 390x844 Light & Dark: hit-test card, chuyển đủ 2 tab chi tiết không tràn ngang
             page.set_viewport_size({"width": 390, "height": 844})
             expect(page.locator("#orders .dh-table-wrap")).to_be_hidden()
             expect(page.locator("#orders .dh-cards")).to_be_visible()
@@ -229,7 +238,7 @@ def test_orders_desktop_mobile(monkeypatch, tmp_path):
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
             page.locator("#orders .dh-card [data-dh-xem]").first.click()
             expect(page.locator("#orderDetail")).to_be_visible()
-            for tab in ("tong_quan", "van_chuyen", "lich_su"):
+            for tab in ("tong_quan", "lich_su"):
                 page.locator(f'#orderDetail [data-otab="{tab}"]').click()
                 expect(page.locator(f'#orderDetail [data-otab="{tab}"]')).to_have_attribute("aria-selected", "true")
             assert page.locator("#orderDetail .cong__form").evaluate("e => e.scrollWidth <= e.clientWidth + 1")

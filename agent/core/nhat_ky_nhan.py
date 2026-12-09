@@ -221,6 +221,8 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "erp.vong_dong_bo_loi": ("Lỗi vòng đồng bộ ERP", _K),
     "erp.dong_bo_cau_hinh_loi": ("Lỗi đồng bộ cấu hình ERP từ cơ sở dữ liệu", _V),
     "van_chuyen.doi_su_dung": ("Đổi trạng thái sử dụng hãng vận chuyển", _N),
+    "van_chuyen.cap_nhat_webhook": ("Cập nhật cấu hình webhook vận chuyển", _N),
+    "van_chuyen.sao_chep_url_webhook": ("Sao chép URL webhook vận chuyển đầy đủ", _N),
     "oauth.meta.cau_hinh_doi_giua_phien": ("Cấu hình Meta thay đổi giữa phiên kết nối OAuth", _V),
     "oauth.meta.loi_cau_hinh": ("Lỗi cấu hình khi kết nối Meta OAuth", _V),
     "zalo_oa.oauth_cau_hinh_doi_giua_phien": ("Cấu hình Zalo OA thay đổi giữa phiên kết nối OAuth", _V),

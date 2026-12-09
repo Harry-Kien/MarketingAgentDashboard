@@ -222,20 +222,24 @@ def test_hop_dong_giao_dien_don_hang_b1_lean():
                 "05-don-kho.js",
                 "05a-don-khoi-phuc.js",
                 "05a-don-chi-tiet.js",
+                "05a-don-lich-su.js",
                 "05c-don-tao.js",
                 "05c-don-tao-khung.js",
                 "05d-don-huy-thanh-toan.js",
+                "05e-van-chuyen.js",
             )
         ]
     )
 
-    # Chỉ tích hợp namespace /api/don-hang-thuong-mai/* cho toàn bộ đọc/ghi Đơn hàng & Thanh toán B1-Lean
+    # Chỉ tích hợp namespace /api/don-hang-thuong-mai/* cho toàn bộ đọc/ghi Đơn hàng, Vận chuyển & Thanh toán B1-Lean
     for ep in (
         "/don-hang-thuong-mai?",
         "/don-hang-thuong-mai/",
         "/don-hang-thuong-mai/bao-gia",
-        "/don-hang-thuong-mai/yeu-cau-cho-duyet",
         "/don-hang-thuong-mai/xac-nhan-truc-tiep",
+        "/don-hang-thuong-mai/van-chuyen/cau-hinh-hien-tai",
+        "/don-hang-thuong-mai/van-chuyen/tinh-phi",
+        "/duyet",
         "/sua-giao-hang",
         "/sua-san-pham",
         "/xuat-kho-ban-giao",
@@ -244,6 +248,10 @@ def test_hop_dong_giao_dien_don_hang_b1_lean():
         "/don-hang-thuong-mai/lenh/",
     ):
         assert ep in don_js, f"Thiếu tích hợp endpoint đơn hàng B1-Lean {ep}"
+    # Form tạo đơn đơn giản hóa bỏ luồng gửi chờ duyệt thủ công trên UI, nhưng API chờ duyệt cũ vẫn được bảo toàn ở backend
+    assert "/don-hang-thuong-mai/yeu-cau-cho-duyet" not in don_js
+    api_don_py = (ROOT / "agent" / "api" / "don_hang_thuong_mai.py").read_text(encoding="utf-8")
+    assert '"/yeu-cau-cho-duyet"' in api_don_py
 
     # Không gọi các endpoint đơn hàng legacy đã khóa chặn
     for legacy_ep in ("/orders/bang", "/da-thu-tien", "/approve`", "/cancel`"):
@@ -260,4 +268,4 @@ def test_hop_dong_giao_dien_don_hang_b1_lean():
     ):
         assert ly_do in don_js
     assert "cskh_don_lenh_treo" in don_js
-    assert "COD yêu cầu hãng thu hộ" in don_js and "Tiền doanh nghiệp thực nhận" in don_js
+    assert "COD yêu cầu thu hộ" in don_js and "Doanh nghiệp thực nhận" in don_js

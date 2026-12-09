@@ -33,11 +33,17 @@ from agent.commerce.don_hang_nghiep_vu import (
     xac_nhan_bao_gia_dashboard,
     xuat_kho_ban_giao_don_dashboard,
 )
-from agent.commerce.don_hang_truy_van import chi_tiet_don_hang_thuong_mai, danh_sach_don_hang_thuong_mai
+from agent.commerce.don_hang_truy_van import (
+    chi_tiet_don_hang_thuong_mai,
+    danh_sach_don_hang_thuong_mai,
+    danh_sach_van_don_thuong_mai,
+)
 from agent.commerce.thanh_toan import ghi_nhan_thanh_toan_don_hang, lay_so_thanh_toan_don
 from agent.commerce.service import _giao_dich_pg_ngan, _kiem_pham_vi_don_hien_hanh, _ten_nguoi_thuc_hien
+from agent.core import xac_thuc
 from agent.shipping import doi_soat as shipping_doi_soat
 from agent.shipping.service import (
+    cau_hinh_van_chuyen_hien_tai,
     tao_van_don_don_hang,
     tinh_phi_van_chuyen,
     tra_cuu_van_don_don_hang,
@@ -220,6 +226,49 @@ async def api_danh_sach_don_hang_thuong_mai(
             offset=offset,
             nguoi_thuc_hien=nguoi,
         )
+    except Exception as exc:  # noqa: BLE001
+        raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+
+@router.get("/van-chuyen")
+async def api_danh_sach_van_don_thuong_mai(
+    q: str = Query(default="", max_length=200),
+    trang_thai: list[str] | None = Query(default=None),
+    kpi: str = Query(default="", max_length=40),
+    limit: int = Query(default=20, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    nguoi: dict[str, Any] = Depends(can_quyen("van_chuyen.doc")),
+) -> dict[str, Any]:
+    """Danh sách vận đơn thương mại (4 KPI, tìm kiếm, lọc trạng thái giao hàng, phân trang)."""
+    try:
+        return await danh_sach_van_don_thuong_mai(
+            tu_khoa=q,
+            trang_thai=trang_thai,
+            kpi=kpi,
+            limit=limit,
+            offset=offset,
+            nguoi_thuc_hien=nguoi,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
+
+
+@router.get("/van-chuyen/cau-hinh-hien-tai")
+async def api_cau_hinh_van_chuyen_hien_tai(
+    nguoi: dict[str, Any] = Depends(
+        can_mot_trong_quyen("van_chuyen.doc", "van_chuyen.tao", "don.tao", "don.sua")
+    ),
+) -> dict[str, Any]:
+    """Thông tin chỉ đọc hãng vận chuyển đang kích hoạt và quyền ngoại lệ nhập phí thủ công cho form tạo đơn."""
+    try:
+        kq = await cau_hinh_van_chuyen_hien_tai()
+        co_ngoai_le = bool(
+            xac_thuc.duoc_phep(nguoi, "cau_hinh.sua")
+            or xac_thuc.duoc_phep(nguoi, "don.duyet")
+        )
+        kq["co_ngoai_le_phi_thu_cong"] = co_ngoai_le
+        kq["cho_phep_nhap_phi_thu_cong"] = bool((not kq.get("san_sang_tinh_phi")) or co_ngoai_le)
+        return kq
     except Exception as exc:  # noqa: BLE001
         raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
 

@@ -125,7 +125,7 @@ async def _pg_ton_kho_snapshot(dsn: str) -> dict[str, Any]:
         await conn.close()
 
 
-async def _setup_pg_fixtures(dsn: str, tag: str, ephemeral_pw: str) -> dict[str, Any]:
+async def _setup_pg_fixtures(dsn: str, tag: str, ephemeral_pw: str, sku_b: str = "") -> dict[str, Any]:
     from agent.core import xac_thuc
 
     conn = await asyncpg.connect(dsn)
@@ -240,6 +240,45 @@ async def _setup_pg_fixtures(dsn: str, tag: str, ephemeral_pw: str) -> dict[str,
                     f"Chị Mai E2E {tag}",
                 )
 
+            dx_id = uuid4()
+            if sku_b:
+                await conn.execute(
+                    """
+                    INSERT INTO ai_de_xuat (
+                        id, conversation_id, hanh_dong, che_do_ai, muc_uy_quyen,
+                        ly_do_can_duyet, trang_thai, tham_so, de_xuat, can_cu,
+                        khoa_trung, het_han_luc
+                    ) VALUES (
+                        $1, $2, 'tao_don', 'goi_y', 'co_phe_duyet',
+                        'Đề xuất tạo đơn cần nhân viên kiểm tra trước khi xác nhận', 'cho_duyet',
+                        $3, $4, $5, $6, now() + interval '24 hours'
+                    )
+                    """,
+                    dx_id,
+                    conv_2,
+                    {
+                        "khach_ten": f"Chị Mai E2E {tag}",
+                        "khach_sdt": "0903456789",
+                        "khach_dia_chi": "88 Đồng Khởi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh",
+                        "items": [{"item_code": sku_b, "ten": f"Tinh Chất Cấp Ẩm {tag}", "qty": 1, "don_gia": 180_000}],
+                        "phi_van_chuyen": 35_000,
+                        "tong_tien": 215_000,
+                    },
+                    {
+                        "tieu_de": f"Tạo đơn 1 Tinh Chất {tag}",
+                        "ly_do": "Khách yêu cầu lên đơn qua chat",
+                        "sau": {
+                            "nguoi_nhan": f"Chị Mai E2E {tag}",
+                            "sdt": "0903456789",
+                            "dia_chi": "88 Đồng Khởi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh",
+                            "phi_van_chuyen": 35_000,
+                            "items": [{"item_code": sku_b, "ten": f"Tinh Chất Cấp Ẩm {tag}", "qty": 1, "don_gia": 180_000}],
+                        },
+                    },
+                    {"nguon": [f"Tồn kho khả dụng {sku_b} đủ bán"], "rui_ro": [], "thieu": []},
+                    f"dx-e2e-{tag}",
+                )
+
         return {
             "protected": protected,
             "acc_id": str(acc_id),
@@ -247,6 +286,7 @@ async def _setup_pg_fixtures(dsn: str, tag: str, ephemeral_pw: str) -> dict[str,
             "contact_name": f"Chị Mai E2E {tag}",
             "conv_1": str(conv_1),
             "conv_2": str(conv_2),
+            "dx_id": str(dx_id),
             "roles": [str(v[0]) for v in roles.values()],
             "u_admin_id": str(u_admin_id),
             "sub_user_ids": [str(v[0]) for v in users.values()],
@@ -265,6 +305,7 @@ async def _cleanup_pg_users(dsn: str, fx: dict[str, Any]) -> None:
     finally:
         sub_uids = fx["sub_user_ids"]
         all_uids = [fx["u_admin_id"], *sub_uids]
+        await conn.execute("DELETE FROM ai_de_xuat WHERE id = $1::uuid", fx["dx_id"])
         await conn.execute("DELETE FROM phien WHERE nguoi_dung_id = ANY($1::uuid[])", all_uids)
         await conn.execute("DELETE FROM account_memberships WHERE account_id = $1::uuid", fx["acc_id"])
         await conn.execute("DELETE FROM nguoi_dung_vai_tro WHERE nguoi_dung_id = ANY($1::uuid[])", sub_uids)
@@ -294,6 +335,8 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
     from agent import cau_hinh_dong, db
     from agent.config import settings
     from agent.main import app
+    from agent.shipping import service as shipping_service
+    from agent.shipping.mock import MockShippingProvider
     from scripts.chay_uat_kiemthu import _doc_cap_khoa, _tim_tep_token
 
     assert_poc_isolation(
@@ -316,7 +359,7 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
 
     sku_a = _tao_sku_sandbox(erp, COMPANY, PL_RETAIL, f"CM08P3-{tag}-A", f"Kem Dưỡng Phục Hồi {tag}", 220_000, 20)
     sku_b = _tao_sku_sandbox(erp, COMPANY, PL_RETAIL, f"CM08P3-{tag}-B", f"Tinh Chất Cấp Ẩm {tag}", 180_000, 15)
-    fx = asyncio.run(_setup_pg_fixtures(dsn, tag, ephemeral_pw))
+    fx = asyncio.run(_setup_pg_fixtures(dsn, tag, ephemeral_pw, sku_b=sku_b))
 
     @asynccontextmanager
     async def test_lifespan(_: Any):
@@ -334,6 +377,12 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
 
     if not getattr(settings, "credential_master_keys", ""):
         monkeypatch.setattr(settings, "credential_master_keys", "1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+    monkeypatch.setenv("SHIPPING_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "shipping_provider", "mock")
+    mock_ship = MockShippingProvider(code="mock", name="Hãng vận chuyển mô phỏng (Mock)")
+    monkeypatch.setitem(shipping_service._PROVIDERS, "mock", mock_ship)
+    _orig_hang_dang_dung = shipping_service.hang_van_chuyen_dang_su_dung
+    monkeypatch.setattr(shipping_service, "hang_van_chuyen_dang_su_dung", lambda: _orig_hang_dang_dung() or "mock")
     monkeypatch.setattr(settings, "database_url", dsn)
     monkeypatch.setattr(settings, "cookie_bao_mat", False)
     monkeypatch.setattr(settings, "erp_loai", "erpnext")
@@ -384,9 +433,14 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             cards_kho_txt = page.locator("#khoCards").inner_text()
             assert f"{gia_tri_api:,}".replace(",", ".") in cards_kho_txt
 
-            # 2. Mở màn Đơn hàng: 4 KPI, bảng 9 cột, bộ lọc Accordion 8 trục + Kênh
+            # 2. Mở màn Đơn hàng: 4 KPI mới, placeholder rút gọn, bảng 9 cột (eye icon), bộ lọc Accordion 8 trục + Kênh
             page.locator('button[data-view="donhang"]').click()
             expect(page.locator("#orderKpi .readout__cell")).to_have_count(4, timeout=15000)
+            kpi_labels = page.locator("#orderKpi .readout__label").all_inner_texts()
+            assert kpi_labels == ["Tổng đơn", "Đã xác nhận", "Đã giao hàng", "Cần xử lý"], f"Sai KPI: {kpi_labels}"
+            expect(page.locator("#orderSearch")).to_have_attribute("placeholder", "Tìm mã đơn, khách hàng...")
+            header_don = page.locator('.view[data-view="donhang"] .panel__head').inner_text()
+            assert "8 trục trạng thái" not in header_don
             expect(page.locator("#dhNutTaoDon")).to_be_visible()
 
             page.locator("#dhNutLoc").click()
@@ -407,51 +461,73 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             page.screenshot(path=str(shots_dir / "wp_cm_08_p3_02_bo_loc_accordion_8_truc_desktop.png"))
             page.locator("#dhNutLoc").click()
 
-            # 3. Tạo báo giá sống (0 giữ hàng) -> Hủy hiệu lực khi đổi SL -> Tạo yêu cầu chờ duyệt (0 giữ hàng)
+            # 3. Form 5 nhóm: autocomplete khách/SP -> tính phí hãng API -> hủy hiệu lực khi đổi SL -> xác nhận đơn trực tiếp
             assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 0
 
             page.locator("#dhNutTaoDon").click()
             expect(page.locator("#donTao")).to_be_visible()
-            page.locator("#donTao [data-don-tim-ngucanh]").fill(fx["contact_name"])
-            page.locator("#donTao [data-don-nut-tim-ngucanh]").click()
-            expect(page.locator("#donTao [data-don-chon-khach]")).to_be_visible(timeout=10000)
-            page.locator("#donTao [data-don-chon-khach]").select_option(fx["contact_id"])
-            page.wait_for_timeout(300)
-            if page.locator("#donTao [data-don-chon-conv]").count() > 0:
-                page.locator("#donTao [data-don-chon-conv]").select_option(fx["conv_1"])
+            expect(page.locator("#donTao .sp-modal__tieu-de")).to_have_text("Tạo đơn hàng")
+            for nhom in (
+                "1. Khách hàng",
+                "2. Thông tin giao nhận",
+                "3. Sản phẩm đặt mua",
+                "4. Vận chuyển và ghi chú giao hàng",
+                "5. Thanh toán, khuyến mãi và voucher",
+            ):
+                expect(page.locator("#donTao")).to_contain_text(nhom)
+            assert page.locator("#donTao [data-don-tim-ngucanh]").count() == 0
+            assert page.locator("#donTao [data-don-chon-khach]").count() == 0
+            assert page.locator("#donTao [data-don-ship-disc]").count() == 0
+            assert page.locator('#donTao [data-don-luu="cho_duyet"]').count() == 0
+            expect(page.locator("#donTaoGui")).to_have_text("Xác nhận đơn hàng")
+
+            page.locator("#donTaoTimKhach").fill(fx["contact_name"])
+            page.locator(f'#donTao [data-don-chon-khach-item="{fx["contact_id"]}"]').wait_for(timeout=10000)
+            page.locator(f'#donTao [data-don-chon-khach-item="{fx["contact_id"]}"]').click()
+            expect(page.locator('#donTao [name="khach_sdt"]')).to_have_value("0903456789")
 
             page.locator('#donTao [name="khach_ten"]').fill(f"Người Nhận Hộ {tag}")
             page.locator('#donTao [name="khach_sdt"]').fill("0919888777")
             page.locator('#donTao [name="khach_dia_chi"]').fill("25 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh")
 
             page.locator("#donTaoTimSp").fill(sku_a)
+            page.locator(f'#donTao [data-don-chon-sp="{sku_a}"]').wait_for(timeout=10000)
             page.locator(f'#donTao [data-don-chon-sp="{sku_a}"]').click()
             page.locator("#donTaoTimSp").fill(sku_a)
+            page.locator(f'#donTao [data-don-chon-sp="{sku_a}"]').wait_for(timeout=10000)
             page.locator(f'#donTao [data-don-chon-sp="{sku_a}"]').click()
             expect(page.locator(f'#donTao [data-don-sl-nhap="{sku_a}"]')).to_have_value("2")
 
-            page.locator("#donTao [data-don-ship-fee]").fill("30000")
-            page.locator("#donTao [data-don-ship-disc]").fill("5000")
+            page.locator("#donTao [data-don-tinh-phi-ship]").click()
+            expect(page.locator("#donTao .dh-ship-fee-row")).to_contain_text("đ", timeout=15000)
+            assert "Chưa tính" not in page.locator("#donTao .dh-ship-fee-row").inner_text()
+
             page.locator("#donTao [data-don-tinh-baogia]").click()
             expect(page.locator("#donTao .dh-baogia-hop.is-valid")).to_be_visible(timeout=15000)
             expect(page.locator("#donTao .dh-baogia-hop")).to_contain_text("440.000")
-            expect(page.locator("#donTao .dh-baogia-hop")).to_contain_text("465.000")
             page.screenshot(path=str(shots_dir / "wp_cm_08_p3_03_tao_don_bao_gia_song_desktop.png"))
             assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 0
 
+            # Đổi số lượng làm mất hiệu lực cả phí vận chuyển đã tính lẫn báo giá
             page.locator(f'#donTao [data-don-sl-tang="{sku_a}"]').click()
+            expect(page.locator("#donTao .dh-ship-fee-row")).to_contain_text("Không còn hợp lệ")
             expect(page.locator("#donTao .dh-baogia-hop.is-stale")).to_be_visible()
             page.locator(f'#donTao [data-don-sl-giam="{sku_a}"]').click()
+            page.locator("#donTao [data-don-tinh-phi-ship]").click()
+            expect(page.locator("#donTao .dh-ship-fee-row")).not_to_contain_text("Không còn hợp lệ", timeout=15000)
             page.locator("#donTao [data-don-tinh-baogia]").click()
             expect(page.locator("#donTao .dh-baogia-hop.is-valid")).to_be_visible(timeout=15000)
 
-            page.locator("#donTao [data-don-ghichu-xacnhan]").fill("Khách đồng ý chốt báo giá 2 hộp kem dưỡng qua chat")
-            page.locator('#donTao [data-don-luu="cho_duyet"]').click()
-            expect(page.locator("#donTao")).to_be_hidden(timeout=15000)
+            page.locator("#donTao [data-don-ghichu-xacnhan]").fill("Khách đồng ý chốt đơn 2 hộp kem dưỡng qua chat")
+            page.locator("#donTaoGui").click()
+            expect(page.locator("#donTao")).to_be_hidden(timeout=20000)
             expect(page.locator("#orderDetail")).to_be_visible(timeout=15000)
-            expect(page.locator("#orderDetail")).to_contain_text("Chưa giữ hàng", timeout=15000)
+            expect(page.locator("#orderDetail")).to_contain_text("Đã xác nhận", timeout=15000)
+            assert "8 trục trạng thái độc lập" not in page.locator("#orderDetail").inner_text()
+            assert page.locator('#orderDetail [data-otab]').count() == 2
+            assert page.locator('#orderDetail [data-otab="van_chuyen"]').count() == 0
             ma_don_1 = page.locator("#orderDetailTitle").inner_text().strip()
-            assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 0
+            assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 2
 
             page.locator("#orderDetail [data-odong]").first.click()
             expect(page.locator("#orderDetail")).to_be_hidden()
@@ -459,16 +535,16 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             expect(page.locator("#orders .dh-tr")).to_have_count(1, timeout=10000)
             assert page.locator("#orders .dh-table thead th").count() == 9
             assert page.locator("#orders .dh-tr > td .btn--halt").count() == 0
+            assert page.locator("#orders .dh-tr button.dh-act-icon[data-dh-xem]").count() == 1
+            first_ma_cell = page.locator("#orders .dh-tr td:first-child").inner_text()
+            assert "SAL-" not in first_ma_cell and "rev " not in first_ma_cell
             page.screenshot(path=str(shots_dir / "wp_cm_08_p3_01_danh_sach_don_desktop_light.png"))
 
-            # 4. Phê duyệt đơn chờ duyệt -> lập Sales Order + giữ 100% SRE + đối chiếu liên thông Kho <-> Đơn hàng
-            page.locator("#orders .dh-tr [data-dh-xem]").first.click()
+            # 4. Accordion ERPNext + liên thông Kho <-> Đơn hàng + bảo toàn luồng duyệt đơn chờ duyệt cũ
+            page.locator("#orders .dh-tr button.dh-act-icon[data-dh-xem]").first.click()
             expect(page.locator("#orderDetail")).to_be_visible()
-            page.locator("#orderDetail [data-dh-ct-duyet]").click()
-            expect(page.locator("#congHoi")).not_to_have_class("cong cong--hop is-off")
-            page.locator("#hoiNut").click()
-            expect(page.locator("#orderDetail")).to_contain_text("Đã giữ 100% (SRE)", timeout=20000)
-            assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 2
+            page.locator("#orderDetail [data-dh-erp-acc] summary").click()
+            expect(page.locator("#orderDetail [data-dh-erp-acc]")).to_contain_text("Đã giữ 100% (SRE)", timeout=15000)
             page.screenshot(path=str(shots_dir / "wp_cm_08_p3_04_chi_tiet_don_3_tab_desktop.png"))
 
             page.locator(f'#orderDetail [data-dh-mo-kho="{sku_a}"]').click()
@@ -479,6 +555,54 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             page.locator(f'#khoModalChiTiet [data-kho-mo-don="{ma_don_1}"]').click()
             expect(page.locator("#orderDetail")).to_be_visible(timeout=15000)
             expect(page.locator("#orderDetailTitle")).to_have_text(ma_don_1)
+
+            # Bảo toàn API tạo yêu cầu chờ duyệt & duyệt đơn cũ: 0 SRE trước duyệt -> 1 SRE khi quản lý duyệt
+            r_bg_leg = page.request.post(
+                f"{base_url}/api/don-hang-thuong-mai/bao-gia",
+                data=json.dumps({"contact_id": fx["contact_id"], "items": [{"item_code": sku_b, "qty": 1}]}),
+                headers={"Content-Type": "application/json"},
+            )
+            assert r_bg_leg.status == 200, r_bg_leg.text()
+            qt_leg = r_bg_leg.json()["quote_token"]
+            r_cf_leg = page.request.post(
+                f"{base_url}/api/don-hang-thuong-mai/bao-gia/{qt_leg}/xac-nhan",
+                data=json.dumps({"manual_confirmation_note": "Tạo đơn chờ duyệt cũ để kiểm tra duyệt & bảo toàn"}),
+                headers={"Content-Type": "application/json"},
+            )
+            assert r_cf_leg.status == 200
+            r_pend_leg = page.request.post(
+                f"{base_url}/api/don-hang-thuong-mai/yeu-cau-cho-duyet",
+                data=json.dumps(
+                    {
+                        "quote_token": qt_leg,
+                        "khach_ten": fx["contact_name"],
+                        "khach_sdt": "0903456789",
+                        "khach_dia_chi": "18 Đồng Khởi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert r_pend_leg.status == 200
+            oid_leg = r_pend_leg.json()["order_id"]
+            assert _doc_ton_erp(erp, sku_b)["reserved_stock"] == 0
+            page.evaluate(f"dhTaiChiTiet('{oid_leg}')")
+            expect(page.locator("#orderDetail")).to_contain_text("Chờ duyệt", timeout=15000)
+            page.locator("#orderDetail [data-dh-ct-duyet]").click()
+            expect(page.locator("#congHoi")).not_to_have_class("cong cong--hop is-off")
+            page.locator("#hoiNut").click()
+            expect(page.locator("#orderDetail")).to_contain_text("Đã xác nhận", timeout=20000)
+            assert _doc_ton_erp(erp, sku_b)["reserved_stock"] == 1
+            page.locator("#orderDetail [data-dh-ct-huy]").click()
+            expect(page.locator("#dhModalHuyDon")).to_be_visible()
+            page.locator("#dhModalHuyDon [data-huy-xacnhan]").click()
+            expect(page.locator("#dhModalHuyDon")).to_be_hidden(timeout=20000)
+            assert _doc_ton_erp(erp, sku_b)["reserved_stock"] == 0
+            # Đóng modal đơn cũ và mở lại ma_don_1 qua ô tìm kiếm
+            page.locator("#orderDetail [data-odong]").first.click()
+            page.locator("#orderSearch").fill(ma_don_1)
+            expect(page.locator("#orders .dh-tr")).to_have_count(1, timeout=10000)
+            page.locator("#orders .dh-tr button.dh-act-icon[data-dh-xem]").first.click()
+            expect(page.locator("#orderDetailTitle")).to_have_text(ma_don_1, timeout=15000)
 
             # 5. Chỉnh sửa đơn tại chỗ (In-place trong #orderDetail)
             page.locator("#orderDetail [data-dh-ct-sua]").click()
@@ -492,17 +616,19 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
 
             page.locator("#orderDetail [data-dh-ct-sua]").click()
             page.locator(f'#orderDetail [data-don-sl-tang="{sku_a}"]').click()
+            if page.locator("#orderDetail [data-don-bat-phi-thu-cong]").count() > 0:
+                page.locator("#orderDetail [data-don-bat-phi-thu-cong]").click()
             page.locator("#orderDetail [data-don-ship-fee]").fill("20000")
             page.locator("#orderDetail [data-don-tinh-baogia]").click()
             expect(page.locator("#orderDetail .dh-so-sanh-luoi")).to_be_visible(timeout=15000)
             expect(page.locator("#orderDetail .dh-so-sanh-luoi")).to_contain_text("Trước chỉnh sửa")
-            expect(page.locator("#orderDetail .dh-so-sanh-luoi")).to_contain_text("Sau báo giá mới")
-            page.locator('#orderDetail [data-don-truong="amendReason"]').fill("Khách đặt tăng lên 3 hộp và ưu đãi phí ship")
-            page.locator("#orderDetail [data-don-ghichu-xacnhan]").fill("Khách xác nhận tăng số lượng lên 3 hộp tổng 675.000đ")
+            expect(page.locator("#orderDetail .dh-so-sanh-luoi")).to_contain_text("Sau chỉnh sửa")
+            page.locator('#orderDetail [data-don-truong="amendReason"]').fill("Khách đặt tăng lên 3 hộp và phí ship 20.000đ")
+            page.locator("#orderDetail [data-don-ghichu-xacnhan]").fill("Khách xác nhận tăng số lượng lên 3 hộp tổng 680.000đ")
             page.screenshot(path=str(shots_dir / "wp_cm_08_p3_05_sua_don_tai_cho_so_sanh_desktop.png"))
             page.locator('#orderDetail [data-don-luu="sua_san_pham"]').click()
             expect(page.locator('#orderDetail [data-otab="tong_quan"]')).to_be_visible(timeout=25000)
-            expect(page.locator("#orderDetail")).to_contain_text("675.000", timeout=20000)
+            expect(page.locator("#orderDetail")).to_contain_text("680.000", timeout=20000)
             assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 3
 
             # 6. Ghi nhận thanh toán một phần & toàn bộ phần còn lại
@@ -519,14 +645,23 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             page.locator("#orderDetail [data-dh-ct-thu-tien]").click()
             expect(page.locator("#dhModalThanhToan")).to_be_visible()
             page.locator("#dhModalThanhToan [data-tt-dien-het]").click()
-            expect(page.locator("#dhModalThanhToan [data-tt-sotien]")).to_have_value("475000")
+            expect(page.locator("#dhModalThanhToan [data-tt-sotien]")).to_have_value("480000")
             page.locator("#dhModalThanhToan [data-tt-xacnhan]").click()
             expect(page.locator("#dhModalThanhToan")).to_be_hidden(timeout=15000)
             expect(page.locator("#orderDetail")).to_contain_text("Đã thanh toán")
 
-            # 7. Hủy đơn hàng đã thu tiền trước bàn giao -> nhả 100% SRE & ghi Cần hoàn tiền
+            # 7. Tạo vận đơn Mock trong accordion -> Hủy đơn đã có vận đơn trước bàn giao (D-1) -> nhả 100% SRE & ghi Cần hoàn tiền
+            page.locator("#orderDetail [data-dh-ct-tao-vd]").click()
+            expect(page.locator("#congHoi")).not_to_have_class("cong cong--hop is-off")
+            page.locator("#hoiNut").click()
+            expect(page.locator("#orderDetail [data-dh-ship-acc]")).to_be_visible(timeout=15000)
+            page.locator("#orderDetail [data-dh-ship-acc] summary").click()
+            expect(page.locator("#orderDetail [data-dh-ship-acc]")).to_contain_text("Thông tin vận đơn")
+            expect(page.locator("#orderDetail [data-dh-ship-acc]")).to_contain_text("Thu hộ COD")
+
             page.locator("#orderDetail [data-dh-ct-huy]").click()
             expect(page.locator("#dhModalHuyDon")).to_be_visible()
+            expect(page.locator("#dhModalHuyDon")).to_contain_text("Đơn đã có vận đơn")
             expect(page.locator("#dhModalHuyDon")).to_contain_text("Cần hoàn tiền")
             page.locator("#dhModalHuyDon [data-huy-lydo]").select_option("Lý do khác")
             page.locator("#dhModalHuyDon [data-huy-mota]").fill("Khách đổi kế hoạch công tác nên xin hủy trước khi gửi hãng")
@@ -535,34 +670,64 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             expect(page.locator("#dhModalHuyDon")).to_be_hidden(timeout=20000)
             expect(page.locator("#orderDetail")).to_contain_text("Đã hủy")
             expect(page.locator("#orderDetail")).to_contain_text("Cần hoàn tiền")
+            assert page.locator("#orderDetail [data-dh-ct-tao-vd]").count() == 0
             assert _doc_ton_erp(erp, sku_a)["reserved_stock"] == 0
             page.locator("#orderDetail [data-odong]").first.click()
 
-            # 8. Mở từ màn Hội thoại (+ Tạo đơn khóa khách & hội thoại) -> Xác nhận trực tiếp -> Xuất kho bàn giao -> Sổ SLE Kho
+            # 8. Hội thoại (conv_2): Tiếp nhận đề xuất AI vào form dùng chung -> Tính phí API -> Xác nhận trực tiếp -> Module Vận chuyển -> Xuất kho bàn giao -> Tab Lịch sử tinh gọn -> Sổ SLE Kho
             page.goto(f"{base_url}/#/hoithoai?conv={fx['conv_2']}")
-            page.locator("#btn-chitiet-ht").wait_for(timeout=15000)
-            page.locator("#btn-chitiet-ht").click()
-            page.locator("[data-tao-don-ht]").wait_for(timeout=10000)
-            page.locator("[data-tao-don-ht]").click()
-            expect(page.locator("#donTao")).to_be_visible()
-            expect(page.locator("#donTao")).to_contain_text("Đã khóa")
-            page.locator('#donTao [name="khach_dia_chi"]').fill("88 Đồng Khởi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh")
+            btn_ai_form = page.locator(f'[data-dx-tiep-nhan-don="{fx["dx_id"]}"]')
+            btn_ai_form.wait_for(timeout=15000)
+            expect(page.locator(f'[data-dx-duyet="{fx["dx_id"]}"]')).to_be_visible()
+            expect(page.locator(f'[data-dx-tu-choi="{fx["dx_id"]}"]')).to_be_visible()
+            btn_ai_form.click()
 
-            page.locator("#donTaoTimSp").fill(sku_b)
-            page.locator(f'#donTao [data-don-chon-sp="{sku_b}"]').click()
+            expect(page.locator("#donTao")).to_be_visible()
+            expect(page.locator("#donTao")).to_contain_text("Tiếp nhận đề xuất đơn hàng từ AI")
+            expect(page.locator("#donTao")).to_contain_text("35.000đ")
+            expect(page.locator("#donTao")).to_contain_text("Đã gắn theo ngữ cảnh")
+            expect(page.locator(f'#donTao [data-don-sl-nhap="{sku_b}"]')).to_have_value("1", timeout=15000)
+
+            page.locator("#donTao [data-don-tinh-phi-ship]").click()
+            expect(page.locator("#donTao .dh-ship-fee-row")).to_contain_text("đ", timeout=15000)
+            expect(page.locator("#donTao .dh-ship-fee-row")).not_to_contain_text("Không còn hợp lệ")
             page.locator("#donTao [data-don-tinh-baogia]").click()
             expect(page.locator("#donTao .dh-baogia-hop.is-valid")).to_be_visible(timeout=15000)
-            page.locator("#donTao [data-don-ghichu-xacnhan]").fill("Khách chốt nhanh 1 chai tinh chất từ màn hội thoại")
+            page.locator("#donTao [data-don-ghichu-xacnhan]").fill("Khách chốt nhanh 1 chai tinh chất từ đề xuất AI")
             page.locator("#donTaoGui").click()
             expect(page.locator("#donTao")).to_be_hidden(timeout=20000)
             assert _doc_ton_erp(erp, sku_b)["reserved_stock"] == 1
 
+            page.locator("#btn-chitiet-ht").click()
             page.locator("#convo-drawer-don-list [data-open-order]").first.wait_for(timeout=10000)
             oid_2 = page.locator("#convo-drawer-don-list [data-open-order]").first.get_attribute("data-open-order")
             page.locator("#convo-drawer-don-list [data-open-order]").first.click()
             expect(page.locator("#orderDetail")).to_be_visible(timeout=15000)
             expect(page.locator('#orderDetail [data-otab="tong_quan"]')).to_be_visible(timeout=15000)
             ma_don_2 = page.locator("#orderDetailTitle").inner_text().strip()
+
+            # Tạo vận đơn cho Đơn 2 -> Mở modal Chi tiết vận đơn 3 tab -> Kiểm tra module Vận chuyển -> Quay lại Đơn 2
+            page.locator("#orderDetail [data-dh-ct-tao-vd]").click()
+            expect(page.locator("#congHoi")).not_to_have_class("cong cong--hop is-off")
+            page.locator("#hoiNut").click()
+            expect(page.locator("#orderDetail [data-dh-ship-acc]")).to_be_visible(timeout=15000)
+            page.locator("#orderDetail [data-dh-ship-acc] summary").click()
+            page.locator("#orderDetail [data-dh-ct-xem-vd]").click()
+            expect(page.locator("#waybillDetail")).to_be_visible(timeout=15000)
+            for vc_tab in ("tong_quan", "hanh_trinh", "cod"):
+                page.locator(f'#waybillDetail [data-vc-tab="{vc_tab}"]').click()
+                expect(page.locator(f'#waybillDetail [data-vc-tab="{vc_tab}"]')).to_have_attribute("aria-selected", "true")
+            page.locator("#waybillDetail [data-vc-dong]").first.click()
+            expect(page.locator("#waybillDetail")).to_be_hidden()
+
+            page.locator("#orderDetail [data-odong]").first.click()
+            page.locator('button[data-view="vanchuyen"]').click()
+            expect(page.locator("#vcKpi .readout__cell")).to_have_count(4, timeout=15000)
+            page.locator("#vcSearch").fill(ma_don_2)
+            expect(page.locator(f'#vcList [data-vc-mo-don="{oid_2}"]').first).to_be_visible(timeout=10000)
+            page.locator(f'#vcList [data-vc-mo-don="{oid_2}"]').first.click()
+            expect(page.locator("#orderDetail")).to_be_visible(timeout=15000)
+            expect(page.locator("#orderDetailTitle")).to_have_text(ma_don_2)
 
             page.locator("#orderDetail [data-dh-ct-ban-giao]").click()
             expect(page.locator("#dhModalBanGiao")).to_be_visible()
@@ -575,6 +740,10 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
 
             page.evaluate("document.documentElement.dataset.theme = 'dark'")
             page.locator('#orderDetail [data-otab="lich_su"]').click()
+            expect(page.locator("#orderDetail")).to_contain_text("Lịch sử hoạt động")
+            expect(page.locator("#orderDetail")).to_contain_text("Lịch sử thanh toán")
+            expect(page.locator("#orderDetail [data-dh-tech-acc]")).to_be_visible()
+            assert not page.locator("#orderDetail [data-dh-tech-acc]").evaluate("e => e.open")
             page.evaluate(
                 """(info) => {
                     dhLuuLenhTreo({
@@ -618,7 +787,36 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
             page.screenshot(path=str(shots_dir / "wp_cm_08_p3_09_don_hang_mobile_390x844_dark.png"))
 
-            # 10. Kiểm chứng RBAC chặt cho 3 tài khoản: don.doc, chỉ don.sua (không được tạo đơn mới!), và don.tao (không được duyệt đơn!)
+            # Admin tạo 1 đơn chờ duyệt cũ để xác nhận tài khoản `don.tao` không được duyệt đơn này hay duyệt đề xuất AI
+            r_bg_rbac = page.request.post(
+                f"{base_url}/api/don-hang-thuong-mai/bao-gia",
+                data=json.dumps({"contact_id": fx["contact_id"], "items": [{"item_code": sku_b, "qty": 1}]}),
+                headers={"Content-Type": "application/json"},
+            )
+            assert r_bg_rbac.status == 200
+            qt_rbac = r_bg_rbac.json()["quote_token"]
+            page.request.post(
+                f"{base_url}/api/don-hang-thuong-mai/bao-gia/{qt_rbac}/xac-nhan",
+                data=json.dumps({"manual_confirmation_note": "Đơn chờ duyệt để kiểm tra RBAC don.tao"}),
+                headers={"Content-Type": "application/json"},
+            )
+            r_pend_rbac = page.request.post(
+                f"{base_url}/api/don-hang-thuong-mai/yeu-cau-cho-duyet",
+                data=json.dumps(
+                    {
+                        "quote_token": qt_rbac,
+                        "khach_ten": fx["contact_name"],
+                        "khach_sdt": "0903456789",
+                        "khach_dia_chi": "18 Đồng Khởi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert r_pend_rbac.status == 200
+            oid_pend_rbac = r_pend_rbac.json()["order_id"]
+
+            # 10. Kiểm chứng RBAC chặt cho 3 tài khoản:
+            #     don.doc, chỉ don.sua (không được tạo đơn!), và don.tao (xác nhận đơn trực tiếp NHƯNG không được duyệt đơn cũ/đề xuất AI/sửa phí tay!)
             for role_key in ("doc", "sua", "tao"):
                 c_sub = browser.new_context(viewport={"width": 1440, "height": 900})
                 p_sub = c_sub.new_page()
@@ -650,28 +848,61 @@ def test_wp_cm_08_don_hang_e2e_playwright(monkeypatch: pytest.MonkeyPatch, tmp_p
                         headers={"Content-Type": "application/json"},
                     )
                     assert r_403_pend.status == 403
+                    r_403_dir = p_sub.request.post(
+                        f"{base_url}/api/don-hang-thuong-mai/xac-nhan-truc-tiep",
+                        data=json.dumps(
+                            {
+                                "quote_token": "qt_khong_duoc_phep",
+                                "khach_ten": "Test",
+                                "khach_sdt": "0901234567",
+                                "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, Quận 1, TP HCM",
+                            }
+                        ),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    assert r_403_dir.status == 403
                 elif role_key == "tao":
                     expect(p_sub.locator("#dhNutTaoDon")).to_be_visible()
                     p_sub.locator("#dhNutTaoDon").click()
-                    p_sub.locator("#donTao [data-don-nut-tim-ngucanh]").click()
-                    expect(p_sub.locator("#donTao [data-don-chon-khach]")).to_be_visible(timeout=10000)
-                    p_sub.locator("#donTao [data-don-chon-khach]").select_option(fx["contact_id"])
-                    p_sub.wait_for_timeout(250)
-                    if p_sub.locator("#donTao [data-don-chon-conv]").count() > 0:
-                        p_sub.locator("#donTao [data-don-chon-conv]").select_option(fx["conv_1"])
+                    expect(p_sub.locator("#donTao")).to_be_visible()
+                    p_sub.locator("#donTaoTimKhach").fill(fx["contact_name"])
+                    p_sub.locator(f'#donTao [data-don-chon-khach-item="{fx["contact_id"]}"]').wait_for(timeout=10000)
+                    p_sub.locator(f'#donTao [data-don-chon-khach-item="{fx["contact_id"]}"]').click()
+                    # Nhân viên agent chưa sở hữu contact bị che PII trên C360 -> SĐT không điền chuỗi che "***", tự nhập SĐT khách xác nhận
+                    expect(p_sub.locator('#donTao [name="khach_sdt"]')).to_have_value("")
                     p_sub.locator('#donTao [name="khach_sdt"]').fill("0903456789")
                     p_sub.locator('#donTao [name="khach_dia_chi"]').fill(
                         "18 Đồng Khởi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh"
                     )
                     p_sub.locator("#donTaoTimSp").fill(sku_b)
+                    p_sub.locator(f'#donTao [data-don-chon-sp="{sku_b}"]').wait_for(timeout=10000)
                     p_sub.locator(f'#donTao [data-don-chon-sp="{sku_b}"]').click()
+                    # Tài khoản chỉ có don.tao KHÔNG có nút ngoại lệ nhập phí vận chuyển thủ công
+                    assert p_sub.locator("#donTao [data-don-bat-phi-thu-cong]").count() == 0
+                    p_sub.locator("#donTao [data-don-tinh-phi-ship]").click()
+                    expect(p_sub.locator("#donTao .dh-ship-fee-row")).to_contain_text("đ", timeout=15000)
                     p_sub.locator("#donTao [data-don-tinh-baogia]").click()
                     expect(p_sub.locator("#donTao .dh-baogia-hop.is-valid")).to_be_visible(timeout=15000)
-                    p_sub.locator("#donTao [data-don-ghichu-xacnhan]").fill("Nhân viên bán hàng gửi yêu cầu chờ duyệt")
-                    p_sub.locator('#donTao [data-don-luu="cho_duyet"]').click()
+                    p_sub.locator("#donTao [data-don-ghichu-xacnhan]").fill("Nhân viên bán hàng xác nhận đơn trực tiếp")
+                    p_sub.locator("#donTaoGui").click()
+                    expect(p_sub.locator("#donTao")).to_be_hidden(timeout=20000)
                     expect(p_sub.locator("#orderDetail")).to_be_visible(timeout=15000)
-                    expect(p_sub.locator('#orderDetail [data-otab="tong_quan"]')).to_be_visible(timeout=15000)
+                    expect(p_sub.locator("#orderDetail")).to_contain_text("Đã xác nhận", timeout=15000)
+                    p_sub.locator("#orderDetail [data-odong]").first.click()
+
+                    # Không được duyệt đơn chờ duyệt cũ (cả UI lẫn API)
+                    p_sub.goto(f"{base_url}/#/donhang?order={oid_pend_rbac}")
+                    expect(p_sub.locator("#orderDetail")).to_be_visible(timeout=15000)
                     assert p_sub.locator("#orderDetail [data-dh-ct-duyet]").count() == 0
+                    r_403_duyet = p_sub.request.post(f"{base_url}/api/don-hang-thuong-mai/{oid_pend_rbac}/duyet")
+                    assert r_403_duyet.status == 403
+
+                    # Không được phê duyệt đề xuất AI (cả UI lẫn API)
+                    p_sub.goto(f"{base_url}/#/hoithoai?conv={fx['conv_2']}")
+                    p_sub.locator(f'[data-dx-tiep-nhan-don="{fx["dx_id"]}"]').wait_for(timeout=15000)
+                    assert p_sub.locator(f'[data-dx-duyet="{fx["dx_id"]}"]').count() == 0
+                    r_403_ai = p_sub.request.post(f"{base_url}/api/ai-de-xuat/{fx['dx_id']}/duyet")
+                    assert r_403_ai.status == 403
                 c_sub.close()
 
             assert not js_errors, f"Phát hiện lỗi JS trên trình duyệt: {js_errors}"

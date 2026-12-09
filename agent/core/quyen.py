@@ -111,7 +111,7 @@ QUYEN: dict[str, str] = {
     # từ khi Kho có quyền riêng (0058): nhãn nói một việc quyền không còn làm
     # là ô tick nói dối.
     "don.doc": "Xem đơn hàng",
-    "don.tao": "Tạo đơn hàng",
+    "don.tao": "Tạo và xác nhận đơn hàng",
     "don.sua": "Duyệt, huỷ, cập nhật đơn hàng",
     "don.duyet": "Phê duyệt đơn hàng chờ duyệt và xác nhận đối soát giao dịch",
 

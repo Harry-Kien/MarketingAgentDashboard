@@ -7,9 +7,10 @@ Gồm hai lớp:
      `don.sua`), tìm kiếm không dấu, gộp dòng trùng SKU, hủy hiệu lực báo giá ngay khi
      sửa dữ liệu thương mại, và phân biệt sửa giao hàng vs sửa thương mại.
   2. Playwright E2E thật trên `kiemthu` (bật bằng `RUN_BROWSER_E2E=1` hoặc
-     `RUN_ORDER_UI_BROWSER=1`): mở Modal Tạo đơn từ màn Hội thoại (khóa khách & hội thoại),
-     tính báo giá sống, tạo đơn, kiểm chứng Customer 360 gốc không bị ghi đè bởi thông tin
-     người nhận và kiểm tra Mobile 390x844 không tràn ngang.
+     `RUN_ORDER_UI_BROWSER=1`): mở Modal Tạo đơn 5 nhóm từ màn Hội thoại (gắn khách
+     & hội thoại theo ngữ cảnh) và từ màn Đơn hàng (autocomplete khách hàng, tự điền
+     họ tên/SĐT/địa chỉ, nút Tạo đơn trực tiếp `Xác nhận đơn hàng`), và kiểm tra Mobile
+     390x844 không tràn ngang.
 """
 from __future__ import annotations
 
@@ -388,7 +389,23 @@ def test_tao_don_thu_cong_playwright_kiemthu(monkeypatch, tmp_path):
             page.locator("[data-tao-don-ht]").wait_for(timeout=10000)
             page.locator("[data-tao-don-ht]").click()
             expect(page.locator("#donTao")).to_be_visible()
-            expect(page.locator("#donTao")).to_contain_text("Đã khóa")
+            expect(page.locator("#donTao")).to_contain_text("Đã gắn theo ngữ cảnh")
+            expect(page.locator("#donTao")).to_contain_text("Hội thoại Web chat")
+            for nhom_tieu_de in (
+                "1. Khách hàng",
+                "2. Thông tin giao nhận",
+                "3. Sản phẩm đặt mua",
+                "4. Vận chuyển và ghi chú giao hàng",
+                "5. Thanh toán, khuyến mãi và voucher",
+            ):
+                expect(page.locator("#donTao")).to_contain_text(nhom_tieu_de)
+            don_tao_txt = page.locator("#donTao").inner_text()
+            assert str(ct_a) not in don_tao_txt and str(cv_a) not in don_tao_txt
+            expect(page.locator("#donTao")).to_contain_text("Chưa có sản phẩm nào")
+            assert page.locator("#donTao .dh-sp-bang").count() == 0
+            assert page.locator('#donTao [data-don-luu="cho_duyet"]').count() == 0
+            assert page.locator("#donTao [data-don-ship-disc]").count() == 0
+            expect(page.locator("#donTaoGui")).to_have_text("Xác nhận đơn hàng")
             expect(page.locator('#donTao [name="khach_ten"]')).to_have_value(f"Chị Lan {marker}")
             expect(page.locator('#donTao [name="khach_sdt"]')).to_have_value("0912345678")
             expect(page.locator('#donTao [name="khach_dia_chi"]')).to_have_value(
@@ -404,6 +421,8 @@ def test_tao_don_thu_cong_playwright_kiemthu(monkeypatch, tmp_path):
             page.locator("[data-tao-don-ht]").click()
             expect(page.locator("#donTao")).to_be_visible()
             page.locator("#donTao [data-don-voucher]").fill("BLANICA10")
+            if page.locator("#donTao [data-don-bat-phi-thu-cong]").count() > 0:
+                page.locator("#donTao [data-don-bat-phi-thu-cong]").click()
             page.locator("#donTao [data-don-ship-fee]").fill("25000")
             page.locator("#donTao [data-don-tao-dong]").first.click()
             expect(page.locator("#congHoi")).to_be_visible()
@@ -419,7 +438,36 @@ def test_tao_don_thu_cong_playwright_kiemthu(monkeypatch, tmp_path):
             expect(page.locator('#donTao [name="khach_ten"]')).to_have_value(f"Anh Minh {marker}")
             expect(page.locator('#donTao [name="khach_sdt"]')).to_have_value("0987654321")
             expect(page.locator("#donTao [data-don-voucher]")).to_have_value("")
-            expect(page.locator("#donTao [data-don-ship-fee]")).to_have_value("0")
+            if page.locator("#donTao [data-don-ship-fee]").count() > 0:
+                expect(page.locator("#donTao [data-don-ship-fee]")).to_have_value("")
+            else:
+                expect(page.locator("#donTao .dh-ship-fee-row")).to_contain_text("Chưa tính")
+            page.locator("#donTao [data-don-tao-dong]").first.click()
+            expect(page.locator("#donTao")).to_be_hidden()
+
+            # 3b. Mở từ màn Đơn hàng -> autocomplete khách hàng không cần nút Tìm / dropdown C360, tự điền SĐT & địa chỉ.
+            page.goto(f"{base}/#/donhang")
+            page.locator("#dhNutTaoDon").wait_for(timeout=15000)
+            page.locator("#dhNutTaoDon").click()
+            expect(page.locator("#donTao")).to_be_visible()
+            assert page.locator("#donTao [data-don-tim-ngucanh]").count() == 0
+            assert page.locator("#donTao [data-don-nut-tim-ngucanh]").count() == 0
+            assert page.locator("#donTao [data-don-chon-khach]").count() == 0
+            assert page.locator("#donTao [data-don-chon-conv]").count() == 0
+            page.locator("#donTaoTimKhach").fill(f"Anh Minh {marker}")
+            page.locator(f'#donTao [data-don-chon-khach-item="{ct_b}"]').wait_for(timeout=10000)
+            page.locator(f'#donTao [data-don-chon-khach-item="{ct_b}"]').click()
+            expect(page.locator('#donTao [name="khach_ten"]')).to_have_value(f"Anh Minh {marker}")
+            expect(page.locator('#donTao [name="khach_sdt"]')).to_have_value("0987654321")
+            page.locator("#donTao [data-don-bo-khach]").click()
+            page.locator("#donTaoTimKhach").fill("0912345678")
+            page.locator(f'#donTao [data-don-chon-khach-item="{ct_a}"]').wait_for(timeout=10000)
+            page.locator(f'#donTao [data-don-chon-khach-item="{ct_a}"]').click()
+            expect(page.locator('#donTao [name="khach_ten"]')).to_have_value(f"Chị Lan {marker}")
+            expect(page.locator('#donTao [name="khach_sdt"]')).to_have_value("0912345678")
+            expect(page.locator('#donTao [name="khach_dia_chi"]')).to_have_value(
+                "12 Lê Lợi, Phường Bến Thành, Quận 1, TP Hồ Chí Minh"
+            )
 
             # 4. Mobile 390x844: z-index nằm trên cùng (không bị phần tử khác đè lên) & không tràn ngang.
             page.set_viewport_size({"width": 390, "height": 844})

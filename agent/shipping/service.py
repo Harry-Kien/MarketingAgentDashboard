@@ -2530,6 +2530,47 @@ async def tao_van_don_don_hang(
     )
 
 
+async def cau_hinh_van_chuyen_hien_tai() -> dict[str, Any]:
+    """Đọc trạng thái hãng vận chuyển đang kích hoạt cho form tạo đơn (không lộ bí mật)."""
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(nhom="van_chuyen", nem_loi=False)
+    hang_thuc = hang_van_chuyen_dang_su_dung()
+    # Phải kiểm tra `hang_thuc is None` trước để đồng nhất với `phan_giai_hang_van_hanh()`:
+    # nếu `.env` để mặc định `SHIPPING_PROVIDER=mock` chưa bật chế độ mock UAT hoặc chưa
+    # chọn GHN/GHTK thật, form không được khóa nhập phí thủ công rồi gọi `/tinh-phi` bị 409.
+    if hang_thuc is None:
+        return {
+            "ok": True,
+            "hang": "none",
+            "ten_hang": "Chưa kích hoạt hãng vận chuyển",
+            "san_sang_tinh_phi": False,
+            "moi_truong": "none",
+        }
+    if hang_thuc == "mock":
+        return {
+            "ok": True,
+            "hang": "mock",
+            "ten_hang": NHAN_HANG_VAN_CHUYEN.get("mock", "Hãng vận chuyển mô phỏng (Mock)"),
+            "san_sang_tinh_phi": True,
+            "moi_truong": "mock",
+        }
+    url_key = "GHN_API_URL" if hang_thuc == "ghn" else "GHTK_API_URL"
+    url_val = (cau_hinh_dong.lay(url_key) or "").strip().lower()
+    la_prod = (
+        url_val == cau_hinh_dong.GHN_API_URL_PRODUCTION.lower()
+        if hang_thuc == "ghn"
+        else url_val == cau_hinh_dong.GHTK_API_URL_PRODUCTION.lower()
+    )
+    return {
+        "ok": True,
+        "hang": hang_thuc,
+        "ten_hang": NHAN_HANG_VAN_CHUYEN.get(hang_thuc, hang_thuc.upper()),
+        "san_sang_tinh_phi": True,
+        "moi_truong": "production" if la_prod else "sandbox",
+    }
+
+
 async def tra_cuu_van_don_don_hang(
     *,
     order_id: uuid.UUID | str,
@@ -2670,6 +2711,13 @@ async def tra_cuu_van_don_don_hang(
             st_noi_bo=tr.trang_thai_noi_bo.value if tr.ok else None,
         )
 
+    from agent.commerce.thanh_toan import tom_tat_tai_chinh_va_cod_don
+
+    cod_summary = tom_tat_tai_chinh_va_cod_don(dict(don))
+    phi_ship_don = int(don.get("phi_van_chuyen") or 0)
+    giam_phi_ship = int(don.get("shipping_fee_discount_vnd") or 0)
+    req_status = str((req_row or {}).get("trang_thai") or "")
+
     return {
         "ok": True,
         "order_id": str(don["id"]),
@@ -2677,13 +2725,42 @@ async def tra_cuu_van_don_don_hang(
         "erp_ma_don": don.get("erp_ma_don"),
         "ma_van_don": ma_vd or None,
         "don_vi_van_chuyen": carrier_code or None,
+        "ten_hang": NHAN_HANG_VAN_CHUYEN.get(carrier_code, carrier_code.upper()) if carrier_code else "",
         "trang_thai_giao_hang": don.get("trang_thai_giao_hang"),
         "trang_thai_van_chuyen": str(don.get("trang_thai_van_chuyen") or "chua_tao_van_don"),
         "van_don_da_lay_hang": bool(don.get("van_don_da_lay_hang")),
-        "ngay_du_kien_giao": _iso_vn(don.get("ngay_du_kien_giao")),
+        "ngay_du_kien_giao": _iso_vn(don.get("ngay_du_kien_giao") or (req_row or {}).get("ngay_du_kien_giao")),
         "cap_nhat_van_chuyen_luc": _iso_vn(don.get("cap_nhat_van_chuyen_luc")),
-        "phi_van_chuyen_don_vnd": int(don.get("phi_van_chuyen") or 0),
+        "phi_van_chuyen_don_vnd": phi_ship_don,
+        "giam_phi_van_chuyen_vnd": giam_phi_ship,
+        "phi_van_chuyen_thuc_thu_vnd": max(0, phi_ship_don - giam_phi_ship),
+        "khoi_luong_gram": int((req_row or {}).get("khoi_luong_gram") or 0),
         "thu_ho_cod_vnd": tien_thu_ho(dict(don)),
+        "receiver_info": {
+            "receiver_name": str(don.get("khach_ten") or ""),
+            "receiver_phone": str(don.get("khach_sdt") or ""),
+            "shipping_address": str(don.get("khach_dia_chi") or ""),
+            "shipping_note": don.get("ghi_chu"),
+        },
+        "handoff": {
+            "evidence_ref": don.get("handoff_evidence_ref"),
+            "verified_by": don.get("handoff_verified_by"),
+            "verified_at": _iso_vn(don.get("handoff_verified_at")),
+            "erp_delivery_note": don.get("erp_delivery_note"),
+        },
+        "cod": {
+            "cod_yeu_cau_thu_ho_vnd": cod_summary["cod_yeu_cau_thu_ho_vnd"],
+            "cod_hang_bao_da_thu_vnd": (
+                int(don["cod_hang_bao_da_thu_vnd"])
+                if don.get("cod_hang_bao_da_thu_vnd") is not None
+                else None
+            ),
+            "actual_received_vnd": cod_summary["actual_received_vnd"],
+            "trang_thai_doi_soat_cod": cod_summary["trang_thai_doi_soat_cod"],
+            "trang_thai_thanh_toan": cod_summary["trang_thai_thanh_toan"],
+            "payable_total_vnd": cod_summary["payable_total_vnd"],
+        },
+        "can_reconcile": req_status in {"unknown_timeout", "reconciling", "manual_required"},
         "erp_van_chuyen_trang_thai": don.get("erp_van_chuyen_trang_thai"),
         "waybill_request": doi_soat._chuan_hoa_trang_thai_row(dict(req_row) if req_row else None),
         "tracking_timeline": list(don["lich_su_giao_hang"]) if isinstance(don.get("lich_su_giao_hang"), list) else [],
@@ -2849,7 +2926,9 @@ def kiem_bi_mat_webhook(headers: dict[str, Any], query_token: str = "") -> tuple
     Repo này đã giải đúng bài đó ở `agent/api/native_webhooks.py`: danh sách
     token rỗng thì TỪ CHỐI, không phải chấp nhận tất cả. Cùng nguyên tắc.
     """
-    bi_mat = (settings.shipping_webhook_secret or "").strip()
+    from agent import cau_hinh_dong
+
+    bi_mat = (cau_hinh_dong.lay("SHIPPING_WEBHOOK_SECRET") or settings.shipping_webhook_secret or "").strip()
     if not bi_mat:
         return False, (
             "SHIPPING_WEBHOOK_SECRET chưa cấu hình. Từ chối mọi webhook vận "
@@ -2888,6 +2967,9 @@ async def xu_ly_webhook_van_chuyen(
       3. Cập nhật trạng thái + lịch sử chống trùng/sai thứ tự; với đơn thương mại
          nối xuất kho bàn giao (`ban_giao_xuat_kho`), COD, công việc và Outbox VC-30.
     """
+    from agent import cau_hinh_dong
+
+    await cau_hinh_dong.dong_bo(khoa=("SHIPPING_WEBHOOK_SECRET",), nem_loi=False)
     cho_qua, ly_do_chan = kiem_bi_mat_webhook(headers, query_token)
     if not cho_qua:
         await db.log_event(

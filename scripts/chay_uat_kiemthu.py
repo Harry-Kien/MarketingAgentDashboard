@@ -211,7 +211,20 @@ def main() -> int:
     import uvicorn  # noqa: PLC0415
 
     os.chdir(GOC)
-    uvicorn.run("agent.main:app", host="127.0.0.1", port=args.port)
+    if os.environ.get("SHIPPING_PROVIDER", "").strip().lower() == "mock":
+        # Chế độ UAT cô lập dùng Mock hãng vận chuyển (không chạm guard KN-05.1 production).
+        from agent.main import app as uat_app  # noqa: PLC0415
+        from agent.shipping import service as shipping_service  # noqa: PLC0415
+        from agent.shipping.mock import MockShippingProvider  # noqa: PLC0415
+
+        shipping_service._PROVIDERS["mock"] = MockShippingProvider(
+            code="mock", name="Hãng vận chuyển mô phỏng (Mock)"
+        )
+        _orig_hang = shipping_service.hang_van_chuyen_dang_su_dung
+        shipping_service.hang_van_chuyen_dang_su_dung = lambda: _orig_hang() or "mock"
+        uvicorn.run(uat_app, host="127.0.0.1", port=args.port)
+    else:
+        uvicorn.run("agent.main:app", host="127.0.0.1", port=args.port)
     return 0
 
 

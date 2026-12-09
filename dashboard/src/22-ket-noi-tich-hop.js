@@ -189,6 +189,7 @@ function knttThongKeNgan(tk) {
  * Lưu/Kiểm tra — đóng sập ngay sau khi bấm Lưu là mất chỗ đang làm. */
 let knttDvMo = null;
 let knttNtMo = null;
+let knttWhMo = null;
 
 function knttCotTaiKhoanNenTang(tk) {
   if (!tk) return "";
@@ -281,18 +282,65 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
   ].filter(Boolean).join("");
-  const webhook = wh ? `
-    <details class="knh-nangcao kntt-webhook">
+  const canhBaoWh = Array.isArray(wh?.canh_bao) ? wh.canh_bao : [];
+  const coSuaCauHinh = typeof coQuyen === "function" ? coQuyen("cau_hinh.sua") : true;
+  const whMo = knttWhMo === dv.ma;
+  const webhook = wh ? (laVanChuyen ? `
+    <details class="knh-nangcao kntt-webhook" data-kntt-wh-acc="${esc(dv.ma)}"${whMo ? " open" : ""}>
       <summary>Chi tiết nâng cao: webhook nhận vào ${knttThongKeNgan(wh.thong_ke)}</summary>
-      <p><code>${esc(wh.url)}</code></p>
+      <div class="kntt-wh-than">
+        ${canhBaoWh.length ? `<div class="kntt-wh-canhbao" role="alert">${canhBaoWh.map((cb) => `<p>⚠ ${esc(cb)}</p>`).join("")}</div>` : ""}
+        ${coSuaCauHinh ? `
+          <label class="field">
+            <span>Địa chỉ máy chủ công khai (HTTPS)</span>
+            <input type="url" autocomplete="off" data-kntt-wh-base="${esc(dv.ma)}" value="${esc(wh.dia_chi_cong_khai || "")}" placeholder="https://cskh.tenmien.vn"${vaultSanSang ? "" : " disabled"}>
+          </label>` : `
+          <div class="kntt-wh-muc">
+            <span class="kntt-wh-muc__nhan">Địa chỉ máy chủ công khai</span>
+            <code>${esc(wh.dia_chi_cong_khai || "Chưa cấu hình")}</code>
+          </div>`}
+        <div class="field">
+          <span class="kntt-wh-nhan-hang">
+            <span>Token bảo mật webhook</span>
+            <span class="knh-tt ${wh.bi_mat?.da_dat ? "knh-tt--hoat_dong" : "knh-tt--canh-bao"}">${wh.bi_mat?.da_dat ? `Đã đặt (${esc(wh.bi_mat.hien)})` : "Chưa đặt"}</span>
+          </span>
+          ${coSuaCauHinh ? `
+            <div class="kntt-wh-token-row">
+              <input type="password" autocomplete="new-password" data-kntt-wh-secret="${esc(dv.ma)}" placeholder="${wh.bi_mat?.da_dat ? "Để trống để giữ token hiện tại" : "Nhập tối thiểu 16 ký tự hoặc bấm Sinh token mới"}"${vaultSanSang ? "" : " disabled"}>
+              <button type="button" class="btn btn--sm" data-kntt-wh-sinh="${esc(dv.ma)}"${vaultSanSang ? "" : " disabled"}>Sinh token mới</button>
+            </div>` : ""}
+        </div>
+        ${coSuaCauHinh && !vaultSanSang ? '<p class="row__sub">Máy chủ chưa bật mã hóa bí mật — cấu hình qua biến môi trường trên máy chủ.</p>' : ""}
+        <div class="kntt-wh-muc">
+          <span class="kntt-wh-muc__nhan">Webhook URL tự sinh</span>
+          <div class="kntt-wh-url">
+            <code>${esc(wh.url)}</code>
+            ${coSuaCauHinh ? `<button type="button" class="btn btn--sm btn--ghost" data-kntt-wh-chep="${esc(dv.ma)}"${wh.co_the_sao_chep_url ? "" : ' disabled title="Cần địa chỉ HTTPS và token bảo mật trước khi sao chép"'}>Sao chép URL</button>` : ""}
+          </div>
+        </div>
+        ${coSuaCauHinh ? `
+          <div class="rowbtns">
+            <button type="button" class="btn btn--sm btn--primary" data-kntt-wh-luu="${esc(dv.ma)}"${vaultSanSang ? "" : " disabled"}>Lưu cấu hình</button>
+          </div>` : ""}
+        <div class="kntt-wh-lichsu">
+          <div class="kntt-wh-lichsu__dau">
+            <span class="kntt-wh-muc__nhan">Trạng thái và lịch sử nhận</span>
+            <button type="button" class="btn btn--sm" data-kntt-lswh="${esc(dv.ma)}">Lịch sử nhận</button>
+          </div>
+          ${knttThongKe(wh.thong_ke)}
+          <div data-kntt-lswh-o="${esc(dv.ma)}"></div>
+        </div>
+      </div>
+    </details>` : `
+    <details class="knh-nangcao kntt-webhook" data-kntt-wh-acc="${esc(dv.ma)}"${whMo ? " open" : ""}>
+      <summary>Chi tiết nâng cao: webhook nhận vào ${knttThongKeNgan(wh.thong_ke)}</summary>
+      <div class="kntt-wh-url"><code>${esc(wh.url)}</code></div>
       <p class="row__sub">${esc(wh.xac_minh)}</p>
-      ${wh.bi_mat ? `<p class="row__sub">Bí mật URL: ${wh.bi_mat.da_dat ? "đã đặt " + esc(wh.bi_mat.hien)
-        : "<b>CHƯA ĐẶT — mọi webhook đang bị từ chối</b>"}. ${esc(wh.lay_bi_mat || "")}</p>` : ""}
       <p class="row__sub">Sự kiện: ${wh.su_kien.map(esc).join(", ")}</p>
       ${knttThongKe(wh.thong_ke)}
       <div class="rowbtns"><button type="button" class="btn btn--sm" data-kntt-lswh="${esc(dv.ma)}">Lịch sử nhận</button></div>
       <div data-kntt-lswh-o="${esc(dv.ma)}"></div>
-    </details>` : "";
+    </details>`) : "";
   /* Giữ hiển thị trực tiếp các cảnh báo vận hành / nguy cơ tạo vận đơn thật;
    * bỏ câu ghi chú lặp lại "có hiệu lực ngay" vì đã đưa vào dấu hỏi (?). */
   const canhBao = (dv.ghi_chu || []).filter((g) => !/hiệu lực ngay/i.test(g));
@@ -535,6 +583,12 @@ async function knttKiem(the, ma, napLai) {
 function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
   if (goc._knttDaGan) return;
   goc._knttDaGan = true;
+  goc.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (d && d.matches && d.matches("[data-kntt-wh-acc]")) {
+      knttWhMo = d.open ? String(d.dataset.knttWhAcc || "") : (knttWhMo === d.dataset.knttWhAcc ? null : knttWhMo);
+    }
+  }, true);
   goc.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b || !goc.contains(b)) return;
@@ -646,6 +700,72 @@ function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
           await xoaTruong(false);
         } catch (err) {
           if (!(await knttXuLyLoiTacDong(err, () => xoaTruong(true)))) throw err;
+        }
+        return;
+      }
+      if (b.dataset.knttWhChep) {
+        const hang = b.dataset.knttWhChep;
+        b.disabled = true;
+        try {
+          const r = await api("/ket-noi/van-chuyen/webhook/sao-chep-url", {
+            method: "POST",
+            body: JSON.stringify({ hang }),
+          });
+          await navigator.clipboard.writeText(r.url);
+          toast(`Đã sao chép URL webhook đầy đủ cho ${hang.toUpperCase()} vào clipboard.`);
+        } catch (err) {
+          toast(err?.message || "Không sao chép được URL webhook.", true);
+        } finally {
+          b.disabled = false;
+        }
+        return;
+      }
+      if (b.dataset.knttWhLuu) {
+        const hang = b.dataset.knttWhLuu;
+        const baseInp = goc.querySelector(`[data-kntt-wh-base="${CSS.escape(hang)}"]`);
+        const secInp = goc.querySelector(`[data-kntt-wh-secret="${CSS.escape(hang)}"]`);
+        const payload = {};
+        if (baseInp && baseInp.value.trim()) payload.public_base_url = baseInp.value.trim();
+        if (secInp && secInp.value.trim()) payload.webhook_secret = secInp.value.trim();
+        if (!Object.keys(payload).length) {
+          toast("Nhập địa chỉ công khai hoặc token bảo mật mới rồi bấm Lưu.", true);
+          return;
+        }
+        b.disabled = true;
+        try {
+          knttWhMo = hang;
+          await api("/ket-noi/van-chuyen/webhook", {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          if (secInp) secInp.value = "";
+          toast("Đã lưu cấu hình webhook vận chuyển (token đã được mã hóa trong CSDL).");
+          await napLai();
+        } finally {
+          b.disabled = false;
+        }
+        return;
+      }
+      if (b.dataset.knttWhSinh) {
+        const hang = b.dataset.knttWhSinh;
+        const ok = await hoiHop({
+          tieu_de: "Sinh token bảo mật webhook mới?",
+          phu: "Token mới sẽ thay thế token cũ ngay lập tức. Bạn cần cập nhật lại URL webhook trên trang quản trị GHN/GHTK sau khi sinh.",
+          nut: "Sinh token mới",
+          nguy_hiem: true,
+        });
+        if (!ok) return;
+        b.disabled = true;
+        try {
+          knttWhMo = hang;
+          await api("/ket-noi/van-chuyen/webhook", {
+            method: "PUT",
+            body: JSON.stringify({ sinh_moi: true }),
+          });
+          toast("Đã sinh và mã hóa token bảo mật webhook mới. Bấm «Sao chép URL» để dán sang hãng.");
+          await napLai();
+        } finally {
+          b.disabled = false;
         }
         return;
       }

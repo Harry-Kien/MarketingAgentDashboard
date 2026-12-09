@@ -230,6 +230,12 @@
             <div><span>Trạng thái vận chuyển</span><b>${esc(dhNhanTruc("van_chuyen", ax.van_chuyen))}${sh.ma_van_don ? ` (${esc(sh.ma_van_don)})` : ""}</b></div>
           </div>
 
+          ${sh.ma_van_don && ax.van_chuyen !== "da_huy_van_don" ? `
+            <div class="kho-hold-khung" role="status">
+              <div class="kho-hold-khung__tieu-de">Đơn đã có vận đơn ${esc(sh.ma_van_don)} (chưa bàn giao)</div>
+              <div class="dh-sub">Hệ thống sẽ gọi hủy vận đơn phía hãng vận chuyển trước; chỉ khi hãng xác nhận hủy thành công mới tiến hành hủy đơn hàng và giải phóng tồn giữ.</div>
+            </div>` : ""}
+
           ${daThu > 0 ? `
             <div class="kho-hold-khung" role="status">
               <div class="kho-hold-khung__tieu-de">Đơn đã ghi nhận thu ${esc(vnd0(daThu))}</div>

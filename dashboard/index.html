@@ -132,6 +132,16 @@
         </svg>
         <span>Đơn hàng</span><b id="c-donhang" class="rail__count"></b>
       </button>
+      <button type="button" class="rail__item" data-view="vanchuyen">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 17h4V5H2v12h3" />
+          <path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1" />
+          <circle cx="7.5" cy="17.5" r="2.5" />
+          <circle cx="17.5" cy="17.5" r="2.5" />
+        </svg>
+        <span>Vận chuyển</span><b id="c-vanchuyen" class="rail__count"></b>
+      </button>
       <button type="button" class="rail__item" data-view="sanpham">
         <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -321,6 +331,10 @@
       </form>
     </div>
 
+    <!-- Modal Chi tiết vận đơn dùng chung (Module Vận chuyển & Chi tiết đơn hàng) -->
+    <div class="cong cong--hop sp-modal-hop sp-modal-hop--kho-lon dh-modal-lon is-off" id="waybillDetail"
+      role="dialog" aria-modal="true" aria-labelledby="waybillDetailTitle" hidden></div>
+
     <!-- Chi tiết và xác nhận Pending Action sửa/hủy đơn. Bằng chứng ERP chỉ
        đọc từ Backend; không có ô cho người dùng tự gõ timestamp. -->
     <div class="cong is-off" id="congCvKetQua" role="dialog" aria-modal="true" aria-labelledby="cvkTen">
@@ -460,20 +474,12 @@
         <div class="cvx-bo dh-bo" id="orderLayout">
           <section class="panel cvx-khung dh-khung">
             <h2 class="panel__head cvx-khung__dau">Đơn hàng
-              <span class="sla-tip-boc kho-tip">
-                <button type="button" class="sla-goi-y" data-sla-tip aria-expanded="false"
-                  aria-label="Giải thích nghiệp vụ đơn hàng B1-Lean">?</button>
-                <span class="sla-tip" role="tooltip">
-                  <span class="sla-tip__y">Báo giá sống và yêu cầu chờ duyệt chưa giữ hàng. Chỉ khi đơn được xác nhận
-                    hoặc phê duyệt, hệ thống mới lập Sales Order và giữ 100% tồn kho (SRE) trên ERPNext.</span>
-                </span>
-              </span>
-              <span class="panel__note" id="orderSummary">8 trục trạng thái · giữ hàng ERPNext · sổ thanh toán chỉ-thêm</span>
+              <span class="panel__note" id="orderSummary"></span>
             </h2>
             <div class="dh-toolbar sp-toolbar kho-toolbar" id="orderToolbar">
               <div class="sp-toolbar__trai">
                 <input type="search" id="orderSearch" class="cvx__tim dh-search" maxlength="120"
-                  placeholder="Tìm mã đơn, mã Sales Order, mã vận đơn, khách hàng, SĐT…" aria-label="Tìm đơn hàng">
+                  placeholder="Tìm mã đơn, khách hàng..." aria-label="Tìm đơn hàng">
                 <div class="nk-loc-wrap">
                   <button type="button" id="dhNutLoc" class="btn btn--sm nhan-loc__nut sp-nut-loc-icon"
                     aria-expanded="false" aria-label="Bộ lọc đơn hàng" title="Bộ lọc đơn hàng">
@@ -501,6 +507,42 @@
           </section>
           <div class="cong cong--hop sp-modal-hop sp-modal-hop--kho-lon dh-modal-lon is-off" id="orderDetail"
             role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle" hidden></div>
+        </div>
+      </section>
+
+      <!-- ============ VẬN CHUYỂN (WP-CM-05 Phase 3) ============ -->
+      <section class="view" data-view="vanchuyen">
+        <div class="readout dh-kpi" id="vcKpi"></div>
+        <div class="cvx-bo dh-bo" id="vcLayout">
+          <section class="panel cvx-khung dh-khung">
+            <h2 class="panel__head cvx-khung__dau">Vận chuyển
+              <span class="panel__note" id="vcSummary">Theo dõi vận đơn, hành trình giao hàng và đối soát COD</span>
+            </h2>
+            <div class="dh-toolbar sp-toolbar kho-toolbar" id="vcToolbar">
+              <div class="sp-toolbar__trai">
+                <input type="search" id="vcSearch" class="cvx__tim dh-search" maxlength="120"
+                  placeholder="Tìm mã vận đơn, mã đơn hàng, khách hàng…" aria-label="Tìm vận đơn">
+                <div class="nk-loc-wrap">
+                  <button type="button" id="vcNutLoc" class="btn btn--sm nhan-loc__nut sp-nut-loc-icon"
+                    aria-expanded="false" aria-label="Lọc trạng thái giao hàng" title="Lọc trạng thái giao hàng">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                    </svg>
+                    <span id="vcDemLoc" class="nhan-loc__dem" hidden>0</span>
+                  </button>
+                  <div id="vcPopLoc" class="nhan-loc__khung nk-loc-pop sp-loc-pop" role="dialog"
+                    aria-label="Lọc trạng thái giao hàng" hidden></div>
+                </div>
+                <button type="button" class="btn btn--sm btn--ghost" id="vcReset" hidden>Đặt lại</button>
+              </div>
+              <div class="sp-toolbar__phai">
+                <button type="button" class="btn btn--sm btn--ghost" id="vcRefresh">Làm mới</button>
+              </div>
+            </div>
+            <div id="vcList" class="dh-ds"></div>
+            <div id="vcPager" class="dh-pager" hidden></div>
+          </section>
         </div>
       </section>
 

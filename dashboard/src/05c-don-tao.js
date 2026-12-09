@@ -43,20 +43,33 @@ const donForm = {
   maDon: "",
   expectedRevision: 0,
   contactId: "",
-  contactInfo: null, // { id, display_name, phone, address, conversations[] }
+  contactInfo: null, // { id, display_name, phone, address, addresses[], luuDiaChiDuoc }
   conversationId: "",
   conversationInfo: null, // { id, channel, nen_tang, customer_name }
   dsKhachTim: [],
-  dsConvTim: [],
-  dangTimNguCanh: false,
+  tuKhoaKhach: "",
+  moGoiYKhach: false,
+  timKhachTimer: null,
+  timKhachSeq: 0,
+  dangTimKhach: false,
   khachTen: "",
   khachSdt: "",
   khachDiaChi: "",
   ghiChu: "",
   amendReason: "",
   voucherCode: "",
-  shippingFeeVnd: 0,
+  shippingFeeVnd: null, // null = chưa tính; tuyệt đối không tự đặt 0 khi API lỗi
   shippingDiscountVnd: 0,
+  hangVanChuyen: null, // { hang, ten_hang, san_sang_tinh_phi, moi_truong, co_ngoai_le_phi_thu_cong, cho_phep_nhap_phi_thu_cong }
+  nhapPhiThuCong: false,
+  dangTinhPhiShip: false,
+  phiShipKetQua: null, // { hang, ten_hang, phi_van_chuyen_vnd, khoi_luong_gram, ngay_du_kien_giao, van_tay }
+  phiShipCanTinhLai: false,
+  phiShipLoi: "",
+  phiShipNguon: "none", // none | manual | api | ai_proposal
+  deXuatAi: null, // { id, tieu_de, phi_de_xuat_vnd }
+  deXuatItemsChoNap: null, // [{ item_code, ten, qty, don_gia }]
+  daSuaTruong: { khachTen: false, khachSdt: false, khachDiaChi: false },
   items: [], // [{ item_code, item_name, image, stock_uom, price_list_rate_vnd, available_for_sale, hold_active, co_bin, qty }]
   danhMucSp: [],
   daTaiSp: false,
@@ -78,7 +91,6 @@ const donForm = {
   idempotencyKey: "",
   vanTayLenh: "",
   loi: "",
-  canChuyenChoDuyet: false,
   banGocSua: null,
   quayVeEl: null,
 };
@@ -97,9 +109,14 @@ function _donDatLaiState() {
   donForm.conversationId = "";
   donForm.conversationInfo = null;
   donForm.dsKhachTim = [];
-  donForm.dsConvTim = [];
+  donForm.tuKhoaKhach = "";
+  donForm.moGoiYKhach = false;
+  clearTimeout(donForm.timKhachTimer);
+  donForm.timKhachTimer = null;
+  donForm.dangTimKhach = false;
   donForm.phienDiaChi = (donForm.phienDiaChi || 0) + 1;
   donForm.nguoiNhanDaSua = false;
+  donForm.daSuaTruong = { khachTen: false, khachSdt: false, khachDiaChi: false };
   donForm.diaChiDaChon = "";
   donForm.loiDiaChi = "";
   donForm.khachTen = "";
@@ -108,8 +125,16 @@ function _donDatLaiState() {
   donForm.ghiChu = "";
   donForm.amendReason = "";
   donForm.voucherCode = "";
-  donForm.shippingFeeVnd = 0;
+  donForm.shippingFeeVnd = null;
   donForm.shippingDiscountVnd = 0;
+  donForm.nhapPhiThuCong = false;
+  donForm.dangTinhPhiShip = false;
+  donForm.phiShipKetQua = null;
+  donForm.phiShipCanTinhLai = false;
+  donForm.phiShipLoi = "";
+  donForm.phiShipNguon = "none";
+  donForm.deXuatAi = null;
+  donForm.deXuatItemsChoNap = null;
   donForm.items = [];
   donForm.tuKhoaSp = "";
   donForm.moGoiYSp = false;
@@ -128,7 +153,6 @@ function _donDatLaiState() {
   donForm.idempotencyKey = "";
   donForm.vanTayLenh = "";
   donForm.loi = "";
-  donForm.canChuyenChoDuyet = false;
   donForm.banGocSua = null;
 }
 
@@ -138,10 +162,158 @@ function _donHuyHieuLucQuote(danhDau = true) {
   donForm.quoteDaXacNhan = false;
   donForm.idempotencyKey = "";
   donForm.vanTayLenh = "";
-  donForm.canChuyenChoDuyet = false;
   if (tungCo && danhDau) {
     donForm.quoteBiHuyDoSua = true;
   }
+}
+
+function _donCoHangVanChuyenTichHop() {
+  return Boolean(donForm.hangVanChuyen && donForm.hangVanChuyen.san_sang_tinh_phi);
+}
+
+function _donChoPhepNhapPhiThuCong() {
+  if (!donForm.hangVanChuyen) return false;
+  if (!donForm.hangVanChuyen.san_sang_tinh_phi) return true;
+  return Boolean(donForm.hangVanChuyen.co_ngoai_le_phi_thu_cong && donForm.nhapPhiThuCong);
+}
+
+function _donCoNgoaiLePhiThuCong() {
+  return Boolean(donForm.hangVanChuyen && donForm.hangVanChuyen.co_ngoai_le_phi_thu_cong);
+}
+
+function _donVanTayPhiShip() {
+  const dc = String(donForm.khachDiaChi || "").trim().toLowerCase();
+  const ds = [...donForm.items]
+    .map((x) => `${x.item_code}:${Number(x.qty || 0)}`)
+    .sort()
+    .join("|");
+  return `${dc}#${ds}`;
+}
+
+function _donDanhDauDoiThongTinAnhHuongPhi() {
+  if (donForm.phiShipNguon === "manual") return;
+  if (donForm.phiShipKetQua) {
+    donForm.phiShipCanTinhLai = _donVanTayPhiShip() !== donForm.phiShipKetQua.van_tay;
+  } else if (donForm.phiShipNguon === "ai_proposal" && donForm.shippingFeeVnd != null) {
+    donForm.phiShipCanTinhLai = true;
+  }
+}
+
+async function _donTaiCauHinhVanChuyen() {
+  try {
+    const kq = await api("/don-hang-thuong-mai/van-chuyen/cau-hinh-hien-tai");
+    donForm.hangVanChuyen = kq;
+    if (!kq?.san_sang_tinh_phi && donForm.shippingFeeVnd == null && donForm.phiShipNguon === "none") {
+      donForm.phiShipNguon = "manual";
+    }
+    _donVeGiaoDienHienHanh(true);
+  } catch {
+    donForm.hangVanChuyen = null;
+  }
+}
+
+async function _donTinhPhiVanChuyen() {
+  if (donForm.dangTinhPhiShip || donForm.dangGui) return;
+  donForm.phiShipLoi = "";
+  const dc = String(donForm.khachDiaChi || "").trim();
+  if (!dc) {
+    donForm.phiShipLoi = "Vui lòng nhập địa chỉ giao hàng trước khi tính phí vận chuyển.";
+    _donVeGiaoDienHienHanh(true);
+    return;
+  }
+  if (!donForm.items.length) {
+    donForm.phiShipLoi = "Vui lòng chọn ít nhất 1 sản phẩm trước khi tính phí vận chuyển.";
+    _donVeGiaoDienHienHanh(true);
+    return;
+  }
+  donForm.dangTinhPhiShip = true;
+  _donVeGiaoDienHienHanh(true);
+  try {
+    const tamTinh = donForm.items.reduce((s, x) => s + Number(x.price_list_rate_vnd || 0) * Number(x.qty || 0), 0);
+    const body = {
+      khach_dia_chi: dc,
+      items: donForm.items.map((x) => ({ item_code: x.item_code, qty: Number(x.qty || 1) })),
+      gia_tri_don_vnd: Math.max(0, Math.round(tamTinh)),
+      thu_ho_cod_vnd: Math.max(0, Math.round(tamTinh)),
+    };
+    if (donForm.cheDo === "edit" && donForm.orderId) body.order_id = donForm.orderId;
+    const kq = await api("/don-hang-thuong-mai/van-chuyen/tinh-phi", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const rawPhi = kq.phi_van_chuyen_vnd ?? kq.phi_vnd;
+    const phiMoi = Number(rawPhi);
+    if (rawPhi == null || !Number.isFinite(phiMoi) || phiMoi < 0) {
+      throw new Error("Hãng vận chuyển không trả về mức phí hợp lệ.");
+    }
+    donForm.shippingFeeVnd = Math.round(phiMoi);
+    donForm.nhapPhiThuCong = false;
+    donForm.phiShipNguon = "api";
+    donForm.phiShipCanTinhLai = false;
+    donForm.phiShipKetQua = {
+      hang: kq.don_vi || kq.hang || "",
+      ten_hang: kq.ten_hang || (kq.don_vi ? String(kq.don_vi).toUpperCase() : ""),
+      phi_van_chuyen_vnd: donForm.shippingFeeVnd,
+      khoi_luong_gram: Number(kq.tong_khoi_luong_gram || kq.khoi_luong_gram || 0),
+      ngay_du_kien_giao: kq.ngay_du_kien_giao || null,
+      van_tay: _donVanTayPhiShip(),
+    };
+    _donHuyHieuLucQuote(true);
+    toast(`Đã tính phí vận chuyển: ${vnd0(donForm.shippingFeeVnd)}.`);
+  } catch (err) {
+    // Tuyệt đối không đặt phí vận chuyển bằng 0 khi API gặp lỗi; đánh dấu phí cũ không hợp lệ nếu từng tính
+    if (donForm.phiShipKetQua || donForm.shippingFeeVnd != null) {
+      donForm.phiShipCanTinhLai = true;
+    }
+    donForm.phiShipLoi = err?.message || "Không tính được phí vận chuyển từ hãng.";
+  } finally {
+    donForm.dangTinhPhiShip = false;
+    _donVeGiaoDienHienHanh(true);
+  }
+}
+
+function _donNapItemsTuDeXuatAi() {
+  const cho = donForm.deXuatItemsChoNap;
+  if (!Array.isArray(cho) || !cho.length) return;
+  const mapSp = new Map((donForm.danhMucSp || []).map((s) => [String(s.item_code).toLowerCase(), s]));
+  const dsMoi = [];
+  for (const raw of cho) {
+    const ma = String(raw.item_code || raw.ma || "").trim();
+    const ten = String(raw.item_name || raw.ten || ma).trim();
+    const sl = Math.max(1, Math.round(Number(raw.qty ?? raw.so_luong ?? 1)));
+    let sp = ma ? mapSp.get(ma.toLowerCase()) : null;
+    if (!sp && ten) {
+      const tk = _boDauTiengViet(ten);
+      sp = (donForm.danhMucSp || []).find((x) => _boDauTiengViet(x.item_name || "") === tk || _boDauTiengViet(x.item_name || "").includes(tk));
+    }
+    if (sp) {
+      dsMoi.push({
+        item_code: sp.item_code,
+        item_name: sp.item_name || sp.item_code,
+        image: sp.image || "",
+        stock_uom: sp.stock_uom || "Cái",
+        price_list_rate_vnd: Number(sp.gia_ban_vnd || raw.don_gia || 0),
+        available_for_sale: Number(sp.available_for_sale || 0),
+        hold_active: Boolean(sp.hold_active),
+        co_bin: Boolean(sp.co_bin),
+        qty: sl,
+      });
+    } else if (ma) {
+      dsMoi.push({
+        item_code: ma,
+        item_name: ten || ma,
+        image: "",
+        stock_uom: "Cái",
+        price_list_rate_vnd: Number(raw.don_gia || 0),
+        available_for_sale: sl,
+        hold_active: false,
+        co_bin: true,
+        qty: sl,
+      });
+    }
+  }
+  if (dsMoi.length) donForm.items = dsMoi;
+  donForm.deXuatItemsChoNap = null;
 }
 
 function _donChuoiThuongMaiHienTai() {
@@ -202,11 +374,12 @@ async function _donDamBaoDanhMucSp(batBuoc = false) {
     const kq = await api("/kho-quan-tri/ton-kho?limit=200&offset=0");
     _donGopDanhMucSp(Array.isArray(kq?.items) ? kq.items : []);
     donForm.daTaiSp = true;
+    _donNapItemsTuDeXuatAi();
   } catch (e) {
     donForm.loi = e.message || "Không tải được danh sách sản phẩm từ kho ERPNext.";
   } finally {
     donForm.dangTaiSp = false;
-    _donVeGiaoDienHienHanh();
+    _donVeGiaoDienHienHanh(true);
   }
 }
 
@@ -228,32 +401,38 @@ async function _donTaiChiTietKhach(contactId, dienNguoiNhan = false) {
       luuDiaChiDuoc: coQuyen("khach.sua") && !ct.pii_masked && !ct.an_noi_dung && ct.status === "active",
     };
     donForm.loiDiaChi = "";
-    if (dienNguoiNhan && donForm.cheDo === "create" && !donForm.nguoiNhanDaSua) {
-      const macDinh = donForm.contactInfo.addresses.find(a => a.is_default);
-      if (macDinh) _donDienDiaChi(macDinh.id);
-      else {
-        if (!donForm.khachTen && ct.display_name) donForm.khachTen = String(ct.display_name);
-        if (!donForm.khachSdt && donForm.contactInfo.phone) donForm.khachSdt = donForm.contactInfo.phone;
-        if (!donForm.khachDiaChi && dc) donForm.khachDiaChi = dc;
+    if (dienNguoiNhan && donForm.cheDo === "create") {
+      const macDinh = donForm.contactInfo.addresses.find((a) => a.is_default);
+      const daSua = donForm.daSuaTruong || {};
+      if (macDinh && !donForm.nguoiNhanDaSua) {
+        _donDienDiaChi(macDinh.id);
+      } else {
+        const sdtNguon = (macDinh && macDinh.receiver_phone) || donForm.contactInfo.phone || "";
+        const dcNguon = (macDinh && macDinh.full_address) || dc || "";
+        const tenNguon = (macDinh && macDinh.receiver_name) || ct.display_name || "";
+        if (!daSua.khachTen && !donForm.khachTen && tenNguon) donForm.khachTen = String(tenNguon);
+        if (!daSua.khachSdt && !donForm.khachSdt && sdtNguon) donForm.khachSdt = String(sdtNguon);
+        if (!daSua.khachDiaChi && !donForm.khachDiaChi && dcNguon) {
+          donForm.khachDiaChi = String(dcNguon);
+          _donDanhDauDoiThongTinAnhHuongPhi();
+        }
       }
     }
-    if (!donForm.conversationId && convs.length === 1 && donForm.cheDo === "create") {
-      donForm.conversationId = String(convs[0].id); donForm.conversationInfo = convs[0];
-    }
-    _donVeGiaoDienHienHanh();
+    _donVeGiaoDienHienHanh(true);
   } catch(e) {
     if (donForm.contactId !== contactId || phien !== donForm.phienDiaChi) return;
     donForm.loiDiaChi = e.message;
-    _donVeGiaoDienHienHanh();
+    _donVeGiaoDienHienHanh(true);
   }
 }
 function _donDienDiaChi(id) {
   const a = donForm.contactInfo?.addresses?.find(x => x.id === id);
   donForm.diaChiDaChon = a ? a.id : "";
   if (!a) return;
-  donForm.khachTen = a.receiver_name;
-  donForm.khachSdt = a.receiver_phone;
-  donForm.khachDiaChi = a.full_address;
+  donForm.khachTen = a.receiver_name || donForm.contactInfo?.display_name || donForm.khachTen;
+  donForm.khachSdt = a.receiver_phone || donForm.contactInfo?.phone || donForm.khachSdt;
+  donForm.khachDiaChi = a.full_address || "";
+  _donDanhDauDoiThongTinAnhHuongPhi();
 }
 async function _donLuuDiaChiMoi() {
   if (!donForm.contactInfo?.luuDiaChiDuoc) return;
@@ -273,7 +452,7 @@ async function _donTaiTinNhanKhach() {
     const cv = await api(`/inbox/conversations/${encodeURIComponent(donForm.conversationId)}`);
     if (!donForm.contactId && cv.contact_id) {
       donForm.contactId = String(cv.contact_id);
-      _donTaiChiTietKhach(donForm.contactId, !donForm.khachTen);
+      _donTaiChiTietKhach(donForm.contactId, donForm.cheDo === "create");
     }
     donForm.conversationInfo = {
       id: String(cv.id),
@@ -305,33 +484,85 @@ async function _donTaiTinNhanKhach() {
   }
 }
 
-async function _donTimNguCanhKhachVaHoiThoai(tuKhoa = "") {
-  donForm.dangTimNguCanh = true;
+async function _donTimKhachAutocomplete(tuKhoa = "", moPopup = false) {
+  if (!coQuyen("khach.doc")) return;
+  const seq = ++donForm.timKhachSeq;
+  donForm.dangTimKhach = true;
   const q = String(tuKhoa || "").trim();
   try {
-    const tacVu = [];
-    if (coQuyen("khach.doc")) {
-      tacVu.push(
-        api(`/contacts?limit=25&q=${encodeURIComponent(q)}`)
-          .then((ds) => { donForm.dsKhachTim = Array.isArray(ds) ? ds : []; })
-          .catch(() => { donForm.dsKhachTim = []; }),
-      );
-    }
-    if (coQuyen("hoi_thoai.doc")) {
-      const qs = q.length >= 2 ? `&q=${encodeURIComponent(q)}` : "";
-      tacVu.push(
-        api(`/inbox/conversations?loai=rieng&limit=25${qs}`)
-          .then((r) => {
-            donForm.dsConvTim = (r?.items || []).filter((cv) => htHopLeTaoDon(cv));
-          })
-          .catch(() => { donForm.dsConvTim = []; }),
-      );
-    }
-    await Promise.all(tacVu);
+    const ds = await api(`/contacts?limit=20&q=${encodeURIComponent(q)}`);
+    if (seq !== donForm.timKhachSeq || !donForm.mo) return;
+    donForm.dsKhachTim = Array.isArray(ds) ? ds : [];
+    if (moPopup) donForm.moGoiYKhach = true;
+  } catch {
+    if (seq === donForm.timKhachSeq) donForm.dsKhachTim = [];
   } finally {
-    donForm.dangTimNguCanh = false;
-    _donVeGiaoDienHienHanh();
+    if (seq === donForm.timKhachSeq) {
+      donForm.dangTimKhach = false;
+      _donVeGiaoDienHienHanh(true);
+    }
   }
+}
+
+function _donDatHenTimKhach(tuKhoa) {
+  clearTimeout(donForm.timKhachTimer);
+  donForm.timKhachTimer = setTimeout(() => {
+    _donTimKhachAutocomplete(tuKhoa, true);
+  }, 180);
+}
+
+function _donChonKhachTuGoiY(contactId) {
+  const id = String(contactId || "").trim();
+  const khTim = (donForm.dsKhachTim || []).find((c) => String(c.id) === id);
+  donForm.phienDiaChi = (donForm.phienDiaChi || 0) + 1;
+  donForm.nguoiNhanDaSua = false;
+  donForm.daSuaTruong = { khachTen: false, khachSdt: false, khachDiaChi: false };
+  donForm.diaChiDaChon = "";
+  donForm.khachTen = "";
+  donForm.khachSdt = "";
+  donForm.khachDiaChi = "";
+  donForm.conversationId = "";
+  donForm.conversationInfo = null;
+  donForm.dsTinKhach = [];
+  donForm.loaiXacNhan = "manual";
+  donForm.contactId = id;
+  donForm.contactInfo = khTim ? {
+    id,
+    display_name: khTim.display_name || "Khách hàng",
+    phone: khTim.phone && !String(khTim.phone).includes("*") ? String(khTim.phone) : "",
+    address: "",
+    addresses: [],
+    conversations: [],
+    luuDiaChiDuoc: false,
+  } : null;
+  if (khTim) {
+    if (khTim.display_name) donForm.khachTen = String(khTim.display_name);
+    if (khTim.phone && !String(khTim.phone).includes("*")) donForm.khachSdt = String(khTim.phone);
+  }
+  donForm.tuKhoaKhach = "";
+  donForm.moGoiYKhach = false;
+  clearTimeout(donForm.timKhachTimer);
+  donForm.timKhachTimer = null;
+  donForm.loi = "";
+  _donDanhDauDoiThongTinAnhHuongPhi();
+  _donHuyHieuLucQuote(true);
+  _donVeGiaoDienHienHanh();
+  if (id) _donTaiChiTietKhach(id, true);
+}
+
+function _donBoChonKhach() {
+  donForm.phienDiaChi = (donForm.phienDiaChi || 0) + 1;
+  donForm.contactId = "";
+  donForm.contactInfo = null;
+  donForm.conversationId = "";
+  donForm.conversationInfo = null;
+  donForm.diaChiDaChon = "";
+  donForm.tuKhoaKhach = "";
+  donForm.moGoiYKhach = true;
+  _donHuyHieuLucQuote(true);
+  _donVeGiaoDienHienHanh();
+  const inp = $("#donTaoTimKhach");
+  if (inp) inp.focus();
 }
 
 function _donLocGoiYSp(tuKhoa) {
@@ -391,6 +622,7 @@ function _donThemHoacTangSp(itemCode) {
   clearTimeout(donForm.timSpTimer);
   donForm.timSpTimer = null;
   donForm.loi = "";
+  _donDanhDauDoiThongTinAnhHuongPhi();
   _donHuyHieuLucQuote(true);
   _donVeGiaoDienHienHanh();
 }
@@ -398,10 +630,20 @@ function _donThemHoacTangSp(itemCode) {
 /* ---------------- Tính báo giá sống & Thực thi Lưu đơn ---------------- */
 
 function _donKiemTraHopLePhiShip() {
-  const fee = Number(donForm.shippingFeeVnd);
-  const disc = Number(donForm.shippingDiscountVnd);
+  const coHang = _donCoHangVanChuyenTichHop();
+  const nhapTay = _donChoPhepNhapPhiThuCong();
+  if (coHang && !nhapTay) {
+    if (donForm.phiShipCanTinhLai) {
+      return "Địa chỉ hoặc sản phẩm vừa thay đổi làm phí vận chuyển cũ không còn hợp lệ. Vui lòng bấm «Tính lại phí vận chuyển».";
+    }
+    if (donForm.shippingFeeVnd == null) {
+      return "Vui lòng bấm «Tính phí vận chuyển» trước khi tính tổng tiền.";
+    }
+  }
+  const fee = donForm.shippingFeeVnd == null ? 0 : Number(donForm.shippingFeeVnd);
+  const disc = Number(donForm.shippingDiscountVnd || 0);
   if (!Number.isInteger(fee) || fee < 0) return "Phí vận chuyển phải là số nguyên không âm (VND).";
-  if (!Number.isInteger(disc) || disc < 0) return "Giảm phí vận chuyển phải là số nguyên không âm (VND).";
+  if (!Number.isInteger(disc) || disc < 0) return "Giảm phí vận chuyển không hợp lệ.";
   if (disc > fee) return "Giảm phí vận chuyển không được lớn hơn phí vận chuyển.";
   return "";
 }
@@ -409,15 +651,14 @@ function _donKiemTraHopLePhiShip() {
 async function _donTinhBaoGia() {
   if (donForm.dangTinhQuote || donForm.dangGui) return;
   donForm.loi = "";
-  donForm.canChuyenChoDuyet = false;
 
   if (donForm.cheDo === "create" && !donForm.contactId && !donForm.conversationId) {
-    donForm.loi = "Vui lòng chọn khách hàng hiện có hoặc hội thoại hợp lệ trước khi tính báo giá.";
+    donForm.loi = "Vui lòng tìm và chọn khách hàng trước khi tính tổng tiền.";
     _donVeGiaoDienHienHanh();
     return;
   }
   if (!donForm.items.length) {
-    donForm.loi = "Vui lòng thêm ít nhất 1 sản phẩm vào đơn hàng.";
+    donForm.loi = "Vui lòng chọn ít nhất 1 sản phẩm vào đơn hàng.";
     _donVeGiaoDienHienHanh();
     return;
   }
@@ -439,10 +680,11 @@ async function _donTinhBaoGia() {
   _donVeGiaoDienHienHanh();
 
   try {
+    const phiGui = donForm.shippingFeeVnd == null ? 0 : Number(donForm.shippingFeeVnd);
     const body = {
       items: donForm.items.map((x) => ({ item_code: x.item_code, qty: Number(x.qty) })),
       voucher_code: donForm.voucherCode.trim() || null,
-      shipping_fee_vnd: Number(donForm.shippingFeeVnd || 0),
+      shipping_fee_vnd: phiGui,
       shipping_discount_vnd: Number(donForm.shippingDiscountVnd || 0),
     };
     if (donForm.cheDo === "edit") {
@@ -464,9 +706,9 @@ async function _donTinhBaoGia() {
     if (donForm.conversationId && coQuyen("hoi_thoai.doc")) {
       await _donTaiTinNhanKhach();
     }
-    toast("Đã tính báo giá sống từ ERPNext (chưa giữ hàng).");
+    toast("Đã kiểm tra giá, ưu đãi và tồn kho thành công.");
   } catch (err) {
-    const pt = window.spPhanTichLoiERP ? window.spPhanTichLoiERP(err) : { thongDiep: err?.message || "Lỗi tính báo giá" };
+    const pt = window.spPhanTichLoiERP ? window.spPhanTichLoiERP(err) : { thongDiep: err?.message || "Không tính được tổng tiền đơn hàng." };
     donForm.loi = pt.thongDiep;
   } finally {
     donForm.dangTinhQuote = false;
@@ -476,7 +718,7 @@ async function _donTinhBaoGia() {
 
 async function _donDamBaoXacNhanBaoGia() {
   if (!donForm.quote || !donForm.quote.quote_token) {
-    throw new Error("Vui lòng bấm Tính báo giá trước khi lưu đơn hàng.");
+    throw new Error("Vui lòng bấm «Tính tổng tiền & ưu đãi» trước khi xác nhận đơn hàng.");
   }
   if (donForm.quoteDaXacNhan) return;
 
@@ -484,13 +726,13 @@ async function _donDamBaoXacNhanBaoGia() {
   if (donForm.conversationId) payload.conversation_id = donForm.conversationId;
   if (donForm.loaiXacNhan === "message") {
     if (!donForm.tinNhanXacNhanId) {
-      throw new Error("Vui lòng chọn tin nhắn xác nhận của khách hàng (gửi sau thời điểm tạo báo giá) hoặc chuyển sang Ghi chú xác nhận thủ công.");
+      throw new Error("Vui lòng chọn tin nhắn xác nhận của khách hàng hoặc chuyển sang ghi chú xác nhận của nhân viên.");
     }
     payload.confirmation_message_id = donForm.tinNhanXacNhanId;
   } else {
     const note = String(donForm.ghiChuXacNhan || "").trim();
     if (note.length < 5) {
-      throw new Error("Vui lòng nhập ghi chú xác nhận báo giá của khách tối thiểu 5 ký tự.");
+      throw new Error("Vui lòng nhập ghi chú xác nhận của khách hàng tối thiểu 5 ký tự.");
     }
     payload.manual_confirmation_note = note;
   }
@@ -517,14 +759,18 @@ function _donVanTayLenh(kieuLuu, ten, sdt, dc) {
 }
 
 async function _donGuiLuu(kieuLuu) {
-  // kieuLuu: 'cho_duyet' | 'truc_tiep' | 'sua_giao_hang' | 'sua_san_pham'
+  // kieuLuu: 'truc_tiep' | 'sua_giao_hang' | 'sua_san_pham'
   if (donForm.dangGui || donForm.dangTinhQuote) return;
   donForm.loi = "";
-  donForm.canChuyenChoDuyet = false;
 
   const ten = String(donForm.khachTen || "").trim();
   const sdt = String(donForm.khachSdt || "").trim();
   const dc = String(donForm.khachDiaChi || "").trim();
+  if (donForm.cheDo === "create" && !donForm.contactId && !donForm.conversationId) {
+    donForm.loi = "Vui lòng tìm và chọn khách hàng.";
+    _donVeGiaoDienHienHanh();
+    return;
+  }
   if (!ten || !sdt || !dc) {
     donForm.loi = "Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ người nhận.";
     _donVeGiaoDienHienHanh();
@@ -533,17 +779,25 @@ async function _donGuiLuu(kieuLuu) {
 
   if (donForm.cheDo === "edit") {
     if (String(donForm.amendReason || "").trim().length < 3) {
-      donForm.loi = "Bắt buộc nhập lý do chỉnh sửa đơn tối thiểu 3 ký tự.";
+      donForm.loi = "Vui lòng nhập lý do chỉnh sửa đơn tối thiểu 3 ký tự.";
       _donVeGiaoDienHienHanh();
       return;
     }
   }
 
   const canQuote = kieuLuu !== "sua_giao_hang";
+  if (canQuote) {
+    const loiShip = _donKiemTraHopLePhiShip();
+    if (loiShip) {
+      donForm.loi = loiShip;
+      _donVeGiaoDienHienHanh();
+      return;
+    }
+  }
   if (canQuote && (!donForm.quote || !donForm.quote.quote_token)) {
     donForm.loi = donForm.quoteBiHuyDoSua
-      ? "Dữ liệu sản phẩm / voucher / phí vận chuyển đã thay đổi làm báo giá cũ hết hiệu lực. Vui lòng bấm Tính báo giá lại."
-      : "Vui lòng bấm Tính báo giá trước khi lưu đơn.";
+      ? "Thông tin sản phẩm, voucher hoặc phí vận chuyển đã thay đổi. Vui lòng bấm «Tính tổng tiền & ưu đãi» lại trước khi xác nhận."
+      : "Vui lòng bấm «Tính tổng tiền & ưu đãi» trước khi xác nhận đơn hàng.";
     _donVeGiaoDienHienHanh();
     return;
   }
@@ -567,7 +821,7 @@ async function _donGuiLuu(kieuLuu) {
 
     const cmdType = (kieuLuu === "sua_giao_hang" || kieuLuu === "sua_san_pham") ? "amend_order" : "confirm_order";
     dhLuuLenhTreo({
-      idempotency_key: kieuLuu === "cho_duyet" ? "" : donForm.idempotencyKey,
+      idempotency_key: donForm.idempotencyKey,
       quote_token: donForm.quote?.quote_token || "",
       order_id: donForm.orderId || "",
       ma_don: donForm.maDon || "",
@@ -577,20 +831,7 @@ async function _donGuiLuu(kieuLuu) {
     daLuuTreo = true;
 
     let kq = null;
-    if (kieuLuu === "cho_duyet") {
-      kq = await api("/don-hang-thuong-mai/yeu-cau-cho-duyet", {
-        method: "POST",
-        body: JSON.stringify({
-          quote_token: donForm.quote.quote_token,
-          khach_ten: ten,
-          khach_sdt: sdt,
-          khach_dia_chi: dc,
-          ghi_chu: donForm.ghiChu.trim() || null,
-          conversation_id: donForm.conversationId || null,
-          idempotency_key: donForm.idempotencyKey,
-        }),
-      });
-    } else if (kieuLuu === "truc_tiep") {
+    if (kieuLuu === "truc_tiep") {
       kq = await api("/don-hang-thuong-mai/xac-nhan-truc-tiep", {
         method: "POST",
         body: JSON.stringify({
@@ -655,11 +896,7 @@ async function _donGuiLuu(kieuLuu) {
     const convGoc = donForm.conversationId;
     const maMoi = kq?.ma_don || "";
     const oidMoi = kq?.order_id || "";
-    toast(
-      kieuLuu === "cho_duyet"
-        ? `Đã tạo yêu cầu chờ duyệt ${maMoi} (chưa giữ hàng).`
-        : `Đã xác nhận đơn hàng ${maMoi}${kq?.erp_ma_don ? ` · ${kq.erp_ma_don}` : ""} (đã giữ 100% tồn).`,
-    );
+    toast(`Đã xác nhận đơn hàng ${maMoi}.`);
 
     if (convGoc) {
       const tongVuaTao = Number(kq?.payable_total_vnd || donForm.quote?.quote?.payable_total_vnd || 0);
@@ -670,7 +907,7 @@ async function _donGuiLuu(kieuLuu) {
         vuaTao: {
           id: oidMoi,
           ma_don: maMoi,
-          trang_thai: kieuLuu === "cho_duyet" ? "cho_duyet" : "da_chot",
+          trang_thai: "da_chot",
           tong_tien: tongVuaTao,
           payable_total_vnd: tongVuaTao,
           created_at: new Date().toISOString(),
@@ -686,9 +923,9 @@ async function _donGuiLuu(kieuLuu) {
       await dhTaiChiTiet(oidMoi, true);
     }
   } catch (err) {
-    const pt = window.spPhanTichLoiERP ? window.spPhanTichLoiERP(err) : { maLoi: "", thongDiep: err?.message || "Lỗi lưu đơn", indeterminate: false, rolledBack: true };
+    const pt = window.spPhanTichLoiERP ? window.spPhanTichLoiERP(err) : { maLoi: "", thongDiep: err?.message || "Lỗi xác nhận đơn hàng", indeterminate: false, rolledBack: true };
     if (pt.indeterminate || (err && err.ma === 504)) {
-      toast("Giao dịch chưa rõ kết quả do hết thời gian chờ ERPNext. Đã chuyển sang chế độ đối soát an toàn.", true);
+      toast("Giao dịch chưa rõ kết quả do hết thời gian chờ đồng bộ. Đã chuyển sang chế độ đối soát an toàn.", true);
       if (donForm.cheDo === "edit") {
         const oid = donForm.orderId;
         dhState.cheDoSua = false;
@@ -705,9 +942,7 @@ async function _donGuiLuu(kieuLuu) {
     donForm.idempotencyKey = "";
     donForm.vanTayLenh = "";
 
-    if (pt.maLoi === "PENDING_ORDER_APPROVAL_REQUIRED") {
-      donForm.canChuyenChoDuyet = true;
-    } else if (["QUOTE_EXPIRED", "QUOTE_SUPERSEDED", "PRICE_OR_PROMO_CHANGED"].includes(pt.maLoi)) {
+    if (["QUOTE_EXPIRED", "QUOTE_SUPERSEDED", "PRICE_OR_PROMO_CHANGED"].includes(pt.maLoi)) {
       _donHuyHieuLucQuote(false);
     }
     donForm.loi = pt.thongDiep;

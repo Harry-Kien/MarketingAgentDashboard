@@ -95,6 +95,8 @@ DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
          SHIPPING_PROVIDERS_VAN_HANH,
          "Đơn vị vận chuyển dùng để tạo vận đơn mới (ghn, ghtk hoặc none để ngừng sử dụng). "
          "Chỉ thay đổi qua nút Sử dụng / Ngừng sử dụng trên Dashboard sau khi kiểm tra kết nối Production."),
+    MoTa("SHIPPING_WEBHOOK_SECRET", "van_chuyen", "Token bảo mật webhook vận chuyển", True,
+         y_nghia="Bí mật xác thực ?token= cho webhook GHN/GHTK; lưu mã hóa trong CSDL và không hiển thị lại đầy đủ."),
     MoTa("GHN_API_URL", "van_chuyen", "Máy chủ API GHN", False, GHN_API_URLS,
          "Chọn đúng môi trường Sandbox (thử nghiệm) hoặc Production (thực tế) chính thức của GHN."),
     MoTa("GHN_TOKEN", "van_chuyen", "GHN token", True),
@@ -266,6 +268,7 @@ _DOC_ENV: dict[str, Callable[[], str]] = {
     "ERP_MA_KHO": lambda: settings.erp_ma_kho,
     "ERP_PRICELIST": lambda: settings.erp_pricelist,
     "SHIPPING_PROVIDER": lambda: settings.shipping_provider,
+    "SHIPPING_WEBHOOK_SECRET": lambda: settings.shipping_webhook_secret,
     "GHN_API_URL": lambda: settings.ghn_api_url,
     "GHN_TOKEN": lambda: settings.ghn_token,
     "GHN_SHOP_ID": lambda: settings.ghn_shop_id,
@@ -703,6 +706,17 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
     if khoa in ("META_APP_SECRET", "ZALO_OA_SECRET_KEY"):
         if any(ch.isspace() for ch in gia_tri):
             raise KhoaKhongHopLe(f"{mo_ta.nhan}: không được chứa khoảng trắng hoặc ký tự xuống dòng")
+        return gia_tri
+    if khoa == "SHIPPING_WEBHOOK_SECRET":
+        if (
+            len(gia_tri) < 16
+            or len(gia_tri) > 256
+            or not gia_tri.isascii()
+            or not all(ch.isalnum() or ch in "-_." for ch in gia_tri)
+        ):
+            raise KhoaKhongHopLe(
+                f"{mo_ta.nhan}: tối thiểu 16 ký tự ASCII (chữ, số, -, _, .), không chứa khoảng trắng"
+            )
         return gia_tri
     if khoa == "GOOGLE_SERVICE_ACCOUNT_JSON":
         # Kiểm hình dạng NGAY lúc lưu: dán nhầm khoá API (một chuỗi) thì lưu

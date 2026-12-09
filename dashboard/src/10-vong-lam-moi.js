@@ -32,6 +32,7 @@ async function refresh() {
     if (state.view === "hoithoai") await loadConversations();
     if (state.view === "khachhang") { await loadTruongKhach(); await loadContacts(); }
     if (state.view === "donhang") await loadOrders({ imLang: true });
+    if (state.view === "vanchuyen" && typeof loadVanChuyen === "function") await loadVanChuyen({ imLang: true });
     if (state.view === "kho") await loadKho({ imLang: true });
     if (state.view === "sohieu") {    // nhãn hiển thị: "Phân tích"
       if (!state.ptDaTai) await loadPhanTich();

@@ -1123,32 +1123,45 @@ def test_o06_acceptance_review_v01_v02_v05_v07_don_hang_hardening(
                 assert r_bypass_qt.status_code == 403
                 assert r_bypass_qt.json()["detail"]["ma_loi"] == "PERMISSION_DENIED"
 
-                # Cách lách 3: Tạo một báo giá song song `qt_shadow` trong cùng hội thoại đang có đơn `cho_duyet` rồi bấm `/xac-nhan-truc-tiep` -> BỊ CHẶN 403!
-                r_bg_shadow = await client.post(
+                # Chứng minh trên ERPNext: 0 đơn vị SRE nào bị giữ trái phép từ các lần thử duyệt/tái dùng qt_pend!
+                ton_sau_chan = await adapter.get_sellable_stock(sku_rv)
+                assert ton_sau_chan["reserved_stock"] == ton_truoc_v01["reserved_stock"]
+
+                # Nghiệp vụ mới (đơn giản hóa xác nhận đơn): nhân viên có `don.tao` (không cần `don.duyet`)
+                # ĐƯỢC xác nhận đơn hàng mới trực tiếp bằng báo giá mới kể cả khi khách còn đơn chờ duyệt cũ,
+                # và KHÔNG có quyền ngoại lệ nhập phí ship thủ công nếu chưa có `don.duyet`/`cau_hinh.sua`.
+                r_cfg_tao = await client.get("/api/don-hang-thuong-mai/van-chuyen/cau-hinh-hien-tai")
+                assert r_cfg_tao.status_code == 200
+                assert r_cfg_tao.json()["co_ngoai_le_phi_thu_cong"] is False
+
+                r_bg_moi = await client.post(
                     "/api/don-hang-thuong-mai/bao-gia",
                     json={"conversation_id": str(ctx["conv_a"]), "items": [{"item_code": sku_rv, "qty": 2}]},
                 )
-                qt_shadow = r_bg_shadow.json()["quote_token"]
+                assert r_bg_moi.status_code == 200, r_bg_moi.text
+                qt_moi = r_bg_moi.json()["quote_token"]
                 await client.post(
-                    f"/api/don-hang-thuong-mai/bao-gia/{qt_shadow}/xac-nhan",
-                    json={"conversation_id": str(ctx["conv_a"]), "manual_confirmation_note": "Thử tạo báo giá mới lách hàng đợi duyệt"},
+                    f"/api/don-hang-thuong-mai/bao-gia/{qt_moi}/xac-nhan",
+                    json={"conversation_id": str(ctx["conv_a"]), "manual_confirmation_note": "Khách xác nhận đơn mới 2 hộp"},
                 )
-                r_bypass_shadow = await client.post(
+                r_confirm_moi = await client.post(
                     "/api/don-hang-thuong-mai/xac-nhan-truc-tiep",
                     json={
-                        "quote_token": qt_shadow,
+                        "quote_token": qt_moi,
                         "khach_ten": "Chị Mai",
                         "khach_sdt": "0901234567",
                         "khach_dia_chi": ctx["dia_chi_chuan"],
                         "conversation_id": str(ctx["conv_a"]),
                     },
                 )
-                assert r_bypass_shadow.status_code == 403
-                assert r_bypass_shadow.json()["detail"]["ma_loi"] == "PENDING_ORDER_APPROVAL_REQUIRED"
+                assert r_confirm_moi.status_code == 200, r_confirm_moi.text
+                assert r_confirm_moi.json()["erp_ma_don"]
 
-                # Chứng minh trên ERPNext: 0 đơn vị SRE nào bị giữ trái phép!
-                ton_sau_chan = await adapter.get_sellable_stock(sku_rv)
-                assert ton_sau_chan["reserved_stock"] == ton_truoc_v01["reserved_stock"]
+                current_user = nv_duyet_no_bg
+                r_cfg_ql = await client.get("/api/don-hang-thuong-mai/van-chuyen/cau-hinh-hien-tai")
+                assert r_cfg_ql.status_code == 200
+                assert r_cfg_ql.json()["co_ngoai_le_phi_thu_cong"] is True
+                current_user = nv_chi_tao
 
                 # 3. V02: Giả lập duyệt đơn timeout (`504`) bởi người có `don.duyet`, sau đó `nv_chi_tao` cố gọi `/doi-soat-lenh` -> BỊ CHẶN 403!
                 async with _FaultInjectionHttpProxy(

@@ -78,6 +78,12 @@ _SQL_DON_DA_CHOT_ON_DINH = f"""
 
 _SQL_DON_CHO_DUYET = "(o.trang_thai_phe_duyet = 'cho_duyet' OR o.trang_thai = 'cho_duyet')"
 
+_SQL_DON_DA_GIAO = (
+    "(o.trang_thai_van_chuyen = 'giao_thanh_cong' OR o.trang_thai = 'da_giao')"
+    " AND o.trang_thai <> 'da_huy'"
+    " AND o.trang_thai_thuong_mai <> 'da_huy'"
+)
+
 _SQL_DON_CAN_XU_LY = f"""
 (
     {_SQL_DON_CHO_DUYET}
@@ -461,6 +467,7 @@ async def danh_sach_don_hang_thuong_mai(
                 COUNT(*)::int AS tong_don,
                 COUNT(*) FILTER (WHERE {_SQL_DON_CHO_DUYET})::int AS cho_duyet,
                 COUNT(*) FILTER (WHERE {_SQL_DON_DA_CHOT_ON_DINH})::int AS da_chot,
+                COUNT(*) FILTER (WHERE {_SQL_DON_DA_GIAO})::int AS da_giao,
                 COUNT(*) FILTER (WHERE {_SQL_DON_CAN_XU_LY})::int AS can_xu_ly,
                 COUNT(*) FILTER (
                     WHERE o.trang_thai_dong_bo IN ('chua_ro_ket_qua', 'cho_doi_soat')
@@ -530,6 +537,7 @@ async def danh_sach_don_hang_thuong_mai(
             "tong_don": int(kr.get("tong_don") or 0),
             "cho_duyet": int(kr.get("cho_duyet") or 0),
             "da_chot": int(kr.get("da_chot") or 0),
+            "da_giao": int(kr.get("da_giao") or 0),
             "can_xu_ly": int(kr.get("can_xu_ly") or 0),
             "cho_doi_soat_lenh": int(kr.get("cho_doi_soat_lenh") or 0),
             "can_hoan_tien": int(kr.get("can_hoan_tien") or 0),
@@ -675,14 +683,17 @@ async def chi_tiet_don_hang_thuong_mai(
     ]
     da_huy = don.get("trang_thai") == "da_huy" or don.get("trang_thai_thuong_mai") == "da_huy"
     dang_cho_duyet = don.get("trang_thai_phe_duyet") == "cho_duyet" and not don.get("erp_ma_don")
-    da_xac_nhan_on_dinh = (
+    wb_trang_thai = str(wb_req_row["trang_thai"]) if wb_req_row is not None else ""
+    dang_doi_soat_vd = wb_trang_thai in {"sending", "unknown_timeout", "reconciling", "manual_required", "cancel_pending"}
+    da_xac_nhan_truoc_ban_giao = (
         don.get("trang_thai_thuong_mai") == "da_xac_nhan"
         and bool(don.get("erp_ma_don"))
         and not da_ban_giao
-        and not co_van_don_hoat_dong
         and not lenh_can_doi_soat
+        and not dang_doi_soat_vd
         and not da_huy
     )
+    da_xac_nhan_on_dinh = da_xac_nhan_truoc_ban_giao and not co_van_don_hoat_dong
 
     c360_profile: dict[str, Any] = {}
     if c360_row is not None and c360_row.get("profile"):
@@ -813,8 +824,21 @@ async def chi_tiet_don_hang_thuong_mai(
         "shipping": {
             "ma_van_don": don.get("ma_van_don"),
             "don_vi_van_chuyen": don.get("don_vi_van_chuyen"),
+            "ten_hang": (
+                {
+                    "ghn": "Giao Hàng Nhanh (GHN)",
+                    "ghtk": "Giao Hàng Tiết Kiệm (GHTK)",
+                    "mock": "Hãng vận chuyển mô phỏng (Mock)",
+                }.get(str(don.get("don_vi_van_chuyen") or "").strip().lower())
+                or (str(don.get("don_vi_van_chuyen") or "").strip().upper() if don.get("don_vi_van_chuyen") else "")
+            ),
             "trang_thai_giao_hang": don.get("trang_thai_giao_hang"),
             "van_don_da_lay_hang": bool(don.get("van_don_da_lay_hang")),
+            "ngay_du_kien_giao": _dinh_dang_iso_vn(
+                don.get("ngay_du_kien_giao") or (wb_req_row["ngay_du_kien_giao"] if wb_req_row is not None else None)
+            ),
+            "cap_nhat_van_chuyen_luc": _dinh_dang_iso_vn(don.get("cap_nhat_van_chuyen_luc")),
+            "khoi_luong_gram": int(wb_req_row["khoi_luong_gram"] or 0) if wb_req_row is not None else 0,
             "handoff_evidence_ref": don.get("handoff_evidence_ref"),
             "handoff_verified_by": don.get("handoff_verified_by"),
             "handoff_verified_at": _dinh_dang_iso_vn(don.get("handoff_verified_at")),
@@ -887,7 +911,9 @@ async def chi_tiet_don_hang_thuong_mai(
             "can_approve": bool(dang_cho_duyet and not da_huy),
             "can_amend_shipping_info": bool(da_xac_nhan_on_dinh),
             "can_amend_items_or_promo": bool(da_xac_nhan_on_dinh),
-            "can_cancel": bool((dang_cho_duyet or da_xac_nhan_on_dinh) and not da_huy),
+            "can_cancel": bool((dang_cho_duyet or da_xac_nhan_truoc_ban_giao) and not da_huy),
+            "can_create_waybill": bool(da_xac_nhan_on_dinh),
+            "can_reconcile_waybill": bool(wb_trang_thai in {"unknown_timeout", "reconciling", "manual_required"}),
             "can_record_payment": bool(
                 not da_huy
                 and not dang_cho_duyet
@@ -905,4 +931,191 @@ async def chi_tiet_don_hang_thuong_mai(
             "pending_command_ids": lenh_can_doi_soat,
         },
         "audit_history": lich_su_kiem_toan,
+    }
+
+
+_TEN_HANG_VAN_CHUYEN = {
+    "ghn": "Giao Hàng Nhanh (GHN)",
+    "ghtk": "Giao Hàng Tiết Kiệm (GHTK)",
+    "mock": "Hãng vận chuyển mô phỏng (Mock)",
+}
+
+_SQL_VD_CAN_XU_LY = (
+    "(o.trang_thai_van_chuyen IN ('cho_doi_soat_van_don', 'giao_that_bai', 'dang_hoan', 'da_hoan') "
+    "OR r.trang_thai IN ('sending', 'unknown_timeout', 'reconciling', 'manual_required', 'cancel_pending'))"
+)
+
+
+async def danh_sach_van_don_thuong_mai(
+    *,
+    tu_khoa: str = "",
+    trang_thai: Sequence[str] | None = None,
+    kpi: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    nguoi_thuc_hien: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Danh sách vận đơn (tối đa 1 vận đơn / đơn theo D-2), 4 KPI, tìm kiếm, lọc trạng thái và phân trang."""
+    _kiem_quyen_nhan_vien(nguoi_thuc_hien, ("van_chuyen.doc",), hanh_dong_mo_ta="xem danh sách vận đơn")
+    limit = max(1, min(int(limit), 200))
+    offset = max(0, int(offset))
+
+    xem_tat_ca, uid = _pham_vi_nguoi_xem_don(nguoi_thuc_hien)
+    from_sql = """
+        FROM orders o
+        LEFT JOIN conversations cv_ord ON cv_ord.id = o.conversation_id
+        LEFT JOIN channel_accounts cv_acc ON cv_acc.id = cv_ord.account_id
+        LEFT JOIN contacts c360 ON c360.id = o.contact_id
+        LEFT JOIN shipping_waybill_requests r ON r.order_id = o.id
+    """
+    base_scope = f"""
+        {sql_khong_phai_don_phong_thu("o")}
+        AND (
+            cv_ord.id IS NULL
+            OR (
+                (cv_ord.thread_type IS NULL OR cv_ord.thread_type <> {int(THREAD_NHOM)})
+                AND COALESCE(cv_ord.external_id, '') NOT LIKE '{TIEN_TO_NHOM}%'
+                AND COALESCE(cv_ord.customer_ref, '') NOT LIKE '{TIEN_TO_NHOM}%'
+            )
+        )
+        AND (c360.id IS NULL OR {sql_khong_phai_nhom("c360")})
+        AND {sql_dieu_kien_pham_vi_don("$1", "$2", alias_order="o")}
+        AND (NULLIF(TRIM(o.ma_van_don), '') IS NOT NULL OR r.id IS NOT NULL)
+    """
+
+    args: list[Any] = [xem_tat_ca, uid]
+    where_clauses: list[str] = [base_scope]
+
+    kpi_sach = (kpi or "").strip().lower()
+    if kpi_sach == "cho_lay_hang":
+        where_clauses.append("o.trang_thai_van_chuyen = 'cho_lay_hang'")
+    elif kpi_sach == "dang_giao_hang":
+        where_clauses.append("o.trang_thai_van_chuyen IN ('da_ban_giao_hang', 'dang_giao')")
+    elif kpi_sach == "can_xu_ly":
+        where_clauses.append(_SQL_VD_CAN_XU_LY)
+
+    ds_tt = _chuan_tap_chuoi(trang_thai)
+    if ds_tt:
+        args.append(ds_tt)
+        where_clauses.append(f"o.trang_thai_van_chuyen = ANY(${len(args)}::text[])")
+
+    q_sach = (tu_khoa or "").strip()
+    if q_sach:
+        args.append(q_sach)
+        idx_q = len(args)
+        where_clauses.append(
+            f"(COALESCE(o.ma_van_don, '') ILIKE '%' || ${idx_q} || '%' "
+            f"OR COALESCE(r.ma_van_don, '') ILIKE '%' || ${idx_q} || '%' "
+            f"OR o.ma_don ILIKE '%' || ${idx_q} || '%' "
+            f"OR COALESCE(o.erp_ma_don, '') ILIKE '%' || ${idx_q} || '%' "
+            f"OR o.khach_ten ILIKE '%' || ${idx_q} || '%' "
+            f"OR o.khach_sdt ILIKE '%' || ${idx_q} || '%')"
+        )
+
+    where_sql = " AND ".join(where_clauses)
+
+    async with _giao_dich_pg_ngan() as conn:
+        kpi_row = await conn.fetchrow(
+            f"""
+            SELECT
+                COUNT(*)::int AS tong_van_don,
+                COUNT(*) FILTER (WHERE o.trang_thai_van_chuyen = 'cho_lay_hang')::int AS cho_lay_hang,
+                COUNT(*) FILTER (WHERE o.trang_thai_van_chuyen IN ('da_ban_giao_hang', 'dang_giao'))::int AS dang_giao_hang,
+                COUNT(*) FILTER (WHERE {_SQL_VD_CAN_XU_LY})::int AS can_xu_ly
+            {from_sql}
+            WHERE {base_scope}
+            """,
+            xem_tat_ca,
+            uid,
+        )
+        total = int(
+            await conn.fetchval(f"SELECT COUNT(*)::int {from_sql} WHERE {where_sql}", *args) or 0
+        )
+        args_page = [*args, limit, offset]
+        idx_lim = len(args_page) - 1
+        idx_off = len(args_page)
+        rows = await conn.fetch(
+            f"""
+            SELECT o.id, o.ma_don, o.erp_ma_don, o.ma_van_don, o.don_vi_van_chuyen,
+                   o.trang_thai_van_chuyen, o.trang_thai_giao_hang, o.van_don_da_lay_hang,
+                   o.khach_ten, o.khach_sdt, o.khach_dia_chi,
+                   o.payable_total_vnd, o.tong_tien, o.so_tien_da_thu,
+                   o.cod_yeu_cau_thu_ho_vnd, o.cod_hang_bao_da_thu_vnd,
+                   o.trang_thai_doi_soat_cod, o.trang_thai_thanh_toan,
+                   o.phi_van_chuyen, o.shipping_fee_discount_vnd,
+                   o.ngay_du_kien_giao, o.cap_nhat_van_chuyen_luc, o.updated_at, o.created_at,
+                   r.trang_thai AS wb_status, r.provider AS wb_provider,
+                   r.ma_van_don AS wb_ma_van_don, r.client_order_code AS wb_client_code,
+                   r.so_lan_doi_soat AS wb_attempts, r.loi_cuoi AS wb_last_error,
+                   r.khoi_luong_gram AS wb_weight_gram, r.updated_at AS wb_updated_at
+            {from_sql}
+            WHERE {where_sql}
+            ORDER BY COALESCE(o.cap_nhat_van_chuyen_luc, r.updated_at, o.updated_at, o.created_at) DESC, o.id DESC
+            LIMIT ${idx_lim} OFFSET ${idx_off}
+            """,
+            *args_page,
+        )
+
+    items: list[dict[str, Any]] = []
+    for raw_r in rows:
+        r = dict(raw_r)
+        fin = tom_tat_tai_chinh_va_cod_don(r)
+        hang = str(r.get("don_vi_van_chuyen") or r.get("wb_provider") or "").strip().lower()
+        ma_vd = str(r.get("ma_van_don") or r.get("wb_ma_van_don") or "").strip()
+        wb_st = str(r.get("wb_status") or "")
+        cap_nhat_luc = r.get("cap_nhat_van_chuyen_luc") or r.get("wb_updated_at") or r.get("updated_at") or r.get("created_at")
+        items.append(
+            {
+                "order_id": str(r["id"]),
+                "ma_don": str(r["ma_don"]),
+                "erp_ma_don": r.get("erp_ma_don"),
+                "ma_van_don": ma_vd or None,
+                "don_vi_van_chuyen": hang or None,
+                "ten_hang": _TEN_HANG_VAN_CHUYEN.get(hang, hang.upper()) if hang else "",
+                "trang_thai_van_chuyen": str(r.get("trang_thai_van_chuyen") or "chua_tao_van_don"),
+                "trang_thai_giao_hang": r.get("trang_thai_giao_hang"),
+                "van_don_da_lay_hang": bool(r.get("van_don_da_lay_hang")),
+                "khach_ten": str(r.get("khach_ten") or ""),
+                "khach_sdt": str(r.get("khach_sdt") or ""),
+                "khach_dia_chi": str(r.get("khach_dia_chi") or ""),
+                "cod_yeu_cau_thu_ho_vnd": fin["cod_yeu_cau_thu_ho_vnd"],
+                "cod_hang_bao_da_thu_vnd": (
+                    int(r["cod_hang_bao_da_thu_vnd"])
+                    if r.get("cod_hang_bao_da_thu_vnd") is not None
+                    else None
+                ),
+                "actual_received_vnd": fin["actual_received_vnd"],
+                "trang_thai_doi_soat_cod": fin["trang_thai_doi_soat_cod"],
+                "trang_thai_thanh_toan": fin["trang_thai_thanh_toan"],
+                "phi_van_chuyen_vnd": int(r.get("phi_van_chuyen") or 0),
+                "khoi_luong_gram": int(r.get("wb_weight_gram") or 0),
+                "ngay_du_kien_giao": _dinh_dang_iso_vn(r.get("ngay_du_kien_giao")),
+                "cap_nhat_gan_nhat": _dinh_dang_iso_vn(cap_nhat_luc),
+                "can_reconcile": wb_st in {"unknown_timeout", "reconciling", "manual_required"},
+                "waybill_request": (
+                    {
+                        "status": wb_st,
+                        "client_order_code": r.get("wb_client_code"),
+                        "attempt_count": int(r.get("wb_attempts") or 0),
+                        "last_error": r.get("wb_last_error"),
+                    }
+                    if wb_st
+                    else None
+                ),
+            }
+        )
+
+    kr = dict(kpi_row or {})
+    return {
+        "ok": True,
+        "kpis": {
+            "tong_van_don": int(kr.get("tong_van_don") or 0),
+            "cho_lay_hang": int(kr.get("cho_lay_hang") or 0),
+            "dang_giao_hang": int(kr.get("dang_giao_hang") or 0),
+            "can_xu_ly": int(kr.get("can_xu_ly") or 0),
+        },
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
     }

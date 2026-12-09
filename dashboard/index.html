@@ -107,7 +107,8 @@
        khác (00-gan-tab.js). Ẩn mục theo quyền chỉ là giấu cửa — máy chủ
        vẫn là chốt thật (agent/core/quyen.py). -->
     <nav class="rail" id="rail" aria-label="Khu vực">
-      <button type="button" class="rail__item is-active" data-view="hoithoai">
+      <div class="rail__nav">
+        <button type="button" class="rail__item is-active" data-view="hoithoai">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2Z" />
@@ -226,11 +227,14 @@
           </button>
         </div>
       </div>
+      </div>
 
       <div class="rail__foot">
-        <span class="rail__footlabel" id="rail-nguoi"></span>
-        <span class="rail__footlabel">Chi phí 24 giờ</span>
-        <span class="rail__footvalue" id="rail-cost">—</span>
+        <div class="rail-acc" id="rail-nguoi"></div>
+        <div class="rail__cost" title="Tổng chi phí AI trong 24 giờ gần nhất">
+          <span class="rail__cost-label">Chi phí AI 24 giờ</span>
+          <span class="rail__cost-val" id="rail-cost">—</span>
+        </div>
       </div>
     </nav>
 

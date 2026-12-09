@@ -1358,7 +1358,7 @@ svg {
 
 .mono,
 .rail__count,
-.rail__footvalue,
+.rail__cost-val,
 .readout__value,
 .tape__now,
 .msg__meta,
@@ -1633,8 +1633,18 @@ svg {
   gap: 2px;
   height: calc(100vh - var(--masthead-h, 59px));
   max-height: calc(100vh - var(--masthead-h, 59px));
-  overflow-y: auto;
+  /* Để menu tài khoản mở lên trên không bị vùng cuộn thanh bên cắt ngang. */
+  overflow: visible;
   box-sizing: border-box;
+}
+
+.rail__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .rail__item {
@@ -1700,23 +1710,181 @@ svg {
 .rail__foot {
   margin-top: auto;
   flex-shrink: 0;
-  padding: 14px 12px 4px;
+  position: relative;
+  z-index: 50;
+  padding: 10px 0 2px;
   border-top: 1px solid hsl(var(--border));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rail-acc {
+  position: relative;
+}
+
+.rail-acc__trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: hsl(var(--foreground));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+
+.rail-acc__trigger:hover,
+.rail-acc__trigger[aria-expanded="true"] {
+  background: hsl(var(--muted));
+  border-color: hsl(var(--border));
+}
+
+.rail-acc__avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: hsl(var(--primary) / .12);
+  color: hsl(var(--primary));
+}
+
+.rail-acc__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rail-acc__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: hsl(var(--foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+
+.rail-acc__role {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+
+.rail-acc__chev {
+  flex: none;
+  color: hsl(var(--muted-foreground));
+  transition: transform .15s ease, color .15s ease;
+}
+
+.rail-acc__trigger[aria-expanded="true"] .rail-acc__chev {
+  transform: rotate(180deg);
+  color: hsl(var(--foreground));
+}
+
+.rail-acc__menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 55;
+  padding: 5px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.rail__footlabel {
-  font-size: 11px;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: hsl(var(--muted-foreground));
-  font-weight: 500;
+.rail-acc__menu:focus {
+  outline: none;
 }
 
-.rail__footvalue {
-  font-size: 20px;
+.rail-acc__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: calc(var(--radius) - 3px);
+  background: transparent;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: hsl(var(--foreground));
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .12s, color .12s;
+}
+
+.rail-acc__item svg {
+  flex: none;
+  color: hsl(var(--muted-foreground));
+}
+
+.rail-acc__item:hover,
+.rail-acc__item:focus-visible {
+  background: hsl(var(--muted));
+}
+
+.rail-acc__item--danger {
+  color: hsl(var(--destructive));
+}
+
+.rail-acc__item--danger svg {
+  color: hsl(var(--destructive));
+}
+
+.rail-acc__item--danger:hover,
+.rail-acc__item--danger:focus-visible {
+  background: hsl(var(--destructive) / .1);
+}
+
+.rail-acc__sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: hsl(var(--border));
+}
+
+.rail__cost {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px 2px;
+}
+
+.rail__cost-label {
+  font-size: 12px;
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+  text-transform: none;
+}
+
+.rail__cost-val {
+  font-size: 12.5px;
   font-weight: 600;
   color: hsl(var(--primary));
 }
@@ -6618,6 +6786,15 @@ svg {
     padding: 10px 12px;
     border-bottom: 1px solid hsl(var(--border));
     scroll-snap-type: none;
+  }
+
+  .rail.is-mo .rail__nav {
+    flex: none;
+    overflow: visible;
+  }
+
+  .rail.is-mo .rail__foot {
+    display: flex;
   }
 
   .rail.is-mo .rail__item {

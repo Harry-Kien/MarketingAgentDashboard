@@ -254,8 +254,45 @@ function moNhomCaiDat(mo) {
 $("#railCaiDatNut")?.addEventListener("click", () =>
   moNhomCaiDat($("#railCaiDatCon").hidden));
 
+/* ---- menu tài khoản ở chân thanh bên ---- */
+function _dongMenuTaiKhoan(traFocus = false) {
+  const menu = $("#railTaiKhoanMenu"), nut = $("#railTaiKhoanNut");
+  if (menu && !menu.hidden) menu.hidden = true;
+  if (nut) {
+    nut.setAttribute("aria-expanded", "false");
+    if (traFocus) nut.focus();
+  }
+}
+
+function _moMenuTaiKhoan(focusMuc) {
+  const menu = $("#railTaiKhoanMenu"), nut = $("#railTaiKhoanNut");
+  if (!menu || !nut) return;
+  menu.hidden = false;
+  nut.setAttribute("aria-expanded", "true");
+  const muc = $$('[role="menuitem"]', menu);
+  if (focusMuc === "first" && muc[0]) muc[0].focus();
+  else if (focusMuc === "last" && muc[muc.length - 1]) muc[muc.length - 1].focus();
+  else menu.focus();
+}
+
+document.addEventListener("keydown", (e) => {
+  const menu = $("#railTaiKhoanMenu");
+  if (!menu) return;
+  if (e.target.closest("#railTaiKhoanNut") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault(); _moMenuTaiKhoan(e.key === "ArrowUp" ? "last" : "first"); return;
+  }
+  if (menu.hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); _dongMenuTaiKhoan(true); return; }
+  if (e.key === "Tab") { _dongMenuTaiKhoan(); return; }
+  if (!e.target.closest("#railTaiKhoanMenu")) return;
+  const muc = $$('[role="menuitem"]', menu), i = muc.indexOf(document.activeElement);
+  const buoc = { ArrowDown: (i + 1) % muc.length, ArrowUp: (i - 1 + muc.length) % muc.length, Home: 0, End: muc.length - 1 };
+  if (e.key in buoc) { e.preventDefault(); muc[buoc[e.key]]?.focus(); }
+});
+
 /* ---- thanh bên ở khổ hẹp: ẩn hẳn, mở bằng nút ☰ ở thanh trên ---- */
 function dongMenuDiDong() {
+  _dongMenuTaiKhoan();
   $("#rail")?.classList.remove("is-mo");
   $("#railMo")?.setAttribute("aria-expanded", "false");
 }

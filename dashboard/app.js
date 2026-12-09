@@ -618,8 +618,45 @@ function moNhomCaiDat(mo) {
 $("#railCaiDatNut")?.addEventListener("click", () =>
   moNhomCaiDat($("#railCaiDatCon").hidden));
 
+/* ---- menu tài khoản ở chân thanh bên ---- */
+function _dongMenuTaiKhoan(traFocus = false) {
+  const menu = $("#railTaiKhoanMenu"), nut = $("#railTaiKhoanNut");
+  if (menu && !menu.hidden) menu.hidden = true;
+  if (nut) {
+    nut.setAttribute("aria-expanded", "false");
+    if (traFocus) nut.focus();
+  }
+}
+
+function _moMenuTaiKhoan(focusMuc) {
+  const menu = $("#railTaiKhoanMenu"), nut = $("#railTaiKhoanNut");
+  if (!menu || !nut) return;
+  menu.hidden = false;
+  nut.setAttribute("aria-expanded", "true");
+  const muc = $$('[role="menuitem"]', menu);
+  if (focusMuc === "first" && muc[0]) muc[0].focus();
+  else if (focusMuc === "last" && muc[muc.length - 1]) muc[muc.length - 1].focus();
+  else menu.focus();
+}
+
+document.addEventListener("keydown", (e) => {
+  const menu = $("#railTaiKhoanMenu");
+  if (!menu) return;
+  if (e.target.closest("#railTaiKhoanNut") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault(); _moMenuTaiKhoan(e.key === "ArrowUp" ? "last" : "first"); return;
+  }
+  if (menu.hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); _dongMenuTaiKhoan(true); return; }
+  if (e.key === "Tab") { _dongMenuTaiKhoan(); return; }
+  if (!e.target.closest("#railTaiKhoanMenu")) return;
+  const muc = $$('[role="menuitem"]', menu), i = muc.indexOf(document.activeElement);
+  const buoc = { ArrowDown: (i + 1) % muc.length, ArrowUp: (i - 1 + muc.length) % muc.length, Home: 0, End: muc.length - 1 };
+  if (e.key in buoc) { e.preventDefault(); muc[buoc[e.key]]?.focus(); }
+});
+
 /* ---- thanh bên ở khổ hẹp: ẩn hẳn, mở bằng nút ☰ ở thanh trên ---- */
 function dongMenuDiDong() {
+  _dongMenuTaiKhoan();
   $("#rail")?.classList.remove("is-mo");
   $("#railMo")?.setAttribute("aria-expanded", "false");
 }
@@ -13380,6 +13417,69 @@ function _xoaDuLieuNhayCam() {
 
 // Dashboard đọc PII khách hàng và gửi tin nhân danh doanh nghiệp. Không
 // vẽ gì cho tới khi biết chắc có phiên hợp lệ.
+const _ACC_SVG = (d, s = 15, c = "") =>
+  `<svg${c ? ` class="${c}"` : ""} width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+function _nhanVaiTroTaiKhoan(nguoi) {
+  // Lấy tên vai trò thực tế từ bảng RBAC (`vai_tro_ten`), không tin cột di sản `vai_tro`.
+  if (Array.isArray(nguoi?.vai_tro_ten)) {
+    return nguoi.vai_tro_ten.length ? nguoi.vai_tro_ten.join(", ") : "Chưa phân quyền";
+  }
+  if (nguoi?.vai_tro === "quan_tri") return "Quản trị";
+  if (nguoi?.vai_tro === "nhan_vien") return "Nhân viên";
+  return String(nguoi?.vai_tro || "—");
+}
+
+let _daGanMenuTaiKhoan = false;
+function _ganSuKienTaiKhoan() {
+  if (_daGanMenuTaiKhoan) return;
+  _daGanMenuTaiKhoan = true;
+  document.addEventListener("click", async (e) => {
+    if (e.target.closest("#railTaiKhoanNut")) {
+      if ($("#railTaiKhoanMenu")?.hidden) _moMenuTaiKhoan(e.detail === 0 ? "first" : null);
+      else _dongMenuTaiKhoan(e.detail === 0);
+      return;
+    }
+    if (e.target.closest("#doimk")) {
+      e.preventDefault(); _dongMenuTaiKhoan();
+      $("#mkerr").textContent = ""; $("#congMk").classList.remove("is-off");
+      $("#mkform").mat_khau_cu.focus(); return;
+    }
+    if (e.target.closest("#logout")) {
+      e.preventDefault(); _dongMenuTaiKhoan();
+      try { await api("/dang-xuat", { method: "POST" }); } catch { /* vẫn dọn phiên client */ }
+      _xoaDuLieuNhayCam();
+      if (typeof _tatLichSuKhiDangXuat === "function") _tatLichSuKhiDangXuat();
+      location.replace(location.pathname + location.search); return;
+    }
+    if (e.target.closest("#haibuoc") || !e.target.closest("#rail-nguoi")) _dongMenuTaiKhoan();
+  });
+}
+
+function _capNhatChanTaiKhoan(nguoi) {
+  const nhan = $("#rail-nguoi");
+  if (!nhan || !nguoi) return;
+  if (!$("#railTaiKhoanNut")) {
+    nhan.innerHTML =
+      `<div class="rail-acc__menu" id="railTaiKhoanMenu" role="menu" aria-label="Tài khoản" tabindex="-1" hidden>`
+      + `<button type="button" class="rail-acc__item" id="doimk" role="menuitem">${_ACC_SVG('<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>')}<span>Đổi mật khẩu</span></button>`
+      + `<button type="button" class="rail-acc__item" id="haibuoc" role="menuitem">${_ACC_SVG('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>')}<span>Bảo mật 2 bước</span></button>`
+      + `<div class="rail-acc__sep" role="separator"></div>`
+      + `<button type="button" class="rail-acc__item rail-acc__item--danger" id="logout" role="menuitem">${_ACC_SVG('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>')}<span>Đăng xuất</span></button>`
+      + `</div><button type="button" class="rail-acc__trigger" id="railTaiKhoanNut" aria-haspopup="menu" aria-expanded="false" aria-controls="railTaiKhoanMenu">`
+      + `<span class="rail-acc__avatar" aria-hidden="true">${_ACC_SVG('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>', 16)}</span>`
+      + `<span class="rail-acc__info"><span class="rail-acc__name" id="railTaiKhoanTen"></span><span class="rail-acc__role" id="railTaiKhoanVai"></span></span>`
+      + `${_ACC_SVG('<path d="m18 15-6-6-6 6"/>', 15, "rail-acc__chev")}</button>`;
+    _ganSuKienTaiKhoan();
+  }
+  const ten = nguoi.ten_dang_nhap || nguoi.ho_ten || "Tài khoản";
+  const hoTen = nguoi.ho_ten || "", vai = _nhanVaiTroTaiKhoan(nguoi);
+  const elTen = $("#railTaiKhoanTen"), elVai = $("#railTaiKhoanVai"), nut = $("#railTaiKhoanNut");
+  if (elTen && elTen.textContent !== ten) elTen.textContent = ten;
+  if (elVai && elVai.textContent !== vai) elVai.textContent = vai;
+  if (nut) nut.title = hoTen && hoTen !== ten ? `${ten} (${hoTen}) · ${vai}` : `${ten} · ${vai}`;
+}
+
 async function kiemPhien() {
   try {
     const nguoi = await api("/toi");
@@ -13392,29 +13492,10 @@ async function kiemPhien() {
     // Không dựng dashboard — chỉ hộp đặt mật khẩu mới (24c-nhan-su-vai-tro.js).
     if (nguoi.phai_doi_mat_khau) { nsvBatDoiMatKhau(); return false; }
     $("#cong").classList.add("is-off");
-    const nhan = $("#rail-nguoi");
-    if (nhan) nhan.innerHTML =
-      `${esc(nguoi.ho_ten || nguoi.ten_dang_nhap)}`
-      + ` · <a href="#" id="doimk" style="color:inherit">đổi mật khẩu</a>`
-      + ` · <a href="#" id="haibuoc" style="color:inherit">bảo mật 2 bước</a>`
-      + ` · <a href="#" id="logout" style="color:inherit">thoát</a>`;
-    const doi = $("#doimk");
-    if (doi) doi.addEventListener("click", (e) => {
-      e.preventDefault();
-      $("#mkerr").textContent = "";
-      $("#congMk").classList.remove("is-off");
-      $("#mkform").mat_khau_cu.focus();
-    });
-    const out = $("#logout");
-    if (out) out.addEventListener("click", async (e) => {
-      e.preventDefault();
-      try { await api("/dang-xuat", { method: "POST" }); } catch { /* vẫn dọn phiên client */ }
-      _xoaDuLieuNhayCam();
-      if (typeof _tatLichSuKhiDangXuat === "function") _tatLichSuKhiDangXuat();
-      location.replace(location.pathname + location.search);
-    });
+    _capNhatChanTaiKhoan(nguoi);
     return true;
   } catch {
+    _dongMenuTaiKhoan();
     _xoaDuLieuNhayCam();
     $("#cong").classList.remove("is-off");
     return false;
@@ -14610,6 +14691,7 @@ $("#nsNguoi")?.addEventListener("click", async (e) => {
 async function dongBoQuyen() {
   try {
     const nguoi = await api("/toi");
+    if (typeof _capNhatChanTaiKhoan === "function") _capNhatChanTaiKhoan(nguoi);
     const moi = new Set(nguoi.quyen || []);
     const cu = state.toiQuyen;
     const khac = !cu || cu.size !== moi.size || [...moi].some((q) => !cu.has(q));

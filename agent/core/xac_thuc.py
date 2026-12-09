@@ -440,6 +440,9 @@ async def doc_phien(token: str) -> dict | None:
         # người này đổi mật khẩu quản trị vừa đặt — cùng lý do không cache
         # quyền: đặt cờ lúc 9 giờ thì 9 giờ 01 phải có hiệu lực.
         "       n.phai_doi_mat_khau, "
+        "       COALESCE(array_agg(DISTINCT vt.ten) "
+        "                FILTER (WHERE vt.ten IS NOT NULL), "
+        "                ARRAY[]::text[]) AS vai_tro_ten, "
         "       COALESCE(array_agg(DISTINCT vq.quyen) "
         "                FILTER (WHERE vq.quyen IS NOT NULL), "
         "                ARRAY[]::text[]) AS quyen, "
@@ -463,6 +466,7 @@ async def doc_phien(token: str) -> dict | None:
         return None
     nguoi = dict(r)
     nguoi["id"] = str(nguoi["id"])
+    nguoi["vai_tro_ten"] = sorted(nguoi.get("vai_tro_ten") or [])
     # Vai trò `Quản trị` nhận TOÀN BỘ danh mục, tính từ mã chứ không từ CSDL.
     #
     # Gõ lại danh mục trong migration là tạo bản sao thứ hai, và bản sao sẽ

@@ -3,6 +3,7 @@
 async function dongBoQuyen() {
   try {
     const nguoi = await api("/toi");
+    if (typeof _capNhatChanTaiKhoan === "function") _capNhatChanTaiKhoan(nguoi);
     const moi = new Set(nguoi.quyen || []);
     const cu = state.toiQuyen;
     const khac = !cu || cu.size !== moi.size || [...moi].some((q) => !cu.has(q));

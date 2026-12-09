@@ -551,6 +551,7 @@ def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
             page.locator(f'#convlist [data-conv="{conv_a}"]').click()
             page.wait_for_function(f"() => location.hash === '#/hoithoai?conv={conv_a}'")
             with page.expect_navigation(wait_until="load"):
+                page.click("#railTaiKhoanNut")
                 page.click("#logout")
             page.wait_for_function("() => !document.getElementById('cong').classList.contains('is-off')")
             assert page.evaluate("location.hash") == ""

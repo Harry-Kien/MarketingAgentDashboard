@@ -200,6 +200,7 @@ def test_doi_vai_tro_co_hieu_luc_ngay_voi_nguoi_dang_dang_nhap(app_that):
     ma, nv = _dang_nhap(qt.khach, "nv.hai.vai", "mat-khau-nghiem-thu-1")
     assert ma == 200
     assert _quyen_toi(nv) == {"khach.doc"}
+    assert nv.get("/api/toi").json()["vai_tro_ten"] == ["Kế toán nhỏ", "Tra khách"]
 
     assert qt.put(f"/api/vai-tro/{tra}", json={
         "ten": "Tra khách", "mo_ta": "", "quyen": ["khach.doc", "don.doc"]}).status_code == 200
@@ -209,6 +210,7 @@ def test_doi_vai_tro_co_hieu_luc_ngay_voi_nguoi_dang_dang_nhap(app_that):
     assert r.status_code == 200, r.text
     assert r.json()["so_nguoi_anh_huong"] == 1
     assert _quyen_toi(nv) == {"khach.doc"}, "vai trò ngừng dùng vẫn cấp quyền"
+    assert nv.get("/api/toi").json()["vai_tro_ten"] == ["Kế toán nhỏ"]
     gt = qt.get(f"/api/nguoi-dung/{uid}/quyen").json()
     assert gt["vai_tro"] == ["Kế toán nhỏ"] and gt["vai_tro_ngung"] == ["Tra khách"]
     ds = {n["ten_dang_nhap"]: n for n in qt.get("/api/nguoi-dung").json()["nguoi_dung"]}

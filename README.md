@@ -52,11 +52,16 @@ Các ranh giới quan trọng:
 Tài liệu chi tiết: `docs/kien-truc.md` và
 `docs/superpowers/specs/2026-08-25-omnichannel-native-customer-care-design.md`.
 
+Bản đồ mã nguồn và quy tắc đặt tệp: [Cấu trúc thư mục](docs/cau-truc-thu-muc.md).
+Skill dùng cho các lần sắp xếp tiếp theo:
+[cau-truc-du-an](.agents/skills/cau-truc-du-an/SKILL.md).
+
 ## Chạy local
 
 Yêu cầu: Python 3.12, Node.js 22+ và Docker Desktop.
 
 ```powershell
+python -m venv .venv
 Copy-Item .env.example .env
 docker compose up -d db n8n
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -141,6 +146,8 @@ thi hiện chỉ hỗ trợ `execute-dry-run` để kiểm đếm phạm vi, kh�
 ## Kiểm thử
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m scripts.dong_goi_dashboard --kiem
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\ruff.exe check agent tests scripts
 node --check dashboard\app.js

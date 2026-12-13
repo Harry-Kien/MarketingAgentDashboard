@@ -49,7 +49,7 @@ from tests.test_nghiem_thu_saas import (  # noqa: E402
 )
 from tests.node_tam import chay_node  # noqa: E402
 
-JS_SRC28 = (ROOT / "dashboard" / "src" / "28-uy-quyen-ai.js").read_text(encoding="utf-8")
+JS_SRC28 = (ROOT / "dashboard" / "src" / "ai/28-uy-quyen-ai.js").read_text(encoding="utf-8")
 
 DON_SAMPLE = {
     "khach_da_xac_nhan": True,

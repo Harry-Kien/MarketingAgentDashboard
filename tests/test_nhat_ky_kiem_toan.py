@@ -175,9 +175,9 @@ def test_dashboard_gan_tab_nhat_ky_va_nhat_ky_hoi_thoai():
     (tệp sinh ra — quên đóng gói là màn hình vẫn là danh sách thô), và panel
     Chi tiết hội thoại phải gọi phần nhật ký riêng của hội thoại.
     """
-    src = (ROOT / "dashboard/src/27-nhat-ky.js").read_text(encoding="utf-8")
+    src = (ROOT / "dashboard/src/quan-tri/27-nhat-ky.js").read_text(encoding="utf-8")
     app = (ROOT / "dashboard/app.js").read_text(encoding="utf-8")
-    trach_nhiem = (ROOT / "dashboard/src/19-trach-nhiem.js").read_text(encoding="utf-8")
+    trach_nhiem = (ROOT / "dashboard/src/hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
     assert 'GAN_TAB["ht-nhat-ky"]' in src and 'GAN_TAB["ht-nhat-ky"]' in app
     assert "veNhatKyHoiThoai(c)" in trach_nhiem
     for duong in ("/nhat-ky?", "/nhat-ky/danh-muc", "/nhat-ky/de-xuat",

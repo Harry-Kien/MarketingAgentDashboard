@@ -364,8 +364,8 @@ def test_dot5c_hoan_tat_thu_cong_va_dong_bo_nhat_ky_kiemthu(monkeypatch):
                 assert "Xác nhận đã xử lý thủ công đề xuất sửa đơn" in r_csv.text
 
                 # 12. Kiểm tra render JS `28-uy-quyen-ai.js` & `27-nhat-ky.js` bằng Node.js
-                js_28 = ROOT / "dashboard" / "src" / "28-uy-quyen-ai.js"
-                js_27 = ROOT / "dashboard" / "src" / "27-nhat-ky.js"
+                js_28 = ROOT / "dashboard" / "src" / "ai/28-uy-quyen-ai.js"
+                js_27 = ROOT / "dashboard" / "src" / "quan-tri/27-nhat-ky.js"
                 card_done = cards[str(did)]
                 card_waiting = {
                     **card_done,

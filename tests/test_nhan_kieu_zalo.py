@@ -376,14 +376,14 @@ def test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han():
 
 
 def test_o_phan_loai_gan_o_body_va_dong_bang_esc_hoac_bam_ngoai():
-    src = (SRC / "21-nhan.js").read_text(encoding="utf-8")
+    src = (SRC / "cai-dat/21-nhan.js").read_text(encoding="utf-8")
     assert "document.body.appendChild(p)" in _ham("moPhanLoai")
     assert 'ev.key === "Escape"' in src and "_plDong(false)" in src
     assert "confirm(" not in src and "prompt(" not in src
     # Ô tên thẻ mới KHÔNG dùng chung biến với ô tìm: dùng chung là gõ tên thì
     # danh sách co lại dưới tay, nút "Tạo và gắn" chạy mất.
     assert 'value="${esc(m.tenMoi)}"' in _ham("_plVe")
-    ql = (SRC / "21b-nhan-quan-ly.js").read_text(encoding="utf-8")
+    ql = (SRC / "cai-dat/21b-nhan-quan-ly.js").read_text(encoding="utf-8")
     assert "hoiHop(" in ql and "confirm(" not in ql
     # Xếp lại đi đường riêng, gửi TOÀN BỘ id; không PUT từng thẻ.
     assert '"/nhan/thu-tu"' in _ham("_xepNhan") and 'method: "PATCH"' in _ham("_xepNhan")
@@ -412,10 +412,10 @@ def test_app_css_dong_du_ngoac():
 def test_ten_hai_loai_thong_nhat_tren_giao_dien():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     assert 'data-tab="cc-nhan"' in html and ">Thẻ phân loại</button>" in html
-    nhan = (SRC / "21-nhan.js").read_text(encoding="utf-8")
+    nhan = (SRC / "cai-dat/21-nhan.js").read_text(encoding="utf-8")
     assert 'ten: "Thẻ khách hàng"' in nhan and 'ten: "Thẻ hội thoại"' in nhan
     # Bộ lọc thẻ của hộp thư là bộ ba cột ở 14-cskh.js (thay nút "Phân loại ▾" cũ của 21a).
-    loc = (SRC / "14-cskh.js").read_text(encoding="utf-8")
+    loc = (SRC / "hoi-thoai/14-cskh.js").read_text(encoding="utf-8")
     assert "Thẻ hội thoại" in loc and "Thẻ khách hàng" in loc
     # Thẻ khách KHÔNG quay lại thanh thông tin hội thoại (mục 6.4).
-    assert "nhanKhachHtml" not in (SRC / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+    assert "nhanKhachHtml" not in (SRC / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")

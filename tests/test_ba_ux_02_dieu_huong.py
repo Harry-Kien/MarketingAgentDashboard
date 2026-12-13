@@ -27,7 +27,7 @@ from conftest import co_bat_trinh_duyet
 from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-JS_NAV = (ROOT / "dashboard" / "src" / "01b-dieu-huong.js").read_text(encoding="utf-8")
+JS_NAV = (ROOT / "dashboard" / "src" / "nen/01b-dieu-huong.js").read_text(encoding="utf-8")
 
 
 def test_node_hash_routing_parser_va_chong_trung():

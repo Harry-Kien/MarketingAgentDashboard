@@ -19,7 +19,7 @@ trigger: always_on
 
 ## 3. Đóng gói Dashboard, Kiểm tra tĩnh & Tài liệu sinh tự động
 
-- Sau mỗi lần chỉnh sửa `dashboard/src/*.js`, **bắt buộc đóng gói lại bundle** và kiểm tra khớp nguồn:
+- Sau mỗi lần chỉnh sửa `dashboard/src/**/*.js` hoặc `dashboard/nguon.json`, **bắt buộc đóng gói lại bundle** và kiểm tra khớp nguồn:
   - `python -m scripts.dong_goi_dashboard`
   - `python -m scripts.dong_goi_dashboard --kiem`
   - Chạy kèm `tests/test_dong_goi_dashboard.py` và `tests/test_nut_chet.py`.

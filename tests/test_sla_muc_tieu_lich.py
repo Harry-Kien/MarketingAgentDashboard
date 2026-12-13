@@ -586,7 +586,7 @@ def test_phan_tich_muc_tieu_chuyen_giao_va_giai_quyet_ai_nhan_vien(csdl_kiem_thu
 # ====================================================================== giao diện
 
 def test_giao_dien_sla_gan_tab_va_khong_trung_o_cau_hinh():
-    js = (ROOT / "dashboard" / "src" / "26-sla.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard" / "src" / "cai-dat/26-sla.js").read_text(encoding="utf-8")
     assert 'window.GAN_TAB["cc-sla"]' in js
     assert "/sla/lich-lam-viec" in js and "/sla/muc-tieu" in js and "handover_response_minutes" in js
     assert "loadCaiDatApi()" in js, "mô-đun đã gắn thì vòng làm mới không nạp ô ngưỡng chung"
@@ -597,10 +597,10 @@ def test_giao_dien_sla_gan_tab_va_khong_trung_o_cau_hinh():
     # (test_cay_menu canh ô ấy nằm ngoài .tab__goc của cc-sla.)
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     assert html.count('data-api-cac-nhom="sla"') == 1
-    vong = (ROOT / "dashboard" / "src" / "10-vong-lam-moi.js").read_text(encoding="utf-8")
+    vong = (ROOT / "dashboard" / "src" / "nen/10-vong-lam-moi.js").read_text(encoding="utf-8")
     assert vong.count("sla.handover_response_breached") == 2
     # Không thêm SLA thường trực vào khung hội thoại (phiếu việc 15.7).
-    assert "chuyen_giao" not in (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    assert "chuyen_giao" not in (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
 
 
 def test_chuong_co_hai_loai_chuyen_giao_dung_loai_co_san():

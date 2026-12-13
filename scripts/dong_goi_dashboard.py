@@ -1,5 +1,5 @@
 """
-Đóng gói JavaScript của dashboard: `dashboard/src/*.js` -> `dashboard/app.js`.
+Đóng gói JavaScript theo `dashboard/nguon.json` -> `dashboard/app.js`.
 
     python -m scripts.dong_goi_dashboard          ghi lại app.js
     python -m scripts.dong_goi_dashboard --kiem   chỉ kiểm, mã thoát 1 nếu app.js đã cũ
@@ -10,8 +10,9 @@ VÌ SAO NỐI TỆP, KHÔNG DÙNG ES MODULE HAY BUNDLER
 là mở một tệp 340 KB. Nay mã nằm ở `dashboard/src/`, mỗi tệp một miền màn
 hình (hội thoại, khách hàng, kỹ năng...), vài trăm dòng.
 
-Trình duyệt vẫn tải đúng MỘT `app.js`, và đó là `src/*.js` nối lại NGUYÊN
-VĂN theo thứ tự tên tệp. Chọn cách này thay vì `<script type="module">` vì:
+Trình duyệt vẫn tải đúng MỘT `app.js`, và đó là các tệp trong `src/` nối lại
+NGUYÊN VĂN theo thứ tự trong `nguon.json`. Chọn cách này thay vì
+`<script type="module">` vì:
 
   · ES module đổi ngữ nghĩa: hàm không còn là biến toàn cục, mà
     `index.html` gọi chúng thẳng qua `onclick="..."` ở hàng trăm chỗ.
@@ -29,23 +30,44 @@ với `src/` — cùng khuôn với tài liệu sinh ra (`sinh_so_do --ghi`).
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 GOC = Path(__file__).resolve().parent.parent
 SRC = GOC / "dashboard" / "src"
+MANIFEST = GOC / "dashboard" / "nguon.json"
 DICH = GOC / "dashboard" / "app.js"
 
 DAU_TEP = (
-    "/* TỆP SINH RA — ĐỪNG SỬA TAY. Mã nguồn ở dashboard/src/*.js; sửa ở đó rồi\n"
+    "/* TỆP SINH RA — ĐỪNG SỬA TAY. Mã nguồn ở dashboard/src/; thứ tự: dashboard/nguon.json.\n"
     "   chạy: python -m scripts.dong_goi_dashboard */\n"
 )
 
 
 def cac_tep() -> list[Path]:
-    tep = sorted(SRC.glob("*.js"))
-    if not tep:
-        raise SystemExit(f"Không có tệp nào trong {SRC} — đường dẫn sai?")
+    try:
+        ten = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as loi:
+        raise SystemExit(f"Không đọc được danh sách nguồn {MANIFEST}: {loi}") from loi
+    if not isinstance(ten, list) or not ten or not all(isinstance(t, str) for t in ten):
+        raise SystemExit("Danh sách nguồn phải là mảng không rỗng chứa đường dẫn JavaScript")
+    if len(ten) != len(set(ten)):
+        raise SystemExit("Danh sách nguồn có đường dẫn trùng")
+    tep = [SRC / t for t in ten]
+    for p in tep:
+        if not p.resolve().is_relative_to(SRC.resolve()) or p.suffix != ".js":
+            raise SystemExit(f"Đường dẫn nguồn không hợp lệ: {p}")
+        if not p.is_file():
+            raise SystemExit(f"Thiếu tệp nguồn: {p}")
+    # Thêm tệp mà quên khai báo thì tính năng không tới trình duyệt; báo đỏ
+    # ngay thay vì đóng gói thành công một bundle thiếu mã.
+    da_khai = {p.resolve() for p in tep}
+    chua_khai = sorted(p for p in SRC.rglob("*.js") if p.resolve() not in da_khai)
+    if chua_khai:
+        raise SystemExit(f"Tệp chưa khai trong dashboard/nguon.json: {chua_khai}")
+    if len(da_khai) != len(tep):
+        raise SystemExit("Danh sách nguồn trỏ nhiều lần tới cùng một tệp")
     return tep
 
 

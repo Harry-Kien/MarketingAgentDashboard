@@ -121,8 +121,8 @@ def test_go_lai_mat_khau_sai_tinh_vao_bo_dem_chong_do(app_that):
 
 def test_giao_dien_gui_mat_khau_cu_va_mat_khau_khi_bat_2fa():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    js_tk = (ROOT / "dashboard" / "src" / "08-tai-khoan.js").read_text(encoding="utf-8")
-    js_2fa = (ROOT / "dashboard" / "src" / "14-cskh.js").read_text(encoding="utf-8")
+    js_tk = (ROOT / "dashboard" / "src" / "khach-hang/08-tai-khoan.js").read_text(encoding="utf-8")
+    js_2fa = (ROOT / "dashboard" / "src" / "hoi-thoai/14-cskh.js").read_text(encoding="utf-8")
     assert 'name="mat_khau_cu"' in html
     assert "mat_khau_cu: d.mat_khau_cu" in js_tk
     doan = js_2fa[js_2fa.index('"/toi/hai-buoc/bat-dau"'):][:200]

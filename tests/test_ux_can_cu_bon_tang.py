@@ -111,7 +111,7 @@ console.log(JSON.stringify(veLuotXuLy(%s)));
 
 
 def test_ham_ve_nam_o_nguon_src_khong_chi_o_app_js():
-    src = (SRC / "19-trach-nhiem.js").read_text(encoding="utf-8")
+    src = (SRC / "hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
     for ham in ("veTinCay", "veTaiLieu", "veDuLieuSong", "veGiaoDich", "veKiemSoat"):
         assert f"function {ham}(" in src
-    assert "function dauVetTuNhatKy(" in (SRC / "19b-can-cu-luot.js").read_text(encoding="utf-8")
+    assert "function dauVetTuNhatKy(" in (SRC / "hoi-thoai/19b-can-cu-luot.js").read_text(encoding="utf-8")

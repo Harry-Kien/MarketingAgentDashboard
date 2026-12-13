@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = (ROOT / "dashboard" / "src" / "06-tong-quan.js").read_text(encoding="utf-8")
+SRC = (ROOT / "dashboard" / "src" / "van-hanh/06-tong-quan.js").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 BUNDLE = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
 

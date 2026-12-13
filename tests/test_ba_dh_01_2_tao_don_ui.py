@@ -37,10 +37,10 @@ os.environ.setdefault("GCP_PROJECT_ID", "test")
 from conftest import co_bat_trinh_duyet  # noqa: E402
 from tests.node_tam import chay_node  # noqa: E402
 
-SRC_03 = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
-SRC_03B = (ROOT / "dashboard" / "src" / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
-SRC_05C = (ROOT / "dashboard" / "src" / "05c-don-tao.js").read_text(encoding="utf-8")
-SRC_19 = (ROOT / "dashboard" / "src" / "19-trach-nhiem.js").read_text(encoding="utf-8")
+SRC_03 = (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+SRC_03B = (ROOT / "dashboard" / "src" / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+SRC_05C = (ROOT / "dashboard" / "src" / "thuong-mai/05c-don-tao.js").read_text(encoding="utf-8")
+SRC_19 = (ROOT / "dashboard" / "src" / "hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 

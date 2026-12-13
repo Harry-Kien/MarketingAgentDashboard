@@ -616,7 +616,7 @@ def test_quan_ly_nhan_dang_ky_mo_dun_va_khung_tab_co_khe():
     `ganKhe`). Thiếu một trong hai đầu là tính năng có mã mà không có đường
     vào — đúng kiểu "có endpoint mà không có màn hình".
     """
-    nhan = _src("21b-nhan-quan-ly.js")
+    nhan = _src("cai-dat/21b-nhan-quan-ly.js")
     assert "window.GAN_TAB = window.GAN_TAB || {};" in nhan
     assert 'GAN_TAB["cc-nhan"] = (el) => moQuanLyNhan(el);' in nhan
     assert 'data-gan="cc-nhan"' in (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -625,18 +625,18 @@ def test_quan_ly_nhan_dang_ky_mo_dun_va_khung_tab_co_khe():
 def test_dau_hoi_thoai_chi_co_nhan_hoi_thoai():
     """Mục 6.3/6.4: nhãn khách KHÔNG nằm ở đầu hội thoại, chỉ ở Customer 360."""
     # Thanh thông tin hội thoại tách sang 03b (phiếu việc mục 6).
-    ht = _src("03-hoi-thoai.js") + _src("03b-thanh-hoi-thoai.js")
-    assert "${nhanHoiThoaiHtml(c)}" in _src("03b-thanh-hoi-thoai.js")
+    ht = _src("hoi-thoai/03-hoi-thoai.js") + _src("hoi-thoai/03b-thanh-hoi-thoai.js")
+    assert "${nhanHoiThoaiHtml(c)}" in _src("hoi-thoai/03b-thanh-hoi-thoai.js")
     assert "nhanKhachHtml" not in ht
-    assert "${nhanKhachHtml(contact)}" in (_src("04-khach-hang.js") + _src("04b-khach-chi-tiet.js"))
-    nhan = _src("21-nhan.js")
+    assert "${nhanKhachHtml(contact)}" in (_src("khach-hang/04-khach-hang.js") + _src("khach-hang/04b-khach-chi-tiet.js"))
+    nhan = _src("cai-dat/21-nhan.js")
     dau = nhan[nhan.index("function nhanHoiThoaiHtml"):nhan.index("function nhanKhachHtml")]
     # Đầu hội thoại mở ô "Phân loại" (kiểu Zalo), không còn hộp chọn một nhãn.
     assert 'data-phan-loai="${esc(c.id)}"' in dau and "Phân loại" in dau
 
 
 def test_o_chon_chi_lay_nhan_dang_dung_va_chip_nhan_da_ngung_hien_xam():
-    nhan = _src("21-nhan.js")
+    nhan = _src("cai-dat/21-nhan.js")
     # Ô chọn đọc hai đường chỉ trả nhãn ĐANG DÙNG.
     assert 'duong: "/nhan/khach"' in nhan and 'duong: "/nhan/hoi-thoai"' in nhan
     assert "is-ngung" in nhan[nhan.index("function chipNhan"):]
@@ -647,7 +647,7 @@ def test_o_chon_chi_lay_nhan_dang_dung_va_chip_nhan_da_ngung_hien_xam():
 
 
 def test_khong_con_o_go_nhan_chu_tu_do():
-    tat_ca = "".join(p.read_text(encoding="utf-8") for p in SRC.glob("*.js"))
+    tat_ca = "".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.js"))
     assert "contact-tag-form" not in tat_ca
     assert 'name: "nhan", label: "Nhãn", required: true' not in tat_ca
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -661,5 +661,5 @@ def test_bieu_mau_quy_tac_tach_hai_loai_nhan():
                       ("nhan_khach_co", "khach"), ("nhan_khach_khong", "khach"),
                       ("hd_gan_nhan_hoi_thoai", "hoi_thoai"), ("hd_gan_nhan_khach", "khach")):
         assert f'<select name="{ten}" data-qt-nhan="{loai}">' in html, ten
-    td = _src("15-tu-dong.js")
+    td = _src("cai-dat/15-tu-dong.js")
     assert 'loai: "gan_nhan_khach", nhan_id' in td and 'loai: "gan_nhan_hoi_thoai", nhan_id' in td

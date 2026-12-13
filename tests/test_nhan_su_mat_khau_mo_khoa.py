@@ -283,7 +283,7 @@ def test_hop_xac_nhan_chung_co_canh_bao_va_go_lai_ten():
 
 def test_man_nhan_su_khong_con_confirm_cua_trinh_duyet():
     """UX-12-04, UX-13-05: ngừng dùng/xoá vai trò, khoá/mở khoá đi qua hoiHop."""
-    for ten in ("24-nhan-su.js", "24b-nhan-su-nhan-vien.js", "24c-nhan-su-vai-tro.js", "09-nhan-su.js"):
+    for ten in ("quan-tri/24-nhan-su.js", "quan-tri/24b-nhan-su-nhan-vien.js", "quan-tri/24c-nhan-su-vai-tro.js", "quan-tri/09-nhan-su.js"):
         ma = _bo_chu_thich((SRC / ten).read_text(encoding="utf-8"))
         assert not re.search(r"(?<![\w.])confirm\(", ma), f"{ten} còn confirm()"
     for ham in ("nsvKhoa", "nsvHoiMoKhoa", "nsvDoiTrangThaiVai", "nsvXoaVaiTro", "nsvDatLaiMatKhau"):

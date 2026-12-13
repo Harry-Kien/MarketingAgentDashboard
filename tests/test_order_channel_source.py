@@ -117,7 +117,7 @@ def test_luu_don_moi_luu_dung_kenh_tu_hoi_thoai_va_tra_qua_api(
     found = asyncio.run(chay())
 
     # 3. Xác minh Frontend `srcBadge(o.channel, o.nen_tang)` hiển thị đúng nhãn kênh
-    js_path = Path(__file__).resolve().parents[1] / "dashboard" / "src" / "03-hoi-thoai.js"
+    js_path = Path(__file__).resolve().parents[1] / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js"
     node_code = (
         "const fs = require('fs');"
         "const src = fs.readFileSync(process.argv[1], 'utf8');"
@@ -170,7 +170,7 @@ def test_luu_don_moi_tu_choi_khi_thieu_hoac_khong_ton_tai_hoi_thoai(monkeypatch)
 
 def test_src_badge_chuan_hoa_legacy_khong_mac_dinh_zalo():
     """`zalocrm` và `chatwoot` không xác minh được nền tảng phải hiển thị 'Chưa xác định', không mặc định Zalo/Webchat."""
-    js_path = Path(__file__).resolve().parents[1] / "dashboard" / "src" / "03-hoi-thoai.js"
+    js_path = Path(__file__).resolve().parents[1] / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js"
     node_code = (
         "const fs = require('fs');"
         "const src = fs.readFileSync(process.argv[1], 'utf8');"

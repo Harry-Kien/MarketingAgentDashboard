@@ -521,9 +521,9 @@ def test_ba_pt_01_doi_soat_nhom_zalo_chua_gan_contact_khong_don_va_mau_so_0(csdl
 def test_ba_pt_01_giao_dien_4_tab_popover_va_bieu_do_tai_su_dung():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     css = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
-    pt_js = (ROOT / "dashboard" / "src" / "19-phan-tich.js").read_text(encoding="utf-8")
-    vong_js = (ROOT / "dashboard" / "src" / "10-vong-lam-moi.js").read_text(encoding="utf-8")
-    nd_js = (ROOT / "dashboard" / "src" / "07-noi-dung.js").read_text(encoding="utf-8")
+    pt_js = (ROOT / "dashboard" / "src" / "van-hanh/19-phan-tich.js").read_text(encoding="utf-8")
+    vong_js = (ROOT / "dashboard" / "src" / "nen/10-vong-lam-moi.js").read_text(encoding="utf-8")
+    nd_js = (ROOT / "dashboard" / "src" / "nen/07-noi-dung.js").read_text(encoding="utf-8")
 
     # 1. Đúng 4 tab, mặc định Khách hàng & Hội thoại, không có tab Tổng quan, bỏ loadCost() dư thừa
     view = html[html.index('<section class="view" data-view="sohieu">'):]
@@ -649,7 +649,7 @@ def test_ba_pt_01_giao_dien_4_tab_popover_va_bieu_do_tai_su_dung():
     }));
     """
     out = subprocess.check_output(
-        ["node", "-e", script, str(ROOT / "dashboard" / "src" / "19-phan-tich.js")],
+        ["node", "-e", script, str(ROOT / "dashboard" / "src" / "van-hanh/19-phan-tich.js")],
         text=True, encoding="utf-8",
     )
     kq = json.loads(out.strip().splitlines()[-1])

@@ -53,8 +53,8 @@ def test_ba_ht_01_dong_bo_trang_thai_va_ma_tran_hanh_dong():
     assert ".hd-split .hd-split__mui" in CSS
     assert ".hd-split.is-loading" in CSS
 
-    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
-    thanh_js = (ROOT / "dashboard" / "src" / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+    ht_js = (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+    thanh_js = (ROOT / "dashboard" / "src" / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
     chunk_ht = ht_js[ht_js.index("const CHANNEL_LABEL"):ht_js.index("function wireConvRows")]
     chunk_thanh = thanh_js[:thanh_js.index("document.addEventListener")]
 
@@ -344,8 +344,8 @@ def test_ba_ht_01_vong_doi_api_va_account_agent_bat(csdl_kiem_thu):
 def test_split_button_hoi_thoai_va_bao_toan_ux09_01():
     """Giữ từ test_dot6b3_ux_regression.py: Split Button xử lý hội thoại và giữ nguyên UX hội thoại nhóm."""
     assert ".hd-split {" in CSS and ".hd-split .hd-split__mui" in CSS
-    js03b = (ROOT / "dashboard" / "src" / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
-    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    js03b = (ROOT / "dashboard" / "src" / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+    ht_js = (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
     tt_fn = ht_js[ht_js.index("function trangThaiChamHT"):ht_js.index("function nguoiTinCuoi")]
     ma = (
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"

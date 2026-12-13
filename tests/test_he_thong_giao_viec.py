@@ -608,14 +608,14 @@ def test_tong_quan_nhan_vien_thuong_khong_thay_tai_dong_nghiep(csdl_kiem_thu):
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
 # Màn Công việc tách ba tệp (danh sách / ngăn chi tiết / ngăn Việc mới) để
 # không tệp nào vượt 1000 dòng — canh trên cả ba như một.
-_TEP_CV = sorted((ROOT / "dashboard" / "src").glob("25*cong-viec*.js"))
+_TEP_CV = sorted((ROOT / "dashboard" / "src" / "van-hanh").glob("25*cong-viec*.js"))
 SRC = "".join(p.read_text(encoding="utf-8") for p in _TEP_CV)
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 
 def test_man_danh_sach_cong_viec_gan_vao_tab():
-    assert [p.name for p in _TEP_CV] == [
-        "25-cong-viec.js", "25b-cong-viec-chi-tiet.js", "25c-cong-viec-tao.js"]
+    assert [p.relative_to(ROOT / "dashboard" / "src").as_posix() for p in _TEP_CV] == [
+        "van-hanh/25-cong-viec.js", "van-hanh/25b-cong-viec-chi-tiet.js", "van-hanh/25c-cong-viec-tao.js"]
     assert 'GAN_TAB["cv-danh-sach"]' in SRC
     assert 'GAN_TAB["cv-ca-truc-viec"]' not in SRC
     assert 'data-gan="cv-ca-truc-viec"' not in HTML
@@ -635,13 +635,13 @@ def test_man_cong_viec_goi_du_cac_duong_api():
 def test_tao_cong_viec_tu_hoi_thoai():
     """Mục 14.3: tạo việc NGAY từ hội thoại, gắn sẵn hội thoại + khách."""
     # Thanh thông tin hội thoại sống ở 03b (phiếu việc mục 6).
-    hoi_thoai = (ROOT / "dashboard" / "src" / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+    hoi_thoai = (ROOT / "dashboard" / "src" / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
     assert 'id="btn-tao-viec-ht"' in hoi_thoai
     assert "#btn-tao-viec-ht" in SRC and "conversation_id" in SRC
 
 
 def test_chuong_cong_viec_mo_chi_tiet_viec():
-    tb = (ROOT / "dashboard" / "src" / "19-thong-bao.js").read_text(encoding="utf-8")
+    tb = (ROOT / "dashboard" / "src" / "van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
     assert "window.moCongViec" in tb and "window.moCongViec =" in SRC
 
 
@@ -657,6 +657,6 @@ def test_khong_con_dau_xung_dot_merge_trong_giao_dien():
     CSS đứng sau nó — không lỗi, không cảnh báo, chỉ là giao diện lệch.
     """
     for tep in [ROOT / "dashboard" / "app.css", ROOT / "dashboard" / "index.html",
-                *sorted((ROOT / "dashboard" / "src").glob("*.js"))]:
+                *sorted((ROOT / "dashboard" / "src").rglob("*.js"))]:
         for so, dong in enumerate(tep.read_text(encoding="utf-8").splitlines(), 1):
             assert not re.match(r"^(<{7}|={7}|>{7})( |$)", dong), f"{tep.name}:{so}"

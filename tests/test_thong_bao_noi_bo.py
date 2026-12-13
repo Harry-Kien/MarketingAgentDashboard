@@ -515,7 +515,7 @@ def test_chuong_nam_o_thanh_tren_khong_co_muc_dieu_huong():
     assert 'id="chuongNut"' in dau and 'id="chuongSo"' in dau
     rail = html[html.index('<nav class="rail"'):html.index("</nav>")]
     assert "thong-bao" not in rail and "thongbao" not in rail and "Thông báo" not in rail
-    js = (ROOT / "dashboard" / "src" / "10-vong-lam-moi.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard" / "src" / "nen/10-vong-lam-moi.js").read_text(encoding="utf-8")
     lam_moi = js[js.index("async function refresh()"):js.index("function startInboxStream")]
     assert "taiSoThongBao()" in lam_moi, "số chưa đọc không làm mới theo vòng"
 
@@ -578,7 +578,7 @@ def test_ux19_03_frontend_lam_sach_va_huong_dan():
 
     node = shutil.which("node")
     assert node, "Cần node để kiểm thử UI JS"
-    tb_js = (ROOT / "dashboard" / "src" / "19-thong-bao.js").read_text(encoding="utf-8")
+    tb_js = (ROOT / "dashboard" / "src" / "van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
     ma = (
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
         "function clock(x){return '21:00';}\n"
@@ -621,14 +621,14 @@ def test_hidden_thang_btn_inline_flex():
 
 
 def test_nut_xem_them_doc_con_nua_tu_backend():
-    js = (ROOT / "dashboard/src/19-thong-bao.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard/src/van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
     assert 'chuong.conNua = d.con_nua;' in js
     assert '$("#chuongThem").hidden = !chuong.conNua;' in js
 
 
 def test_danh_sach_rong_khong_tu_bat_nut_xem_them():
     """Danh sách rỗng chỉ vẽ empty-state; quyền hiện nút vẫn do con_nua."""
-    js = (ROOT / "dashboard/src/19-thong-bao.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard/src/van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
     assert "chuong.ds.length" in js
     assert "chuong.conNua" in js
     assert "chuong.ds.length ||" not in js

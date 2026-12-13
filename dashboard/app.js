@@ -1,4 +1,4 @@
-/* TỆP SINH RA — ĐỪNG SỬA TAY. Mã nguồn ở dashboard/src/*.js; sửa ở đó rồi
+/* TỆP SINH RA — ĐỪNG SỬA TAY. Mã nguồn ở dashboard/src/; thứ tự: dashboard/nguon.json.
    chạy: python -m scripts.dong_goi_dashboard */
 /* ---------------- sổ điểm gắn tab (GAN_TAB) ----------------
  *

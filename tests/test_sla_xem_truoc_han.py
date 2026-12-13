@@ -191,8 +191,8 @@ def test_xem_truoc_chan_dau_vao_sai_va_can_quyen(csdl_kiem_thu):
 def test_giao_dien_bon_khu_thu_tinh_goi_may_chu_va_bieu_do_khong_cdn():
     """UX-15-01/03/05/06 — các ràng buộc giao diện mà mắt thường không thấy hỏng."""
     src = ROOT / "dashboard" / "src"
-    sla = (src / "26-sla.js").read_text(encoding="utf-8")
-    thu = (src / "26b-sla-thu-tinh.js").read_text(encoding="utf-8")
+    sla = (src / "cai-dat/26-sla.js").read_text(encoding="utf-8")
+    thu = (src / "cai-dat/26b-sla-thu-tinh.js").read_text(encoding="utf-8")
     for khu in ("muc-tieu", "gio", "canh-bao", "thu-tinh"):
         assert f'["{khu}"' in sla, khu
     # applyRuntime() quét mọi `.modeswitch__opt` mỗi 6 giây: gỡ đánh dấu và
@@ -207,7 +207,7 @@ def test_giao_dien_bon_khu_thu_tinh_goi_may_chu_va_bieu_do_khong_cdn():
     assert "/cai-dat-api/" in sla and "data-sla-nang-cao" in sla
     assert 'getElementById("api-nhom-sla")' in sla
     # Biểu đồ xu hướng: SVG vẽ tay, không tải thư viện ngoài.
-    pt = (src / "19-phan-tich.js").read_text(encoding="utf-8")
+    pt = (src / "van-hanh/19-phan-tich.js").read_text(encoding="utf-8")
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     assert "_ptVeXuHuong(d.theo_ngay)" in pt and "ty_le_dung_han_xong" in pt
     # Máy chủ phải trả khoá ấy — thiếu là đường "Giải quyết" lặng lẽ trống trơn.

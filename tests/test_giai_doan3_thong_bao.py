@@ -460,8 +460,8 @@ def test_node_dieu_huong_chuong_don_hang_va_khong_quyen():
     """BUG-TB-02: JS điều hướng mở thẳng side panel đơn, khách, kênh và chặn khi mất quyền."""
     node = shutil.which("node")
     assert node, "Cần node"
-    tb_js = (SRC / "19-thong-bao.js").read_text(encoding="utf-8")
-    nk_js = (SRC / "27-nhat-ky.js").read_text(encoding="utf-8")
+    tb_js = (SRC / "van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
+    nk_js = (SRC / "quan-tri/27-nhat-ky.js").read_text(encoding="utf-8")
     script = (
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
         "function clock(){return '12:00';}\n"
@@ -500,7 +500,7 @@ def test_node_dieu_huong_chuong_don_hang_va_khong_quyen():
 
 
 def test_tep_giao_dien_phase3_khong_qua_1000_dong():
-    for tep in ("19-thong-bao.js", "27-nhat-ky.js"):
+    for tep in ("van-hanh/19-thong-bao.js", "quan-tri/27-nhat-ky.js"):
         assert len((SRC / tep).read_text(encoding="utf-8").splitlines()) <= 1000
 
 
@@ -937,7 +937,7 @@ def test_bug_tb_07_ngu_nghia_trang_thai_de_xuat_ai(app_that):
     # Kiểm tra render JS bằng node
     node = shutil.which("node")
     assert node
-    tb_js = (SRC / "19-thong-bao.js").read_text(encoding="utf-8")
+    tb_js = (SRC / "van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
     script = (
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
         "function clock(){return '12:00';}\nfunction $(s){return null;}\nfunction $$(s){return [];}\n"

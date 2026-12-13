@@ -449,8 +449,8 @@ def test_bug08_02_csdl_phan_giai_ten_tai_khoan_va_du_phong_khi_da_xoa(app_that, 
     assert "đã xoá" in cua_deleted["tai_khoan"]["ten"]
     assert "secret-should-hide" not in json.dumps(cua_deleted, ensure_ascii=False)
 
-    # Kịch bản UI: Kiểm hàm `nkDong` và `nkVeChiTiet` trong dashboard/src/27-nhat-ky.js hiển thị đủ 5 thông tin
-    js_path = AGENT_ROOT / "dashboard" / "src" / "27-nhat-ky.js"
+    # Kịch bản UI: Kiểm hàm `nkDong` và `nkVeChiTiet` trong dashboard/src/quan-tri/27-nhat-ky.js hiển thị đủ 5 thông tin
+    js_path = AGENT_ROOT / "dashboard" / "src" / "quan-tri/27-nhat-ky.js"
     node_script = """
     const fs = require('fs');
     const src = fs.readFileSync(process.argv[1], 'utf8');

@@ -19,8 +19,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-JS_QT = (ROOT / "dashboard" / "src" / "15-tu-dong.js").read_text(encoding="utf-8")
-JS_CSKH = (ROOT / "dashboard" / "src" / "14-cskh.js").read_text(encoding="utf-8")
+JS_QT = (ROOT / "dashboard" / "src" / "cai-dat/15-tu-dong.js").read_text(encoding="utf-8")
+JS_CSKH = (ROOT / "dashboard" / "src" / "hoi-thoai/14-cskh.js").read_text(encoding="utf-8")
 
 
 def _bieu_mau() -> str:
@@ -165,7 +165,7 @@ def test_go_gach_cheo_chen_mau_tra_loi_nhanh(tmp_path):
 
 def test_o_nhan_tin_gan_khung_mau():
     """Khung chỉ chạy được khi ô nhắn tin của hội thoại GỌI `ganMauNhanh`."""
-    src = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    src = (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
     assert "ganMauNhanh(o_moi)" in src
     # Gắn TRƯỚC trình Enter-gửi: trình nghe gắn trước chạy trước, và nó chặn
     # (stopImmediatePropagation) để Enter chọn mẫu không thành Gửi.

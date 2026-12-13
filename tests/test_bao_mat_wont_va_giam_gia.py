@@ -243,7 +243,7 @@ class TestUnitUyQuyenAI3CapVaTienDieuKien:
         ).hop_le
 
     def test_frontend_dx_tinh_quyen_hieu_luc_phan_tach_dich_vu_chua_san_sang(self):
-        src = (ROOT / "dashboard" / "src" / "28-uy-quyen-ai.js").read_text(encoding="utf-8")
+        src = (ROOT / "dashboard" / "src" / "ai/28-uy-quyen-ai.js").read_text(encoding="utf-8")
         fn_code = src[src.index("function dxTinhQuyenHieuLuc("):src.index("const DX_DIEU_KIEN_NGAN")]
         script = f"""
         {fn_code}

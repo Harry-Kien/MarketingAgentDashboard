@@ -129,7 +129,7 @@ def test_dong_bo_luong_tin_khong_dap_lai_dom_khi_khong_doi():
 
     if not shutil.which("node"):
         pytest.skip("cần node để kiểm tra _dongBoLuongTin")
-    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    ht_js = (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
     fn_code = ht_js[ht_js.index("function _taoNodeMuc"):ht_js.index("async function loadThread")]
     script = fn_code + r"""
     const ops = [];
@@ -240,7 +240,7 @@ def test_dong_bo_luong_tin_khong_dap_lai_dom_khi_khong_doi():
 
 
 def test_load_thread_chi_cap_nhat_phan_doi_va_convlist_khong_ve_lai_mu():
-    ht_js = (ROOT / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
+    ht_js = (ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
     assert "if (!box || box._convListHtml === html) return;" in ht_js
     assert "detailEl.dataset.convId === String(c.id)" in ht_js
     assert "if (headHtml !== detailEl.dataset.headSig)" in ht_js

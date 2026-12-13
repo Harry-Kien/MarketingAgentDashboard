@@ -1,7 +1,7 @@
 """
 Giao diện Nhật ký (UX-18-01/02/03) và nhịp chung màn Cấu hình AI (UX-17-04).
 
-Vẽ thật bằng Node trên chính `dashboard/src/27-nhat-ky.js` — đọc chuỗi mã
+Vẽ thật bằng Node trên chính `dashboard/src/quan-tri/27-nhat-ky.js` — đọc chuỗi mã
 nguồn thì "có chữ data-nk-lk" vẫn xanh dù nút ấy hiện cho người không có
 quyền.
 """
@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC27 = ROOT / "dashboard" / "src" / "27-nhat-ky.js"
+SRC27 = ROOT / "dashboard" / "src" / "quan-tri/27-nhat-ky.js"
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 _NODE = """
@@ -105,7 +105,7 @@ def test_bo_loc_muc_khong_dung_lop_cua_cong_tac_ai():
     src = SRC27.read_text(encoding="utf-8")
     assert "modeswitch__opt" not in re.sub(r"<!--.*?-->", "", src, flags=re.S)
     assert "nk-hien__opt" in src
-    nen = (ROOT / "dashboard" / "src" / "01-nen.js").read_text(encoding="utf-8")
+    nen = (ROOT / "dashboard" / "src" / "nen/01-nen.js").read_text(encoding="utf-8")
     assert '$$(".modeswitch__opt")' in nen  # lý do của chốt trên vẫn còn
 
 
@@ -124,9 +124,9 @@ def test_moi_tab_cau_hinh_ai_co_mot_cau_dan_o_cung_cho():
 
 
 def test_khoi_nha_cung_cap_nam_trong_panel_va_ky_nang_co_trang_thai_bang_chu():
-    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "ai/23-ai-co-ban.js").read_text(encoding="utf-8")
     assert '<section class="panel ai-ncc">' in src23
-    src11 = (ROOT / "dashboard" / "src" / "11-ky-nang.js").read_text(encoding="utf-8")
+    src11 = (ROOT / "dashboard" / "src" / "ai/11-ky-nang.js").read_text(encoding="utf-8")
     than = re.search(r"function veDongKyNang\(.*?\n\}\n", src11, re.S).group(0)
     assert '"Đang bật"' in than and '"Đang tắt"' in than
     css = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")

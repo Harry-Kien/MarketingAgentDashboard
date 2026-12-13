@@ -33,7 +33,7 @@ from tests.test_nghiem_thu_saas import (  # noqa: E402
     _kenh_webchat, _khach_nhan, _quan_tri_vao, _sql,
 )
 
-JS_DON = (ROOT / "dashboard" / "src" / "05-don-kho.js").read_text(encoding="utf-8")
+JS_DON = (ROOT / "dashboard" / "src" / "thuong-mai/05-don-kho.js").read_text(encoding="utf-8")
 
 
 def _don(app, trang_thai: str, **them) -> tuple[str, str]:
@@ -436,7 +436,7 @@ def test_man_don_co_nut_van_don_va_bao_dung_ket_qua():
 
 
 def test_dashboard_bao_khi_co_khach_can_nguoi():
-    js = (ROOT / "dashboard" / "src" / "02-van-hanh.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard" / "src" / "van-hanh/02-van-hanh.js").read_text(encoding="utf-8")
     assert "function baoKhachCanNguoi" in js and "new Notification(" in js
     assert "baoKhachCanNguoi(o.conversations.escalated" in js
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")

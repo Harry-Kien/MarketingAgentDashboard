@@ -57,7 +57,7 @@ Test canh nêu tên: **5**; các tệp test ấy (2 tệp) có tổng **33** hà
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/index.html`, `dashboard/src/07-noi-dung.js`, `dashboard/src/14-cskh.js`, `agent/core/hai_buoc.py`
+- Mã: `dashboard/index.html`, `dashboard/src/nen/07-noi-dung.js`, `dashboard/src/hoi-thoai/14-cskh.js`, `agent/core/hai_buoc.py`
 - API (quyền đọc từ route thật):
     - `GET /api/toi/hai-buoc` — miễn trừ (đăng nhập hoặc chữ ký riêng)
     - `POST /api/toi/hai-buoc/bat-dau` — miễn trừ (đăng nhập hoặc chữ ký riêng)
@@ -86,7 +86,7 @@ Số plugin kênh khai đọc được biên nhận "Đã nhận"/"Đã đọc":
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/src/03-hoi-thoai.js`, `dashboard/src/19-trach-nhiem.js`, `agent/api/inbox.py`
+- Mã: `dashboard/src/hoi-thoai/03-hoi-thoai.js`, `dashboard/src/hoi-thoai/19-trach-nhiem.js`, `agent/api/inbox.py`
 - API (quyền đọc từ route thật):
     - `GET /api/inbox/conversations/{conversation_id}` — `hoi_thoai.doc`
 - Giao diện: màn `hoithoai`
@@ -112,7 +112,7 @@ Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **38** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/nhan.py`, `agent/api/nhan.py`, `agent/api/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/21-nhan.js`, `dashboard/src/21a-nhan-loc.js`, `dashboard/src/21b-nhan-quan-ly.js`
+- Mã: `agent/core/nhan.py`, `agent/api/nhan.py`, `agent/api/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/cai-dat/21-nhan.js`, `dashboard/src/cai-dat/21a-nhan-loc.js`, `dashboard/src/cai-dat/21b-nhan-quan-ly.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nhan` — `cau_hinh.doc`
     - `POST /api/nhan` — `cau_hinh.sua`
@@ -168,7 +168,7 @@ Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **101** h
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/index.html`, `dashboard/src/00-gan-tab.js`, `dashboard/src/01b-dieu-huong.js`, `dashboard/src/10-vong-lam-moi.js`, `dashboard/src/19-phan-tich.js`, `agent/api/phan_tich.py`
+- Mã: `dashboard/index.html`, `dashboard/src/nen/00-gan-tab.js`, `dashboard/src/nen/01b-dieu-huong.js`, `dashboard/src/nen/10-vong-lam-moi.js`, `dashboard/src/van-hanh/19-phan-tich.js`, `agent/api/phan_tich.py`
 - API (quyền đọc từ route thật):
     - `GET /api/phan-tich` — `bao_cao.doc`
     - `GET /api/phan-tich/bo-loc` — `bao_cao.doc`
@@ -199,7 +199,7 @@ Test canh nêu tên: **15**; các tệp test ấy (6 tệp) có tổng **98** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/runtime.py`, `agent/core/agent_bat.py`, `agent/api/ho_so_agent.py`, `dashboard/src/23-ai-co-ban.js`, `dashboard/src/11-ky-nang.js`
+- Mã: `agent/runtime.py`, `agent/core/agent_bat.py`, `agent/api/ho_so_agent.py`, `dashboard/src/ai/23-ai-co-ban.js`, `dashboard/src/ai/11-ky-nang.js`
 - API (quyền đọc từ route thật):
     - `POST /api/runtime` — `agent.dieu_khien`
     - `GET /api/ket-noi/ai` — `cau_hinh.sua`
@@ -226,7 +226,7 @@ Test canh nêu tên: **14**; các tệp test ấy (3 tệp) có tổng **29** h�
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/src/03b-thanh-hoi-thoai.js`, `dashboard/src/03-hoi-thoai.js`, `agent/api/hoi_thoai_nhan.py`
+- Mã: `dashboard/src/hoi-thoai/03b-thanh-hoi-thoai.js`, `dashboard/src/hoi-thoai/03-hoi-thoai.js`, `agent/api/hoi_thoai_nhan.py`
 - API (quyền đọc từ route thật):
     - `GET /api/inbox/conversations/{conversation_id}/ghi-chu` — `hoi_thoai.doc`
     - `POST /api/inbox/conversations/{conversation_id}/ghi-chu` — `hoi_thoai.ghi_chu`
@@ -261,7 +261,7 @@ Test canh nêu tên: **42**; các tệp test ấy (6 tệp) có tổng **92** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/tu_dong.py`, `agent/api/tu_dong_api.py`, `agent/api/tra_loi_nhanh.py`, `agent/omnichannel/tin_tu_dong.py`, `agent/api/tin_tu_dong_api.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `dashboard/src/15-tu-dong.js`, `dashboard/src/15b-tin-tu-dong.js`
+- Mã: `agent/omnichannel/tu_dong.py`, `agent/api/tu_dong_api.py`, `agent/api/tra_loi_nhanh.py`, `agent/omnichannel/tin_tu_dong.py`, `agent/api/tin_tu_dong_api.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `dashboard/src/cai-dat/15-tu-dong.js`, `dashboard/src/cai-dat/15b-tin-tu-dong.js`
 - API (quyền đọc từ route thật):
     - `GET /api/tu-dong` — `dinh_tuyen.doc`
     - `POST /api/tu-dong` — `dinh_tuyen.sua`
@@ -302,7 +302,7 @@ Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **105** h
 
 **Nơi hiện thực**
 
-- Mã: `agent/ket_noi_tich_hop.py`, `agent/api/ket_noi_tich_hop.py`, `agent/omnichannel/thong_bao_ai.py`, `agent/migrations/versions/0057_ket_noi_tich_hop.sql`, `dashboard/src/22-ket-noi-tich-hop.js`, `dashboard/src/23-ai-co-ban.js`, `agent/omnichannel/giai_thich_loi_kenh.py`, `dashboard/src/18a-ket-noi-tai-khoan.js`, `dashboard/src/22b-ket-noi-lich-su.js`
+- Mã: `agent/ket_noi_tich_hop.py`, `agent/api/ket_noi_tich_hop.py`, `agent/omnichannel/thong_bao_ai.py`, `agent/migrations/versions/0057_ket_noi_tich_hop.sql`, `dashboard/src/ket-noi/22-ket-noi-tich-hop.js`, `dashboard/src/ai/23-ai-co-ban.js`, `agent/omnichannel/giai_thich_loi_kenh.py`, `dashboard/src/ket-noi/18a-ket-noi-tai-khoan.js`, `dashboard/src/ket-noi/22b-ket-noi-lich-su.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ket-noi` — `cau_hinh.sua`
     - `GET /api/ket-noi/ai` — `cau_hinh.sua`
@@ -363,7 +363,7 @@ Mặc định đọc từ `agent/config.py`: giữ **180 ngày** kể từ lần
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/media.py`, `agent/omnichannel/media_don.py`, `agent/api/media_api.py`, `agent/core/anh_khach.py`, `agent/migrations/versions/0063_media_khach_gui.sql`, `dashboard/src/25-media.js`
+- Mã: `agent/omnichannel/media.py`, `agent/omnichannel/media_don.py`, `agent/api/media_api.py`, `agent/core/anh_khach.py`, `agent/migrations/versions/0063_media_khach_gui.sql`, `dashboard/src/quan-tri/25-media.js`
 - API (quyền đọc từ route thật):
     - `GET /api/media/tong-quan` — `cau_hinh.doc`
     - `POST /api/media/don` — `cau_hinh.sua`
@@ -454,7 +454,7 @@ Test canh nêu tên: **15**; các tệp test ấy (3 tệp) có tổng **55** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/api/tai_khoan.py`, `agent/api/nhan_su.py`, `agent/api/quyen.py`, `agent/migrations/versions/0058_nhan_su_phan_quyen.sql`, `dashboard/src/24-nhan-su.js`
+- Mã: `agent/api/tai_khoan.py`, `agent/api/nhan_su.py`, `agent/api/quyen.py`, `agent/migrations/versions/0058_nhan_su_phan_quyen.sql`, `dashboard/src/quan-tri/24-nhan-su.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nguoi-dung` — `nguoi_dung.doc`
     - `POST /api/nguoi-dung` — `nguoi_dung.sua`
@@ -489,7 +489,7 @@ Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **105** h
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/cong_viec.py`, `agent/core/giao_viec.py`, `agent/api/cong_viec.py`, `agent/api/lich_ca.py`, `agent/migrations/versions/0061_he_thong_giao_viec.sql`, `dashboard/src/25-cong-viec.js`, `dashboard/src/16-lich-ca.js`
+- Mã: `agent/core/cong_viec.py`, `agent/core/giao_viec.py`, `agent/api/cong_viec.py`, `agent/api/lich_ca.py`, `agent/migrations/versions/0061_he_thong_giao_viec.sql`, `dashboard/src/van-hanh/25-cong-viec.js`, `dashboard/src/quan-tri/16-lich-ca.js`
 - API (quyền đọc từ route thật):
     - `GET /api/cong-viec` — `cong_viec.doc`
     - `POST /api/cong-viec` — `cong_viec.sua`
@@ -528,7 +528,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/sla.py`, `agent/omnichannel/sla_muc_tieu.py`, `agent/omnichannel/sla_chuyen_giao.py`, `agent/omnichannel/phan_hoi_that.py`, `agent/core/lich_lam_viec.py`, `agent/api/sla_cau_hinh.py`, `agent/api/uu_tien.py`, `agent/migrations/versions/0054_phan_tich_va_sla.sql`, `agent/migrations/versions/0062_sla_muc_tieu_va_lich_lam_viec.sql`, `dashboard/src/26-sla.js`
+- Mã: `agent/omnichannel/sla.py`, `agent/omnichannel/sla_muc_tieu.py`, `agent/omnichannel/sla_chuyen_giao.py`, `agent/omnichannel/phan_hoi_that.py`, `agent/core/lich_lam_viec.py`, `agent/api/sla_cau_hinh.py`, `agent/api/uu_tien.py`, `agent/migrations/versions/0054_phan_tich_va_sla.sql`, `agent/migrations/versions/0062_sla_muc_tieu_va_lich_lam_viec.sql`, `dashboard/src/cai-dat/26-sla.js`
 - API (quyền đọc từ route thật):
     - `GET /api/sla/cau-hinh` — `dinh_tuyen.doc`
     - `PUT /api/sla/lich-lam-viec` — `dinh_tuyen.sua`
@@ -560,7 +560,7 @@ Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **61** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/dau_vet_ai.py`, `agent/core/agent.py`, `dashboard/src/19-trach-nhiem.js`
+- Mã: `agent/core/dau_vet_ai.py`, `agent/core/agent.py`, `dashboard/src/hoi-thoai/19-trach-nhiem.js`
 - Giao diện: màn `hoithoai`
 
 **Lệch so với bảng / ghi chú**
@@ -607,7 +607,7 @@ Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **75** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/uy_quyen.py`, `agent/core/tools.py`, `agent/core/thao_tac_don.py`, `agent/core/ai_van_don.py`, `agent/core/ai_cong_viec.py`, `agent/api/uy_quyen_ai.py`, `agent/migrations/versions/0065_uy_quyen_ai.sql`, `agent/migrations/versions/0071_ai_tao_viec.sql`, `dashboard/src/28-uy-quyen-ai.js`
+- Mã: `agent/core/uy_quyen.py`, `agent/core/tools.py`, `agent/core/thao_tac_don.py`, `agent/core/ai_van_don.py`, `agent/core/ai_cong_viec.py`, `agent/api/uy_quyen_ai.py`, `agent/migrations/versions/0065_uy_quyen_ai.sql`, `agent/migrations/versions/0071_ai_tao_viec.sql`, `dashboard/src/ai/28-uy-quyen-ai.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ai-uy-quyen` — `cau_hinh.doc`
     - `PUT /api/ai-uy-quyen` — `agent.dieu_khien`
@@ -644,7 +644,7 @@ Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **36** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/nhat_ky_kiem_toan.py`, `agent/core/luot_ai.py`, `agent/core/dau_vet_ai.py`, `agent/api/nhat_ky_api.py`, `agent/migrations/versions/0053_dau_vet_ai_tung_tin.sql`, `agent/migrations/versions/0064_nhat_ky_chi_them.sql`, `dashboard/src/27-nhat-ky.js`
+- Mã: `agent/core/nhat_ky_kiem_toan.py`, `agent/core/luot_ai.py`, `agent/core/dau_vet_ai.py`, `agent/api/nhat_ky_api.py`, `agent/migrations/versions/0053_dau_vet_ai_tung_tin.sql`, `agent/migrations/versions/0064_nhat_ky_chi_them.sql`, `dashboard/src/quan-tri/27-nhat-ky.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nhat-ky` — `nhat_ky.doc`
     - `GET /api/nhat-ky/xuat.csv` — `nhat_ky.doc`
@@ -680,7 +680,7 @@ Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **60** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/thong_bao_noi_bo.py`, `agent/api/thong_bao_noi_bo.py`, `agent/migrations/versions/0055_thong_bao_noi_bo.sql`, `dashboard/src/19-thong-bao.js`
+- Mã: `agent/core/thong_bao_noi_bo.py`, `agent/api/thong_bao_noi_bo.py`, `agent/migrations/versions/0055_thong_bao_noi_bo.sql`, `dashboard/src/van-hanh/19-thong-bao.js`
 - API (quyền đọc từ route thật):
     - `GET /api/toi/thong-bao` — miễn trừ (đăng nhập hoặc chữ ký riêng)
     - `GET /api/toi/thong-bao/so-chua-doc` — miễn trừ (đăng nhập hoặc chữ ký riêng)
@@ -725,7 +725,7 @@ Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/channels/base.py`, `agent/channels/factory.py`, `agent/channels/registry.py`, `agent/api/ket_noi_tich_hop.py`, `agent/api/channel_accounts.py`, `dashboard/src/22-ket-noi-tich-hop.js`
+- Mã: `agent/channels/base.py`, `agent/channels/factory.py`, `agent/channels/registry.py`, `agent/api/ket_noi_tich_hop.py`, `agent/api/channel_accounts.py`, `dashboard/src/ket-noi/22-ket-noi-tich-hop.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ket-noi` — `cau_hinh.sua`
 - Giao diện: tab `cc-ket-noi`
@@ -811,7 +811,7 @@ Số liệu đếm từ mã lúc sinh:
 |---|---|---|---|
 | Tài liệu sinh ra, có test canh cũ | Sơ đồ kiến trúc, thực nghiệm, kỹ năng, nghiệm thu, bảng này — sửa tay là lần sau bị ghi đè | Đạt | `test_so_do::test_file_tai_lieu_da_duoc_sinh_lai`<br>`test_thuc_nghiem::test_file_tai_lieu_da_duoc_sinh_lai`<br>`test_ky_nang::test_tai_lieu_ky_nang_khong_cu`<br>`test_bang_nghiem_thu::test_moi_kich_ban_deu_co_trong_bang`<br>`test_bang_yeu_cau::test_tai_lieu_khop_ban_sinh` |
 | Migration chốt checksum | Sửa migration đã áp thì app không lên; CRLF/LF cho cùng checksum (`.gitattributes`) | Đạt | `test_migrations::test_apply_migrations_chan_file_da_bi_sua`<br>`test_migration_xuong_dong::test_crlf_va_lf_cho_cung_checksum`<br>`test_migration_xuong_dong::test_co_gitattributes_ep_sql_giu_LF`<br>`agent/migrations/runner.py` |
-| Dashboard đóng gói từ nguồn | `dashboard/app.js` sinh từ `dashboard/src/*.js`; lệch là đỏ | Đạt | `test_dong_goi_dashboard::test_app_js_khop_voi_src`<br>`scripts/dong_goi_dashboard.py` |
+| Dashboard đóng gói từ nguồn | `dashboard/app.js` sinh theo `dashboard/nguon.json`; lệch là đỏ | Đạt | `test_dong_goi_dashboard::test_app_js_khop_voi_src`<br>`scripts/dong_goi_dashboard.py` |
 | Kiểm tĩnh và CI | `ruff` (chỉ bắt lỗi) và `mypy` cho `agent/` phải sạch; CI chạy toàn bộ test | Đạt | `test_claude_md::test_co_muc_kiem_truoc_khi_bao_xong`<br>`.github/workflows/kiem-thu.yml`<br>`pyproject.toml` |
 
 ## Vận hành
@@ -854,7 +854,7 @@ Toàn repo: **430+** tệp test, **4500+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 60 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 673 |
+| Phi chức năng (Phần B) | 40 | 677 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

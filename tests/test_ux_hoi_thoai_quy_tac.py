@@ -307,7 +307,7 @@ function toast() {}
     assert vt == sorted(vt), "năm bước phải đúng thứ tự lượt xảy ra"
     assert "đổi được không" in html and "Dạ được ạ" in html and "Nhật ký các bước (1)" in html
     assert html.index("Đổi trả") < html.index("Phí ship"), "nguồn trong lượt cũng xếp theo điểm"
-    assert "/nhat-ky/luot/" not in (SRC / "19b-can-cu-luot.js").read_text(encoding="utf-8")
+    assert "/nhat-ky/luot/" not in (SRC / "hoi-thoai/19b-can-cu-luot.js").read_text(encoding="utf-8")
 
 
 # ============================================================ UX-18-04 lịch sử xử lý

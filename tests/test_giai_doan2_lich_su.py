@@ -305,12 +305,12 @@ def test_bug_nk_04_va_tech_debt_nk_02_loai_bo_loadEvents_va_deprecate_api_events
     from tests.test_nghiem_thu_saas import _nhan_vien_moi, _quan_tri_vao
 
     root = Path(__file__).resolve().parent.parent
-    for fname in ("07-noi-dung.js", "08-tai-khoan.js", "10-vong-lam-moi.js"):
+    for fname in ("nen/07-noi-dung.js", "khach-hang/08-tai-khoan.js", "nen/10-vong-lam-moi.js"):
         src = (root / "dashboard" / "src" / fname).read_text(encoding="utf-8")
         assert "loadEvents(" not in src and "async function loadEvents" not in src, fname
-    nk_js = (root / "dashboard" / "src" / "27-nhat-ky.js").read_text(encoding="utf-8")
+    nk_js = (root / "dashboard" / "src" / "quan-tri/27-nhat-ky.js").read_text(encoding="utf-8")
     assert "window.nkLamMoi = nkLamMoi" in nk_js
-    assert 'EventSource("/api/inbox/events")' in (root / "dashboard" / "src" / "10-vong-lam-moi.js").read_text(encoding="utf-8")
+    assert 'EventSource("/api/inbox/events")' in (root / "dashboard" / "src" / "nen/10-vong-lam-moi.js").read_text(encoding="utf-8")
 
     # OpenAPI đánh dấu deprecated cho /api/events
     spec = app.openapi()

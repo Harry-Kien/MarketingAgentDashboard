@@ -646,8 +646,8 @@ def test_09_giao_dien_thiet_lap_nen_tang_va_vong_lam_moi_6s(moi_truong_nen_tang)
                       json={"gia_tri": {"ZALO_OA_APP_ID": "ui_zalo_id", "ZALO_OA_SECRET_KEY": "ui_zalo_sec_123456"}}).status_code == 200
 
     payload = client.get("/api/ket-noi").json()
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src18 = (ROOT / "dashboard" / "src" / "18-ket-noi-kenh.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src18 = (ROOT / "dashboard" / "src" / "ket-noi/18-ket-noi-kenh.js").read_text(encoding="utf-8")
 
     # 1) Kiểm tra 18-ket-noi-kenh.js không ghi đè #kn-tlnt-forms trong knCapNhatThietLapNenTang
     assert "knCapNhatThietLapNenTang" in src18

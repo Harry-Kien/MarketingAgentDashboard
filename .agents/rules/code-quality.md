@@ -23,7 +23,7 @@ trigger: always_on
 
 - **Tuyệt đối không tự động format lại toàn bộ tệp**, đặc biệt là `dashboard/app.css` và các tệp lớn đang có thay đổi chưa commit khác.
 - Không sửa lại cấu trúc, đổi tên hàng loạt hoặc refactor các module không nằm trong phạm vi yêu cầu nếu chưa được phê duyệt.
-- Với JavaScript của Dashboard: **chỉ chỉnh sửa trong `dashboard/src/*.js`**, không sửa tay trực tiếp vào tệp sinh tự động `dashboard/app.js`.
+- Với JavaScript của Dashboard: **chỉ chỉnh sửa trong `dashboard/src/**/*.js`**, khai đường dẫn và thứ tự nối trong `dashboard/nguon.json`, không sửa tay trực tiếp vào tệp sinh tự động `dashboard/app.js`.
 
 ## 4. Kiểm soát Git Diff trước khi báo cáo
 

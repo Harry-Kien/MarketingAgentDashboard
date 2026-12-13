@@ -171,6 +171,6 @@ def test_hop_dong_giao_dien_kho():
     assert 'id="hoiDongBtn"' in html and 'id="hoiHuyBtn"' in html
 
     # Giới hạn <= 1000 dòng cho mỗi file JavaScript nguồn
-    for p in sorted((ROOT / "dashboard" / "src").glob("*.js")):
+    for p in sorted((ROOT / "dashboard" / "src").rglob("*.js")):
         n = len(p.read_text(encoding="utf-8").splitlines())
         assert n <= 1000, f"{p.name} vượt 1000 dòng ({n})"

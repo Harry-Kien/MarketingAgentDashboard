@@ -567,7 +567,7 @@ def test_e2e_11_to_17_ghn_timeout_reconcile_erp_and_dashboard_ui(
     from agent.shipping.ghn import GHNShippingProvider
 
     # Kiểm tra Dashboard source & bundle đã chứa đầy đủ giao diện xử lý DEV-08
-    js_src = (ROOT / "dashboard" / "src" / "05-don-kho.js").read_text(encoding="utf-8")
+    js_src = (ROOT / "dashboard" / "src" / "thuong-mai/05-don-kho.js").read_text(encoding="utf-8")
     js_bundle = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
     for marker in ("data-odoisoat", "data-oxnvandon", "/shipping-reconcile", "/shipping-manual-confirm", "manual_required"):
         assert marker in js_src

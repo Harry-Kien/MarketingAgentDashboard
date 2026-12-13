@@ -14,10 +14,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "dashboard" / "src"
-HOI_THOAI = (SRC / "03-hoi-thoai.js").read_text(encoding="utf-8")
-TRACH_NHIEM = (SRC / "19-trach-nhiem.js").read_text(encoding="utf-8")
+HOI_THOAI = (SRC / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+TRACH_NHIEM = (SRC / "hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
 # Thanh thông tin + luật nút xử lý (mục 6) — tách khỏi 03 vì trần 1000 dòng.
-THANH = (SRC / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+THANH = (SRC / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 
@@ -39,7 +39,7 @@ def test_khong_hien_ky_thuat_mac_dinh_va_khong_phan_tram_tin_cay():
     khoi_tin = HOI_THOAI[HOI_THOAI.index("const msgs = xenGhiChu("):HOI_THOAI.index("const nguoiGiu =")]
     for cam in ("m.confidence", "usd(m.cost", "m.latency_ms", "có nguồn tham chiếu"):
         assert cam not in khoi_tin, f"thông tin kỹ thuật lộ ra dòng meta: {cam}"
-    for tep in SRC.glob("*.js"):
+    for tep in SRC.rglob("*.js"):
         chu = tep.read_text(encoding="utf-8")
         assert not re.search(r"pct\([^)]*(confidence|diem|tin_cay)", chu), \
             f"{tep.name} hiện độ tin cậy thành phần trăm"
@@ -86,5 +86,5 @@ def test_bo_loc_hop_thu_co_du_ba_o_va_dung_tham_so_api():
 
 
 def test_moi_tep_nguon_duoi_1000_dong():
-    for tep in SRC.glob("*.js"):
+    for tep in SRC.rglob("*.js"):
         assert len(tep.read_text(encoding="utf-8").splitlines()) <= 1000, tep.name

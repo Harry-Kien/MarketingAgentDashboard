@@ -54,12 +54,12 @@ def _node(ma: str) -> dict:
 # =====================================================================
 
 def test_node_quyen_tab_va_bo_loc_ba_cot():
-    js_nav = (SRC / "01b-dieu-huong.js").read_text(encoding="utf-8")
-    js_nhan = (SRC / "21-nhan.js").read_text(encoding="utf-8")
-    js_trach = (SRC / "19-trach-nhiem.js").read_text(encoding="utf-8")
-    js_cskh = (SRC / "14-cskh.js").read_text(encoding="utf-8")
-    js_ht = (SRC / "03-hoi-thoai.js").read_text(encoding="utf-8")
-    js_thanh = (SRC / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+    js_nav = (SRC / "nen/01b-dieu-huong.js").read_text(encoding="utf-8")
+    js_nhan = (SRC / "cai-dat/21-nhan.js").read_text(encoding="utf-8")
+    js_trach = (SRC / "hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
+    js_cskh = (SRC / "hoi-thoai/14-cskh.js").read_text(encoding="utf-8")
+    js_ht = (SRC / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+    js_thanh = (SRC / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
 
     # Trích phần liên quan không cần DOM trình duyệt thật
     khoi_nav = js_nav[:js_nav.index('$$(".rail__item").forEach((btn)')]
@@ -1038,7 +1038,7 @@ def test_ba_ux_01_compact_inbox_va_bo_loc_mot_hang():
     }));
     """
     out = subprocess.check_output(
-        ["node", "-e", script, str(ROOT / "dashboard" / "src" / "03-hoi-thoai.js")],
+        ["node", "-e", script, str(ROOT / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js")],
         text=True, encoding="utf-8",
     )
     kq = json.loads(out.strip().splitlines()[-1])
@@ -1170,7 +1170,7 @@ def test_ba_kenh_01_1_chuan_hoa_legacy_bo_loc_va_ten_nen_tang(csdl_kiem_thu):
     if node:
         js_kq = _node(
             "const fs = require('fs');\n"
-            f"const src = fs.readFileSync({json.dumps(str(ROOT / 'dashboard' / 'src' / '03-hoi-thoai.js'))}, 'utf8');\n"
+            f"const src = fs.readFileSync({json.dumps(str(ROOT / 'dashboard' / 'src' / 'hoi-thoai/03-hoi-thoai.js'))}, 'utf8');\n"
             "const esc = (s) => String(s ?? '');\n"
             "eval(src.slice(src.indexOf('const CHANNEL_LABEL'), src.indexOf('const CHO_LAU_PHUT')));\n"
             "console.log(JSON.stringify({\n"

@@ -199,9 +199,9 @@ def test_noi_website_luu_dia_chi_website_duoc_phep():
     chat hiện ra mà khách gõ gì cũng không vào. Form cũ không có ô ấy — nút
     "Chat trên website" phải gửi nó, và form cũ phải chặn kênh web.
     """
-    khoi = _js("18-ket-noi-kenh.js")
+    khoi = _js("ket-noi/18-ket-noi-kenh.js")
     khoi = khoi[khoi.index("async function knNoiWebsite"):][:2500]
-    src = _js("10-vong-lam-moi.js")
+    src = _js("nen/10-vong-lam-moi.js")
     assert "allowed_origins: [goc]" in khoi
     assert "widget_secret: knBiMat()" in khoi
     assert "/enable" in khoi
@@ -218,7 +218,7 @@ def test_goc_website_chi_lay_scheme_ten_mien_cong():
     node = shutil.which("node")
     if not node:
         pytest.skip("máy không có node")
-    src = _js("18-ket-noi-kenh.js")
+    src = _js("ket-noi/18-ket-noi-kenh.js")
     bat_dau = src.index("function knGocWebsite")
     ham = src[bat_dau:src.index("\n}\n", bat_dau) + 2]
     ca = ["blanica.vn/san-pham/kem", "https://shop.vn:8443/a?b=1", "http://localhost:3000/x", "", "a b c"]
@@ -249,7 +249,7 @@ def test_kenh_web_chi_mo_tren_dung_website(app_that):
 
 
 def test_man_ket_noi_tai_suc_khoe_kenh_moi_vong():
-    src = _js("10-vong-lam-moi.js")
+    src = _js("nen/10-vong-lam-moi.js")
     # Màn Kết nối cũ là tab cc-ket-noi; khối kênh LUÔN ở lại dù mô-đun Tích
     # hợp gắn vào, nên nạp theo `tabDangHien`, không theo `dangMo`.
     i = src.index('if (tabDangHien("cc-ket-noi")')
@@ -258,6 +258,6 @@ def test_man_ket_noi_tai_suc_khoe_kenh_moi_vong():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     for o in ('id="kn-dieukien"', 'id="kn-suckhoe"', 'id="connection-add-toggle"', 'id="knThemHop"'):
         assert o in html, o
-    kn_js = _js("18-ket-noi-kenh.js")
+    kn_js = _js("ket-noi/18-ket-noi-kenh.js")
     for ma_kenh in ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"):
         assert f'ma: "{ma_kenh}"' in kn_js, ma_kenh

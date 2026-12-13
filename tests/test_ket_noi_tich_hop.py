@@ -514,14 +514,14 @@ def test_tuy_chon_trang_can_quyen_kenh_sua():
 # ------------------------------------------------------------------ giao diện
 
 def test_giao_dien_gan_tab_va_khong_dung_lai_moi_nhip():
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "ai/23-ai-co-ban.js").read_text(encoding="utf-8")
     assert 'window.GAN_TAB["cc-ket-noi"]' in src22
     assert 'window.GAN_TAB["ai-co-ban-nha-cung-cap"]' in src23
     # Khung tab (01b-dieu-huong.js `ganKhe`) có đúng hai khe để gắn vào.
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     assert 'data-gan="cc-ket-noi"' in html and 'data-gan="ai-co-ban-nha-cung-cap"' in html
-    vong = (ROOT / "dashboard" / "src" / "10-vong-lam-moi.js").read_text(encoding="utf-8")
+    vong = (ROOT / "dashboard" / "src" / "nen/10-vong-lam-moi.js").read_text(encoding="utf-8")
     # Gắn MỘT lần (ganKhe), KHÔNG gọi thẳng ganKetNoiTichHop mỗi nhịp 6 giây
     # — làm thế là xoá khoá đang dán dở.
     assert "ganKetNoiTichHop" not in vong
@@ -535,8 +535,8 @@ def test_luu_vao_dashboard_va_che_bi_mat():
     import subprocess
     node = shutil.which("node")
     assert node, "Cần node"
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "ai/23-ai-co-ban.js").read_text(encoding="utf-8")
     assert "knttDongNguon(" in src23
 
     ma = (
@@ -576,8 +576,8 @@ def test_luu_vao_dashboard_va_che_bi_mat():
 
 
 def test_che_bi_mat_va_luu_env_ket_noi_va_ai():
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "ai/23-ai-co-ban.js").read_text(encoding="utf-8")
     assert "data-kntt-sua-bi-mat" in src22 and "data-kntt-huy-bi-mat" in src22
     assert "o.disabled || o.closest" in src22
     assert "data-kntt-luu-env" in src22 and "b.dataset.knttLuuEnv" in src22
@@ -596,7 +596,7 @@ def test_kntt_thu_thap_va_sua_bi_mat_khong_gui_dau_che():
 
     node = shutil.which("node")
     assert node, "Cần node"
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
     code = src22[src22.index("function knttGom"):src22.index("async function ganKetNoiTichHop")]
     ma = (
         "const requests = [];\n"
@@ -784,8 +784,8 @@ def test_kn06_giao_dien_nha_cung_cap_ai_va_bao_toan_model_hard(kho, monkeypatch)
 
     node = shutil.which("node")
     assert node, "Cần node"
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "ai/23-ai-co-ban.js").read_text(encoding="utf-8")
     ma = (
         "const window = { GAN_TAB: {} };\n"
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"
@@ -878,9 +878,9 @@ def test_kn06_giao_dien_nha_cung_cap_ai_va_bao_toan_model_hard(kho, monkeypatch)
 def test_kn04_tooltip_va_bo_cuc_ket_noi_va_cau_hinh_co_ban():
     """KN-04: gom giải thích vào dấu hỏi (?), giữ cảnh báo quan trọng hiển thị trực tiếp,
     bỏ hai khung nút lớn ở ERPNext/GHN/GHTK và không nhân đôi kết quả kiểm tra."""
-    src13 = (ROOT / "dashboard" / "src" / "13-cau-hinh.js").read_text(encoding="utf-8")
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src23 = (ROOT / "dashboard" / "src" / "23-ai-co-ban.js").read_text(encoding="utf-8")
+    src13 = (ROOT / "dashboard" / "src" / "ai/13-cau-hinh.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src23 = (ROOT / "dashboard" / "src" / "ai/23-ai-co-ban.js").read_text(encoding="utf-8")
 
     # ERPNext/GHN/GHTK: một hàng nút (.kntt-cuoi), lưới 2 cột, không còn hai khung knNhomNut
     the_dv = src22[src22.index("function knttTheDichVu"):src22.index("function knttKenhCu")]
@@ -1069,7 +1069,7 @@ def test_kn03_giao_dien_hien_thi_doc_lap_ket_noi_va_su_dung(kho, so_kiem, monkey
 
     node = shutil.which("node")
     assert node, "Cần node"
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
     ma = (
         "const window = { GAN_TAB: {} };\n"
         "function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n"

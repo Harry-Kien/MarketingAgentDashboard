@@ -345,7 +345,7 @@ def test_route_media_deu_khai_quyen():
 
 def test_dashboard_gan_khung_media():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    js = (ROOT / "dashboard" / "src" / "25-media.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard" / "src" / "quan-tri/25-media.js").read_text(encoding="utf-8")
     assert 'data-gan="ht-sao-luu-media"' in html
     assert 'data-api-cac-nhom="media"' in html
     assert 'GAN_TAB["ht-sao-luu-media"]' in js

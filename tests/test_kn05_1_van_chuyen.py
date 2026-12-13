@@ -469,8 +469,8 @@ def test_05_phan_quyen_rbac_va_render_giao_dien_kn05_1(env_vc):
     }
     payload = admin.get("/api/ket-noi").json()
 
-    src22 = (ROOT / "dashboard" / "src" / "22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
-    src05 = (ROOT / "dashboard" / "src" / "05-don-kho.js").read_text(encoding="utf-8")
+    src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
+    src05 = (ROOT / "dashboard" / "src" / "thuong-mai/05-don-kho.js").read_text(encoding="utf-8")
     ma = (
         "const window = { GAN_TAB: {} };\n"
         "const esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n"

@@ -648,7 +648,7 @@ def test_dashboard_co_man_phan_tich_doi_uu_tien_va_nghe_moi_su_kien_sla():
     assert 'id="ptForm"' in view[:view.index('<section class="view"', 10)]
     assert "loadPhanTich" in js and "/phan-tich" in js
     # Không hiện độ tin cậy AI dưới dạng phần trăm ở màn phân tích.
-    pt = (ROOT / "dashboard" / "src" / "19-phan-tich.js").read_text(encoding="utf-8")
+    pt = (ROOT / "dashboard" / "src" / "van-hanh/19-phan-tich.js").read_text(encoding="utf-8")
     assert "tin_cay" not in pt and "confidence" not in pt
     assert "data-doi-uu-tien" in js and "/uu-tien" in js
     assert 'name="bat_dau"' in html and 'name="ket_thuc"' in html

@@ -72,7 +72,7 @@ def test_customer_360_loc_va_dem_chua_phan_cong_ke_ca_khach_cu():
     """
     node = shutil.which("node")
     assert node, "Cần Node.js để kiểm thử hành vi Customer 360"
-    nguon = (ROOT / "dashboard/src/04-khach-hang.js").read_text(encoding="utf-8")
+    nguon = (ROOT / "dashboard/src/khach-hang/04-khach-hang.js").read_text(encoding="utf-8")
     ham = re.search(r"async function loadContacts\(\) \{.*?\n\}", nguon, re.S)
     assert ham, "Không tìm thấy hàm nạp Customer 360"
     script = r'''

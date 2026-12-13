@@ -324,10 +324,10 @@ def test_bug16_01_dong_bo_dau_vet_phong_thu_va_js_dashboard(san_agent):
     assert pt_lam_ro["can_cu"]["ma"] == "khong_can"
     assert pt_lam_ro["can_cu"]["nhan"] == "Không yêu cầu căn cứ"
 
-    # Kiểm tra thực thi hàm JS thực tế trong dashboard/src/19-trach-nhiem.js & 13-cau-hinh.js
-    js_path = ROOT / "dashboard" / "src" / "19-trach-nhiem.js"
+    # Kiểm tra thực thi hàm JS thực tế trong dashboard/src/hoi-thoai/19-trach-nhiem.js & 13-cau-hinh.js
+    js_path = ROOT / "dashboard" / "src" / "hoi-thoai/19-trach-nhiem.js"
     js_src = js_path.read_text(encoding="utf-8")
-    cau_hinh_src = (ROOT / "dashboard" / "src" / "13-cau-hinh.js").read_text(encoding="utf-8")
+    cau_hinh_src = (ROOT / "dashboard" / "src" / "ai/13-cau-hinh.js").read_text(encoding="utf-8")
     assert "khong_can" in js_src
     assert "d.can_cu && d.can_cu.nhan" in cau_hinh_src
 

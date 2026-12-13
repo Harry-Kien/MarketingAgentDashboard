@@ -41,10 +41,10 @@ from tests.test_he_thong_giao_viec import (  # noqa: E402
 from tests.node_tam import chay_node  # noqa: E402
 
 SRC = ROOT / "dashboard" / "src"
-TB_JS = (SRC / "19-thong-bao.js").read_text(encoding="utf-8")
-CT_JS = (SRC / "25b-cong-viec-chi-tiet.js").read_text(encoding="utf-8")
-TAO_JS = (SRC / "25c-cong-viec-tao.js").read_text(encoding="utf-8")
-DS_JS = (SRC / "25-cong-viec.js").read_text(encoding="utf-8")
+TB_JS = (SRC / "van-hanh/19-thong-bao.js").read_text(encoding="utf-8")
+CT_JS = (SRC / "van-hanh/25b-cong-viec-chi-tiet.js").read_text(encoding="utf-8")
+TAO_JS = (SRC / "van-hanh/25c-cong-viec-tao.js").read_text(encoding="utf-8")
+DS_JS = (SRC / "van-hanh/25-cong-viec.js").read_text(encoding="utf-8")
 
 _ESC = ("function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;',"
         "'>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}\n")
@@ -487,7 +487,7 @@ def test_chuong_can_xu_ly_theo_tinh_trang_that(csdl_kiem_thu):
         assert khach.get("/api/toi/thong-bao", params={"can_xu_ly": "true"}).json()["can_xu_ly"] == 1
 
 
-@pytest.mark.parametrize("tep", ["25-cong-viec.js", "25b-cong-viec-chi-tiet.js",
-                                 "25c-cong-viec-tao.js", "19-thong-bao.js"])
+@pytest.mark.parametrize("tep", ["van-hanh/25-cong-viec.js", "van-hanh/25b-cong-viec-chi-tiet.js",
+                                 "van-hanh/25c-cong-viec-tao.js", "van-hanh/19-thong-bao.js"])
 def test_tep_giao_dien_khong_qua_1000_dong(tep):
     assert len((SRC / tep).read_text(encoding="utf-8").splitlines()) <= 1000

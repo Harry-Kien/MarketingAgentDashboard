@@ -285,8 +285,8 @@ def test_tc_cv_06_tinh_gian_html_va_js_tong_quan_ca_truc():
     for phai_co in ('id="caCuaToi"', 'id="readout"', 'id="cvCanChuY"', 'id="cvXemTatCaHt"',
                     'id="cvTrongCaPanel"', 'id="cvMoLichCa"', 'id="cvSuCoPanel"'):
         assert phai_co in cv_tab, phai_co
-    vh_js = (ROOT / "dashboard" / "src" / "02-van-hanh.js").read_text(encoding="utf-8")
-    lc_js = (ROOT / "dashboard" / "src" / "16-lich-ca.js").read_text(encoding="utf-8")
+    vh_js = (ROOT / "dashboard" / "src" / "van-hanh/02-van-hanh.js").read_text(encoding="utf-8")
+    lc_js = (ROOT / "dashboard" / "src" / "quan-tri/16-lich-ca.js").read_text(encoding="utf-8")
     assert "dongBoDemCongViec" in vh_js and "dongBoDemCongViec" in lc_js
     for kpi_24h in ("Hội thoại 24 giờ", "AI tự lo", "Có căn cứ tài liệu", "Chi phí mỗi hội thoại"):
         assert kpi_24h not in vh_js, kpi_24h
@@ -679,10 +679,10 @@ def test_tc_cv_20_21_goi_y_cskh_ngu_canh_don_va_giao_dien_tinh_gian(csdl_kiem_th
         assert nc["nhom_mac_dinh"] == "don_hang" and nc["don"]["ma_don"] == "DH-GY-01"
 
     # Kiểm tra tĩnh giao diện mới (2 hàng điều khiển + dropdown Bộ lọc)
-    ds_js = (ROOT / "dashboard" / "src" / "25-cong-viec.js").read_text(encoding="utf-8")
-    ct_js = (ROOT / "dashboard" / "src" / "25b-cong-viec-chi-tiet.js").read_text(encoding="utf-8")
-    tao_js = (ROOT / "dashboard" / "src" / "25c-cong-viec-tao.js").read_text(encoding="utf-8")
-    don_js = (ROOT / "dashboard" / "src" / "05a-don-chi-tiet.js").read_text(encoding="utf-8")
+    ds_js = (ROOT / "dashboard" / "src" / "van-hanh/25-cong-viec.js").read_text(encoding="utf-8")
+    ct_js = (ROOT / "dashboard" / "src" / "van-hanh/25b-cong-viec-chi-tiet.js").read_text(encoding="utf-8")
+    tao_js = (ROOT / "dashboard" / "src" / "van-hanh/25c-cong-viec-tao.js").read_text(encoding="utf-8")
+    don_js = (ROOT / "dashboard" / "src" / "thuong-mai/05a-don-chi-tiet.js").read_text(encoding="utf-8")
     assert "can_xu_ly" in ds_js and "cvxNhom" in ds_js and "cvxThanhLoc" in ds_js
     assert "cvxBtnLoc" in ds_js and "cvxLocKhung" in ds_js and "cvxLocDuLieuCu" in ds_js
     assert "CVX_NHANH" not in ds_js and 'id="cvxNhanh"' not in ds_js

@@ -171,13 +171,13 @@ def test_cong_cu_cua_goi_khong_co_nut_xoa_rieng():
 
 def test_goi_y_nhom_tai_lieu_khong_goi_knowledge_tron():
     """`/knowledge` không kèm account_id là 422 — tab Kỹ năng gọi nó mỗi lần mở."""
-    src = (ROOT / "dashboard" / "src" / "11-ky-nang.js").read_text(encoding="utf-8")
+    src = (ROOT / "dashboard" / "src" / "ai/11-ky-nang.js").read_text(encoding="utf-8")
     assert 'api("/knowledge")' not in src
     assert "/knowledge?account_id=" in src
 
 
 def test_nut_khoi_phuc_goi_doc_dung_bien():
     """`bkp` không tồn tại — bấm Khôi phục từng chỉ hiện "bkp is not defined"."""
-    src = (ROOT / "dashboard" / "src" / "12-goi-mcp-tich-hop.js").read_text(encoding="utf-8")
+    src = (ROOT / "dashboard" / "src" / "ai/12-goi-mcp-tich-hop.js").read_text(encoding="utf-8")
     i = src.index('closest("[data-goi-khoiphuc]")')
     assert "bkp." not in src[i:i + 400] and "bk.dataset.id" in src[i:i + 400]

@@ -190,11 +190,11 @@ def test_ba_khu_vuc_tach_kenh_khach_khoi_he_thong_ngoai():
     assert "erp" not in kenh.lower() and 'id="kn-ls-o"' not in kenh
     assert 'id="kn-ls-o"' in t and 'id="kn-dtg-o"' in t
     # Mô-đun gắn vào tự chuyển vào khu vực tích hợp, không nằm lửng cuối tab.
-    assert '$("#kn-phan-tich-hop")' in _src("22-ket-noi-tich-hop.js")
+    assert '$("#kn-phan-tich-hop")' in _src("ket-noi/22-ket-noi-tich-hop.js")
 
 
 def test_mot_dich_vu_mot_bang_gap():
-    src = _src("22-ket-noi-tich-hop.js")
+    src = _src("ket-noi/22-ket-noi-tich-hop.js")
     the = src[src.index("function knttTheDichVu"):src.index("function knttKenhCu")]
     assert 'aria-expanded="${mo ? "true" : "false"}"' in the
     assert '${mo ? "" : " hidden"}' in the, "bảng đóng sẵn, chỉ mở khi chọn"
@@ -205,13 +205,13 @@ def test_mot_dich_vu_mot_bang_gap():
 
 def test_tai_khoan_khong_con_ve_o_ba_noi():
     """Plugin kênh không còn vẽ dòng tài khoản riêng (UX-08-02)."""
-    src = _src("22-ket-noi-tich-hop.js")
+    src = _src("ket-noi/22-ket-noi-tich-hop.js")
     assert "function knttTaiKhoan" not in src and "knttPlugin" not in src
-    assert "state.knttTk" in src and "state.knttTk" in _src("18a-ket-noi-tai-khoan.js")
+    assert "state.knttTk" in src and "state.knttTk" in _src("ket-noi/18a-ket-noi-tai-khoan.js")
 
 
 def test_kha_nang_tach_khoi_trang_thai():
-    src = _src("18a-ket-noi-tai-khoan.js")
+    src = _src("ket-noi/18a-ket-noi-tai-khoan.js")
     ham = _ham(src, "knKhaNang")
     assert "Khả năng được nền tảng hỗ trợ" in ham
     assert "KHÔNG phải trạng thái tài khoản" in ham
@@ -253,7 +253,7 @@ def _ham(src: str, ten: str) -> str:
 
 
 def _ma_18a() -> str:
-    src = _src("18a-ket-noi-tai-khoan.js")
+    src = _src("ket-noi/18a-ket-noi-tai-khoan.js")
     hang = "\n".join(src[src.index(f"const {t} ="):src.index(";\n", src.index(f"const {t} =")) + 2]
                      for t in ("KENH_META", "KN_ADAPTER_DA_GO", "ACCOUNT_STATUS_LABEL",
                                "KN_TT_TAM", "KN_NHAN_TT_MAC_DINH", "GOI_Y_LOI"))
@@ -266,12 +266,12 @@ def _ma_18a() -> str:
 
 
 def _ma_18() -> str:
-    src = _src("18-ket-noi-kenh.js")
+    src = _src("ket-noi/18-ket-noi-kenh.js")
     hang = "\n".join(src[src.index(f"const {t} ="):src.index(";\n", src.index(f"const {t} =")) + 2]
                      for t in ("KN_DK_NHAN", "KN_NEN_TANG_THEM"))
     ham = "\n".join(_ham(src, t) for t in (
         "knCanXuLy", "knVeThietLapNenTang", "knKiemDieuKienNenTang", "knVeChonNenTang"))
-    kn_mo = _ham(_src("18a-ket-noi-tai-khoan.js"), "knMo")
+    kn_mo = _ham(_src("ket-noi/18a-ket-noi-tai-khoan.js"), "knMo")
     return _NEN + 'const ADAPTER_KENH_CU = new Set(["zalocrm", "chatwoot"]);\n' + kn_mo + "\n" + hang + "\n" + ham
 
 
@@ -386,7 +386,7 @@ def test_ly_do_ket_noi_noi_loi_truoc_ma_sau():
 
 def test_ly_do_ket_noi_o_cap_tep_khong_long():
     """Hàm lồng trong loadKetNoi gọi từ form thêm kênh là ReferenceError."""
-    src = _src("18a-ket-noi-tai-khoan.js")
+    src = _src("ket-noi/18a-ket-noi-tai-khoan.js")
     assert re.search(r"^function lyDoKetNoi\(", src, re.M)
     assert "function lyDoKetNoi" not in _ham(src, "loadKetNoi")
 
@@ -405,12 +405,12 @@ def _khoi(src: str, dau: str, dai: int = 1600) -> str:
     ('closest("[data-qr]")', "quetQR("),
 ])
 def test_thao_tac_nguy_hiem_hoi_qua_hop_thoai_truoc_khi_goi(dau, goi):
-    k = _khoi(_src("18a-ket-noi-tai-khoan.js"), dau, 2600)
+    k = _khoi(_src("ket-noi/18a-ket-noi-tai-khoan.js"), dau, 2600)
     assert "hoiHop(" in k and k.index("hoiHop(") < k.index(goi), dau
 
 
 def test_hop_thoai_noi_hau_qua():
-    src = _src("18a-ket-noi-tai-khoan.js")
+    src = _src("ket-noi/18a-ket-noi-tai-khoan.js")
     ngat = _khoi(src, 'closest("[data-disable]")')
     assert "KHÔNG vào hệ thống" in ngat and "nguy_hiem: true" in ngat
     xoa = _khoi(src, 'closest("[data-xoa-tk]")', 2400)
@@ -418,15 +418,15 @@ def test_hop_thoai_noi_hau_qua():
 
 
 def test_khu_ket_noi_khong_con_confirm_cua_trinh_duyet():
-    for ten in ("18-ket-noi-kenh.js", "18a-ket-noi-tai-khoan.js", "22-ket-noi-tich-hop.js",
-                "22b-ket-noi-lich-su.js"):
+    for ten in ("ket-noi/18-ket-noi-kenh.js", "ket-noi/18a-ket-noi-tai-khoan.js", "ket-noi/22-ket-noi-tich-hop.js",
+                "ket-noi/22b-ket-noi-lich-su.js"):
         ma = re.sub(r"/\*.*?\*/", "", _src(ten), flags=re.S)
         assert not re.search(r"(?<![\w.])confirm\(", ma), ten
 
 
 def test_khong_dung_lai_luoi_khi_khong_doi():
     """Dựng lại mỗi 6 giây là đóng menu / ô chọn đang mở và đóng `<details>` vừa mở."""
-    src = _src("18a-ket-noi-tai-khoan.js")
+    src = _src("ket-noi/18a-ket-noi-tai-khoan.js")
     than = _ham(src, "loadKetNoi")
     assert "if (luoi._knHtml === html) return;" in than
     assert than.index("luoi._knHtml === html") < than.index("luoi.innerHTML = html")
@@ -437,7 +437,7 @@ def test_khong_dung_lai_luoi_khi_khong_doi():
 # ------------------------------------------------------------------ lịch sử
 
 def test_lich_su_loc_o_may_chu():
-    src = _src("22b-ket-noi-lich-su.js")
+    src = _src("ket-noi/22b-ket-noi-lich-su.js")
     assert "/ket-noi/lich-su?" in src and 'q.set("dich_vu"' in src and 'q.set("tu"' in src
     assert "/dong-thoi-gian?" in src and 'q.set("loai"' in src
     import inspect

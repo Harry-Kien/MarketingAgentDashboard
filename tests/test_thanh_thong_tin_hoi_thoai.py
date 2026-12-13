@@ -25,9 +25,9 @@ from tests.node_tam import chay_node  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
 SRC = ROOT / "dashboard" / "src"
-THANH = (SRC / "03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
-HOI_THOAI = (SRC / "03-hoi-thoai.js").read_text(encoding="utf-8")
-TRACH_NHIEM = (SRC / "19-trach-nhiem.js").read_text(encoding="utf-8")
+THANH = (SRC / "hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
+HOI_THOAI = (SRC / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+TRACH_NHIEM = (SRC / "hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
 CSS = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
 
 
@@ -160,7 +160,7 @@ def test_nut_dung_id_va_trinh_nghe_uy_quyen():
         assert f'ev.target.closest("#{ma}")' in nghe and f'_goiHanhDong("{duong}"' in nghe
     # Hai nút còn lại có trình nghe ở tệp riêng của chúng.
     assert 'closest("#btn-giao")' in TRACH_NHIEM
-    assert 'closest("#btn-giai-quyet")' in (SRC / "14-cskh.js").read_text(encoding="utf-8")
+    assert 'closest("#btn-giai-quyet")' in (SRC / "hoi-thoai/14-cskh.js").read_text(encoding="utf-8")
 
 
 def test_menu_them_nho_trang_thai_mo_qua_lan_dung_lai():

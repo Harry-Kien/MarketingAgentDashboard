@@ -22,8 +22,8 @@ from tests.node_tam import chay_node  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
 SRC = ROOT / "dashboard" / "src"
-HOI_THOAI = (SRC / "03-hoi-thoai.js").read_text(encoding="utf-8")
-DIEU_HUONG = (SRC / "01b-dieu-huong.js").read_text(encoding="utf-8")
+HOI_THOAI = (SRC / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+DIEU_HUONG = (SRC / "nen/01b-dieu-huong.js").read_text(encoding="utf-8")
 
 
 def _ham(ten: str) -> str:

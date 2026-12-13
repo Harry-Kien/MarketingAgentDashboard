@@ -122,9 +122,11 @@ def test_khe_nha_cung_cap_nam_trong_ai_co_ban():
 
 
 def test_so_dang_ky_GAN_TAB_nap_dau_tien():
-    tep = sorted(p.name for p in SRC.glob("*.js"))
-    assert tep[0] == "00-gan-tab.js", tep[:3]
-    dau = (SRC / "00-gan-tab.js").read_text(encoding="utf-8")
+    from scripts.dong_goi_dashboard import cac_tep
+
+    tep = [p.relative_to(SRC).as_posix() for p in cac_tep()]
+    assert tep[0] == "nen/00-gan-tab.js", tep[:3]
+    dau = (SRC / "nen/00-gan-tab.js").read_text(encoding="utf-8")
     assert "window.GAN_TAB = window.GAN_TAB || {};" in dau
     assert JS.index("window.GAN_TAB = window.GAN_TAB || {};") < JS.index("const state = {")
 

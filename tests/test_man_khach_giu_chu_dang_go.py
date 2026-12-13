@@ -232,9 +232,9 @@ def test_c360_5_tab_popover_checkbox_an_mac_dinh_va_khong_giat_khi_polling():
     node = shutil.which("node")
     if not node:
         pytest.skip("cần node để kiểm tra JS Customer 360")
-    ht_js = (GOC / "dashboard" / "src" / "03-hoi-thoai.js").read_text(encoding="utf-8")
-    kh_js = (GOC / "dashboard" / "src" / "04-khach-hang.js").read_text(encoding="utf-8")
-    ct_js = (GOC / "dashboard" / "src" / "04b-khach-chi-tiet.js").read_text(encoding="utf-8")
+    ht_js = (GOC / "dashboard" / "src" / "hoi-thoai/03-hoi-thoai.js").read_text(encoding="utf-8")
+    kh_js = (GOC / "dashboard" / "src" / "khach-hang/04-khach-hang.js").read_text(encoding="utf-8")
+    ct_js = (GOC / "dashboard" / "src" / "khach-hang/04b-khach-chi-tiet.js").read_text(encoding="utf-8")
     kenh_fn = ht_js[ht_js.index("const CHANNEL_LABEL"):ht_js.index("function srcBadge")]
     tt_fn = ht_js[ht_js.index("function trangThaiChamHT"):ht_js.index("function nguoiTinCuoi")]
     script = (

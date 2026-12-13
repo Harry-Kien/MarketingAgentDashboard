@@ -180,7 +180,7 @@ def test_ve_su_co_tren_5_kenh_co_row_flag():
     node = shutil.which("node")
     if not node:
         pytest.skip("cần node để kiểm tra _veSuCo")
-    src = (ROOT / "dashboard" / "src" / "16-lich-ca.js").read_text(encoding="utf-8")
+    src = (ROOT / "dashboard" / "src" / "quan-tri/16-lich-ca.js").read_text(encoding="utf-8")
     fn = src[src.index("function _veSuCo("):src.index("function _veNhanVienCa(")]
     script = (
         "const dom = {\n"

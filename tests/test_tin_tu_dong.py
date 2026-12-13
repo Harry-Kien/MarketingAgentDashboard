@@ -219,7 +219,7 @@ def test_tin_tu_dong_hien_nhan_trong_hoi_thoai():
     assert tg["tin_tu_dong"] is None
     # Chỉ tin vai system: khoá trùng tiền tố ở tin khách không biến nó thành tin tự động.
     assert tac_gia({"role": "customer", "client_idempotency_key": "ttd:chao_mung:k1"})["tin_tu_dong"] is None
-    js = (ROOT / "dashboard" / "src" / "19-trach-nhiem.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard" / "src" / "hoi-thoai/19-trach-nhiem.js").read_text(encoding="utf-8")
     assert 'm.role === "system" && tg.tin_tu_dong' in js
 
 
@@ -695,8 +695,8 @@ def test_moi_route_khai_quyen():
 
 def test_tab_tin_nhan_tu_dong_tren_dashboard():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    js = (ROOT / "dashboard" / "src" / "15b-tin-tu-dong.js").read_text(encoding="utf-8")
-    nav = (ROOT / "dashboard" / "src" / "01b-dieu-huong.js").read_text(encoding="utf-8")
+    js = (ROOT / "dashboard" / "src" / "cai-dat/15b-tin-tu-dong.js").read_text(encoding="utf-8")
+    nav = (ROOT / "dashboard" / "src" / "nen/01b-dieu-huong.js").read_text(encoding="utf-8")
     assert 'data-tab="cc-tin-tu-dong"' in html and 'id="cc-tin-tu-dong" data-gan="cc-tin-tu-dong"' in html
     # Tab mới đứng NGAY TRƯỚC tab quy tắc cũ.
     assert html.index('data-tab="cc-tin-tu-dong"') < html.index('data-tab="cc-tu-dong"')

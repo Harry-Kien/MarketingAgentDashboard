@@ -875,7 +875,7 @@ def test_ba_diem_lech_bang_chung_huy_don_skipped_cancelled_va_ui(csdl_kiem_thu):
     _chay(scenario())
 
     # 3c. Kiểm tra UI JS: nhãn hoan_hang & erp_tu_choi, bỏ mặc định value: 50, có chọn loại nhập
-    js_src = (Path(__file__).parents[1] / "dashboard/src/05-don-kho.js").read_text(encoding="utf-8")
+    js_src = (Path(__file__).parents[1] / "dashboard/src/thuong-mai/05-don-kho.js").read_text(encoding="utf-8")
     js_bundle = (Path(__file__).parents[1] / "dashboard/app.js").read_text(encoding="utf-8")
     for js in (js_src, js_bundle):
         assert 'hoan_hang: "nhập hàng hoàn"' in js

@@ -51,7 +51,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Cả tệp nguồn ở dashboard/src/: mỗi tệp tự parse được, để lỗi cú pháp chỉ
 # đúng TỆP người vừa sửa chứ không chỉ "app.js dòng 4.812".
-JS = sorted((ROOT / "dashboard").glob("*.js")) + sorted((ROOT / "dashboard" / "src").glob("*.js"))
+JS = sorted((ROOT / "dashboard").glob("*.js")) + sorted((ROOT / "dashboard" / "src").rglob("*.js"))
 
 _NODE = shutil.which("node")
 # GitHub Actions đặt CI=true. Runner ubuntu-latest có sẵn node.

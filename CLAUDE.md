@@ -179,8 +179,9 @@ mục HỎNG.
 `python -m scripts.chuyen_nha dong_goi` đóng gói cửa hàng máy này (mã hoá),
 `python3 -m scripts.cua_hang nhap` dựng lại trên VPS. Đã diễn tập thật.
 
-JavaScript của dashboard viết ở `dashboard/src/*.js` (mỗi tệp một miền
-màn hình). `dashboard/app.js` là tệp **sinh ra** — nối nguyên văn, trình
+JavaScript của dashboard viết ở `dashboard/src/`, chia nhóm chức năng theo
+`docs/cau-truc-thu-muc.md`. Thứ tự nối khai trong `dashboard/nguon.json`.
+`dashboard/app.js` là tệp **sinh ra** — nối nguyên văn, trình
 duyệt nhận đúng byte đó. Sửa ở `src/` rồi đóng gói; sửa thẳng `app.js` là
 lần đóng gói sau xoá mất (có test canh cả hai chiều):
 

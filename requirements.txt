@@ -81,6 +81,12 @@ httpx2==2.12.0
 # xanh, còn CI chết ngay ở bước thu thập test — hơn bốn mươi lần chạy đỏ
 # liên tiếp vì một import chưa khai. `tests/test_requirements.py` canh.
 openpyxl==3.1.5
+# Đọc PDF và XML của tệp tải lên kho tri thức (`agent/tri_thuc/tach_tep.py`).
+# pypdf: thuần Python, BSD-3 — PyMuPDF đọc tốt hơn nhưng giấy phép AGPL.
+# defusedxml: tệp Word là XML do người lạ viết; bộ đọc chuẩn mở cả thực thể
+# ngoài. openpyxl cũng tự dùng nó khi có mặt.
+pypdf==7.3.1
+defusedxml==0.7.1
 
 # --- Kiểm thử -------------------------------------------------
 pytest==9.1.1

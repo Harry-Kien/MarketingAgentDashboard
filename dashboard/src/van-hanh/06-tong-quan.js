@@ -233,6 +233,45 @@ async function loadDocs() {
   }));
 }
 
+/* Tệp chỉ ĐIỀN form, không tự lưu: tách chữ là phép đoán (PDF lệch bảng, tệp
+ * Word cũ mất dấu) và chỉ mắt người thấy chỗ sai. */
+async function tachTepTriThuc(tep) {
+  const f = $("#docform");
+  const hop = $("#doc-tep-ketqua");
+  if (f.elements.text.value.trim()
+      && !confirm("Ô Nội dung đang có chữ. Thay bằng nội dung trong tệp?")) return;
+  if (tep.size > 10 * 1024 * 1024) {
+    hop.innerHTML = '<p class="dx-canh-bao">Tệp lớn hơn 10 MB.</p>';
+    return;
+  }
+  hop.innerHTML = `<p class="field__giaithich">Đang đọc ${esc(tep.name)}…</p>`;
+  $("#docsave").disabled = true;
+  try {
+    const fd = new FormData(); fd.append("tep", tep);
+    // headers rỗng: trình duyệt phải tự đặt Content-Type kèm boundary.
+    const r = await api("/knowledge/tach-tep", { method: "POST", body: fd, headers: {} });
+    f.elements.text.value = r.van_ban;
+    // Đang sửa tài liệu cũ thì giữ tên và mã đã gắn; chỉ điền chỗ trống.
+    if (!f.elements.title.value.trim()) f.elements.title.value = r.ten;
+    if (!f.elements.item_codes.value.trim()) f.elements.item_codes.value = r.item_codes.join(", ");
+    hop.innerHTML = `<p class="field__giaithich">Đã đọc ${r.van_ban.length.toLocaleString("vi-VN")} ký tự từ ${esc(tep.name)}. Soát lại rồi bấm Lưu Draft.</p>`
+      + r.canh_bao.map((c) => `<p class="dx-canh-bao">${esc(c)}</p>`).join("");
+  } catch (e) {
+    hop.innerHTML = `<p class="dx-canh-bao">Không nạp được ${esc(tep.name)}: ${esc(e.message)}</p>`;
+  } finally { $("#docsave").disabled = false; }
+}
+
+$("#doc-tep").addEventListener("change", async (ev) => {
+  const tep = ev.target.files[0];
+  if (tep) await tachTepTriThuc(tep);
+  // Xoá lựa chọn để chọn lại ĐÚNG tệp ấy (vừa sửa xong) vẫn kích hoạt change.
+  ev.target.value = "";
+});
+
+// `reset` chạy khi lưu xong và khi bấm "Draft mới": cảnh báo của tệp cũ mà còn
+// nằm đó thì bị hiểu là của tài liệu sau.
+$("#docform").addEventListener("reset", () => { $("#doc-tep-ketqua").innerHTML = ""; });
+
 $("#docform").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);

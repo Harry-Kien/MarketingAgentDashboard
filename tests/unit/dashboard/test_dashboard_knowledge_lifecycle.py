@@ -46,3 +46,20 @@ def test_bundle_da_duoc_dong_goi_tu_source_moi():
         "data-doc-publish",
     ):
         assert marker in BUNDLE
+
+
+def test_tai_tep_do_vao_form_de_soat_chu_khong_tu_luu():
+    """Tệp tách ra phải qua mắt người: PDF mất dấu, bảng lệch cột chỉ người thấy."""
+    assert 'id="doc-tep"' in HTML
+    for duoi in (".docx", ".pdf", ".xlsx", ".txt", ".md"):
+        assert duoi in HTML.split('id="doc-tep"', 1)[1].split(">", 1)[0]
+    ham = SRC.split("async function tachTepTriThuc", 1)[1].split("\n}", 1)[0]
+    assert "/knowledge/tach-tep" in ham
+    assert "canh_bao" in ham
+    assert "/publish" not in ham and "requestSubmit" not in ham
+    assert "tachTepTriThuc" in BUNDLE
+
+
+def test_tai_tep_khong_de_len_noi_dung_dang_go_ma_khong_hoi():
+    ham = SRC.split("async function tachTepTriThuc", 1)[1].split("\n}", 1)[0]
+    assert "confirm(" in ham

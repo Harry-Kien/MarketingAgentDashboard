@@ -1917,6 +1917,12 @@
                     <select name="account_id" id="knowledge-account" required></select>
                   </label>
                   <label class="field field--wide">
+                    <span>Tải tệp lên <em class="hint">Word, PDF, Excel, .txt, .md · tối đa 10 MB</em></span>
+                    <input type="file" id="doc-tep" accept=".docx,.pdf,.xlsx,.txt,.md">
+                    <small class="field__giaithich">Chữ trong tệp sẽ điền vào ô Nội dung bên dưới để bạn soát. Chưa lưu gì cho tới khi bấm Lưu Draft. Tài liệu có bảng thì nên dùng Word hoặc Excel, vì bảng trong PDF hay bị tách rời.</small>
+                  </label>
+                  <div id="doc-tep-ketqua" class="field--wide" role="status" aria-live="polite"></div>
+                  <label class="field field--wide">
                     <span>Tên tài liệu</span>
                     <input name="title" required maxlength="200" placeholder="Chính sách bảo hành 2026">
                   </label>

@@ -18,7 +18,7 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** 
 | 2 | Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | Đạt một phần | 4/5 | 8 | — |
 | 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 26 | 20 |
 | 4 | Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | Đạt | 9/9 (+1 ngoài phạm vi) | 20 | 19 |
-| 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 6/7 | 15 | 4, 9 |
+| 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 7/8 | 19 | 4, 9 |
 | 6 | Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | Đạt | 6/6 | 14 | — |
 | 7 | Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | Đạt | 14/14 | 42 | 13 |
 | 8 | Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | Đạt | 12/12 (+2 ngoài phạm vi) | 33 | 4, 16, 17 |
@@ -194,15 +194,17 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 5.5 (bảng 5.4) | Một cấu hình AI chung cho mọi kênh *Luồng chính là một cấu hình; hồ sơ agent theo kênh và công tắc agent theo kênh vẫn còn, gói trong mục "Nâng cao".* | Đạt một phần | `test_cay_menu::test_khe_nha_cung_cap_nam_trong_ai_co_ban`<br>`test_agent_bat_theo_kenh::test_tat_theo_kenh_thi_chan_va_NOI_RO_LY_DO`<br>`test_ho_so_agent::test_main_truyen_ho_so_theo_kenh` |
 | 5.6 | Nhà cung cấp AI, khoá, model chỉnh ở Cấu hình cơ bản và có hiệu lực ngay | Đạt | `test_ket_noi_tich_hop::test_model_chat_tren_dashboard_co_hieu_luc`<br>`test_ket_noi_tich_hop::test_kiem_ai_dung_model_chat_va_endpoint_vua_go` |
 | 5.7 | Phòng thử mô phỏng công cụ ghi (không gọi thật); công cụ ghi đã cho phép chỉ gọi thật ở chế độ Tự động | Đạt | `test_thu_nghiem_mcp::test_ghi_trong_sandbox_khong_goi_that`<br>`test_thu_nghiem_mcp::test_ghi_da_cho_phep_thi_goi_that` |
+| 5.8 | Tải tệp Word, PDF, Excel, .txt, .md lên kho tri thức: tách chữ cho người soát rồi mới lưu nháp và xuất bản; đọc thiếu thì nói rõ, không đọc được thì từ chối *PDF quét ảnh chưa đọc được (chưa có nhận dạng chữ); bảng trong PDF có thể bị tách rời, vì vậy nên dùng Word hoặc Excel.* | Đạt | `test_tach_tep_api::test_tra_noi_dung_de_xem_truoc_ma_khong_luu_khong_embedding`<br>`test_tach_tep::test_pdf_co_trang_khong_chu_thi_neu_dich_danh_trang`<br>`test_tach_tep::test_xlsx_bo_cot_gia_ton_va_liet_ke_da_bo`<br>`test_tai_tep_trinh_duyet::test_tai_tep_soat_luu_nhap_roi_xuat_ban` |
 
-Test canh nêu tên: **15**; các tệp test ấy (6 tệp) có tổng **98** hàm test.
+Test canh nêu tên: **19**; các tệp test ấy (9 tệp) có tổng **133** hàm test.
 
 **Nơi hiện thực**
 
-- Mã: `agent/runtime.py`, `agent/ai_agent/agent_bat.py`, `agent/api/ai/ho_so_agent.py`, `dashboard/src/ai/23-ai-co-ban.js`, `dashboard/src/ai/11-ky-nang.js`
+- Mã: `agent/runtime.py`, `agent/ai_agent/agent_bat.py`, `agent/api/ai/ho_so_agent.py`, `agent/tri_thuc/tach_tep.py`, `agent/api/knowledge/tri_thuc_api.py`, `dashboard/src/ai/23-ai-co-ban.js`, `dashboard/src/ai/11-ky-nang.js`
 - API (quyền đọc từ route thật):
     - `POST /api/runtime` — `agent.dieu_khien`
     - `GET /api/ket-noi/ai` — `cau_hinh.sua`
+    - `POST /api/knowledge/tach-tep` — `cau_hinh.sua`
 - Giao diện: màn `cauhinhai`, tab `ai-co-ban`, tab `ai-tri-thuc`, tab `ai-ky-nang`, tab `ai-chinh-sach`, tab `ai-phong-thu`
 
 **Câu hỏi mở — cần chủ dự án xác nhận**
@@ -761,7 +763,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **338** — **322** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **339** — **323** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **74** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -830,7 +832,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **440+** tệp test, **4500+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **440+** tệp test, **4600+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -838,7 +840,7 @@ Toàn repo: **440+** tệp test, **4500+** hàm test (đếm `def test_` bằng 
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 101 |
-| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 98 |
+| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 133 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 105 |

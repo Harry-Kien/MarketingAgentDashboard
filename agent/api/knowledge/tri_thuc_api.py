@@ -1,15 +1,17 @@
 """API Knowledge Base: Draft/Published, versioning, rollback và probe RAG."""
 from __future__ import annotations
 
+import asyncio
+from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 
 from agent import db
-from agent.tri_thuc import rag
+from agent.tri_thuc import rag, tach_tep
 from agent.operations.lich_lam_viec import VN
 from agent.core.nen_tang import sql_khong_phai_tai_khoan_phong_thu
 from agent.security.xac_thuc import duoc_phep
@@ -350,6 +352,28 @@ async def _save(body: DocBody, user: dict, document_id: UUID | None = None) -> d
         "chunks": result["chunks"],
         "status": "draft",
     }
+
+
+# Mỗi tệp là một tiến trình con. Không có trần thì mười người cùng tải là mười
+# tiến trình giành CPU với việc trả lời khách.
+_DANG_TACH = asyncio.Semaphore(2)
+
+
+@router.post("/knowledge/tach-tep")
+async def tach_tep_tai_len(
+    tep: UploadFile = File(...),
+    _q: dict = Depends(can_quyen("cau_hinh.sua")),
+) -> dict:
+    """Trả chữ tách từ tệp để người dùng soát. KHÔNG lưu, KHÔNG tạo embedding."""
+    du_lieu = await tep.read(tach_tep.TEP_TOI_DA + 1)
+    if len(du_lieu) > tach_tep.TEP_TOI_DA:
+        raise HTTPException(413, f"Tệp lớn hơn {tach_tep.TEP_TOI_DA // 1024 // 1024} MB")
+    try:
+        async with _DANG_TACH:
+            ket_qua = await asyncio.to_thread(tach_tep.tach_rieng, tep.filename or "", du_lieu)
+    except tach_tep.LoiTep as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return asdict(ket_qua)
 
 
 @router.post("/knowledge", status_code=status.HTTP_201_CREATED)

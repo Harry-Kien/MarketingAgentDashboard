@@ -6,6 +6,7 @@ hàng — bắt được, nhưng bắt muộn và mất khách.
 import pytest
 
 from agent.ai_agent import tools
+from agent.commerce import danh_muc
 from agent.erp import nha_may
 from agent.erp.cong import Cong
 from agent.erp.hop_dong import Gia, SanPhamERP, TonKho
@@ -21,6 +22,10 @@ def nguon(monkeypatch):
     )
     nha_may.dat_lai()
     monkeypatch.setattr(nha_may, "tao_nguon", lambda: n)
+    # Danh mục MẪU, không phải `data/catalog.json` của máy: cửa hàng không bán
+    # "sữa rửa mặt" thì test dừng ở bước tìm hàng, chưa tới bước tra tồn.
+    mau = danh_muc.doc_tu_tep(tools.CATALOG_MAU, tools.CATALOG_MAU)
+    monkeypatch.setattr(tools, "_catalog", lambda: mau)
     yield n
     nha_may.dat_lai()
 

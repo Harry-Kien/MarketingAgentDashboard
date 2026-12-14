@@ -21,6 +21,27 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def _bo_env_cua_may() -> None:
+    """
+    Đưa `settings` về mặc định xuất xưởng, bỏ qua `.env` của máy này.
+
+    Máy cửa hàng có `.env` thật: khoá Google, MCP_TOKEN, chế độ tự động. Để
+    nguyên thì test gọi dịch vụ thật bằng tiền thật, và kết quả mỗi máy một
+    khác. Biến môi trường thì VẪN có hiệu lực — CI cấp cấu hình bằng đường ấy.
+
+    Sửa tại chỗ chứ không thay đối tượng: mọi module giữ tham chiếu tới đúng
+    `settings` này. Chạy lúc nạp conftest, trước khi có test nào import app.
+    """
+    from agent.config import Settings, settings
+
+    sach = Settings(_env_file=None)
+    for khoa in Settings.model_fields:
+        setattr(settings, khoa, getattr(sach, khoa))
+
+
+_bo_env_cua_may()
+
 # Đếm số test integration bị bỏ qua, để in một dòng TO ở cuối lượt chạy.
 _DEM_BO_QUA = {"n": 0}
 

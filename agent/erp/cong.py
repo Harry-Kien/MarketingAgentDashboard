@@ -394,7 +394,7 @@ class Cong:
         Trạng thái cổng.
 
         GIỮ NGUYÊN `mach_mo` VÀ `hong_lien_tiep` Ở DẠNG GỘP.
-        Ba nơi đang đọc hai khoá này — `agent/api/erp.py`,
+        Ba nơi đang đọc hai khoá này — `agent/api/integrations/erp.py`,
         `agent/mcp_server.py`, `agent/suc_khoe.py` — cộng dashboard. Đổi hình
         dạng để "cho sạch" là làm hỏng ba màn hình cùng lúc, và cái giá đó
         không đáng.

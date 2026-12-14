@@ -60,7 +60,7 @@ import hmac
 import os
 from datetime import datetime, timezone
 from collections.abc import Mapping
-from .ly_do_loi import chi_tiet_loi
+from agent.channels.ly_do_loi import chi_tiet_loi
 from typing import Any
 from uuid import UUID
 
@@ -152,7 +152,7 @@ def _loai_tin(the: str | None) -> dict:
 
     Có thẻ (HUMAN_AGENT) = nhân viên trả lời NGOÀI 24 giờ, tới 7 ngày — chỉ
     hợp lệ khi app được duyệt Human Agent. Ai được gắn thẻ là quyết định của
-    `agent/omnichannel/cua_so_gui.py`, không phải của adapter.
+    `agent/omnichannel/outbox/cua_so_gui.py`, không phải của adapter.
     """
     if the:
         return {"messaging_type": "MESSAGE_TAG", "tag": the}

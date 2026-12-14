@@ -11,10 +11,10 @@ Follow this priority order:
 1. Existing design system in `dashboard/app.css`
 2. Existing UI components and CSS variables
 3. Existing layout and interaction patterns
-4. Ant Design principles in `docs/design.md`
+4. Ant Design principles in `docs/design/design.md`
 
 IMPORTANT:
-`docs/design.md` is a REFERENCE, NOT a replacement
+`docs/design/design.md` is a REFERENCE, NOT a replacement
 design system.
 
 If Ant Design conflicts with the current project

@@ -5,16 +5,15 @@ from collections.abc import Mapping
 from typing import Any, Protocol
 from uuid import UUID
 
-from agent.omnichannel.accounts import AccountStatus, Channel, ChannelAccount
-from agent.omnichannel.bi_mat_may_chu import (ThieuBiMatMayChu,
-                                              bo_sung_bi_mat_may_chu)
+from agent.omnichannel.accounts.accounts import AccountStatus, Channel, ChannelAccount
+from agent.omnichannel.accounts.bi_mat_may_chu import ThieuBiMatMayChu, bo_sung_bi_mat_may_chu
 
-from .base import ChannelAdapter
-from .messenger import FacebookAdapter, MessengerAdapter
-from .meta_channels import InstagramAdapter, WhatsAppAdapter
-from .zalo_oa import ZaloOAAdapter
-from .zalo_personal import ZaloPersonalAdapter
-from .webchat import WebchatAdapter
+from agent.channels.base import ChannelAdapter
+from agent.channels.messenger import FacebookAdapter, MessengerAdapter
+from agent.channels.meta_channels import InstagramAdapter, WhatsAppAdapter
+from agent.channels.zalo_oa import ZaloOAAdapter
+from agent.channels.zalo_personal import ZaloPersonalAdapter
+from agent.channels.webchat import WebchatAdapter
 
 
 class AccountAdapterNotFound(RuntimeError):
@@ -82,7 +81,7 @@ class AccountAdapterFactory:
         credentials = dict(loaded)
         credentials.setdefault("external_account_id", account.external_account_id)
         # Bí mật của MÁY CHỦ (sidecar) lấy từ .env, đè lên bản trong vault.
-        # Xem agent/omnichannel/bi_mat_may_chu.py, mục "đè cả lúc đọc".
+        # Xem agent/omnichannel/accounts/bi_mat_may_chu.py, mục "đè cả lúc đọc".
         try:
             credentials = bo_sung_bi_mat_may_chu(account.channel, credentials)
         except ThieuBiMatMayChu as exc:
@@ -105,7 +104,7 @@ class AccountAdapterFactory:
             # xoay khoá (nút “Xác minh provider”, nối lại OAuth) là bản
             # trong bộ nhớ ở đây thành rác. Thiếu đường đọc lại thì nó chết
             # tới lúc khởi động lại tiến trình — xem
-            # tests/test_zalo_oa_token_chet.py.
+            # tests/unit/omnichannel/test_zalo_oa_token_chet.py.
             async def reload_credentials() -> Mapping[str, Any] | None:
                 return await kho_khoa.load(account.id)
 

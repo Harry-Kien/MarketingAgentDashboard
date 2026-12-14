@@ -22,7 +22,7 @@ phút — đó đúng là kiểu hỏng im lặng mà cả bảng này sinh ra �
 # ĐỌC:          mô hình vẫn thấy nó trong LỊCH SỬ của lượt 10:00 và gọi lại
 # ĐỌC:
 # ĐỌC: B4 không với tới lượt 10:00 được nữa. Chỉ C3 chặn được, vì nó kiểm
-# ĐỌC: lúc THI HÀNH. Xem chốt thứ hai trong `agent/core/tools.py`.
+# ĐỌC: lúc THI HÀNH. Xem chốt thứ hai trong `agent/ai_agent/tools.py`.
 # ĐỌC:
 # ĐỌC: BA ĐƯỜNG GHI VÀO CÙNG BẢNG `ky_nang_cai_dat`, và cả ba phải qua cùng
 # ĐỌC: một chốt trần plugin — nếu không thì "vượt trần" chỉ đúng cho đường
@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 
 from agent import db
+from agent.ky_nang import dem_goi
 from agent.ky_nang.ban_mo_ta import (
     PLUGIN_TOI_DA,
     BanMoTa,
@@ -451,13 +452,8 @@ async def liet_ke(dem: dict[str, dict] | None = None) -> dict:
     """
     tat, plugin, goi_cua = await _doc()
 
-    # Nhập khẩu TRONG hàm, không ở đầu file: `goi.py` nhập khẩu ngược lại
-    # module này ở mức module (để test monkeypatch được `kho_ky_nang.xoa_dem`
-    # qua tên module) — nhập khẩu `goi` ở đầu file này sẽ thành vòng.
-    from agent.ky_nang import goi as _goi
-
     if dem is None:
-        dem = await _goi.dem_an_toan()
+        dem = await dem_goi.dem_an_toan()
     truot = await khong_khop_7_ngay()
 
     return {

@@ -44,11 +44,11 @@ trong `.env`, và không có đường nào sửa nó từ dashboard.
 # ĐỌC:               tới lúc khách hỏi mới lộ ra là địa chỉ sai
 # ĐỌC:   lay()       lúc chạy thật, gọi lại `kiem_url` rồi mới gửi
 # ĐỌC:
-# ĐỌC: `agent/api/tich_hop_kho.py` có một rào địa chỉ ẢNH GƯƠNG của rào ở
+# ĐỌC: `agent/api/integrations/tich_hop_kho.py` có một rào địa chỉ ẢNH GƯƠNG của rào ở
 # ĐỌC: đây, cho ứng dụng nhúng. Sửa luật ở một bên mà quên bên kia là mở
 # ĐỌC: lại đúng lỗ vừa bịt — hai tệp, một luật.
 # ĐỌC:
-# ĐỌC: Bốn rào đều có test canh trong `tests/test_ky_nang_plugin.py`, đọc
+# ĐỌC: Bốn rào đều có test canh trong `tests/unit/skills/test_ky_nang_plugin.py`, đọc
 # ĐỌC: bằng AST: một test bắt `follow_redirects` phải là False, một test
 # ĐỌC: bắt tệp này không được dùng động từ HTTP nào ngoài GET.
 from __future__ import annotations

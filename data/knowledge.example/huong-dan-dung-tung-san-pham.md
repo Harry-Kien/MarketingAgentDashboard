@@ -1,7 +1,7 @@
 # Hướng dẫn dùng từng sản phẩm Aurora Skin
 
 Tài liệu này được SINH RA từ `data/catalog.json`, không viết tay.
-Đổi danh mục thì chạy lại `python -m scripts.sinh_tai_lieu_san_pham`.
+Đổi danh mục thì chạy lại `python -m scripts.data.sinh_tai_lieu_san_pham`.
 
 Cố ý không có giá và tồn kho: hai thứ đó đến từ công cụ
 `tra_cuu_san_pham` để luôn là số mới nhất. Tài liệu chỉ giữ phần ít

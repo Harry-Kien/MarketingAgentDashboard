@@ -280,6 +280,79 @@ def _kiem_ten_va_noi_dung_anh(
     return ten_goc, mime_chuan
 
 
+def _chan_gia_tri_loc_la(tap_kd: list[str], tap_ton: list[str], tap_gia: list[str]) -> None:
+    """Giá trị lọc lạ thì từ chối, không lặng lẽ bỏ qua rồi trả cả danh mục."""
+    for v in tap_kd:
+        if v not in {"dang_ban", "ngung_ban"}:
+            raise LoiTuChoiNghiepVuERP(
+                f"Bộ lọc trạng thái kinh doanh không hợp lệ: {v!r}.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="INVALID_BUSINESS_STATUS_FILTER",
+                http_status=422,
+                tx_rolled_back=True,
+            )
+    for v in tap_ton:
+        if v not in {"con_hang", "het_hang", "chua_co_bin", "dang_khoa_kiem_ke"}:
+            raise LoiTuChoiNghiepVuERP(
+                f"Bộ lọc tình trạng tồn kho không hợp lệ: {v!r}.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="INVALID_STOCK_STATE_FILTER",
+                http_status=422,
+                tx_rolled_back=True,
+            )
+    for v in tap_gia:
+        if v not in {"co_gia", "chua_co_gia"}:
+            raise LoiTuChoiNghiepVuERP(
+                f"Bộ lọc tình trạng giá không hợp lệ: {v!r}.",
+                phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+                ma_loi="INVALID_PRICE_STATE_FILTER",
+                http_status=422,
+                tx_rolled_back=True,
+            )
+
+
+def _dieu_kien_loc_item(
+    *, tap_nhom: list[str], tap_th: list[str], disabled: int | None, tap_kd: list[str],
+    tu_khoa: str,
+) -> tuple[dict[str, Any], bool]:
+    """Dịch bộ lọc sang tham số `filters`/`or_filters` của Frappe."""
+    loc: list[list[Any]] = []
+    if len(tap_nhom) == 1:
+        loc.append(["item_group", "=", tap_nhom[0]])
+    elif len(tap_nhom) > 1:
+        loc.append(["item_group", "in", tap_nhom])
+
+    co_chon_th_rong = CHUA_GAN_THUONG_HIEU in tap_th
+    if tap_th and not co_chon_th_rong:
+        if len(tap_th) == 1:
+            loc.append(["brand", "=", tap_th[0]])
+        else:
+            loc.append(["brand", "in", tap_th])
+
+    if disabled is not None:
+        loc.append(["disabled", "=", 1 if disabled else 0])
+    elif tap_kd == ["dang_ban"]:
+        loc.append(["disabled", "=", 0])
+        loc.append(["is_sales_item", "=", 1])
+
+    or_loc: list[list[Any]] = []
+    tk = tu_khoa.strip()
+    if tk:
+        mau = f"%{tk}%"
+        or_loc = [
+            ["item_code", "like", mau],
+            ["item_name", "like", mau],
+        ]
+
+    tham_so_goc: dict[str, Any] = {
+        "filters": json.dumps(loc),
+        "order_by": "item_code asc",
+    }
+    if or_loc:
+        tham_so_goc["or_filters"] = json.dumps(or_loc)
+    return tham_so_goc, co_chon_th_rong
+
+
 class TapPhuongThucErpNextV2:
     """Mixin cung cấp toàn bộ Native REST v2 & Custom RPC Client trên `NguonErpNext`."""
 
@@ -760,6 +833,55 @@ class TapPhuongThucErpNextV2:
 
         return True
 
+    async def _trang_loc_sau_lam_giau(
+        self, *, tham_so_goc: dict[str, Any], ds_truong_item: Sequence[str], kho: str,
+        bang_gia: str, bao_gom_tu_van_sp10: bool, tap_nhom: list[str], tap_th: list[str],
+        tap_kd: list[str], tap_ton: list[str], tap_gia: list[str], loc_trang_thai: str,
+        offset: int, limit: int,
+    ) -> dict[str, Any]:
+        """Trạng thái tổng hợp chỉ biết sau khi làm giàu, nên lọc rồi mới cắt trang."""
+        # Khi lọc theo trạng thái tổng hợp (vd: chua_co_gia / chua_co_bin / dang_khoa_kiem_ke / __NONE__),
+        # cần làm giàu tập khớp rồi cắt trang để tổng số và phân trang chính xác.
+        goi_tat = await self._request_v2(
+            "GET",
+            "/api/resource/Item",
+            ngu_canh="đọc sản phẩm để lọc trạng thái thương mại",
+            la_thao_tac_ghi=False,
+            params={
+                **tham_so_goc,
+                "fields": json.dumps(ds_truong_item),
+                "limit_page_length": "0",
+            },
+        )
+        lam_giau = await self._lam_giau_danh_sach_item_v2(
+            goi_tat.get("data") or [],
+            warehouse=kho,
+            price_list=bang_gia,
+            bao_gom_tu_van_sp10=bao_gom_tu_van_sp10,
+        )
+        khop = [
+            sp
+            for sp in lam_giau
+            if self._khop_bo_loc_san_pham_v2(
+                sp,
+                tap_nhom=tap_nhom,
+                tap_thuong_hieu=tap_th,
+                tap_kinh_doanh=tap_kd,
+                tap_ton=tap_ton,
+                tap_gia=tap_gia,
+                loc_trang_thai_cu=loc_trang_thai,
+            )
+        ]
+        trang = khop[offset : offset + limit]
+        return {
+            "items": trang,
+            "total": len(khop),
+            "limit": limit,
+            "offset": offset,
+            "warehouse": kho,
+            "price_list": bang_gia,
+        }
+
     async def danh_sach_san_pham_phan_trang(
         self,
         *,
@@ -810,68 +932,11 @@ class TapPhuongThucErpNextV2:
         tap_ton = [s.lower() for s in self._chuan_hoa_tap_chuoi(tinh_trang_ton)]
         tap_gia = [s.lower() for s in self._chuan_hoa_tap_chuoi(tinh_trang_gia)]
 
-        for v in tap_kd:
-            if v not in {"dang_ban", "ngung_ban"}:
-                raise LoiTuChoiNghiepVuERP(
-                    f"Bộ lọc trạng thái kinh doanh không hợp lệ: {v!r}.",
-                    phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
-                    ma_loi="INVALID_BUSINESS_STATUS_FILTER",
-                    http_status=422,
-                    tx_rolled_back=True,
-                )
-        for v in tap_ton:
-            if v not in {"con_hang", "het_hang", "chua_co_bin", "dang_khoa_kiem_ke"}:
-                raise LoiTuChoiNghiepVuERP(
-                    f"Bộ lọc tình trạng tồn kho không hợp lệ: {v!r}.",
-                    phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
-                    ma_loi="INVALID_STOCK_STATE_FILTER",
-                    http_status=422,
-                    tx_rolled_back=True,
-                )
-        for v in tap_gia:
-            if v not in {"co_gia", "chua_co_gia"}:
-                raise LoiTuChoiNghiepVuERP(
-                    f"Bộ lọc tình trạng giá không hợp lệ: {v!r}.",
-                    phan_loai=PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
-                    ma_loi="INVALID_PRICE_STATE_FILTER",
-                    http_status=422,
-                    tx_rolled_back=True,
-                )
+        _chan_gia_tri_loc_la(tap_kd, tap_ton, tap_gia)
 
-        loc: list[list[Any]] = []
-        if len(tap_nhom) == 1:
-            loc.append(["item_group", "=", tap_nhom[0]])
-        elif len(tap_nhom) > 1:
-            loc.append(["item_group", "in", tap_nhom])
-
-        co_chon_th_rong = CHUA_GAN_THUONG_HIEU in tap_th
-        if tap_th and not co_chon_th_rong:
-            if len(tap_th) == 1:
-                loc.append(["brand", "=", tap_th[0]])
-            else:
-                loc.append(["brand", "in", tap_th])
-
-        if disabled is not None:
-            loc.append(["disabled", "=", 1 if disabled else 0])
-        elif tap_kd == ["dang_ban"]:
-            loc.append(["disabled", "=", 0])
-            loc.append(["is_sales_item", "=", 1])
-
-        or_loc: list[list[Any]] = []
-        tk = tu_khoa.strip()
-        if tk:
-            mau = f"%{tk}%"
-            or_loc = [
-                ["item_code", "like", mau],
-                ["item_name", "like", mau],
-            ]
-
-        tham_so_goc: dict[str, Any] = {
-            "filters": json.dumps(loc),
-            "order_by": "item_code asc",
-        }
-        if or_loc:
-            tham_so_goc["or_filters"] = json.dumps(or_loc)
+        tham_so_goc, co_chon_th_rong = _dieu_kien_loc_item(
+            tap_nhom=tap_nhom, tap_th=tap_th, disabled=disabled, tap_kd=tap_kd, tu_khoa=tu_khoa,
+        )
 
         ds_truong_item = TRUONG_ITEM_V2 if bao_gom_tu_van_sp10 else TRUONG_ITEM_CO_BAN_V2
         loc_trang_thai = (trang_thai_thuong_mai or "").strip().lower()
@@ -883,47 +948,12 @@ class TapPhuongThucErpNextV2:
             or (tap_kd and tap_kd != ["dang_ban"])
         )
         if can_loc_sau_lam_giau:
-            # Khi lọc theo trạng thái tổng hợp (vd: chua_co_gia / chua_co_bin / dang_khoa_kiem_ke / __NONE__),
-            # cần làm giàu tập khớp rồi cắt trang để tổng số và phân trang chính xác.
-            goi_tat = await self._request_v2(
-                "GET",
-                "/api/resource/Item",
-                ngu_canh="đọc sản phẩm để lọc trạng thái thương mại",
-                la_thao_tac_ghi=False,
-                params={
-                    **tham_so_goc,
-                    "fields": json.dumps(ds_truong_item),
-                    "limit_page_length": "0",
-                },
+            return await self._trang_loc_sau_lam_giau(
+                tham_so_goc=tham_so_goc, ds_truong_item=ds_truong_item, kho=kho,
+                bang_gia=bang_gia, bao_gom_tu_van_sp10=bao_gom_tu_van_sp10, tap_nhom=tap_nhom,
+                tap_th=tap_th, tap_kd=tap_kd, tap_ton=tap_ton, tap_gia=tap_gia,
+                loc_trang_thai=loc_trang_thai, offset=offset, limit=limit,
             )
-            lam_giau = await self._lam_giau_danh_sach_item_v2(
-                goi_tat.get("data") or [],
-                warehouse=kho,
-                price_list=bang_gia,
-                bao_gom_tu_van_sp10=bao_gom_tu_van_sp10,
-            )
-            khop = [
-                sp
-                for sp in lam_giau
-                if self._khop_bo_loc_san_pham_v2(
-                    sp,
-                    tap_nhom=tap_nhom,
-                    tap_thuong_hieu=tap_th,
-                    tap_kinh_doanh=tap_kd,
-                    tap_ton=tap_ton,
-                    tap_gia=tap_gia,
-                    loc_trang_thai_cu=loc_trang_thai,
-                )
-            ]
-            trang = khop[offset : offset + limit]
-            return {
-                "items": trang,
-                "total": len(khop),
-                "limit": limit,
-                "offset": offset,
-                "warehouse": kho,
-                "price_list": bang_gia,
-            }
 
         goi_dem = await self._request_v2(
             "GET",

@@ -8,8 +8,16 @@ description: Sắp xếp thư mục và đặt mã mới đúng ranh giới tron
 Các đường dẫn trong skill này tính từ gốc repository.
 
 Đọc `docs/cau-truc-thu-muc.md` để chọn nơi đặt tệp; đọc các quy tắc trong
-`.agents/rules/` trước khi sửa. Giữ các package Python hiện có: đường import
-`agent.*`, lệnh `python -m scripts.*` và đường dẫn migration là hợp đồng đang dùng.
+`.agents/rules/` trước khi sửa. Tra `docs/architecture/v21/file-map.json` khi
+gặp đường dẫn trước V2.1. Import từ miền sở hữu, giữ `agent.main:app`, URL,
+RBAC và checksum migration. Script mới đặt trong nhóm nhiệm vụ; CLI cũ có
+điểm vào chuyển tiếp, không chép logic nghiệp vụ vào chúng.
+
+Backend tổ chức theo miền trong cùng ứng dụng. API gọi nghiệp vụ của miền;
+AI tools cũng gọi nghiệp vụ chung. Không để danh mục/mã đơn phụ thuộc AI hay
+HTTP. `core` chỉ chứa nền tảng dùng chung; không ép mọi module có đủ ba lớp.
+Test thuần nằm ở `tests/unit/<mien>/`, test tích hợp ở `tests/integration/<mien>/`;
+giữ scope fixture khi di chuyển, không chia tệp test trộn chỉ để có nhãn đẹp.
 
 Dashboard dùng chung phạm vi toàn cục với các handler trong HTML. Khi sắp xếp:
 

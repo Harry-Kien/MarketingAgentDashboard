@@ -20,15 +20,15 @@ trigger: always_on
 ## 3. Đóng gói Dashboard, Kiểm tra tĩnh & Tài liệu sinh tự động
 
 - Sau mỗi lần chỉnh sửa `dashboard/src/**/*.js` hoặc `dashboard/nguon.json`, **bắt buộc đóng gói lại bundle** và kiểm tra khớp nguồn:
-  - `python -m scripts.dong_goi_dashboard`
-  - `python -m scripts.dong_goi_dashboard --kiem`
-  - Chạy kèm `tests/test_dong_goi_dashboard.py` và `tests/test_nut_chet.py`.
+  - `python -m scripts.development.dong_goi_dashboard`
+  - `python -m scripts.development.dong_goi_dashboard --kiem`
+  - Chạy kèm `tests/unit/dashboard/test_dong_goi_dashboard.py` và `tests/unit/dashboard/test_nut_chet.py`.
 - Chạy kiểm tra chất lượng mã phù hợp phạm vi sửa:
   - `ruff check` trên các tệp Python đã sửa (hoặc toàn repo khi cần).
   - `mypy` khi chỉnh sửa mã trong `agent/`.
   - Kiểm chứng Playwright trên `kiemthu` (desktop/mobile, light/dark, không lỗi console) khi có thay đổi UI đáng kể.
 - **Không sửa tay các tài liệu được sinh tự động** (`docs/kien-truc.md`, `docs/thuc-nghiem.md`, `docs/nghiem-thu.md`, `docs/yeu-cau-chuc-nang.md`); khi đổi schema, kỹ năng, route hoặc chạy eval, sinh lại bằng bộ `scripts.sinh_* --ghi`.
-- **Hỏi chủ dự án trước khi chạy các lệnh eval có gọi API model tốn tiền** (`scripts.eval`, `scripts.eval_nhieu_luot` khi không có `--kho`).
+- **Hỏi chủ dự án trước khi chạy các lệnh eval có gọi API model tốn tiền** (`scripts.evaluation.eval`, `scripts.evaluation.eval_nhieu_luot` khi không có `--kho`).
 
 ## 4. Quy trình nghiệm thu & Ranh giới Git
 

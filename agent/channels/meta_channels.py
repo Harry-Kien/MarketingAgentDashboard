@@ -22,7 +22,7 @@ from agent.channels.base import (
     InboundMessage,
     con_trong_cua_so,
 )
-from .ly_do_loi import chi_tiet_loi
+from agent.channels.ly_do_loi import chi_tiet_loi
 
 
 def _timestamp_ms(value: Any) -> datetime:
@@ -222,7 +222,7 @@ class InstagramAdapter(_MetaAdapter):
         body: dict = {"recipient": {"id": conversation_ref}, "message": {"text": text}}
         if the:
             # Instagram nhận cùng thẻ HUMAN_AGENT như Messenger — xem
-            # agent/omnichannel/cua_so_gui.py.
+            # agent/omnichannel/outbox/cua_so_gui.py.
             body.update(messaging_type="MESSAGE_TAG", tag=the)
         delivery, data = await self._post(f"/{self._instagram_id}/messages", body)
         if delivery.ok:

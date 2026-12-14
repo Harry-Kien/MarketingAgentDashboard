@@ -37,7 +37,7 @@ chỉ vì test xanh, test ở đây dùng máy chủ giả:
 
 `cau_hinh_du()` trả False khi thiếu khoá, nên registry không bật kênh này và
 không có gì chạy nhầm. Muốn bật: điền khoá vào `.env` rồi chạy
-`python -m scripts.san_sang`.
+`python -m scripts.maintenance.san_sang`.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ from agent import db
 from agent.channels.base import (ChannelAdapter, ConnectionCheck, Delivery,
                                  InboundMessage, con_trong_cua_so)
 from agent.config import settings
-from .ly_do_loi import chi_tiet_loi
+from agent.channels.ly_do_loi import chi_tiet_loi
 
 # Sự kiện webhook mang tin của KHÁCH. Zalo còn đẩy nhiều loại khác (khách
 # theo dõi OA, bỏ theo dõi, đã xem tin...) — không phải tin nhắn, bỏ qua.

@@ -13,14 +13,15 @@ webhook; các kênh native hiện chạy qua `get_for_account` / `AccountAdapter
 """
 from __future__ import annotations
 
-from agent.omnichannel.account_repository import PostgresAccountRepository
-from agent.omnichannel.credential_loader import VaultCredentialLoader
+from agent import cau_hinh_dong
+from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+from agent.omnichannel.accounts.credential_loader import VaultCredentialLoader
 from agent.security.credential_vault import CredentialVault, parse_master_keys
 
-from .base import ChannelAdapter
-from .factory import AccountAdapterFactory
-from .messenger import MessengerAdapter
-from .zalo_oa import ZaloOAAdapter
+from agent.channels.base import ChannelAdapter
+from agent.channels.factory import AccountAdapterFactory
+from agent.channels.messenger import MessengerAdapter
+from agent.channels.zalo_oa import ZaloOAAdapter
 
 _ADAPTERS: dict[str, ChannelAdapter] = {}
 _ACCOUNT_ADAPTERS: dict[str, ChannelAdapter] = {}
@@ -101,6 +102,11 @@ def dang_bat() -> list[str]:
 def xoa_cache_legacy() -> None:
     """Xoá cache adapter legacy khi cấu hình ứng dụng nền tảng đổi (KN-02.2)."""
     _ADAPTERS.clear()
+
+
+cau_hinh_dong.dang_ky_huy_cache(
+    "kenh", lambda: xoa_cache_legacy(),
+    khoa=("META_APP_ID", "META_APP_SECRET", "ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY"))
 
 
 async def dong_tat_ca() -> None:

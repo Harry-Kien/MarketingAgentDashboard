@@ -17,30 +17,13 @@ Vòng đời một yêu cầu tạo vận đơn trong `shipping_waybill_requests
 from __future__ import annotations
 
 import asyncio
-import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from agent import db
-from .models import (
-    CreateWaybillResult,
-    InternalShippingStatus,
-    TRANG_THAI_DA_LAY_HANG,
-)
-
-
-def _jsonb(gia_tri: Any) -> Any:
-    """
-    Giá trị truyền vào tham số `$n::jsonb`: dict/list THƯỜNG, không phải chuỗi.
-
-    Codec JSONB ở `agent/db.py` đã `json.dumps` hộ. Truyền chuỗi đã dumps
-    là mã hoá HAI lần: cột lưu một chuỗi JSON thay vì một object, và mọi
-    câu `du_lieu_phan_hoi->>'...'` trả NULL — lặng lẽ. Vòng qua
-    `dumps(default=str)` rồi `loads` để datetime/Decimal vẫn ghi được.
-    """
-    return json.loads(json.dumps(gia_tri, default=str, ensure_ascii=False))
-
+from agent import cau_hinh_dong, db
+from agent.shipping import hau_ky, nha_cung_cap
+from agent.shipping.models import ClientCodeLookupResult, CreateWaybillResult, InternalShippingStatus, TRANG_THAI_DA_LAY_HANG
 
 
 class DonKhongConChot(ValueError):
@@ -122,7 +105,7 @@ async def chot_luu_van_don_thanh_cong(
     st_giao = st_enum.value
     da_lay_hang = st_enum in TRANG_THAI_DA_LAY_HANG
     now = datetime.now(timezone.utc)
-    payload_json = _jsonb(du_lieu_phan_hoi or {})
+    payload_json = hau_ky._jsonb(du_lieu_phan_hoi or {})
 
     async with db.pool().acquire() as conn:
         async with conn.transaction():
@@ -188,7 +171,7 @@ async def chot_luu_van_don_thanh_cong(
                 )
 
             if bang_chung_thu_cong is not None:
-                evidence_json = _jsonb(bang_chung_thu_cong)
+                evidence_json = hau_ky._jsonb(bang_chung_thu_cong)
                 await conn.execute(
                     """
                     UPDATE shipping_waybill_requests
@@ -304,96 +287,64 @@ async def _nhan_viec_doi_soat(
     return dict(row) if row else None
 
 
-async def doi_soat_mot_yeu_cau(
-    viec: dict[str, Any],
-    *,
-    actor: str = "reconcile_worker",
-    provider: Any | None = None,
-    _da_dong_bo: bool = False,
+async def _khoi_phuc_tu_csdl(
+    *, order_id: Any, ma_don: str, ma_van_don_san: str, provider_code: str,
+    viec: dict[str, Any], order_row: dict[str, Any], actor: str, client_order_code: str,
 ) -> dict[str, Any]:
-    """
-    Thực thi một lượt đối soát cho `viec` đã được claim (`reconciling`).
+    """Mã vận đơn đã có sẵn bên mình (lỗi ở bước ghi cuối): lưu nốt, không hỏi lại hãng."""
+    order_saved = await chot_luu_van_don_thanh_cong(
+        order_id=order_id,
+        ma_don=ma_don,
+        ma_van_don=ma_van_don_san,
+        provider_code=provider_code,
+        phi_van_chuyen=int(viec.get("phi_van_chuyen") or order_row.get("phi_van_chuyen") or 0),
+        ngay_du_kien_giao=order_row.get("ngay_du_kien_giao"),
+        du_lieu_phan_hoi=viec.get("du_lieu_phan_hoi") or {"recovered_from": "local_db"},
+        trang_thai_yeu_cau="reconciled",
+        xac_nhan_boi=actor,
+    )
+    sync_res = CreateWaybillResult(
+        ok=True,
+        ma_van_don=ma_van_don_san,
+        don_vi=provider_code,
+        phi_van_chuyen=int(order_saved.get("phi_van_chuyen") or 0),
+        ngay_du_kien_giao=order_saved.get("ngay_du_kien_giao"),
+        client_order_code=client_order_code,
+    )
+    await hau_ky._dong_bo_erp_sau_luu(order_saved, sync_res)
+    await hau_ky.bao_ma_van_don(
+        order_saved.get("conversation_id"), ma_don, provider_code.upper(), ma_van_don_san)
+    await db.log_event(
+        "shipping.reconcile_recovered_local",
+        ref_id=order_id,
+        actor=actor,
+        ma_don=ma_don,
+        ma_van_don=ma_van_don_san,
+        client_order_code=client_order_code,
+    )
+    return {
+        "ok": True,
+        "trang_thai": "reconciled",
+        "ma_don": ma_don,
+        "ma_van_don": ma_van_don_san,
+        "client_order_code": client_order_code,
+        "erp_sync": sync_res.thong_tin_them.get("erp_sync"),
+    }
 
-    TUYỆT ĐỐI không giữ transaction DB khi gọi API GHN và không tự gọi
-    `tao_van_don()` khi chưa xác minh an toàn.
-    """
-    from . import service
 
-    order_id = viec["order_id"]
-    ma_don = str(viec["ma_don"])
-    provider_code = str(viec.get("provider") or "ghn")
-    client_order_code = str(viec["client_order_code"])
-    khoa_boi = viec.get("khoa_boi")
-
-    # 1. Nếu chính DB `orders` hoặc `shipping_waybill_requests` đã giữ được mã
-    #    vận đơn (ví dụ DB lỗi ở bước ghi cuối ngay sau khi GHN trả 200),
-    #    khôi phục ngay mà không cần gọi lại GHN.
-    order_row = await db.fetchrow("SELECT * FROM orders WHERE id = $1", order_id)
-    if not order_row:
-        return {"ok": False, "trang_thai": "missing_order", "ma_don": ma_don}
-
-    ma_van_don_san = str(
-        order_row.get("ma_van_don") or viec.get("ma_van_don") or ""
-    ).strip()
-    if ma_van_don_san:
-        order_saved = await chot_luu_van_don_thanh_cong(
-            order_id=order_id,
-            ma_don=ma_don,
-            ma_van_don=ma_van_don_san,
-            provider_code=provider_code,
-            phi_van_chuyen=int(viec.get("phi_van_chuyen") or order_row.get("phi_van_chuyen") or 0),
-            ngay_du_kien_giao=order_row.get("ngay_du_kien_giao"),
-            du_lieu_phan_hoi=viec.get("du_lieu_phan_hoi") or {"recovered_from": "local_db"},
-            trang_thai_yeu_cau="reconciled",
-            xac_nhan_boi=actor,
-        )
-        sync_res = CreateWaybillResult(
-            ok=True,
-            ma_van_don=ma_van_don_san,
-            don_vi=provider_code,
-            phi_van_chuyen=int(order_saved.get("phi_van_chuyen") or 0),
-            ngay_du_kien_giao=order_saved.get("ngay_du_kien_giao"),
-            client_order_code=client_order_code,
-        )
-        await service._dong_bo_erp_sau_luu(order_saved, sync_res)
-        await service._bao_khach(
-            order_saved.get("conversation_id"),
-            f"Dạ đơn {ma_don} của mình đã được bàn giao cho "
-            f"{provider_code.upper()} rồi ạ.\n\n"
-            f"Mã vận đơn: {ma_van_don_san}\n"
-            "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu "
-            "nha. Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-            f"vandon-tao:{ma_van_don_san}",
-        )
-        await db.log_event(
-            "shipping.reconcile_recovered_local",
-            ref_id=order_id,
-            actor=actor,
-            ma_don=ma_don,
-            ma_van_don=ma_van_don_san,
-            client_order_code=client_order_code,
-        )
-        return {
-            "ok": True,
-            "trang_thai": "reconciled",
-            "ma_don": ma_don,
-            "ma_van_don": ma_van_don_san,
-            "client_order_code": client_order_code,
-            "erp_sync": sync_res.thong_tin_them.get("erp_sync"),
-        }
-
+async def _hoi_hang_theo_ma_tham_chieu(
+    provider: Any | None, provider_code: str, _da_dong_bo: bool, client_order_code: str,
+) -> tuple[Any, ClientCodeLookupResult]:
+    """Hỏi hãng bằng `client_order_code`; cấu hình đọc hỏng thì coi là chưa xác định."""
     # 2. Hỏi GHN qua `client_order_code` ổn định đã lưu.
-    prov = provider or service.get_provider(provider_code)
+    prov = provider or nha_cung_cap.get_provider(provider_code)
     lookup = None
     if provider is None:
-        from agent import cau_hinh_dong
-        from .models import ClientCodeLookupResult
-
         try:
             if not _da_dong_bo:
-                await service._dong_bo_cau_hinh_hang(provider_code)
+                await nha_cung_cap._dong_bo_cau_hinh_hang(provider_code)
             else:
-                khoa_hang = service._KHOA_THEO_HANG.get(provider_code)
+                khoa_hang = nha_cung_cap._KHOA_THEO_HANG.get(provider_code)
                 if khoa_hang:
                     cau_hinh_dong.kiem_loi(khoa=khoa_hang)
         except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
@@ -405,137 +356,136 @@ async def doi_soat_mot_yeu_cau(
             )
     if lookup is None:
         lookup = await prov.tra_cuu_theo_ma_tham_chieu(client_order_code)
+    return prov, lookup
 
-    if lookup.trang_thai == "found" and lookup.ma_van_don:
-        order_saved = await chot_luu_van_don_thanh_cong(
-            order_id=order_id,
-            ma_don=ma_don,
-            ma_van_don=lookup.ma_van_don,
-            provider_code=provider_code,
-            phi_van_chuyen=lookup.phi_van_chuyen,
-            ngay_du_kien_giao=lookup.ngay_du_kien_giao,
-            trang_thai_noi_bo=lookup.trang_thai_noi_bo,
-            du_lieu_phan_hoi=lookup.du_lieu_goc,
-            trang_thai_yeu_cau="reconciled",
-            xac_nhan_boi=actor,
-        )
-        sync_res = CreateWaybillResult(
-            ok=True,
-            ma_van_don=lookup.ma_van_don,
-            don_vi=provider_code,
-            phi_van_chuyen=lookup.phi_van_chuyen,
-            ngay_du_kien_giao=lookup.ngay_du_kien_giao,
-            trang_thai_noi_bo=lookup.trang_thai_noi_bo or InternalShippingStatus.READY_TO_PICK,
-            client_order_code=client_order_code,
-        )
-        await service._dong_bo_erp_sau_luu(order_saved, sync_res)
-        await service._bao_khach(
-            order_saved.get("conversation_id"),
-            f"Dạ đơn {ma_don} của mình đã được bàn giao cho "
-            f"{prov.name} rồi ạ.\n\n"
-            f"Mã vận đơn: {lookup.ma_van_don}\n"
-            "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu "
-            "nha. Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-            f"vandon-tao:{lookup.ma_van_don}",
-        )
-        await db.log_event(
-            "shipping.reconcile_found",
-            ref_id=order_id,
-            actor=actor,
-            ma_don=ma_don,
-            ma_van_don=lookup.ma_van_don,
-            client_order_code=client_order_code,
-            so_lan_doi_soat=int(viec.get("so_lan_doi_soat") or 1),
-        )
-        return {
-            "ok": True,
-            "trang_thai": "reconciled",
-            "ma_don": ma_don,
-            "ma_van_don": lookup.ma_van_don,
-            "client_order_code": client_order_code,
-            "erp_sync": sync_res.thong_tin_them.get("erp_sync"),
-        }
 
-    # 3. Chưa xác nhận được tồn tại vận đơn -> không tự ý gọi tạo mới.
-    so_lan = int(viec.get("so_lan_doi_soat") or 1)
-    can_chuyen_thu_cong = (
-        lookup.trang_thai == "unsupported"
-        or so_lan >= SO_LAN_DOI_SOAT_TOI_DA
+async def _chot_khi_tim_thay(
+    *, order_id: Any, ma_don: str, lookup: ClientCodeLookupResult, provider_code: str,
+    actor: str, client_order_code: str, prov: Any, viec: dict[str, Any],
+) -> dict[str, Any]:
+    """Hãng xác nhận có vận đơn: lưu vào đơn, đồng bộ ERP, báo mã cho khách."""
+    order_saved = await chot_luu_van_don_thanh_cong(
+        order_id=order_id,
+        ma_don=ma_don,
+        ma_van_don=lookup.ma_van_don,
+        provider_code=provider_code,
+        phi_van_chuyen=lookup.phi_van_chuyen,
+        ngay_du_kien_giao=lookup.ngay_du_kien_giao,
+        trang_thai_noi_bo=lookup.trang_thai_noi_bo,
+        du_lieu_phan_hoi=lookup.du_lieu_goc,
+        trang_thai_yeu_cau="reconciled",
+        xac_nhan_boi=actor,
     )
-    payload_luu = _jsonb({
-            "lookup_trang_thai": lookup.trang_thai,
-            "lookup_loi": lookup.loi,
-            "lookup_data": lookup.du_lieu_goc,
-        })
+    sync_res = CreateWaybillResult(
+        ok=True,
+        ma_van_don=lookup.ma_van_don,
+        don_vi=provider_code,
+        phi_van_chuyen=lookup.phi_van_chuyen,
+        ngay_du_kien_giao=lookup.ngay_du_kien_giao,
+        trang_thai_noi_bo=lookup.trang_thai_noi_bo or InternalShippingStatus.READY_TO_PICK,
+        client_order_code=client_order_code,
+    )
+    await hau_ky._dong_bo_erp_sau_luu(order_saved, sync_res)
+    await hau_ky.bao_ma_van_don(
+        order_saved.get("conversation_id"), ma_don, prov.name, lookup.ma_van_don)
+    await db.log_event(
+        "shipping.reconcile_found",
+        ref_id=order_id,
+        actor=actor,
+        ma_don=ma_don,
+        ma_van_don=lookup.ma_van_don,
+        client_order_code=client_order_code,
+        so_lan_doi_soat=int(viec.get("so_lan_doi_soat") or 1),
+    )
+    return {
+        "ok": True,
+        "trang_thai": "reconciled",
+        "ma_don": ma_don,
+        "ma_van_don": lookup.ma_van_don,
+        "client_order_code": client_order_code,
+        "erp_sync": sync_res.thong_tin_them.get("erp_sync"),
+    }
 
-    ten_hang = provider_code.upper()
-    if can_chuyen_thu_cong:
-        if lookup.trang_thai == "not_found":
-            ly_do = (
-                f"{ten_hang} báo không tìm thấy client_order_code '{client_order_code}' "
+
+async def _chuyen_doi_soat_tay(
+    *, lookup: ClientCodeLookupResult, ten_hang: str, client_order_code: str, so_lan: int,
+    provider_code: str, viec: dict[str, Any], payload_luu: Any, khoa_boi: Any, order_id: Any,
+    actor: str, ma_don: str,
+) -> dict[str, Any]:
+    """Tự đối soát không kết luận được: chặn tạo lại và sinh việc cho nhân viên."""
+    if lookup.trang_thai == "not_found":
+        ly_do = (
+            f"{ten_hang} báo không tìm thấy client_order_code '{client_order_code}' "
                 f"sau {so_lan} lần đối soát; chưa tự tạo lại vì {ten_hang} không bảo đảm "
                 f"idempotency — cần nhân viên kiểm tra cổng {ten_hang} rồi xác nhận thủ công."
-            )
-        elif lookup.trang_thai == "unsupported":
-            ly_do = (
-                f"Hãng '{provider_code}' không hỗ trợ tra cứu theo client_order_code; "
+        )
+    elif lookup.trang_thai == "unsupported":
+        ly_do = (
+            f"Hãng '{provider_code}' không hỗ trợ tra cứu theo client_order_code; "
                 "cần nhân viên kiểm tra và xác nhận thủ công."
-            )
-        else:
-            ly_do = (
-                f"Không tra cứu được chắc chắn từ {ten_hang} sau {so_lan} lần đối soát; "
+        )
+    else:
+        ly_do = (
+            f"Không tra cứu được chắc chắn từ {ten_hang} sau {so_lan} lần đối soát; "
                 f"cần nhân viên kiểm tra cổng {ten_hang} và xác nhận thủ công."
-            )
-        await db.execute(
-            """
-            UPDATE shipping_waybill_requests
-            SET trang_thai = 'manual_required',
-                khoa_luc = NULL,
-                khoa_boi = NULL,
-                doi_soat_tiep_luc = NULL,
-                ly_do_chan = $2,
-                loi_cuoi = $3,
-                du_lieu_phan_hoi = $4::jsonb,
-                updated_at = now()
-            WHERE id = $1 AND ($5::text IS NULL OR khoa_boi = $5)
-            """,
-            viec["id"],
-            ly_do,
-            (lookup.loi or ly_do)[:500],
-            payload_luu,
-            khoa_boi,
         )
-        await db.log_event(
-            "shipping.reconcile_escalated_manual",
-            ref_id=order_id,
-            actor=actor,
-            ma_don=ma_don,
-            client_order_code=client_order_code,
-            lookup_status=lookup.trang_thai,
-            so_lan_doi_soat=so_lan,
-            loi=(lookup.loi or "")[:300],
-        )
-        # Chuyển tay mà không ai được báo là đơn nằm im với cờ đỏ trên một
-        # màn hình không ai đang mở. Việc hệ thống tự báo nhân viên; khoá
-        # chống trùng theo mã tham chiếu để vòng sau không sinh việc thứ hai.
-        from agent.core import cong_viec
+    await db.execute(
+        """
+        UPDATE shipping_waybill_requests
+        SET trang_thai = 'manual_required',
+            khoa_luc = NULL,
+            khoa_boi = NULL,
+            doi_soat_tiep_luc = NULL,
+            ly_do_chan = $2,
+            loi_cuoi = $3,
+            du_lieu_phan_hoi = $4::jsonb,
+            updated_at = now()
+        WHERE id = $1 AND ($5::text IS NULL OR khoa_boi = $5)
+        """,
+        viec["id"],
+        ly_do,
+        (lookup.loi or ly_do)[:500],
+        payload_luu,
+        khoa_boi,
+    )
+    await db.log_event(
+        "shipping.reconcile_escalated_manual",
+        ref_id=order_id,
+        actor=actor,
+        ma_don=ma_don,
+        client_order_code=client_order_code,
+        lookup_status=lookup.trang_thai,
+        so_lan_doi_soat=so_lan,
+        loi=(lookup.loi or "")[:300],
+    )
+    # Chuyển tay mà không ai được báo là đơn nằm im với cờ đỏ trên một
+    # màn hình không ai đang mở. Việc hệ thống tự báo nhân viên; khoá
+    # chống trùng theo mã tham chiếu để vòng sau không sinh việc thứ hai.
+    from agent.operations import cong_viec
 
-        await cong_viec.tao_tu_van_chuyen(
-            ma_don,
-            tieu_de=f"Đối soát tay vận đơn đơn {ma_don}",
-            mo_ta=ly_do,
-            khoa=f"van_chuyen:doi_soat_tay:{client_order_code}",
-        )
-        return {
-            "ok": False,
-            "trang_thai": "manual_required",
-            "ma_don": ma_don,
-            "client_order_code": client_order_code,
-            "lookup_status": lookup.trang_thai,
-            "ly_do_chan": ly_do,
-            "loi": lookup.loi,
-        }
+    await cong_viec.tao_tu_van_chuyen(
+        ma_don,
+        tieu_de=f"Đối soát tay vận đơn đơn {ma_don}",
+        mo_ta=ly_do,
+        khoa=f"van_chuyen:doi_soat_tay:{client_order_code}",
+    )
+    return {
+        "ok": False,
+        "trang_thai": "manual_required",
+        "ma_don": ma_don,
+        "client_order_code": client_order_code,
+        "lookup_status": lookup.trang_thai,
+        "ly_do_chan": ly_do,
+        "loi": lookup.loi,
+    }
 
+
+async def _hen_doi_soat_lai(
+    *, so_lan: int, ten_hang: str, lookup: ClientCodeLookupResult, viec: dict[str, Any],
+    payload_luu: Any, khoa_boi: Any, order_id: Any, actor: str, ma_don: str,
+    client_order_code: str,
+) -> dict[str, Any]:
+    """Chưa chắc chắn: hẹn lượt đối soát sau, vẫn giữ chặn tạo lại."""
     tiep_theo = _tinh_doi_soat_tiep(so_lan)
     ly_do_tam = (
         f"Đang chờ đối soát {ten_hang} lần {so_lan + 1}/{SO_LAN_DOI_SOAT_TOI_DA} "
@@ -582,10 +532,81 @@ async def doi_soat_mot_yeu_cau(
     }
 
 
+async def doi_soat_mot_yeu_cau(
+    viec: dict[str, Any],
+    *,
+    actor: str = "reconcile_worker",
+    provider: Any | None = None,
+    _da_dong_bo: bool = False,
+) -> dict[str, Any]:
+    """
+    Thực thi một lượt đối soát cho `viec` đã được claim (`reconciling`).
+
+    TUYỆT ĐỐI không giữ transaction DB khi gọi API GHN và không tự gọi
+    `tao_van_don()` khi chưa xác minh an toàn.
+    """
+    order_id = viec["order_id"]
+    ma_don = str(viec["ma_don"])
+    provider_code = str(viec.get("provider") or "ghn")
+    client_order_code = str(viec["client_order_code"])
+    khoa_boi = viec.get("khoa_boi")
+
+    # 1. Nếu chính DB `orders` hoặc `shipping_waybill_requests` đã giữ được mã
+    #    vận đơn (ví dụ DB lỗi ở bước ghi cuối ngay sau khi GHN trả 200),
+    #    khôi phục ngay mà không cần gọi lại GHN.
+    order_row = await db.fetchrow("SELECT * FROM orders WHERE id = $1", order_id)
+    if not order_row:
+        return {"ok": False, "trang_thai": "missing_order", "ma_don": ma_don}
+
+    ma_van_don_san = str(
+        order_row.get("ma_van_don") or viec.get("ma_van_don") or ""
+    ).strip()
+    if ma_van_don_san:
+        return await _khoi_phuc_tu_csdl(
+            order_id=order_id, ma_don=ma_don, ma_van_don_san=ma_van_don_san,
+            provider_code=provider_code, viec=viec, order_row=order_row, actor=actor,
+            client_order_code=client_order_code,
+        )
+
+    prov, lookup = await _hoi_hang_theo_ma_tham_chieu(
+        provider, provider_code, _da_dong_bo, client_order_code,
+    )
+
+    if lookup.trang_thai == "found" and lookup.ma_van_don:
+        return await _chot_khi_tim_thay(
+            order_id=order_id, ma_don=ma_don, lookup=lookup, provider_code=provider_code,
+            actor=actor, client_order_code=client_order_code, prov=prov, viec=viec,
+        )
+
+    # 3. Chưa xác nhận được tồn tại vận đơn -> không tự ý gọi tạo mới.
+    so_lan = int(viec.get("so_lan_doi_soat") or 1)
+    can_chuyen_thu_cong = (
+        lookup.trang_thai == "unsupported"
+        or so_lan >= SO_LAN_DOI_SOAT_TOI_DA
+    )
+    payload_luu = hau_ky._jsonb({
+            "lookup_trang_thai": lookup.trang_thai,
+            "lookup_loi": lookup.loi,
+            "lookup_data": lookup.du_lieu_goc,
+        })
+
+    ten_hang = provider_code.upper()
+    if can_chuyen_thu_cong:
+        return await _chuyen_doi_soat_tay(
+            lookup=lookup, ten_hang=ten_hang, client_order_code=client_order_code,
+            so_lan=so_lan, provider_code=provider_code, viec=viec, payload_luu=payload_luu,
+            khoa_boi=khoa_boi, order_id=order_id, actor=actor, ma_don=ma_don,
+        )
+
+    return await _hen_doi_soat_lai(
+        so_lan=so_lan, ten_hang=ten_hang, lookup=lookup, viec=viec, payload_luu=payload_luu,
+        khoa_boi=khoa_boi, order_id=order_id, actor=actor, ma_don=ma_don,
+        client_order_code=client_order_code,
+    )
+
+
 async def quet_doi_soat_van_don(limit: int = 10) -> dict[str, int]:
     """Quét và đối soát tối đa `limit` yêu cầu tạo vận đơn đang chờ."""
-    from . import service
-
     dem = {"da_xu_ly": 0, "da_khoi_phuc": 0, "thu_lai": 0, "can_thu_cong": 0}
     da_dong_bo_hang: set[str] = set()
     for _ in range(max(1, limit)):
@@ -594,9 +615,9 @@ async def quet_doi_soat_van_don(limit: int = 10) -> dict[str, int]:
             break
         dem["da_xu_ly"] += 1
         hang = str(viec.get("provider") or "ghn")
-        if hang not in da_dong_bo_hang and hang in service._KHOA_THEO_HANG:
+        if hang not in da_dong_bo_hang and hang in nha_cung_cap._KHOA_THEO_HANG:
             try:
-                await service._dong_bo_cau_hinh_hang(hang)
+                await nha_cung_cap._dong_bo_cau_hinh_hang(hang)
                 da_dong_bo_hang.add(hang)
             except Exception:  # noqa: BLE001 — doi_soat_mot_yeu_cau sẽ đọc lỗi qua kiem_loi
                 pass
@@ -697,8 +718,6 @@ async def xac_nhan_thu_cong(
     - `chua_tao_tren_ghn`: chỉ cho phép chuyển về `rejected` (an toàn tạo lại) với
       cùng `client_order_code` và ghi log bằng chứng bắt buộc.
     """
-    from . import service
-
     ghi_chu_sach = str(ghi_chu or "").strip()
     if len(ghi_chu_sach) < 5:
         return {
@@ -783,7 +802,7 @@ async def xac_nhan_thu_cong(
                     order_id,
                     f"Nhân viên xác nhận GHN chưa tạo đơn: {ghi_chu_sach}"[:500],
                     actor,
-                    _jsonb(evidence),
+                    hau_ky._jsonb(evidence),
                 )
 
     if ket_qua == "chua_tao_tren_ghn":
@@ -826,16 +845,9 @@ async def xac_nhan_thu_cong(
         don_vi=provider_code,
         client_order_code=client_code,
     )
-    await service._dong_bo_erp_sau_luu(order_saved, sync_res)
-    await service._bao_khach(
-        order_saved.get("conversation_id"),
-        f"Dạ đơn {ma_don} của mình đã được bàn giao cho "
-        f"{provider_code.upper()} rồi ạ.\n\n"
-        f"Mã vận đơn: {ma_moi}\n"
-        "Mình tra mã này trên ứng dụng của hãng để xem hàng đang ở đâu "
-        "nha. Có gì cần hỗ trợ mình cứ nhắn em ạ.",
-        f"vandon-tao:{ma_moi}",
-    )
+    await hau_ky._dong_bo_erp_sau_luu(order_saved, sync_res)
+    await hau_ky.bao_ma_van_don(
+        order_saved.get("conversation_id"), ma_don, provider_code.upper(), ma_moi)
     await db.log_event(
         "shipping.manual_confirm_found",
         ref_id=order_id,

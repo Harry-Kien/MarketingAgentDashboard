@@ -190,7 +190,7 @@ async def day_don_da_luu(
       xong     ghi `erp_ma_don`
     """
     from agent import db
-    from agent.core import kho
+    from agent.commerce import kho
 
     kq = await day_don(
         ma_don=ma_don, khach_ten=khach_ten, khach_sdt=khach_sdt,
@@ -243,7 +243,7 @@ async def bao_don_huy_con_song_ben_erp(ma_don: str, erp_ma_don: str,
     Không tự huỷ bên ERP (huỷ chứng từ là việc có hậu quả kế toán); sinh
     VIỆC cho người, vì một dòng nhật ký là thứ không ai đọc.
     """
-    from agent.core import cong_viec
+    from agent.operations import cong_viec
 
     await _ghi_nhat_ky("erp.don_huy_nhung_erp_da_nhan", ma_don=ma_don,
                        erp_ma_don=erp_ma_don)
@@ -261,7 +261,7 @@ async def bao_don_huy_con_song_ben_erp(ma_don: str, erp_ma_don: str,
 async def bao_don_chua_submit(ma_don: str, erp_ma_don: str, ly_do: str,
                               conversation_id=None) -> None:
     """Đơn nằm bên ERP ở dạng NHÁP: kho ERP chưa giữ chỗ. Người phải submit tay."""
-    from agent.core import cong_viec
+    from agent.operations import cong_viec
 
     await cong_viec.tao_tu_don_hang(
         ma_don,

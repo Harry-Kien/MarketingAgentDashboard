@@ -30,15 +30,8 @@ from urllib.parse import quote
 
 import httpx
 
-from .base import BaseShippingProvider
-from .models import (
-    ClientCodeLookupResult,
-    CreateWaybillRequest,
-    CreateWaybillResult,
-    InternalShippingStatus,
-    TrackingResult,
-    WebhookEventResult,
-)
+from agent.shipping.base import BaseShippingProvider
+from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, WebhookEventResult
 
 _D = InternalShippingStatus
 _VN = timezone(timedelta(hours=7))
@@ -195,6 +188,86 @@ class GHTKShippingProvider(BaseShippingProvider):
         loi = self._thieu_cau_hinh()
         return (not loi), loi
 
+    def _doc_phan_hoi_tao_don(
+        self, data: Any, client_code: str, resp: httpx.Response,
+    ) -> CreateWaybillResult:
+        """Không chắc GHTK đã tạo hay chưa thì nói CHƯA RÕ, không nói từ chối."""
+        if not isinstance(data, dict):
+            return CreateWaybillResult(
+                ok=False,
+                khong_ro_ket_qua=True,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                loi=f"GHTK trả {resp.status_code}, thân không phải JSON (chưa rõ kết quả, cần đối soát)",
+            )
+
+        if not data.get("success"):
+            loi_ghtk = data.get("error") or {}
+            if isinstance(loi_ghtk, dict) and loi_ghtk.get("code") == "ORDER_ID_EXIST":
+                nhan = str(loi_ghtk.get("ghtk_label") or "")
+                # Mã đơn đã có trên GHTK — lần gọi trước đã thành công mà ta
+                # không biết (đứt mạng, hoặc ghi CSDL hỏng sau đó). Nhận lại
+                # mã cũ thay vì báo lỗi: báo lỗi là nhân viên tạo tay một vận
+                # đơn THỨ HAI. Trừ khi đơn cũ đã huỷ — khi ấy phải có người quyết.
+                if nhan and str(loi_ghtk.get("status")) != "-1":
+                    return CreateWaybillResult(
+                        ok=True,
+                        ma_van_don=nhan,
+                        don_vi="ghtk",
+                        trang_thai_noi_bo=self.map_status(str(loi_ghtk.get("status"))) or _D.READY_TO_PICK,
+                        thong_tin_them={"da_co_san": True, "ghtk": loi_ghtk},
+                        client_order_code=client_code,
+                    )
+                return CreateWaybillResult(
+                    ok=False,
+                    can_nguoi_xac_nhan=True,
+                    khong_ro_ket_qua=False,
+                    client_order_code=client_code,
+                    don_vi="ghtk",
+                    loi=(f"Mã đơn {client_code} đã có trên GHTK ({nhan or 'không rõ mã'}) "
+                         "và đơn đó đã huỷ. GHTK không cho dùng lại mã đơn — tạo tay trên trang GHTK."),
+                )
+            if resp.status_code == 408 or resp.status_code >= 500:
+                return CreateWaybillResult(
+                    ok=False,
+                    khong_ro_ket_qua=True,
+                    client_order_code=client_code,
+                    don_vi="ghtk",
+                    loi=(
+                        f"GHTK trả HTTP {resp.status_code} (chưa rõ kết quả, cần đối soát): "
+                        f"{data.get('message') or resp.text[:200]}"
+                    ),
+                )
+            return CreateWaybillResult(
+                ok=False,
+                khong_ro_ket_qua=False,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                loi=f"GHTK từ chối tạo đơn: {data.get('message') or resp.text[:200]}",
+            )
+
+        o = data.get("order") or {}
+        nhan = str(o.get("label") or "")
+        if not nhan:
+            return CreateWaybillResult(
+                ok=False,
+                khong_ro_ket_qua=True,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                thong_tin_them=data,
+                loi="GHTK báo thành công nhưng không trả mã vận đơn — cần người kiểm trên trang GHTK",
+            )
+        return CreateWaybillResult(
+            ok=True,
+            ma_van_don=nhan,
+            don_vi="ghtk",
+            phi_van_chuyen=_so(o.get("fee")) + _so(o.get("insurance_fee")),
+            ngay_du_kien_giao=_ngay_du_kien(o.get("estimated_deliver_time")),
+            trang_thai_noi_bo=_D.READY_TO_PICK,
+            thong_tin_them=o,
+            client_order_code=client_code,
+        )
+
     async def tao_van_don(self, req: CreateWaybillRequest) -> CreateWaybillResult:
         client_code = str(req.client_order_code or req.ma_don).strip()
         loi = self._thieu_cau_hinh()
@@ -289,81 +362,7 @@ class GHTKShippingProvider(BaseShippingProvider):
                     f"(chưa rõ kết quả, cần đối soát): {type(exc).__name__}"
                 ),
             )
-        if not isinstance(data, dict):
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                loi=f"GHTK trả {resp.status_code}, thân không phải JSON (chưa rõ kết quả, cần đối soát)",
-            )
-
-        if not data.get("success"):
-            loi_ghtk = data.get("error") or {}
-            if isinstance(loi_ghtk, dict) and loi_ghtk.get("code") == "ORDER_ID_EXIST":
-                nhan = str(loi_ghtk.get("ghtk_label") or "")
-                # Mã đơn đã có trên GHTK — lần gọi trước đã thành công mà ta
-                # không biết (đứt mạng, hoặc ghi CSDL hỏng sau đó). Nhận lại
-                # mã cũ thay vì báo lỗi: báo lỗi là nhân viên tạo tay một vận
-                # đơn THỨ HAI. Trừ khi đơn cũ đã huỷ — khi ấy phải có người quyết.
-                if nhan and str(loi_ghtk.get("status")) != "-1":
-                    return CreateWaybillResult(
-                        ok=True,
-                        ma_van_don=nhan,
-                        don_vi="ghtk",
-                        trang_thai_noi_bo=self.map_status(str(loi_ghtk.get("status"))) or _D.READY_TO_PICK,
-                        thong_tin_them={"da_co_san": True, "ghtk": loi_ghtk},
-                        client_order_code=client_code,
-                    )
-                return CreateWaybillResult(
-                    ok=False,
-                    can_nguoi_xac_nhan=True,
-                    khong_ro_ket_qua=False,
-                    client_order_code=client_code,
-                    don_vi="ghtk",
-                    loi=(f"Mã đơn {client_code} đã có trên GHTK ({nhan or 'không rõ mã'}) "
-                         "và đơn đó đã huỷ. GHTK không cho dùng lại mã đơn — tạo tay trên trang GHTK."),
-                )
-            if resp.status_code == 408 or resp.status_code >= 500:
-                return CreateWaybillResult(
-                    ok=False,
-                    khong_ro_ket_qua=True,
-                    client_order_code=client_code,
-                    don_vi="ghtk",
-                    loi=(
-                        f"GHTK trả HTTP {resp.status_code} (chưa rõ kết quả, cần đối soát): "
-                        f"{data.get('message') or resp.text[:200]}"
-                    ),
-                )
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=False,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                loi=f"GHTK từ chối tạo đơn: {data.get('message') or resp.text[:200]}",
-            )
-
-        o = data.get("order") or {}
-        nhan = str(o.get("label") or "")
-        if not nhan:
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                thong_tin_them=data,
-                loi="GHTK báo thành công nhưng không trả mã vận đơn — cần người kiểm trên trang GHTK",
-            )
-        return CreateWaybillResult(
-            ok=True,
-            ma_van_don=nhan,
-            don_vi="ghtk",
-            phi_van_chuyen=_so(o.get("fee")) + _so(o.get("insurance_fee")),
-            ngay_du_kien_giao=_ngay_du_kien(o.get("estimated_deliver_time")),
-            trang_thai_noi_bo=_D.READY_TO_PICK,
-            thong_tin_them=o,
-            client_order_code=client_code,
-        )
+        return self._doc_phan_hoi_tao_don(data, client_code, resp)
 
     async def tra_cuu_theo_ma_tham_chieu(
         self, client_order_code: str

@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     # Ứng dụng Meta ĐÃ được duyệt tính năng Human Agent chưa. Bật thì nhân
     # viên trả lời được tới 7 ngày sau tin cuối của khách (thẻ HUMAN_AGENT);
     # tắt thì ngoài 24 giờ API trả 409 thay vì xếp hàng một tin chắc chắn
-    # bị từ chối. Xem agent/omnichannel/cua_so_gui.py.
+    # bị từ chối. Xem agent/omnichannel/outbox/cua_so_gui.py.
     meta_the_human_agent: bool = False
 
     # --- Meta OAuth: nối Trang bằng ĐĂNG NHẬP thay vì dán token ---
@@ -124,7 +124,7 @@ class Settings(BaseSettings):
     # form kết nối bắt người dùng tự mở `.env` chép `ZALO_SIDECAR_SECRET`
     # sang — bất khả thi khi hệ thống chạy trên tên miền cho nhiều người,
     # và chép tay chuỗi 32 ký tự thì sai một byte là HMAC hỏng câm.
-    # Xem agent/omnichannel/bi_mat_may_chu.py
+    # Xem agent/omnichannel/accounts/bi_mat_may_chu.py
     zalo_sidecar_secret: str = ""
     zalo_sidecar_url: str = "http://127.0.0.1:3210"
     # Nhận tin NHÓM Zalo (thread_type=1) VÀO HỘP THƯ hay không. Mặc định
@@ -214,9 +214,9 @@ class Settings(BaseSettings):
     # sau, nên mặc định BẬT. Bản sao nằm ở data/backup, không lên repo.
     sao_luu_moi_ngay: bool = True
     sao_luu_giu_lai: int = 14
-    # Mật khẩu mã hoá bản sao lưu (AES-256-GCM, scripts/goi_ma_hoa.py). TRỐNG
+    # Mật khẩu mã hoá bản sao lưu (AES-256-GCM, scripts/deployment/goi_ma_hoa.py). TRỐNG
     # = bản sao lưu nằm dạng thường — trong đó có ảnh da, số điện thoại,
-    # địa chỉ khách; san_sang cảnh báo. Sinh: python -m scripts.sinh_token
+    # địa chỉ khách; san_sang cảnh báo. Sinh: python -m scripts.setup.sinh_token
     # SAO_LUU_MAT_KHAU — và CẤT MỘT BẢN NGOÀI MÁY: mất mật khẩu là mất luôn
     # mọi bản sao lưu.
     sao_luu_mat_khau: str = ""
@@ -259,7 +259,7 @@ class Settings(BaseSettings):
     # Trần dung lượng MỘT tệp tải về (MB). Video điện thoại vài phút đã quá
     # 25MB; tệp vượt trần được đánh dấu `qua_lon`, link gốc vẫn còn để xem.
     media_toi_da_mb: int = 25
-    # Thẻ phân loại (agent/core/nhan.py). Ba giá trị dưới đây chỉ là mặc
+    # Thẻ phân loại (agent/operations/nhan.py). Ba giá trị dưới đây chỉ là mặc
     # định khi chưa ai đặt trên dashboard (NHAN_*, agent/cau_hinh_dong.py).
     nhan_hien_the_khach: str = "bat"
     nhan_toi_da_hoi_thoai: int = 5
@@ -281,7 +281,7 @@ class Settings(BaseSettings):
     # chính cái máy đó. Coi như bí mật: ai có URL là ping giả được.
     canh_gac_ping_url: str = ""
     # Che SĐT, email, CCCD của khách trước khi gửi model ở nước ngoài, đổi lại
-    # khi gọi công cụ và khi trả lời (agent/core/che_du_lieu.py). Mặc định BẬT:
+    # khi gọi công cụ và khi trả lời (agent/security/che_du_lieu.py). Mặc định BẬT:
     # giảm thiểu dữ liệu chuyển ra nước ngoài — Luật BVDLCN 91/2025 Điều 20.
     che_du_lieu_gui_model: bool = True
     # Khách đã được chuyển cho người mà chờ quá số phút này thì canh gác
@@ -321,7 +321,7 @@ class Settings(BaseSettings):
     #       đầu (hội thoại mở lại có thể đã quá hạn ngay).
     sla_theo_gio_lam_viec: bool = False
     sla_chu_ky_khi_mo_lai: bool = False
-    # Khi hội thoại trễ SLA (agent/omnichannel/sla.py):
+    # Khi hội thoại trễ SLA (agent/omnichannel/sla/sla.py):
     #   "bao" (mặc định) = chỉ ghi sự kiện vi phạm (inbox_events) cho chuông
     #       thông báo trong ứng dụng — chủ dự án không muốn sinh công việc;
     #   "bao_va_nang_uu_tien" = thêm nâng ưu tiên một bậc (không rút hạn).
@@ -330,7 +330,7 @@ class Settings(BaseSettings):
     # đầu lẫn hạn giải quyết. Đổi được ở dashboard (SLA_NGUONG_CANH_BAO).
     sla_nguong_canh_bao: int = 80
     # Tự giải quyết hội thoại nhàn rỗi quá N giờ, khi không còn việc dở nào
-    # (agent/omnichannel/giai_quyet.py). 0 = tắt.
+    # (agent/omnichannel/handover/giai_quyet.py). 0 = tắt.
     tu_giai_quyet_sau_gio: float = 4.0
     tin_chuyen_nguoi_ngoai_gio: str = (
         "Dạ phần này em nhờ bạn có chuyên môn bên em hỗ trợ mình cho chắc ạ. "

@@ -4,7 +4,7 @@ Chốt chặn: khung chưa có người điền thì KHÔNG được vào kho tr
 VÌ SAO PHẢI LÀ MÃ, KHÔNG PHẢI LỜI DẶN
 -------------------------------------
 Tệp khung sinh ra trông y như một tài liệu thật: có tiêu đề, có mục, có
-cấu trúc. Chạy `scripts.ingest` lên cả thư mục là nó vào pgvector cùng mọi
+cấu trúc. Chạy `scripts.data.ingest` lên cả thư mục là nó vào pgvector cùng mọi
 tài liệu khác, và từ đó `tim_kien_thuc` trả về những dòng như
 
     "[CẦN NGƯỜI ĐIỀN: Được đổi trả trong bao nhiêu ngày?]"

@@ -11,10 +11,27 @@ MarketingAgentDashboard/
 │   └── skills/cau-truc-du-an/   # Skill sắp xếp và đặt tệp cho dự án
 ├── .github/workflows/          # CI Python, sidecar, bảo mật, clone sạch
 ├── agent/                      # Package backend, điểm vào agent.main:app
-│   ├── api/                    # HTTP, validation, RBAC và điều phối request
-│   ├── core/                   # Nghiệp vụ CSKH và các lớp bảo vệ AI
+│   ├── api/                    # Router theo miền; routes/phu_thuoc dùng chung
+│   │   ├── ai/                 # Agent, kỹ năng, ủy quyền, phòng thử
+│   │   ├── administration/     # Tài khoản, quyền, privacy, nhật ký
+│   │   ├── commerce/           # Đơn hàng, sản phẩm, thanh toán
+│   │   ├── customers/          # Customer 360
+│   │   ├── integrations/       # Webhook, OAuth, kênh, ERP và MCP
+│   │   ├── knowledge/          # Vòng đời và nguồn tri thức
+│   │   ├── omnichannel/        # Inbox/outbox, routing, SLA
+│   │   └── operations/         # Nhân sự, công việc, phân tích, tự động hóa
+│   ├── ai_agent/               # Orchestration và adapter AI tools
+│   │   ├── observability/      # Dấu vết và lượt AI
+│   │   └── playground/         # Phiên phòng thử
+│   ├── commerce/               # Nghiệp vụ đơn/kho, danh mục, chốt giao dịch
+│   ├── customers/              # Hồ sơ, trường khách và identity
+│   ├── operations/             # Công việc, lịch, nhãn, thông báo
+│   ├── audit/                  # Nhật ký kiểm toán
+│   ├── evaluation/             # Đo và chấm chất lượng AI
+│   ├── core/                   # Nền tảng và địa giới dùng chung
 │   ├── channels/               # Hợp đồng và adapter từng kênh
-│   ├── omnichannel/            # Account, identity, inbox/outbox, routing, SLA
+│   ├── omnichannel/            # accounts, inbox, outbox, routing, sla,
+│   │                           # handover, media, automation
 │   ├── erp/                    # Cổng và adapter ERP
 │   ├── shipping/               # Nghiệp vụ và adapter vận chuyển
 │   ├── ky_nang/                # Kỹ năng và công cụ MCP
@@ -42,8 +59,19 @@ MarketingAgentDashboard/
 │   └── test/                   # Kiểm thử Node độc lập
 ├── erpnext_app/cskh_commerce/   # Ứng dụng cài vào ERPNext
 ├── plugins/                    # Khai báo tích hợp dạng dữ liệu
-├── scripts/                    # CLI: python -m scripts.<ten>
-├── tests/                      # Pytest, fixture và helper Node dùng chung
+├── scripts/                    # Điểm vào CLI cũ còn tương thích
+│   ├── setup/                  # Cài đặt, CSDL kiểm thử, tài khoản
+│   ├── development/            # Đóng gói dashboard, xem trước
+│   ├── integrations/           # Kết nối và kiểm tra dịch vụ ngoài
+│   ├── data/                   # Nạp và sinh dữ liệu
+│   ├── deployment/             # Khởi động, tunnel, cửa hàng và chuyển máy
+│   ├── maintenance/            # Sao lưu, sức khỏe, canh gác
+│   ├── evaluation/             # Bộ đo chất lượng và kịch bản
+│   └── reporting/              # Sinh tài liệu và bảng đối chiếu
+├── tests/                      # conftest và helper chung ở gốc
+│   ├── unit/<mien>/            # Test thuần, mock hoặc kiểm tra nguồn
+│   ├── integration/<mien>/     # API/CSDL, nhóm có cả test thuần được giữ cùng
+│   └── evaluation/             # Bộ chấm và dữ liệu mẫu, không tự gọi model
 ├── data/                       # Mẫu đi theo Git; dữ liệu thật bị ignore
 ├── docs/                       # Kiến trúc, vận hành, khóa luận, bằng chứng
 ├── trien_khai/                 # Hạ tầng VPS, SaaS và mẫu cấu hình
@@ -57,19 +85,47 @@ MarketingAgentDashboard/
 
 | Công việc | Nơi sửa |
 |---|---|
-| HTTP endpoint, kiểm quyền request | `agent/api/` |
-| Quy tắc nghiệp vụ CSKH, AI | `agent/core/` hoặc miền đã có trong `agent/` |
+| HTTP endpoint, kiểm quyền request | Nhóm miền tương ứng trong `agent/api/` |
+| Orchestration và adapter AI | `agent/ai_agent/` |
+| Đơn, kho và danh mục dùng chung | `agent/commerce/` |
+| Công việc, lịch, thông báo | `agent/operations/` |
+| Xác thực, phạm vi, privacy | `agent/security/` |
 | Provider kênh mới | `agent/channels/`, tuân theo `base.py` |
 | Tích hợp ERP hoặc vận chuyển | `agent/erp/` hoặc `agent/shipping/` |
 | Màn hình dashboard | Nhóm chức năng tương ứng trong `dashboard/src/` |
 | Helper giao diện dùng ở nhiều màn | `dashboard/src/nen/`, ưu tiên helper sẵn có |
-| Lệnh quản trị/chuyển đổi dữ liệu | `scripts/`, giữ giao diện CLI hiện có |
-| Kiểm thử Python | `tests/test_<chuc_nang>.py`, dùng fixture chung |
+| Lệnh quản trị/chuyển đổi dữ liệu | Nhóm nhiệm vụ trong `scripts/`, giữ giao diện CLI cũ |
+| Kiểm thử Python | `tests/unit/<mien>/` hoặc `tests/integration/<mien>/`, dùng fixture chung |
 | Tài liệu vận hành hoặc quyết định kiến trúc | `docs/` |
 
 Giữ các tên tệp nguồn cũ khi di chuyển để tra lịch sử Git và đối chiếu hồ sơ
 audit dễ hơn. Các số đầu tên tệp là dấu vết thứ tự cũ; **thứ tự hiện tại lấy
 từ `dashboard/nguon.json`**, không lấy từ tên thư mục.
+
+## Ranh giới giữa các tầng
+
+Chiều phụ thuộc chỉ đi một hướng, và `tests/unit/architecture/test_ranh_gioi_phu_thuoc.py`
+canh từng điều dưới đây:
+
+- **Không có vòng phụ thuộc** trong `agent/`, tính cả import đặt trong thân
+  hàm. Hai mô-đun cần nhau thì tách phần chung xuống một mô-đun lá; đừng
+  giấu vòng bằng import muộn.
+- **Nghiệp vụ không biết tới `agent/api` và `agent/main.py`.** Route nhận yêu
+  cầu, kiểm quyền, dịch lỗi sang mã HTTP; phần còn lại thuộc mô-đun của miền.
+- **Truy vấn mới đặt ở miền**, không đặt trong route. Phần SQL còn nằm ở tầng
+  API có trần chỉ được giảm.
+- **Hàm dài có trần.** Vượt trần thì tách theo bước nghiệp vụ, mỗi bước một tên.
+- Mô-đun giữ bộ đệm tự đăng ký với `cau_hinh_dong.dang_ky_huy_cache`; mô-đun
+  giữ bí mật tự đăng ký với `nhat_ky.dang_ky_nguon_bi_mat`.
+
+| Cần tìm | Nơi đặt |
+|---|---|
+| Truy vấn hộp thư, hội thoại | `agent/omnichannel/inbox/truy_van_hop_thu.py` |
+| Hồ sơ và lịch sử khách | `agent/customers/kho_khach.py`, `lich_su_khach.py` |
+| Đọc đơn, tổng quan kho | `agent/commerce/doc_don.py`, `tong_quan_kho.py` |
+| Định nghĩa từng chỉ số phân tích | `agent/operations/phan_tich.py` |
+| Báo cáo nhân viên, tổng quan, ca trực | `agent/operations/bao_cao_nhan_vien.py`, `tong_quan.py`, `lich_ca.py` |
+| Việc chạy sau khi có vận đơn | `agent/shipping/hau_ky.py` |
 
 ## Thêm hoặc di chuyển mã dashboard
 
@@ -80,9 +136,9 @@ từ `dashboard/nguon.json`**, không lấy từ tên thư mục.
 4. Chạy bằng Python của môi trường ảo:
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.dong_goi_dashboard
-.\.venv\Scripts\python.exe -m scripts.dong_goi_dashboard --kiem
-.\.venv\Scripts\python.exe -m pytest tests/test_dong_goi_dashboard.py tests/test_javascript_chay_duoc.py tests/test_nut_chet.py -q
+.\.venv\Scripts\python.exe -m scripts.development.dong_goi_dashboard
+.\.venv\Scripts\python.exe -m scripts.development.dong_goi_dashboard --kiem
+.\.venv\Scripts\python.exe -m pytest tests/unit/dashboard/test_dong_goi_dashboard.py tests/unit/dashboard/test_javascript_chay_duoc.py tests/unit/dashboard/test_nut_chet.py -q
 ```
 
 Bộ đóng gói báo lỗi khi tệp thiếu, bị khai trùng, nằm ngoài thư mục nguồn
@@ -108,3 +164,12 @@ Kiểm thử có CSDL dùng `kiemthu` hoặc CSDL tạm `kt_*`; xem
 so sánh nội dung nguồn và phần mã của bundle trước/sau để chứng minh luồng
 JavaScript được giữ nguyên. Đây là cải thiện khả năng bảo trì; không có phép
 đo nào trong việc sắp xếp thư mục tự chứng minh ứng dụng chạy nhanh hơn.
+
+Quyết định cho mọi tệp baseline: [file-map.json](architecture/v21/file-map.json).
+Lý do giữ nguyên một số package, tài liệu lịch sử, Docker và dữ liệu:
+[quyết định V2.1](architecture/v21/decisions.md).
+
+Một lệnh cũ như `python -m scripts.san_sang` vẫn chạy; vị trí mới là
+`python -m scripts.maintenance.san_sang`. Điểm vào cũ chỉ chuyển tiếp tới
+cùng module, không chứa bản sao logic. Trong mã mới, import trực tiếp vị trí
+mới. Không dùng `agent/core/` làm chỗ chứa nghiệp vụ chưa phân loại.

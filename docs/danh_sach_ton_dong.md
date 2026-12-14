@@ -7,8 +7,9 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 ## 1. STT 08 – Cấu hình API, Webhook và trạng thái kết nối
 
 ### [BUG-08-01] Bỏ sót sự kiện Audit khi kết nối lại tài khoản kênh (re-auth / refresh session)
+- **Trạng thái**: ĐÃ SỬA — canh bởi `tests/integration/omnichannel/test_dot3_bug08_regression.py`. Phần mô tả dưới đây giữ lại làm bằng chứng lúc phát hiện.
 - **Mức độ nghiêm trọng**: Medium (P2) - Tính toàn vẹn của Nhật ký kiểm toán.
-- **Vị trí mã nguồn**: `agent/api/zalo_personal_webhook.py` (dòng 204–211).
+- **Vị trí mã nguồn**: `agent/api/integrations/zalo_personal_webhook.py` (dòng 204–211).
 - **Mô tả hiện tượng**:
   Khi người vận hành thực hiện kết nối lại tài khoản Zalo cá nhân (hoặc quét lại mã QR để làm mới phiên) trong lúc tài khoản đang ở trạng thái hoạt động (`status == 'active'`), backend kiểm tra điều kiện `if account.status != status:`. Do trạng thái không thay đổi (`active == active`), hàm `repository.update_status()` bị bỏ qua, dẫn đến không có sự kiện `channel_account.status_changed` nào được ghi vào bảng `events`.
 - **Hệ quả**: Người vận hành không tìm thấy dấu vết kết nối lại trong màn hình **Hệ thống & Nhật ký → Nhật ký hoạt động**.
@@ -18,8 +19,9 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 ---
 
 ### [BUG-08-02] Hiển thị mã kỹ thuật thô và rỗng kết quả sự kiện kênh trong Nhật ký hoạt động
+- **Trạng thái**: ĐÃ SỬA — canh bởi `tests/integration/omnichannel/test_dot3_bug08_regression.py`. Phần mô tả dưới đây giữ lại làm bằng chứng lúc phát hiện.
 - **Mức độ nghiêm trọng**: Low/Medium (P2) - UX & Khả năng quan sát của người vận hành.
-- **Vị trí mã nguồn**: `agent/core/nhat_ky_kiem_toan.py` (dòng 190–240 và dòng 380–415).
+- **Vị trí mã nguồn**: `agent/audit/nhat_ky_kiem_toan.py` (dòng 190–240 và dòng 380–415).
 - **Mô tả hiện tượng**:
   1. Từ điển `NHAN_HANH_DONG` trong `nhat_ky_kiem_toan.py` thiếu ánh xạ nhãn tiếng Việt cho nhóm sự kiện `channel_account.*`. Tiêu đề dòng nhật ký hiển thị nguyên văn chuỗi tiếng Anh: `channel_account.status_changed`, `channel_account.identity_bound`, `channel_account.credentials_rotated`.
   2. Hàm `ket_qua(kind, sach)` chỉ tìm các khóa trong `_KHOA_KET_QUA = ("ket_qua", "ly_do", "reason", "loi", "error", "ghi_chu", "ma_don", "tieu_de", "trang_thai", "ten", "tag", "che_do")`. Trong khi sự kiện lưu `{"status": "active"}` hoặc `{"status": "disabled"}`. Do lệch tên khóa (`status` vs `trang_thai`), trường `ket_qua` bị rỗng `""`.
@@ -38,8 +40,8 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 ### [UX-08-09] Phân mảnh lịch sử cấu hình kết nối và thiếu dòng thời gian trạng thái kênh
 - **Mức độ nghiêm trọng**: Low (P3) - Trải nghiệm người dùng.
 - **Vị trí mã nguồn / giao diện**:
-  - `agent/api/ket_noi_tich_hop.py` & `dashboard/app.js` (tab *Kết nối & Tích hợp*).
-  - `agent/api/nhat_ky_api.py` & `dashboard/app.js` (tab *Nhật ký hoạt động*).
+  - `agent/api/integrations/ket_noi_tich_hop.py` & `dashboard/app.js` (tab *Kết nối & Tích hợp*).
+  - `agent/api/administration/nhat_ky_api.py` & `dashboard/app.js` (tab *Nhật ký hoạt động*).
 - **Mô tả hiện tượng**:
   1. Hệ thống có 2 bảng lưu vết cấu hình riêng biệt: bảng `lich_su_ket_noi` (hiển thị ở cuối tab *Kết nối & Tích hợp*) và bảng `events` (hiển thị ở tab *Nhật ký hoạt động*). Thao tác Bật/Tắt tài khoản kênh chỉ ghi vào `lich_su_ket_noi` với định danh rõ ràng ("Hoài Bảo", "tat", "admin"), trong khi ở màn hình Nhật ký hoạt động chung lại không có liên kết chéo.
   2. Lịch sử kiểm tra kết nối định kỳ và heartbeat (`account_health_events`) chỉ được dùng nội bộ cho panel thu gọn, người vận hành không có màn hình xem lịch sử kết nối/ngắt kết nối theo trục thời gian (timeline).
@@ -65,6 +67,7 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 ## 3. STT 12 – Hệ thống phân quyền và gán quyền động (RBAC)
 
 ### [BUG-12-01] Lỗi chức năng phân quyền UI: Menu "Công việc" vẫn hiển thị khi thiếu quyền `cong_viec.doc`
+- **Trạng thái**: ĐÃ SỬA — canh bởi `tests/unit/dashboard/test_phan_quyen_dashboard_bug12.py`. Phần mô tả dưới đây giữ lại làm bằng chứng lúc phát hiện.
 - **Loại vấn đề**: Lỗi chức năng phân quyền giao diện (liên quan `TC-12-007`).
 - **Mức độ nghiêm trọng**: Medium (P1) - Lộ menu điều hướng trái quyền.
 - **Vị trí mã nguồn**: `dashboard/src/01b-dieu-huong.js` (`QUYEN_TAB["cv-ca-truc"]`).
@@ -73,6 +76,7 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 - **Hướng xử lý đề xuất**: Tách riêng hoặc kiểm tra đồng thời điều kiện hiển thị tab/menu Công việc gắn với quyền `cong_viec.doc`.
 
 ### [BUG-12-02] Lỗi chức năng phân quyền UI: Ô soạn tin nhắn, nút Gửi/đính kèm và nút Customer 360 không tự ẩn khi thiếu quyền
+- **Trạng thái**: ĐÃ SỬA — canh bởi `tests/unit/dashboard/test_phan_quyen_dashboard_bug12.py`. Phần mô tả dưới đây giữ lại làm bằng chứng lúc phát hiện.
 - **Loại vấn đề**: Lỗi chức năng phân quyền giao diện (liên quan `TC-12-007`).
 - **Mức độ nghiêm trọng**: Medium (P1) - Chưa vô hiệu hóa/ẩn thao tác trái quyền trên giao diện (Backend vẫn chặn HTTP 403).
 - **Vị trí mã nguồn**: `dashboard/src/03-hoi-thoai.js` (dòng 395–406, `#replyform`), `dashboard/src/03b-thanh-hoi-thoai.js` (dòng 143–144, `#open-contact`).
@@ -116,6 +120,7 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 - **Hướng xử lý đề xuất**: Bổ sung thanh tìm kiếm và bộ lọc trạng thái/vai trò ở đầu panel Nhân viên.
 
 ### [UX-13-02] Thiếu thao tác Đặt lại mật khẩu cho nhân viên từ màn hình quản trị
+- **Trạng thái**: ĐÃ SỬA — canh bởi `tests/integration/security/test_nhan_su_mat_khau_mo_khoa.py`. Phần mô tả dưới đây giữ lại làm bằng chứng lúc phát hiện.
 - **Mức độ nghiêm trọng**: Low/Medium (P2) - Vận hành nhân sự.
 - **Vị trí mã nguồn**: `dashboard/src/24-nhan-su.js` (`nsvDongNguoi`, `nsvFormNguoi`).
 - **Mô tả hiện tượng**: Quản trị viên tạo được mật khẩu ban đầu và sửa họ tên/email/vai trò, nhưng không có nút hỗ trợ đặt lại mật khẩu tạm nếu nhân viên quên mật khẩu (chỉ có cơ chế nhân viên tự đổi mật khẩu của bản thân).
@@ -204,23 +209,23 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 
 ### [GAP-17-01] Chưa hỗ trợ công cụ sửa đơn đã xác nhận (`sua_don`) cho AI Agent
 - **Mức độ nghiêm trọng**: Medium (P2) - Khoảng trống tính năng (BLOCKED tại `TC-17-007`).
-- **Vị trí mã nguồn**: `agent/core/uy_quyen.py` (`DANH_MUC["sua_don"]`, dòng 121–125; `CONG_CU_HANH_DONG`, dòng 151–154).
+- **Vị trí mã nguồn**: `agent/ai_agent/uy_quyen.py` (`DANH_MUC["sua_don"]`, dòng 121–125; `CONG_CU_HANH_DONG`, dòng 151–154).
 - **Mô tả hiện tượng**:
   Mục `sua_don` ("Sửa đơn đã xác nhận") hiển thị trong danh sách chính sách ủy quyền với `ho_tro=False` ("AI không có công cụ sửa đơn — chuyển nhân viên"). Hiện tại hệ thống chỉ hỗ trợ `tao_don_hang` và `xin_huy_don`, chưa có công cụ đề xuất sửa sản phẩm/số lượng/giá trị đơn hàng vào bảng `ai_de_xuat` để nhân viên duyệt như mô tả của `TC-17-007`.
 - **Hướng xử lý đề xuất**: Nếu nghiệp vụ cần quy trình AI đề xuất sửa đơn chờ duyệt, bổ sung công cụ `xin_sua_don` (tương tự `xin_huy_don`) và nhánh thực thi kiểm tra điều kiện trong `uy_quyen_ai.py`; nếu giữ nguyên thiết kế hiện tại (luôn chuyển nhân viên), cập nhật lại kỳ vọng của `TC-17-007`.
-- **Trạng thái (03.12.2026)**: ĐÃ XỬ LÝ. `sua_don` có đường thi hành (`ho_tro=True`), mặc định **Có phê duyệt**, KHÔNG đặt được Tự động (mã `muc_cho_phep` + CHECK ở migration `0070_sua_don_khong_tu_dong.sql`). AI vẫn chỉ tạo đề xuất (`de_xuat_sua_don`, mang vân tay đơn); người có `ai.duyet` + `don.sua`, đúng kênh, bấm Duyệt thì `agent/core/thuc_thi_sua_don.py` kiểm lại từ đầu rồi sửa Sales Order đã submit bằng «Update Items» của ERPNext (`update_child_qty_rate`), chép sang sổ đơn, giữ thêm/trả bớt kho nội bộ (sổ `sua_don`, `tra_hang` hoàn số ròng), ghi `don.sua` (trước/sau) và `ai.de_xuat.thuc_hien`. Không có nhánh huỷ-rồi-sửa (amend). Đơn Nháp, đã giao/lập hoá đơn/có phiếu giao-hoá đơn kể cả nháp, có vận đơn GHN/GHTK, khách đã trả trước, giá danh mục đã đổi, hoặc `ERP_LOAI` khác `erpnext` → `cho_xu_ly_thu_cong` (đường xác nhận thủ công giữ nguyên). Đơn đổi sau lúc đề xuất → không thi hành (`loi`, cần đề xuất mới).
+- **Trạng thái (03.12.2026)**: ĐÃ XỬ LÝ. `sua_don` có đường thi hành (`ho_tro=True`), mặc định **Có phê duyệt**, KHÔNG đặt được Tự động (mã `muc_cho_phep` + CHECK ở migration `0070_sua_don_khong_tu_dong.sql`). AI vẫn chỉ tạo đề xuất (`de_xuat_sua_don`, mang vân tay đơn); người có `ai.duyet` + `don.sua`, đúng kênh, bấm Duyệt thì `agent/commerce/thuc_thi_sua_don.py` kiểm lại từ đầu rồi sửa Sales Order đã submit bằng «Update Items» của ERPNext (`update_child_qty_rate`), chép sang sổ đơn, giữ thêm/trả bớt kho nội bộ (sổ `sua_don`, `tra_hang` hoàn số ròng), ghi `don.sua` (trước/sau) và `ai.de_xuat.thuc_hien`. Không có nhánh huỷ-rồi-sửa (amend). Đơn Nháp, đã giao/lập hoá đơn/có phiếu giao-hoá đơn kể cả nháp, có vận đơn GHN/GHTK, khách đã trả trước, giá danh mục đã đổi, hoặc `ERP_LOAI` khác `erpnext` → `cho_xu_ly_thu_cong` (đường xác nhận thủ công giữ nguyên). Đơn đổi sau lúc đề xuất → không thi hành (`loi`, cần đề xuất mới).
 
 ### [TEST-17-01] Kiểm thử đầu-cuối sửa đơn trên ERPNext thật
-- **Trạng thái (03.12.2026)**: ĐÃ CHẠY trên ERPNext 15.120 TEST của máy phát triển — `tests/test_sua_don_erp_e2e.py`, chỉ chạy khi `ERPNEXT_E2E=1` (máy khác/CI bỏ qua kèm lý do). Luồng: `_tao_don_hang` lên đơn (1 × KIEMTHU-SP-A + 2 × KIEMTHU-SP-B, Sales Order submit, `grand_total` 330.000) → AI đề xuất sửa A lên 3 → duyệt qua API → cùng tên Sales Order, `docstatus` 1, `grand_total` 630.000, `reserved_qty` tăng đúng 2; bấm Duyệt lần hai trả 409, ERP không đổi → `huy_don` trả kho nội bộ số ròng → huỷ Sales Order bên ERP (bước tay mà `huy_don` yêu cầu) → `docstatus` 2, giữ chỗ về như trước. CSDL riêng `kt_erp_e2e`, xoá sau khi chạy; mã KIEMTHU bị vô hiệu hoá lại.
+- **Trạng thái (03.12.2026)**: ĐÃ CHẠY trên ERPNext 15.120 TEST của máy phát triển — `tests/integration/commerce/test_sua_don_erp_e2e.py`, chỉ chạy khi `ERPNEXT_E2E=1` (máy khác/CI bỏ qua kèm lý do). Luồng: `_tao_don_hang` lên đơn (1 × KIEMTHU-SP-A + 2 × KIEMTHU-SP-B, Sales Order submit, `grand_total` 330.000) → AI đề xuất sửa A lên 3 → duyệt qua API → cùng tên Sales Order, `docstatus` 1, `grand_total` 630.000, `reserved_qty` tăng đúng 2; bấm Duyệt lần hai trả 409, ERP không đổi → `huy_don` trả kho nội bộ số ròng → huỷ Sales Order bên ERP (bước tay mà `huy_don` yêu cầu) → `docstatus` 2, giữ chỗ về như trước. CSDL riêng `kt_erp_e2e`, xoá sau khi chạy; mã KIEMTHU bị vô hiệu hoá lại.
 
 ### [GAP-17-02] AI chưa tạo được vận đơn và công việc (mục 14.3, 17.5)
-- **Trạng thái (06.12.2026)**: ĐÃ XỬ LÝ. Hai công cụ mới, `ho_tro=True`, mặc định **Tự động**, đặt được cả ba mức; duyệt đi qua bảng `THI_HANH` chung trong `agent/api/uy_quyen_ai.py`.
-  - `tao_van_don` (`agent/core/ai_van_don.py`): chỉ đơn của chính hội thoại; gọi `service.tao_van_don_co_khoa` — cùng bốn chốt và cùng khoá advisory với nút «Tạo vận đơn» ở màn Đơn hàng. Hãng không phải GHN/GHTK → lỗi rõ + chuyển nhân viên. Có phê duyệt → đề xuất; Duyệt thì kiểm lại (đơn, hội thoại, hãng) rồi mới gọi hãng. Nhân viên tạo vận đơn ở màn Đơn hàng thì thẻ đề xuất đóng.
-  - `tao_cong_viec` (`agent/core/ai_cong_viec.py`): việc nguồn `agent` có cờ `ai_chu_dong` (migration `0071_ai_tao_viec.sql`), gắn hội thoại, chưa phân công và báo người điều phối. Trùng tiêu đề (không phân biệt hoa thường/khoảng trắng) không tạo thêm; tối đa 3 việc mở mỗi hội thoại; việc kiểu «trả lời khách / chuyển nhân viên» bị từ chối (14.2 giữ nguyên: chuyển người không sinh việc). Resolve không đóng hộ việc AI tạo; yêu cầu huỷ đơn không ghi đè lên nó.
+- **Trạng thái (06.12.2026)**: ĐÃ XỬ LÝ. Hai công cụ mới, `ho_tro=True`, mặc định **Tự động**, đặt được cả ba mức; duyệt đi qua bảng `THI_HANH` chung trong `agent/api/ai/uy_quyen_ai.py`.
+  - `tao_van_don` (`agent/ai_agent/ai_van_don.py`): chỉ đơn của chính hội thoại; gọi `service.tao_van_don_co_khoa` — cùng bốn chốt và cùng khoá advisory với nút «Tạo vận đơn» ở màn Đơn hàng. Hãng không phải GHN/GHTK → lỗi rõ + chuyển nhân viên. Có phê duyệt → đề xuất; Duyệt thì kiểm lại (đơn, hội thoại, hãng) rồi mới gọi hãng. Nhân viên tạo vận đơn ở màn Đơn hàng thì thẻ đề xuất đóng.
+  - `tao_cong_viec` (`agent/ai_agent/ai_cong_viec.py`): việc nguồn `agent` có cờ `ai_chu_dong` (migration `0071_ai_tao_viec.sql`), gắn hội thoại, chưa phân công và báo người điều phối. Trùng tiêu đề (không phân biệt hoa thường/khoảng trắng) không tạo thêm; tối đa 3 việc mở mỗi hội thoại; việc kiểu «trả lời khách / chuyển nhân viên» bị từ chối (14.2 giữ nguyên: chuyển người không sinh việc). Resolve không đóng hộ việc AI tạo; yêu cầu huỷ đơn không ghi đè lên nó.
 - **Còn để ngỏ**: chưa có lưới mã chặn câu trả lời hứa «đã xong» — chỉ có mô tả công cụ và `ghi_chu` trả về; nên chạy lại eval nhóm tuân thủ.
 
 ### [NOTE-17-01] Các hành động ngoại lệ chưa có công cụ thực thi tự động (`ho_tro=False`)
-- **Phạm vi**: `hoan_tien`, `giam_gia`, `doi_tra` (`agent/core/uy_quyen.py`). `tao_van_don` và `tao_cong_viec` đã có công cụ — xem GAP-17-02.
+- **Phạm vi**: `hoan_tien`, `giam_gia`, `doi_tra` (`agent/ai_agent/uy_quyen.py`). `tao_van_don` và `tao_cong_viec` đã có công cụ — xem GAP-17-02.
 - **Ghi nhận**: Các hành động này được đánh dấu rõ `ho_tro=False` (không đặt mức Tự động được), AI chỉ ghi nhận yêu cầu (`xin_doi_tra`) hoặc chuyển nhân viên xử lý, không giả thành công.
 
 ---
@@ -229,7 +234,7 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 
 ### [UX-18-01] Nhật ký hệ thống hiển thị nhiều mã kỹ thuật thô và sự kiện nền lặp dày đặc (M18-01)
 - **Mức độ nghiêm trọng**: Medium (P2) - Trải nghiệm vận hành & tra cứu kiểm toán.
-- **Vị trí mã nguồn**: `agent/core/nhat_ky_kiem_toan.py` & `dashboard/src/27-nhat-ky.js`.
+- **Vị trí mã nguồn**: `agent/audit/nhat_ky_kiem_toan.py` & `dashboard/src/27-nhat-ky.js`.
 - **Mô tả hiện tượng**:
   Màn hình *Hệ thống & Nhật ký* ghi nhận đầy đủ dữ liệu phía Backend nhưng vẫn hiển thị nhiều mã kỹ thuật chưa dịch sang tiếng Việt thân thiện (ví dụ: `erp.ngat_mach`, `zalo_personal.tin_bo_qua`, `ly_do: khong_co_chu_va_khong_co_tep`) và các sự kiện nền lặp lại liên tục, làm loãng và khó theo dõi các hoạt động nghiệp vụ quan trọng của AI và nhân viên.
 - **Hướng xử lý đề xuất**: Bổ sung bảng ánh xạ nhãn tiếng Việt cho các mã kỹ thuật còn thiếu trong `nhat_ky_kiem_toan.py`, mặc định ẩn/gom nhóm các sự kiện nhiễu nền (hoặc thêm bộ lọc nhanh "Chỉ hiện hoạt động nghiệp vụ").
@@ -297,7 +302,7 @@ Danh sách ghi nhận các lỗi chức năng (BUG) và vấn đề trải nghi�
 ### [UX-19-03] Thông báo nội bộ chứa mã kỹ thuật thô và mô tả lập trình không thân thiện (M19-01 & M19-05)
 - **Loại vấn đề**: Trải nghiệm giao diện & Ngôn ngữ hiển thị (Copywriting / UX).
 - **Mức độ nghiêm trọng**: Low/Medium (P2) - Tính dễ hiểu cho nhân viên vận hành.
-- **Vị trí mã nguồn**: `agent/core/agent.py` (dòng 1115), `agent/omnichannel/xu_ly_tin_vao.py` (dòng 662), trường `thong_bao.noi_dung`.
+- **Vị trí mã nguồn**: `agent/ai_agent/agent.py` (dòng 1115), `agent/omnichannel/inbox/xu_ly_tin_vao.py` (dòng 662), trường `thong_bao.noi_dung`.
 - **Mô tả hiện tượng**:
   - Khi AI dừng bất thường hoặc chuyển giao hội thoại cho nhân viên, chuỗi `escalate_reason` từ mã nguồn Python (ví dụ: `"Model dừng bất thường (tool_calls)"` hoặc `"Độ tin cậy thấp (0.00)"`) được đưa nguyên văn vào trường `noi_dung` của bản ghi `thong_bao`.
   - Trên popup thông báo chuông, nhân viên CSKH nhìn thấy các dòng chữ như *"Model dừng bất thường (tool_calls)"* hoặc *"Độ tin cậy thấp (0.00)"*. Các thuật ngữ này mang tính kỹ thuật lập trình backend, gây hoang mang và không có ý nghĩa nghiệp vụ đối với nhân viên CSKH.

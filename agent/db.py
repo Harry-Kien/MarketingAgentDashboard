@@ -8,7 +8,7 @@ from typing import Any
 import asyncpg
 
 from agent.config import settings
-from agent.core import luot_ai
+from agent.ai_agent.observability import luot_ai
 from agent.migrations.runner import apply_all
 
 _pool: asyncpg.Pool | None = None
@@ -105,7 +105,7 @@ async def log_event(
 ) -> None:
     """Ghi nhật ký kiểm toán. Nếu `conn` được truyền vào, ghi trong transaction."""
     # Trong một lượt AI, mọi dòng tự mang mã lượt — nơi ghi không phải nhớ.
-    # Xem agent/core/luot_ai.py.
+    # Xem agent/ai_agent/observability/luot_ai.py.
     detail = luot_ai.gan_vao(detail, ref_id)
     if conn is not None:
         await execute(

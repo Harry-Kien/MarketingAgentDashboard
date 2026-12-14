@@ -2,7 +2,7 @@
 Gói cước và hạn mức của MỘT cửa hàng (mô hình silo: mỗi app một cửa hàng).
 
 Hạn mức nằm trong `.env` của cửa hàng, do mặt phẳng điều khiển đặt theo gói
-(`python -m scripts.cua_hang goi <ma> <ten_goi>`). 0 = không giới hạn — bản
+(`python -m scripts.deployment.cua_hang goi <ma> <ten_goi>`). 0 = không giới hạn — bản
 chạy một cửa hàng như hiện nay không đổi gì.
 
 VƯỢT HẠN MỨC KHÔNG ĐƯỢC LÀ IM LẶNG

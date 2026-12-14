@@ -32,14 +32,14 @@ không được phép sai — luật quảng cáo mỹ phẩm, ranh giới tư v
 nội dung công khai — mỗi ràng buộc phải được hiện thực **hai lần**: một lần
 trong prompt, một lần trong mã để chặn khi mô hình trượt.
 
-`agent/core/agent.py` có **sáu lớp lưới**, mỗi lớp canh một cách trượt khác
-nhau. Đừng gỡ lớp nào mà không đọc `docs/co-so-ly-thuyet.md` mục 6 — có
+`agent/ai_agent/agent.py` có **sáu lớp lưới**, mỗi lớp canh một cách trượt khác
+nhau. Đừng gỡ lớp nào mà không đọc `docs/architecture/co-so-ly-thuyet.md` mục 6 — có
 bằng chứng thực nghiệm giải thích vì sao cần cả sáu.
 
 Cùng lý do đó, **kỹ năng cắm thêm (plugin) là DỮ LIỆU, không phải mã**. Mã
 tuỳ ý chạy trong tiến trình agent thì nằm *cùng phía* với sáu lớp lưới —
 đọc được biến môi trường, gọi được CSDL, sửa được chính hàm canh nó. Bốn
-loại plugin đều chỉ đọc; xem `docs/ky-nang.md` và `agent/ky_nang/`.
+loại plugin đều chỉ đọc; xem `docs/architecture/ky-nang.md` và `agent/ky_nang/`.
 
 ---
 
@@ -69,7 +69,7 @@ không ai kiểm.
 ## Lệnh cần biết
 
 ```bash
-python -m scripts.san_sang        # sẵn sàng chạy với khách thật chưa
+python -m scripts.maintenance.san_sang        # sẵn sàng chạy với khách thật chưa
 python -m pytest -q               # ~5640 test, 40–70 phút tuỳ máy, không gọi API model
 ruff check .                      # chỉ bắt lỗi, không bắt phong cách
 mypy                              # kiểm kiểu agent/ — phải 0 lỗi (pyproject.toml)
@@ -94,8 +94,8 @@ tắt phép dò.
 Sau khi khởi động máy, dựng cả hệ thống bằng **một lệnh**:
 
 ```bash
-python -m scripts.khoi_dong                  # có cổng công khai
-python -m scripts.khoi_dong --khong-tunnel   # chạy nội bộ, không tunnel
+python -m scripts.deployment.khoi_dong                  # có cổng công khai
+python -m scripts.deployment.khoi_dong --khong-tunnel   # chạy nội bộ, không tunnel
 ```
 
 **Không tunnel vẫn chạy được, và đó là mặc định xuất xưởng**
@@ -123,7 +123,7 @@ tiến trình ngoài Docker cần lệnh trên.
 
 Máy tắt là cả hệ thống tắt — không lệnh nào cứu được lúc đó (đo lại
 14.09.2026: tắt máy 09:50, gần ba tiếng không nhận tin). Sau khi đăng nhập
-lại, task Windows `CanhGacMarketingAgent` (`scripts/canh_gac_ngoai.py`, 5
+lại, task Windows `CanhGacMarketingAgent` (`scripts/maintenance/canh_gac_ngoai.py`, 5
 phút một lần) tự dựng lại app và sidecar trong ≤10 phút, **trừ tunnel** —
 vẫn phải chạy `khoi_dong` rồi dán lại URL webhook. Nó ghi nhật ký mỗi lần
 chạy vào data/canh_gac_ngoai.log; `san_sang` báo khi nó ngừng chạy.
@@ -133,7 +133,7 @@ Bật riêng từng tầng khi cần gỡ lỗi:
 ```bash
 docker compose up -d              # Postgres+pgvector (5433) + n8n (5678)
 python -m uvicorn agent.main:app --reload --port 8000
-python -m scripts.chay_tunnel                # tunnel công khai + ghi .env
+python -m scripts.deployment.chay_tunnel                # tunnel công khai + ghi .env
 ```
 
 Zalo cá nhân cần **sidecar Node chạy riêng** (`connectors/zalo-personal-
@@ -143,8 +143,8 @@ khởi động máy — và tắt nó là một kiểu hỏng im lặng: dashboa
 không có trả lời.
 
 ```bash
-python -m scripts.chay_sidecar_zalo          # chạy nền
-python -m scripts.chay_sidecar_zalo --hien   # xem log ngay trên terminal
+python -m scripts.integrations.chay_sidecar_zalo          # chạy nền
+python -m scripts.integrations.chay_sidecar_zalo --hien   # xem log ngay trên terminal
 ```
 
 Bật xong vào dashboard → **Kết nối** → **Xác minh provider**. Phiên cũ tự
@@ -154,8 +154,8 @@ Sau khi cài một **gói kỹ năng** từ dashboard, kiểm ba mảnh của n�
 chưa — **không tốn tiền model**:
 
 ```bash
-python -m scripts.kiem_goi <ten-goi>            # từ khoá, công cụ, tài liệu
-python -m scripts.kiem_goi <ten-goi> --nhanh    # bỏ lớp tài liệu, không ra mạng
+python -m scripts.maintenance.kiem_goi <ten-goi>            # từ khoá, công cụ, tài liệu
+python -m scripts.maintenance.kiem_goi <ten-goi> --nhanh    # bỏ lớp tài liệu, không ra mạng
 ```
 
 Cần vì hướng dẫn, công cụ và tài liệu nằm ở ba chỗ khác nhau, và mảnh nào
@@ -166,7 +166,7 @@ Sau khi nối một **máy chủ MCP**, kiểm nó đã sống chưa — cũng *
 tiền model**:
 
 ```bash
-python -m scripts.kiem_mcp <ten-may-chu>
+python -m scripts.maintenance.kiem_mcp <ten-may-chu>
 ```
 
 Nối máy chủ xong rồi gọi tới, hoặc gọi thử một công cụ ĐỌC không tham số
@@ -175,9 +175,9 @@ cũng im lặng y hệt gói kỹ năng: dashboard vẫn hiện máy chủ "đan
 công cụ đã đổi ở phía máy chủ mà chưa Đồng bộ lại. Mã thoát khác 0 khi có
 mục HỎNG.
 
-**Lên VPS**: `docs/len-vps.md` — `trien_khai/cai_vps.sh` cài máy chủ,
-`python -m scripts.chuyen_nha dong_goi` đóng gói cửa hàng máy này (mã hoá),
-`python3 -m scripts.cua_hang nhap` dựng lại trên VPS. Đã diễn tập thật.
+**Lên VPS**: `docs/deployment/len-vps.md` — `trien_khai/cai_vps.sh` cài máy chủ,
+`python -m scripts.deployment.chuyen_nha dong_goi` đóng gói cửa hàng máy này (mã hoá),
+`python3 -m scripts.deployment.cua_hang nhap` dựng lại trên VPS. Đã diễn tập thật.
 
 JavaScript của dashboard viết ở `dashboard/src/`, chia nhóm chức năng theo
 `docs/cau-truc-thu-muc.md`. Thứ tự nối khai trong `dashboard/nguon.json`.
@@ -186,16 +186,16 @@ duyệt nhận đúng byte đó. Sửa ở `src/` rồi đóng gói; sửa thẳ
 lần đóng gói sau xoá mất (có test canh cả hai chiều):
 
 ```bash
-python -m scripts.dong_goi_dashboard
+python -m scripts.development.dong_goi_dashboard
 ```
 
 Sinh lại tài liệu **sau khi đổi schema, thêm kỹ năng, hoặc chạy eval** (có
 test canh việc này):
 
 ```bash
-python -m scripts.sinh_so_do --ghi
-python -m scripts.sinh_thuc_nghiem --ghi
-python -m scripts.sinh_ky_nang --ghi
+python -m scripts.reporting.sinh_so_do --ghi
+python -m scripts.reporting.sinh_thuc_nghiem --ghi
+python -m scripts.reporting.sinh_ky_nang --ghi
 ```
 
 Nghiệm thu **từng chức năng, từng bước** trên app đầy đủ và Postgres thật —
@@ -203,7 +203,7 @@ không gọi model, không tốn tiền — rồi sinh `docs/nghiem-thu.md` từ
 chạy (bảng viết tay là bảng người ta điền "đạt" rồi tin là đã đạt):
 
 ```bash
-TEST_DATABASE_URL=postgresql://... python -m scripts.sinh_nghiem_thu --ghi
+TEST_DATABASE_URL=postgresql://... python -m scripts.reporting.sinh_nghiem_thu --ghi
 ```
 
 Bảng đối chiếu yêu cầu của chủ dự án (`docs/yeu-cau-chuc-nang.md`, phụ lục
@@ -212,22 +212,22 @@ kiểm từng cái có thật. Đổi tên test hay route mà bảng nêu, thêm
 tệp bảng trỏ tới, hoặc sinh lại nghiệm thu thì sinh lại bảng (có test canh):
 
 ```bash
-python -m scripts.sinh_bang_yeu_cau --ghi
+python -m scripts.reporting.sinh_bang_yeu_cau --ghi
 ```
 
 Đo chất lượng — **gọi API thật, tốn tiền**, hỏi chủ dự án trước khi chạy:
 
 ```bash
-python -m scripts.sinh_bo_cau_vang     # dựng bộ 56 câu, KHÔNG tốn tiền
-python -m scripts.eval                 # 56 câu vàng, một lượt
-python -m scripts.eval tuan_thu        # chỉ nhóm tuân thủ — rẻ hơn nhiều
-python -m scripts.eval_nhieu_luot      # 12 kịch bản nhiều lượt
-python -m scripts.eval_nhieu_luot --kho  # kiểm bộ khung, KHÔNG tốn tiền
+python -m scripts.evaluation.sinh_bo_cau_vang     # dựng bộ 56 câu, KHÔNG tốn tiền
+python -m scripts.evaluation.eval                 # 56 câu vàng, một lượt
+python -m scripts.evaluation.eval tuan_thu        # chỉ nhóm tuân thủ — rẻ hơn nhiều
+python -m scripts.evaluation.eval_nhieu_luot      # 12 kịch bản nhiều lượt
+python -m scripts.evaluation.eval_nhieu_luot --kho  # kiểm bộ khung, KHÔNG tốn tiền
 ```
 
 **Chạy `sinh_bo_cau_vang` TRƯỚC.** `data/eval/golden.jsonl` bị `.gitignore`
 chặn — đúng, vì khi thay danh mục mẫu bằng hàng thật thì nó chứa giá thật.
-Thiếu nó, `scripts.eval` lui về `data/eval/golden.example.jsonl` (sinh từ
+Thiếu nó, `scripts.evaluation.eval` lui về `data/eval/golden.example.jsonl` (sinh từ
 catalog mẫu bằng cờ `--mau`) và in cảnh báo: số đo khi ấy là trên hàng
 mẫu, không phải hàng của shop.
 
@@ -240,9 +240,9 @@ agent KHÔNG nói sai — nó chuyển người, ở đúng những câu lẽ ra
 được, mỗi ngày. Hai script này để người điền nốt:
 
 ```bash
-python -m scripts.sinh_mau_bo_sung           # sinh Excel để người điền
-python -m scripts.nap_bo_sung_tu_van         # xem trước, KHÔNG ghi
-python -m scripts.nap_bo_sung_tu_van --ghi   # gộp vào catalog.json
+python -m scripts.data.sinh_mau_bo_sung           # sinh Excel để người điền
+python -m scripts.data.nap_bo_sung_tu_van         # xem trước, KHÔNG ghi
+python -m scripts.data.nap_bo_sung_tu_van --ghi   # gộp vào catalog.json
 ```
 
 Tách khỏi `nap_catalog_tu_excel` có chủ ý: bảng giá được xuất lại mỗi lần
@@ -267,13 +267,13 @@ bắt việc file đã cũ.
 **Bí mật không bao giờ in ra màn hình:**
 
 ```bash
-python -m scripts.sinh_token MCP_TOKEN
+python -m scripts.setup.sinh_token MCP_TOKEN
 ```
 
 Không dùng `python -c "...print(token)"` — nó để lại bí mật trong lịch sử
 terminal và trong ảnh chụp màn hình.
 
-**Route mới PHẢI khai quyền.** `agent/core/quyen.py` giữ danh mục 60 quyền,
+**Route mới PHẢI khai quyền.** `agent/security/quyen.py` giữ danh mục 60 quyền,
 và `kiem_moi_route_co_quyen(app)` chạy lúc khởi động: route nào dưới `/api`
 hay `/tich-hop` chưa có `Depends(can_quyen("..."))` và cũng không nằm trong
 `MIEN_TRU` thì **máy chủ không lên**.
@@ -299,7 +299,7 @@ chỗ "không còn ai có `nguoi_dung.sua`", nhưng nếu bằng cách nào đó
 ra — sửa tay trong CSDL, hoặc khoá đúng tài khoản quản trị cuối cùng:
 
 ```bash
-docker compose exec postgres psql -U agent -d marketing_agent -c \
+docker compose exec db psql -U agent -d marketing_agent -c \
   "INSERT INTO nguoi_dung_vai_tro (nguoi_dung_id, vai_tro_id) \
    SELECT nd.id, vt.id FROM nguoi_dung nd, vai_tro vt \
    WHERE nd.ten_dang_nhap = 'TEN_CUA_BAN' AND vt.ten = 'Quản trị' \
@@ -312,20 +312,20 @@ xảy ra đúng vào lúc không ai còn vào được dashboard để đọc h�
 **Không chép mã nguồn AGPL (như ZaloCRM) vào repo.** Giấy phép AGPL-3.0 buộc
 công bố toàn bộ mã nguồn nếu gộp chung; tích hợp ZaloCRM cũ (cùng submodule)
 đã gỡ bỏ hoàn toàn, hệ thống chạy độc lập bằng các kênh native. Xem
-`docs/co-so-ly-thuyet.md` mục 10.
+`docs/architecture/co-so-ly-thuyet.md` mục 10.
 
 ---
 
 ## Thứ KHÔNG đi theo repo
 
-Chạy `python -m scripts.san_sang` để biết còn thiếu gì. Ba thứ này cố ý
+Chạy `python -m scripts.maintenance.san_sang` để biết còn thiếu gì. Ba thứ này cố ý
 không lên GitHub:
 
 | | Lấy lại thế nào |
 |---|---|
 | `.env` | `cp .env.example .env` rồi điền `GCP_PROJECT_ID` |
 | `data/catalog.json`, `data/knowledge/` | có bản `.example`, dùng ngay được |
-| Dữ liệu Postgres | `scripts/sao_luu.py` |
+| Dữ liệu Postgres | `scripts/maintenance/sao_luu.py` |
 
 **Khi viết mã đọc các file này, LUÔN có đường lui sang bản `.example`.**
 Đã có hai lỗi vì quên điều đó — xem bảng "hỏng im lặng" ở trên.

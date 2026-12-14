@@ -25,7 +25,6 @@ không có lý do gì để ghi vào tài liệu gốc của chủ cửa hàng.
 """
 from __future__ import annotations
 
-import json
 import re
 import time
 from collections.abc import Callable
@@ -34,6 +33,12 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
+from agent import cau_hinh_dong
+from agent.tri_thuc.khoa_google import (
+    GoogleChuaCauHinh,
+    KhoaDichVu,
+    kiem_khoa,
+)
 
 KHOA_CAU_HINH = "GOOGLE_SERVICE_ACCOUNT_JSON"
 TOKEN_URI = "https://oauth2.googleapis.com/token"
@@ -56,10 +61,6 @@ TOI_DA_KY_TU = 400_000
 tao_client: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(timeout=30.0)  # noqa: E731
 
 
-class GoogleChuaCauHinh(RuntimeError):
-    """Chưa có khoá service account — tính năng tắt, không phải lỗi mạng."""
-
-
 class LoiGoogle(RuntimeError):
     """Lỗi gọi Google. `vinh_vien` = tệp đã bị xoá hoặc mất quyền."""
 
@@ -78,17 +79,9 @@ class TepNgoai:
     url: str
 
 
-@dataclass(slots=True)
-class KhoaDichVu:
-    client_email: str
-    private_key: str
-
-
 def doc_khoa(tho: str | None = None) -> KhoaDichVu:
     """Đọc và kiểm tệp khoá service account. Thiếu/hỏng thì nói rõ thiếu gì."""
     if tho is None:
-        from agent import cau_hinh_dong
-
         tho = cau_hinh_dong.lay(KHOA_CAU_HINH)
         loi = cau_hinh_dong.loi_doc(KHOA_CAU_HINH)
         if loi and not tho:
@@ -96,23 +89,7 @@ def doc_khoa(tho: str | None = None) -> KhoaDichVu:
             # hình" — báo nhầm thành chưa cấu hình là người ta dán lại khoá
             # mà không ai sửa khoá chủ.
             raise GoogleChuaCauHinh(f"Không đọc được khoá service account đã lưu: {loi}")
-    tho = (tho or "").strip()
-    if not tho:
-        raise GoogleChuaCauHinh(
-            "Chưa cấu hình service account Google (GOOGLE_SERVICE_ACCOUNT_JSON). "
-            "Dán tệp khoá JSON ở Trợ lý AI → Tri thức → Nguồn Google"
-        )
-    try:
-        d = json.loads(tho)
-    except ValueError as exc:
-        raise GoogleChuaCauHinh("Khoá service account không phải JSON hợp lệ") from exc
-    if not isinstance(d, dict) or d.get("type") != "service_account":
-        raise GoogleChuaCauHinh("Tệp JSON không phải khoá service account (type khác 'service_account')")
-    email = str(d.get("client_email") or "").strip()
-    khoa = str(d.get("private_key") or "")
-    if "@" not in email or "PRIVATE KEY" not in khoa:
-        raise GoogleChuaCauHinh("Khoá service account thiếu client_email hoặc private_key")
-    return KhoaDichVu(client_email=email, private_key=khoa)
+    return kiem_khoa(tho)
 
 
 def email_dich_vu() -> str | None:
@@ -137,6 +114,9 @@ _token: dict[str, Any] = {"gia_tri": None, "het": 0.0, "email": None}
 
 def xoa_cache_token() -> None:
     _token.update(gia_tri=None, het=0.0, email=None)
+
+
+cau_hinh_dong.dang_ky_huy_cache("google", lambda: xoa_cache_token(), khoa=(KHOA_CAU_HINH,))
 
 
 def _ky_assertion(khoa: KhoaDichVu, bay_gio: int) -> str:

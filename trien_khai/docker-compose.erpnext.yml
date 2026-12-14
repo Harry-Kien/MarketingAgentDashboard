@@ -2,7 +2,7 @@
 # repo (bản phát triển trên máy cá nhân):
 #
 #   · mật khẩu SINH NGẪU NHIÊN (trien_khai/erp/.env.erp, do
-#     `python3 -m scripts.cua_hang erp khoi_tao` tạo), không gõ cứng;
+#     `python3 -m scripts.deployment.cua_hang erp khoi_tao` tạo), không gõ cứng;
 #   · KHÔNG publish cổng nào — app cửa hàng gọi `cskh-erp-frontend:8080`
 #     qua mạng `cskh-nen`, người dùng vào qua Caddy (erp.<tên miền>, TLS);
 #   · có đủ worker hàng đợi + scheduler + websocket như bố cục chính thức
@@ -37,7 +37,7 @@ services:
       - --skip-character-set-client-handshake
       - --skip-innodb-read-only-compressed
     environment:
-      MYSQL_ROOT_PASSWORD: ${ERP_DB_MAT_KHAU:?chạy scripts.cua_hang erp khoi_tao trước}
+      MYSQL_ROOT_PASSWORD: ${ERP_DB_MAT_KHAU:?chạy scripts.deployment.cua_hang erp khoi_tao trước}
     volumes:
       - db:/var/lib/mysql
     networks: [erp]

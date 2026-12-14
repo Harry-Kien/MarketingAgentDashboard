@@ -44,7 +44,7 @@ Danh sách được nhớ lại, nên `cau_hinh_dong` gọi `quen_bi_mat()` mỗ
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 import logging
 import re
 
@@ -103,6 +103,17 @@ def che(van_ban: str, gia_tri_bi_mat: tuple[str, ...] = ()) -> str:
     return ra
 
 
+# Nơi khác giữ bí mật thì tự khai ở đây, thay vì tệp này nhập ngược từng nơi:
+# bộ che phải nằm DƯỚI mọi module, vì module nào cũng ghi log.
+_NGUON_BI_MAT: dict[str, Callable[[], Iterable[str]]] = {}
+
+
+def dang_ky_nguon_bi_mat(ten: str, doc: Callable[[], Iterable[str]]) -> None:
+    """Khai một nguồn bí mật (hàm trả các giá trị đang giữ) cho bộ che."""
+    _NGUON_BI_MAT[ten] = doc
+    LocBiMat._bi_mat = None
+
+
 def _gia_tri_bi_mat() -> tuple[str, ...]:
     """
     Các giá trị bí mật đang cấu hình, đủ dài để quét an toàn.
@@ -145,14 +156,10 @@ def _gia_tri_bi_mat() -> tuple[str, ...]:
         pass
 
     try:
-        from agent import cau_hinh_dong
-
-        for khoa, gt in cau_hinh_dong._gia_tri.items():
-            mo_ta = cau_hinh_dong.DANH_MUC.get(khoa)
-            if mo_ta is None or not mo_ta.bi_mat:
-                continue
-            if isinstance(gt, str) and len(gt) >= _DAI_TOI_THIEU:
-                ra.add(gt)
+        for nguon in tuple(_NGUON_BI_MAT.values()):
+            for gt in nguon():
+                if isinstance(gt, str) and len(gt) >= _DAI_TOI_THIEU:
+                    ra.add(gt)
     except Exception:  # noqa: BLE001
         pass
 

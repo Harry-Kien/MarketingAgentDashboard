@@ -69,7 +69,7 @@ def bo_qua_neu_khong_co_erpnext_kiemthu() -> None:
 # CSDL riêng tên `kiemthu`, KHÔNG phải `marketing_agent` (dữ liệu khách
 # thật) và cũng không phải `postgres` (CSDL quản trị, không có lược đồ).
 # Cùng cách CI làm: workflow trỏ `TEST_DATABASE_URL` vào một CSDL riêng rồi
-# chạy `scripts.dung_csdl_kiem_thu`.
+# chạy `scripts.setup.dung_csdl_kiem_thu`.
 #
 # Từng trỏ nhầm vào `/postgres` ở bản đầu, và hậu quả đúng kiểu đỏ-vì-hạ-
 # tầng: `relation "outbox_jobs" does not exist`. Test nào tạo CSDL mới qua
@@ -169,14 +169,14 @@ def dia_chi_csdl_kiem_thu() -> str | None:
         return None
 
     # Dựng CSDL và lược đồ — đúng việc CI làm bằng một bước riêng
-    # (`scripts.dung_csdl_kiem_thu`). Idempotent: migration có version nên
+    # (`scripts.setup.dung_csdl_kiem_thu`). Idempotent: migration có version nên
     # lần chạy sau không làm gì thêm.
     #
     # Tạo CSDL từ conftest nghe mạnh tay, nhưng fixture `csdl_kiem_thu`
     # vốn đã tạo và xoá CSDL `kt_<uuid>` trên đúng máy chủ này ở mỗi test.
     # Thêm một CSDL `kiemthu` cố định không phải là quyền mới.
     try:
-        from scripts.dung_csdl_kiem_thu import dung
+        from scripts.setup.dung_csdl_kiem_thu import dung
 
         asyncio.run(dung(_POSTGRES_COMPOSE))
     except Exception as e:
@@ -261,7 +261,7 @@ def nguoi_thu(*quyen: str, ten: str = "kt", **them) -> dict:
 
 def toan_quyen(ten: str = "qt", **them) -> dict:
     """Người có mọi quyền — tương đương vai trò `Quản trị`."""
-    from agent.core.quyen import QUYEN
+    from agent.security.quyen import QUYEN
 
     return nguoi_thu(*QUYEN, ten=ten, vai_tro="quan_tri", **them)
 
@@ -279,7 +279,7 @@ def csdl_kiem_thu():
     ngờ bộ test thay vì nghi ngờ mã.
 
     Bỏ qua khi thiếu `TEST_DATABASE_URL`, nhưng CI LUÔN có nó — xem
-    `tests/test_ci_co_postgres.py` và service postgres trong workflow. Nếu
+    `tests/unit/architecture/test_ci_co_postgres.py` và service postgres trong workflow. Nếu
     biến ấy biến mất khỏi CI thì test ở kia đỏ trước, nên việc bỏ qua ở đây
     không thể lặng lẽ thành vĩnh viễn.
     """
@@ -401,7 +401,7 @@ def app_that(csdl_kiem_thu, monkeypatch):
 async def _quan_tri(ten: str) -> tuple[UUID, str]:
     """Người thật + vai trò Quản trị + phiên. Trả (id, token)."""
     from agent import db
-    from agent.core import xac_thuc
+    from agent.security import xac_thuc
 
     nd = await db.fetchrow(
         "INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_bam, ho_ten, vai_tro) "
@@ -432,10 +432,10 @@ def _xoa_bo_dem_gioi_han():
     # Đệm chính sách ủy quyền AI (30 giây) cũng sống xuyên test, mà mỗi test
     # Postgres là một CSDL khác: không xoá thì mức một test vừa đặt lọt sang
     # test sau, và test ấy xanh/đỏ theo thứ tự chạy.
-    uq = sys.modules.get("agent.core.uy_quyen")
+    uq = sys.modules.get("agent.ai_agent.uy_quyen")
     if uq is not None:
         uq.xoa_dem()
-    mod = sys.modules.get("agent.api.webchat")
+    mod = sys.modules.get("agent.api.integrations.webchat")
     if mod is not None:
         for ten in ("GH_PHIEN_THEO_IP", "GH_TIN_THEO_KHACH", "GH_TIN_THEO_IP", "_GH_GHI_NHAT_KY"):
             gh = getattr(mod, ten, None)

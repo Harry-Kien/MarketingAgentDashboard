@@ -26,7 +26,7 @@ chết, kênh mất kết nối, sao lưu cũ — nhưng KHÔNG phát hiện đ�
 trình chết, vì lúc đó nó cũng chết theo.
 
 Muốn bắt cả trường hợp đó thì cần một tiến trình BÊN NGOÀI:
-`scripts/canh_gac_ngoai.py`, chạy bằng Task Scheduler hoặc cron.
+`scripts/maintenance/canh_gac_ngoai.py`, chạy bằng Task Scheduler hoặc cron.
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ import json
 
 import httpx
 
-from . import db, suc_khoe
-from .config import settings
+from agent import db, suc_khoe
+from agent.config import settings
 
 # Trạng thái lần kiểm trước. Giữ trong bộ nhớ là đủ: khởi động lại thì coi
 # như chưa biết gì, và lần kiểm đầu sẽ báo nếu đang hỏng.

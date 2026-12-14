@@ -5,7 +5,7 @@ VÌ SAO
 ------
 Đo 20.11.2026: mọi `attachments.storage_key` và payload gửi tệp trong outbox
 mang đường dẫn kiểu `D:\\Marketing Dasbhboard CSKH\\data\\products\\...`. Chuyển
-cửa hàng lên VPS Linux (`scripts.chuyen_nha`) là mọi ảnh sản phẩm đã gửi và
+cửa hàng lên VPS Linux (`scripts.deployment.chuyen_nha`) là mọi ảnh sản phẩm đã gửi và
 mọi tệp nhân viên gửi thành "Tệp không còn trên máy chủ" — không lỗi lúc
 chuyển, chỉ vỡ khi có người bấm xem.
 

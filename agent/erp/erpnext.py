@@ -4,7 +4,7 @@ Adapter ERPNext — REST của Frappe.
 CHƯA XÁC MINH TRÊN INSTANCE THẬT
 --------------------------------
 Dựng theo tài liệu Frappe. Tên DocType và tên trường ở bản ERPNext của bạn
-có thể khác. `python -m scripts.thu_erp` gọi thật và in ra thứ nó tìm thấy —
+có thể khác. `python -m scripts.integrations.thu_erp` gọi thật và in ra thứ nó tìm thấy —
 chạy nó TRƯỚC khi cho khách thật đi qua đường này.
 
 BA CÁI BẪY, CẢ BA ĐỀU HỎNG IM LẶNG
@@ -681,7 +681,7 @@ class NguonErpNext(TapPhuongThucErpNextV2):
         }
         doc = await self.doc_van_don(ma)
         if int(doc.get("docstatus") or 0) == 2 or str(doc.get("status") or "").strip().lower() == "cancelled":
-            from .hop_dong import DonERPDaHuy
+            from agent.erp.hop_dong import DonERPDaHuy
 
             raise DonERPDaHuy(
                 f"Sales Order {ma} trên ERPNext đã bị huỷ (docstatus=2), bỏ qua đồng bộ vận đơn."

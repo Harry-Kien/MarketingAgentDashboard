@@ -38,7 +38,7 @@ if ($envText -match "GCP_PROJECT_ID=your-gcp-project-id") {
 
 if ($Demo) {
     Write-Host "  Nap du lieu trinh dien..." -ForegroundColor Cyan
-    & $py -m scripts.demo_seed
+    & $py -m scripts.setup.demo_seed
 }
 
 Write-Host "[5/5] Chay ung dung tren http://localhost:8000" -ForegroundColor Green

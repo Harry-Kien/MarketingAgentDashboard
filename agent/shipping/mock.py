@@ -7,16 +7,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .base import BaseShippingProvider
-from .models import (
-    ClientCodeLookupResult,
-    CreateWaybillRequest,
-    CreateWaybillResult,
-    InternalShippingStatus,
-    TrackingResult,
-    TrackingTimelineItem,
-    WebhookEventResult,
-)
+from agent.shipping.base import BaseShippingProvider
+from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, TrackingTimelineItem, WebhookEventResult
 
 
 class MockShippingProvider(BaseShippingProvider):

@@ -20,7 +20,7 @@ from agent.channels.base import (THREAD_NHOM, THREAD_RIENG, ChannelAdapter,
                                  ConnectionCheck, Delivery, InboundMessage,
                                  la_ref_nhom, ref_nhom)
 from agent.channels.ten_khach import ten_nhom_du_phong
-from .ly_do_loi import chi_tiet_loi
+from agent.channels.ly_do_loi import chi_tiet_loi
 
 log = logging.getLogger("agent.zalo_personal")
 

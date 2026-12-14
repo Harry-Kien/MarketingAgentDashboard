@@ -15,7 +15,7 @@ VÌ SAO TỆP NÀY PHẢI THUẦN
 
 Nó chạy ở MỌI lần bấm Lưu. Một lời gọi mạng lọt vào đây là mỗi cú sửa
 bảng thành một lần ra ngoài, và một cú bấm Lưu có thể treo vì máy chủ
-khác đang chậm. `tests/test_ky_nang_cau_thu.py` canh bằng AST, cùng cách
+khác đang chậm. `tests/unit/skills/test_ky_nang_cau_thu.py` canh bằng AST, cùng cách
 canh ràng buộc chỉ-đọc của `chay.py`.
 
 Đó cũng là lý do chỉ `tra_bang` được khai câu thử: `_tra_bang` là hàm

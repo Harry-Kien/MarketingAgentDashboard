@@ -48,8 +48,8 @@ docker compose up -d
 Xong "Postgres đã chạy"
 
 Buoc 5 "Cơ sở dữ liệu và dữ liệu mẫu"
-& .\.venv\Scripts\python.exe -m scripts.demo_seed
-& .\.venv\Scripts\python.exe -m scripts.ingest
+& .\.venv\Scripts\python.exe -m scripts.setup.demo_seed
+& .\.venv\Scripts\python.exe -m scripts.data.ingest
 Xong "bảng, danh mục và kho tri thức đã nạp"
 
 Buoc 6 "Kiểm thử"
@@ -62,7 +62,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "`n=== CÒN LẠI, PHẢI LÀM BẰNG TAY ===" -ForegroundColor Yellow
 Write-Host @"
     1. Tài khoản đăng nhập dashboard:
-         .\.venv\Scripts\python.exe -m scripts.tao_tai_khoan admin "mật khẩu mạnh" --quan-tri
+         .\.venv\Scripts\python.exe -m scripts.setup.tao_tai_khoan admin "mật khẩu mạnh" --quan-tri
 
     2. Xác thực Google Cloud (cho model và embedding):
          gcloud auth application-default login

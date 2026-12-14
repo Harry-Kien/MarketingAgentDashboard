@@ -9,6 +9,7 @@ lặng, đúng khuôn đã cắn repo này bốn lần. Nổ to lúc khởi đ�
 """
 from __future__ import annotations
 
+from agent import cau_hinh_dong
 from agent.config import settings
 from agent.erp.cong import Cong
 from agent.erp.hop_dong import NguonERP
@@ -77,12 +78,14 @@ def bo_cong_sau_doi_cau_hinh() -> None:
     _cong = None
 
 
+cau_hinh_dong.dang_ky_huy_cache(
+    "erp", lambda: bo_cong_sau_doi_cau_hinh(), tien_to=("ERPNEXT_", "ERP_"))
+
+
 async def dong_bo_neu_can() -> None:
     """Đồng bộ cấu hình ERPNext từ CSDL ở đầu nghiệp vụ ERP (KN-08)."""
     if (settings.erp_loai or "tep").strip().lower() != "erpnext":
         return
-    from agent import cau_hinh_dong
-
     await cau_hinh_dong.dong_bo(nhom="erp")
 
 
@@ -90,6 +93,4 @@ def kiem_loi_neu_can() -> None:
     """Kiểm lỗi đọc/giải mã ERPNext trong RAM (0 truy vấn) sau khi lượt cha đã đồng bộ."""
     if (settings.erp_loai or "tep").strip().lower() != "erpnext":
         return
-    from agent import cau_hinh_dong
-
     cau_hinh_dong.kiem_loi(nhom="erp")

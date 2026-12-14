@@ -13,11 +13,11 @@
 
 | Mục | Nội dung cần có | Căn cứ |
 |---|---|---|
-| Bối cảnh | Shop mỹ phẩm VN bán qua Zalo/Facebook; nhân viên trả lời tay; luật quảng cáo mỹ phẩm và ranh giới tư vấn y tế | [Viết]; `docs/co-so-ly-thuyet.md` mục pháp lý |
+| Bối cảnh | Shop mỹ phẩm VN bán qua Zalo/Facebook; nhân viên trả lời tay; luật quảng cáo mỹ phẩm và ranh giới tư vấn y tế | [Viết]; `docs/architecture/co-so-ly-thuyet.md` mục pháp lý |
 | Bài toán | Tự động hoá CSKH đa kênh bằng LLM mà KHÔNG vi phạm luật quảng cáo và không tư vấn y tế ngoài thẩm quyền | [Viết] |
 | **Câu hỏi nghiên cứu** | **CH1.** Ràng buộc hiện thực trong mã (lớp lưới tất định) giảm tỉ lệ bỏ sót chuyển người bao nhiêu so với chỉ dựa vào prompt? **CH2.** Mỗi lớp lưới có bắt một kiểu trượt riêng mà lớp khác không bắt — tức xếp chồng có cần thiết? **CH3.** Hệ thống có giữ được tỉ lệ dùng từ cấm quảng cáo bằng 0 mà không chuyển người thừa quá mức? | [Đo] `docs/thuc-nghiem.md` mục 2.2, 2.4 |
-| Mục tiêu, phạm vi | Một cửa hàng, tiếng Việt, mỹ phẩm; đa kênh; không thay bác sĩ/dược sĩ | `README.md`, `docs/dua-vao-doanh-nghiep.md` |
-| **Đóng góp** | (1) Kiến trúc "ràng buộc nằm trong mã" với các lớp lưới tất định đo được bằng ablation; (2) phương pháp tài liệu sinh từ dữ liệu, có test canh tài liệu cũ; (3) hệ thống CSKH đa kênh vận hành được (RBAC hỏng-đóng, outbox bền vững, Customer 360 hoàn tác được) | [Có] `agent/core/agent.py::LOP_LUOI`, `scripts/sinh_*.py`, `agent/core/quyen.py` |
+| Mục tiêu, phạm vi | Một cửa hàng, tiếng Việt, mỹ phẩm; đa kênh; không thay bác sĩ/dược sĩ | `README.md`, `docs/deployment/dua-vao-doanh-nghiep.md` |
+| **Đóng góp** | (1) Kiến trúc "ràng buộc nằm trong mã" với các lớp lưới tất định đo được bằng ablation; (2) phương pháp tài liệu sinh từ dữ liệu, có test canh tài liệu cũ; (3) hệ thống CSKH đa kênh vận hành được (RBAC hỏng-đóng, outbox bền vững, Customer 360 hoàn tác được) | [Có] `agent/ai_agent/agent.py::LOP_LUOI`, `scripts/sinh_*.py`, `agent/security/quyen.py` |
 
 ## Chương 1 — Tổng quan và công trình liên quan
 
@@ -33,7 +33,7 @@
 
 ## Chương 2 — Cơ sở lý thuyết
 
-→ `docs/co-so-ly-thuyet.md` (đã có). Khi chuyển sang văn khóa luận: giữ mục
+→ `docs/architecture/co-so-ly-thuyet.md` (đã có). Khi chuyển sang văn khóa luận: giữ mục
 6 (các lớp lưới) làm trung tâm, rút gọn phần hướng dẫn vận hành.
 
 ## Chương 3 — Phân tích và thiết kế
@@ -41,15 +41,15 @@
 | Mục | Căn cứ |
 |---|---|
 | Kiến trúc tổng thể, sơ đồ CSDL | `docs/kien-truc.md` (sinh từ mã) |
-| Luồng một tin nhắn: webhook → inbox → agent → outbox | `agent/omnichannel/xu_ly_tin_vao.py::handle_inbound`, `agent/omnichannel/` |
-| Phân quyền hỏng-đóng | `agent/core/quyen.py`, `kiem_moi_route_co_quyen` |
-| Bảo mật | AES-256-GCM `agent/security/credential_vault.py`; scrypt + phiên băm `agent/core/xac_thuc.py`; HMAC webhook |
+| Luồng một tin nhắn: webhook → inbox → agent → outbox | `agent/omnichannel/inbox/xu_ly_tin_vao.py::handle_inbound`, `agent/omnichannel/` |
+| Phân quyền hỏng-đóng | `agent/security/quyen.py`, `kiem_moi_route_co_quyen` |
+| Bảo mật | AES-256-GCM `agent/security/credential_vault.py`; scrypt + phiên băm `agent/security/xac_thuc.py`; HMAC webhook |
 
 ## Chương 4 — Hiện thực
 
 | Mục | Căn cứ |
 |---|---|
-| Agent và sáu lớp lưới | `agent/core/agent.py` |
+| Agent và sáu lớp lưới | `agent/ai_agent/agent.py` |
 | Kênh | `agent/channels/`, `connectors/zalo-personal-sidecar` |
 | Dashboard | `dashboard/` |
 | Kiểm thử tất định, CI | `tests/`, `.github/workflows/kiem-thu.yml` (Postgres thật, clone sạch, độ phủ, sidecar) |
@@ -60,11 +60,11 @@
 | Mục | Trạng thái |
 |---|---|
 | Phương pháp, bộ câu vàng, tiêu chí chấm | [Có] `docs/thuc-nghiem.md` mục 2.1 |
-| Lặp có kiểm soát (≥5 lần, cùng commit) | [Đo] `python -m scripts.eval --lap 5` |
-| Đối chứng chỉ-prompt | [Đo] `python -m scripts.eval --chi-prompt --lap 5` |
-| Ablation từng lớp | [Đo] `python -m scripts.eval --tat-luoi <ma> --lap 3` cho từng lớp |
-| Bộ nhiều lượt | [Đo] `python -m scripts.eval_nhieu_luot` |
-| Thống kê | [Có] Wilson 95%, TB ± ĐLC — `scripts/sinh_thuc_nghiem.py` |
+| Lặp có kiểm soát (≥5 lần, cùng commit) | [Đo] `python -m scripts.evaluation.eval --lap 5` |
+| Đối chứng chỉ-prompt | [Đo] `python -m scripts.evaluation.eval --chi-prompt --lap 5` |
+| Ablation từng lớp | [Đo] `python -m scripts.evaluation.eval --tat-luoi <ma> --lap 3` cho từng lớp |
+| Bộ nhiều lượt | [Đo] `python -m scripts.evaluation.eval_nhieu_luot` |
+| Thống kê | [Có] Wilson 95%, TB ± ĐLC — `scripts/reporting/sinh_thuc_nghiem.py` |
 | Số liệu vận hành thật | [Đo] cần thời gian chạy thí điểm: số tin, tỉ lệ chuyển người, độ trễ p50/p95, chi phí/hội thoại |
 | Độ khách quan bộ vàng | [Viết] nhờ 1–2 người trong nghề gán nhãn độc lập một mẫu, báo hệ số kappa |
 
@@ -80,4 +80,4 @@
 
 - Bảng nghiệm thu chức năng (`docs/nghiem-thu.md`)
 - Kết quả eval đã ẩn danh (từ `data/eval/ket-qua-*.json`, bỏ giá thật nếu có)
-- Danh mục quyền (`agent/core/quyen.py`)
+- Danh mục quyền (`agent/security/quyen.py`)

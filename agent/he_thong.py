@@ -12,7 +12,7 @@ vững", vì các app dùng đường dẫn TUYỆT ĐỐI:
 Kết luận ấy đúng với cách làm hồi đó: viết lại HTML/CSS/JS đang bay qua để
 thêm tiền tố. Cách đó thật sự vỡ sau mỗi lần thượng nguồn nâng cấp.
 
-`agent/api/tich_hop.py` giải bằng đường khác: không viết lại gì cả, mà bám
+`agent/api/integrations/tich_hop.py` giải bằng đường khác: không viết lại gì cả, mà bám
 `Referer` để biết một request vào đường tuyệt đối thuộc về app nào. Thượng
 nguồn đổi đường dẫn thì vẫn chạy, vì lớp proxy không hề biết đường dẫn nào
 là hợp lệ.

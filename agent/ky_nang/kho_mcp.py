@@ -44,12 +44,12 @@ from urllib.parse import urlparse
 
 from agent import cau_hinh_dong, db
 from agent.cau_hinh_dong import VaultChuaSanSang
-from agent.core import thu_nghiem
+from agent.evaluation import thu_nghiem
 from agent.ky_nang import kho_ky_nang
 from agent.ky_nang import mcp_khach as mk
 
-# Xuất lại các hằng và `LoiMCP` để `agent/api/mcp_may_chu.py` và
-# `scripts/sinh_ky_nang.py`/`scripts/kiem_mcp.py` không phải `import
+# Xuất lại các hằng và `LoiMCP` để `agent/api/integrations/mcp_may_chu.py` và
+# `scripts/reporting/sinh_ky_nang.py`/`scripts/maintenance/kiem_mcp.py` không phải `import
 # mcp_khach` trực tiếp — bài kiểm AST ở `test_ky_nang_plugin.py` chặn đúng
 # việc đó (chỉ `kho_mcp.py` được nhập khẩu `mcp_khach`), vì mọi bí mật, hạn
 # mức và nhật ký của máy chủ MCP phải đi qua lớp này, không có đường tắt.
@@ -998,7 +998,7 @@ async def goi_cong_cu(bm, args) -> dict:
 async def kiem_may_chu_da_luu(ten: str) -> dict:
     """
     Kiểm một máy chủ MCP ĐÃ LƯU — nguồn dữ liệu duy nhất của
-    `scripts/kiem_mcp.py`.
+    `scripts/maintenance/kiem_mcp.py`.
 
     VÌ SAO GỘP MẠNG + BÍ MẬT VÀO ĐÂY, KHÔNG ĐỂ SCRIPT TỰ GỌI. `scripts/`
     không được nhập khẩu `mcp_khach` trực tiếp (bài kiểm AST ở
@@ -1077,8 +1077,8 @@ async def kiem_may_chu_da_luu(ten: str) -> dict:
 async def goi_cong_cu_da_luu(ten: str, ten_model: str) -> dict:
     """
     Gọi THẬT một công cụ đã lưu của máy chủ `ten`, dùng cho
-    `scripts/kiem_mcp.py` sau khi nó tự chọn công cụ (hàm thuần, xem
-    `chon_cong_cu_thu` ở `scripts/kiem_mcp.py`).
+    `scripts/maintenance/kiem_mcp.py` sau khi nó tự chọn công cụ (hàm thuần, xem
+    `chon_cong_cu_thu` ở `scripts/maintenance/kiem_mcp.py`).
 
     Đi qua ĐÚNG `goi_cong_cu` mà một lượt khách thật dùng — không phải một
     đường tắt riêng cho script kiểm — nên mọi chốt (máy chủ tắt, bí mật
@@ -1093,7 +1093,7 @@ async def goi_cong_cu_da_luu(ten: str, ten_model: str) -> dict:
     bm = doc_ban_mo_ta(_tu_jsonb(row["ban_mo_ta"]), tu_dong_bo=True)
 
     # Chốt GHI ở ĐÂY, TRƯỚC khi gọi — không chỉ nhờ `chon_cong_cu_thu` lọc
-    # bên `scripts/kiem_mcp.py`. Ràng buộc nằm trong mã hai lần: script chọn
+    # bên `scripts/maintenance/kiem_mcp.py`. Ràng buộc nằm trong mã hai lần: script chọn
     # công cụ là lớp thứ nhất (đọc kỹ để không tự gọi công cụ ghi), còn hàm
     # này là lớp thứ hai — ai gọi thẳng `goi_cong_cu_da_luu` sau này (REPL,
     # một script kiểm khác, một đường gọi thêm) mà quên lọc thì vẫn không

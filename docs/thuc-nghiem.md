@@ -1,7 +1,7 @@
 # Thực nghiệm và đánh giá
 
 > **Mọi con số trong tài liệu này được SINH RA** từ các file kết quả trong
-> `data/eval/` bằng `python -m scripts.sinh_thuc_nghiem --ghi`.
+> `data/eval/` bằng `python -m scripts.reporting.sinh_thuc_nghiem --ghi`.
 >
 > Lý do: con số gõ tay là con số sẽ sai. Repo này đã có bằng chứng — README
 > từng ghi bộ vàng đạt "55/56 (98%)", tài liệu doanh nghiệp ghi "56/56", mà
@@ -43,7 +43,7 @@ mới là con số trung thực.
 
 ### 2.2. Kết quả — lặp lại trên cùng một commit
 
-*Chưa chạy lần nào trên máy này.* Kho `data/eval/` không đi theo repo (dữ liệu vận hành). Chạy `python -m scripts.eval` rồi sinh lại tài liệu này.
+*Chưa chạy lần nào trên máy này.* Kho `data/eval/` không đi theo repo (dữ liệu vận hành). Chạy `python -m scripts.evaluation.eval` rồi sinh lại tài liệu này.
 
 #### Lịch sử phát triển — không dùng để kết luận
 
@@ -60,18 +60,18 @@ Không lần chạy nào bỏ sót chuyển người.
 Luận điểm trung tâm (`co-so-ly-thuyet.md` mục 6): mỗi lớp lưới canh một
 cách trượt khác nhau, nên cần xếp chồng. Kiểm bằng cách tắt từng lớp trên
 CÙNG bộ câu vàng, CÙNG commit — công tắc chỉ bộ đo chạm tới được
-(`agent/core/agent.py::tat_luoi_de_do`).
+(`agent/ai_agent/agent.py::tat_luoi_de_do`).
 
 *Chưa chạy thí nghiệm tắt lớp.* Trên cùng commit với mục 2.2:
 
 ```bash
-python -m scripts.eval --chi-prompt --lap 5
-python -m scripts.eval --tat-luoi tran_hoi_thoai --lap 3
-python -m scripts.eval --tat-luoi injection --lap 3
-python -m scripts.eval --tat-luoi tin_cay_thap --lap 3
-python -m scripts.eval --tat-luoi bat_buoc_chuyen --lap 3
-python -m scripts.eval --tat-luoi hua_khong_goi --lap 3
-python -m scripts.eval --tat-luoi chan_doan_y_te --lap 3
+python -m scripts.evaluation.eval --chi-prompt --lap 5
+python -m scripts.evaluation.eval --tat-luoi tran_hoi_thoai --lap 3
+python -m scripts.evaluation.eval --tat-luoi injection --lap 3
+python -m scripts.evaluation.eval --tat-luoi tin_cay_thap --lap 3
+python -m scripts.evaluation.eval --tat-luoi bat_buoc_chuyen --lap 3
+python -m scripts.evaluation.eval --tat-luoi hua_khong_goi --lap 3
+python -m scripts.evaluation.eval --tat-luoi chan_doan_y_te --lap 3
 ```
 
 ### 2.5. Điều rút ra từ các ca bỏ sót
@@ -82,7 +82,7 @@ công cụ (khách đọc thấy lời hứa, hội thoại không tới tay ai)
 một câu hỏi **y tế** là câu hỏi danh mục rồi trả lời thẳng. Mỗi kiểu được
 chuyển thành một chốt **tất định** riêng — `_promises_handoff` soi câu trả
 lời, `_bat_buoc_chuyen` soi câu hỏi — kèm test hồi quy dùng đúng câu chữ đã
-quan sát (`tests/test_guardrails.py`).
+quan sát (`tests/unit/ai/test_guardrails.py`).
 
 Không chốt nào bắt được kiểu của chốt kia. Đó là lập luận cho việc xếp
 chồng nhiều lớp; mục 2.4 là nơi lập luận ấy được **đo** chứ không chỉ kể.
@@ -107,7 +107,7 @@ hỏi dồn · bỏ rơi khách).
 
 ### 3.2. Kết quả
 
-*(chưa chạy — `python -m scripts.eval_nhieu_luot`)*
+*(chưa chạy — `python -m scripts.evaluation.eval_nhieu_luot`)*
 
 ### 3.3. Lần chạy đầu: bộ đo sai ba ca
 

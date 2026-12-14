@@ -40,7 +40,7 @@ from typing import Any
 from uuid import UUID
 
 from agent import db
-from agent.core import rag
+from agent.tri_thuc import rag
 from agent.tri_thuc import google_api, kd01
 
 WORKER = "tri-thuc-google"

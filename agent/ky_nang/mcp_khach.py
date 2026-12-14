@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 import httpx2
 
 from agent.config import settings
-from agent.core import phong_thu
+from agent.ai_agent.playground import phong_thu
 
 # Trần cứng của cả đợt MCP. Chúng nằm ở tệp thuần mạng này — không phải ở
 # `kho_mcp.py` — để có ĐÚNG MỘT chỗ đọc ra được "agent chịu đựng máy chủ

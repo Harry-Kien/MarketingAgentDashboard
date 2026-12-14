@@ -24,7 +24,7 @@ App Frappe mỏng cài đặt lên ERPNext `15.120.0` / Frappe `15.118.0` mà **
 ## 2. Cài đặt idempotent trên môi trường kiểm thử
 
 ```bash
-.venv/bin/python -m scripts.cai_dat_cskh_commerce
+.venv/bin/python -m scripts.setup.cai_dat_cskh_commerce
 ```
 
 - Script kiểm tra cô lập 5 lớp (`assert_poc_isolation`), cài đặt `cskh_commerce` vào toàn bộ container Python (`backend`, `queue-short`, `queue-long`, `scheduler`) và `configurator`, cấu hình `Custom DocPerm`, vai trò, service user, `site_config.json`, bảng kiểm toán `DA-06` và khởi động lại worker.

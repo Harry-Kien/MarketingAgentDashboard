@@ -1,11 +1,11 @@
 """
 Khai báo cho NGƯỜI đọc về từng kỹ năng có sẵn.
 
-`TOOLS` trong `agent/core/tools.py` viết cho MODEL: nó nói công cụ làm gì và
+`TOOLS` trong `agent/ai_agent/tools.py` viết cho MODEL: nó nói công cụ làm gì và
 nhận tham số nào. Sổ này viết cho NGƯỜI VẬN HÀNH: công cụ này rủi ro tới
 đâu, nó cần hệ thống ngoài nào, và tắt nó đi thì mất gì.
 
-Hai danh sách rời nhau thì sớm muộn lệch — nên `tests/test_ky_nang.py` bắt
+Hai danh sách rời nhau thì sớm muộn lệch — nên `tests/unit/skills/test_ky_nang.py` bắt
 mọi công cụ trong `TOOLS` phải có khai báo ở đây, và ngược lại. Thêm công cụ
 mà quên khai báo là test đỏ ngay, không phải phát hiện lúc vận hành.
 """

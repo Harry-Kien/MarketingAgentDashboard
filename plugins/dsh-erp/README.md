@@ -38,7 +38,7 @@ client thì bỏ hẳn `src/index.ts`."* Điều kiện đó nay đúng, nên xo
 ### 1. Bật MCP ở hệ thống này
 
 ```bash
-python -m scripts.sinh_token MCP_TOKEN
+python -m scripts.setup.sinh_token MCP_TOKEN
 ```
 
 Lệnh này ghi token vào `.env` và **không in ra màn hình** — cố ý, để bí mật
@@ -123,7 +123,7 @@ Gemini/Vertex mà agent chăm sóc khách đang dùng.
 ## Nối được thì thấy gì
 
 7 công cụ, đều chỉ ĐỌC. Danh sách nguồn sự thật là `agent/mcp_server.py`; bảng dưới chỉ
-để đọc, và `tests/test_plugin_dsh_erp.py` canh hai bên không trôi.
+để đọc, và `tests/unit/platform/test_plugin_dsh_erp.py` canh hai bên không trôi.
 
 | Nhóm | Công cụ |
 |---|---|
@@ -135,7 +135,7 @@ Gemini/Vertex mà agent chăm sóc khách đang dùng.
 ### Không có công cụ nào chốt đơn, và đó là ràng buộc
 
 dsh là **một agent runtime khác**. Nó không đi qua năm lớp lưới tuân thủ
-trong `agent/core/agent.py`, không có trần chi phí, không có lưới an toàn
+trong `agent/ai_agent/agent.py`, không có trần chi phí, không có lưới an toàn
 chuyển người.
 
 Cho nó quyền chốt đơn hay nhắn tin cho khách là giao chìa khoá cho một người

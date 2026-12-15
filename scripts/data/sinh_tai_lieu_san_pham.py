@@ -68,7 +68,7 @@ def main() -> int:
         return 1
 
     dau = [
-        "# Hướng dẫn dùng từng sản phẩm Aurora Skin",
+        f"# Hướng dẫn dùng từng sản phẩm {data.get('thuong_hieu') or 'của cửa hàng'}",
         "",
         "Tài liệu này được SINH RA từ `data/catalog.json`, không viết tay.",
         "Đổi danh mục thì chạy lại `python -m scripts.data.sinh_tai_lieu_san_pham`.",

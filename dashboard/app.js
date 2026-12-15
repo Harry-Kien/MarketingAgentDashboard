@@ -29,6 +29,13 @@ let inboxRefreshTimer = null;
 
 /* ---------------- tiện ích ---------------- */
 
+/* Bỏ dấu để tìm: người gõ "xoa" phải thấy "Xoá vĩnh viễn…". Mọi ô lọc tại
+   chỗ dùng hàm này; máy chủ làm cùng việc ở agent/core/tim_chu.py. */
+function khongDau(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d").toLowerCase().trim();
+}
+
 async function api(path, options = {}) {
   const res = await fetch("/api" + path, {
     headers: { "Content-Type": "application/json" },
@@ -2378,7 +2385,7 @@ async function loadThread(id) {
         try {
           const r = await guiTuKhungSoan(id, text, laGhiChu);
           if (laGhiChu) toast("Đã lưu ghi chú nội bộ — khách không thấy.");
-          else toast(r.ok ? "Đã gửi." : "Không gửi được: " + r.detail, !r.ok);
+          else toast(r.ok ? "Đang gửi cho khách — xem trạng thái dưới tin." : "Không gửi được: " + r.detail, !r.ok);
           ev.target.reset();
           if (state.nhapTheoHoiThoai) {
             delete state.nhapTheoHoiThoai[laGhiChu ? `${id}:ghichu` : String(id)];
@@ -3153,7 +3160,8 @@ async function loadContacts() {
     : loc === "vo_chu" ? !c.owner_user_id
     : true);
   state.danhSachKhach = contacts;
-  $("#c-khachhang").textContent = contacts.length || "";
+  // Thanh bên là TỔNG số khách; đang tìm hay lọc thì giữ số cũ.
+  if (!state.contactQuery && !idsNhan.length) $("#c-khachhang").textContent = contacts.length || "";
 
   const demToi = contacts.filter((c) => c.owner_user_id && c.owner_user_id === state.toiId).length;
   const demVoChu = contacts.filter((c) => !c.owner_user_id).length;
@@ -5178,7 +5186,7 @@ function khoCapNhatChip(k) {
 }
 
 function khoLocSanPham(ds) {
-  const q = (khoState.q || "").trim().toLowerCase();
+  const q = khongDau(khoState.q);
   const cat = khoState.category || "all";
   const st = khoState.status || "all";
   return ds.filter((x) => {
@@ -5187,8 +5195,7 @@ function khoLocSanPham(ds) {
     if (st === "con_hang" && x.so_luong === 0) return false;
     if (cat !== "all" && (x.loai || "") !== cat) return false;
     if (q) {
-      const hit = String(x.ma || "").toLowerCase().includes(q)
-        || String(x.ten || "").toLowerCase().includes(q);
+      const hit = khongDau(x.ma).includes(q) || khongDau(x.ten).includes(q);
       if (!hit) return false;
     }
     return true;
@@ -5899,10 +5906,6 @@ const donTao = {
 
 /* ---------------- quyền & điều kiện hiển thị ---------------- */
 
-function _boDauTim(s) {
-  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
-}
-
 function htHopLeTaoDon(c) {
   if (!c || !c.id) return false;
   if ((typeof laNhom === "function" && laNhom(c)) || Number(c.thread_type) === 1) return false;
@@ -6111,10 +6114,10 @@ function _donTaoVeDanhSachSp() {
 }
 
 function _donTaoLocSp(tuKhoa) {
-  const q = _boDauTim(tuKhoa);
+  const q = khongDau(tuKhoa);
   const ds = donTao.danhMuc || [];
   if (!q) return ds.slice(0, 12);
-  return ds.filter((sp) => _boDauTim(sp.ma).includes(q) || _boDauTim(sp.ten).includes(q) || _boDauTim(sp.loai).includes(q)).slice(0, 12);
+  return ds.filter((sp) => khongDau(sp.ma).includes(q) || khongDau(sp.ten).includes(q) || khongDau(sp.loai).includes(q)).slice(0, 12);
 }
 
 function _donTaoVeGoiYSp() {
@@ -9007,12 +9010,21 @@ function startInboxStream() {
   /* Mọi sự kiện SLA máy chủ phát (agent/omnichannel/sla.py) phải có ở đây:
      thiếu `sla.resolution_breached` là hội thoại trễ hạn giải quyết chỉ hiện
      ra ở nhịp 6 giây sau — hoặc không bao giờ, khi tab đang ở màn khác. */
-  ["message.created", "message.sent", "conversation.updated", "conversation.takeover",
-    "conversation.released", "conversation.priority_changed",
+  /* Và mọi sự kiện gửi tin của outbox: thiếu chúng thì nhãn "Đang gửi" đứng
+     yên sau khi tin đã tới khách, và tin CHẾT cũng không hiện ngay. Hai
+     chiều khớp nhau: tests/unit/dashboard/test_su_kien_hop_thu_khop.py. */
+  ["message.created", "outbox.queued", "outbox.sent", "outbox.retry", "outbox.dead",
+    "outbox.retried", "outbox.cancelled",
+    "conversation.updated", "conversation.takeover", "conversation.released",
+    "conversation.assigned", "conversation.che_do", "conversation.priority_changed",
     "sla.first_response_warning", "sla.first_response_breached",
     "sla.resolution_warning", "sla.resolution_breached",
     "sla.handover_response_warning", "sla.handover_response_breached"]
     .forEach((topic) => stream.addEventListener(topic, schedule));
+  /* Luồng bắt đầu từ sự kiện MỚI NHẤT lúc nối, nên thứ xảy ra giữa lượt tải
+     trang và lúc nối (hoặc trong lúc rớt mạng) không được phát lại. Nối xong
+     thì tải lại một lượt để lấp khe ấy. */
+  stream.addEventListener("open", schedule);
   /* Màn Phân tích không theo nhịp 6 giây; sự kiện SLA mới thì đánh dấu để
      lần tới mở màn (hoặc đang mở) tính lại. */
   ["sla.first_response_breached", "sla.resolution_breached",
@@ -17034,8 +17046,8 @@ function _plVe() {
   const p = $("#phanLoaiPop");
   if (!m || !p) return;
   const L = LOAI_NHAN[m.loai];
-  const tim = m.tim.trim().toLowerCase();
-  const ds = m.ds.filter((n) => !tim || n.ten.toLowerCase().includes(tim));
+  const tim = khongDau(m.tim);
+  const ds = m.ds.filter((n) => !tim || khongDau(n.ten).includes(tim));
   const muc = ds.map((n) => {
     const co = m.gan.has(String(n.id));
     return `<button type="button" class="pl-pop__muc" role="menuitemcheckbox" aria-checked="${co}"
@@ -18789,13 +18801,6 @@ function nsvNgay(iso) {
   }) : "—";
 }
 
-/* Bỏ dấu để tìm: người gõ "xoa" phải thấy "Xoá vĩnh viễn…". Gõ tiếng Việt có
-   dấu trên điện thoại chậm, và một ô tìm bắt gõ đúng dấu là ô tìm hỏng. */
-function nsvBoDau(s) {
-  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
-}
-
 /* ---------------- quyền nhạy cảm (danh sách ở máy chủ: QUYEN_NHAY_CAM) ---------------- */
 
 function nsvLaNhayCam(ma) {
@@ -18868,7 +18873,7 @@ function nsvBangQuyen(dangCo, khoa = false) {
         ${khoa ? "" : `<button type="button" class="btn btn--sm btn--ghost nsv-nhom__ca"
           data-nsv-ca-nhom="${esc(g.ma)}">chọn / bỏ cả nhóm</button>`}</summary>
       ${g.quyen.map((q) => `<label class="quyen__o${nsvLaNhayCam(q.ma) ? " is-nhay-cam" : ""}"
-          title="Mã: ${esc(q.ma)}" data-nsv-tim="${esc(nsvBoDau(`${q.nhan} ${q.ma} ${g.ten}`))}">
+          title="Mã: ${esc(q.ma)}" data-nsv-tim="${esc(khongDau(`${q.nhan} ${q.ma} ${g.ten}`))}">
         <input type="checkbox" name="quyen" value="${esc(q.ma)}"${co.has(q.ma) ? " checked" : ""}${khoa ? " disabled" : ""}>
         <span>${esc(q.nhan)}</span>${nsvTheNhayCam(q.ma)}</label>`).join("")}
     </details>`;
@@ -18899,7 +18904,7 @@ function nsvDemLai(mt) {
 }
 
 function nsvLocQuyen(mt, chu) {
-  const k = nsvBoDau(chu).trim();
+  const k = khongDau(chu).trim();
   let thay = 0;
   $$("[data-nsv-nhom]", mt).forEach((g) => {
     let co = 0;
@@ -19384,8 +19389,8 @@ function nsvDongNguoi(n) {
 
 function nsvHopLoc(n) {
   if (nsvLoc.chu) {
-    const k = nsvBoDau(nsvLoc.chu).trim();
-    const chu = nsvBoDau([n.ho_ten, n.ten_dang_nhap, n.email, ...(n.vai_tro_ten || [])].join(" "));
+    const k = khongDau(nsvLoc.chu).trim();
+    const chu = khongDau([n.ho_ten, n.ten_dang_nhap, n.email, ...(n.vai_tro_ten || [])].join(" "));
     if (!chu.includes(k)) return false;
   }
   if (nsvLoc.vai === "__chua__" && (n.vai_tro_ten || []).length) return false;
@@ -24939,11 +24944,11 @@ document.addEventListener("click", async (e) => {
     }
 
     function veDanhSachUomHtml(uomDangChon) {
-      const tk = (spState.modal.uomTim || "").trim().toLowerCase();
+      const tk = khongDau(spState.modal.uomTim);
       const ds = (spState.boChon.uoms || []).filter((u) => {
         const ma = String(u.name || "");
         const ten = String(u.uom_name || ma);
-        return !tk || ma.toLowerCase().includes(tk) || ten.toLowerCase().includes(tk);
+        return !tk || khongDau(ma).includes(tk) || khongDau(ten).includes(tk);
       });
       if (!ds.length) return '<span class="hint" style="padding:6px 8px">Không tìm thấy đơn vị tính phù hợp</span>';
       return ds.slice(0, 120).map((u) => {
@@ -26035,12 +26040,12 @@ document.addEventListener("click", async (e) => {
       if (scope !== "item" && scope !== "category") return "";
       const laItem = scope === "item";
       const tapChon = laItem ? kmState.modal.chonItems : kmState.modal.chonGroups;
-      const tk = (kmState.modal.tuKhoaDoiTuong || "").trim().toLowerCase();
+      const tk = khongDau(kmState.modal.tuKhoaDoiTuong);
       const nguon = laItem
         ? (kmState.boChon.items || []).map((it) => ({ val: String(it.item_code), nhan: `${it.item_code} — ${it.item_name || it.item_code}` }))
         : (kmState.boChon.item_groups || []).map((g) => ({ val: String(g.name), nhan: `${g.item_group_name || g.name}${Number(g.is_group || 0) === 1 ? " (nhóm)" : ""}` }));
 
-      const dsLoc = nguon.filter((m) => !tk || m.nhan.toLowerCase().includes(tk)).slice(0, 80);
+      const dsLoc = nguon.filter((m) => !tk || khongDau(m.nhan).includes(tk)).slice(0, 80);
       const tags = [...tapChon].map((v) => `
         <span class="tag tag--plain">
           <span>${esc(v)}</span>

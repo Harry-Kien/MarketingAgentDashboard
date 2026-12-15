@@ -31,7 +31,7 @@ Hai lý do, cả hai đều thật:
 
   Tiền — `SYSTEM` là phần được cache theo prefix. Mỗi hồ sơ một `SYSTEM`
   khác nhau nghĩa là mỗi kênh một điểm cache riêng, và cache prefix chết
-  với mọi request. Cùng lý lẽ đã ghi cho gói kỹ năng ở `agent.py` dòng ~456.
+  với mọi request. Cùng lý lẽ đã ghi cho gói kỹ năng ở `agent.py` (`_ghep_huong_dan_goi`).
 """
 from __future__ import annotations
 

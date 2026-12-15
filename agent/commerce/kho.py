@@ -30,6 +30,7 @@ from __future__ import annotations
 from typing import Any
 
 from agent import db
+from agent.core.tim_chu import bo_dau, mau_tim, sql_chua
 
 # Dưới mức này thì cảnh báo trên dashboard. Không phải con số khoa học —
 # nó là "đủ để kịp nhập thêm trước khi hết", và mỗi ngành một khác.
@@ -730,21 +731,14 @@ async def so_bien_dong_bang(
 
     q_sach = (q or "").strip()
     if q_sach:
-        q_low = q_sach.lower()
-        ma_khop_ten = [ma for ma, ten in ten_map.items() if q_low in ten.lower()]
-        args.append(f"%{q_sach}%")
-        p_like = f"${len(args)}"
+        q_gap = bo_dau(q_sach)
+        ma_khop_ten = [ma for ma, ten in ten_map.items() if q_gap in bo_dau(ten)]
+        args.append(mau_tim(q_sach))
+        khop = [sql_chua(cot, f"${len(args)}") for cot in ("ma", "ma_don", "ghi_chu")]
         if ma_khop_ten:
             args.append(ma_khop_ten)
-            where.append(
-                f"(ma ILIKE {p_like} OR COALESCE(ma_don, '') ILIKE {p_like} "
-                f"OR COALESCE(ghi_chu, '') ILIKE {p_like} OR ma = ANY(${len(args)}::text[]))"
-            )
-        else:
-            where.append(
-                f"(ma ILIKE {p_like} OR COALESCE(ma_don, '') ILIKE {p_like} "
-                f"OR COALESCE(ghi_chu, '') ILIKE {p_like})"
-            )
+            khop.append(f"ma = ANY(${len(args)}::text[])")
+        where.append("(" + " OR ".join(khop) + ")")
 
     ld = (ly_do or "all").strip()
     if ld and ld != "all":

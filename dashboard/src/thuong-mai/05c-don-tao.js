@@ -20,10 +20,6 @@ const donTao = {
 
 /* ---------------- quyền & điều kiện hiển thị ---------------- */
 
-function _boDauTim(s) {
-  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
-}
-
 function htHopLeTaoDon(c) {
   if (!c || !c.id) return false;
   if ((typeof laNhom === "function" && laNhom(c)) || Number(c.thread_type) === 1) return false;
@@ -232,10 +228,10 @@ function _donTaoVeDanhSachSp() {
 }
 
 function _donTaoLocSp(tuKhoa) {
-  const q = _boDauTim(tuKhoa);
+  const q = khongDau(tuKhoa);
   const ds = donTao.danhMuc || [];
   if (!q) return ds.slice(0, 12);
-  return ds.filter((sp) => _boDauTim(sp.ma).includes(q) || _boDauTim(sp.ten).includes(q) || _boDauTim(sp.loai).includes(q)).slice(0, 12);
+  return ds.filter((sp) => khongDau(sp.ma).includes(q) || khongDau(sp.ten).includes(q) || khongDau(sp.loai).includes(q)).slice(0, 12);
 }
 
 function _donTaoVeGoiYSp() {

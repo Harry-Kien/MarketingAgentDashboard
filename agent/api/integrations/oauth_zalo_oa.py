@@ -50,6 +50,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong, db
 from agent.config import settings
 
@@ -235,7 +236,7 @@ async def zalo_oa_start(
 
 async def _doi_token(code: str, verifier: str) -> dict[str, Any]:
     app_id, secret = _app_id_va_secret()
-    async with httpx.AsyncClient(timeout=20) as khach:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20) as khach:
         tra = await khach.post(
             settings.zalo_oa_oauth_url,
             headers={"secret_key": secret},
@@ -268,7 +269,7 @@ async def _ho_so_oa(access_token: str) -> dict[str, Any]:
     cho nối lại lần hai là cập nhật khoá chứ không phải đẻ thêm một tài
     khoản trùng. Nên hỏng ở đây thì dừng, không nối bừa.
     """
-    async with httpx.AsyncClient(timeout=15) as khach:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=15) as khach:
         tra = await khach.get(URL_HO_SO_OA,
                               headers={"access_token": access_token})
     try:

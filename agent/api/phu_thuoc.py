@@ -22,7 +22,7 @@ from agent.core.so_lieu import (  # noqa: F401 -- tên cũ, nơi gọi và test 
 
 # --- Xác thực: đặt NGAY ĐÂY, trước mọi endpoint ---------------
 # Python đánh giá tham số mặc định lúc ĐỊNH NGHĨA hàm, nên
-# `Depends(can_quyen(...))` ở endpoint dòng 500 cần hàm này đã tồn tại
+# `Depends(can_quyen(...))` ở các endpoint bên dưới cần hàm này đã tồn tại
 # từ trước. Để cuối file thì NameError lúc import — và lỗi đó chỉ nổ
 # khi khởi động, không phải khi chạy test.
 TEN_COOKIE = "phien_marketing_agent"

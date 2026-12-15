@@ -51,13 +51,6 @@ function nsvNgay(iso) {
   }) : "—";
 }
 
-/* Bỏ dấu để tìm: người gõ "xoa" phải thấy "Xoá vĩnh viễn…". Gõ tiếng Việt có
-   dấu trên điện thoại chậm, và một ô tìm bắt gõ đúng dấu là ô tìm hỏng. */
-function nsvBoDau(s) {
-  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
-}
-
 /* ---------------- quyền nhạy cảm (danh sách ở máy chủ: QUYEN_NHAY_CAM) ---------------- */
 
 function nsvLaNhayCam(ma) {
@@ -130,7 +123,7 @@ function nsvBangQuyen(dangCo, khoa = false) {
         ${khoa ? "" : `<button type="button" class="btn btn--sm btn--ghost nsv-nhom__ca"
           data-nsv-ca-nhom="${esc(g.ma)}">chọn / bỏ cả nhóm</button>`}</summary>
       ${g.quyen.map((q) => `<label class="quyen__o${nsvLaNhayCam(q.ma) ? " is-nhay-cam" : ""}"
-          title="Mã: ${esc(q.ma)}" data-nsv-tim="${esc(nsvBoDau(`${q.nhan} ${q.ma} ${g.ten}`))}">
+          title="Mã: ${esc(q.ma)}" data-nsv-tim="${esc(khongDau(`${q.nhan} ${q.ma} ${g.ten}`))}">
         <input type="checkbox" name="quyen" value="${esc(q.ma)}"${co.has(q.ma) ? " checked" : ""}${khoa ? " disabled" : ""}>
         <span>${esc(q.nhan)}</span>${nsvTheNhayCam(q.ma)}</label>`).join("")}
     </details>`;
@@ -161,7 +154,7 @@ function nsvDemLai(mt) {
 }
 
 function nsvLocQuyen(mt, chu) {
-  const k = nsvBoDau(chu).trim();
+  const k = khongDau(chu).trim();
   let thay = 0;
   $$("[data-nsv-nhom]", mt).forEach((g) => {
     let co = 0;

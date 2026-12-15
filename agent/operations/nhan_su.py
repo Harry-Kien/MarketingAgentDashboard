@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from agent import db
+from agent.core.tim_chu import mau_tim, sql_chua
 from agent.core.nen_tang import (
     sql_khong_phai_cong_viec_phong_thu,
     sql_khong_phai_hoi_thoai_phong_thu,
@@ -91,22 +92,21 @@ async def lich_su_phan_quyen(
                if loai == "tat_ca"
                or (loai == "vai_tro" and k.startswith("vai_tro."))
                or (loai == "nguoi_dung" and not k.startswith("vai_tro."))]
+    khop_chi_tiet = " OR ".join(sql_chua(f"e.detail->{duong}", "$5") for duong in (
+        ">'ten'", ">'ten_dang_nhap'", ">'ten_moi'", ">'ho_ten'",
+        "'truoc'->>'ten'", "'sau'->>'ten'", "'truoc'->>'ho_ten'", "'sau'->>'ho_ten'"))
     rows = await db.fetch(
         "SELECT e.id, e.kind, e.actor, e.ref_id, e.detail, e.created_at FROM events e "
         "WHERE e.kind = ANY($1::text[]) AND ($2::uuid IS NULL OR e.ref_id = $2) "
         "AND ($4::bigint IS NULL OR e.id < $4) "
-        "AND ($5 = '' OR ($6 IN ('tat_ca', 'nguoi_thuc_hien') AND (e.actor ILIKE $5 "
+        f"AND ($5 = '' OR ($6 IN ('tat_ca', 'nguoi_thuc_hien') AND ({sql_chua('e.actor', '$5')} "
         "OR EXISTS (SELECT 1 FROM nguoi_dung a WHERE (a.ten_dang_nhap = e.actor OR a.id::text = e.actor) "
-        "AND (a.ho_ten ILIKE $5 OR a.ten_dang_nhap ILIKE $5)))) "
-        "OR ($6 IN ('tat_ca', 'doi_tuong') AND (e.detail->>'ten' ILIKE $5 "
-        "OR e.detail->>'ten_dang_nhap' ILIKE $5 OR e.detail->>'ten_moi' ILIKE $5 "
-        "OR e.detail->>'ho_ten' ILIKE $5 "
-        "OR e.detail->'truoc'->>'ten' ILIKE $5 OR e.detail->'sau'->>'ten' ILIKE $5 "
-        "OR e.detail->'truoc'->>'ho_ten' ILIKE $5 OR e.detail->'sau'->>'ho_ten' ILIKE $5 "
-        "OR EXISTS (SELECT 1 FROM nguoi_dung n WHERE n.id = e.ref_id "
-        "AND e.kind NOT LIKE 'vai_tro.%' AND (n.ho_ten ILIKE $5 OR n.ten_dang_nhap ILIKE $5))))) "
+        f"AND ({sql_chua('a.ho_ten', '$5')} OR {sql_chua('a.ten_dang_nhap', '$5')})))) "
+        f"OR ($6 IN ('tat_ca', 'doi_tuong') AND ({khop_chi_tiet} "
+        "OR EXISTS (SELECT 1 FROM nguoi_dung n WHERE n.id = e.ref_id AND e.kind NOT LIKE 'vai_tro.%' "
+        f"AND ({sql_chua('n.ho_ten', '$5')} OR {sql_chua('n.ten_dang_nhap', '$5')}))))) "
         "ORDER BY e.id DESC LIMIT $3",
-        loai_ds, ref_id, limit + 1, truoc, '%' + q.strip() + '%' if q.strip() else '', tim_theo)
+        loai_ds, ref_id, limit + 1, truoc, mau_tim(q.strip()), tim_theo)
     ra = []
     for r in rows[:limit]:
         ct = r["detail"]

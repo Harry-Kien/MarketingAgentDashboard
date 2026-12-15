@@ -16,8 +16,10 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from agent.core.tls import ngu_canh_tls
 from agent import db
 from agent.config import settings
+from agent.core.tim_chu import bo_dau
 
 EMBED_MODEL = "text-multilingual-embedding-002"   # 768 chiều, tốt cho tiếng Việt
 EMBED_DIM = 768
@@ -58,7 +60,7 @@ async def _embed_openai(texts: list[str]) -> list[list[float]]:
         "input": texts,
         "dimensions": EMBED_DIM,
     }
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=60.0) as client:
         r = await client.post(url, headers=headers, json=body)
     if r.status_code >= 400:
         raise RuntimeError(f"OpenAI embedding {r.status_code}: {r.text[:200]}")
@@ -89,7 +91,7 @@ async def _embed_gemini_api(texts: list[str], task: str) -> list[list[float]]:
             for t in texts
         ]
     }
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=60.0) as client:
         r = await client.post(
             f"{GEMINI_API_GOC}/models/{EMBED_MODEL_API}:batchEmbedContents",
             headers={"x-goog-api-key": key, "Content-Type": "application/json"},
@@ -277,18 +279,10 @@ def _tsquery(cau: str) -> str:
     là sớm muộn cũng lệch nhau.
     """
     tu = re.findall(r"[0-9A-Za-zÀ-ỹ]+", str(cau or ""))
-    giu = [t for t in tu if len(t) > 1 and _fold(t) not in TU_DEM]
+    giu = [t for t in tu if len(t) > 1 and bo_dau(t) not in TU_DEM]
     # Câu toàn từ đệm ("cho mình hỏi với ạ") thì đừng bỏ sạch — thà tìm bằng
     # tất cả còn hơn không tìm gì, vector vẫn gánh phần còn lại.
     return " | ".join(giu or [t for t in tu if len(t) > 1])
-
-
-def _fold(t: str) -> str:
-    """Bỏ dấu một từ, khớp cách `bo_dau()` trong CSDL đang làm."""
-    import unicodedata
-
-    x = unicodedata.normalize("NFD", t.lower())
-    return "".join(c for c in x if unicodedata.category(c) != "Mn").replace("đ", "d")
 
 
 async def retrieve(

@@ -32,6 +32,7 @@ và với hệ thống nắm dữ liệu khách hàng, thu hồi ngay là điề
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
 import time
@@ -255,14 +256,27 @@ def _don_toan_bo(t: float) -> None:
         _that_bai.pop(ten, None)
 
 
-def ghi_that_bai(ten_dang_nhap: str, t: float | None = None) -> None:
-    """Ghi một lần đăng nhập sai."""
+def ghi_that_bai(ten_dang_nhap: str, t: float | None = None) -> float:
+    """Ghi một lần đăng nhập sai. Trả mốc vừa ghi, để `go_that_bai` gỡ đúng nó."""
     ten = (ten_dang_nhap or "").strip().lower()
     t = _bay_gio(t)
     if len(_that_bai) >= _TOI_DA_TEN_THEO_DOI:
         _don_toan_bo(t)
     moc = _con_trong_cua_so(ten, t)
     _that_bai[ten] = [*moc, t]
+    return t
+
+
+def go_that_bai(ten_dang_nhap: str, moc: float) -> None:
+    """Gỡ ĐÚNG một mốc đã giữ chỗ: lượt ấy hoá ra không phải gõ sai."""
+    ten = (ten_dang_nhap or "").strip().lower()
+    con = list(_that_bai.get(ten, []))
+    if moc in con:
+        con.remove(moc)
+    if con:
+        _that_bai[ten] = con
+    else:
+        _that_bai.pop(ten, None)
 
 
 def xoa_that_bai(ten_dang_nhap: str) -> None:
@@ -317,6 +331,29 @@ async def dang_nhap(ten_dang_nhap: str, mat_khau: str, ma_2fa: str = "",
                            ly_do=f"IP quá {DANG_NHAP_TOI_DA_IP} lần sai", con_giay=con)
         return None
 
+    # GIỮ CHỖ LẦN SAI TRƯỚC, gỡ ra nếu hoá ra đúng. Giữa phép kiểm ở trên và
+    # dòng này không có `await`, nên bắn song song bao nhiêu lượt cũng chỉ lọt
+    # đúng số lần cho phép. Ghi SAU khi băm thì lượt nào cũng thấy bộ đếm là 0.
+    moc_ten = ghi_that_bai(ten_dang_nhap)
+    moc_ip = ghi_that_bai(khoa_ip) if khoa_ip else 0.0
+    try:
+        token = await _thu_dang_nhap(ten_dang_nhap, mat_khau, ma_2fa, khoa_ip, moc_ip)
+    except MaHaiBuocSai:
+        raise
+    except BaseException:
+        # Hỏi mã 2FA, CSDL lỗi, khách ngắt kết nối: không phải gõ sai mật khẩu.
+        go_that_bai(ten_dang_nhap, moc_ten)
+        go_that_bai(khoa_ip, moc_ip)
+        raise
+    if token:
+        xoa_that_bai(ten_dang_nhap)
+        go_that_bai(khoa_ip, moc_ip)
+    return token
+
+
+async def _thu_dang_nhap(ten_dang_nhap: str, mat_khau: str, ma_2fa: str,
+                         khoa_ip: str, moc_ip: float) -> str | None:
+    """Phần có băm của `dang_nhap`. Lần sai đã được nơi gọi giữ chỗ sẵn."""
     nd = await db.fetchrow(
         "SELECT id, mat_khau_bam, vai_tro, khoa, hai_buoc_bat FROM nguoi_dung "
         "WHERE ten_dang_nhap = $1", ten_dang_nhap,
@@ -325,26 +362,22 @@ async def dang_nhap(ten_dang_nhap: str, mat_khau: str, ma_2fa: str = "",
     # Vẫn băm một lần dù không có tài khoản: trả lời ngay lập tức cho tên
     # không tồn tại là chỉ ra tên nào CÓ tồn tại.
     if nd is None:
-        kiem_mat_khau(mat_khau, bam_mat_khau("khong-co-that"))
+        await asyncio.to_thread(lambda: kiem_mat_khau(mat_khau, bam_mat_khau("khong-co-that")))
         await db.log_event("auth.that_bai", actor=ten_dang_nhap[:40],
                            ly_do="không có tài khoản")
-        ghi_that_bai(ten_dang_nhap)
-        if khoa_ip:
-            ghi_that_bai(khoa_ip)
         return None
 
     if nd["khoa"]:
         await db.log_event("auth.that_bai", actor=ten_dang_nhap[:40],
                            ly_do="tài khoản bị khoá")
-        ghi_that_bai(ten_dang_nhap)
+        go_that_bai(khoa_ip, moc_ip)     # chỉ tính theo tên
         return None
 
-    if not kiem_mat_khau(mat_khau, nd["mat_khau_bam"]):
+    # Ở LUỒNG RIÊNG: scrypt cố ý tốn ~100 ms CPU. Chạy thẳng là mỗi lần có ai
+    # gõ mật khẩu, mọi người đang trực cùng đứng hình chừng ấy.
+    if not await asyncio.to_thread(kiem_mat_khau, mat_khau, nd["mat_khau_bam"]):
         await db.log_event("auth.that_bai", actor=ten_dang_nhap[:40],
                            ly_do="sai mật khẩu")
-        ghi_that_bai(ten_dang_nhap)
-        if khoa_ip:
-            ghi_that_bai(khoa_ip)
         return None
 
     if nd.get("hai_buoc_bat"):
@@ -354,12 +387,8 @@ async def dang_nhap(ten_dang_nhap: str, mat_khau: str, ma_2fa: str = "",
         if not await hai_buoc.kiem(nd["id"], ma_2fa):
             await db.log_event("auth.that_bai", actor=ten_dang_nhap[:40],
                                ly_do="sai mã hai bước")
-            ghi_that_bai(ten_dang_nhap)
-            if khoa_ip:
-                ghi_that_bai(khoa_ip)
             raise MaHaiBuocSai()
 
-    xoa_that_bai(ten_dang_nhap)
     token = secrets.token_urlsafe(32)
     await db.execute(
         "INSERT INTO phien (token, nguoi_dung_id, het_han) VALUES ($1,$2,$3)",

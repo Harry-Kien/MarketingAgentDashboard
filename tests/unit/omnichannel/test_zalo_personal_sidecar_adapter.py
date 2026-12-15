@@ -146,7 +146,7 @@ def test_sidecar_verify_connection_can_connected_va_own_id():
 # loại và bị Zalo từ chối bằng "Tham số không hợp lệ" — một câu không nói
 # được tham số nào sai, nên job chết trong outbox mà không ai truy ra.
 #
-# Adapter cũ `zalocrm.py:205` mang đúng `threadType` đi; bản native đánh rơi.
+# Adapter cũ (đã gỡ) mang đúng `threadType` đi; bản native đánh rơi.
 
 
 def _adapter_ghi_lai_request():

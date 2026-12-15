@@ -8,6 +8,13 @@ let inboxRefreshTimer = null;
 
 /* ---------------- tiện ích ---------------- */
 
+/* Bỏ dấu để tìm: người gõ "xoa" phải thấy "Xoá vĩnh viễn…". Mọi ô lọc tại
+   chỗ dùng hàm này; máy chủ làm cùng việc ở agent/core/tim_chu.py. */
+function khongDau(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d").toLowerCase().trim();
+}
+
 async function api(path, options = {}) {
   const res = await fetch("/api" + path, {
     headers: { "Content-Type": "application/json" },

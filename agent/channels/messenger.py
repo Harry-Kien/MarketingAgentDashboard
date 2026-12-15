@@ -53,6 +53,7 @@ khoá nên registry không bật, không có gì chạy nhầm.
 """
 from __future__ import annotations
 
+from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
 import hashlib
@@ -206,6 +207,7 @@ class MessengerAdapter(ChannelAdapter):
             or settings.graph_base
         )
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=api_base.rstrip("/"), timeout=20.0
         )
 

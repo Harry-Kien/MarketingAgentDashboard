@@ -7,7 +7,7 @@ Công cụ không cần danh mục thì KHÔNG được nạp danh mục.
 mọi công cụ đều trả giá — kể cả `xin_doi_tra`, thứ chỉ chạy một câu UPDATE.
 Vết gọi thật:
 
-    run_tool -> _run_tool_that (tools.py:849) -> _catalog_song
+    run_tool -> _run_tool_that -> _catalog_song
              -> nha_may.cong().danh_muc()   <- ra mạng, ~1.0 giây
 
 Một giây ấy nằm NGAY TRÊN đường trả lời khách, và tiêu một lượt trong hạn

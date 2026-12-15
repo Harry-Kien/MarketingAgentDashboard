@@ -14,6 +14,7 @@ from uuid import UUID
 
 from agent import db
 from agent.operations import nhan as nhan_loi
+from agent.core.tim_chu import mau_tim
 from agent.core.nen_tang import (
     ADAPTER_CU,
     BI_DANH_NEN_TANG as _BI_DANH_NEN_TANG,
@@ -189,16 +190,6 @@ def tac_gia(message: dict[str, Any]) -> dict[str, Any]:
         "duyet_boi": message.get("duyet_boi_ten"),
         "duyet_luc": message.get("duyet_luc"),
     }
-
-
-def mau_tim(q: str) -> str:
-    """
-    Chuỗi tìm cho `LIKE`, đã thoát ký tự đại diện.
-
-    Không thoát thì gõ "%" là khớp MỌI hội thoại, và gõ "_" là khớp mọi ký
-    tự — người trực tưởng tìm được, thật ra là đang xem cả danh sách.
-    """
-    return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def sla_qua_han_sql(bi_danh: str = "conversation") -> str:
@@ -735,6 +726,12 @@ class PostgresInboxQueryRepository:
                 user_id,
             )
         return True
+
+    async def vi_tri_su_kien_cuoi(self) -> int:
+        """Số thứ tự sự kiện mới nhất — chỗ một trang vừa mở bắt đầu nghe."""
+        async with self._pool_provider().acquire() as connection:
+            return int(await connection.fetchval(
+                "SELECT coalesce(max(sequence_id), 0) FROM inbox_events"))
 
     async def events_after(
         self,

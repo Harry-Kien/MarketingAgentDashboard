@@ -102,7 +102,7 @@ def _mo_phong_don_hang(args: dict, products: list[dict]) -> dict:
                          "khách xác nhận trước, chưa được lên đơn.",
                 "ghi_chu": "ĐANG THỬ: chốt xác nhận vẫn áp dụng như thật."}
 
-    # Chốt 2: đủ trường bắt buộc, không tự điền (phải khớp bản thật tại tools.py:953-963)
+    # Chốt 2: đủ trường bắt buộc, không tự điền (phải khớp bản thật `thao_tac_don.kiem_tra_thong_tin_giao_hang`)
     thieu = [nhan for khoa, nhan in (("khach_ten", "họ tên"), ("khach_sdt", "số điện thoại"),
                                      ("khach_dia_chi", "địa chỉ"))
              if not str(args.get(khoa) or "").strip()]
@@ -129,7 +129,7 @@ def _mo_phong_don_hang(args: dict, products: list[dict]) -> dict:
         q = str(it.get("ten_san_pham") or it.get("ma") or "")
         diem, sp = max(((_score(q, sp), sp) for sp in products), key=lambda x: x[0],
                        default=(0, None))
-        # Phòng thử phải dùng cùng ngưỡng như bản thật (tools.py:982):
+        # Phòng thử phải dùng cùng ngưỡng như bản thật (`tools._tao_don_hang`):
         # < 0.5 = không chấp nhận; spec đòi "mã sai trả đúng lỗi như bản thật",
         # và ngưỡng lệch là phòng thử gắn nhầm hàng vào đơn giả.
         if sp is None or diem < 0.5:

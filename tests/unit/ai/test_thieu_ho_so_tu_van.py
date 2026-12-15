@@ -1,7 +1,7 @@
 """
 SKU có bên ERP mà chưa ai viết nửa tư vấn thì KHÔNG được đem ra khuyên.
 
-`agent/erp/cong.py:193` gắn cờ `duoc_gioi_thieu=False` cho đúng trường hợp
+`agent/erp/cong.py` (`danh_muc`) gắn cờ `duoc_gioi_thieu=False` cho đúng trường hợp
 này và ghi `erp.thieu_ho_so`. Nhưng suốt một thời gian dài không mã nào đọc
 cờ đó — tìm khắp repo chỉ thấy nơi ĐẶT cờ, tài liệu, và test của cổng.
 

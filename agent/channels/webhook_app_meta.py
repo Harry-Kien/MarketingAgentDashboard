@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong
 from agent.config import settings
 
@@ -121,5 +122,5 @@ async def dang_ky_cho_he_thong(public_base_url: str | None = None) -> tuple[bool
         # Meta chỉ có MỘT ô verify token cho cả app — các Trang phải dùng chung.
         return False, f"{len(tokens)} verify token khác nhau giữa các Trang — Meta chỉ nhận một"
     url = goc.strip().rstrip("/") + "/webhook/native/meta"
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0) as client:
         return await khai_callback(client, url, tokens[0] if tokens else "")

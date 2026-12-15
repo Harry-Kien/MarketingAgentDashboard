@@ -12,6 +12,7 @@ from uuid import UUID
 
 from agent import db
 from agent.operations import nhan as nhan_loi
+from agent.core.tim_chu import mau_tim, sql_chua
 from agent.security import pham_vi
 from agent.omnichannel.inbox.lien_he_nhom import sql_khong_phai_nhom
 from agent.core.nen_tang import (
@@ -463,7 +464,7 @@ class PostgresContactRepository:
                         AND ($4::uuid IS NULL OR visible_point.channel_account_id = $4)
                   )
                   AND (
-                      $3 = '' OR contact.display_name ILIKE '%' || $3 || '%'
+                      $3 = '' OR {sql_chua("contact.display_name", "$3")}
                       OR (($2 OR EXISTS (
                           SELECT 1 FROM contact_points pii_s_pt
                           JOIN account_memberships pii_s_mem
@@ -473,8 +474,8 @@ class PostgresContactRepository:
                           WHERE pii_s_pt.contact_id = contact.id
                             AND {sql_khong_phai_diem_phong_thu("pii_s_pt")}
                       )) AND (
-                          contact.phone ILIKE '%' || $3 || '%'
-                          OR contact.email ILIKE '%' || $3 || '%'
+                          contact.phone LIKE '%' || $3 || '%'
+                          OR {sql_chua("contact.email", "$3")}
                       ))
                   )
                 ORDER BY contact.last_seen DESC, contact.id DESC
@@ -482,7 +483,7 @@ class PostgresContactRepository:
                 """,
                 user_id,
                 is_admin,
-                query,
+                mau_tim(query),
                 account_id,
                 max(1, min(limit, 100)),
                 ds_nhan,

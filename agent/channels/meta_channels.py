@@ -1,6 +1,7 @@
 """Instagram Messaging và WhatsApp Cloud native, account-scoped."""
 from __future__ import annotations
 
+from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
 import hashlib
@@ -62,6 +63,7 @@ class _MetaAdapter(ChannelAdapter):
         self._window_hours = float(creds.get("window_hours") or 24)
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=str(
                 creds.get("api_base") or settings.graph_base
             ).rstrip("/"),

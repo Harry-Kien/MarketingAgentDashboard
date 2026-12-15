@@ -7,6 +7,7 @@ from __future__ import annotations
 from fastapi import (APIRouter, Depends, HTTPException)
 from pydantic import BaseModel, Field
 
+from agent.core.tls import ngu_canh_tls
 from agent.api.integrations import tich_hop_kho
 from agent.api.integrations.tich_hop_kho import LoiUngDung
 from agent.ky_nang import kho_ky_nang
@@ -203,7 +204,7 @@ async def thu_ung_dung(
     import httpx
 
     try:
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=5.0, follow_redirects=False) as c:
             r = await c.get(dia_chi + "/")
         return {"noi_duoc": True, "ma": r.status_code, "dia_chi": dia_chi}
     except httpx.HTTPError as exc:

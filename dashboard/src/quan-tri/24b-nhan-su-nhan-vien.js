@@ -70,8 +70,8 @@ function nsvDongNguoi(n) {
 
 function nsvHopLoc(n) {
   if (nsvLoc.chu) {
-    const k = nsvBoDau(nsvLoc.chu).trim();
-    const chu = nsvBoDau([n.ho_ten, n.ten_dang_nhap, n.email, ...(n.vai_tro_ten || [])].join(" "));
+    const k = khongDau(nsvLoc.chu).trim();
+    const chu = khongDau([n.ho_ten, n.ten_dang_nhap, n.email, ...(n.vai_tro_ten || [])].join(" "));
     if (!chu.includes(k)) return false;
   }
   if (nsvLoc.vai === "__chua__" && (n.vai_tro_ten || []).length) return false;

@@ -27,6 +27,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong, db
 from agent import ket_noi_tich_hop as kn
 from agent.api.administration.cai_dat_api import _che
@@ -108,7 +109,7 @@ async def _kiem_erpnext(ghi_de: dict[str, str]) -> tuple[bool, str, int]:
         # Lời gọi CHỈ ĐỌC rẻ nhất cần xác thực. Tự gọi thay vì
         # `NguonErpNext.suc_khoe()` vì hàm ấy nuốt mã HTTP thành True/False —
         # người vận hành cần biết 401 (sai khoá) khác 404 (sai URL).
-        async with httpx.AsyncClient(base_url=goc, timeout=10.0) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), base_url=goc, timeout=10.0) as c:
             r = await c.get("/api/method/frappe.auth.get_logged_user",
                             headers={"Authorization": f"token {khoa}:{bi_mat}"})
     except httpx.HTTPError as exc:
@@ -232,7 +233,7 @@ async def _kiem_ung_dung_meta(ghi_de: dict[str, str]) -> tuple[bool, str, int]:
     try:
         # Gọi CHỈ ĐỌC tới đúng Graph API chính thức của Meta (không gửi tới
         # URL tuỳ ý, không đăng ký webhook hay sửa cấu hình phía Meta).
-        async with httpx.AsyncClient(base_url=settings.graph_base, timeout=10.0) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), base_url=settings.graph_base, timeout=10.0) as c:
             r = await c.get(
                 f"/{app_id}",
                 params={"fields": "id,name"},

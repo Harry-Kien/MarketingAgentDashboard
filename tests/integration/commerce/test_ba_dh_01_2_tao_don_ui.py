@@ -126,7 +126,9 @@ def test_quyen_va_loai_hoi_thoai_hien_nut_tao_don():
 
 
 def test_tim_kiem_gop_sku_tinh_tong_va_van_tay_idempotency():
-    phan_dau = SRC_05C[:SRC_05C.index("function donTaoKhung")]
+    nen = (ROOT / "dashboard/src/nen/01-nen.js").read_text(encoding="utf-8")
+    phan_dau = (nen[nen.index("function khongDau"):nen.index("async function api")]
+                + SRC_05C[:SRC_05C.index("function donTaoKhung")])
     phan_sp = SRC_05C[SRC_05C.index("function _donTaoTongHop"):SRC_05C.index("function _donTaoVeForm")]
     phan_vt = SRC_05C[SRC_05C.index("function _sinhKhoaIdemDon"):SRC_05C.index("function _xuLyLoiTaoDon")]
     script = (

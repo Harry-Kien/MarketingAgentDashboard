@@ -516,7 +516,7 @@ def _khoa_truot(name: str, args: dict, out: dict) -> str | None:
             return None
         if out.get("tim_thay") is not False:
             return None
-        # `_norm` của chính tệp này, không phải `bo_dau` của ban_mo_ta:
+        # `_norm` của tim_san_pham, không phải `bo_dau` của ban_mo_ta:
         # thêm một bản sao thứ hai là lúc nào đó hai bên lệch nhau, và khi
         # ấy khoá ghi xuống khác khoá dùng để so khớp — bảng xếp hạng chỉ
         # ra những dòng người vận hành thêm vào rồi vẫn thấy trượt.
@@ -789,7 +789,7 @@ async def _run_tool_that(name: str, args: dict, conversation_id=None) -> dict:
     if som is not None:
         return som
 
-    # ĐỌC: VÌ SAO CẦN CHỐT THỨ HAI khi đã lọc ở agent.py dòng ~440?
+    # ĐỌC: VÌ SAO CẦN CHỐT THỨ HAI khi đã lọc ở `_vong_lap_mo_hinh`?
     # ĐỌC: Dòng thời gian thật trong một hội thoại đang mở:
     # ĐỌC:   10:00  khách hỏi giá → agent gọi công cụ → lược đồ VÀO lịch sử
     # ĐỌC:   10:01  quản trị TẮT công cụ đó trên dashboard
@@ -1097,7 +1097,7 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
         }
     # SKU CHƯA CÓ HỒ SƠ TƯ VẤN THÌ KHÔNG ĐƯỢC GỢI Ý
     #
-    # `agent/erp/cong.py:193` gắn cờ `duoc_gioi_thieu=False` cho mặt hàng
+    # `agent/erp/cong.py` (`danh_muc`) gắn cờ `duoc_gioi_thieu=False` cho mặt hàng
     # có bên ERP mà chưa ai viết nửa tư vấn, và ghi `erp.thieu_ho_so`.
     # Nhưng KHÔNG mã nào đọc cờ đó — đã tìm khắp repo: chỉ có nơi đặt,
     # tài liệu, và test. Cảnh báo có, chặn thì không.
@@ -1874,7 +1874,7 @@ async def _danh_dau_xin_huy(
         ma_don, conversation_id, (ly_do or "")[:500],
     )
     # Mock cũ trong unit test trả dict tối giản không có `id` (chỉ có `ma_don`).
-    # Trả `True` để không gãy `KeyError`, còn dòng 1558 chỉ nối Pending Action
+    # Trả `True` để không gãy `KeyError`, còn `_xin_huy_don` chỉ nối Pending Action
     # khi kết quả là UUID thật từ PostgreSQL.
     return (row.get("id") or True) if row is not None else False
 

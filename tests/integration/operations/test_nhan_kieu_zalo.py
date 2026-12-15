@@ -295,7 +295,7 @@ def _node(ma: str):
 def _ma_the() -> str:
     return (ESC + "".join(_hang(t) for t in ("LOAI_NHAN", "MAU_NHAN_MAC_DINH", "GOI_Y_NGUNG", "_coQ",
                                             "ICON_THE", "PL"))
-            + "".join(_ham(f) for f in ("_mauNhan", "mauChuNhan", "chipNhan", "chipTheKhach",
+            + "".join(_ham(f) for f in ("khongDau", "_mauNhan", "mauChuNhan", "chipNhan", "chipTheKhach",
                                         "dauMauDong", "chipNhanDong", "nutPhanLoaiDong",
                                         "bangMauHtml", "_plVe", "_plDuongGan", "_plBat", "_plDongBo")))
 

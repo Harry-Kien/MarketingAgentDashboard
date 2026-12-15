@@ -387,7 +387,8 @@ async function loadContacts() {
     : loc === "vo_chu" ? !c.owner_user_id
     : true);
   state.danhSachKhach = contacts;
-  $("#c-khachhang").textContent = contacts.length || "";
+  // Thanh bên là TỔNG số khách; đang tìm hay lọc thì giữ số cũ.
+  if (!state.contactQuery && !idsNhan.length) $("#c-khachhang").textContent = contacts.length || "";
 
   const demToi = contacts.filter((c) => c.owner_user_id && c.owner_user_id === state.toiId).length;
   const demVoChu = contacts.filter((c) => !c.owner_user_id).length;

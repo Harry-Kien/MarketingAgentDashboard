@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import re
 import time
-import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -30,7 +29,9 @@ from urllib.parse import quote
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent.shipping.base import BaseShippingProvider
+from agent.core.tim_chu import bo_dau
 from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, WebhookEventResult
 
 _D = InternalShippingStatus
@@ -42,8 +43,7 @@ KHOA_LAY_HANG = ("GHTK_LAY_TEN", "GHTK_LAY_SDT", "GHTK_LAY_DIA_CHI",
 
 
 def _bo_dau(s: str) -> str:
-    s = unicodedata.normalize("NFD", str(s or "").lower()).replace("đ", "d")
-    return "".join(c for c in s if unicodedata.category(c) != "Mn").strip()
+    return bo_dau(s).strip()
 
 
 # "Xa lộ Hà Nội" là tên ĐƯỜNG, không phải xã.
@@ -333,7 +333,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         }
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0) as client:
                 resp = await client.post(f"{api_url}/services/shipment/order/?ver=1.5",
                                          headers=headers,
                                          json={"products": products, "order": order})
@@ -388,7 +388,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         headers = self._headers()
         ma_ma_hoa = quote(client_code, safe="")
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.get(
                     f"{api_url}/services/shipment/v2/partner_id:{ma_ma_hoa}",
                     headers=headers,
@@ -519,7 +519,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         if not self._k("GHTK_TOKEN"):
             return hong("Chưa cấu hình GHTK_TOKEN", "unknown")
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.get(f"{self._api_url}/services/shipment/v2/{ma_van_don}",
                                         headers=self._headers())
             data = resp.json()
@@ -548,7 +548,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         if not self._k("GHTK_TOKEN"):
             return False, "Chưa cấu hình GHTK_TOKEN"
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.post(f"{self._api_url}/services/shipment/cancel/{ma_van_don}",
                                          headers=self._headers())
             data = resp.json()
@@ -595,7 +595,7 @@ async def kiem_ket_noi(*, token: str, ma_doi_tac: str = "", api_url: str | None 
         h["X-Client-Source"] = ma_doi_tac
     t0 = time.perf_counter()
     dong = client is None
-    client = client or httpx.AsyncClient(timeout=15.0)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), timeout=15.0)
     try:
         r = await client.get(f"{goc}/open/api/v1/shop/solution/list", headers=h)
     except httpx.HTTPError as exc:

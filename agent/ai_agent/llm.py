@@ -64,6 +64,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong
 from agent.config import settings
 from agent.ai_agent.bang_gia import (
@@ -355,7 +356,7 @@ async def _complete_gemini(
     # — thử lại chỉ làm khách chờ lâu hơn rồi vẫn hỏng.
     delay = 2.0
     last = ""
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=120.0) as client:
         for attempt in range(MAX_RETRIES):
             r = await client.post(
                 url,
@@ -679,7 +680,7 @@ async def _complete_openai(
     started = time.perf_counter()
     delay = 2.0
     last = ""
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=120.0) as client:
         for attempt in range(MAX_RETRIES):
             r = await client.post(url, headers=headers, json=body)
             if r.status_code < 400:

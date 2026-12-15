@@ -28,6 +28,7 @@ import time
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong, nhat_ky
 from agent.config import settings
 
@@ -518,7 +519,7 @@ async def meta_callback(
 
     base = "https://graph.facebook.com/" + GRAPH_VERSION
     try:
-        async with httpx.AsyncClient(timeout=25.0) as http:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=25.0) as http:
             # Đổi code lấy token NGƯỜI DÙNG. Bước này chạy phía máy chủ vì nó
             # cần app_secret — thứ không bao giờ được ra trình duyệt.
             r = await http.get(base + "/oauth/access_token", params={

@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong
 from agent.shipping.base import BaseShippingProvider
 from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, TrackingTimelineItem, WebhookEventResult
@@ -199,7 +200,7 @@ class GHNShippingProvider(BaseShippingProvider):
         epoch = _CACHE_EPOCH
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=10.0) as client:
                 districts = _DISTRICTS_CACHE
                 if districts is None:
                     res = await client.get(
@@ -355,7 +356,7 @@ class GHNShippingProvider(BaseShippingProvider):
         }
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0) as client:
                 resp = await client.post(url, headers=headers, json=payload)
         except Exception as exc:
             return CreateWaybillResult(
@@ -500,7 +501,7 @@ class GHNShippingProvider(BaseShippingProvider):
 
         url = f"{self._api_url}/shipping-order/detail-by-client-code"
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.get(
                     url,
                     headers=self._headers(),
@@ -586,7 +587,7 @@ class GHNShippingProvider(BaseShippingProvider):
         payload = {"order_code": ma_van_don}
 
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.post(url, headers=self._headers(), json=payload)
                 data = resp.json()
 
@@ -725,7 +726,7 @@ async def kiem_ket_noi(
     goc = (api_url or cau_hinh_dong.lay("GHN_API_URL")).rstrip("/")
     t0 = time.perf_counter()
     dong = client is None
-    client = client or httpx.AsyncClient(timeout=15.0)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), timeout=15.0)
     try:
         r = await client.post(
             f"{goc}/shop/all",

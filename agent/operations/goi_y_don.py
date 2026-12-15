@@ -8,6 +8,7 @@ from uuid import UUID
 
 from agent.security.xac_thuc import duoc_phep
 from agent import db
+from agent.core.tim_chu import mau_tim, sql_chua
 from agent.core.nen_tang import sql_khong_phai_don_phong_thu
 from agent.operations import thong_bao_noi_bo
 from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu, sql_khong_phai_khach_phong_thu
@@ -46,9 +47,8 @@ async def _goi_y_don(nguoi: dict, *, q: str = "", contact_id: UUID | None = None
                   f"AND kk.contact_id = ${len(ts)})")
     tu = q.strip()
     if tu:
-        thuong = tu.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        ts.append(thuong)
-        menh_de = f"o.ma_don ILIKE '%' || ${len(ts)} || '%'"
+        ts.append(mau_tim(tu))
+        menh_de = sql_chua("o.ma_don", f"${len(ts)}")
         so = "".join(ch for ch in tu if ch.isdigit())
         # Tra bằng SĐT chỉ khi gõ đủ dài: ba chữ số trùng trong gần như mọi
         # số điện thoại, gợi ý ra cả danh bạ. SĐT chỉ dùng để KHỚP, không
@@ -103,17 +103,15 @@ async def goi_y_hoi_thoai_khach(nguoi: dict, q: str, limit: int) -> dict[str, An
     dk_kh = [sql_khong_phai_khach_phong_thu("ct"), _khach_thay_duoc("ct", 1, 2)]
     tu = q.strip()
     if tu:
-        th = tu.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        ts.append(th)
+        ts.append(mau_tim(tu))
         p = f"${len(ts)}"
         dk_ht.append(
-            f"(coalesce(ct.display_name, c.customer_name, '') ILIKE '%' || {p} || '%' "
-            f"OR coalesce(ct.phone, '') ILIKE '%' || {p} || '%' "
-            f"OR coalesce(ca.display_name, c.channel, '') ILIKE '%' || {p} || '%')"
+            f"({sql_chua('coalesce(ct.display_name, c.customer_name)', p)} "
+            f"OR {sql_chua('ct.phone', p)} "
+            f"OR {sql_chua('coalesce(ca.display_name, c.channel)', p)})"
         )
         dk_kh.append(
-            f"(coalesce(ct.display_name, '') ILIKE '%' || {p} || '%' "
-            f"OR coalesce(ct.phone, '') ILIKE '%' || {p} || '%')"
+            f"({sql_chua('ct.display_name', p)} OR {sql_chua('ct.phone', p)})"
         )
     ts.append(limit)
     p_lim = f"${len(ts)}"

@@ -9,6 +9,7 @@ Sai ở đây thì mọi thứ khác trong hệ thống không còn nghĩa lý g
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import sys
 from pathlib import Path
@@ -214,7 +215,7 @@ def test_van_bam_mot_lan_du_khong_co_tai_khoan():
     Trả lời ngay lập tức cho tên không tồn tại là chỉ ra tên nào CÓ tồn
     tại — thời gian phản hồi tự nó là một kênh rò rỉ.
     """
-    src = inspect.getsource(xac_thuc.dang_nhap)
+    src = inspect.getsource(xac_thuc._thu_dang_nhap)
     khoi = src.split("if nd is None:", 1)[1][:300]
     assert "kiem_mat_khau" in khoi
 
@@ -470,19 +471,50 @@ def test_chot_tan_suat_chan_truoc_khi_cham_csdl():
     tốn một lần đọc bảng và 100ms CPU.
     """
     src = inspect.getsource(xac_thuc.dang_nhap)
-    assert src.index("bi_khoa_tam") < src.index("db.fetchrow")
+    assert src.index("bi_khoa_tam") < src.index("_thu_dang_nhap(")
+    assert "db.fetchrow" not in src
 
 
-def test_moi_nhanh_that_bai_deu_ghi_vao_bo_dem():
+def test_moi_nhanh_that_bai_deu_ghi_vao_bo_dem(monkeypatch):
     """
-    Ba đường ra thất bại: không có tài khoản, tài khoản bị khoá, sai mật
-    khẩu. Bỏ sót một đường là để hở đúng đường đó cho người dò.
+    Bốn đường ra thất bại: không có tài khoản, tài khoản bị khoá, sai mật
+    khẩu, sai mã hai bước. Bỏ sót một đường là để hở đúng đường đó cho người
+    dò — mã 2FA sai mà không đếm là cho kẻ đã có mật khẩu thử mã 6 số không
+    giới hạn. Kiểm bằng HÀNH VI, không đếm chữ trong mã.
     """
-    src = inspect.getsource(xac_thuc.dang_nhap)
-    # Bốn đường: thêm "sai mã hai bước" (14.10.2026). Mã 2FA sai mà không
-    # đếm là cho kẻ đã có mật khẩu thử mã 6 số không giới hạn.
-    assert src.count("ghi_that_bai(ten_dang_nhap)") == 4
-    assert src.count('log_event("auth.that_bai"') == 4
+    from agent.security import hai_buoc
+
+    nguoi = {"id": "1", "vai_tro": "nhan_vien", "khoa": False, "hai_buoc_bat": False,
+             "mat_khau_bam": xac_thuc.bam_mat_khau("dung")}
+    nhanh = {"không có": (None, "x", ""), "bị khoá": ({**nguoi, "khoa": True}, "dung", ""),
+             "sai mật khẩu": (nguoi, "x", ""), "sai 2FA": ({**nguoi, "hai_buoc_bat": True}, "dung", "000000")}
+
+    async def im(*a, **k):
+        return None
+
+    async def sai_ma(*a):
+        return False
+
+    monkeypatch.setattr(xac_thuc.db, "log_event", im)
+    monkeypatch.setattr(hai_buoc, "kiem", sai_ma)
+    for ten, (hang, mk, ma) in nhanh.items():
+        _sach_bo_dem()
+
+        async def doc(*a, hang=hang):
+            return hang
+
+        monkeypatch.setattr(xac_thuc.db, "fetchrow", doc)
+        try:
+            assert asyncio.run(xac_thuc.dang_nhap("a", mk, ma)) is None
+        except xac_thuc.MaHaiBuocSai:
+            assert ten == "sai 2FA"
+        assert len(xac_thuc._that_bai.get("a", [])) == 1, ten
+
+    # Mới hỏi mã, chưa gõ: không phải lần sai.
+    _sach_bo_dem()
+    with pytest.raises(xac_thuc.CanMaHaiBuoc):
+        asyncio.run(xac_thuc.dang_nhap("a", "dung"))
+    assert not xac_thuc._that_bai
 
 
 def test_bo_dem_khong_phinh_vo_han():

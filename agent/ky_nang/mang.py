@@ -59,6 +59,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent.config import settings
 
 # Trần kích thước phản hồi. Phản hồi đi thẳng vào ngữ cảnh model — một
@@ -148,7 +149,7 @@ async def lay(url: str, han_giay: float = 5.0) -> str:
         # follow_redirects=False là bắt buộc, không phải tuỳ chọn: một
         # endpoint được phép trả 302 sang http://169.254.169.254 và httpx
         # sẽ ngoan ngoãn đi theo, ra ngoài mọi rào đã dựng ở trên.
-        async with httpx.AsyncClient(timeout=han, follow_redirects=False) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=han, follow_redirects=False) as c:
             r = await c.get(url, headers={"Accept": "application/json, text/plain"})
     except httpx.HTTPError as exc:
         raise LoiMang(f"Gọi thất bại: {exc}") from exc

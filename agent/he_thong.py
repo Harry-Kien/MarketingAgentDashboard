@@ -41,6 +41,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent.config import settings
 
 
@@ -128,7 +129,7 @@ async def _song(url: str) -> tuple[bool, str]:
     tức là nó đang chạy. Chỉ khi không nối được mới là chết.
     """
     try:
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=5.0, follow_redirects=False) as c:
             r = await c.get(url)
         return True, f"HTTP {r.status_code}"
     except httpx.HTTPError as exc:

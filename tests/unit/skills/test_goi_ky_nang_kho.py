@@ -284,7 +284,7 @@ def test_xuat_tra_dung_dinh_dang_nap_lai_duoc(kho):
 
 def test_cai_ghi_jsonb_bang_dict_khong_ma_hoa_hai_lan(kho):
     """
-    Codec ở agent/db.py (agent/db.py dòng ~25) đã tự mã hoá khi thấy
+    Codec ở `agent/db.py::init_db` đã tự mã hoá khi thấy
     `$n::jsonb`. Truyền thêm `json.dumps()` là mã hoá HAI LẦN: cột chứa
     một CHUỖI JSON, không phải object — `noi_dung->>'mo_ta'` trả NULL và
     tiếng Việt hoá thành \\uXXXX. Test canh trực tiếp KIỂU tham số đưa vào

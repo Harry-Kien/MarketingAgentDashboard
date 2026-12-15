@@ -166,7 +166,7 @@ def test_mo_phong_khong_nhan_khop_yeu():
 def test_mo_phong_bat_sdt_va_dia_chi_nhu_that():
     """
     Mô phỏng phải kiểm phone >= 9 chữ số và address >= 12 ký tự,
-    đúng như bản thật tại tools.py dòng 960, 962.
+    đúng như bản thật `thao_tac_don.kiem_tra_thong_tin_giao_hang`.
     """
     # Sdt quá ngắn: "123" = 3 chữ số (< 9)
     kq = chay(thu_nghiem.mo_phong("tao_don_hang", {

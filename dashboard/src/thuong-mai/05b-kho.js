@@ -115,7 +115,7 @@ function khoCapNhatChip(k) {
 }
 
 function khoLocSanPham(ds) {
-  const q = (khoState.q || "").trim().toLowerCase();
+  const q = khongDau(khoState.q);
   const cat = khoState.category || "all";
   const st = khoState.status || "all";
   return ds.filter((x) => {
@@ -124,8 +124,7 @@ function khoLocSanPham(ds) {
     if (st === "con_hang" && x.so_luong === 0) return false;
     if (cat !== "all" && (x.loai || "") !== cat) return false;
     if (q) {
-      const hit = String(x.ma || "").toLowerCase().includes(q)
-        || String(x.ten || "").toLowerCase().includes(q);
+      const hit = khongDau(x.ma).includes(q) || khongDau(x.ten).includes(q);
       if (!hit) return false;
     }
     return true;

@@ -317,7 +317,7 @@ def test_bang_quyen_tim_duoc_thu_gon_duoc_va_giau_ma():
     assert "<details" in than and "data-nsv-tim-quyen" in than
     assert "nsvTheNhayCam(q.ma)" in than and 'title="Mã: ${esc(q.ma)}"' in than
     assert "<code>" not in than, "mã quyền không còn hiện cạnh nhãn"
-    assert "nsvBoDau" in _than("nsvLocQuyen")
+    assert "khongDau" in _than("nsvLocQuyen")
 
 
 def test_gan_vai_tro_co_tom_tat_quyen_hieu_luc_va_canh_bao():

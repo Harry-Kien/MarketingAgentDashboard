@@ -69,16 +69,17 @@ def _model_chat() -> str:
 
 # ĐỌC: BẢN ĐỒ TỆP NÀY — năm chặng của respond(), theo đúng thứ tự mã chạy.
 # ĐỌC:
-# ĐỌC:   dòng  52–249  BẢY HÀM CANH LƯỚI  ← một phần ba tệp, đọc chậm nhất
-# ĐỌC:   dòng 281–341  chặng 1 · ba cửa chặn, CHƯA gọi mô hình
-# ĐỌC:   dòng 343–373  chặng 2 · dựng ngữ cảnh (RAG + hồ sơ + rào lời khách)
-# ĐỌC:   dòng 385–392  chặng 3 · nạp danh sách năng lực
-# ĐỌC:   dòng 394–509  chặng 4 · VÒNG LẶP mô hình ↔ công cụ  ← trái tim agent
-# ĐỌC:   dòng 511–562  chặng 5 · bốn lưới cuối rồi trả Reply
+# ĐỌC:   các hàm canh lưới        `_bat_buoc_chuyen` … `_confidence`
+# ĐỌC:   chặng 1 · ba cửa chặn    `_chan_het_ngan_sach`, `phong_thu.quet` — CHƯA gọi mô hình
+# ĐỌC:   chặng 2 · dựng ngữ cảnh  `_tra_tai_lieu_dau_luot`, `_ghep_ho_so_khach`
+# ĐỌC:   chặng 3 · năng lực       `_ghep_huong_dan_goi`, `kho_ky_nang.cong_cu_dang_bat`
+# ĐỌC:   chặng 4 · vòng lặp       `_vong_lap_mo_hinh` ↔ `_goi_cong_cu`  ← trái tim agent
+# ĐỌC:   chặng 5 · bốn lưới cuối  `_chot_dau_ra` rồi trả Reply
+# ĐỌC: Ghi TÊN HÀM, không ghi số dòng: số dòng sai ngay ở lần sửa kế tiếp.
 # ĐỌC:
 # ĐỌC: Hai hằng số trên:
 # ĐỌC:   SYSTEM đọc MỘT LẦN lúc nạp module — phải là cùng một chuỗi ở mọi
-# ĐỌC:   request thì điểm cache mới đọc lại được (xem dòng 397).
+# ĐỌC:   request thì điểm cache mới đọc lại được.
 # ĐỌC:   MAX_TOOL_ROUNDS là hằng số trong MÃ chứ không phải cột cấu hình:
 # ĐỌC:   nó chặn vòng lặp vô hạn, và cấu hình sửa được thì sẽ có ngày ai sửa.
 
@@ -825,8 +826,8 @@ async def respond(
     # ĐỌC: chúng ở cuối luồng thì mỗi lần chặn vẫn mất tiền một lượt gọi.
     # ĐỌC:
     # ĐỌC:   cửa 1 (dòng dưới) trần chi phí MỘT hội thoại      — 0,25 USD
-    # ĐỌC:   cửa 2 (dòng ~340) trần ngân sách TOÀN CỤC theo ngày — 25 USD
-    # ĐỌC:   cửa 3 (dòng ~354) quét prompt injection            — 13 mẫu
+    # ĐỌC:   cửa 2 trần ngân sách TOÀN CỤC theo ngày — 25 USD
+    # ĐỌC:   cửa 3 quét prompt injection            — 13 mẫu
     conv = await db.fetchrow(
         "SELECT cost_usd, account_id FROM conversations WHERE id = $1",
         conversation_id,
@@ -865,8 +866,8 @@ async def respond(
     # ĐỌC:   (c) phong_thu.boc — rào lời khách thành DỮ LIỆU, không phải lệnh
     # ĐỌC:
     # ĐỌC: `passages` được giữ lại NGOÀI biến `context`, vì hai lý do:
-    # ĐỌC:   dòng ~478 sẽ THÊM vào nó (đoạn agent tự tra được),
-    # ĐỌC:   dòng ~577 sẽ đọc doc_title từ nó để điền Reply.sources.
+    # ĐỌC:   `_vong_lap_mo_hinh` sẽ THÊM vào nó (đoạn agent tự tra được),
+    # ĐỌC:   `_chot_dau_ra` sẽ đọc doc_title từ nó để điền Reply.sources.
     # Bộ che dựng TRƯỚC bước tra tài liệu: `rag.retrieve` nhúng câu hỏi qua
     # API embedding — cũng là máy chủ ở nước ngoài (rà soát 28.10.2026).
     mat_na = che_du_lieu.MatNa() if settings.che_du_lieu_gui_model else None
@@ -890,7 +891,7 @@ async def respond(
     # ĐỌC: TRẠM B3 — bản đồ ba chặng ở agent/ky_nang/__init__.py. Đây là
     # ĐỌC: đường thứ NHẤT trong ba đường một gói đi vào lượt trả lời, và là
     # ĐỌC: đường duy nhất phụ thuộc TỪ KHOÁ. Hai đường kia: lược đồ công cụ
-    # ĐỌC: ở dòng ~500 (B4), và tài liệu của gói đi lẫn trong ngữ cảnh RAG
+    # ĐỌC: ở vòng lặp công cụ (B4), và tài liệu của gói đi lẫn trong ngữ cảnh RAG
     # ĐỌC: ngay phía trên — kho tri thức là kho CHUNG, không chia theo gói.
     #
     # Hướng dẫn của gói kỹ năng kích hoạt theo từ khoá — vào khối BIẾN ĐỘNG,
@@ -1007,7 +1008,7 @@ async def _vong_lap_mo_hinh(
     # ĐỌC:
     # ĐỌC:     mã đưa mô hình một danh sách công cụ
     # ĐỌC:       → mô hình nói "gọi cái này với tham số này"
-    # ĐỌC:         → MÃ thi hành công cụ đó   (dòng ~488)
+    # ĐỌC:         → MÃ thi hành công cụ đó   (`_goi_cong_cu`)
     # ĐỌC:           → mã đưa kết quả lại cho mô hình
     # ĐỌC:             → lặp, tối đa 4 lần
     # ĐỌC:

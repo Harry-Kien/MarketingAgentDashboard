@@ -43,12 +43,12 @@
       if (scope !== "item" && scope !== "category") return "";
       const laItem = scope === "item";
       const tapChon = laItem ? kmState.modal.chonItems : kmState.modal.chonGroups;
-      const tk = (kmState.modal.tuKhoaDoiTuong || "").trim().toLowerCase();
+      const tk = khongDau(kmState.modal.tuKhoaDoiTuong);
       const nguon = laItem
         ? (kmState.boChon.items || []).map((it) => ({ val: String(it.item_code), nhan: `${it.item_code} — ${it.item_name || it.item_code}` }))
         : (kmState.boChon.item_groups || []).map((g) => ({ val: String(g.name), nhan: `${g.item_group_name || g.name}${Number(g.is_group || 0) === 1 ? " (nhóm)" : ""}` }));
 
-      const dsLoc = nguon.filter((m) => !tk || m.nhan.toLowerCase().includes(tk)).slice(0, 80);
+      const dsLoc = nguon.filter((m) => !tk || khongDau(m.nhan).includes(tk)).slice(0, 80);
       const tags = [...tapChon].map((v) => `
         <span class="tag tag--plain">
           <span>${esc(v)}</span>

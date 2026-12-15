@@ -51,18 +51,18 @@ import sys
 from mcp.server.mcpserver import MCPServer
 
 from agent import db
-from agent.config import ROOT
+from agent.commerce.danh_muc import doc_tu_tep
 from agent.tri_thuc import rag
 from agent.ai_agent import tools
 from agent.evaluation.cham_mot_luot import tu_cam_hai_dang
 
 mcp = MCPServer(
-    name="aurora-marketing-agent",
-    title="Marketing Agent — Aurora Skin",
+    name="cskh-ai",
+    title=f"CSKH AI — {tools.ten_thuong_hieu()}",
     version="1.0.0",
     instructions=(
-        "Công cụ nghiệp vụ của hệ thống Marketing Agent cho thương hiệu mỹ "
-        "phẩm Aurora Skin.\n\n"
+        "Công cụ nghiệp vụ của hệ thống chăm sóc khách hàng của cửa hàng "
+        f"{tools.ten_thuong_hieu()}.\n\n"
         "QUAN TRỌNG: giá, tồn kho, thành phần và tình trạng đơn hàng CHỈ "
         "được nói theo đúng thứ công cụ trả về. Không suy đoán, không ước "
         "lượng.\n\n"
@@ -92,7 +92,7 @@ async def _bao_dam_db() -> None:
 @mcp.tool()
 async def tra_cuu_san_pham(ten_san_pham: str) -> dict:
     """
-    Tra giá, dung tích, tồn kho, thành phần của MỘT sản phẩm Aurora Skin.
+    Tra giá, dung tích, tồn kho, thành phần của MỘT sản phẩm của cửa hàng.
 
     Dùng khi đã biết tên hoặc mã sản phẩm. Chưa biết mua gì thì dùng
     `goi_y_san_pham`.
@@ -240,13 +240,13 @@ async def kiem_tra_tuan_thu_quang_cao(noi_dung: str) -> dict:
 #  Tài nguyên — dữ liệu tĩnh client đọc trực tiếp
 # =====================================================================
 
-@mcp.resource("aurora://danh-muc")
+@mcp.resource("cskh://danh-muc")
 def danh_muc() -> str:
-    """Toàn bộ danh mục sản phẩm Aurora Skin dưới dạng JSON."""
-    return (ROOT / "data" / "catalog.json").read_text(encoding="utf-8")
+    """Toàn bộ danh mục sản phẩm của cửa hàng dưới dạng JSON."""
+    return json.dumps(doc_tu_tep(), ensure_ascii=False, indent=2)
 
 
-@mcp.resource("aurora://huong-dan-viet")
+@mcp.resource("cskh://huong-dan-viet")
 def huong_dan_viet() -> str:
     """Giới hạn pháp lý khi viết nội dung quảng cáo mỹ phẩm tại Việt Nam."""
     return json.dumps({

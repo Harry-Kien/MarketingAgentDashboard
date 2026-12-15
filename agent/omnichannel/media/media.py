@@ -53,6 +53,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent import db, duong_dan_du_lieu
 from agent.config import settings
 
@@ -358,7 +359,7 @@ async def tai_ve(url: str, *, headers: Mapping[str, str] | None = None,
     tu_mo = client is None
     # follow_redirects=False có chủ ý: tự đi từng bước để kiểm địa chỉ đích
     # ở MỖI bước — chuyển hướng là đường vòng SSRF kinh điển.
-    client = client or httpx.AsyncClient(timeout=HAN_TUNG_BUOC, follow_redirects=False)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), timeout=HAN_TUNG_BUOC, follow_redirects=False)
     try:
         return await asyncio.wait_for(
             _tai_mot_dich(url, headers or {}, client, toi_da or toi_da_byte(),

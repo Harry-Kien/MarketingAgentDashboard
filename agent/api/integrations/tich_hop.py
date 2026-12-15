@@ -53,6 +53,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 from starlette.websockets import WebSocketDisconnect
 
+from agent.core.tls import ngu_canh_tls
 from agent.api.integrations import tich_hop_kho
 from agent.api.phu_thuoc import can_quyen
 
@@ -179,7 +180,7 @@ async def chuyen_tiep(request: Request, ten: str, duong: str) -> Response:
 
     than = await request.body()
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as http:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=60.0, follow_redirects=False) as http:
             tra = await http.request(request.method, url, headers=headers,
                                      content=than or None)
     except httpx.HTTPError as exc:

@@ -44,6 +44,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent.config import settings
 from agent.erp.hop_dong import (DongDon, Gia, KetQuaDon, LoiERP, SanPhamERP,
                                 TonKho, TuChoiERP)
@@ -116,6 +117,7 @@ class NguonOdoo:
             )
 
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=self._goc, timeout=han_cho
         )
         self._uid: int | None = None

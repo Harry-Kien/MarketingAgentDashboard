@@ -74,11 +74,11 @@
     }
 
     function veDanhSachUomHtml(uomDangChon) {
-      const tk = (spState.modal.uomTim || "").trim().toLowerCase();
+      const tk = khongDau(spState.modal.uomTim);
       const ds = (spState.boChon.uoms || []).filter((u) => {
         const ma = String(u.name || "");
         const ten = String(u.uom_name || ma);
-        return !tk || ma.toLowerCase().includes(tk) || ten.toLowerCase().includes(tk);
+        return !tk || khongDau(ma).includes(tk) || khongDau(ten).includes(tk);
       });
       if (!ds.length) return '<span class="hint" style="padding:6px 8px">Không tìm thấy đơn vị tính phù hợp</span>';
       return ds.slice(0, 120).map((u) => {

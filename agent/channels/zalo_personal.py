@@ -1,6 +1,7 @@
 """Zalo cá nhân native qua sidecar Node được cách ly và ký HMAC."""
 from __future__ import annotations
 
+from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
 import hashlib
@@ -116,7 +117,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
         # câu trả lời vào nhóm đều gửi sai loại và bị Zalo từ chối với
         # "Tham số không hợp lệ", một câu không nói được tham số nào sai.
         #
-        # Adapter cũ `zalocrm.py:205` mang đúng `threadType` đi; bản native
+        # Adapter cũ (đã gỡ) mang đúng `threadType` đi; bản native
         # này đánh rơi nó.
         #
         # ĐÂY CHỈ LÀ BỘ ĐỆM. Nguồn thật là cột `conversations.thread_type`
@@ -129,6 +130,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self._secret = str(credentials.get("sidecar_secret") or "")
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=str(
                 credentials.get("sidecar_url") or "http://127.0.0.1:3210"
             ).rstrip("/"),

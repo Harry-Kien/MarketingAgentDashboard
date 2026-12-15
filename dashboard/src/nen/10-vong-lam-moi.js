@@ -100,12 +100,21 @@ function startInboxStream() {
   /* Mọi sự kiện SLA máy chủ phát (agent/omnichannel/sla.py) phải có ở đây:
      thiếu `sla.resolution_breached` là hội thoại trễ hạn giải quyết chỉ hiện
      ra ở nhịp 6 giây sau — hoặc không bao giờ, khi tab đang ở màn khác. */
-  ["message.created", "message.sent", "conversation.updated", "conversation.takeover",
-    "conversation.released", "conversation.priority_changed",
+  /* Và mọi sự kiện gửi tin của outbox: thiếu chúng thì nhãn "Đang gửi" đứng
+     yên sau khi tin đã tới khách, và tin CHẾT cũng không hiện ngay. Hai
+     chiều khớp nhau: tests/unit/dashboard/test_su_kien_hop_thu_khop.py. */
+  ["message.created", "outbox.queued", "outbox.sent", "outbox.retry", "outbox.dead",
+    "outbox.retried", "outbox.cancelled",
+    "conversation.updated", "conversation.takeover", "conversation.released",
+    "conversation.assigned", "conversation.che_do", "conversation.priority_changed",
     "sla.first_response_warning", "sla.first_response_breached",
     "sla.resolution_warning", "sla.resolution_breached",
     "sla.handover_response_warning", "sla.handover_response_breached"]
     .forEach((topic) => stream.addEventListener(topic, schedule));
+  /* Luồng bắt đầu từ sự kiện MỚI NHẤT lúc nối, nên thứ xảy ra giữa lượt tải
+     trang và lúc nối (hoặc trong lúc rớt mạng) không được phát lại. Nối xong
+     thì tải lại một lượt để lấp khe ấy. */
+  stream.addEventListener("open", schedule);
   /* Màn Phân tích không theo nhịp 6 giây; sự kiện SLA mới thì đánh dấu để
      lần tới mở màn (hoặc đang mở) tính lại. */
   ["sla.first_response_breached", "sla.resolution_breached",

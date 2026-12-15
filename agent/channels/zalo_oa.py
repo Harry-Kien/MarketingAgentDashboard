@@ -41,6 +41,7 @@ không có gì chạy nhầm. Muốn bật: điền khoá vào `.env` rồi ch�
 """
 from __future__ import annotations
 
+from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
 import json
@@ -158,6 +159,7 @@ class ZaloOAAdapter(ChannelAdapter):
         )
         self._api_base = api_base.rstrip("/")
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=self._api_base, timeout=20.0
         )
         # Token nằm trong bộ nhớ tiến trình; bản bền nằm trong CSDL. Giữ

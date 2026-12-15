@@ -83,7 +83,7 @@ async def main() -> int:
                 print(f"  {dau} {cau[:48]}  {d['cum_vi_pham']}")
 
             print("\n--- 5. đọc tài nguyên ---")
-            r = await s.read_resource("aurora://huong-dan-viet")
+            r = await s.read_resource("cskh://huong-dan-viet")
             d = json.loads(r.contents[0].text)
             print(f"  căn cứ: {d['can_cu']}")
             print(f"  {len(d['cam'])} cụm cấm, {len(d['duoc'])} cách nói thay thế")

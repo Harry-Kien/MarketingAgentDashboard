@@ -926,7 +926,7 @@ async function loadThread(id) {
         try {
           const r = await guiTuKhungSoan(id, text, laGhiChu);
           if (laGhiChu) toast("Đã lưu ghi chú nội bộ — khách không thấy.");
-          else toast(r.ok ? "Đã gửi." : "Không gửi được: " + r.detail, !r.ok);
+          else toast(r.ok ? "Đang gửi cho khách — xem trạng thái dưới tin." : "Không gửi được: " + r.detail, !r.ok);
           ev.target.reset();
           if (state.nhapTheoHoiThoai) {
             delete state.nhapTheoHoiThoai[laGhiChu ? `${id}:ghichu` : String(id)];

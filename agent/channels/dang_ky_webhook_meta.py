@@ -36,6 +36,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent.config import settings
 
 GRAPH_VERSION = settings.graph_version
@@ -70,7 +71,7 @@ async def dang_ky_webhook_trang(
         return False, "thiếu page_id hoặc page access token"
 
     tu_mo = client is None
-    client = client or httpx.AsyncClient(base_url=GRAPH_BASE, timeout=20)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), base_url=GRAPH_BASE, timeout=20)
     try:
         phan_hoi = await client.post(
             f"/{page_id}/subscribed_apps",

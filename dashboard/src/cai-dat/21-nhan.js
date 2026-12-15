@@ -225,8 +225,8 @@ function _plVe() {
   const p = $("#phanLoaiPop");
   if (!m || !p) return;
   const L = LOAI_NHAN[m.loai];
-  const tim = m.tim.trim().toLowerCase();
-  const ds = m.ds.filter((n) => !tim || n.ten.toLowerCase().includes(tim));
+  const tim = khongDau(m.tim);
+  const ds = m.ds.filter((n) => !tim || khongDau(n.ten).includes(tim));
   const muc = ds.map((n) => {
     const co = m.gan.has(String(n.id));
     return `<button type="button" class="pl-pop__muc" role="menuitemcheckbox" aria-checked="${co}"

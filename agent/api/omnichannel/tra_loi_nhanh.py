@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from agent import db
+from agent.core.tim_chu import mau_tim
 from agent.evaluation.cham_mot_luot import tu_cam_hai_dang
 
 from agent.api.phu_thuoc import can_quyen
@@ -74,7 +75,7 @@ async def liet_ke(
     if q:
         # Khớp mã tắt từ ĐẦU (gõ "/sh" ra "ship"), nội dung thì ở đâu cũng
         # được. Thoát ký tự đại diện: gõ "%" không được thành "mọi thứ".
-        thoat = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        thoat = mau_tim(q)
         rows = await db.fetch(
             "SELECT * FROM tra_loi_nhanh WHERE ma_tat LIKE $1 || '%' "
             "OR lower(public.bo_dau(noi_dung)) LIKE '%' || lower(public.bo_dau($1)) || '%' "

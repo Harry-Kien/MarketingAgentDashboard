@@ -38,6 +38,8 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
+
 # Báo trước ngần này ngày. Xem docstring: đủ để hẹn được chủ Trang.
 NGAY_BAO_TRUOC = 14
 
@@ -114,7 +116,7 @@ async def hoi_meta(
     tu_mo = client is None
     from agent.config import settings
 
-    client = client or httpx.AsyncClient(base_url=settings.graph_base, timeout=20)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), base_url=settings.graph_base, timeout=20)
     try:
         r = await client.get("/debug_token", params={
             "input_token": token,

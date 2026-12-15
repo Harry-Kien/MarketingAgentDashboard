@@ -3,6 +3,7 @@ API tài khoản: đăng nhập, đăng xuất, đổi mật khẩu, 2FA, quản
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 from fastapi import (APIRouter, Depends, HTTPException, Request, Response)
@@ -138,10 +139,18 @@ async def _kiem_lai_mat_khau(nguoi: dict, mat_khau: str) -> None:
     ten = nguoi["ten_dang_nhap"]
     if (con := xac_thuc.bi_khoa_tam(ten)) > 0:
         raise HTTPException(429, f"Sai mật khẩu quá nhiều lần — thử lại sau {con} giây.")
-    r = await db.fetchrow("SELECT mat_khau_bam FROM nguoi_dung WHERE id = $1",
-                          uuid.UUID(str(nguoi["id"])))
-    if r is None or not xac_thuc.kiem_mat_khau(mat_khau or "", r["mat_khau_bam"]):
-        xac_thuc.ghi_that_bai(ten)
+    moc = xac_thuc.ghi_that_bai(ten)   # giữ chỗ trước, xem `xac_thuc.dang_nhap`
+    try:
+        r = await db.fetchrow("SELECT mat_khau_bam FROM nguoi_dung WHERE id = $1",
+                              uuid.UUID(str(nguoi["id"])))
+        dung = r is not None and await asyncio.to_thread(
+            xac_thuc.kiem_mat_khau, mat_khau or "", r["mat_khau_bam"])
+    except BaseException:
+        xac_thuc.go_that_bai(ten, moc)
+        raise
+    if dung:
+        xac_thuc.go_that_bai(ten, moc)
+    else:
         await db.log_event("auth.go_lai_mat_khau_sai", actor=ten)
         raise HTTPException(403, "Mật khẩu hiện tại không đúng.")
 

@@ -25,11 +25,11 @@ không phải làm xong.
 from __future__ import annotations
 
 import hashlib
-import unicodedata
 from typing import Any
 from uuid import UUID
 
 from agent import db
+from agent.core.tim_chu import bo_dau
 from agent.operations import cong_viec as cv
 
 HANH_DONG = "tao_cong_viec"
@@ -44,13 +44,8 @@ _VIEC_CHUYEN_NGUOI = (
 )
 
 
-def _bo_dau(s: str) -> str:
-    s = unicodedata.normalize("NFD", s.lower()).replace("đ", "d")
-    return "".join(c for c in s if unicodedata.category(c) != "Mn")
-
-
 def la_viec_chuyen_nguoi(tieu_de: str) -> bool:
-    t = " ".join(_bo_dau(tieu_de).split())
+    t = " ".join(bo_dau(tieu_de).split())
     return any(cum in t for cum in _VIEC_CHUYEN_NGUOI)
 
 

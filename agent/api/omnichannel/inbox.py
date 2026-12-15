@@ -4,12 +4,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections.abc import AsyncIterator, Callable
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -18,7 +19,7 @@ from agent.operations import nhan as nhan_loi
 from agent.security.xac_thuc import duoc_phep
 from agent.omnichannel.routing.routing import AssignmentDenied, ConversationConflict, ConversationNotFound, ConversationRoutingService, PostgresRoutingRepository, RoutingError
 
-from agent.api.phu_thuoc import can_quyen, chan_neu_ngoai_kenh
+from agent.api.phu_thuoc import can_quyen, chan_neu_ngoai_kenh, nguoi_hien_tai
 from agent.omnichannel.inbox.truy_van_hop_thu import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
     InboxFilters,
     PostgresInboxQueryRepository,
@@ -60,6 +61,12 @@ def _json_default(value: Any) -> str:
     raise TypeError(f"không thể JSON hoá {type(value).__name__}")
 
 
+# Một luồng mở cả ca trực, nên quyền kiểm lúc mở là quyền của đầu ca. 15 giây
+# là mức trễ chấp nhận được khi khoá một tài khoản; kiểm ở MỌI nhịp 0,25 giây
+# thì mỗi người trực thêm bốn truy vấn phiên mỗi giây.
+KIEM_LAI_PHIEN_GIAY = 15.0
+
+
 async def event_stream(
     repository: PostgresInboxQueryRepository,
     *,
@@ -67,9 +74,22 @@ async def event_stream(
     is_admin: bool,
     after: int,
     poll_seconds: float = settings.sse_poll_seconds,
+    pham_vi_hien_tai: Callable[[], Awaitable[tuple[UUID, bool] | None]] | None = None,
 ) -> AsyncIterator[str]:
+    """
+    `pham_vi_hien_tai` đọc lại (người, xem tất cả kênh) theo nhịp. Trả None
+    là phiên đã hết hoặc mất quyền: luồng ĐÓNG, trình duyệt nối lại và nhận
+    401/403 như mọi request khác.
+    """
     cursor = max(0, after)
+    kiem_luc = time.monotonic()
     while True:
+        if pham_vi_hien_tai and time.monotonic() - kiem_luc >= KIEM_LAI_PHIEN_GIAY:
+            pham_vi = await pham_vi_hien_tai()
+            if pham_vi is None:
+                return
+            user_id, is_admin = pham_vi
+            kiem_luc = time.monotonic()
         events = await repository.events_after(
             user_id=user_id,
             is_admin=is_admin,
@@ -105,12 +125,17 @@ def _user_scope(user: dict) -> tuple[UUID, bool]:
     return UUID(str(user["id"])), duoc_phep(user, "hoi_thoai.xem_tat_ca")
 
 
-def resolve_event_cursor(after: int | None, last_event_id: str | None) -> int:
-    """Query tường minh thắng header; header phục hồi kết nối SSE chuẩn."""
+def resolve_event_cursor(after: int | None, last_event_id: str | None) -> int | None:
+    """
+    Query tường minh thắng header; header phục hồi kết nối SSE chuẩn.
+
+    Không có cả hai là trang VỪA MỞ: trả None để nơi gọi bắt đầu từ sự kiện
+    mới nhất. Trả 0 như trước là phát lại cả lịch sử lưu trữ.
+    """
     if after is not None:
         return max(0, after)
     if not last_event_id:
-        return 0
+        return None
     try:
         return max(0, int(last_event_id))
     except ValueError as exc:
@@ -434,6 +459,7 @@ async def dat_che_do_conversation(
 
 @router.get("/events")
 async def inbox_events(
+    request: Request,
     after: int | None = Query(None, ge=0),
     last_event_id: str | None = Header(None, alias="Last-Event-ID"),
     user: dict = Depends(can_quyen("hoi_thoai.doc")),
@@ -444,6 +470,15 @@ async def inbox_events(
         cursor = resolve_event_cursor(after, last_event_id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    if cursor is None:
+        cursor = await repository.vi_tri_su_kien_cuoi()
+
+    async def pham_vi_hien_tai() -> tuple[UUID, bool] | None:
+        nguoi = await nguoi_hien_tai(request)
+        if nguoi is None or not duoc_phep(nguoi, "hoi_thoai.doc"):
+            return None
+        return _user_scope(nguoi)
+
     return StreamingResponse(
         event_stream(
             repository,
@@ -451,6 +486,7 @@ async def inbox_events(
             is_admin=is_admin,
             after=cursor,
             poll_seconds=settings.sse_poll_seconds,
+            pham_vi_hien_tai=pham_vi_hien_tai,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

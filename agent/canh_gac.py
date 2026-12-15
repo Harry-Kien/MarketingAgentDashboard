@@ -35,6 +35,7 @@ import json
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent import db, suc_khoe
 from agent.config import settings
 
@@ -126,7 +127,7 @@ async def _bao(muc_do: str, tieu_de: str, chi_tiet: str, kq: dict) -> None:
     if not settings.canh_gac_webhook:
         return
     try:
-        async with httpx.AsyncClient(timeout=15.0) as http:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=15.0) as http:
             r = await http.post(
                 settings.canh_gac_webhook,
                 json=dung_goi_bao_dong(
@@ -209,7 +210,7 @@ async def bao_nhan_vien(tieu_de: str, chi_tiet: str) -> bool:
     if not url:
         return False
     try:
-        async with httpx.AsyncClient(timeout=10.0) as http:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=10.0) as http:
             r = await http.post(url, json=dung_goi_bao_dong(
                 {"muc_do": "can_nguoi", "tieu_de": tieu_de,
                  "chi_tiet": chi_tiet, "trang_thai": "can_nguoi"}, mau=mau))

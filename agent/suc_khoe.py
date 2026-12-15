@@ -27,6 +27,7 @@ import asyncio
 import time
 from datetime import datetime, timezone
 
+from agent.core.tls import ngu_canh_tls
 from agent import db, runtime
 from agent.operations import gio_lam_viec
 from agent.config import ROOT, settings
@@ -413,7 +414,7 @@ async def _kiem_cong_cong_khai() -> dict:
 
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=8.0, follow_redirects=False) as c:
             r = await c.get(f"{goc}/healthz")
     except Exception as exc:  # noqa: BLE001
         # Giữ tên ngoại lệ, bỏ thông điệp: httpx nhét URL đầy đủ vào đó, và

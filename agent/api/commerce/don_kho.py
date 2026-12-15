@@ -16,6 +16,7 @@ from agent.security.xac_thuc import duoc_phep
 from agent import db
 from agent.operations import cong_viec as cong_viec_core
 from agent.commerce import kho
+from agent.core.tim_chu import mau_tim, sql_chua
 from agent.core.nen_tang import (
     ADAPTER_CU,
     TEN_NEN_TANG,
@@ -378,25 +379,14 @@ async def list_orders_bang(
 
     tu = (q or "").strip()
     if tu:
-        th = tu.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        args.append(th)
-        idx_q = len(args)
+        args.append(mau_tim(tu))
+        p_q = f"${len(args)}"
+        khop = [sql_chua(cot, p_q) for cot in ("o.ma_don", "o.khach_ten", "o.khach_sdt")]
         so = "".join(ch for ch in tu if ch.isdigit())
         if len(so) >= 3:
             args.append(so)
-            idx_so = len(args)
-            where.append(
-                f"(o.ma_don ILIKE '%' || ${idx_q} || '%' "
-                f"OR o.khach_ten ILIKE '%' || ${idx_q} || '%' "
-                f"OR o.khach_sdt ILIKE '%' || ${idx_q} || '%' "
-                f"OR regexp_replace(o.khach_sdt, '\\D', '', 'g') LIKE '%' || ${idx_so} || '%')"
-            )
-        else:
-            where.append(
-                f"(o.ma_don ILIKE '%' || ${idx_q} || '%' "
-                f"OR o.khach_ten ILIKE '%' || ${idx_q} || '%' "
-                f"OR o.khach_sdt ILIKE '%' || ${idx_q} || '%')"
-            )
+            khop.append(f"regexp_replace(o.khach_sdt, '\\D', '', 'g') LIKE '%' || ${len(args)} || '%'")
+        where.append("(" + " OR ".join(khop) + ")")
 
     ch = (channel or "all").strip().lower()
     if ch and ch != "all":

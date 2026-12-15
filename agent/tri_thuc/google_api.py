@@ -33,6 +33,7 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong
 from agent.tri_thuc.khoa_google import (
     GoogleChuaCauHinh,
@@ -58,7 +59,7 @@ TOI_DA_TEP_THU_MUC = 200
 TOI_DA_KY_TU = 400_000
 
 # Thay được trong test: trả về httpx.AsyncClient dùng MockTransport.
-tao_client: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(timeout=30.0)  # noqa: E731
+tao_client: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0)  # noqa: E731
 
 
 class LoiGoogle(RuntimeError):

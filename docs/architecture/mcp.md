@@ -53,8 +53,8 @@ lời hứa: bất cứ ai thêm một công cụ có hậu quả ra ngoài sẽ
 | `suc_khoe_erp` | kho/ERP đang nối có sống không, mạch có mở không | đọc |
 | `kiem_tra_tuan_thu_quang_cao` | soi câu chữ theo TT 06/2011 và NĐ 181/2013 — cùng bộ soi với mẫu trả lời nhanh | đọc |
 
-Và hai tài nguyên: `aurora://danh-muc` (toàn bộ danh mục sản phẩm),
-`aurora://huong-dan-viet` (giới hạn pháp lý khi nói về mỹ phẩm).
+Và hai tài nguyên: `cskh://danh-muc` (toàn bộ danh mục sản phẩm),
+`cskh://huong-dan-viet` (giới hạn pháp lý khi nói về mỹ phẩm).
 
 ---
 
@@ -70,7 +70,7 @@ Thêm:
 ```json
 {
   "mcpServers": {
-    "aurora-marketing": {
+    "cskh-ai": {
       "command": "C:\\Users\\PC\\Downloads\\Marketing\\.venv\\Scripts\\python.exe",
       "args": ["-m", "agent.mcp_server"],
       "cwd": "C:\\Users\\PC\\Downloads\\Marketing"
@@ -87,7 +87,7 @@ nằm ở đó. Và `cwd` phải trỏ đúng thư mục dự án để `.env` �
 ## Nối vào Claude Code
 
 ```bash
-claude mcp add aurora-marketing --scope project -- .venv/Scripts/python.exe -m agent.mcp_server
+claude mcp add cskh-ai --scope project -- .venv/Scripts/python.exe -m agent.mcp_server
 ```
 
 ## Kiểm tra không cần client nào

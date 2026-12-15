@@ -70,12 +70,12 @@ from __future__ import annotations
 
 import json
 import logging
-import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
 from agent.omnichannel.accounts.accounts import Channel
+from agent.core.tim_chu import bo_dau
 
 logger = logging.getLogger(__name__)
 
@@ -109,11 +109,6 @@ TOI_DA_TU_KHOA = 30
 
 class QuyTacHong(ValueError):
     """Quy tắc không hợp lệ — thông báo đọc được cho người vận hành."""
-
-
-def bo_dau(s: str) -> str:
-    s = unicodedata.normalize("NFD", (s or "").lower()).replace("đ", "d")
-    return "".join(c for c in s if unicodedata.category(c) != "Mn")
 
 
 # ---------------------------------------------------------------- kiểm (thuần)

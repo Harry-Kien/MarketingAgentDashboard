@@ -34,6 +34,8 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
+
 # Định dạng mô hình đọc được. Danh sách CHO PHÉP chứ không phải danh sách
 # cấm: thứ lạ lọt vào sẽ hỏng ở tầng nhà cung cấp với thông báo khó hiểu.
 MIME_CHO_PHEP = frozenset({
@@ -145,7 +147,7 @@ async def lay_khoi_anh(
         return []
 
     tu_mo = client is None
-    client = client or httpx.AsyncClient(timeout=HAN_GIAY, follow_redirects=True)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), timeout=HAN_GIAY, follow_redirects=True)
     khoi: list[dict] = []
     try:
         for anh in can_tai:

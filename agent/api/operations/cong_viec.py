@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 
 from agent import db
 from agent.operations import cong_viec as cv
+from agent.core.tim_chu import mau_tim, sql_chua
 from agent.operations import giao_viec, thong_bao_noi_bo
 from agent.core.nen_tang import (
     sql_khong_phai_cong_viec_phong_thu,
@@ -238,13 +239,10 @@ async def liet_ke(
     if order_id:
         them("cong_viec.order_id = $?", order_id)
     if q and q.strip():
-        # Ký tự đại diện của LIKE trong chữ người gõ là chữ, không phải lệnh.
-        tu = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        them("(cong_viec.tieu_de ILIKE '%' || $? || '%' "
-             " OR cong_viec.mo_ta ILIKE '%' || $? || '%' "
-             " OR coalesce(cong_viec.ket_qua, '') ILIKE '%' || $? || '%' "
-             " OR coalesce(khach.display_name, conv.customer_name, '') ILIKE '%' || $? || '%' "
-             " OR coalesce(don.ma_don, '') ILIKE '%' || $? || '%')", tu)
+        them("(" + " OR ".join(sql_chua(cot, "$?") for cot in (
+            "cong_viec.tieu_de", "cong_viec.mo_ta", "cong_viec.ket_qua",
+            "coalesce(khach.display_name, conv.customer_name)", "don.ma_don")) + ")",
+            mau_tim(q.strip()))
 
     where_truoc_nhom = " AND ".join(co_so)
     ts_truoc_nhom = list(ts)

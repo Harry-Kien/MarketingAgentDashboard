@@ -51,10 +51,10 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from dataclasses import dataclass, field
 
 from agent.commerce import kiem_soat_giao_dich
+from agent.core.tim_chu import bo_dau as bo_dau_chung
 from agent.ai_agent.playground import phong_thu
 from agent.ky_nang.so_dang_ky import ten_ky_nang_co_san
 
@@ -146,16 +146,7 @@ def bo_dau(s: str) -> str:
     kiểm lúc lưu nói một đằng, phép so khớp lúc chạy làm một nẻo — không
     lỗi, không nhật ký. Test canh việc chỉ có MỘT định nghĩa.
     """
-    s = unicodedata.normalize("NFD", s.lower().strip())
-    # `đ` → `d` cùng lý do với việc bỏ dấu, và đây từng là chỗ LỆCH: hàm
-    # này bỏ dấu thanh mà giữ nguyên `đ`, trong khi `_norm` (tools.py) và
-    # `fold` (cham_mot_luot.py) đều đổi. Hậu quả đo được: bảng có dòng
-    # "Đà Nẵng", khách gõ "ship ve da nang" — `_tra_bang` so "đa nang" với
-    # "da nang", không khớp, agent nói chưa có thông tin cho một dòng CÓ
-    # thật. Vòng cải thiện của đợt trước cũng gãy tại đây, vì cột
-    # `khong_khop` ghi bằng `_norm` nên bảng xếp hạng hiện "da nang", người
-    # vận hành thêm đúng khoá ấy, rồi khách gõ có dấu lại trượt tiếp.
-    return "".join(c for c in s if unicodedata.category(c) != "Mn").replace("đ", "d")
+    return bo_dau_chung(s).strip()
 
 
 def tach_bi_danh(khoa: str) -> list[str]:

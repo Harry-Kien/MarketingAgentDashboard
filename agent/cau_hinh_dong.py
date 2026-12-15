@@ -244,7 +244,10 @@ _loi_nap_csdl: str | None = None
 # Bản ghi thô (key_version, nonce, ciphertext) đã nạp từ CSDL theo từng pool/kho
 # để phát hiện thay đổi hoặc xoá ghi đè giữa các tiến trình mà không huỷ cache vô ích (KN-08).
 _raw_da_nap: dict[str, tuple[int, bytes, bytes]] = {}
-_pool_csdl_id: int | None = None
+# Giữ CHÍNH ĐỐI TƯỢNG, không giữ `id()` của nó: pool cũ bị dọn thì pool mới có
+# thể nhận đúng địa chỉ ô nhớ ấy, và cấu hình của CSDL cũ ở lại, lúc có lúc không.
+_CHUA_THAY_KHO = object()
+_kho_da_thay: Any = _CHUA_THAY_KHO
 _van_tay_vault: tuple[Any, ...] | None = None
 _da_ghi_loi_giai_ma: dict[str, tuple[int, bytes, bytes]] = {}
 _log = logging.getLogger("agent.cau_hinh_dong")
@@ -339,17 +342,17 @@ def co_nguon_csdl() -> bool:
     return _kho is not _KHO_MAC_DINH or getattr(db, "_pool", None) is not None
 
 
-def _id_kho_hien_tai() -> int:
+def _kho_hien_tai() -> Any:
     if _kho is not _KHO_MAC_DINH:
-        return id(_kho)
-    return id(getattr(db, "_pool", None))
+        return _kho
+    return getattr(db, "_pool", None)
 
 
-def _dong_bo_id_kho() -> None:
+def _dong_bo_kho() -> None:
     """Nếu đổi pool CSDL hoặc kho giả giữa các test, gỡ dấu vết của kho cũ."""
-    global _pool_csdl_id, _van_tay_vault, _loi_nap_csdl
-    id_hien_tai = _id_kho_hien_tai()
-    if _pool_csdl_id is not None and _pool_csdl_id != id_hien_tai:
+    global _kho_da_thay, _van_tay_vault, _loi_nap_csdl
+    hien_tai = _kho_hien_tai()
+    if _kho_da_thay is not _CHUA_THAY_KHO and _kho_da_thay is not hien_tai:
         for k_cu in list(_raw_da_nap):
             _gia_tri.pop(k_cu, None)
             _meta.pop(k_cu, None)
@@ -358,7 +361,7 @@ def _dong_bo_id_kho() -> None:
         _da_ghi_loi_giai_ma.clear()
         _van_tay_vault = None
         _loi_nap_csdl = None
-    _pool_csdl_id = id_hien_tai
+    _kho_da_thay = hien_tai
 
 
 def _dang_ky_bi_mat_truoc_khi_dung(bi_mat_moi: Iterable[str]) -> None:
@@ -417,7 +420,7 @@ async def _nap_tu_kho(*, ep_giai_ma: bool, nem_loi_doc_bang: bool) -> set[str]:
     """Đọc toàn bộ `cau_hinh_bi_mat` trong 1 truy vấn và cập nhật RAM nhất quán."""
     global _loi_nap_csdl, _van_tay_vault
     if ep_giai_ma:
-        _dong_bo_id_kho()
+        _dong_bo_kho()
         # Khởi động / nạp ép: giữ hành vi cũ của nap() — xoá bộ đệm rồi nạp mới.
         _dang_ky_bi_mat_truoc_khi_dung(())
         _gia_tri.clear()
@@ -446,7 +449,7 @@ async def _nap_tu_kho(*, ep_giai_ma: bool, nem_loi_doc_bang: bool) -> set[str]:
     if not ep_giai_ma:
         # Chỉ chuyển dấu vết pool sau khi đọc CSDL thành công để lỗi đọc thoáng qua
         # không xoá nhầm trạng thái đang chạy trong RAM.
-        _dong_bo_id_kho()
+        _dong_bo_kho()
 
     raw_tu_db: dict[str, tuple[int, bytes, bytes]] = {}
     meta_tu_db: dict[str, dict[str, Any]] = {}
@@ -822,7 +825,7 @@ def _sau_khi_doi(khoa: str) -> None:
 
 
 async def dat(khoa: str, gia_tri: str, *, sua_boi: str) -> None:
-    _dong_bo_id_kho()
+    _dong_bo_kho()
     gia_tri = kiem_gia_tri(khoa, gia_tri)
     vault = _vault()
     sealed = vault.encrypt_pham_vi({"gia_tri": gia_tri}, pham_vi=_pham_vi(khoa))
@@ -853,7 +856,7 @@ async def dat_nhom(cap: dict[str, str], *, sua_boi: str) -> list[str]:
     """
     if not cap:
         return []
-    _dong_bo_id_kho()
+    _dong_bo_kho()
     chuan: list[tuple[str, str, SealedCredential]] = []
     vault = _vault()
     bi_mat_moi: list[str] = []
@@ -907,7 +910,7 @@ async def dat_nhom(cap: dict[str, str], *, sua_boi: str) -> list[str]:
 
 
 async def xoa(khoa: str, *, sua_boi: str) -> None:
-    _dong_bo_id_kho()
+    _dong_bo_kho()
     mo_ta = _mo_ta(khoa)
     if mo_ta.bi_mat and _gia_tri.get(khoa):
         _dang_ky_bi_mat_truoc_khi_dung(())

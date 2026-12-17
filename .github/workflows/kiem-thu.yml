@@ -2,7 +2,7 @@
 #
 # CHỈ chạy phần tất định trong tests/, không gọi API model. Không ghi số ca
 # ở đây — con số gõ tay là con số sẽ cũ (từng ghi 2760 khi đã hơn 3300).
-# Bộ 56 câu hỏi vàng (scripts/eval.py) KHÔNG chạy ở đây, có chủ đích:
+# Bộ 56 câu hỏi vàng (scripts/evaluation/eval.py) KHÔNG chạy ở đây, có chủ đích:
 # nó gọi Vertex AI thật, tốn tiền, mất 13 phút, và không tất định (bốn lần
 # chạy liên tiếp cho 51, 55, 52, 54 điểm). Một CI đỏ ngẫu nhiên thì người
 # ta ngừng đọc CI. Bộ vàng để đo chất lượng, chạy tay khi sửa prompt.
@@ -67,7 +67,7 @@ jobs:
         # bước này thì chúng đổi từ `skipped` sang `UndefinedTableError` —
         # đỏ vì hạ tầng, và người ta sẽ chữa bằng cách bỏ TEST_DATABASE_URL
         # đi cho xanh lại, tức quay về đúng chỗ cũ.
-        run: python -m scripts.dung_csdl_kiem_thu
+        run: python -m scripts.setup.dung_csdl_kiem_thu
 
       - name: Chạy kiểm thử (kèm độ phủ)
         # Độ phủ đo trên `agent/` — mã chạy thật, không tính scripts/tests.
@@ -233,7 +233,7 @@ jobs:
           echo "Bản clone đúng là sạch: chỉ có dữ liệu mẫu"
 
       - name: Dựng lược đồ CSDL kiểm thử
-        run: python -m scripts.dung_csdl_kiem_thu
+        run: python -m scripts.setup.dung_csdl_kiem_thu
 
       - name: Chạy kiểm thử trên bản clone sạch
         run: python -m pytest tests/ -q

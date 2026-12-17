@@ -3,7 +3,7 @@ Adapter Odoo — JSON-RPC cổ điển tại `/jsonrpc`.
 
 CHƯA XÁC MINH TRÊN INSTANCE THẬT
 --------------------------------
-`python -m scripts.thu_erp` gọi thật và in ra thứ nó tìm thấy. Chạy nó TRƯỚC
+`python -m scripts.integrations.thu_erp` gọi thật và in ra thứ nó tìm thấy. Chạy nó TRƯỚC
 khi cho khách thật đi qua đường này.
 
 VÌ SAO `/jsonrpc` CHỨ KHÔNG PHẢI `/json/2/`
@@ -36,7 +36,7 @@ GIÁ: CHƯA QUA BẢNG GIÁ
 Adapter này đọc `list_price` — giá bán công khai trên phiếu sản phẩm. Giá
 theo `product.pricelist` cần gọi `_get_product_price`, mà chữ ký hàm đó đổi
 giữa các phiên bản Odoo. Trường `Gia.nguon` nói thẳng "list_price" để không
-ai tưởng nó đã qua bảng giá, và `scripts/thu_erp.py` bắt NGƯỜI xác nhận.
+ai tưởng nó đã qua bảng giá, và `scripts/integrations/thu_erp.py` bắt NGƯỜI xác nhận.
 """
 from __future__ import annotations
 
@@ -44,6 +44,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent.config import settings
 from agent.erp.hop_dong import (DongDon, Gia, KetQuaDon, LoiERP, SanPhamERP,
                                 TonKho, TuChoiERP)
@@ -116,6 +117,7 @@ class NguonOdoo:
             )
 
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=self._goc, timeout=han_cho
         )
         self._uid: int | None = None

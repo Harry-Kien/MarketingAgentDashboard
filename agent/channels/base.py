@@ -97,7 +97,7 @@ class ConnectionCheck:
 # ------------------------------------------------------
 # Mặc định False thì adapter mới quên khai là hiện "không hỗ trợ gì" — đỏ
 # giả, người ta đi tìm lỗi không có. Nên lớp gốc để TRỐNG, và
-# `tests/test_kha_nang_kenh.py` bắt mọi adapter khai đủ mọi khoá.
+# `tests/unit/omnichannel/test_kha_nang_kenh.py` bắt mọi adapter khai đủ mọi khoá.
 #
 # `da_nhan` / `da_xem` chỉ được True khi mã THẬT SỰ đọc biên nhận từ webhook
 # và ghi `delivery_status`. Hiện chưa kênh nào có — khai True trước là hứa

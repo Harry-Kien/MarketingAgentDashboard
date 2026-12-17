@@ -78,6 +78,6 @@ print('  THANH CONG - Vertex da san sang.')
 
 Write-Host ""
 Write-Host "Buoc tiep theo - nap tai lieu vao co so tri thuc:" -ForegroundColor Green
-Write-Host "  .\.venv\Scripts\python.exe -m scripts.ingest data/knowledge"
+Write-Host "  .\.venv\Scripts\python.exe -m scripts.data.ingest data/knowledge"
 Write-Host "Roi khoi dong lai app de nap cau hinh moi:" -ForegroundColor Green
 Write-Host "  .\start.ps1"

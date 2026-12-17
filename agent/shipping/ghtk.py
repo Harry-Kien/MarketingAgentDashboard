@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import re
 import time
-import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -30,15 +29,10 @@ from urllib.parse import quote
 
 import httpx
 
-from .base import BaseShippingProvider
-from .models import (
-    ClientCodeLookupResult,
-    CreateWaybillRequest,
-    CreateWaybillResult,
-    InternalShippingStatus,
-    TrackingResult,
-    WebhookEventResult,
-)
+from agent.core.tls import ngu_canh_tls
+from agent.shipping.base import BaseShippingProvider
+from agent.core.tim_chu import bo_dau
+from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, WebhookEventResult
 
 _D = InternalShippingStatus
 _VN = timezone(timedelta(hours=7))
@@ -49,8 +43,7 @@ KHOA_LAY_HANG = ("GHTK_LAY_TEN", "GHTK_LAY_SDT", "GHTK_LAY_DIA_CHI",
 
 
 def _bo_dau(s: str) -> str:
-    s = unicodedata.normalize("NFD", str(s or "").lower()).replace("đ", "d")
-    return "".join(c for c in s if unicodedata.category(c) != "Mn").strip()
+    return bo_dau(s).strip()
 
 
 # "Xa lộ Hà Nội" là tên ĐƯỜNG, không phải xã.
@@ -195,100 +188,10 @@ class GHTKShippingProvider(BaseShippingProvider):
         loi = self._thieu_cau_hinh()
         return (not loi), loi
 
-    async def tao_van_don(self, req: CreateWaybillRequest) -> CreateWaybillResult:
-        client_code = str(req.client_order_code or req.ma_don).strip()
-        loi = self._thieu_cau_hinh()
-        if loi:
-            return CreateWaybillResult(
-                ok=False,
-                can_nguoi_xac_nhan=True,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                loi=loi,
-            )
-
-        dc = tach_dia_chi(req.khach_dia_chi)
-        if dc is None:
-            return CreateWaybillResult(
-                ok=False,
-                can_nguoi_xac_nhan=True,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                loi=("Không tách được địa chỉ thành số nhà/đường, phường/xã, "
-                     f"quận/huyện, tỉnh/thành: '{req.khach_dia_chi}'. KHÔNG tạo "
-                     "vận đơn để tránh gửi sai nơi. Hỏi lại khách địa chỉ dạng "
-                     "'12 Lê Lợi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh' — hoặc "
-                     "để nhân viên tạo vận đơn tay trên trang GHTK."),
-            )
-
-        products = [{
-            "name": it.ten[:120],
-            "product_code": it.ma,
-            "quantity": it.so_luong,
-            "price": it.don_gia,
-            # weight_option=gram: khối lượng MỘT đơn vị, không phải cả dòng.
-            "weight": max(1, it.khoi_luong_gram // max(1, it.so_luong)),
-        } for it in req.items]
-
-        # Chụp đồng thời cấu hình gửi đi trước khi gọi HTTP để đổi cấu hình
-        # đồng thời ở tiến trình/yêu cầu khác không trộn URL, token và kho lấy hàng.
-        api_url = self._api_url
-        headers = self._headers()
-        lay_hang = self._lay_hang()
-
-        order: dict[str, Any] = {
-            "id": client_code,
-            **lay_hang,
-            "name": req.khach_ten,
-            "tel": req.khach_sdt,
-            "address": dc["address"],
-            "ward": dc["ward"],
-            "district": dc["district"],
-            "province": dc["province"],
-            "hamlet": "Khác",
-            # 0 = khách trả cả tiền hàng lẫn phí ship — cùng cách tính với
-            # GHN (`payment_type_id: 2`), để đổi hãng không đổi giá khách trả.
-            "is_freeship": 0,
-            "pick_money": req.thu_ho_cod,
-            "value": req.tong_tien,
-            # GHTK cắt ghi chú ở 120 ký tự từ 24.02.2020.
-            "note": (req.ghi_chu or "Mỹ phẩm, xin nhẹ tay")[:120],
-            "weight_option": "gram",
-            "total_weight": req.tong_khoi_luong_gram,
-            "transport": "road",
-            "pick_option": "cod",
-        }
-
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(f"{api_url}/services/shipment/order/?ver=1.5",
-                                         headers=headers,
-                                         json={"products": products, "order": order})
-        except Exception as exc:  # noqa: BLE001
-            # Đứt mạng / timeout giữa chừng: GHTK có thể ĐÃ tạo vận đơn.
-            # Phải bật `khong_ro_ket_qua=True` để khoá `unknown_timeout` trong
-            # `shipping_waybill_requests`, chặn tạo lại trùng trước khi đối soát.
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                loi=f"Lỗi mạng khi gọi GHTK (chưa rõ kết quả, cần đối soát): {type(exc).__name__}: {exc}",
-            )
-
-        try:
-            data = resp.json()
-        except Exception as exc:  # noqa: BLE001
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghtk",
-                loi=(
-                    f"GHTK trả HTTP {resp.status_code}, thân không phải JSON "
-                    f"(chưa rõ kết quả, cần đối soát): {type(exc).__name__}"
-                ),
-            )
+    def _doc_phan_hoi_tao_don(
+        self, data: Any, client_code: str, resp: httpx.Response,
+    ) -> CreateWaybillResult:
+        """Không chắc GHTK đã tạo hay chưa thì nói CHƯA RÕ, không nói từ chối."""
         if not isinstance(data, dict):
             return CreateWaybillResult(
                 ok=False,
@@ -365,6 +268,102 @@ class GHTKShippingProvider(BaseShippingProvider):
             client_order_code=client_code,
         )
 
+    async def tao_van_don(self, req: CreateWaybillRequest) -> CreateWaybillResult:
+        client_code = str(req.client_order_code or req.ma_don).strip()
+        loi = self._thieu_cau_hinh()
+        if loi:
+            return CreateWaybillResult(
+                ok=False,
+                can_nguoi_xac_nhan=True,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                loi=loi,
+            )
+
+        dc = tach_dia_chi(req.khach_dia_chi)
+        if dc is None:
+            return CreateWaybillResult(
+                ok=False,
+                can_nguoi_xac_nhan=True,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                loi=("Không tách được địa chỉ thành số nhà/đường, phường/xã, "
+                     f"quận/huyện, tỉnh/thành: '{req.khach_dia_chi}'. KHÔNG tạo "
+                     "vận đơn để tránh gửi sai nơi. Hỏi lại khách địa chỉ dạng "
+                     "'12 Lê Lợi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh' — hoặc "
+                     "để nhân viên tạo vận đơn tay trên trang GHTK."),
+            )
+
+        products = [{
+            "name": it.ten[:120],
+            "product_code": it.ma,
+            "quantity": it.so_luong,
+            "price": it.don_gia,
+            # weight_option=gram: khối lượng MỘT đơn vị, không phải cả dòng.
+            "weight": max(1, it.khoi_luong_gram // max(1, it.so_luong)),
+        } for it in req.items]
+
+        # Chụp đồng thời cấu hình gửi đi trước khi gọi HTTP để đổi cấu hình
+        # đồng thời ở tiến trình/yêu cầu khác không trộn URL, token và kho lấy hàng.
+        api_url = self._api_url
+        headers = self._headers()
+        lay_hang = self._lay_hang()
+
+        order: dict[str, Any] = {
+            "id": client_code,
+            **lay_hang,
+            "name": req.khach_ten,
+            "tel": req.khach_sdt,
+            "address": dc["address"],
+            "ward": dc["ward"],
+            "district": dc["district"],
+            "province": dc["province"],
+            "hamlet": "Khác",
+            # 0 = khách trả cả tiền hàng lẫn phí ship — cùng cách tính với
+            # GHN (`payment_type_id: 2`), để đổi hãng không đổi giá khách trả.
+            "is_freeship": 0,
+            "pick_money": req.thu_ho_cod,
+            "value": req.tong_tien,
+            # GHTK cắt ghi chú ở 120 ký tự từ 24.02.2020.
+            "note": (req.ghi_chu or "Mỹ phẩm, xin nhẹ tay")[:120],
+            "weight_option": "gram",
+            "total_weight": req.tong_khoi_luong_gram,
+            "transport": "road",
+            "pick_option": "cod",
+        }
+
+        try:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0) as client:
+                resp = await client.post(f"{api_url}/services/shipment/order/?ver=1.5",
+                                         headers=headers,
+                                         json={"products": products, "order": order})
+        except Exception as exc:  # noqa: BLE001
+            # Đứt mạng / timeout giữa chừng: GHTK có thể ĐÃ tạo vận đơn.
+            # Phải bật `khong_ro_ket_qua=True` để khoá `unknown_timeout` trong
+            # `shipping_waybill_requests`, chặn tạo lại trùng trước khi đối soát.
+            return CreateWaybillResult(
+                ok=False,
+                khong_ro_ket_qua=True,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                loi=f"Lỗi mạng khi gọi GHTK (chưa rõ kết quả, cần đối soát): {type(exc).__name__}: {exc}",
+            )
+
+        try:
+            data = resp.json()
+        except Exception as exc:  # noqa: BLE001
+            return CreateWaybillResult(
+                ok=False,
+                khong_ro_ket_qua=True,
+                client_order_code=client_code,
+                don_vi="ghtk",
+                loi=(
+                    f"GHTK trả HTTP {resp.status_code}, thân không phải JSON "
+                    f"(chưa rõ kết quả, cần đối soát): {type(exc).__name__}"
+                ),
+            )
+        return self._doc_phan_hoi_tao_don(data, client_code, resp)
+
     async def tra_cuu_theo_ma_tham_chieu(
         self, client_order_code: str
     ) -> ClientCodeLookupResult:
@@ -389,7 +388,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         headers = self._headers()
         ma_ma_hoa = quote(client_code, safe="")
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.get(
                     f"{api_url}/services/shipment/v2/partner_id:{ma_ma_hoa}",
                     headers=headers,
@@ -520,7 +519,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         if not self._k("GHTK_TOKEN"):
             return hong("Chưa cấu hình GHTK_TOKEN", "unknown")
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.get(f"{self._api_url}/services/shipment/v2/{ma_van_don}",
                                         headers=self._headers())
             data = resp.json()
@@ -549,7 +548,7 @@ class GHTKShippingProvider(BaseShippingProvider):
         if not self._k("GHTK_TOKEN"):
             return False, "Chưa cấu hình GHTK_TOKEN"
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.post(f"{self._api_url}/services/shipment/cancel/{ma_van_don}",
                                          headers=self._headers())
             data = resp.json()
@@ -596,7 +595,7 @@ async def kiem_ket_noi(*, token: str, ma_doi_tac: str = "", api_url: str | None 
         h["X-Client-Source"] = ma_doi_tac
     t0 = time.perf_counter()
     dong = client is None
-    client = client or httpx.AsyncClient(timeout=15.0)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), timeout=15.0)
     try:
         r = await client.get(f"{goc}/open/api/v1/shop/solution/list", headers=h)
     except httpx.HTTPError as exc:

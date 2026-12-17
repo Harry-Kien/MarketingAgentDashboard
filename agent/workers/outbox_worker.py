@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 from uuid import UUID
 
-from agent.omnichannel.outbox import OutboxJob
+from agent.omnichannel.outbox.outbox import OutboxJob
 
 
 class OutboxRepository(Protocol):

@@ -2,7 +2,7 @@
 
 > **Sơ đồ cơ sở dữ liệu trong tài liệu này được SINH RA từ
 > `agent/schema.sql` và `agent/migrations/versions/*.sql`** bằng
-> `python -m scripts.sinh_so_do --ghi`.
+> `python -m scripts.reporting.sinh_so_do --ghi`.
 > Đừng sửa tay phần đó — sửa schema rồi sinh lại.
 >
 > Lý do: sơ đồ vẽ tay đúng đúng một ngày, ngày người ta vẽ nó. Repo này đã
@@ -1048,8 +1048,8 @@ Sơ đồ lược bớt các cột đo lường (`tokens_in`, `latency_ms`, `cre
 
 | Nguyên tắc | Nằm ở đâu |
 |---|---|
-| Không phát ngôn không căn cứ — giá, tồn kho, đơn chỉ đến từ công cụ | `agent/core/tools.py` |
-| Biết dừng đúng lúc — sáu lớp lưới độc lập, mỗi lớp canh một cách trượt | `agent/core/agent.py` |
-| Reply đúng tài khoản nguồn — không fallback khi `account_id` sai | `agent/channels/factory.py`, `agent/api/hoi_thoai_cu.py` |
+| Không phát ngôn không căn cứ — giá, tồn kho, đơn chỉ đến từ công cụ | `agent/ai_agent/tools.py` |
+| Biết dừng đúng lúc — sáu lớp lưới độc lập, mỗi lớp canh một cách trượt | `agent/ai_agent/agent.py` |
+| Reply đúng tài khoản nguồn — không fallback khi `account_id` sai | `agent/channels/factory.py`, `agent/api/omnichannel/hoi_thoai_cu.py` |
 | Bí mật từng account chỉ tồn tại dưới dạng AES-GCM ciphertext | `agent/security/credential_vault.py` |
 | Migration tiến về phía trước có version, checksum và transaction lock | `agent/migrations/runner.py` |

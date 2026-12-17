@@ -14,16 +14,10 @@ from typing import Any
 
 import httpx
 
-from .base import BaseShippingProvider
-from .models import (
-    ClientCodeLookupResult,
-    CreateWaybillRequest,
-    CreateWaybillResult,
-    InternalShippingStatus,
-    TrackingResult,
-    TrackingTimelineItem,
-    WebhookEventResult,
-)
+from agent.core.tls import ngu_canh_tls
+from agent import cau_hinh_dong
+from agent.shipping.base import BaseShippingProvider
+from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, TrackingTimelineItem, WebhookEventResult
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +37,9 @@ def xoa_cache_dia_chi() -> None:
     _CACHE_EPOCH += 1
     _DISTRICTS_CACHE = None
     _WARDS_CACHE.clear()
+
+
+cau_hinh_dong.dang_ky_huy_cache("ghn", lambda: xoa_cache_dia_chi(), khoa=("GHN_API_URL",))
 
 
 # Tiền tố hành chính cần bỏ khi so khớp. Phải khớp NGUYÊN TỪ.
@@ -67,6 +64,77 @@ def _norm(s: str) -> str:
     return " ".join(t for t in tu if t not in _TIEN_TO)
 
 
+def _doc_phan_hoi_tao_don(
+    data: dict[str, Any], client_code: str, resp: httpx.Response,
+) -> CreateWaybillResult:
+    """Không chắc GHN đã tạo hay chưa thì nói CHƯA RÕ, không nói từ chối — từ chối là tạo lại, và thành hai vận đơn."""
+    if not isinstance(data, dict):
+        return CreateWaybillResult(
+            ok=False,
+            khong_ro_ket_qua=True,
+            client_order_code=client_code,
+            don_vi="ghn",
+            loi=f"GHN phản hồi cấu trúc không hợp lệ (HTTP {resp.status_code}, cần đối soát)",
+        )
+
+    if resp.status_code == 408 or resp.status_code >= 500:
+        msg = data.get("message") or data.get("code_message_value") or resp.text
+        return CreateWaybillResult(
+            ok=False,
+            khong_ro_ket_qua=True,
+            client_order_code=client_code,
+            don_vi="ghn",
+            loi=f"GHN trả HTTP {resp.status_code} (chưa rõ kết quả, cần đối soát): {msg}",
+        )
+
+    if resp.status_code != 200 or data.get("code") != 200:
+        msg = data.get("message") or data.get("code_message_value") or resp.text
+        if "FROM_ADDRESS_CONVERT_FAIL" in str(msg) or "SHOP_INFO_ERROR" in str(msg):
+            msg += " (Vui lòng cập nhật đầy đủ Địa chỉ kho lấy hàng của shop trên trang quản lý GHN)"
+        return CreateWaybillResult(
+            ok=False,
+            khong_ro_ket_qua=False,
+            client_order_code=client_code,
+            don_vi="ghn",
+            loi=f"GHN từ chối tạo đơn: {msg}",
+        )
+
+    res_data = data.get("data") or {}
+    if not isinstance(res_data, dict):
+        res_data = {}
+    tracking_code = str(res_data.get("order_code") or "").strip()
+    if not tracking_code:
+        return CreateWaybillResult(
+            ok=False,
+            khong_ro_ket_qua=True,
+            client_order_code=client_code,
+            don_vi="ghn",
+            thong_tin_them=data,
+            loi="GHN trả 200 nhưng thiếu order_code trong phản hồi (cần đối soát)",
+        )
+
+    total_fee = int(res_data.get("total_fee") or 0)
+    expected_delivery = None
+    if res_data.get("expected_delivery_time"):
+        try:
+            expected_delivery = datetime.fromisoformat(
+                str(res_data["expected_delivery_time"]).replace("Z", "+00:00")
+            )
+        except Exception:
+            pass
+
+    return CreateWaybillResult(
+        ok=True,
+        ma_van_don=tracking_code,
+        don_vi="ghn",
+        phi_van_chuyen=total_fee,
+        ngay_du_kien_giao=expected_delivery,
+        trang_thai_noi_bo=InternalShippingStatus.READY_TO_PICK,
+        thong_tin_them=res_data,
+        client_order_code=client_code,
+    )
+
+
 class GHNShippingProvider(BaseShippingProvider):
     def __init__(
         self,
@@ -74,8 +142,6 @@ class GHNShippingProvider(BaseShippingProvider):
         token: str | None = None,
         shop_id: str | None = None,
     ) -> None:
-        from agent import cau_hinh_dong
-
         self._lay = cau_hinh_dong.lay
         self._api_url_co_dinh = api_url.rstrip("/") if api_url is not None else None
         self._token_co_dinh = token
@@ -137,7 +203,7 @@ class GHNShippingProvider(BaseShippingProvider):
         epoch = _CACHE_EPOCH
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=10.0) as client:
                 districts = _DISTRICTS_CACHE
                 if districts is None:
                     res = await client.get(
@@ -309,7 +375,7 @@ class GHNShippingProvider(BaseShippingProvider):
         }
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0) as client:
                 resp = await client.post(url, headers=headers, json=payload)
         except Exception as exc:
             return CreateWaybillResult(
@@ -337,70 +403,98 @@ class GHNShippingProvider(BaseShippingProvider):
                 ),
             )
 
-        if not isinstance(data, dict):
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghn",
-                loi=f"GHN phản hồi cấu trúc không hợp lệ (HTTP {resp.status_code}, cần đối soát)",
-            )
+        return _doc_phan_hoi_tao_don(data, client_code, resp)
 
-        if resp.status_code == 408 or resp.status_code >= 500:
-            msg = data.get("message") or data.get("code_message_value") or resp.text
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghn",
-                loi=f"GHN trả HTTP {resp.status_code} (chưa rõ kết quả, cần đối soát): {msg}",
-            )
-
-        if resp.status_code != 200 or data.get("code") != 200:
-            msg = data.get("message") or data.get("code_message_value") or resp.text
-            if "FROM_ADDRESS_CONVERT_FAIL" in str(msg) or "SHOP_INFO_ERROR" in str(msg):
-                msg += " (Vui lòng cập nhật đầy đủ Địa chỉ kho lấy hàng của shop trên trang quản lý GHN)"
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=False,
-                client_order_code=client_code,
-                don_vi="ghn",
-                loi=f"GHN từ chối tạo đơn: {msg}",
-            )
-
-        res_data = data.get("data") or {}
-        if not isinstance(res_data, dict):
-            res_data = {}
-        tracking_code = str(res_data.get("order_code") or "").strip()
-        if not tracking_code:
-            return CreateWaybillResult(
-                ok=False,
-                khong_ro_ket_qua=True,
-                client_order_code=client_code,
-                don_vi="ghn",
-                thong_tin_them=data,
-                loi="GHN trả 200 nhưng thiếu order_code trong phản hồi (cần đối soát)",
-            )
-
-        total_fee = int(res_data.get("total_fee") or 0)
-        expected_delivery = None
-        if res_data.get("expected_delivery_time"):
-            try:
-                expected_delivery = datetime.fromisoformat(
-                    str(res_data["expected_delivery_time"]).replace("Z", "+00:00")
+    def _doc_van_don_tra_ve(self, data: dict[str, Any], client_code: str) -> ClientCodeLookupResult:
+        """Chỉ nhận đúng MỘT vận đơn khớp mã tham chiếu; còn lại là chưa kết luận được."""
+        raw = data.get("data")
+        if isinstance(raw, list):
+            matches = [
+                it for it in raw
+                if isinstance(it, dict)
+                and str(it.get("order_code") or "").strip()
+                and (
+                    not str(it.get("client_order_code") or "").strip()
+                    or str(it.get("client_order_code")).strip() == client_code
                 )
+            ]
+            distinct_codes = {str(it.get("order_code")).strip() for it in matches}
+            if len(distinct_codes) > 1:
+                return ClientCodeLookupResult(
+                    trang_thai="indeterminate",
+                    client_order_code=client_code,
+                    don_vi="ghn",
+                    loi="GHN có nhiều hơn một vận đơn trùng client_order_code; cần nhân viên đối soát thủ công.",
+                    du_lieu_goc={"matches": matches},
+                )
+            if len(matches) == 1:
+                raw = matches[0]
+            elif len(raw) == 0:
+                return ClientCodeLookupResult(
+                    trang_thai="not_found",
+                    client_order_code=client_code,
+                    don_vi="ghn",
+                    loi="GHN trả danh sách rỗng cho client_order_code.",
+                    du_lieu_goc=data,
+                )
+            else:
+                return ClientCodeLookupResult(
+                    trang_thai="indeterminate",
+                    client_order_code=client_code,
+                    don_vi="ghn",
+                    loi="Phản hồi GHN không khớp client_order_code.",
+                    du_lieu_goc=data,
+                )
+
+        if not isinstance(raw, dict):
+            return ClientCodeLookupResult(
+                trang_thai="indeterminate",
+                client_order_code=client_code,
+                don_vi="ghn",
+                loi="GHN trả 200 nhưng data không chứa thông tin vận đơn.",
+                du_lieu_goc=data,
+            )
+
+        ret_client = str(raw.get("client_order_code") or "").strip()
+        if ret_client and ret_client != client_code:
+            return ClientCodeLookupResult(
+                trang_thai="indeterminate",
+                client_order_code=client_code,
+                don_vi="ghn",
+                loi=f"GHN trả client_order_code lệch ({ret_client} != {client_code}).",
+                du_lieu_goc=raw,
+            )
+
+        order_code = str(raw.get("order_code") or "").strip()
+        if not order_code:
+            return ClientCodeLookupResult(
+                trang_thai="indeterminate",
+                client_order_code=client_code,
+                don_vi="ghn",
+                loi="GHN trả 200 nhưng thiếu order_code.",
+                du_lieu_goc=raw,
+            )
+
+        status_raw = str(raw.get("status") or "").strip()
+        internal_status = self.map_status(status_raw) if status_raw else None
+        total_fee = int(raw.get("total_fee") or raw.get("cod_fee") or 0)
+        expected_delivery = None
+        if raw.get("expected_delivery_time") or raw.get("leadtime"):
+            ts = raw.get("expected_delivery_time") or raw.get("leadtime")
+            try:
+                expected_delivery = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
             except Exception:
                 pass
-
-        return CreateWaybillResult(
-            ok=True,
-            ma_van_don=tracking_code,
+        return ClientCodeLookupResult(
+            trang_thai="found",
+            ma_van_don=order_code,
+            client_order_code=client_code,
             don_vi="ghn",
             phi_van_chuyen=total_fee,
             ngay_du_kien_giao=expected_delivery,
-            trang_thai_noi_bo=InternalShippingStatus.READY_TO_PICK,
-            thong_tin_them=res_data,
-            client_order_code=client_code,
+            trang_thai_noi_bo=internal_status,
+            trang_thai_goc=status_raw,
+            du_lieu_goc=raw,
         )
 
     async def tra_cuu_theo_ma_tham_chieu(
@@ -426,7 +520,7 @@ class GHNShippingProvider(BaseShippingProvider):
 
         url = f"{self._api_url}/shipping-order/detail-by-client-code"
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.get(
                     url,
                     headers=self._headers(),
@@ -469,95 +563,7 @@ class GHNShippingProvider(BaseShippingProvider):
             )
 
         if resp.status_code == 200 and data.get("code") == 200:
-            raw = data.get("data")
-            if isinstance(raw, list):
-                matches = [
-                    it for it in raw
-                    if isinstance(it, dict)
-                    and str(it.get("order_code") or "").strip()
-                    and (
-                        not str(it.get("client_order_code") or "").strip()
-                        or str(it.get("client_order_code")).strip() == client_code
-                    )
-                ]
-                distinct_codes = {str(it.get("order_code")).strip() for it in matches}
-                if len(distinct_codes) > 1:
-                    return ClientCodeLookupResult(
-                        trang_thai="indeterminate",
-                        client_order_code=client_code,
-                        don_vi="ghn",
-                        loi="GHN có nhiều hơn một vận đơn trùng client_order_code; cần nhân viên đối soát thủ công.",
-                        du_lieu_goc={"matches": matches},
-                    )
-                if len(matches) == 1:
-                    raw = matches[0]
-                elif len(raw) == 0:
-                    return ClientCodeLookupResult(
-                        trang_thai="not_found",
-                        client_order_code=client_code,
-                        don_vi="ghn",
-                        loi="GHN trả danh sách rỗng cho client_order_code.",
-                        du_lieu_goc=data,
-                    )
-                else:
-                    return ClientCodeLookupResult(
-                        trang_thai="indeterminate",
-                        client_order_code=client_code,
-                        don_vi="ghn",
-                        loi="Phản hồi GHN không khớp client_order_code.",
-                        du_lieu_goc=data,
-                    )
-
-            if not isinstance(raw, dict):
-                return ClientCodeLookupResult(
-                    trang_thai="indeterminate",
-                    client_order_code=client_code,
-                    don_vi="ghn",
-                    loi="GHN trả 200 nhưng data không chứa thông tin vận đơn.",
-                    du_lieu_goc=data,
-                )
-
-            ret_client = str(raw.get("client_order_code") or "").strip()
-            if ret_client and ret_client != client_code:
-                return ClientCodeLookupResult(
-                    trang_thai="indeterminate",
-                    client_order_code=client_code,
-                    don_vi="ghn",
-                    loi=f"GHN trả client_order_code lệch ({ret_client} != {client_code}).",
-                    du_lieu_goc=raw,
-                )
-
-            order_code = str(raw.get("order_code") or "").strip()
-            if not order_code:
-                return ClientCodeLookupResult(
-                    trang_thai="indeterminate",
-                    client_order_code=client_code,
-                    don_vi="ghn",
-                    loi="GHN trả 200 nhưng thiếu order_code.",
-                    du_lieu_goc=raw,
-                )
-
-            status_raw = str(raw.get("status") or "").strip()
-            internal_status = self.map_status(status_raw) if status_raw else None
-            total_fee = int(raw.get("total_fee") or raw.get("cod_fee") or 0)
-            expected_delivery = None
-            if raw.get("expected_delivery_time") or raw.get("leadtime"):
-                ts = raw.get("expected_delivery_time") or raw.get("leadtime")
-                try:
-                    expected_delivery = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-                except Exception:
-                    pass
-            return ClientCodeLookupResult(
-                trang_thai="found",
-                ma_van_don=order_code,
-                client_order_code=client_code,
-                don_vi="ghn",
-                phi_van_chuyen=total_fee,
-                ngay_du_kien_giao=expected_delivery,
-                trang_thai_noi_bo=internal_status,
-                trang_thai_goc=status_raw,
-                du_lieu_goc=raw,
-            )
+            return self._doc_van_don_tra_ve(data, client_code)
 
         msg = str(data.get("message") or data.get("code_message_value") or "").strip()
         code_val = str(data.get("code_message_value") or "").upper()
@@ -600,7 +606,7 @@ class GHNShippingProvider(BaseShippingProvider):
         payload = {"order_code": ma_van_don}
 
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
                 resp = await client.post(url, headers=self._headers(), json=payload)
                 data = resp.json()
 
@@ -736,12 +742,10 @@ async def kiem_ket_noi(
     `shop/all` là lời gọi rẻ nhất cần token mà không tạo gì. Tách riêng khỏi
     `GHNShippingProvider` để dashboard kiểm bằng giá trị CHƯA LƯU.
     """
-    from agent import cau_hinh_dong
-
     goc = (api_url or cau_hinh_dong.lay("GHN_API_URL")).rstrip("/")
     t0 = time.perf_counter()
     dong = client is None
-    client = client or httpx.AsyncClient(timeout=15.0)
+    client = client or httpx.AsyncClient(verify=ngu_canh_tls(), timeout=15.0)
     try:
         r = await client.post(
             f"{goc}/shop/all",

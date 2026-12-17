@@ -27,8 +27,9 @@ import asyncio
 import time
 from datetime import datetime, timezone
 
+from agent.core.tls import ngu_canh_tls
 from agent import db, runtime
-from agent.core import gio_lam_viec
+from agent.operations import gio_lam_viec
 from agent.config import ROOT, settings
 
 TOT, CANH_BAO, HONG = "tot", "canh_bao", "hong"
@@ -58,7 +59,7 @@ async def _kiem_model() -> dict:
     lời phàn nàn của khách.
     """
     from agent import cau_hinh_dong
-    from agent.core import llm
+    from agent.ai_agent import llm
 
     loi_csdl = cau_hinh_dong.loi_nhom("model")
     if loi_csdl:
@@ -84,7 +85,7 @@ async def _kiem_embedding_khop() -> dict:
     B thì tìm kiếm trả kết quả sai mà không một lỗi nào. Đổi provider trên
     dashboard là lúc chuyện này xảy ra.
     """
-    from agent.core import rag
+    from agent.tri_thuc import rag
 
     hien = rag.embed_model_hien_hanh()
     row = await db.fetchrow(
@@ -228,9 +229,9 @@ async def _kiem_kenh() -> dict:
                 "chưa nối kênh nào — hệ thống chạy nhưng không có khách vào")
 
 
-# Dấu mốc mặt phẳng điều khiển (`scripts/cua_hang.py`) ghi vào volume dữ
+# Dấu mốc mặt phẳng điều khiển (`scripts/deployment/cua_hang.py`) ghi vào volume dữ
 # liệu của cửa hàng sau MỖI lần làm THÀNH CÔNG. Cùng tên với `san_sang` và
-# `cua_hang` — tests/test_sao_luu_silo.py canh ba nơi không lệch nhau.
+# `cua_hang` — tests/unit/platform/test_sao_luu_silo.py canh ba nơi không lệch nhau.
 DAU_MOC_SAO_LUU = ".sao_luu_may_chu"
 # Tên cũ, trước 16.11.2026. Nó tên "ngoài" mà bản sao lưu nằm CÙNG máy — đọc
 # để cửa hàng đang chạy không đỏ oan trong lúc chờ lượt sao lưu đầu sau khi
@@ -346,9 +347,10 @@ async def _kiem_kho_anh() -> dict:
     # Đếm bằng ĐÚNG hàm `gui_anh_san_pham` dùng để chọn ảnh gửi khách. Đếm
     # bằng một hàm khác (như bản cũ mượn của bộ dựng video) là con số nói
     # "có ảnh" trong khi công cụ gửi ảnh không thấy tấm nào.
-    from agent.core.tools import _anh_san_pham, _catalog
+    from agent.commerce import danh_muc
+    from agent.commerce.anh_san_pham import _anh_san_pham
 
-    sp = _catalog().get("san_pham", [])
+    sp = danh_muc.doc_tu_tep().get("san_pham", [])
     if not sp:
         return _muc("Kho ảnh sản phẩm", CANH_BAO, "danh mục trống")
     co = sum(1 for p in sp if _anh_san_pham(str(p.get("ma", ""))))
@@ -412,7 +414,7 @@ async def _kiem_cong_cong_khai() -> dict:
 
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as c:
+        async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=8.0, follow_redirects=False) as c:
             r = await c.get(f"{goc}/healthz")
     except Exception as exc:  # noqa: BLE001
         # Giữ tên ngoại lệ, bỏ thông điệp: httpx nhét URL đầy đủ vào đó, và
@@ -517,7 +519,7 @@ async def _kiem_erp() -> dict:
         return _muc("Kho / ERP", CANH_BAO,
                     "Đang đọc tệp catalog.json, CHƯA nối ERP thật. "
                     "Đặt ERP_LOAI=erpnext hoặc odoo rồi chạy "
-                    "`python -m scripts.thu_erp`.")
+                    "`python -m scripts.integrations.thu_erp`.")
 
     t0 = time.perf_counter()
     if (settings.erp_loai or "tep").strip().lower() == "erpnext":

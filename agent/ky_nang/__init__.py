@@ -16,7 +16,7 @@ Tám module:
   mcp_khach.py    gọi máy chủ MCP ngoài qua HTTP — đường ra mạng THỨ HAI, chỉ
                   được gọi TỪ kho_mcp.py, không nơi nào khác trong repo
 
-Vì sao có lớp này: `TOOLS` trong `agent/core/tools.py` là một danh sách
+Vì sao có lớp này: `TOOLS` trong `agent/ai_agent/tools.py` là một danh sách
 phẳng, mô tả cho MODEL đọc. Nó không nói cho NGƯỜI biết công cụ nào nguy
 hiểm, công cụ nào cần ERP, công cụ nào không được phép tắt. Người vận hành
 cần biết những điều đó mới bật/tắt có trách nhiệm được.
@@ -31,7 +31,7 @@ chỉ ấy quy về đúng bảng dưới đây, nên đọc một file bất k�
 
   CHẶNG A · CÀI — chạy MỘT LẦN, lúc người vận hành bấm Cài
     A1  dashboard/app.js                panel Gói kỹ năng, form Plugin
-    A2  agent/api/goi_ky_nang.py        chặn quyền, chặn kích thước, dịch lỗi HTTP
+    A2  agent/api/ai/goi_ky_nang.py        chặn quyền, chặn kích thước, dịch lỗi HTTP
     A3  goi.py  tu_zip → doc_goi        kiểm bản gói. Hàm THUẦN: không CSDL, không mạng
     A4  ban_mo_ta.py  doc_ban_mo_ta     kiểm từng công cụ trong gói
     A5  core/phong_thu.py + core/cham_mot_luot.py   quét injection, quét cụm cấm
@@ -60,7 +60,7 @@ MỘT GÓI ĐI VÀO MỘT LƯỢT BẰNG BA ĐƯỜNG RỜI NHAU, ĐÂY LÀ CH�
 NHẤT: hướng dẫn qua B3 (cần từ khoá khớp), công cụ qua B4 (chỉ cần gói đang
 bật), tài liệu qua kho tri thức CHUNG ở B2 (mọi câu hỏi khớp ngữ nghĩa, kể
 cả lượt không kích hoạt gói nào). Ba đường ấy hỏng theo ba kiểu khác nhau —
-`python -m scripts.kiem_goi <ten-goi>` đi qua cả ba.
+`python -m scripts.maintenance.kiem_goi <ten-goi>` đi qua cả ba.
 
 CHẶNG A KHÔNG NỐI VỚI CHẶNG B–C BẰNG MỘT LỜI GỌI HÀM NÀO. Cài xong không có
 tiến trình nào khởi động lại, không mô-đun nào được nhập thêm: nó chỉ ghi ba

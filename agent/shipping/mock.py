@@ -7,16 +7,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .base import BaseShippingProvider
-from .models import (
-    ClientCodeLookupResult,
-    CreateWaybillRequest,
-    CreateWaybillResult,
-    InternalShippingStatus,
-    TrackingResult,
-    TrackingTimelineItem,
-    WebhookEventResult,
-)
+from agent.shipping.base import BaseShippingProvider
+from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, TrackingTimelineItem, WebhookEventResult
 
 
 class MockShippingProvider(BaseShippingProvider):
@@ -57,7 +49,7 @@ class MockShippingProvider(BaseShippingProvider):
                     "thoi_gian": now,
                     "trang_thai_hang": "picking",
                     "trang_thai_noi_bo": InternalShippingStatus.READY_TO_PICK,
-                    "dia_diem": "Kho Aurora Skin - TP.HCM",
+                    "dia_diem": "Kho cửa hàng (mô phỏng)",
                     "mo_ta": "Đã tiếp nhận yêu cầu lấy hàng từ người gửi.",
                 }
             ],

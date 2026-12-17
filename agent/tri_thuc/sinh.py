@@ -57,7 +57,7 @@ def _than_tai_lieu(khung: KhungNganh, tl: TaiLieu) -> str:
         # Tức là chốt không bao giờ mở. Bắt được lúc chạy thử đầu tiên;
         # `test_dien_het_thi_qua_duoc_chot` canh để không tái diễn.
         "Còn dòng đánh dấu CẦN NGƯỜI ĐIỀN nào chưa xoá thì",
-        "`python -m scripts.ingest` TỪ CHỐI nạp tệp này. Cố ý như vậy.",
+        "`python -m scripts.data.ingest` TỪ CHỐI nạp tệp này. Cố ý như vậy.",
         "",
         f"VÌ SAO TÀI LIỆU NÀY ĐÁNG VIẾT: {tl.vi_sao}",
         "-->",

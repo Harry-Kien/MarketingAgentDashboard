@@ -8,7 +8,7 @@ from typing import Any
 import asyncpg
 
 from agent.config import settings
-from agent.core import luot_ai
+from agent.ai_agent.observability import luot_ai
 from agent.migrations.runner import apply_all
 
 _pool: asyncpg.Pool | None = None
@@ -36,6 +36,11 @@ async def init_db() -> asyncpg.Pool:
         max_size=10,
         command_timeout=30,
         init=_setup,
+        # TẮT JIT. Postgres bật nó khi ƯỚC LƯỢNG chi phí cao, mà các câu lọc
+        # phạm vi có nhiều EXISTS lồng nhau luôn bị ước lượng cao dù chạy trên
+        # vài dòng: câu đếm việc mất 1,4 giây để biên dịch rồi 0,14 ms để chạy.
+        # JIT chỉ có lợi cho câu phân tích quét hàng triệu dòng, ta không có.
+        server_settings={"jit": "off"},
     )
     # Chỉ công bố pool khi lược đồ ĐÃ sẵn sàng. Giữ pool sau migration hỏng
     # khiến lần thử lại bỏ qua migration và báo như đã khởi tạo thành công.
@@ -105,7 +110,7 @@ async def log_event(
 ) -> None:
     """Ghi nhật ký kiểm toán. Nếu `conn` được truyền vào, ghi trong transaction."""
     # Trong một lượt AI, mọi dòng tự mang mã lượt — nơi ghi không phải nhớ.
-    # Xem agent/core/luot_ai.py.
+    # Xem agent/ai_agent/observability/luot_ai.py.
     detail = luot_ai.gan_vao(detail, ref_id)
     if conn is not None:
         await execute(

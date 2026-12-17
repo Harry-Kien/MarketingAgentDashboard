@@ -4,7 +4,7 @@
 # CHUYỂN, nên hai máy chạy cùng file này có thể chạy hai bản khác nhau.
 #
 # File này từng là ngoại lệ duy nhất — bốn dịch vụ đều để thẻ trôi, trong
-# khi hai compose kia đã ghim digest. Nó lọt lưới vì `tests/test_ghim_anh.py`
+# khi hai compose kia đã ghim digest. Nó lọt lưới vì `tests/unit/platform/test_ghim_anh.py`
 # giữ danh sách file GÕ TAY và danh sách ấy thiếu tên file này: lưới vẫn
 # xanh, lỗ vẫn mở. Danh sách đó giờ tự tìm file, nên ngoại lệ kiểu này
 # không tái diễn được.

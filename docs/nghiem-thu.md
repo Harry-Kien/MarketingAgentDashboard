@@ -1,8 +1,8 @@
 # Nghiệm thu từng chức năng
 
-<!-- SINH TỰ ĐỘNG bởi scripts/sinh_nghiem_thu.py — đừng sửa tay. -->
+<!-- SINH TỰ ĐỘNG bởi scripts/reporting/sinh_nghiem_thu.py — đừng sửa tay. -->
 
-Chạy lúc 2026-12-07 03:21 UTC trên commit `84985cb`. **21/22 kịch bản đạt.**
+Chạy lúc 2026-12-14 06:40 UTC trên commit `51916e1`. **22/22 kịch bản đạt.**
 
 Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + lifespan) và Postgres thật, không kho giả, không gọi model. Các bước dưới đây là docstring của chính test — bảng không mô tả luồng nào khác luồng đã kiểm.
 
@@ -29,7 +29,7 @@ Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + life
 | 19 | Đổi ưu tiên hội thoại và xem màn Phân tích | đạt |
 | 20 | Quản lý nhãn: hai loại độc lập, gắn đúng màn, ngừng thay vì xoá | đạt |
 | 21 | Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông | đạt |
-| 22 | Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại | **KHÔNG ĐẠT** |
+| 22 | Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại | đạt |
 
 ## 1. Đăng nhập và phiên
 
@@ -247,7 +247,7 @@ Kết quả: **đạt** · `test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_li
 
 ## 22. Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại
 
-Kết quả: **KHÔNG ĐẠT** · `test_22_uy_quyen_ai_de_xuat_va_phe_duyet`
+Kết quả: **đạt** · `test_22_uy_quyen_ai_de_xuat_va_phe_duyet`
 
 1. Cấu hình AI Agent → Chính sách & Ủy quyền: tạo đơn mặc định «Tự động», huỷ đơn «Có phê duyệt», hoàn tiền «Chưa hỗ trợ»; nhân viên không sửa được (403).
 2. Chế độ Gợi ý: AI chốt đơn với khách → KHÔNG có đơn nào, kho không bị giữ; hội thoại có thẻ «Tạo đơn» chờ duyệt kèm căn cứ (giá danh mục, tồn sống) và rủi ro.

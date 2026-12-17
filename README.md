@@ -43,8 +43,11 @@ Zalo cá nhân / Zalo OA / Meta / Web chat
 Các ranh giới quan trọng:
 
 - `agent/channels/base.py`: hợp đồng connector.
-- `agent/omnichannel/`: account, inbox/outbox, identity, routing, SLA.
-- `agent/api/`: API account-scoped và RBAC.
+- `agent/omnichannel/`: các nhóm account, inbox/outbox, routing, SLA và media.
+- `agent/ai_agent/`: orchestration, công cụ AI, dấu vết và phòng thử.
+- `agent/commerce/`, `agent/customers/`, `agent/operations/`: nghiệp vụ dùng chung.
+- `agent/security/`, `agent/audit/`: xác thực, quyền, privacy và kiểm toán.
+- `agent/api/`: router theo miền, API account-scoped và RBAC.
 - `dashboard/`: dashboard first-party, không nhúng ứng dụng ngoài.
 - `connectors/zalo-personal-sidecar/`: tiến trình cô lập phiên Zalo cá nhân.
 - `agent/migrations/versions/`: migration version/checksum/advisory-lock.
@@ -52,11 +55,18 @@ Các ranh giới quan trọng:
 Tài liệu chi tiết: `docs/kien-truc.md` và
 `docs/superpowers/specs/2026-08-25-omnichannel-native-customer-care-design.md`.
 
+Bản đồ mã nguồn và quy tắc đặt tệp: [Cấu trúc thư mục](docs/cau-truc-thu-muc.md).
+Skill dùng cho các lần sắp xếp tiếp theo:
+[cau-truc-du-an](.agents/skills/cau-truc-du-an/SKILL.md).
+Quyết định và ánh xạ V2.1: [kiến trúc](docs/architecture/v21/decisions.md),
+[đường dẫn cũ → mới](docs/architecture/v21/file-map.json).
+
 ## Chạy local
 
 Yêu cầu: Python 3.12, Node.js 22+ và Docker Desktop.
 
 ```powershell
+python -m venv .venv
 Copy-Item .env.example .env
 docker compose up -d db n8n
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -68,7 +78,7 @@ Mở `http://localhost:8000`.
 Tạo tài khoản quản trị nếu hệ thống chưa có người dùng:
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.tao_tai_khoan admin "mat-khau-manh" --quan-tri
+.\.venv\Scripts\python.exe -m scripts.setup.tao_tai_khoan admin "mat-khau-manh" --quan-tri
 ```
 
 ## Kho credential
@@ -141,6 +151,8 @@ thi hiện chỉ hỗ trợ `execute-dry-run` để kiểm đếm phạm vi, kh�
 ## Kiểm thử
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m scripts.development.dong_goi_dashboard --kiem
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\ruff.exe check agent tests scripts
 node --check dashboard\app.js
@@ -165,7 +177,7 @@ xanh không thay thế cho sandbox provider hoặc nghiệm thu production.
 
 ## Tài liệu vận hành
 
-- `docs/dua-vao-doanh-nghiep.md`: checklist triển khai.
+- `docs/deployment/dua-vao-doanh-nghiep.md`: checklist triển khai.
 - `docs/kien-truc.md`: schema và luồng dữ liệu.
 - `docs/superpowers/plans/2026-08-25-omnichannel-native-roadmap.md`: roadmap/gate.
 - `LICENSE`: phần mềm độc quyền, bảo lưu mọi quyền — kèm lý do vì sao không

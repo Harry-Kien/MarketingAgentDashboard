@@ -2,7 +2,7 @@
 
 > DỮ LIỆU MẪU đi kèm repo, để agent có căn cứ mà trả lời ngay sau khi cài.
 > Thay bằng tài liệu thật của bạn: đặt file `.md` vào `data/knowledge/` rồi
-> chạy `python -m scripts.ingest data/knowledge`.
+> chạy `python -m scripts.data.ingest data/knowledge`.
 
 ## Giao hàng
 

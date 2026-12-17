@@ -1,6 +1,6 @@
 """Chạy mã JS kiểm thử qua TỆP TẠM thay vì `node -e`.
 
-Vì sao: mã kiểm thử nhúng nguyên một tệp `dashboard/src/*.js` (hay cả
+Vì sao: mã kiểm thử nhúng nguyên một tệp `dashboard/src/**/*.js` (hay cả
 `app.js`) vào chuỗi. Windows giới hạn dòng lệnh 32.767 ký tự — tệp JS lớn
 dần qua mỗi đợt, tới ngày vượt ngưỡng thì `node -e` nổ WinError 206 dù mã
 không sai gì. Linux/CI giới hạn cao hơn nhiều nên lỗi chỉ hiện trên máy dev.

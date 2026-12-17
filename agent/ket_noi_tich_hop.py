@@ -32,14 +32,28 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from agent import cau_hinh_dong, db
 from agent.config import settings
-from agent.omnichannel.accounts import Channel
+from agent.danh_muc_dich_vu import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
+    DICH_VU,
+    DICH_VU_LICH_SU_KET_NOI,
+    DichVu,
+    WebhookVao,
+    _SU_KIEN_VAN_CHUYEN,
+    _XAC_MINH_VAN_CHUYEN,
+    dich_vu_ket_noi_cua_khoa,
+    lay_dich_vu,
+)
+from agent.lich_su_ket_noi import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
+    HANH_DONG,
+    _LOI_GHI_LICH_SU,
+    ghi_lich_su,
+    lay_loi_ghi_lich_su_gan_day,
+)
 
 _log = logging.getLogger("agent.ket_noi_tich_hop")
 
@@ -53,93 +67,6 @@ NHAN_TRANG_THAI = {
     THANH_CONG: "Kết nối thành công",
     LOI: "Kết nối lỗi",
 }
-
-
-@dataclass(frozen=True, slots=True)
-class WebhookVao:
-    """Webhook mà dịch vụ ngoài GỌI VÀO hệ thống này."""
-
-    duong: str                       # đường dẫn, KHÔNG kèm bí mật
-    xac_minh: str                    # cách hệ thống biết lời gọi là thật
-    su_kien: tuple[str, ...]
-    bi_mat_url: bool = False         # URL phải mang ?token=<bí mật>
-
-
-@dataclass(frozen=True, slots=True)
-class DichVu:
-    ma: str
-    ten: str
-    mo_ta: str
-    khoa: tuple[str, ...]            # khoá trong cau_hinh_dong.DANH_MUC
-    kiem_duoc: bool = True
-    webhook: WebhookVao | None = None
-    # Giá trị `.env` ngoài DANH_MUC mà phép kiểm phụ thuộc: đổi chúng cũng
-    # làm kết quả kiểm cũ hết giá trị, nên phải vào dấu vân tay.
-    env_lien_quan: tuple[str, ...] = field(default_factory=tuple)
-
-
-_SU_KIEN_VAN_CHUYEN = ("Cập nhật trạng thái vận đơn",)
-_XAC_MINH_VAN_CHUYEN = ("Bí mật trong URL (?token=SHIPPING_WEBHOOK_SECRET). Hãng không ký "
-                        "webhook nên bí mật trong URL là cách duy nhất; chưa đặt thì mọi "
-                        "lời gọi bị từ chối.")
-
-DICH_VU: dict[str, DichVu] = {d.ma: d for d in (
-    DichVu("ai", "Nhà cung cấp AI",
-           "Model trả lời khách. Đổi có hiệu lực từ tin nhắn kế tiếp.",
-           ("LLM_PROVIDER", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
-            "OPENAI_BASE_URL", "MODEL_CHAT", "MODEL_HARD", "MODEL_CHEAP"),
-           env_lien_quan=("gcp_project_id", "gcp_region")),
-    DichVu("erpnext", "ERPNext",
-           "Giá, tồn kho, đơn hàng. Đổi thông tin tự đồng bộ ở lượt nghiệp vụ tiếp theo, không cần khởi động lại.",
-           ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET", "ERP_MA_KHO", "ERP_PRICELIST")),
-    DichVu("ghn", "Giao Hàng Nhanh (GHN)",
-           "Tạo vận đơn, tra phí, nhận trạng thái giao.",
-           ("GHN_API_URL", "GHN_TOKEN", "GHN_SHOP_ID"),
-           webhook=WebhookVao("/webhook/shipping/ghn", _XAC_MINH_VAN_CHUYEN,
-                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True)),
-    DichVu("ghtk", "Giao Hàng Tiết Kiệm (GHTK)",
-           "Tạo vận đơn, nhận trạng thái giao. Cần mã kho HOẶC đủ địa chỉ lấy hàng.",
-           ("GHTK_API_URL", "GHTK_TOKEN", "GHTK_MA_DOI_TAC", "GHTK_KHO_ID", "GHTK_LAY_TEN",
-            "GHTK_LAY_SDT", "GHTK_LAY_DIA_CHI", "GHTK_LAY_TINH", "GHTK_LAY_HUYEN",
-            "GHTK_LAY_PHUONG"),
-           webhook=WebhookVao("/webhook/shipping/ghtk", _XAC_MINH_VAN_CHUYEN,
-                              _SU_KIEN_VAN_CHUYEN, bi_mat_url=True)),
-    DichVu("thong_bao_ai", "Thông báo minh bạch AI",
-           "Câu báo khách đang nói với trợ lý AI và cách gặp nhân viên.",
-           ("THONG_BAO_AI", "TIN_THONG_BAO_AI"), kiem_duoc=False),
-    DichVu("dia_chi_cong_khai", "Địa chỉ công khai",
-           "Địa chỉ HTTPS công khai dùng cho OAuth Callback, Webhook và mã nhúng Webchat.",
-           ("PUBLIC_BASE_URL",)),
-    DichVu("ung_dung_meta", "Ứng dụng Meta",
-           "Thông tin ứng dụng dùng chung để kết nối Facebook và Instagram qua OAuth.",
-           ("META_APP_ID", "META_APP_SECRET"),
-           env_lien_quan=("messenger_app_id", "messenger_app_secret")),
-    DichVu("ung_dung_zalo_oa", "Ứng dụng Zalo OA",
-           "Thông tin ứng dụng dùng chung để cấp quyền và kết nối Zalo OA qua OAuth.",
-           ("ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY")),
-)}
-
-
-DICH_VU_LICH_SU_KET_NOI: frozenset[str] = (
-    frozenset(DICH_VU) | {c.value for c in Channel} | {"kenh", "van_chuyen"}
-)
-
-
-def dich_vu_ket_noi_cua_khoa(khoa: str) -> str | None:
-    """Khoá thuộc dịch vụ Kết nối & Tích hợp nào; khoá nghiệp vụ (SLA, CSAT...) trả None."""
-    if khoa == "SHIPPING_PROVIDER":
-        return "van_chuyen"
-    for d in DICH_VU.values():
-        if khoa in d.khoa:
-            return d.ma
-    return None
-
-
-def lay_dich_vu(ma: str) -> DichVu:
-    d = DICH_VU.get(ma)
-    if d is None:
-        raise KeyError(f"dịch vụ không có: {ma!r}")
-    return d
 
 
 def _gcp_san_sang() -> bool:
@@ -273,77 +200,6 @@ async def ghi_ket_qua_kiem(ma: str, *, ok: bool, chi_tiet: str, ms: int,
 
 
 # ------------------------------------------------------------------ lịch sử
-
-HANH_DONG = frozenset({"dat", "xoa", "doi_credential", "bat", "tat", "doi_tuy_chon",
-                       "tao", "xoa_tai_khoan"})
-
-
-_LOI_GHI_LICH_SU: list[dict[str, Any]] = []
-
-
-def lay_loi_ghi_lich_su_gan_day() -> list[dict[str, Any]]:
-    """Trả danh sách lỗi ghi lịch sử kết nối gần đây để kiểm chứng/cảnh báo."""
-    return list(_LOI_GHI_LICH_SU)
-
-
-async def ghi_lich_su(*, dich_vu: str, truong: str, hanh_dong: str, sua_boi: str,
-                      bi_mat: bool = False, account_id: UUID | None = None,
-                      doi_tuong: str | None = None, conn: Any = None,
-                      bat_buoc: bool = False) -> bool:
-    """Ghi MỘT dòng lịch sử. Không bao giờ nhận giá trị — chữ ký hàm không có chỗ.
-
-    Nếu có `conn`, chạy trong cùng giao dịch của caller (thất bại sẽ rollback
-    đồng bộ). Khi `conn=None`, nếu lỗi sẽ ghi log, lưu vào bộ đếm kiểm chứng
-    và phát sự kiện cảnh báo thay vì bỏ qua âm thầm.
-    """
-    if hanh_dong not in HANH_DONG:
-        raise ValueError(f"hành động lịch sử lạ: {hanh_dong!r}")
-    if conn is not None:
-        await conn.execute(
-            "INSERT INTO lich_su_ket_noi (dich_vu, truong, hanh_dong, bi_mat, account_id, "
-            "doi_tuong, sua_boi) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-            dich_vu[:40], truong[:300], hanh_dong, bi_mat, account_id,
-            (doi_tuong or None) and str(doi_tuong)[:120], (sua_boi or "?")[:120],
-        )
-        return True
-    if db._pool is None:
-        # Chỉ xảy ra trong test đơn vị không có CSDL; tiến trình thật luôn có
-        # pool trước khi nhận request.
-        return True
-    try:
-        await db.execute(
-            "INSERT INTO lich_su_ket_noi (dich_vu, truong, hanh_dong, bi_mat, account_id, "
-            "doi_tuong, sua_boi) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-            dich_vu[:40], truong[:300], hanh_dong, bi_mat, account_id,
-            (doi_tuong or None) and str(doi_tuong)[:120], (sua_boi or "?")[:120],
-        )
-        return True
-    except Exception as exc:  # noqa: BLE001
-        thong_tin = {
-            "dich_vu": dich_vu[:40],
-            "truong": truong[:120],
-            "hanh_dong": hanh_dong,
-            "account_id": str(account_id) if account_id else None,
-            "loi": f"{type(exc).__name__}: {exc}"[:200],
-        }
-        _LOI_GHI_LICH_SU.append(thong_tin)
-        if len(_LOI_GHI_LICH_SU) > 100:
-            del _LOI_GHI_LICH_SU[:len(_LOI_GHI_LICH_SU) - 100]
-        _log.error("KHÔNG ghi được lịch sử kết nối %s/%s: %s: %s",
-                   dich_vu, truong, type(exc).__name__, exc)
-        try:
-            await db.log_event(
-                "lich_su_ket_noi.ghi_loi",
-                actor="system",
-                ref_id=account_id,
-                **thong_tin,
-            )
-        except Exception:  # noqa: BLE001
-            pass
-        if bat_buoc:
-            raise
-        return False
-
 
 async def doc_lich_su(*, dich_vu: str | None = None, gioi_han: int = 50,
                       tu: datetime | None = None, den: datetime | None = None,
@@ -578,7 +434,7 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
     mất đúng một dòng "mất kết nối" người ta đang tìm.
 
     `xem_cau_hinh=False`: người không có quyền cấu hình không thấy sổ cấu hình
-    (luật số 2 của agent/api/ket_noi_tich_hop.py) — bỏ hẳn, không trả rỗng giả.
+    (luật số 2 của agent/api/integrations/ket_noi_tich_hop.py) — bỏ hẳn, không trả rỗng giả.
     """
     gioi_han = max(1, min(gioi_han, 300))
     bo_qua = max(0, bo_qua)
@@ -607,9 +463,9 @@ async def dong_thoi_gian(account_id: UUID, *, loai: set[str] | None = None,
 
 async def _doc_nguon_dong_thoi_gian(account_id, loai, tu, den, fetch_limit):
     """Đọc tiền tố có thứ tự ổn định từ từng nguồn và mốc chưa đọc hết."""
-    from agent.core.nhat_ky_kiem_toan import NHAN_HANH_DONG
-    from agent.omnichannel.giai_thich_loi_kenh import tra
-    from agent.omnichannel.suc_khoe_kenh import NHAN_TRANG_THAI_KET_NOI
+    from agent.audit.nhat_ky_nhan import NHAN_HANH_DONG
+    from agent.omnichannel.accounts.giai_thich_loi_kenh import tra
+    from agent.omnichannel.accounts.suc_khoe_kenh import NHAN_TRANG_THAI_KET_NOI
 
     bien: list[datetime] = []
     nhan_status = {"active": NHAN_TRANG_THAI_KET_NOI["hoat_dong"],

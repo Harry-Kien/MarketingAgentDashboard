@@ -1,6 +1,7 @@
 """Instagram Messaging và WhatsApp Cloud native, account-scoped."""
 from __future__ import annotations
 
+from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
 import hashlib
@@ -22,7 +23,7 @@ from agent.channels.base import (
     InboundMessage,
     con_trong_cua_so,
 )
-from .ly_do_loi import chi_tiet_loi
+from agent.channels.ly_do_loi import chi_tiet_loi
 
 
 def _timestamp_ms(value: Any) -> datetime:
@@ -62,6 +63,7 @@ class _MetaAdapter(ChannelAdapter):
         self._window_hours = float(creds.get("window_hours") or 24)
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
+            verify=ngu_canh_tls(),
             base_url=str(
                 creds.get("api_base") or settings.graph_base
             ).rstrip("/"),
@@ -222,7 +224,7 @@ class InstagramAdapter(_MetaAdapter):
         body: dict = {"recipient": {"id": conversation_ref}, "message": {"text": text}}
         if the:
             # Instagram nhận cùng thẻ HUMAN_AGENT như Messenger — xem
-            # agent/omnichannel/cua_so_gui.py.
+            # agent/omnichannel/outbox/cua_so_gui.py.
             body.update(messaging_type="MESSAGE_TAG", tag=the)
         delivery, data = await self._post(f"/{self._instagram_id}/messages", body)
         if delivery.ok:

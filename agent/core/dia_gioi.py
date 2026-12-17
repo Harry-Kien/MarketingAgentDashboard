@@ -1,7 +1,7 @@
 """
 Danh mục đơn vị hành chính Việt Nam sau sáp nhập 01/07/2025 (34 tỉnh/thành,
 hai cấp tỉnh — phường/xã/đặc khu). Dữ liệu: `agent/du_lieu/dia_gioi_vn.json`
-(MIT, ThangLeQuoc/vietnamese-provinces-database; sinh bằng scripts.nap_dia_gioi).
+(MIT, ThangLeQuoc/vietnamese-provinces-database; sinh bằng scripts.data.nap_dia_gioi).
 
 CHỈ CHẶN KHI CHẮC CHẮN SAI
 --------------------------

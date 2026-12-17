@@ -29,5 +29,5 @@ cd /d "%~dp0.."
 if not exist "data" mkdir "data"
 for %%A in ("data\canh_gac_ngoai.log") do if exist "%%~A" if %%~zA GTR 1048576 move /y "data\canh_gac_ngoai.log" "data\canh_gac_ngoai.log.1" >nul
 echo [%DATE% %TIME%] >> "data\canh_gac_ngoai.log"
-".venv\Scripts\python.exe" -u -m scripts.canh_gac_ngoai >> "data\canh_gac_ngoai.log" 2>&1
+".venv\Scripts\python.exe" -u -m scripts.maintenance.canh_gac_ngoai >> "data\canh_gac_ngoai.log" 2>&1
 exit /b %ERRORLEVEL%

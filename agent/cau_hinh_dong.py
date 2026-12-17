@@ -29,8 +29,10 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
-from agent import db
+from agent import danh_muc_dich_vu, db, lich_su_ket_noi, nhat_ky
+from agent.ai_agent.bang_gia import PRICING
 from agent.config import settings
+from agent.omnichannel.automation import noi_dung_thong_bao_ai
 from agent.security.credential_vault import (
     CredentialVault,
     InvalidCredentialCiphertext,
@@ -38,6 +40,7 @@ from agent.security.credential_vault import (
     SealedCredential,
     parse_master_keys,
 )
+from agent.tri_thuc import khoa_google
 
 PHAM_VI = "cau-hinh"
 PROVIDER_HOP_LE = ("gemini_api", "gemini", "anthropic", "vertex", "openai")
@@ -66,7 +69,7 @@ class MoTa:
 
 
 # ERP_LOAI cố ý VẮNG MẶT ở giai đoạn này (thuộc KN-05.2): bật ERP thật có thứ tự
-# năm bước trong docs/van-hanh.md. SHIPPING_PROVIDER đã đưa vào quản lý động ở
+# năm bước trong docs/deployment/van-hanh.md. SHIPPING_PROVIDER đã đưa vào quản lý động ở
 # KN-05.1 nhưng CHỈ được thay đổi qua đường vòng đời có kiểm tra Production,
 # kiểm tra kết nối thành công và xác nhận (PUT /api/ket-noi/van-chuyen/su-dung).
 DANH_MUC: dict[str, MoTa] = {m.khoa: m for m in (
@@ -241,7 +244,10 @@ _loi_nap_csdl: str | None = None
 # Bản ghi thô (key_version, nonce, ciphertext) đã nạp từ CSDL theo từng pool/kho
 # để phát hiện thay đổi hoặc xoá ghi đè giữa các tiến trình mà không huỷ cache vô ích (KN-08).
 _raw_da_nap: dict[str, tuple[int, bytes, bytes]] = {}
-_pool_csdl_id: int | None = None
+# Giữ CHÍNH ĐỐI TƯỢNG, không giữ `id()` của nó: pool cũ bị dọn thì pool mới có
+# thể nhận đúng địa chỉ ô nhớ ấy, và cấu hình của CSDL cũ ở lại, lúc có lúc không.
+_CHUA_THAY_KHO = object()
+_kho_da_thay: Any = _CHUA_THAY_KHO
 _van_tay_vault: tuple[Any, ...] | None = None
 _da_ghi_loi_giai_ma: dict[str, tuple[int, bytes, bytes]] = {}
 _log = logging.getLogger("agent.cau_hinh_dong")
@@ -249,7 +255,7 @@ _log = logging.getLogger("agent.cau_hinh_dong")
 
 # Đường lui .env cho từng khoá, viết TƯỜNG MINH thay vì getattr(settings,
 # khoa.lower()): tên trường gõ nhầm thì nổ lúc import chứ không lặng lẽ trả
-# rỗng, và tests/test_ra_soat_ma_chet.py soi được rằng mỗi trường cấu hình
+# rỗng, và tests/unit/platform/test_ra_soat_ma_chet.py soi được rằng mỗi trường cấu hình
 # có người đọc.
 _DOC_ENV: dict[str, Callable[[], str]] = {
     "LLM_PROVIDER": lambda: settings.llm_provider,
@@ -336,17 +342,17 @@ def co_nguon_csdl() -> bool:
     return _kho is not _KHO_MAC_DINH or getattr(db, "_pool", None) is not None
 
 
-def _id_kho_hien_tai() -> int:
+def _kho_hien_tai() -> Any:
     if _kho is not _KHO_MAC_DINH:
-        return id(_kho)
-    return id(getattr(db, "_pool", None))
+        return _kho
+    return getattr(db, "_pool", None)
 
 
-def _dong_bo_id_kho() -> None:
+def _dong_bo_kho() -> None:
     """Nếu đổi pool CSDL hoặc kho giả giữa các test, gỡ dấu vết của kho cũ."""
-    global _pool_csdl_id, _van_tay_vault, _loi_nap_csdl
-    id_hien_tai = _id_kho_hien_tai()
-    if _pool_csdl_id is not None and _pool_csdl_id != id_hien_tai:
+    global _kho_da_thay, _van_tay_vault, _loi_nap_csdl
+    hien_tai = _kho_hien_tai()
+    if _kho_da_thay is not _CHUA_THAY_KHO and _kho_da_thay is not hien_tai:
         for k_cu in list(_raw_da_nap):
             _gia_tri.pop(k_cu, None)
             _meta.pop(k_cu, None)
@@ -355,7 +361,7 @@ def _dong_bo_id_kho() -> None:
         _da_ghi_loi_giai_ma.clear()
         _van_tay_vault = None
         _loi_nap_csdl = None
-    _pool_csdl_id = id_hien_tai
+    _kho_da_thay = hien_tai
 
 
 def _dang_ky_bi_mat_truoc_khi_dung(bi_mat_moi: Iterable[str]) -> None:
@@ -414,7 +420,7 @@ async def _nap_tu_kho(*, ep_giai_ma: bool, nem_loi_doc_bang: bool) -> set[str]:
     """Đọc toàn bộ `cau_hinh_bi_mat` trong 1 truy vấn và cập nhật RAM nhất quán."""
     global _loi_nap_csdl, _van_tay_vault
     if ep_giai_ma:
-        _dong_bo_id_kho()
+        _dong_bo_kho()
         # Khởi động / nạp ép: giữ hành vi cũ của nap() — xoá bộ đệm rồi nạp mới.
         _dang_ky_bi_mat_truoc_khi_dung(())
         _gia_tri.clear()
@@ -443,7 +449,7 @@ async def _nap_tu_kho(*, ep_giai_ma: bool, nem_loi_doc_bang: bool) -> set[str]:
     if not ep_giai_ma:
         # Chỉ chuyển dấu vết pool sau khi đọc CSDL thành công để lỗi đọc thoáng qua
         # không xoá nhầm trạng thái đang chạy trong RAM.
-        _dong_bo_id_kho()
+        _dong_bo_kho()
 
     raw_tu_db: dict[str, tuple[int, bytes, bytes]] = {}
     meta_tu_db: dict[str, dict[str, Any]] = {}
@@ -707,11 +713,9 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
     if khoa == "GOOGLE_SERVICE_ACCOUNT_JSON":
         # Kiểm hình dạng NGAY lúc lưu: dán nhầm khoá API (một chuỗi) thì lưu
         # vẫn "thành công", và đồng bộ chỉ hỏng ở lượt sau — cách xa chỗ gõ.
-        from agent.tri_thuc import google_api
-
         try:
-            google_api.doc_khoa(gia_tri)
-        except google_api.GoogleChuaCauHinh as exc:
+            khoa_google.kiem_khoa(gia_tri)
+        except khoa_google.GoogleChuaCauHinh as exc:
             raise KhoaKhongHopLe(f"{mo_ta.nhan}: {exc}") from exc
         return gia_tri
     if khoa == "ERPNEXT_URL":
@@ -733,14 +737,10 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
         # Câu này HỨA với khách một lối thoát; lời hứa được giữ bằng mã
         # (`thong_bao_ai.khach_doi_gap_nguoi`). Để người sửa viết một cụm mã
         # không nhận ra là khách làm đúng hướng dẫn mà vẫn nói với máy.
-        from agent.omnichannel.thong_bao_ai import kiem_noi_dung
-
-        loi = kiem_noi_dung(gia_tri)
+        loi = noi_dung_thong_bao_ai.kiem_noi_dung(gia_tri)
         if loi:
             raise KhoaKhongHopLe(f"{mo_ta.nhan}: {loi}")
     if khoa.startswith("MODEL_"):
-        from agent.core.llm import PRICING
-
         if gia_tri not in PRICING:
             raise KhoaKhongHopLe(
                 f"{mo_ta.nhan}: model {gia_tri!r} không có trong bảng giá; "
@@ -749,38 +749,75 @@ def kiem_gia_tri(khoa: str, gia_tri: str) -> str:
     return gia_tri
 
 
+@dataclass(frozen=True, slots=True)
+class _CacheDiTheo:
+    """Một bộ đệm phụ thuộc cấu hình, và khoá nào đổi thì nó hết giá trị."""
+
+    huy: Callable[[], None]
+    nhom: str = ""
+    khoa: frozenset[str] = frozenset()
+    tien_to: tuple[str, ...] = ()
+
+    def chiu_anh_huong(self, khoa: str) -> bool:
+        return (
+            khoa in self.khoa
+            or (bool(self.nhom) and DANH_MUC[khoa].nhom == self.nhom)
+            or (bool(self.tien_to) and khoa.startswith(self.tien_to))
+        )
+
+
+_CACHE_DI_THEO: dict[str, _CacheDiTheo] = {}
+
+
+def dang_ky_huy_cache(
+    ten: str, huy: Callable[[], None], *,
+    nhom: str = "", khoa: Iterable[str] = (), tien_to: tuple[str, ...] = (),
+) -> None:
+    """
+    Module GIỮ bộ đệm tự khai "khoá nào đổi thì gọi tôi", ngay lúc được nạp.
+
+    VÌ SAO ĐẢO CHIỀU
+    ----------------
+    Trước đây tệp này nhập ngược `llm`, `nha_may`, `google_api`, `ghn`,
+    `registry` để xoá bộ đệm của chúng — mà cả năm đều đọc khoá từ đây, nên
+    gần một phần tư hệ thống dính vào một vòng phụ thuộc.
+
+    Không hỏng im lặng được: module CHƯA nạp thì chưa có bộ đệm nào để xoá;
+    đã nạp thì đã đăng ký. Khai nhầm tên khoá, hay không khai khoá nào, thì
+    nổ ngay lúc import chứ không âm thầm bỏ sót.
+    """
+    ds = frozenset(khoa)
+    la = ds - set(DANH_MUC)
+    if la:
+        raise KeyError(f"dang_ky_huy_cache({ten!r}): khoá không có trong DANH_MUC: {sorted(la)}")
+    muc = _CacheDiTheo(huy=huy, nhom=nhom, khoa=ds, tien_to=tien_to)
+    if not any(muc.chiu_anh_huong(k) for k in DANH_MUC):
+        raise ValueError(f"dang_ky_huy_cache({ten!r}): không khoá nào kích hoạt được")
+    _CACHE_DI_THEO[ten] = muc
+
+
 def _huy_cache_theo_khoa(cac_khoa: Iterable[str]) -> None:
     """Chỉ huỷ đúng những cache chịu ảnh hưởng của các khoá thực sự thay đổi (KN-08)."""
     ds = [k for k in cac_khoa if k in DANH_MUC]
-    if not ds:
-        return
-    if any(DANH_MUC[k].nhom == "model" for k in ds):
-        from agent.core import llm
-
-        llm.xoa_cache_client()
-    if any(k.startswith(("ERPNEXT_", "ERP_")) for k in ds):
-        from agent.erp import nha_may
-
-        nha_may.bo_cong_sau_doi_cau_hinh()
-    if "GOOGLE_SERVICE_ACCOUNT_JSON" in ds:
-        from agent.tri_thuc import google_api
-
-        google_api.xoa_cache_token()
-    if "GHN_API_URL" in ds:
-        from agent.shipping import ghn
-
-        ghn.xoa_cache_dia_chi()
-    if any(k in ("META_APP_ID", "META_APP_SECRET", "ZALO_OA_APP_ID", "ZALO_OA_SECRET_KEY") for k in ds):
-        from agent.channels import registry as kenh_registry
-
-        kenh_registry.xoa_cache_legacy()
+    for muc in tuple(_CACHE_DI_THEO.values()):
+        if any(muc.chiu_anh_huong(k) for k in ds):
+            muc.huy()
     if any(DANH_MUC[k].bi_mat for k in ds):
         # Bộ lọc nhật ký nhớ danh sách bí mật một lần rồi dùng mãi. Không quên
         # ở đây thì khoá vừa dán không được che cho tới lần khởi động lại — và
         # đó đúng là lúc nó bị gọi nhiều nhất.
-        from agent import nhat_ky
-
         nhat_ky.quen_bi_mat()
+
+
+def _bi_mat_dang_nap() -> list[str]:
+    """Giá trị các khoá bí mật đang giữ trong tiến trình — cho bộ che nhật ký."""
+    return [gt for khoa, gt in _gia_tri.items()
+            if (mo_ta := DANH_MUC.get(khoa)) is not None and mo_ta.bi_mat]
+
+
+# Đăng ký ngay lúc nạp: tệp này là nơi DUY NHẤT bí mật vào tiến trình từ CSDL,
+# nên chưa nạp nó thì cũng chưa có bí mật nào của nó để lộ.
+nhat_ky.dang_ky_nguon_bi_mat("cau_hinh_dong", _bi_mat_dang_nap)
 
 
 def _sau_khi_doi(khoa: str) -> None:
@@ -788,7 +825,7 @@ def _sau_khi_doi(khoa: str) -> None:
 
 
 async def dat(khoa: str, gia_tri: str, *, sua_boi: str) -> None:
-    _dong_bo_id_kho()
+    _dong_bo_kho()
     gia_tri = kiem_gia_tri(khoa, gia_tri)
     vault = _vault()
     sealed = vault.encrypt_pham_vi({"gia_tri": gia_tri}, pham_vi=_pham_vi(khoa))
@@ -819,7 +856,7 @@ async def dat_nhom(cap: dict[str, str], *, sua_boi: str) -> list[str]:
     """
     if not cap:
         return []
-    _dong_bo_id_kho()
+    _dong_bo_kho()
     chuan: list[tuple[str, str, SealedCredential]] = []
     vault = _vault()
     bi_mat_moi: list[str] = []
@@ -873,7 +910,7 @@ async def dat_nhom(cap: dict[str, str], *, sua_boi: str) -> list[str]:
 
 
 async def xoa(khoa: str, *, sua_boi: str) -> None:
-    _dong_bo_id_kho()
+    _dong_bo_kho()
     mo_ta = _mo_ta(khoa)
     if mo_ta.bi_mat and _gia_tri.get(khoa):
         _dang_ky_bi_mat_truoc_khi_dung(())
@@ -890,12 +927,10 @@ async def xoa(khoa: str, *, sua_boi: str) -> None:
 
 async def _ghi_lich_su(khoa: str, hanh_dong: str, sua_boi: str) -> None:
     """Lịch sử đổi cấu hình cho màn Kết nối & Tích hợp: chỉ các khoá kết nối, không giá trị."""
-    from agent import ket_noi_tich_hop
-
-    dv = ket_noi_tich_hop.dich_vu_ket_noi_cua_khoa(khoa)
+    dv = danh_muc_dich_vu.dich_vu_ket_noi_cua_khoa(khoa)
     if dv is None:
         return
-    await ket_noi_tich_hop.ghi_lich_su(
+    await lich_su_ket_noi.ghi_lich_su(
         dich_vu=dv, truong=khoa,
         hanh_dong=hanh_dong, sua_boi=sua_boi, bi_mat=_mo_ta(khoa).bi_mat)
 

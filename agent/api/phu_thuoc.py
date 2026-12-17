@@ -11,16 +11,18 @@ import uuid
 from fastapi import (Depends, HTTPException, Request)
 
 from agent import db
-from agent.core import pham_vi, xac_thuc
-from agent.core.quyen import QUYEN
-from agent.omnichannel.cua_so_gui import xet_tin_nhan_vien
-from agent.core.xac_thuc import duoc_phep
-
+from agent.security import pham_vi, xac_thuc
+from agent.security.quyen import QUYEN
+from agent.omnichannel.outbox.cua_so_gui import xet_tin_nhan_vien
+from agent.security.xac_thuc import duoc_phep
+from agent.core.so_lieu import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
+    _num,
+)
 
 
 # --- Xác thực: đặt NGAY ĐÂY, trước mọi endpoint ---------------
 # Python đánh giá tham số mặc định lúc ĐỊNH NGHĨA hàm, nên
-# `Depends(can_quyen(...))` ở endpoint dòng 500 cần hàm này đã tồn tại
+# `Depends(can_quyen(...))` ở các endpoint bên dưới cần hàm này đã tồn tại
 # từ trước. Để cuối file thì NameError lúc import — và lỗi đó chỉ nổ
 # khi khởi động, không phải khi chạy test.
 TEN_COOKIE = "phien_marketing_agent"
@@ -87,12 +89,6 @@ def can_quyen(*quyen: str):
     # không lên — hỏng-đóng, đúng ý.
     kiem.quyen_yeu_cau = quyen  # type: ignore[attr-defined]  # nhãn gắn lên hàm
     return kiem
-
-
-
-
-def _num(v) -> float:
-    return float(v or 0)
 
 
 async def _xet_cua_so_hoac_409(cid: uuid.UUID, loai: str = "chu") -> str | None:

@@ -117,7 +117,7 @@ async def _that_bai(viec: dict[str, Any], exc: Exception, vinh_vien: bool) -> st
         # Bỏ cuộc mà không ai biết là ERPNext mãi thiếu mã vận đơn của đơn
         # này — kế toán đối soát cuối tháng mới thấy. Việc hệ thống tự báo
         # nhân viên; khoá theo (đơn, vận đơn) để không sinh việc thứ hai.
-        from agent.core import cong_viec
+        from agent.operations import cong_viec
 
         await cong_viec.tao_tu_don_hang(
             str(viec["ma_don"]),

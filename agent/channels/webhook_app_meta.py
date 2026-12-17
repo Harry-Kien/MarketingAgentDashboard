@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 
+from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong
 from agent.config import settings
 
@@ -70,7 +71,10 @@ async def doc_hien_tai(client: httpx.AsyncClient) -> dict[str, Any] | None:
     app_id, app_secret = _app_id_va_secret()
     r = await client.get(f"{settings.graph_base}/{app_id}/subscriptions",
                          params={"access_token": f"{app_id}|{app_secret}"})
-    r.raise_for_status()
+    if r.status_code >= 400:
+        # Không dùng raise_for_status(): câu lỗi của nó kèm URL, mà URL này
+        # mang `app_id|app_secret` — lệnh chạy tay sẽ in khoá ra màn hình.
+        raise RuntimeError(f"Meta từ chối đọc đăng ký webhook (HTTP {r.status_code})")
     return doc_dang_ky(r.json())
 
 
@@ -109,7 +113,7 @@ async def khai_callback(client: httpx.AsyncClient, callback_url: str,
 
 async def dang_ky_cho_he_thong(public_base_url: str | None = None) -> tuple[bool, str]:
     """Dùng trong tiến trình có CSDL + kho bí mật: lấy verify token rồi khai."""
-    from agent.api.native_webhooks import _dispatcher
+    from agent.channels.webhook_meta import _dispatcher
 
     await cau_hinh_dong.dong_bo(khoa=("PUBLIC_BASE_URL", "META_APP_ID", "META_APP_SECRET"))
     goc = (public_base_url if public_base_url is not None else cau_hinh_dong.lay("PUBLIC_BASE_URL")) or ""
@@ -118,5 +122,5 @@ async def dang_ky_cho_he_thong(public_base_url: str | None = None) -> tuple[bool
         # Meta chỉ có MỘT ô verify token cho cả app — các Trang phải dùng chung.
         return False, f"{len(tokens)} verify token khác nhau giữa các Trang — Meta chỉ nhận một"
     url = goc.strip().rstrip("/") + "/webhook/native/meta"
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=30.0) as client:
         return await khai_callback(client, url, tokens[0] if tokens else "")

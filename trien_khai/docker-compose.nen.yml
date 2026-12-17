@@ -3,7 +3,7 @@
 #
 #   docker compose -f trien_khai/docker-compose.nen.yml --env-file trien_khai/.env.nen up -d
 #
-# `trien_khai/.env.nen` do `python -m scripts.cua_hang khoi_tao` sinh, giữ
+# `trien_khai/.env.nen` do `python -m scripts.deployment.cua_hang khoi_tao` sinh, giữ
 # mật khẩu superuser Postgres — chỉ mặt phẳng điều khiển dùng, KHÔNG app
 # nào của cửa hàng có nó.
 name: cskh-nen
@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: quan_tri
-      POSTGRES_PASSWORD: ${POSTGRES_MAT_KHAU:?chạy scripts.cua_hang khoi_tao trước}
+      POSTGRES_PASSWORD: ${POSTGRES_MAT_KHAU:?chạy scripts.deployment.cua_hang khoi_tao trước}
       POSTGRES_DB: saas_dieu_khien
     volumes:
       - postgres:/var/lib/postgresql/data

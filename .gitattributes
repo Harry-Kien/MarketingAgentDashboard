@@ -8,6 +8,7 @@
 # `runner.py` cũng chuẩn hoá trước khi băm. Hai lớp, vì một lớp sẽ hỏng:
 # tệp này chỉ bảo vệ người clone SAU khi nó có mặt.
 * text=auto
+.editorconfig text eol=lf
 
 *.sql   text eol=lf
 *.py    text eol=lf

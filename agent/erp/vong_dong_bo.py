@@ -215,7 +215,7 @@ class PostgresKhoDon:
             id_don, ly_do[:500],
         )
         if don is not None:
-            from agent.core import thong_bao_noi_bo
+            from agent.operations import thong_bao_noi_bo
 
             await thong_bao_noi_bo.bao_can_duyet_don(
                 don["id"],
@@ -500,7 +500,7 @@ async def vong_dong_bo_loop() -> None:
         # kho lệch là chuyện của giờ chứ không phải của phút.
         if settings.erp_loai != "tep" and lan % DOI_SOAT_MOI_LAN == 1:
             try:
-                from agent.core import kho as _kho
+                from agent.commerce import kho as _kho
                 from agent.erp import nha_may
 
                 await doi_soat_ton_kho(

@@ -1,14 +1,14 @@
 """
 Kiểm kết nối kho/ERP — MỘT bộ phép kiểm, hai nơi gọi.
 
-`scripts/thu_erp.py` in nó ra terminal; `GET /api/erp/kiem-ket-noi` trả nó
+`scripts/integrations/thu_erp.py` in nó ra terminal; `GET /api/erp/kiem-ket-noi` trả nó
 cho dashboard. Viết hai lần là hai bộ sẽ lệch nhau, và người vận hành nhận
 hai câu trả lời khác nhau cho cùng một câu hỏi.
 
 CHỈ ĐỌC
 -------
 Không tạo, không sửa, không xoá gì bên ERP. Có test quét mã nguồn canh việc
-này — xem `tests/test_kiem_ket_noi_erp.py`.
+này — xem `tests/unit/commerce/test_kiem_ket_noi_erp.py`.
 
 BÍ MẬT KHÔNG BAO GIỜ RA KHỎI ĐÂY
 --------------------------------
@@ -51,6 +51,94 @@ async def _do(ham: Callable[..., Awaitable[T]], *args: Any) -> tuple[T, float]:
     t0 = time.perf_counter()
     kq = await ham(*args)
     return kq, (time.perf_counter() - t0) * 1000
+
+
+async def _kiem_bang_gia_da_xac_nhan(g: Any, muc: list[dict]) -> None:
+    """Bảng giá nào là giá bán lẻ là việc NGƯỜI xác nhận, gắn với đúng tên bảng."""
+    from agent.erp import xac_nhan as _xn
+
+    da = await _xn.da_xac_nhan(g.nguon)
+    if da:
+        muc.append(_muc(
+            "Bảng giá", TOT,
+            f"'{g.nguon}' — {da.get('boi', '?')} đã xác nhận là giá bán lẻ "
+            f"({str(da.get('luc', ''))[:10]})",
+        ))
+    else:
+        muc.append(_muc(
+            "Bảng giá", CANH_BAO,
+            f"NGƯỜI phải xác nhận '{g.nguon}' đúng là giá BÁN LẺ",
+            "Sai bảng giá thì agent báo giá sỉ cho khách lẻ, rất tự tin. "
+            "Với Odoo đây là list_price, CHƯA qua pricelist. "
+            "Xác nhận ở màn Kho khi đã kiểm.",
+        ))
+
+
+async def _kiem_ton_kho(nguon: Any, mau: Any, muc: list[dict]) -> None:
+    """Tồn kho đọc được từ kho đã cấu hình hay không."""
+    from agent import cau_hinh_dong
+
+    try:
+        t, tre_ton = await _do(nguon.ton_kho, mau.ma)
+    except Exception as exc:  # noqa: BLE001
+        t, tre_ton = None, 0.0
+        muc.append(_muc("Tồn kho", CANH_BAO,
+                        f"{type(exc).__name__}: {exc}"[:150]))
+    if t is None:
+        muc.append(_muc(
+            "Tồn kho", CANH_BAO,
+            f"{mau.ma} không có tồn ở kho '{cau_hinh_dong.lay('ERP_MA_KHO')}'",
+            "Đúng nếu món này chưa từng nhập kho đó; sai nếu ERP_MA_KHO lệch",
+        ))
+    else:
+        muc.append(_muc("Tồn kho", TOT,
+                        f"{t.ban_duoc} bán được tại {t.ma_kho}, {tre_ton:.0f}ms"))
+
+
+async def _kiem_anh_xa_ma(ds: list[Any], muc: list[dict]) -> None:
+    """Mã nội bộ có khớp mã ERP không; lệch nhiều là chặn."""
+    from agent.erp.anh_xa import doc_anh_xa, kiem
+    from agent.erp.tep import NguonTep
+
+    try:
+        noi_bo = [sp.ma for sp in await NguonTep().danh_sach_san_pham()]
+        kq = await kiem(noi_bo[:SO_MA_DOI_CHIEU], [sp.ma for sp in ds],
+                        doc_anh_xa())
+    except Exception as exc:  # noqa: BLE001
+        kq = None
+        muc.append(_muc("Ánh xạ mã", CANH_BAO,
+                        f"chưa đối chiếu được: {type(exc).__name__}"))
+
+    if kq is not None:
+        if kq["tong"] == 0:
+            muc.append(_muc("Ánh xạ mã", CANH_BAO,
+                            "danh mục nội bộ rỗng, chưa đối chiếu được"))
+        elif kq["ty_le"] >= NGUONG_ANH_XA:
+            muc.append(_muc("Ánh xạ mã", TOT,
+                            f"{kq['khop']}/{kq['tong']} mã nội bộ khớp ERP"))
+        else:
+            muc.append(_muc(
+                "Ánh xạ mã", CHAN,
+                f"chỉ {kq['khop']}/{kq['tong']} mã khớp ({kq['ty_le']:.0%})",
+                "Thiếu: " + ", ".join(kq["thieu"][:8]) +
+                " — lập data/anh_xa_ma.json",
+            ))
+
+
+def _kiem_do_tre(tre: float, tre_ds: float, tre_gia: float, muc: list[dict]) -> None:
+    """Chốt đơn đọc tồn sống, nên độ trễ là thời gian khách phải chờ."""
+    cham = max(tre, tre_ds, tre_gia)
+    if cham > NGUONG_TRE_MS:
+        muc.append(_muc(
+            "Độ trễ", CANH_BAO,
+            f"chậm nhất {cham:.0f}ms — chốt đơn đọc tồn SỐNG nên khách sẽ chờ",
+            "Cân nhắc nới ERP_NGAT_MACH_GIAY, và đo lại vào giờ cao điểm",
+            latency_ms=int(cham),
+        ))
+    else:
+        muc.append(_muc("Độ trễ", TOT,
+                        f"chậm nhất {cham:.0f}ms — đủ nhanh cho tồn sống lúc "
+                        "chốt đơn", latency_ms=int(cham)))
 
 
 async def kiem_tat_ca() -> dict:
@@ -185,82 +273,16 @@ async def kiem_tat_ca() -> dict:
     #
     # Xác nhận gắn với ĐÚNG TÊN bảng giá. Đổi ERP_PRICELIST sang bảng khác
     # là cảnh báo quay lại ngay — cái đã xác nhận không còn là cái đang chạy.
-    from agent.erp import xac_nhan as _xn
-
-    da = await _xn.da_xac_nhan(g.nguon)
-    if da:
-        muc.append(_muc(
-            "Bảng giá", TOT,
-            f"'{g.nguon}' — {da.get('boi', '?')} đã xác nhận là giá bán lẻ "
-            f"({str(da.get('luc', ''))[:10]})",
-        ))
-    else:
-        muc.append(_muc(
-            "Bảng giá", CANH_BAO,
-            f"NGƯỜI phải xác nhận '{g.nguon}' đúng là giá BÁN LẺ",
-            "Sai bảng giá thì agent báo giá sỉ cho khách lẻ, rất tự tin. "
-            "Với Odoo đây là list_price, CHƯA qua pricelist. "
-            "Xác nhận ở màn Kho khi đã kiểm.",
-        ))
+    await _kiem_bang_gia_da_xac_nhan(g, muc)
 
     # --- 4. Tồn kho lấy từ kho nào -----------------------------------
-    try:
-        t, tre_ton = await _do(nguon.ton_kho, mau.ma)
-    except Exception as exc:  # noqa: BLE001
-        t, tre_ton = None, 0.0
-        muc.append(_muc("Tồn kho", CANH_BAO,
-                        f"{type(exc).__name__}: {exc}"[:150]))
-    if t is None:
-        muc.append(_muc(
-            "Tồn kho", CANH_BAO,
-            f"{mau.ma} không có tồn ở kho '{cau_hinh_dong.lay('ERP_MA_KHO')}'",
-            "Đúng nếu món này chưa từng nhập kho đó; sai nếu ERP_MA_KHO lệch",
-        ))
-    else:
-        muc.append(_muc("Tồn kho", TOT,
-                        f"{t.ban_duoc} bán được tại {t.ma_kho}, {tre_ton:.0f}ms"))
+    await _kiem_ton_kho(nguon, mau, muc)
 
     # --- 5. Mã có khớp danh mục nội bộ không -------------------------
-    from agent.erp.anh_xa import doc_anh_xa, kiem
-    from agent.erp.tep import NguonTep
-
-    try:
-        noi_bo = [sp.ma for sp in await NguonTep().danh_sach_san_pham()]
-        kq = await kiem(noi_bo[:SO_MA_DOI_CHIEU], [sp.ma for sp in ds],
-                        doc_anh_xa())
-    except Exception as exc:  # noqa: BLE001
-        kq = None
-        muc.append(_muc("Ánh xạ mã", CANH_BAO,
-                        f"chưa đối chiếu được: {type(exc).__name__}"))
-
-    if kq is not None:
-        if kq["tong"] == 0:
-            muc.append(_muc("Ánh xạ mã", CANH_BAO,
-                            "danh mục nội bộ rỗng, chưa đối chiếu được"))
-        elif kq["ty_le"] >= NGUONG_ANH_XA:
-            muc.append(_muc("Ánh xạ mã", TOT,
-                            f"{kq['khop']}/{kq['tong']} mã nội bộ khớp ERP"))
-        else:
-            muc.append(_muc(
-                "Ánh xạ mã", CHAN,
-                f"chỉ {kq['khop']}/{kq['tong']} mã khớp ({kq['ty_le']:.0%})",
-                "Thiếu: " + ", ".join(kq["thieu"][:8]) +
-                " — lập data/anh_xa_ma.json",
-            ))
+    await _kiem_anh_xa_ma(ds, muc)
 
     # --- 6. Độ trễ quyết định TTL ------------------------------------
-    cham = max(tre, tre_ds, tre_gia)
-    if cham > NGUONG_TRE_MS:
-        muc.append(_muc(
-            "Độ trễ", CANH_BAO,
-            f"chậm nhất {cham:.0f}ms — chốt đơn đọc tồn SỐNG nên khách sẽ chờ",
-            "Cân nhắc nới ERP_NGAT_MACH_GIAY, và đo lại vào giờ cao điểm",
-            latency_ms=int(cham),
-        ))
-    else:
-        muc.append(_muc("Độ trễ", TOT,
-                        f"chậm nhất {cham:.0f}ms — đủ nhanh cho tồn sống lúc "
-                        "chốt đơn", latency_ms=int(cham)))
+    _kiem_do_tre(tre, tre_ds, tre_gia, muc)
 
     return _bao_cao(loai, muc)
 

@@ -21,7 +21,7 @@ Nên phân vai dứt khoát:
     MÃ    chặn phần chưa có người trả lời, không cho vào kho
 
 Vai thứ ba là vai không thể thiếu. Hai vai đầu chỉ là lời dặn, và lời dặn
-thì trượt — đúng bài học của năm lớp lưới trong `agent/core/agent.py`.
+thì trượt — đúng bài học của năm lớp lưới trong `agent/ai_agent/agent.py`.
 """
 from __future__ import annotations
 

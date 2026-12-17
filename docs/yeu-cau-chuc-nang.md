@@ -1,14 +1,14 @@
 # Bảng yêu cầu chức năng và phi chức năng
 
-<!-- SINH TỰ ĐỘNG bởi scripts/sinh_bang_yeu_cau.py — đừng sửa tay. -->
+<!-- SINH TỰ ĐỘNG bởi scripts/reporting/sinh_bang_yeu_cau.py — đừng sửa tay. -->
 
 Đối chiếu từng mục của bảng "Check list công việc" (21.11.2026, mục 1–21; bảng không có mục 11) với mã nguồn, test canh và kịch bản nghiệm thu. Phạm vi ràng buộc và các khác biệt đã chốt: `docs/nang-cap/ke-hoach-check-list.md`.
 
-**Cách đọc.** Phần ánh xạ (yêu cầu → mã → test) do người viết, nhưng mỗi lần sinh, bộ sinh kiểm từng đường dẫn, từng tên test, từng route API (trên app thật), từng tab giao diện và từng kịch bản nghiệm thu — thiếu một thứ là không sinh được bảng. Mọi con số đếm từ mã. Trạng thái của MỤC suy từ yêu cầu con, không gõ tay. Sinh lại: `python -m scripts.sinh_bang_yeu_cau --ghi`.
+**Cách đọc.** Phần ánh xạ (yêu cầu → mã → test) do người viết, nhưng mỗi lần sinh, bộ sinh kiểm từng đường dẫn, từng tên test, từng route API (trên app thật), từng tab giao diện và từng kịch bản nghiệm thu — thiếu một thứ là không sinh được bảng. Mọi con số đếm từ mã. Trạng thái của MỤC suy từ yêu cầu con, không gõ tay. Sinh lại: `python -m scripts.reporting.sinh_bang_yeu_cau --ghi`.
 
 Trạng thái: **Đạt** — có mã và test canh; **Đạt một phần** — làm được phần chính, phần còn lại ghi rõ ở cột yêu cầu; **Chưa làm**; **Ngoài phạm vi theo bảng** — bảng ghi tạm hoãn/ẩn/hướng sau, không tính vào trạng thái mục.
 
-Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **21/22** kịch bản đạt.
+Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** kịch bản đạt.
 
 ## Tổng quan
 
@@ -18,7 +18,7 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **21/22** 
 | 2 | Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | Đạt một phần | 4/5 | 8 | — |
 | 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 26 | 20 |
 | 4 | Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | Đạt | 9/9 (+1 ngoài phạm vi) | 20 | 19 |
-| 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 6/7 | 15 | 4, 9 |
+| 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 7/8 | 19 | 4, 9 |
 | 6 | Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | Đạt | 6/6 | 14 | — |
 | 7 | Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | Đạt | 14/14 | 42 | 13 |
 | 8 | Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | Đạt | 12/12 (+2 ngoài phạm vi) | 33 | 4, 16, 17 |
@@ -57,7 +57,7 @@ Test canh nêu tên: **5**; các tệp test ấy (2 tệp) có tổng **33** hà
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/index.html`, `dashboard/src/07-noi-dung.js`, `dashboard/src/14-cskh.js`, `agent/core/hai_buoc.py`
+- Mã: `dashboard/index.html`, `dashboard/src/nen/07-noi-dung.js`, `dashboard/src/hoi-thoai/14-cskh.js`, `agent/security/hai_buoc.py`
 - API (quyền đọc từ route thật):
     - `GET /api/toi/hai-buoc` — miễn trừ (đăng nhập hoặc chữ ký riêng)
     - `POST /api/toi/hai-buoc/bat-dau` — miễn trừ (đăng nhập hoặc chữ ký riêng)
@@ -86,7 +86,7 @@ Số plugin kênh khai đọc được biên nhận "Đã nhận"/"Đã đọc":
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/src/03-hoi-thoai.js`, `dashboard/src/19-trach-nhiem.js`, `agent/api/inbox.py`
+- Mã: `dashboard/src/hoi-thoai/03-hoi-thoai.js`, `dashboard/src/hoi-thoai/19-trach-nhiem.js`, `agent/api/omnichannel/inbox.py`
 - API (quyền đọc từ route thật):
     - `GET /api/inbox/conversations/{conversation_id}` — `hoi_thoai.doc`
 - Giao diện: màn `hoithoai`
@@ -112,7 +112,7 @@ Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **38** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/nhan.py`, `agent/api/nhan.py`, `agent/api/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/21-nhan.js`, `dashboard/src/21a-nhan-loc.js`, `dashboard/src/21b-nhan-quan-ly.js`
+- Mã: `agent/operations/nhan.py`, `agent/api/operations/nhan.py`, `agent/api/omnichannel/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/cai-dat/21-nhan.js`, `dashboard/src/cai-dat/21a-nhan-loc.js`, `dashboard/src/cai-dat/21b-nhan-quan-ly.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nhan` — `cau_hinh.doc`
     - `POST /api/nhan` — `cau_hinh.sua`
@@ -168,7 +168,7 @@ Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **101** h
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/index.html`, `dashboard/src/00-gan-tab.js`, `dashboard/src/01b-dieu-huong.js`, `dashboard/src/10-vong-lam-moi.js`, `dashboard/src/19-phan-tich.js`, `agent/api/phan_tich.py`
+- Mã: `dashboard/index.html`, `dashboard/src/nen/00-gan-tab.js`, `dashboard/src/nen/01b-dieu-huong.js`, `dashboard/src/nen/10-vong-lam-moi.js`, `dashboard/src/van-hanh/19-phan-tich.js`, `agent/api/operations/phan_tich.py`
 - API (quyền đọc từ route thật):
     - `GET /api/phan-tich` — `bao_cao.doc`
     - `GET /api/phan-tich/bo-loc` — `bao_cao.doc`
@@ -194,15 +194,17 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 5.5 (bảng 5.4) | Một cấu hình AI chung cho mọi kênh *Luồng chính là một cấu hình; hồ sơ agent theo kênh và công tắc agent theo kênh vẫn còn, gói trong mục "Nâng cao".* | Đạt một phần | `test_cay_menu::test_khe_nha_cung_cap_nam_trong_ai_co_ban`<br>`test_agent_bat_theo_kenh::test_tat_theo_kenh_thi_chan_va_NOI_RO_LY_DO`<br>`test_ho_so_agent::test_main_truyen_ho_so_theo_kenh` |
 | 5.6 | Nhà cung cấp AI, khoá, model chỉnh ở Cấu hình cơ bản và có hiệu lực ngay | Đạt | `test_ket_noi_tich_hop::test_model_chat_tren_dashboard_co_hieu_luc`<br>`test_ket_noi_tich_hop::test_kiem_ai_dung_model_chat_va_endpoint_vua_go` |
 | 5.7 | Phòng thử mô phỏng công cụ ghi (không gọi thật); công cụ ghi đã cho phép chỉ gọi thật ở chế độ Tự động | Đạt | `test_thu_nghiem_mcp::test_ghi_trong_sandbox_khong_goi_that`<br>`test_thu_nghiem_mcp::test_ghi_da_cho_phep_thi_goi_that` |
+| 5.8 | Tải tệp Word, PDF, Excel, .txt, .md lên kho tri thức: tách chữ cho người soát rồi mới lưu nháp và xuất bản; đọc thiếu thì nói rõ, không đọc được thì từ chối *PDF quét ảnh chưa đọc được (chưa có nhận dạng chữ); bảng trong PDF có thể bị tách rời, vì vậy nên dùng Word hoặc Excel.* | Đạt | `test_tach_tep_api::test_tra_noi_dung_de_xem_truoc_ma_khong_luu_khong_embedding`<br>`test_tach_tep::test_pdf_co_trang_khong_chu_thi_neu_dich_danh_trang`<br>`test_tach_tep::test_xlsx_bo_cot_gia_ton_va_liet_ke_da_bo`<br>`test_tai_tep_trinh_duyet::test_tai_tep_soat_luu_nhap_roi_xuat_ban` |
 
-Test canh nêu tên: **15**; các tệp test ấy (6 tệp) có tổng **98** hàm test.
+Test canh nêu tên: **19**; các tệp test ấy (9 tệp) có tổng **133** hàm test.
 
 **Nơi hiện thực**
 
-- Mã: `agent/runtime.py`, `agent/core/agent_bat.py`, `agent/api/ho_so_agent.py`, `dashboard/src/23-ai-co-ban.js`, `dashboard/src/11-ky-nang.js`
+- Mã: `agent/runtime.py`, `agent/ai_agent/agent_bat.py`, `agent/api/ai/ho_so_agent.py`, `agent/tri_thuc/tach_tep.py`, `agent/api/knowledge/tri_thuc_api.py`, `dashboard/src/ai/23-ai-co-ban.js`, `dashboard/src/ai/11-ky-nang.js`
 - API (quyền đọc từ route thật):
     - `POST /api/runtime` — `agent.dieu_khien`
     - `GET /api/ket-noi/ai` — `cau_hinh.sua`
+    - `POST /api/knowledge/tach-tep` — `cau_hinh.sua`
 - Giao diện: màn `cauhinhai`, tab `ai-co-ban`, tab `ai-tri-thuc`, tab `ai-ky-nang`, tab `ai-chinh-sach`, tab `ai-phong-thu`
 
 **Câu hỏi mở — cần chủ dự án xác nhận**
@@ -226,7 +228,7 @@ Test canh nêu tên: **14**; các tệp test ấy (3 tệp) có tổng **29** h�
 
 **Nơi hiện thực**
 
-- Mã: `dashboard/src/03b-thanh-hoi-thoai.js`, `dashboard/src/03-hoi-thoai.js`, `agent/api/hoi_thoai_nhan.py`
+- Mã: `dashboard/src/hoi-thoai/03b-thanh-hoi-thoai.js`, `dashboard/src/hoi-thoai/03-hoi-thoai.js`, `agent/api/omnichannel/hoi_thoai_nhan.py`
 - API (quyền đọc từ route thật):
     - `GET /api/inbox/conversations/{conversation_id}/ghi-chu` — `hoi_thoai.doc`
     - `POST /api/inbox/conversations/{conversation_id}/ghi-chu` — `hoi_thoai.ghi_chu`
@@ -261,7 +263,7 @@ Test canh nêu tên: **42**; các tệp test ấy (6 tệp) có tổng **92** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/tu_dong.py`, `agent/api/tu_dong_api.py`, `agent/api/tra_loi_nhanh.py`, `agent/omnichannel/tin_tu_dong.py`, `agent/api/tin_tu_dong_api.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `dashboard/src/15-tu-dong.js`, `dashboard/src/15b-tin-tu-dong.js`
+- Mã: `agent/omnichannel/automation/tu_dong.py`, `agent/api/operations/tu_dong_api.py`, `agent/api/omnichannel/tra_loi_nhanh.py`, `agent/omnichannel/automation/tin_tu_dong.py`, `agent/api/operations/tin_tu_dong_api.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `dashboard/src/cai-dat/15-tu-dong.js`, `dashboard/src/cai-dat/15b-tin-tu-dong.js`
 - API (quyền đọc từ route thật):
     - `GET /api/tu-dong` — `dinh_tuyen.doc`
     - `POST /api/tu-dong` — `dinh_tuyen.sua`
@@ -302,7 +304,7 @@ Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **105** h
 
 **Nơi hiện thực**
 
-- Mã: `agent/ket_noi_tich_hop.py`, `agent/api/ket_noi_tich_hop.py`, `agent/omnichannel/thong_bao_ai.py`, `agent/migrations/versions/0057_ket_noi_tich_hop.sql`, `dashboard/src/22-ket-noi-tich-hop.js`, `dashboard/src/23-ai-co-ban.js`, `agent/omnichannel/giai_thich_loi_kenh.py`, `dashboard/src/18a-ket-noi-tai-khoan.js`, `dashboard/src/22b-ket-noi-lich-su.js`
+- Mã: `agent/ket_noi_tich_hop.py`, `agent/api/integrations/ket_noi_tich_hop.py`, `agent/omnichannel/automation/thong_bao_ai.py`, `agent/migrations/versions/0057_ket_noi_tich_hop.sql`, `dashboard/src/ket-noi/22-ket-noi-tich-hop.js`, `dashboard/src/ai/23-ai-co-ban.js`, `agent/omnichannel/accounts/giai_thich_loi_kenh.py`, `dashboard/src/ket-noi/18a-ket-noi-tai-khoan.js`, `dashboard/src/ket-noi/22b-ket-noi-lich-su.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ket-noi` — `cau_hinh.sua`
     - `GET /api/ket-noi/ai` — `cau_hinh.sua`
@@ -337,7 +339,7 @@ Test canh nêu tên: **17**; các tệp test ấy (4 tệp) có tổng **61** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/channels/zalo_personal.py`, `agent/omnichannel/inbox_service.py`, `agent/omnichannel/identity.py`, `agent/core/lien_he_nhom.py`, `agent/migrations/versions/0051_tin_nhom_nguoi_gui.sql`
+- Mã: `agent/channels/zalo_personal.py`, `agent/omnichannel/inbox/inbox_service.py`, `agent/customers/identity.py`, `agent/omnichannel/inbox/lien_he_nhom.py`, `agent/migrations/versions/0051_tin_nhom_nguoi_gui.sql`
 - API (quyền đọc từ route thật):
     - `GET /api/inbox/conversations` — `hoi_thoai.doc`
 - Giao diện: màn `hoithoai`, màn `khachhang`
@@ -363,7 +365,7 @@ Mặc định đọc từ `agent/config.py`: giữ **180 ngày** kể từ lần
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/media.py`, `agent/omnichannel/media_don.py`, `agent/api/media_api.py`, `agent/core/anh_khach.py`, `agent/migrations/versions/0063_media_khach_gui.sql`, `dashboard/src/25-media.js`
+- Mã: `agent/omnichannel/media/media.py`, `agent/omnichannel/media/media_don.py`, `agent/api/administration/media_api.py`, `agent/ai_agent/anh_khach.py`, `agent/migrations/versions/0063_media_khach_gui.sql`, `dashboard/src/quan-tri/25-media.js`
 - API (quyền đọc từ route thật):
     - `GET /api/media/tong-quan` — `cau_hinh.doc`
     - `POST /api/media/don` — `cau_hinh.sua`
@@ -398,7 +400,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 2 — Phân 
 
 Test canh nêu tên: **22**; các tệp test ấy (4 tệp) có tổng **54** hàm test.
 
-**Danh mục quyền đọc từ `agent/core/quyen.py`:** 60 quyền trong 11 nhóm chức năng; 2 tên đã gỡ, không bao giờ dùng lại.
+**Danh mục quyền đọc từ `agent/security/quyen.py`:** 60 quyền trong 11 nhóm chức năng; 2 tên đã gỡ, không bao giờ dùng lại.
 
 | Nhóm | Số quyền | Quyền |
 |---|---|---|
@@ -416,7 +418,7 @@ Test canh nêu tên: **22**; các tệp test ấy (4 tệp) có tổng **54** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/quyen.py`, `agent/api/quyen.py`, `agent/api/phu_thuoc.py`, `agent/core/xac_thuc.py`
+- Mã: `agent/security/quyen.py`, `agent/api/administration/quyen.py`, `agent/api/phu_thuoc.py`, `agent/security/xac_thuc.py`
 - API (quyền đọc từ route thật):
     - `GET /api/quyen` — `nguoi_dung.doc`
     - `GET /api/vai-tro` — `nguoi_dung.doc`
@@ -454,7 +456,7 @@ Test canh nêu tên: **15**; các tệp test ấy (3 tệp) có tổng **55** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/api/tai_khoan.py`, `agent/api/nhan_su.py`, `agent/api/quyen.py`, `agent/migrations/versions/0058_nhan_su_phan_quyen.sql`, `dashboard/src/24-nhan-su.js`
+- Mã: `agent/api/administration/tai_khoan.py`, `agent/api/operations/nhan_su.py`, `agent/api/administration/quyen.py`, `agent/migrations/versions/0058_nhan_su_phan_quyen.sql`, `dashboard/src/quan-tri/24-nhan-su.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nguoi-dung` — `nguoi_dung.doc`
     - `POST /api/nguoi-dung` — `nguoi_dung.sua`
@@ -489,7 +491,7 @@ Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **105** h
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/cong_viec.py`, `agent/core/giao_viec.py`, `agent/api/cong_viec.py`, `agent/api/lich_ca.py`, `agent/migrations/versions/0061_he_thong_giao_viec.sql`, `dashboard/src/25-cong-viec.js`, `dashboard/src/16-lich-ca.js`
+- Mã: `agent/operations/cong_viec.py`, `agent/operations/giao_viec.py`, `agent/api/operations/cong_viec.py`, `agent/api/operations/lich_ca.py`, `agent/migrations/versions/0061_he_thong_giao_viec.sql`, `dashboard/src/van-hanh/25-cong-viec.js`, `dashboard/src/quan-tri/16-lich-ca.js`
 - API (quyền đọc từ route thật):
     - `GET /api/cong-viec` — `cong_viec.doc`
     - `POST /api/cong-viec` — `cong_viec.sua`
@@ -528,7 +530,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/sla.py`, `agent/omnichannel/sla_muc_tieu.py`, `agent/omnichannel/sla_chuyen_giao.py`, `agent/omnichannel/phan_hoi_that.py`, `agent/core/lich_lam_viec.py`, `agent/api/sla_cau_hinh.py`, `agent/api/uu_tien.py`, `agent/migrations/versions/0054_phan_tich_va_sla.sql`, `agent/migrations/versions/0062_sla_muc_tieu_va_lich_lam_viec.sql`, `dashboard/src/26-sla.js`
+- Mã: `agent/omnichannel/sla/sla.py`, `agent/omnichannel/sla/sla_muc_tieu.py`, `agent/omnichannel/sla/sla_chuyen_giao.py`, `agent/omnichannel/outbox/phan_hoi_that.py`, `agent/operations/lich_lam_viec.py`, `agent/api/omnichannel/sla_cau_hinh.py`, `agent/api/omnichannel/uu_tien.py`, `agent/migrations/versions/0054_phan_tich_va_sla.sql`, `agent/migrations/versions/0062_sla_muc_tieu_va_lich_lam_viec.sql`, `dashboard/src/cai-dat/26-sla.js`
 - API (quyền đọc từ route thật):
     - `GET /api/sla/cau-hinh` — `dinh_tuyen.doc`
     - `PUT /api/sla/lich-lam-viec` — `dinh_tuyen.sua`
@@ -560,7 +562,7 @@ Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **61** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/dau_vet_ai.py`, `agent/core/agent.py`, `dashboard/src/19-trach-nhiem.js`
+- Mã: `agent/ai_agent/observability/dau_vet_ai.py`, `agent/ai_agent/agent.py`, `dashboard/src/hoi-thoai/19-trach-nhiem.js`
 - Giao diện: màn `hoithoai`
 
 **Lệch so với bảng / ghi chú**
@@ -571,7 +573,7 @@ Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **61** h�
 
 **Trạng thái: Đạt một phần**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại (**KHÔNG ĐẠT**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại (**đạt**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|
@@ -589,7 +591,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba m�
 
 Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **75** hàm test.
 
-**Danh mục hành động AI đọc từ `agent/core/uy_quyen.py`:** 11 hành động, 6 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
+**Danh mục hành động AI đọc từ `agent/ai_agent/uy_quyen.py`:** 11 hành động, 6 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
 
 | Hành động | Có đường thi hành | Mức mặc định | Đặt mức được |
 |---|---|---|---|
@@ -607,7 +609,7 @@ Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **75** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/uy_quyen.py`, `agent/core/tools.py`, `agent/core/thao_tac_don.py`, `agent/core/ai_van_don.py`, `agent/core/ai_cong_viec.py`, `agent/api/uy_quyen_ai.py`, `agent/migrations/versions/0065_uy_quyen_ai.sql`, `agent/migrations/versions/0071_ai_tao_viec.sql`, `dashboard/src/28-uy-quyen-ai.js`
+- Mã: `agent/ai_agent/uy_quyen.py`, `agent/ai_agent/tools.py`, `agent/commerce/thao_tac_don.py`, `agent/ai_agent/ai_van_don.py`, `agent/ai_agent/ai_cong_viec.py`, `agent/api/ai/uy_quyen_ai.py`, `agent/migrations/versions/0065_uy_quyen_ai.sql`, `agent/migrations/versions/0071_ai_tao_viec.sql`, `dashboard/src/ai/28-uy-quyen-ai.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ai-uy-quyen` — `cau_hinh.doc`
     - `PUT /api/ai-uy-quyen` — `agent.dieu_khien`
@@ -644,7 +646,7 @@ Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **36** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/nhat_ky_kiem_toan.py`, `agent/core/luot_ai.py`, `agent/core/dau_vet_ai.py`, `agent/api/nhat_ky_api.py`, `agent/migrations/versions/0053_dau_vet_ai_tung_tin.sql`, `agent/migrations/versions/0064_nhat_ky_chi_them.sql`, `dashboard/src/27-nhat-ky.js`
+- Mã: `agent/audit/nhat_ky_kiem_toan.py`, `agent/ai_agent/observability/luot_ai.py`, `agent/ai_agent/observability/dau_vet_ai.py`, `agent/api/administration/nhat_ky_api.py`, `agent/migrations/versions/0053_dau_vet_ai_tung_tin.sql`, `agent/migrations/versions/0064_nhat_ky_chi_them.sql`, `dashboard/src/quan-tri/27-nhat-ky.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nhat-ky` — `nhat_ky.doc`
     - `GET /api/nhat-ky/xuat.csv` — `nhat_ky.doc`
@@ -676,11 +678,11 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 
 Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **60** hàm test.
 
-**Loại thông báo đọc từ `agent/core/thong_bao_noi_bo.py`** (12): Được giao hội thoại, AI chuyển giao, Cần duyệt, Được giao việc, SLA sắp trễ, SLA đã trễ, Việc chưa phân công, Việc bị hủy, Việc quá hạn, Kênh cần xác thực lại, Tin nhắn gửi thất bại, Được giao khách hàng.
+**Loại thông báo đọc từ `agent/operations/thong_bao_noi_bo.py`** (12): Được giao hội thoại, AI chuyển giao, Cần duyệt, Được giao việc, SLA sắp trễ, SLA đã trễ, Việc chưa phân công, Việc bị hủy, Việc quá hạn, Kênh cần xác thực lại, Tin nhắn gửi thất bại, Được giao khách hàng.
 
 **Nơi hiện thực**
 
-- Mã: `agent/core/thong_bao_noi_bo.py`, `agent/api/thong_bao_noi_bo.py`, `agent/migrations/versions/0055_thong_bao_noi_bo.sql`, `dashboard/src/19-thong-bao.js`
+- Mã: `agent/operations/thong_bao_noi_bo.py`, `agent/api/operations/thong_bao_noi_bo.py`, `agent/migrations/versions/0055_thong_bao_noi_bo.sql`, `dashboard/src/van-hanh/19-thong-bao.js`
 - API (quyền đọc từ route thật):
     - `GET /api/toi/thong-bao` — miễn trừ (đăng nhập hoặc chữ ký riêng)
     - `GET /api/toi/thong-bao/so-chua-doc` — miễn trừ (đăng nhập hoặc chữ ký riêng)
@@ -707,7 +709,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 20.2 | Mỗi plugin khai khả năng; khoá lạ nổ ngay lúc import; không khai biên nhận khi chưa có mã đọc biên nhận | Đạt | `test_kha_nang_kenh::test_moi_adapter_khai_du_moi_kha_nang`<br>`test_kha_nang_kenh::test_khoa_kha_nang_la_thi_no_ngay`<br>`test_kha_nang_kenh::test_khong_khai_bien_nhan_khi_chua_co_ma_doc_bien_nhan`<br>`test_kha_nang_kenh::test_chi_kenh_co_ham_an_binh_luan_moi_khai_an_binh_luan` |
 | 20.3 | Danh sách plugin + khả năng + tài khoản + webhook ở Kết nối & Tích hợp | Đạt | `test_kha_nang_kenh::test_moi_kenh_co_mo_ta_tren_man_ket_noi`<br>`test_ket_noi_tich_hop_pg::test_tuy_chon_an_binh_luan_theo_trang_va_danh_sach_plugin` |
 | 20.4 | Nhiều tài khoản mỗi nền tảng; kênh thêm bằng cấu hình; bật/tắt agent theo kênh | Đạt | `test_nghiem_thu_saas::test_04_noi_kenh_va_tat_agent_theo_kenh`<br>`test_xoa_tai_khoan_kenh::test_co_duong_xem_truoc_rieng` |
-| 20.5 | Nạp mã plugin kênh từ bên ngoài lúc chạy *Không làm, có chủ ý: mã tuỳ ý chạy trong tiến trình agent nằm cùng phía với sáu lớp lưới. Plugin KỸ NĂNG là dữ liệu chỉ đọc (docs/ky-nang.md).* | Ngoài phạm vi theo bảng | — |
+| 20.5 | Nạp mã plugin kênh từ bên ngoài lúc chạy *Không làm, có chủ ý: mã tuỳ ý chạy trong tiến trình agent nằm cùng phía với sáu lớp lưới. Plugin KỸ NĂNG là dữ liệu chỉ đọc (docs/architecture/ky-nang.md).* | Ngoài phạm vi theo bảng | — |
 
 Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** hàm test.
 
@@ -725,7 +727,7 @@ Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** h�
 
 **Nơi hiện thực**
 
-- Mã: `agent/channels/base.py`, `agent/channels/factory.py`, `agent/channels/registry.py`, `agent/api/ket_noi_tich_hop.py`, `agent/api/channel_accounts.py`, `dashboard/src/22-ket-noi-tich-hop.js`
+- Mã: `agent/channels/base.py`, `agent/channels/factory.py`, `agent/channels/registry.py`, `agent/api/integrations/ket_noi_tich_hop.py`, `agent/api/integrations/channel_accounts.py`, `dashboard/src/ket-noi/22-ket-noi-tich-hop.js`
 - API (quyền đọc từ route thật):
     - `GET /api/ket-noi` — `cau_hinh.sua`
 - Giao diện: tab `cc-ket-noi`
@@ -733,7 +735,7 @@ Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** h�
 **Lệch so với bảng / ghi chú**
 
 - Thêm một NỀN TẢNG mới vẫn cần viết một lớp adapter Python trong `agent/channels/` và đăng ký vào `factory`; thêm TÀI KHOẢN mới cho nền tảng đã có thì chỉ cần cấu hình.
-- Telegram trong repo là kênh BÁO ĐỘNG cho người vận hành (`scripts/noi_telegram.py`), không phải kênh chăm sóc khách.
+- Telegram trong repo là kênh BÁO ĐỘNG cho người vận hành (`scripts/integrations/noi_telegram.py`), không phải kênh chăm sóc khách.
 
 **Câu hỏi mở — cần chủ dự án xác nhận**
 
@@ -753,7 +755,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 **Nơi hiện thực**
 
-- Mã: `scripts/sinh_bang_yeu_cau.py`, `tests/test_bang_yeu_cau.py`, `docs/nang-cap/ke-hoach-check-list.md`
+- Mã: `scripts/reporting/sinh_bang_yeu_cau.py`, `tests/unit/architecture/test_bang_yeu_cau.py`, `docs/nang-cap/ke-hoach-check-list.md`
 
 ---
 
@@ -761,7 +763,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **338** — **322** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **339** — **323** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **74** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -770,23 +772,23 @@ Số liệu đếm từ mã lúc sinh:
 
 | Yêu cầu | Cách đáp ứng | Trạng thái | Bằng chứng |
 |---|---|---|---|
-| Phân quyền hỏng-đóng | Chốt lúc khởi động duyệt ĐỆ QUY mọi route; route `/api` thiếu `can_quyen` và không ở `MIEN_TRU` thì máy chủ không lên | Đạt | `test_quyen_danh_muc::test_moi_route_deu_da_khai_quyen`<br>`test_quyen_danh_muc::test_duyet_route_phai_di_de_quy`<br>`test_quyen_danh_muc::test_khong_con_duong_lui_bo_qua_tam`<br>`agent/core/quyen.py` |
-| Chống leo thang quyền | Không cấp được quyền mình không có; không động tới vai trò/người mạnh hơn mình | Đạt | `test_chan_leo_thang_quyen::test_khong_tu_gan_quan_tri_cho_minh`<br>`test_chan_leo_thang_quyen::test_khong_ha_cap_hay_khoa_cap_tren`<br>`agent/api/quyen.py` |
-| Xác thực | Mật khẩu + xác thực hai bước; chặn dò theo IP kể cả khi đổi tên; cookie tự bật Secure khi HTTPS | Đạt | `test_hai_buoc::test_do_doi_ten_moi_luot_van_bi_chan_theo_ip`<br>`test_bao_mat_giai_doan_0::test_cookie_tu_bat_secure_khi_https`<br>`test_bao_mat_giai_doan_0::test_token_mcp_so_hang_thoi_gian`<br>`agent/core/xac_thuc.py`<br>`agent/core/hai_buoc.py` |
+| Phân quyền hỏng-đóng | Chốt lúc khởi động duyệt ĐỆ QUY mọi route; route `/api` thiếu `can_quyen` và không ở `MIEN_TRU` thì máy chủ không lên | Đạt | `test_quyen_danh_muc::test_moi_route_deu_da_khai_quyen`<br>`test_quyen_danh_muc::test_duyet_route_phai_di_de_quy`<br>`test_quyen_danh_muc::test_khong_con_duong_lui_bo_qua_tam`<br>`agent/security/quyen.py` |
+| Chống leo thang quyền | Không cấp được quyền mình không có; không động tới vai trò/người mạnh hơn mình | Đạt | `test_chan_leo_thang_quyen::test_khong_tu_gan_quan_tri_cho_minh`<br>`test_chan_leo_thang_quyen::test_khong_ha_cap_hay_khoa_cap_tren`<br>`agent/api/administration/quyen.py` |
+| Xác thực | Mật khẩu + xác thực hai bước; chặn dò theo IP kể cả khi đổi tên; cookie tự bật Secure khi HTTPS | Đạt | `test_hai_buoc::test_do_doi_ten_moi_luot_van_bi_chan_theo_ip`<br>`test_bao_mat_giai_doan_0::test_cookie_tu_bat_secure_khi_https`<br>`test_bao_mat_giai_doan_0::test_token_mcp_so_hang_thoi_gian`<br>`agent/security/xac_thuc.py`<br>`agent/security/hai_buoc.py` |
 | Che bí mật | Bộ lọc nhật ký che tham số/URL/header bí mật; `httpx` không ghi URL ở mức INFO; API Kết nối không trả giá trị khoá; khoá kênh mã hoá trong vault; metadata từ chối khoá trông như bí mật | Đạt | `test_nhat_ky_che_bi_mat::test_che_moi_tham_so_bi_mat`<br>`test_nhat_ky_che_bi_mat::test_httpx_khong_con_ghi_o_muc_INFO`<br>`test_ket_noi_tich_hop::test_tong_quan_khong_lo_bi_mat`<br>`test_metadata_khong_chua_bi_mat::test_tu_choi_khoa_nghe_giong_bi_mat`<br>`test_san_sang::test_co_credential_ma_thieu_master_key_thi_chan`<br>`agent/nhat_ky.py`<br>`agent/security/credential_vault.py` |
 | Webhook không cho qua khi chưa cấu hình bí mật | Thiếu secret là từ chối; so sánh không thoát sớm | Đạt | `test_webhook_khong_cho_qua_khi_chua_cau_hinh::test_khong_co_bi_mat_thi_tu_choi`<br>`test_webhook_khong_cho_qua_khi_chua_cau_hinh::test_so_sanh_khong_thoat_som` |
 | Nhật ký kiểm toán chỉ thêm | Trigger CSDL chặn UPDATE/DELETE/TRUNCATE trên `events` | Đạt | `test_nhat_ky_kiem_toan::test_events_chi_them_va_loi_ra_chi_cho_delete`<br>`agent/migrations/versions/0064_nhat_ky_chi_them.sql` |
 | Chống SSRF | Tải media và plugin `goi_api_doc` chặn địa chỉ nội bộ, kể cả tên miền phân giải về nội bộ và sau chuyển hướng | Đạt | `test_media_khach_gui::test_chan_dia_chi_noi_bo`<br>`test_media_khach_gui::test_ten_may_phan_giai_ra_dia_chi_noi_bo_cung_bi_chan`<br>`test_media_khach_gui::test_chuyen_huong_vao_noi_bo_bi_chan`<br>`test_ky_nang_plugin::test_dia_chi_noi_bo_bi_chan`<br>`test_ky_nang_plugin::test_khong_di_theo_redirect` |
-| Che dữ liệu cá nhân trước khi gửi model | SĐT, email... thay bằng mã trước khi tới nhà cung cấp model, mặc định bật | Đạt | `test_che_du_lieu::test_che`<br>`test_che_du_lieu::test_mac_dinh_bat`<br>`test_che_du_lieu::test_chi_agent_gui_chu_khach_sang_model`<br>`agent/core/che_du_lieu.py` |
+| Che dữ liệu cá nhân trước khi gửi model | SĐT, email... thay bằng mã trước khi tới nhà cung cấp model, mặc định bật | Đạt | `test_che_du_lieu::test_che`<br>`test_che_du_lieu::test_mac_dinh_bat`<br>`test_che_du_lieu::test_chi_agent_gui_chu_khach_sang_model`<br>`agent/security/che_du_lieu.py` |
 
 ## Độ tin cậy
 
 | Yêu cầu | Cách đáp ứng | Trạng thái | Bằng chứng |
 |---|---|---|---|
-| Hàng đợi gửi (outbox) có thử lại và dead-letter | Giãn cách lũy tiến có trần; đủ lượt thì `dead` và KÊU người (không im lặng); claim bằng SKIP LOCKED, nhặt lại job treo | Đạt | `test_outbox::test_retry_backoff_co_gioi_han_va_den_max_thi_dead`<br>`test_outbox::test_postgres_claim_dung_skip_locked_va_nhat_lai_stale_job`<br>`test_tin_chet_phai_keu::test_tin_chet_bat_ra_canh_bao_NGHIEM_TRONG`<br>`test_tin_chet_phai_keu::test_canh_bao_hong_KHONG_lam_chet_worker`<br>`agent/omnichannel/outbox.py`<br>`agent/workers/outbox_worker.py` |
+| Hàng đợi gửi (outbox) có thử lại và dead-letter | Giãn cách lũy tiến có trần; đủ lượt thì `dead` và KÊU người (không im lặng); claim bằng SKIP LOCKED, nhặt lại job treo | Đạt | `test_outbox::test_retry_backoff_co_gioi_han_va_den_max_thi_dead`<br>`test_outbox::test_postgres_claim_dung_skip_locked_va_nhat_lai_stale_job`<br>`test_tin_chet_phai_keu::test_tin_chet_bat_ra_canh_bao_NGHIEM_TRONG`<br>`test_tin_chet_phai_keu::test_canh_bao_hong_KHONG_lam_chet_worker`<br>`agent/omnichannel/outbox/outbox.py`<br>`agent/workers/outbox_worker.py` |
 | Worker và nhịp tim | Worker ghi heartbeat; `san_sang` chặn khi có hàng chờ mà worker không đập; tách vai api / worker | Đạt | `test_outbox::test_postgres_worker_heartbeat_upsert_theo_ten_worker`<br>`test_san_sang::test_outbox_co_queue_ma_worker_khong_heartbeat_thi_chan`<br>`test_tach_worker::test_vai_worker_chay_vong_nen` |
-| Canh gác | Canh gác trong app báo khi trạng thái ĐỔI (không báo mỗi lần kiểm); người canh ngoài (task Windows 5 phút) tự dựng lại app/sidecar, tối đa ba lần mỗi giờ | Đạt | `test_canh_gac::test_bao_khi_doi_trang_thai_khong_bao_moi_lan_kiem`<br>`test_canh_gac::test_vong_canh_gac_khong_bao_gio_chet`<br>`test_canh_gac_ngoai::test_hong_lan_hai_lien_tiep_thi_dung_lai`<br>`test_canh_gac_ngoai::test_toi_da_ba_lan_moi_gio_roi_bo_cuoc`<br>`agent/canh_gac.py`<br>`scripts/canh_gac_ngoai.py` |
-| Sao lưu | Mã hoá khi có mật khẩu; không chép bản chưa mã hoá ra ngoài máy; thử phục hồi thật; gồm tệp (sản phẩm, uploads, media) | Đạt | `test_sao_luu_ma_hoa::test_co_mat_khau_thi_khong_con_ban_thuong`<br>`test_sao_luu_ma_hoa::test_chep_ra_ngoai_chi_ban_ma_hoa`<br>`test_sao_luu_ma_hoa::test_khong_mat_khau_thi_noi_ro_la_chua_ma_hoa`<br>`test_sao_luu_thu_phuc_hoi::test_thieu_bang_so_voi_csdl_that_thi_hong`<br>`test_sao_luu_tep::test_goi_ca_products_va_uploads`<br>`scripts/sao_luu.py` |
+| Canh gác | Canh gác trong app báo khi trạng thái ĐỔI (không báo mỗi lần kiểm); người canh ngoài (task Windows 5 phút) tự dựng lại app/sidecar, tối đa ba lần mỗi giờ | Đạt | `test_canh_gac::test_bao_khi_doi_trang_thai_khong_bao_moi_lan_kiem`<br>`test_canh_gac::test_vong_canh_gac_khong_bao_gio_chet`<br>`test_canh_gac_ngoai::test_hong_lan_hai_lien_tiep_thi_dung_lai`<br>`test_canh_gac_ngoai::test_toi_da_ba_lan_moi_gio_roi_bo_cuoc`<br>`agent/canh_gac.py`<br>`scripts/maintenance/canh_gac_ngoai.py` |
+| Sao lưu | Mã hoá khi có mật khẩu; không chép bản chưa mã hoá ra ngoài máy; thử phục hồi thật; gồm tệp (sản phẩm, uploads, media) | Đạt | `test_sao_luu_ma_hoa::test_co_mat_khau_thi_khong_con_ban_thuong`<br>`test_sao_luu_ma_hoa::test_chep_ra_ngoai_chi_ban_ma_hoa`<br>`test_sao_luu_ma_hoa::test_khong_mat_khau_thi_noi_ro_la_chua_ma_hoa`<br>`test_sao_luu_thu_phuc_hoi::test_thieu_bang_so_voi_csdl_that_thi_hong`<br>`test_sao_luu_tep::test_goi_ca_products_va_uploads`<br>`scripts/maintenance/sao_luu.py` |
 | Lỗi phụ không làm chết luồng tin | Quy tắc tự động, chuông thông báo hỏng thì ghi lỗi, không ném vào lượt trả lời | Đạt | `test_tu_dong::test_csdl_hong_khong_nem`<br>`test_tu_dong::test_mot_quy_tac_hong_khong_chan_quy_tac_sau`<br>`test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
 
 ## Hiệu năng
@@ -800,10 +802,10 @@ Số liệu đếm từ mã lúc sinh:
 
 | Yêu cầu | Cách đáp ứng | Trạng thái | Bằng chứng |
 |---|---|---|---|
-| Hạn lưu dữ liệu | Hội thoại quá hạn tự dọn (đơn hàng không bị đụng — chứng từ kế toán); dọn có chạy thử và phê duyệt | Đạt | `test_du_lieu_ca_nhan::test_don_theo_han_khong_dung_toi_don_hang`<br>`test_retention_api::test_retention_can_admin_approve_va_dry_run_co_audit_actor`<br>`agent/core/du_lieu_ca_nhan.py`<br>`agent/api/retention.py` |
-| Xoá theo từng khách | Cần người thứ hai duyệt (phiếu); đơn hàng ẩn danh chứ không xoá; nhật ký chỉ ghi dấu vân tay SĐT | Đạt | `test_pdpd_bon_mat::test_khong_co_phieu_thi_nem_va_khong_xoa_gi`<br>`test_pdpd_bon_mat::test_gianh_phieu_la_mot_cau_lenh_nguyen_tu`<br>`test_du_lieu_ca_nhan::test_don_hang_duoc_an_danh_chu_khong_xoa`<br>`test_du_lieu_ca_nhan::test_nhat_ky_chi_ghi_dau_van_tay_khong_ghi_so_that`<br>`agent/api/pdpd_api.py` |
+| Hạn lưu dữ liệu | Hội thoại quá hạn tự dọn (đơn hàng không bị đụng — chứng từ kế toán); dọn có chạy thử và phê duyệt | Đạt | `test_du_lieu_ca_nhan::test_don_theo_han_khong_dung_toi_don_hang`<br>`test_retention_api::test_retention_can_admin_approve_va_dry_run_co_audit_actor`<br>`agent/security/du_lieu_ca_nhan.py`<br>`agent/api/administration/retention.py` |
+| Xoá theo từng khách | Cần người thứ hai duyệt (phiếu); đơn hàng ẩn danh chứ không xoá; nhật ký chỉ ghi dấu vân tay SĐT | Đạt | `test_pdpd_bon_mat::test_khong_co_phieu_thi_nem_va_khong_xoa_gi`<br>`test_pdpd_bon_mat::test_gianh_phieu_la_mot_cau_lenh_nguyen_tu`<br>`test_du_lieu_ca_nhan::test_don_hang_duoc_an_danh_chu_khong_xoa`<br>`test_du_lieu_ca_nhan::test_nhat_ky_chi_ghi_dau_van_tay_khong_ghi_so_that`<br>`agent/api/administration/pdpd_api.py` |
 | Truy cập / xuất dữ liệu của khách | Tra cứu toàn bộ dữ liệu theo SĐT (kể cả hồ sơ CRM, nhãn) để trả lời yêu cầu truy cập. Chưa có tệp xuất máy-đọc-được riêng cho chủ thể dữ liệu | Đạt một phần | `test_pdpd_bon_mat::test_tra_cuu_noi_ca_ho_so_crm`<br>`test_nhan_dong::test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket` |
-| Sổ yêu cầu của chủ thể dữ liệu | Hạn xử lý theo NĐ 356/2025 Điều 5, tính theo giờ Việt Nam; quá hạn thì `san_sang` chặn; hồ sơ BVDLCN sinh từ cấu hình thật | Đạt | `test_yeu_cau_chu_the::test_han_xu_ly_theo_nd_356_dieu_5`<br>`test_yeu_cau_chu_the::test_san_sang_qua_han_la_chan`<br>`test_yeu_cau_chu_the::test_ho_so_doc_cau_hinh_that`<br>`agent/core/yeu_cau_chu_the.py`<br>`scripts/sinh_ho_so_bvdlcn.py` |
+| Sổ yêu cầu của chủ thể dữ liệu | Hạn xử lý theo NĐ 356/2025 Điều 5, tính theo giờ Việt Nam; quá hạn thì `san_sang` chặn; hồ sơ BVDLCN sinh từ cấu hình thật | Đạt | `test_yeu_cau_chu_the::test_han_xu_ly_theo_nd_356_dieu_5`<br>`test_yeu_cau_chu_the::test_san_sang_qua_han_la_chan`<br>`test_yeu_cau_chu_the::test_ho_so_doc_cau_hinh_that`<br>`agent/security/yeu_cau_chu_the.py`<br>`scripts/reporting/sinh_ho_so_bvdlcn.py` |
 
 ## Bảo trì
 
@@ -811,16 +813,16 @@ Số liệu đếm từ mã lúc sinh:
 |---|---|---|---|
 | Tài liệu sinh ra, có test canh cũ | Sơ đồ kiến trúc, thực nghiệm, kỹ năng, nghiệm thu, bảng này — sửa tay là lần sau bị ghi đè | Đạt | `test_so_do::test_file_tai_lieu_da_duoc_sinh_lai`<br>`test_thuc_nghiem::test_file_tai_lieu_da_duoc_sinh_lai`<br>`test_ky_nang::test_tai_lieu_ky_nang_khong_cu`<br>`test_bang_nghiem_thu::test_moi_kich_ban_deu_co_trong_bang`<br>`test_bang_yeu_cau::test_tai_lieu_khop_ban_sinh` |
 | Migration chốt checksum | Sửa migration đã áp thì app không lên; CRLF/LF cho cùng checksum (`.gitattributes`) | Đạt | `test_migrations::test_apply_migrations_chan_file_da_bi_sua`<br>`test_migration_xuong_dong::test_crlf_va_lf_cho_cung_checksum`<br>`test_migration_xuong_dong::test_co_gitattributes_ep_sql_giu_LF`<br>`agent/migrations/runner.py` |
-| Dashboard đóng gói từ nguồn | `dashboard/app.js` sinh từ `dashboard/src/*.js`; lệch là đỏ | Đạt | `test_dong_goi_dashboard::test_app_js_khop_voi_src`<br>`scripts/dong_goi_dashboard.py` |
+| Dashboard đóng gói từ nguồn | `dashboard/app.js` sinh theo `dashboard/nguon.json`; lệch là đỏ | Đạt | `test_dong_goi_dashboard::test_app_js_khop_voi_src`<br>`scripts/development/dong_goi_dashboard.py` |
 | Kiểm tĩnh và CI | `ruff` (chỉ bắt lỗi) và `mypy` cho `agent/` phải sạch; CI chạy toàn bộ test | Đạt | `test_claude_md::test_co_muc_kiem_truoc_khi_bao_xong`<br>`.github/workflows/kiem-thu.yml`<br>`pyproject.toml` |
 
 ## Vận hành
 
 | Yêu cầu | Cách đáp ứng | Trạng thái | Bằng chứng |
 |---|---|---|---|
-| Một lệnh kiểm sẵn sàng | `scripts.san_sang` kiểm từng tầng, chỉ in tên khoá không in giá trị | Đạt | `test_san_sang::test_chi_in_ten_khoa_khong_in_gia_tri`<br>`test_san_sang::test_dich_vu_tat_thi_khong_ket_luan_an_toan`<br>`scripts/san_sang.py` |
-| Một lệnh dựng cả hệ thống | `scripts.khoi_dong` dựng năm tiến trình, mã thoát khác 0 khi còn tầng hỏng; chạy được không tunnel | Đạt | `test_khoi_dong::test_con_gi_hong_thi_ma_thoat_KHAC_khong`<br>`test_khoi_dong::test_co_duong_chay_khong_tunnel`<br>`scripts/khoi_dong.py` |
-| Chuyển nhà lên VPS | Đóng gói cửa hàng (mã hoá) và dựng lại trên VPS; đã diễn tập | Đạt | `test_sao_luu_silo::test_huong_dan_vps_noi_cat_khoa_ngoai_may`<br>`scripts/chuyen_nha.py`<br>`docs/len-vps.md` |
+| Một lệnh kiểm sẵn sàng | `scripts.maintenance.san_sang` kiểm từng tầng, chỉ in tên khoá không in giá trị | Đạt | `test_san_sang::test_chi_in_ten_khoa_khong_in_gia_tri`<br>`test_san_sang::test_dich_vu_tat_thi_khong_ket_luan_an_toan`<br>`scripts/maintenance/san_sang.py` |
+| Một lệnh dựng cả hệ thống | `scripts.deployment.khoi_dong` dựng năm tiến trình, mã thoát khác 0 khi còn tầng hỏng; chạy được không tunnel | Đạt | `test_khoi_dong::test_con_gi_hong_thi_ma_thoat_KHAC_khong`<br>`test_khoi_dong::test_co_duong_chay_khong_tunnel`<br>`scripts/deployment/khoi_dong.py` |
+| Chuyển nhà lên VPS | Đóng gói cửa hàng (mã hoá) và dựng lại trên VPS; đã diễn tập | Đạt | `test_sao_luu_silo::test_huong_dan_vps_noi_cat_khoa_ngoai_may`<br>`scripts/deployment/chuyen_nha.py`<br>`docs/deployment/len-vps.md` |
 
 ## Bản địa hoá
 
@@ -830,7 +832,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **430+** tệp test, **4500+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **450+** tệp test, **4600+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -838,7 +840,7 @@ Toàn repo: **430+** tệp test, **4500+** hàm test (đếm `def test_` bằng 
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 101 |
-| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 6 | 98 |
+| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 133 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 105 |
@@ -854,33 +856,33 @@ Toàn repo: **430+** tệp test, **4500+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 60 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 673 |
+| Phi chức năng (Phần B) | 40 | 677 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 
 | Tài liệu | Lệnh sinh lại |
 |---|---|
-| `docs/kien-truc.md` | `python -m scripts.sinh_so_do --ghi` |
-| `docs/thuc-nghiem.md` | `python -m scripts.sinh_thuc_nghiem --ghi` |
-| `docs/ky-nang.md` | `python -m scripts.sinh_ky_nang --ghi` |
-| `docs/nghiem-thu.md` | `python -m scripts.sinh_nghiem_thu --ghi` |
-| `docs/yeu-cau-chuc-nang.md` | `python -m scripts.sinh_bang_yeu_cau --ghi` |
+| `docs/kien-truc.md` | `python -m scripts.reporting.sinh_so_do --ghi` |
+| `docs/thuc-nghiem.md` | `python -m scripts.reporting.sinh_thuc_nghiem --ghi` |
+| `docs/architecture/ky-nang.md` | `python -m scripts.reporting.sinh_ky_nang --ghi` |
+| `docs/nghiem-thu.md` | `python -m scripts.reporting.sinh_nghiem_thu --ghi` |
+| `docs/yeu-cau-chuc-nang.md` | `python -m scripts.reporting.sinh_bang_yeu_cau --ghi` |
 
 ---
 
 # Phần C — Hạn chế đã biết
 
-1. **Chạy trên máy cá nhân.** Tắt máy là cả hệ thống tắt — không lệnh nào cứu được lúc đó. Sau khi đăng nhập lại, người canh ngoài tự dựng lại app và sidecar trong vòng một chu kỳ canh, TRỪ tunnel. Bằng chứng: `scripts/canh_gac_ngoai.py`, `scripts/khoi_dong.py`.
+1. **Chạy trên máy cá nhân.** Tắt máy là cả hệ thống tắt — không lệnh nào cứu được lúc đó. Sau khi đăng nhập lại, người canh ngoài tự dựng lại app và sidecar trong vòng một chu kỳ canh, TRỪ tunnel. Bằng chứng: `scripts/maintenance/canh_gac_ngoai.py`, `scripts/deployment/khoi_dong.py`.
 
-2. **Tunnel tạm.** Tên miền tunnel đổi mỗi lần chạy; phải dán lại URL webhook. Không tunnel thì Zalo OA và Facebook mất chiều NHẬN (máy chủ của họ cần địa chỉ công khai); Zalo cá nhân không bị ảnh hưởng. Bằng chứng: `scripts/chay_tunnel.py`.
+2. **Tunnel tạm.** Tên miền tunnel đổi mỗi lần chạy; phải dán lại URL webhook. Không tunnel thì Zalo OA và Facebook mất chiều NHẬN (máy chủ của họ cần địa chỉ công khai); Zalo cá nhân không bị ảnh hưởng. Bằng chứng: `scripts/deployment/chay_tunnel.py`.
 
-3. **Token Facebook / Meta hết hạn.** Token Trang hết hạn hoặc bị thu hồi thì kênh ngừng; canh gác báo, phải nối lại. Bằng chứng: `agent/channels/suc_khoe_token_meta.py`, `scripts/noi_lai_facebook.py`.
+3. **Token Facebook / Meta hết hạn.** Token Trang hết hạn hoặc bị thu hồi thì kênh ngừng; canh gác báo, phải nối lại. Bằng chứng: `agent/channels/suc_khoe_token_meta.py`, `scripts/integrations/noi_lai_facebook.py`.
 
-4. **Zalo cá nhân.** Đi qua sidecar không chính thức, chạy ngoài Docker; phiên hết hạn phải quét QR lại; sidecar tắt là tin nhân viên chết sau khi outbox thử hết lượt. Bằng chứng: `connectors/zalo-personal-sidecar`, `scripts/chay_sidecar_zalo.py`.
+4. **Zalo cá nhân.** Đi qua sidecar không chính thức, chạy ngoài Docker; phiên hết hạn phải quét QR lại; sidecar tắt là tin nhân viên chết sau khi outbox thử hết lượt. Bằng chứng: `connectors/zalo-personal-sidecar`, `scripts/integrations/chay_sidecar_zalo.py`.
 
-5. **Meta App Review.** Chưa qua duyệt ứng dụng của Meta thì chỉ Trang của người có vai trò trong app nối được. Bằng chứng: `docs/trien-khai-saas.md`.
+5. **Meta App Review.** Chưa qua duyệt ứng dụng của Meta thì chỉ Trang của người có vai trò trong app nối được. Bằng chứng: `docs/deployment/trien-khai-saas.md`.
 
-6. **Mật khẩu sao lưu.** Chưa đặt `SAO_LUU_MAT_KHAU` thì bản sao lưu CSDL KHÔNG mã hoá và không được chép ra ngoài máy; `scripts.san_sang` báo mục này. Bảng này không đọc `.env` nên không khẳng định trạng thái trên máy đang chạy — chạy `san_sang` để biết. Bằng chứng: `scripts/sao_luu.py`, `scripts/san_sang.py`.
+6. **Mật khẩu sao lưu.** Chưa đặt `SAO_LUU_MAT_KHAU` thì bản sao lưu CSDL KHÔNG mã hoá và không được chép ra ngoài máy; `scripts.maintenance.san_sang` báo mục này. Bảng này không đọc `.env` nên không khẳng định trạng thái trên máy đang chạy — chạy `san_sang` để biết. Bằng chứng: `scripts/maintenance/sao_luu.py`, `scripts/maintenance/san_sang.py`.
 
 7. **Biên nhận Đã nhận / Đã đọc.** Chưa kênh nào đọc biên nhận từ webhook (mục 2.5, mục 20); bộ sinh đếm lại từ `KHA_NANG_KENH` mỗi lần. Bằng chứng: `agent/channels/base.py`.
 

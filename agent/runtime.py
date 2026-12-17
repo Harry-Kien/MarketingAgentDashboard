@@ -63,7 +63,10 @@ _DB_POOL_GOC = db.pool
 # xoá dòng trong CSDL, đồng thời không ghi đè các kiểm thử cô lập sửa trực
 # tiếp `runtime.STATE` trong RAM trên một CSDL trống.
 _GIA_TRI_CSDL: dict[str, object] = {}
-_POOL_CSDL_ID: int | None = None
+# Giữ CHÍNH ĐỐI TƯỢNG, không giữ `id()` của nó: pool cũ bị dọn thì pool mới có
+# thể nhận đúng địa chỉ ô nhớ ấy, và cấu hình của CSDL cũ ở lại, lúc có lúc không.
+_CHUA_THAY_POOL = object()
+_POOL_DA_THAY: object = _CHUA_THAY_POOL
 
 
 def enabled() -> bool:
@@ -111,13 +114,13 @@ def _giai_ma(gt: object) -> object:
 
 
 def _ap_dung_dong_csdl(rows: list[dict]) -> dict[str, object]:
-    global _POOL_CSDL_ID
-    pool_hien_tai = id(getattr(db, "_pool", None))
-    if _POOL_CSDL_ID is not None and _POOL_CSDL_ID != pool_hien_tai:
+    global _POOL_DA_THAY
+    pool_hien_tai = getattr(db, "_pool", None)
+    if _POOL_DA_THAY is not _CHUA_THAY_POOL and _POOL_DA_THAY is not pool_hien_tai:
         # Sang pool mới (vd. CSDL kiểm thử mới trong cùng tiến trình pytest):
         # xoá dấu vết giá trị cũ để không nhầm với việc xoá dòng trong CSDL mới.
         _GIA_TRI_CSDL.clear()
-    _POOL_CSDL_ID = pool_hien_tai
+    _POOL_DA_THAY = pool_hien_tai
 
     tu_db: dict[str, object] = {}
     for r in rows:

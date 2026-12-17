@@ -20,65 +20,60 @@ from fastapi.staticfiles import StaticFiles
 from agent import cau_hinh_dong, db, nhat_ky, runtime
 from agent.api.routes import TEN_COOKIE
 from agent.api.routes import router as api_router
-from agent.api.cai_dat_api import router as cai_dat_api_router
-from agent.api.ket_noi_tich_hop import router as ket_noi_tich_hop_router
-from agent.api.phong_thu_agent import router as phong_thu_router
-from agent.api.goi_ky_nang import router as goi_ky_nang_router
-from agent.api.mcp_may_chu import router as mcp_may_chu_router
-from agent.api.quyen import router as quyen_router
-from agent.api.nhan_su import router as nhan_su_router
-from agent.api.tra_loi_nhanh import router as tra_loi_nhanh_router
-from agent.api.tu_dong_api import router as tu_dong_router
-from agent.api.tin_tu_dong_api import router as tin_tu_dong_router
-from agent.api.lich_ca import router as lich_ca_router
-from agent.api.lich_ca import router_ca_truc as ca_truc_router
-from agent.api.hoi_thoai_nhan import router as hoi_thoai_nhan_router
-from agent.api.nhan import router as danh_muc_nhan_router
-from agent.api.bao_cao_nhan_vien import router as bao_cao_nhan_vien_router
-from agent.api.phan_tich import router as phan_tich_router
-from agent.api.uu_tien import router as uu_tien_router
-from agent.api.sla_cau_hinh import router as sla_cau_hinh_router
-from agent.api.thanh_toan import router as thanh_toan_router
-from agent.api.media_api import router as media_router
-from agent.api.uy_quyen_ai import router as uy_quyen_ai_router
-from agent.api.thanh_vien_kenh import router as thanh_vien_kenh_router
-from agent.api.channel_accounts import router as channel_accounts_router
-from agent.api.contacts import router as contacts_router
-from agent.api.contacts import router_vo_chu as khach_vo_chu_router
-from agent.api.cong_viec import router as cong_viec_router
-from agent.api.thong_bao_noi_bo import router as thong_bao_noi_bo_router
-from agent.api.ho_so_agent import router as ho_so_agent_router
-from agent.api.nhat_ky_api import router as nhat_ky_router
-from agent.api.erp import router as erp_router
-from agent.api.san_pham_gia_km import router as san_pham_gia_km_router
-from agent.api.routing_admin import router as routing_admin_router
-from agent.api.retention import router as retention_router
-from agent.api.inbox import router as inbox_router
-from agent.api.outbox import router as outbox_router
-from agent.api.native_webhooks import router as native_webhooks_router
-from agent.api.zalo_personal_webhook import router as zalo_personal_webhook_router
+from agent.api.administration.cai_dat_api import router as cai_dat_api_router
+from agent.api.integrations.ket_noi_tich_hop import router as ket_noi_tich_hop_router
+from agent.api.ai.phong_thu_agent import router as phong_thu_router
+from agent.api.ai.goi_ky_nang import router as goi_ky_nang_router
+from agent.api.integrations.mcp_may_chu import router as mcp_may_chu_router
+from agent.api.administration.quyen import router as quyen_router
+from agent.api.operations.nhan_su import router as nhan_su_router
+from agent.api.omnichannel.tra_loi_nhanh import router as tra_loi_nhanh_router
+from agent.api.operations.tu_dong_api import router as tu_dong_router
+from agent.api.operations.tin_tu_dong_api import router as tin_tu_dong_router
+from agent.api.operations.lich_ca import router as lich_ca_router
+from agent.api.operations.lich_ca import router_ca_truc as ca_truc_router
+from agent.api.omnichannel.hoi_thoai_nhan import router as hoi_thoai_nhan_router
+from agent.api.operations.nhan import router as danh_muc_nhan_router
+from agent.api.operations.bao_cao_nhan_vien import router as bao_cao_nhan_vien_router
+from agent.api.operations.phan_tich import router as phan_tich_router
+from agent.api.omnichannel.uu_tien import router as uu_tien_router
+from agent.api.omnichannel.sla_cau_hinh import router as sla_cau_hinh_router
+from agent.api.commerce.thanh_toan import router as thanh_toan_router
+from agent.api.administration.media_api import router as media_router
+from agent.api.ai.uy_quyen_ai import router as uy_quyen_ai_router
+from agent.api.omnichannel.thanh_vien_kenh import router as thanh_vien_kenh_router
+from agent.api.integrations.channel_accounts import router as channel_accounts_router
+from agent.api.customers.contacts import router as contacts_router
+from agent.api.customers.contacts import router_vo_chu as khach_vo_chu_router
+from agent.api.operations.cong_viec import router as cong_viec_router
+from agent.api.operations.thong_bao_noi_bo import router as thong_bao_noi_bo_router
+from agent.api.ai.ho_so_agent import router as ho_so_agent_router
+from agent.api.administration.nhat_ky_api import router as nhat_ky_router
+from agent.api.integrations.erp import router as erp_router
+from agent.api.commerce.san_pham_gia_km import router as san_pham_gia_km_router
+from agent.api.omnichannel.routing_admin import router as routing_admin_router
+from agent.api.administration.retention import router as retention_router
+from agent.api.omnichannel.inbox import router as inbox_router
+from agent.api.omnichannel.outbox import router as outbox_router
+from agent.api.integrations.native_webhooks import router as native_webhooks_router
+from agent.api.integrations.zalo_personal_webhook import router as zalo_personal_webhook_router
 
-from agent.api.zalo_oa_webhook import router as zalo_oa_webhook_router
-from agent.api.xac_thuc_domain import router as xac_thuc_domain_router
-from agent.api.webchat import router as webchat_router
-from agent.api.oauth_meta import router as oauth_meta_router
-from agent.api.oauth_zalo_oa import router as oauth_zalo_oa_router
-from agent.api import tich_hop
+from agent.api.integrations.zalo_oa_webhook import router as zalo_oa_webhook_router
+from agent.api.integrations.xac_thuc_domain import router as xac_thuc_domain_router
+from agent.api.integrations.webchat import router as webchat_router
+from agent.api.integrations.oauth_meta import router as oauth_meta_router
+from agent.api.integrations.oauth_zalo_oa import router as oauth_zalo_oa_router
+from agent.api.integrations import tich_hop
 from agent.channels import messenger
 from agent.channels import registry as channels
-from agent.omnichannel import hop_thu_ben
+from agent.omnichannel.inbox import hop_thu_ben
 from agent.config import ROOT, settings
 from agent import canh_gac
 from agent import quan_sat
-from agent.core import (du_lieu_ca_nhan, quyen, xac_thuc)
-from agent.omnichannel.outbox import PostgresOutboxRepository
-from agent.omnichannel.sla import PostgresSlaRepository, SlaMonitor, sla_loop
-from agent.omnichannel.auto_routing import (
-    AutoRoutingService,
-    AutoRoutingWorker,
-    PostgresAutoRoutingRepository,
-    auto_routing_loop,
-)
+from agent.security import du_lieu_ca_nhan, quyen, xac_thuc
+from agent.omnichannel.outbox.outbox import PostgresOutboxRepository
+from agent.omnichannel.sla.sla import PostgresSlaRepository, SlaMonitor, sla_loop
+from agent.omnichannel.routing.auto_routing import AutoRoutingService, AutoRoutingWorker, PostgresAutoRoutingRepository, auto_routing_loop
 from agent.workers.outbox_worker import OutboxProcessor, outbox_loop
 
 DASHBOARD_DIR = ROOT / "dashboard"
@@ -139,9 +134,9 @@ async def canh_han_token_meta_loop() -> None:
     ngày nữa.
     """
     from agent.channels.suc_khoe_token_meta import NGAY_BAO_TRUOC, hoi_meta
-    from agent.omnichannel.account_repository import PostgresAccountRepository
-    from agent.omnichannel.accounts import Channel
-    from agent.omnichannel.credential_loader import VaultCredentialLoader
+    from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+    from agent.omnichannel.accounts.accounts import Channel
+    from agent.omnichannel.accounts.credential_loader import VaultCredentialLoader
     from agent.security.credential_vault import CredentialVault, parse_master_keys
 
     while True:
@@ -203,7 +198,7 @@ async def canh_han_token_meta_loop() -> None:
                     # (19.11.2026: cảnh báo từ hôm trước mà không ai biết).
                     # BA-CV-01 (S17a): chuyển từ cong_viec sang thong_bao nội bộ
                     # dẫn thẳng tới Kết nối kênh (`cc-ket-noi`), không đẻ task vào Danh sách công việc.
-                    from agent.core import thong_bao_noi_bo as _tb
+                    from agent.operations import thong_bao_noi_bo as _tb
 
                     ly_do = (
                         f"Token Meta của '{acc.display_name[:60]}' "
@@ -247,7 +242,7 @@ DON_PHIEN_MOI_GIAY = 6 * 3600
 
 async def don_phien_loop() -> None:
     """Xoá phiên đã hết hạn. Chạy ngay lần đầu rồi mới ngủ."""
-    from agent.core import xac_thuc
+    from agent.security import xac_thuc
 
     while True:
         try:
@@ -278,11 +273,10 @@ async def giu_phien_zalo_loop() -> None:
     healthz OK, app OK, thẻ tài khoản vẫn "Sẵn sàng", chỉ tin khách là không
     tới nữa.
     """
-    from agent.omnichannel.account_repository import PostgresAccountRepository
-    from agent.omnichannel.accounts import Channel
+    from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+    from agent.omnichannel.accounts.accounts import Channel
     from agent import canh_gac
-    from agent.omnichannel.zalo_session_keeper import (bao_phien_hong, den_luot_thu,
-                                                       khoi_phuc_phien_dut)
+    from agent.omnichannel.accounts.zalo_session_keeper import bao_phien_hong, den_luot_thu, khoi_phuc_phien_dut
 
     # Tài khoản đã báo "lệch bí mật" trong lần chạy này — xem bao_phien_hong.
     da_bao_lech: set = set()
@@ -301,7 +295,7 @@ async def giu_phien_zalo_loop() -> None:
     repository = PostgresAccountRepository()
 
     async def _mo(account_id):
-        from agent.api.channel_accounts import _zalo_personal_adapter
+        from agent.api.integrations.channel_accounts import _zalo_personal_adapter
         return await _zalo_personal_adapter(account_id, repository)
 
     # Thời điểm thử khôi phục gần nhất của tài khoản đã biết là cần quét QR.
@@ -326,7 +320,7 @@ async def giu_phien_zalo_loop() -> None:
                         actor="system",
                         so_tai_khoan=len(ket_qua["da_khoi_phuc"]),
                     )
-                    from agent.core import thong_bao_noi_bo
+                    from agent.operations import thong_bao_noi_bo
 
                     for aid_ok in ket_qua["da_khoi_phuc"]:
                         await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, aid_ok)
@@ -354,7 +348,7 @@ async def backup_loop() -> None:
     """
     while True:
         try:
-            from scripts import sao_luu as bk
+            from scripts.maintenance import sao_luu as bk
 
             if settings.sao_luu_moi_ngay and await asyncio.to_thread(bk.ban_moi_con_tuoi):
                 await asyncio.sleep(3600)   # có bản mới rồi: hẹn kiểm lại sau một giờ
@@ -407,7 +401,7 @@ async def don_du_lieu_loop() -> None:
                     # Hội thoại vừa xoá kéo theo đính kèm (CASCADE): tệp
                     # media của chúng mất người giữ — dọn NGAY, không để ảnh
                     # khách nằm lại trên đĩa thêm một ngày sau thời hạn.
-                    from agent.omnichannel import media_don
+                    from agent.omnichannel.media import media_don
 
                     await media_don.don(nguon="tu_dong")
         except asyncio.CancelledError:
@@ -448,7 +442,7 @@ async def lifespan(app: FastAPI):
     # nhận tin đầu tiên: câu báo "ngoài giờ" và hạn SLA của hội thoại đầu
     # tiên sau khởi động phải theo lịch trên dashboard, không theo `.env`.
     # Không bao giờ ném — hỏng thì chạy bằng `.env` và cảnh báo.
-    from agent.omnichannel import sla_muc_tieu
+    from agent.omnichannel.sla import sla_muc_tieu
     await sla_muc_tieu.nap()
 
     await db.log_event("app.start", mode=runtime.mode(), enabled=runtime.enabled())
@@ -466,8 +460,8 @@ async def lifespan(app: FastAPI):
     # toàn, và sản phẩm thêm vào danh mục sau cũng được nạp ở lần khởi động
     # kế tiếp.
     try:
-        from agent.core import kho as _kho
-        from agent.core import tools as _tools
+        from agent.commerce import kho as _kho
+        from agent.ai_agent import tools as _tools
 
         _them = await _kho.dong_bo_tu_danh_muc(_tools._catalog().get("san_pham", []))
         if _them:
@@ -488,7 +482,7 @@ async def lifespan(app: FastAPI):
     # ĐỌC: Hệ thống có ba NHỊP hoạt động khác nhau, và đây là nơi nhịp thứ hai
     # ĐỌC: và thứ ba được khởi động:
     # ĐỌC:
-    # ĐỌC:   nhịp 1 · đồng bộ, trước mặt khách  → agent/omnichannel/xu_ly_tin_vao.py:handle_inbound
+    # ĐỌC:   nhịp 1 · đồng bộ, trước mặt khách  → agent/omnichannel/inbox/xu_ly_tin_vao.py:handle_inbound
     # ĐỌC:   nhịp 2 · hàng đợi bền vững         → outbox_loop, hop_thu_ben
     # ĐỌC:   nhịp 3 · định kỳ, quan sát         → canh_gac, backup, don_du_lieu
     # ĐỌC:
@@ -537,7 +531,7 @@ async def lifespan(app: FastAPI):
     async def log_tu_giai_quyet_error(error: str) -> None:
         await db.log_event("auto_resolve.error", error=error)
 
-    from agent.omnichannel.giai_quyet import tu_giai_quyet_loop
+    from agent.omnichannel.handover.giai_quyet import tu_giai_quyet_loop
     _nen(tu_giai_quyet_loop(worker_id=f"resolve-{uuid.uuid4()}",
                             log_error=log_tu_giai_quyet_error))
 
@@ -552,9 +546,9 @@ async def lifespan(app: FastAPI):
         await db.log_event("media.error", error=error)
 
     # Tải media khách gửi về `data/media` (sau khi tin đã lưu) và dọn theo
-    # thời hạn mỗi ngày — xem agent/omnichannel/media.py.
-    from agent.omnichannel import media as _media
-    _nen(_media.media_loop(worker_id=f"media-{uuid.uuid4()}", log_error=log_media_error))
+    # thời hạn mỗi ngày — xem agent/omnichannel/media/media.py.
+    from agent.omnichannel.media import vong_media
+    _nen(vong_media.media_loop(worker_id=f"media-{uuid.uuid4()}", log_error=log_media_error))
 
     async def log_routing_error(error: str) -> None:
         await db.log_event("auto_routing.error", error=error)
@@ -574,7 +568,7 @@ async def lifespan(app: FastAPI):
     _nen(don_du_lieu_loop())
     # Canh gác: phát hiện SUY GIẢM (model chết, kênh mất kết nối, sao
     # lưu cũ). KHÔNG phát hiện được chính tiến trình này chết — lúc đó
-    # nó chết theo. Xem scripts/canh_gac_ngoai.py cho trường hợp ấy.
+    # nó chết theo. Xem scripts/maintenance/canh_gac_ngoai.py cho trường hợp ấy.
     _nen(canh_gac.vong_canh_gac())
     _nen(canh_han_token_meta_loop())
     _nen(don_phien_loop())
@@ -592,7 +586,7 @@ async def lifespan(app: FastAPI):
     # Việc quá hạn -> chuông người đang làm (chưa ai làm thì người điều
     # phối). Không có vòng này thì "quá hạn" chỉ là một con số trên Tổng
     # quan, chỉ ai tình cờ mở mới thấy.
-    from agent.core.giao_viec import vong_canh_viec_loop
+    from agent.operations.giao_viec import vong_canh_viec_loop
 
     async def log_canh_viec_error(error: str) -> None:
         await db.log_event("cong_viec.canh_loi", error=error)
@@ -611,7 +605,7 @@ async def lifespan(app: FastAPI):
     # Tin nhắn tự động loại «vắng mặt»: không có tin khách nào kích nó (nó
     # canh chính sự IM LẶNG của nhân viên), nên cần vòng riêng. Thiếu vòng
     # này thì câu vắng mặt bật trên dashboard mà không bao giờ gửi.
-    from agent.omnichannel import tin_tu_dong as _tin_tu_dong
+    from agent.omnichannel.automation import tin_tu_dong as _tin_tu_dong
 
     async def log_tin_tu_dong_error(error: str) -> None:
         await db.log_event("tin_tu_dong.loi_vong", error=error)
@@ -675,7 +669,7 @@ _MO = (
     # Thiếu dòng này là luồng nối Zalo OA chết ở 401 — và nó ĐÃ chết như
     # vậy một lần, vì khai miễn trừ ở `quyen.MIEN_TRU` mà quên chốt đăng
     # nhập ở đây. Hai danh sách, hai chốt khác nhau, cùng một đường.
-    # `tests/test_chot_ngoai_goi_vao.py` giờ canh cả hai cùng lúc.
+    # `tests/integration/security/test_chot_ngoai_goi_vao.py` giờ canh cả hai cùng lúc.
     "/api/connect/zalo-oa/callback",
 )
 
@@ -1041,9 +1035,9 @@ async def _ban_giao_messenger(bg: dict, account_id=None) -> None:
     tin là bên kia đang lo, và đó là cách khách bị bỏ rơi mà không ai sai.
 
     Nhận lại đặt CẢ `status` lẫn `mode` về 'auto' — xem
-    agent/omnichannel/ban_giao_meta.py (dùng chung với đường native).
+    agent/omnichannel/handover/ban_giao_meta.py (dùng chung với đường native).
     """
-    from agent.omnichannel.ban_giao_meta import ap_dung_ban_giao
+    from agent.omnichannel.handover.ban_giao_meta import ap_dung_ban_giao
 
     await ap_dung_ban_giao(
         bg, account_id or channels.get("messenger").account_id, boi="messenger")
@@ -1071,7 +1065,7 @@ async def webhook(
         return JSONResponse(
             {"ok": False,
              "error": "WEBHOOK_SECRET chưa cấu hình — từ chối mọi webhook. "
-                      "Sinh bằng: python -m scripts.sinh_token WEBHOOK_SECRET"},
+                      "Sinh bằng: python -m scripts.setup.sinh_token WEBHOOK_SECRET"},
             status_code=503,
         )
     supplied = (
@@ -1157,7 +1151,7 @@ if settings.mcp_token:
         ERROR.
 
         ĐO ĐƯỢC 22.09.2026 trên `HEAD` chưa sửa gì: `pytest
-        tests/test_thanh_vien_kenh.py` với Postgres thật cho 9 passed,
+        tests/integration/omnichannel/test_thanh_vien_kenh.py` với Postgres thật cho 9 passed,
         4 errors — toàn bộ là lỗi này. Nó ẩn suốt vì ở máy phát triển các
         test ấy bị bỏ qua do thiếu `TEST_DATABASE_URL`.
 
@@ -1224,3 +1218,7 @@ class _GiaoDienLuonHoiLai(StaticFiles):
 if DASHBOARD_DIR.exists():
     app.mount("/", _GiaoDienLuonHoiLai(directory=str(DASHBOARD_DIR), html=True),
               name="dashboard")
+
+from agent.api.openapi import on_dinh_ten_schema
+
+on_dinh_ten_schema(app)

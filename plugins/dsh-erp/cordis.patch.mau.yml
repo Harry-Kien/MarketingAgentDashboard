@@ -21,7 +21,7 @@
 #   bash    :  export MCP_TOKEN="<token>"
 #
 # Lấy token: mở `.env` của dự án, dòng MCP_TOKEN. Sinh mới bằng
-# `python -m scripts.sinh_token MCP_TOKEN` (lệnh đó KHÔNG in ra màn hình).
+# `python -m scripts.setup.sinh_token MCP_TOKEN` (lệnh đó KHÔNG in ra màn hình).
 
 - insert:
     - id: mcp-marketing-agent

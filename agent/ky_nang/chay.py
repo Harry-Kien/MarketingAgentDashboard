@@ -7,7 +7,7 @@ hay gửi gì cho khách. Chúng nhận tham số model điền, trả về mộ
 liệu, và agent quyết định nói gì — sau khi đi qua đủ sáu lớp lưới.
 
 Ràng buộc "chỉ đọc" được canh bằng test đọc AST của chính tệp này, không
-phải bằng lời hứa trong đoạn chú thích này: `tests/test_ky_nang_plugin.py`
+phải bằng lời hứa trong đoạn chú thích này: `tests/unit/skills/test_ky_nang_plugin.py`
 bắt mọi lời gọi `db.execute`/`db.fetch`/`llm.` xuất hiện ở đây là đỏ.
 
 Nhánh `mcp` là ngoại lệ duy nhất, và nó không làm test AST kia mất nghĩa:
@@ -98,7 +98,7 @@ def _tham_so_dau(bm: BanMoTa, args: dict) -> str:
 async def _tra_tai_lieu(bm: BanMoTa, args: dict, *, account_id=None) -> dict:
     # Nhập khẩu tại chỗ: `rag` kéo theo thư viện Vertex, và các loại plugin
     # khác không cần tới nó.
-    from agent.core import rag
+    from agent.tri_thuc import rag
 
     cau_hoi = _tham_so_dau(bm, args)
     if not cau_hoi:

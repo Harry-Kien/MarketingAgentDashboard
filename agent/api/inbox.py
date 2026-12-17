@@ -526,7 +526,7 @@ class PostgresInboxQueryRepository:
                                'kind', attachment.kind,
                                -- Đã có bản trên máy chủ thì KHÔNG đưa link CDN:
                                -- dashboard thấy `url` rỗng là lấy
-                               -- `/api/attachments/{id}/file` — bản không hết
+                               -- `/api/attachments/{{id}}/file` — bản không hết
                                -- hạn. Chưa tải được thì vẫn còn link gốc.
                                'url', CASE WHEN attachment.media_trang_thai = 'da_tai'
                                             AND attachment.media_sha256 IS NOT NULL

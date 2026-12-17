@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -9,6 +10,8 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from agent import db
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,30 +353,57 @@ class AutoRoutingWorker:
     def __init__(self, repository: Any, service: AutoRoutingService) -> None:
         self._repository = repository
         self._service = service
+        # Lỗi từng hội thoại của lượt quét gần nhất — vòng ngoài đọc để ghi
+        # sự kiện. Không trả trong kết quả để giữ nguyên hợp đồng của nó.
+        self.loi_lan_quet: list[str] = []
 
     async def scan_once(self, worker_id: str) -> dict[str, int]:
         ids = await self._repository.pending_conversation_ids()
         assigned = 0
+        self.loi_lan_quet = []
         for conversation_id in ids:
-            state = await self._service.route(conversation_id)
-            if state is not None:
-                assigned += 1
-                # Báo người vừa được máy giao — SAU khi giao dịch giao đã
-                # chốt. Không báo thì hội thoại vào "của tôi" lặng lẽ, và
-                # người ấy chỉ thấy nếu tình cờ mở đúng bộ lọc. Đọc người
-                # nhận bằng getattr: dịch vụ định tuyến khác (hay bản giả
-                # trong test) trả kết quả không mang trường ấy thì bỏ qua
-                # chuông, KHÔNG làm chết lượt quét — chuông chỉ là phụ.
-                nguoi_nhan = getattr(state, "assigned_to", None)
-                if nguoi_nhan is not None:
-                    from agent.core import thong_bao_noi_bo
-
-                    await thong_bao_noi_bo.bao_duoc_giao_hoi_thoai(
-                        conversation_id, nguoi_nhan, tu_dong=True)
-                    await thong_bao_noi_bo.dong_bo_chuyen_nguoi_hoi_thoai(
-                        conversation_id, nguoi_nhan)
+            # MỖI hội thoại một lần thử riêng. Để lỗi nổ ra ngoài thì một hội
+            # thoại hỏng chặn cả lượt — và lượt sau lại kẹt đúng chỗ ấy mỗi 3
+            # giây: các hội thoại xếp sau không bao giờ được giao, nhịp tim
+            # ngừng, trong khi lỗi chỉ hiện là một dòng lặp lại.
+            try:
+                if await self._giao_mot(conversation_id):
+                    assigned += 1
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("auto_routing: hội thoại %s định tuyến lỗi", conversation_id)
+                self.loi_lan_quet.append(f"{conversation_id}: {type(exc).__name__}: {exc}"[:300])
         await self._repository.heartbeat(worker_id)
         return {"examined": len(ids), "assigned": assigned}
+
+    async def _giao_mot(self, conversation_id: UUID) -> bool:
+        state = await self._service.route(conversation_id)
+        if state is None:
+            return False
+        # Báo người vừa được máy giao — SAU khi giao dịch giao đã chốt.
+        # Không báo thì hội thoại vào "của tôi" lặng lẽ, và người ấy chỉ thấy
+        # nếu tình cờ mở đúng bộ lọc. Đọc người nhận bằng getattr: dịch vụ
+        # định tuyến khác (hay bản giả trong test) trả kết quả không mang
+        # trường ấy thì bỏ qua chuông, KHÔNG làm chết lượt quét — chuông chỉ
+        # là phụ. Vì thế chuông hỏng cũng không xoá việc ĐÃ giao: vẫn đếm.
+        nguoi_nhan = getattr(state, "assigned_to", None)
+        if nguoi_nhan is not None:
+            from agent.core import thong_bao_noi_bo
+
+            try:
+                await thong_bao_noi_bo.bao_duoc_giao_hoi_thoai(
+                    conversation_id, nguoi_nhan, tu_dong=True)
+                await thong_bao_noi_bo.dong_bo_chuyen_nguoi_hoi_thoai(
+                    conversation_id, nguoi_nhan)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("auto_routing: đã giao %s nhưng không báo được người nhận",
+                                 conversation_id)
+                self.loi_lan_quet.append(
+                    f"{conversation_id}: chuông giao hỏng: {type(exc).__name__}: {exc}"[:300])
+        return True
 
 
 async def auto_routing_loop(
@@ -387,6 +417,11 @@ async def auto_routing_loop(
     while True:
         try:
             await worker.scan_once(worker_id)
+            # Lỗi từng hội thoại không làm hỏng lượt quét, nhưng vẫn phải vào
+            # nhật ký sự kiện — log tiến trình thì không ai đọc trên dashboard.
+            loi = getattr(worker, "loi_lan_quet", None)
+            if loi and log_error is not None:
+                await log_error(f"{len(loi)} hội thoại lỗi; gần nhất: {loi[-1]}"[:500])
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # worker phải tự hồi phục

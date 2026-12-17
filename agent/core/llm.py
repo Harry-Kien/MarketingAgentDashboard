@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -65,6 +66,8 @@ from typing import Any
 import httpx
 
 from agent.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Giá niêm yết USD / 1 triệu token (input, output).
 # Claude: giá chính thức. Gemini: xấp xỉ — kiểm tra lại trên bảng giá GCP.
@@ -723,7 +726,12 @@ async def _complete_openai(
         args_raw = fn.get("arguments") or "{}"
         try:
             args = json.loads(args_raw) if isinstance(args_raw, str) else args_raw
-        except Exception:
+        except Exception:  # noqa: BLE001
+            # Đối số hỏng (model bị cắt ở max_tokens giữa chuỗi JSON...) thì
+            # công cụ chạy với {} — trả kết quả chung chung, agent trả lời
+            # lệch mà nhìn câu trả lời không đoán được vì sao. Ghi lại.
+            logger.warning("llm: arguments JSON hỏng cho công cụ %s (%d ký tự)",
+                           fn.get("name", ""), len(str(args_raw)))
             args = {}
         tool_calls.append({
             "id": tc.get("id") or f"call_{len(tool_calls)}",

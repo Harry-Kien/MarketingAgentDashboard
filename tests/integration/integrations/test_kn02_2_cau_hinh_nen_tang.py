@@ -362,6 +362,7 @@ def test_03_san_sang_cap_nhat_ngay_va_kiem_tra_trung_thuc_3_muc(moi_truong_nen_t
 
 def test_04_meta_oauth_dung_csdl_va_tu_choi_khi_doi_cau_hinh_giua_chung(moi_truong_nen_tang, monkeypatch):
     """Meta OAuth đọc từ CSDL; nếu App ID/Secret/PUBLIC_BASE_URL đổi giữa /start và /callback thì từ chối sạch."""
+    monkeypatch.setattr(oauth_meta, "_cong_khai_tra_loi", AsyncMock(return_value=True))
     client = _tao_client()
     assert client.put("/api/ket-noi/dich-vu/dia_chi_cong_khai",
                       json={"gia_tri": {"PUBLIC_BASE_URL": "https://a.blanica.vn"}}).status_code == 200

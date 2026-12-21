@@ -404,6 +404,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "oauth.meta.loi": ("Meta: kết nối tài khoản thất bại", _V),
     "oauth.meta.ket_noi_lai": ("Meta: kết nối lại tài khoản kênh", _N),
     "oauth.meta.dang_ky_webhook_loi": ("Meta: đăng ký webhook thất bại", _V),
+    "oauth.meta.khai_webhook_loi": ("Meta: khai địa chỉ nhận tin thất bại", _V),
     "oauth.meta.tao_tai_khoan_loi": ("Meta: không tạo được tài khoản kênh", _V),
     "oauth.meta.tao_instagram_loi": ("Meta: không tạo được tài khoản Instagram", _V),
     "oauth.meta.hien_chon_trang": ("Meta: hiện danh sách trang để chọn", _K),

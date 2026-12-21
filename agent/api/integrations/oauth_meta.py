@@ -835,11 +835,17 @@ async def _noi_lai_tai_khoan_cu(
     if cu is None:
         return False
     await service.rotate_credentials(cu.id, credentials, actor=actor)
-    if cu.status in {
+    mo_lai = {
         AccountStatus.REAUTH_REQUIRED,
         AccountStatus.DEGRADED,
         AccountStatus.PENDING,
-    }:
+    }
+    # Trang ĐÃ TẮT mà người dùng tick lại là họ muốn bật: giữ tắt thì màn hình
+    # báo "Đã nối" trong khi tin không bao giờ vào. Instagram đi kèm Trang,
+    # không ai tick riêng, nên quyết định tắt nó được giữ.
+    if kenh is Channel.FACEBOOK:
+        mo_lai.add(AccountStatus.DISABLED)
+    if cu.status in mo_lai:
         await repository.update_status(cu.id, AccountStatus.ACTIVE, actor_id=actor.user_id)
     await ket_noi_tich_hop.ghi_lich_su(
         dich_vu=kenh.value, truong="credentials", hanh_dong="doi_credential",
@@ -923,7 +929,7 @@ async def _bat_nhan_tin(trang: dict, *, repository: PostgresAccountRepository,
 
     Tài khoản mới sinh ra ở `pending`, mà webhook chỉ nhận tin cho tài khoản
     đang bật. Bắt bấm thêm "Nhận tin" là một bước dễ quên và quên thì im lặng.
-    CHỈ bật từ `pending`: Trang ai đó đã TẮT thì giữ nguyên quyết định ấy.
+    CHỈ bật từ `pending`: Trang cũ đã được `_noi_lai_tai_khoan_cu` xét rồi.
     """
     from agent.omnichannel.accounts.accounts import AccountStatus, Channel
 

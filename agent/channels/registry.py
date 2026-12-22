@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from agent import cau_hinh_dong
 from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+from agent.omnichannel.accounts.account_service import dang_ky_sau_doi_khoa
 from agent.omnichannel.accounts.credential_loader import VaultCredentialLoader
 from agent.security.credential_vault import CredentialVault, parse_master_keys
 
@@ -83,6 +84,22 @@ async def get_for_account(account_id) -> ChannelAdapter:
         factory = AccountAdapterFactory(repository, credential_loader)
         _ACCOUNT_ADAPTERS[key] = await factory.create(account_id)
     return _ACCOUNT_ADAPTERS[key]
+
+
+def quen_tai_khoan(account_id) -> None:
+    """
+    Bỏ adapter đang giữ của một tài khoản, để lần dùng sau đọc lại kho khoá.
+
+    Không có bước này thì nối lại Trang xong, hàng gửi vẫn cầm token ĐÃ CHẾT
+    tới lúc khởi động lại app: màn hình báo "Đã nối", tin khách vào đủ, còn
+    mọi câu trả lời chết trong outbox.
+
+    Không đóng client cũ: outbox có thể đang gửi dở bằng chính nó.
+    """
+    _ACCOUNT_ADAPTERS.pop(str(account_id), None)
+
+
+dang_ky_sau_doi_khoa(quen_tai_khoan)
 
 
 def tat_ca() -> dict[str, ChannelAdapter]:

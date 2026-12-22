@@ -100,6 +100,10 @@ class Settings(BaseSettings):
     # phải dùng Message Tag hoặc quảng cáo — cơ chế khác, không phải việc
     # của adapter. 0 = tắt phép kiểm, CHỈ dùng khi thử.
     messenger_cua_so_gio: float = 24.0
+    # Mỗi ngần này giây hỏi Trang Facebook có tin nào chưa nhận không — bù cho
+    # webhook khi tên miền công khai chết. 0 = tắt, chỉ còn trông vào webhook.
+    # Xem agent/omnichannel/inbox/lay_bu_facebook.py.
+    facebook_lay_bu_moi_giay: float = 30.0
     # Ứng dụng Meta ĐÃ được duyệt tính năng Human Agent chưa. Bật thì nhân
     # viên trả lời được tới 7 ngày sau tin cuối của khách (thẻ HUMAN_AGENT);
     # tắt thì ngoài 24 giờ API trả 409 thay vì xếp hàng một tin chắc chắn

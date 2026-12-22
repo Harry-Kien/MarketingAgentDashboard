@@ -121,6 +121,10 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "tin_vao.chet": ("Tin khách không xử lý được sau nhiều lần thử", _N),
     "tin_vao.chay_lai_chuyen_nguoi": ("Xử lý lại tin khách — chuyển người", _V),
     "tin_vao.error": ("Lỗi vòng xử lý tin khách", _K),
+    "facebook.lay_bu": ("Lấy bù tin Facebook chưa nhận được", _N),
+    "facebook.lay_tin_loi": ("Không đọc được tin của Trang Facebook", _V),
+    "facebook.lay_tin_lai_duoc": ("Đọc lại được tin của Trang Facebook", _N),
+    "facebook.vong_loi": ("Lỗi vòng lấy bù tin Facebook", _K),
     "webchat.gioi_han": ("Chặn webchat gửi quá nhanh", _K),
 
     # ------------------------------------------------------- duyệt bản nháp

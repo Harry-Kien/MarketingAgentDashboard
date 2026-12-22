@@ -129,8 +129,13 @@ def cached_system(stable: str, volatile: str = "") -> dict:
 _creds = None
 
 
-def _vertex_token() -> str:
-    """Token ADC, tự làm mới khi hết hạn. ĐỒNG BỘ — xem _token() bên dưới."""
+def _vertex_token(lam_moi: bool = False) -> str:
+    """
+    Token ADC, tự làm mới khi hết hạn. ĐỒNG BỘ — xem _token() bên dưới.
+
+    `lam_moi=True` bỏ token đang giữ dù google-auth còn coi là hợp lệ: Vertex
+    đã trả 401 cho chính token ấy (xem _complete_gemini).
+    """
     global _creds
     import google.auth
     import google.auth.transport.requests
@@ -139,12 +144,12 @@ def _vertex_token() -> str:
         _creds, _ = google.auth.default(
             scopes=["https://www.googleapis.com/auth/cloud-platform"]
         )
-    if not _creds.valid:
+    if lam_moi or not _creds.valid:
         _creds.refresh(google.auth.transport.requests.Request())
     return _creds.token
 
 
-async def _token() -> str:
+async def _token(lam_moi: bool = False) -> str:
     """
     Lấy token ADC mà KHÔNG chặn vòng lặp sự kiện.
 
@@ -158,7 +163,7 @@ async def _token() -> str:
     lần làm mới hỏng không kéo dài vô hạn.
     """
     try:
-        return await asyncio.wait_for(asyncio.to_thread(_vertex_token), timeout=30)
+        return await asyncio.wait_for(asyncio.to_thread(_vertex_token, lam_moi), timeout=30)
     except asyncio.TimeoutError as exc:
         raise RuntimeError(
             "Quá 30 giây không lấy được token Vertex. Kiểm tra mạng tới GCP "
@@ -357,8 +362,16 @@ async def _complete_gemini(
     # 500/502/504 đều là lỗi phía máy chủ và đều đáng thử lại. Mã 4xx khác
     # thì KHÔNG: 400 là body sai, 401/403 là hỏng xác thực, 404 là sai model
     # — thử lại chỉ làm khách chờ lâu hơn rồi vẫn hỏng.
+    #
+    # 401 có đường riêng. Vertex thỉnh thoảng từ chối một token ADC còn hạn
+    # (canh gác ghi 12 ngày trong hai tháng; lượt thử 22.12.2026 gặp nó ở câu
+    # giữa của ba câu liên tiếp). Gửi lại bằng token CŨ thì vô ích, nên 401
+    # không nằm trong MA_THU_LAI: bỏ token, xin token mới, gửi lại MỘT lần.
+    # Khoá hỏng thật thì lần đó cũng 401 và lỗi nổi lên như trước. Khoá API
+    # (Gemini API, không có header Authorization) không có gì để làm mới.
     delay = 2.0
     last = ""
+    da_lam_moi_token = False
     async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=120.0) as client:
         for attempt in range(MAX_RETRIES):
             r = await client.post(
@@ -369,6 +382,11 @@ async def _complete_gemini(
             if r.status_code < 400:
                 break
             last = f"Gemini {r.status_code}: {r.text[:300]}"
+            if r.status_code == 401 and "Authorization" in headers and not da_lam_moi_token:
+                da_lam_moi_token = True
+                logger.warning("gemini.401_lam_moi_token")
+                headers = {**headers, "Authorization": f"Bearer {await _token(lam_moi=True)}"}
+                continue
             if r.status_code not in MA_THU_LAI or attempt == MAX_RETRIES - 1:
                 raise RuntimeError(last)
             await asyncio.sleep(delay)

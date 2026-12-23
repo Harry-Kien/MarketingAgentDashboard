@@ -542,6 +542,16 @@ async def lifespan(app: FastAPI):
     _nen(hop_thu_ben.hop_thu_ben_loop(worker_id=f"inbox-{uuid.uuid4()}",
                                       log_error=log_hop_thu_error))
 
+    async def log_lay_bu_error(error: str) -> None:
+        await db.log_event("facebook.vong_loi", error=error)
+
+    # Webhook Facebook chỉ tới khi tên miền công khai còn sống đúng lúc khách
+    # nhắn. Vòng này tự đi hỏi, nên tin không mất khi tunnel đổi hay máy tắt.
+    from agent.omnichannel.inbox.lay_bu_facebook import lay_bu_facebook_loop
+    _nen(lay_bu_facebook_loop(worker_id=f"fb-{uuid.uuid4()}",
+                              moi_giay=settings.facebook_lay_bu_moi_giay,
+                              log_error=log_lay_bu_error))
+
     async def log_media_error(error: str) -> None:
         await db.log_event("media.error", error=error)
 

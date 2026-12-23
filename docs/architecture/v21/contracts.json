@@ -1,7 +1,7 @@
 {
   "baseline": "51916e11e52f420a8dc4af043e51554e3c1702e1",
-  "openapi_sha256": "95f675d7d3eca65639949d3c5581f2202b068bde31386d7cde4d6568c3c6f87c",
-  "permissions_sha256": "802be392d58584e7576ff00156a15fe1dbd262d13a21b88b1ec435d7344a7e44",
+  "openapi_sha256": "f548f3ae3a424907dc2f007a460e0d8fc77b10c462a7496e9060214036b68e90",
+  "permissions_sha256": "9f1d6817789d00e12371a61cd3ed00e775af97fac593e55d9180531c295702f5",
   "preserved_files": {
     "agent/migrations/versions/0001_account_aware_foundation.sql": "8c102c7ccad7f0d217af195f1a90d06ddc5e8ac2ab5a6f7144cd4fcfd55a38f1",
     "agent/migrations/versions/0002_native_inbox_outbox.sql": "938b24a7dab60df7b42a351bf246e3d7e1463ba5f8983fc30d6880f9e0915875",

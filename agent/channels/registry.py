@@ -19,6 +19,7 @@ from uuid import UUID
 
 from agent import cau_hinh_dong
 from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+from agent.omnichannel.accounts.account_service import dang_ky_sau_doi_khoa
 from agent.omnichannel.accounts.credential_loader import VaultCredentialLoader
 from agent.security.credential_vault import CredentialVault, parse_master_keys
 
@@ -124,9 +125,10 @@ async def _con_dung_duoc(key: str, adapter: ChannelAdapter) -> bool:
     báo xanh (nó dựng adapter mới), còn outbox vẫn gửi bằng token cũ tới khi
     khởi động lại — tin nhân viên chết sau tám lần thử, không ai hiểu vì sao.
 
-    Hỏi kho chứ không xoá bộ đệm lúc API lưu khoá: API và vòng nền có thể là
-    HAI tiến trình (`nen_chay_vong_nen`), xoá ở tiến trình này không tới được
-    tiến trình kia.
+    Bổ sung cho `quen_tai_khoan` chứ không thay nó: móc ấy xoá bộ đệm NGAY,
+    nhưng chỉ trong tiến trình vừa lưu khoá. API và vòng nền có thể là HAI
+    tiến trình (`nen_chay_vong_nen`) — xoá ở bên này không tới được bên kia,
+    nên bên kia phải tự hỏi kho.
     """
     if not adapter.DUNG_LAI_KHI_DOI_KHOA:
         return True
@@ -176,6 +178,23 @@ async def get_for_account(account_id) -> ChannelAdapter:
             except Exception:  # noqa: BLE001 — đóng hỏng chỉ là rò một kết nối
                 pass
     return _ACCOUNT_ADAPTERS[key]
+
+
+def quen_tai_khoan(account_id) -> None:
+    """
+    Bỏ adapter đang giữ của một tài khoản, để lần dùng sau đọc lại kho khoá.
+
+    Không có bước này thì nối lại Trang xong, hàng gửi vẫn cầm token ĐÃ CHẾT
+    tới lúc khởi động lại app: màn hình báo "Đã nối", tin khách vào đủ, còn
+    mọi câu trả lời chết trong outbox.
+
+    Không đóng client cũ: outbox có thể đang gửi dở bằng chính nó.
+    """
+    _ACCOUNT_ADAPTERS.pop(str(account_id), None)
+    _DAU_KHOA_DA_THAY.pop(str(account_id), None)
+
+
+dang_ky_sau_doi_khoa(quen_tai_khoan)
 
 
 def tat_ca() -> dict[str, ChannelAdapter]:

@@ -121,6 +121,10 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "tin_vao.chet": ("Tin khách không xử lý được sau nhiều lần thử", _N),
     "tin_vao.chay_lai_chuyen_nguoi": ("Xử lý lại tin khách — chuyển người", _V),
     "tin_vao.error": ("Lỗi vòng xử lý tin khách", _K),
+    "facebook.lay_bu": ("Lấy bù tin Facebook chưa nhận được", _N),
+    "facebook.lay_tin_loi": ("Không đọc được tin của Trang Facebook", _V),
+    "facebook.lay_tin_lai_duoc": ("Đọc lại được tin của Trang Facebook", _N),
+    "facebook.vong_loi": ("Lỗi vòng lấy bù tin Facebook", _K),
     "webchat.gioi_han": ("Chặn webchat gửi quá nhanh", _K),
 
     # ------------------------------------------------------- duyệt bản nháp
@@ -410,6 +414,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "oauth.meta.loi": ("Meta: kết nối tài khoản thất bại", _V),
     "oauth.meta.ket_noi_lai": ("Meta: kết nối lại tài khoản kênh", _N),
     "oauth.meta.dang_ky_webhook_loi": ("Meta: đăng ký webhook thất bại", _V),
+    "oauth.meta.khai_webhook_loi": ("Meta: khai địa chỉ nhận tin thất bại", _V),
     "oauth.meta.tao_tai_khoan_loi": ("Meta: không tạo được tài khoản kênh", _V),
     "oauth.meta.tao_instagram_loi": ("Meta: không tạo được tài khoản Instagram", _V),
     "oauth.meta.hien_chon_trang": ("Meta: hiện danh sách trang để chọn", _K),

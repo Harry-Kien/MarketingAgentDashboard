@@ -2,12 +2,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol
 from uuid import UUID, uuid4
 
 from agent.security.credential_vault import CredentialVault, SealedCredential
 
 from agent.omnichannel.accounts.accounts import AccountStatus, Channel, ChannelAccount, kiem_metadata_khong_bi_mat
+
+
+# Ai đang GIỮ credential trong bộ nhớ thì đăng ký vào đây để được báo khi
+# khoá đổi. Đăng ký chứ không gọi thẳng: bộ giữ adapter (`agent.channels.
+# registry`) đã nhập gói này, gọi ngược là vòng phụ thuộc.
+_SAU_DOI_KHOA: list[Callable[[UUID], None]] = []
+
+
+def dang_ky_sau_doi_khoa(bao: Callable[[UUID], None]) -> None:
+    if bao not in _SAU_DOI_KHOA:
+        _SAU_DOI_KHOA.append(bao)
 
 
 class AccountServiceError(RuntimeError):
@@ -167,6 +178,8 @@ class ChannelAccountService:
             sealed,
             actor_id=actor.user_id,
         )
+        for bao in _SAU_DOI_KHOA:
+            bao(account_id)
 
     async def enable_account(
         self,

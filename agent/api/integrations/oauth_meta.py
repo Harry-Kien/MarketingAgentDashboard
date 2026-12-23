@@ -23,6 +23,7 @@ web, trong log proxy, và trong ảnh chụp màn hình.
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 import time
 import urllib.parse
@@ -31,6 +32,8 @@ from typing import TYPE_CHECKING, Any
 from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong, nhat_ky
 from agent.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Quyền tối thiểu để nhận và trả lời tin nhắn Trang.
 #
@@ -105,10 +108,11 @@ class KhoState:
     """
 
     def __init__(self) -> None:
-        # state -> (hạn dùng, id người đã bấm nút, vân tay cấu hình lúc bắt đầu)
-        self._cho: dict[str, tuple[float, Any, str]] = {}
+        # state -> (hạn dùng, id người đã bấm nút, vân tay cấu hình lúc bắt đầu,
+        #           gốc dashboard người ấy đang mở)
+        self._cho: dict[str, tuple[float, Any, str, str]] = {}
 
-    def tao(self, user_id: Any, *, van_tay: str = "") -> str:
+    def tao(self, user_id: Any, *, van_tay: str = "", goc: str = "") -> str:
         """
         Sinh state và NHỚ ai đã bấm nút cùng dấu vân tay cấu hình lúc khởi tạo.
 
@@ -122,13 +126,18 @@ class KhoState:
         """
         self._don()
         s = secrets.token_urlsafe(32)
-        self._cho[s] = (time.time() + STATE_SONG_GIAY, user_id, van_tay)
+        self._cho[s] = (time.time() + STATE_SONG_GIAY, user_id, van_tay, goc)
         return s
 
     def van_tay(self, state: str) -> str:
         """Đọc dấu vân tay cấu hình gắn với `state` trước khi `dung(state)` tiêu thụ."""
         muc = self._cho.get(str(state or ""))
         return muc[2] if muc is not None else ""
+
+    def goc(self, state: str) -> str:
+        """Gốc dashboard nơi bấm nút; đọc trước khi `dung(state)` tiêu thụ."""
+        muc = self._cho.get(str(state or ""))
+        return muc[3] if muc is not None else ""
 
     def dung(self, state: str):
         """
@@ -140,12 +149,12 @@ class KhoState:
         muc = self._cho.pop(str(state or ""), None)
         if muc is None:
             return None
-        han, user_id, _vt = muc
+        han, user_id, _vt, _goc = muc
         return user_id if han >= time.time() else None
 
     def _don(self) -> None:
         bay_gio = time.time()
-        for s, (han, _ai, _vt) in list(self._cho.items()):
+        for s, (han, _ai, _vt, _goc) in list(self._cho.items()):
             if han < bay_gio:
                 self._cho.pop(s, None)
 
@@ -180,6 +189,13 @@ class KhoChonTrang:
         phieu = secrets.token_urlsafe(32)
         self._cho[phieu] = (time.time() + PHIEU_SONG_GIAY, user_id, danh_sach, van_tay)
         return phieu
+
+    def xem(self, phieu: str) -> tuple[Any, list[dict]] | None:
+        """Đọc mà KHÔNG tiêu thụ: để hiện danh sách, và để kiểm đúng người
+        trước khi dùng — người khác bấm nhầm không được đốt mất phiếu."""
+        self._don()
+        muc = self._cho.get(str(phieu or ""))
+        return (muc[1], muc[2]) if muc is not None else None
 
     def dung_kem_van_tay(self, phieu: str) -> tuple[Any, list[dict], str] | None:
         """Trả `(người bấm, danh sách Trang, vân tay cấu hình)` nếu phiếu còn hiệu lực."""
@@ -330,8 +346,8 @@ def doc_trang_tu_me_accounts(phan_hoi: dict[str, Any]) -> list[dict]:
 #  Nối vào HTTP
 # ---------------------------------------------------------------
 import httpx  # noqa: E402
-from fastapi import APIRouter, Depends, HTTPException, Query, Request  # noqa: E402
-from fastapi.responses import HTMLResponse  # noqa: E402
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response  # noqa: E402
+from fastapi.responses import HTMLResponse, RedirectResponse  # noqa: E402
 
 from agent import db  # noqa: E402
 from agent.config import settings  # noqa: E402
@@ -387,8 +403,47 @@ def _dia_chi_quay_ve() -> str:
     return goc + "/api/connect/meta/callback"
 
 
+_MAY_NOI_BO = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _goc_dashboard(request: Request) -> str:
+    """
+    Gốc (scheme + host + cổng) của dashboard người dùng đang mở, hoặc "".
+
+    Meta luôn quay về tên miền CÔNG KHAI, còn cookie phiên thuộc địa chỉ đang
+    mở dashboard. Mở ở 127.0.0.1 thì tới tên miền công khai là không có phiên,
+    và nút "Kết nối những Trang đã chọn" nhận 401 (đo 21.12.2026).
+
+    Chỉ nhớ máy nội bộ và chính tên miền công khai: nhớ Host tuỳ ý là biến
+    callback — đường không đòi đăng nhập — thành chuyển hướng mở.
+    """
+    may = (request.url.hostname or "").lower()
+    cong_khai = urllib.parse.urlsplit(cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").hostname
+    if may not in _MAY_NOI_BO and may != cong_khai:
+        return ""
+    return f"{request.url.scheme}://{request.url.netloc}"
+
+
+async def _cong_khai_tra_loi(goc: str) -> bool:
+    """
+    Địa chỉ công khai có đưa về tới app này không.
+
+    Hỏi TRƯỚC khi mở Facebook: đường công khai chết thì người dùng đăng nhập
+    xong rơi vào trang lỗi của trình duyệt, không có câu nào nói vì sao. Thử
+    hai lượt vì tunnel tạm thỉnh thoảng chậm một nhịp.
+    """
+    for _ in range(2):
+        try:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=6.0) as http:
+                if (await http.get(goc + "/healthz")).status_code == 200:
+                    return True
+        except httpx.HTTPError:
+            continue
+    return False
+
+
 @router.get("/start")
-async def meta_start(user: dict = Depends(can_quyen("kenh.noi"))) -> dict:
+async def meta_start(request: Request, user: dict = Depends(can_quyen("kenh.noi"))) -> dict:
     """
     Trả về địa chỉ màn hình cấp quyền của Meta để dashboard mở ra.
 
@@ -401,12 +456,19 @@ async def meta_start(user: dict = Depends(can_quyen("kenh.noi"))) -> dict:
         raise HTTPException(503, str(exc)) from exc
     app_id, app_secret = _app_id_va_secret()
     redirect_uri = _dia_chi_quay_ve()
+    if not await _cong_khai_tra_loi(redirect_uri.removesuffix("/api/connect/meta/callback")):
+        raise HTTPException(
+            503,
+            "Địa chỉ công khai đang không trả lời, nên Facebook không quay về được. "
+            "Chạy lệnh `python -m scripts.integrations.noi_lai_facebook` trên máy chủ "
+            "rồi bấm lại.",
+        )
     vt = _van_tay_cau_hinh(app_id, app_secret, redirect_uri)
     return {
         "url": dung_url_dang_nhap(
             app_id=app_id,
             redirect_uri=redirect_uri,
-            state=_KHO_STATE.tao(user["id"], van_tay=vt),
+            state=_KHO_STATE.tao(user["id"], van_tay=vt, goc=_goc_dashboard(request)),
         )
     }
 
@@ -466,7 +528,7 @@ async def meta_callback(
     code: str = Query(default=""),
     state: str = Query(default=""),
     error: str = Query(default=""),
-) -> HTMLResponse:
+) -> Response:
     """
     Meta quay về đây sau khi người dùng cấp quyền.
 
@@ -480,6 +542,7 @@ async def meta_callback(
             "<p>Không có tài khoản nào được nối. Đóng cửa sổ và thử lại nếu cần.</p>",
         )
     vt_bat_dau = _KHO_STATE.van_tay(state)
+    goc = _KHO_STATE.goc(state)
     nguoi_bam = _KHO_STATE.dung(state)
     if nguoi_bam is None:
         # Không nói rõ vì sao: state sai có thể là hết hạn, có thể là tấn công.
@@ -576,9 +639,80 @@ async def meta_callback(
     await db.log_event(
         "oauth.meta.hien_chon_trang", actor=str(nguoi_bam), so_trang=len(danh_sach),
     )
+    if goc and goc != redirect_uri.removesuffix("/api/connect/meta/callback"):
+        # Về đúng nơi có cookie phiên. Phiếu trên URL không phải bí mật đủ để
+        # nối Trang: /chon vẫn đòi đăng nhập VÀ đúng người đã bắt đầu.
+        return RedirectResponse(f"{goc}/api/connect/meta/chon?phieu={phieu}", status_code=303)
     return _trang_ket_qua("Chọn Trang muốn kết nối",
                           dung_trang_chon(phieu, danh_sach),
                           tu_dong_lam_moi=False)
+
+
+def _phieu_het_han() -> HTMLResponse:
+    return _trang_ket_qua(
+        "Phiên chọn Trang đã hết hạn",
+        "<p>Quay lại dashboard và bấm <b>Kết nối Facebook</b> lần nữa. "
+        "Không có Trang nào bị nối trong lần này.</p>",
+    )
+
+
+def _khong_dung_nguoi() -> HTMLResponse:
+    return _trang_ket_qua(
+        "Lượt kết nối này do người khác bắt đầu",
+        "<p>Không có Trang nào bị nối. Bấm <b>Kết nối Facebook</b> bằng tài khoản "
+        "dashboard của bạn để bắt đầu lượt mới.</p>",
+    )
+
+
+@router.get("/chon", response_class=HTMLResponse)
+async def meta_xem_chon(
+    phieu: str = Query(default=""),
+    nguoi: dict = Depends(can_quyen("kenh.noi")),
+) -> HTMLResponse:
+    """Danh sách Trang, hiện trên chính địa chỉ người dùng đang mở dashboard."""
+    muc = _kho_chon.xem(phieu)
+    if muc is None:
+        return _phieu_het_han()
+    if str(muc[0]) != str(nguoi["id"]):
+        return _khong_dung_nguoi()
+    return _trang_ket_qua("Chọn Trang muốn kết nối", dung_trang_chon(phieu, muc[1]),
+                          tu_dong_lam_moi=False)
+
+
+async def _khai_dia_chi_nhan_tin() -> tuple[bool, str]:
+    """
+    Khai địa chỉ webhook của APP với Meta, ngay sau khi nối Trang.
+
+    Trang đăng ký rồi mà app còn trỏ tên miền cũ thì tin vẫn không về, và
+    trước đây bước này nằm ở một lệnh riêng mà không ai nhớ chạy.
+    """
+    from agent.channels import webhook_app_meta
+
+    try:
+        return await webhook_app_meta.dang_ky_cho_he_thong()
+    except Exception as exc:  # noqa: BLE001 — Trang đã nối xong, không được mất kết quả ấy
+        return False, _mo_ta_loi(exc)
+
+
+async def _chon_verify_token() -> str:
+    """
+    Verify token cho Trang sắp nối: dùng lại cái đang chạy nếu có.
+
+    Meta chỉ có MỘT ô verify token cho cả app. Sinh mới ở mỗi lượt nối thì
+    Trang nối hôm nay và Trang nối tháng trước lệch nhau, và từ đó không khai
+    được webhook cho Trang nào nữa.
+    """
+    from agent.channels.webhook_meta import _dispatcher
+
+    if settings.messenger_verify_token:
+        return settings.messenger_verify_token
+    try:
+        dang_dung = await _dispatcher().verify_tokens_dang_dung()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Không đọc được verify token đang dùng (%s) — sinh cái mới",
+                       type(exc).__name__)
+        dang_dung = set()
+    return min(dang_dung) if dang_dung else secrets.token_urlsafe(24)
 
 
 @router.post("/chon", response_class=HTMLResponse)
@@ -601,13 +735,12 @@ async def meta_chon(
     phieu = str(form.get("phieu") or "")
     da_chon = {str(x) for x in form.getlist("trang")}
 
+    dang_giu = _kho_chon.xem(phieu)
+    if dang_giu is not None and str(dang_giu[0]) != str(_nguoi["id"]):
+        return _khong_dung_nguoi()
     muc = _kho_chon.dung_kem_van_tay(phieu)
     if muc is None:
-        return _trang_ket_qua(
-            "Phiên chọn Trang đã hết hạn",
-            "<p>Quay lại dashboard và bấm <b>Kết nối Facebook</b> lần nữa. "
-            "Không có Trang nào bị nối trong lần này.</p>",
-        )
+        return _phieu_het_han()
 
     nguoi_bam, danh_sach, vt_chon = muc
     try:
@@ -661,6 +794,16 @@ async def meta_chon(
         "<b>Kết nối</b> bấm <b>Nhận tin</b> để thử lại.</p>"
     ) if chua_dang_ky else ""
 
+    if da_noi:
+        khai_ok, ly_do_khai = await _khai_dia_chi_nhan_tin()
+        if not khai_ok:
+            await db.log_event("oauth.meta.khai_webhook_loi", actor=str(nguoi_bam),
+                               error=ly_do_khai[:200])
+            canh_bao += (
+                "<p><b>Meta chưa nhận địa chỉ nhận tin mới</b> — tin khách chưa về: "
+                + _thoat(ly_do_khai) + "</p>"
+            )
+
     return _trang_ket_qua(
         "Đã nối " + str(len(da_noi)) + " Trang",
         "<ul>" + dong + "</ul>" + khoi_ig + canh_bao
@@ -692,11 +835,17 @@ async def _noi_lai_tai_khoan_cu(
     if cu is None:
         return False
     await service.rotate_credentials(cu.id, credentials, actor=actor)
-    if cu.status in {
+    mo_lai = {
         AccountStatus.REAUTH_REQUIRED,
         AccountStatus.DEGRADED,
         AccountStatus.PENDING,
-    }:
+    }
+    # Trang ĐÃ TẮT mà người dùng tick lại là họ muốn bật: giữ tắt thì màn hình
+    # báo "Đã nối" trong khi tin không bao giờ vào. Instagram đi kèm Trang,
+    # không ai tick riêng, nên quyết định tắt nó được giữ.
+    if kenh is Channel.FACEBOOK:
+        mo_lai.add(AccountStatus.DISABLED)
+    if cu.status in mo_lai:
         await repository.update_status(cu.id, AccountStatus.ACTIVE, actor_id=actor.user_id)
     await ket_noi_tich_hop.ghi_lich_su(
         dich_vu=kenh.value, truong="credentials", hanh_dong="doi_credential",
@@ -773,6 +922,24 @@ async def _noi_instagram_cua_trang(
         )
 
 
+async def _bat_nhan_tin(trang: dict, *, repository: PostgresAccountRepository,
+                        service: ChannelAccountService, actor: AccountActor) -> None:
+    """
+    Bật Trang (và Instagram của nó) vừa nối: người dùng đã tự tick chọn rồi.
+
+    Tài khoản mới sinh ra ở `pending`, mà webhook chỉ nhận tin cho tài khoản
+    đang bật. Bắt bấm thêm "Nhận tin" là một bước dễ quên và quên thì im lặng.
+    CHỈ bật từ `pending`: Trang cũ đã được `_noi_lai_tai_khoan_cu` xét rồi.
+    """
+    from agent.omnichannel.accounts.accounts import AccountStatus, Channel
+
+    for kenh, ma in ((Channel.FACEBOOK, trang["id"]),
+                     (Channel.INSTAGRAM, trang.get("instagram_id"))):
+        tk = await repository.find_by_external(kenh, str(ma)) if ma else None
+        if tk is not None and tk.status == AccountStatus.PENDING:
+            await service.enable_account(tk.id, actor=actor)
+
+
 async def _tao_tai_khoan_tu_danh_sach(
     danh_sach: list[dict],
     nguoi_bam: Any,
@@ -810,7 +977,7 @@ async def _tao_tai_khoan_tu_danh_sach(
 
     # Verify token dùng CHUNG cho mọi Trang của cùng một app: Meta chỉ cho
     # khai một callback URL cho mỗi app, nên nhiều verify token là vô nghĩa.
-    verify_token = settings.messenger_verify_token or secrets.token_urlsafe(24)
+    verify_token = await _chon_verify_token()
 
     actor = AccountActor(
         user_id=nguoi_bam if isinstance(nguoi_bam, UUID) else UUID(str(nguoi_bam)),
@@ -887,6 +1054,8 @@ async def _tao_tai_khoan_tu_danh_sach(
                     "oauth.meta.dang_ky_webhook_loi", actor=ten_nguoi,
                     trang=str(trang.get("name", ""))[:80], error=ly_do,
                 )
+            else:
+                await _bat_nhan_tin(trang, repository=repository, service=service, actor=actor)
         except Exception as exc:  # noqa: BLE001 — một Trang lỗi không chặn Trang khác
             await db.log_event(
                 "oauth.meta.tao_tai_khoan_loi", actor=ten_nguoi,

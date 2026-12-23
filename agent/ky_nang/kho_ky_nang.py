@@ -37,6 +37,7 @@ phút — đó đúng là kiểu hỏng im lặng mà cả bảng này sinh ra �
 from __future__ import annotations
 
 import json
+import logging
 
 from agent import db
 from agent.ky_nang import dem_goi
@@ -48,6 +49,8 @@ from agent.ky_nang.ban_mo_ta import (
     thanh_cong_cu,
 )
 from agent.ky_nang.so_dang_ky import KHONG_TAT_DUOC, SO_DANG_KY, ten_ky_nang_co_san
+
+logger = logging.getLogger(__name__)
 
 # Đệm: (tên đang tắt, plugin đang bật, gói sở hữu từng plugin).
 # None = chưa đọc lần nào.
@@ -107,12 +110,22 @@ async def _doc() -> tuple[frozenset[str], tuple[BanMoTa, ...], dict[str, str]]:
 
     try:
         rows = await db.fetch("SELECT ten, bat, ban_mo_ta, goi FROM ky_nang_cai_dat")
-    except Exception:
-        # CSDL chưa migrate, hoặc đang chạy test không có CSDL. Rơi về "mọi
-        # kỹ năng có sẵn đều bật, không có plugin" — đúng trạng thái trước
-        # khi có tính năng này, nên hệ thống cũ vẫn chạy y như cũ.
-        _DEM = (frozenset(), (), {})
-        return _DEM
+    except Exception as exc:  # noqa: BLE001
+        # Rơi về "mọi kỹ năng có sẵn đều bật, không có plugin" — đúng trạng
+        # thái trước khi có tính năng này, nên hệ thống cũ vẫn chạy y như cũ.
+        du_phong: tuple[frozenset[str], tuple[BanMoTa, ...], dict[str, str]] = (
+            frozenset(), (), {})
+        if db._pool is None:
+            # Không có CSDL (test, lệnh dòng lệnh): đệm luôn, đọc lại cũng vậy.
+            _DEM = du_phong
+            return du_phong
+        # CÓ CSDL mà đọc hỏng — thường là Postgres vừa khởi động lại. KHÔNG
+        # đệm bản lui: đệm thì nó sống tới lần ghi kế tiếp, suốt quãng ấy công
+        # cụ quản trị đã TẮT lại chạy, plugin và MCP biến mất, không ai biết.
+        logger.warning("kho_ky_nang: không đọc được ky_nang_cai_dat (%s: %s) — "
+                       "lượt này dùng bản lui, lượt sau đọc lại",
+                       type(exc).__name__, exc)
+        return du_phong
 
     tat: set[str] = set()
     plugin: list[BanMoTa] = []
@@ -260,8 +273,11 @@ async def _ghi_lich_su(ten: str, boi: str) -> None:
             "DELETE FROM ky_nang_lich_su WHERE ten = $1 AND id NOT IN "
             "(SELECT id FROM ky_nang_lich_su WHERE ten = $1 ORDER BY id DESC LIMIT $2)",
             ten, LICH_SU_GIU)
-    except Exception:  # noqa: BLE001 — mất đường lùi còn hơn mất lần sửa
-        pass
+    except Exception as exc:  # noqa: BLE001 — mất đường lùi còn hơn mất lần sửa
+        # Không chặn lần lưu, nhưng phải để lại dấu: người vận hành tin mình
+        # có bản cũ để khôi phục, tới lúc cần mới thấy danh sách trống.
+        logger.warning("kho_ky_nang: không lưu được bản cũ của %s (%s: %s)",
+                       ten, type(exc).__name__, exc)
 
 
 async def lich_su_plugin(ten: str) -> list[dict]:

@@ -103,7 +103,9 @@ async def list_orders(
     if conversation_id is not None:
         args.append(conversation_id)
         sql += f" AND o.conversation_id = ${len(args)}"
-    sql += f" ORDER BY o.created_at DESC LIMIT {limit}"
+    # Chặn cả hai đầu: limit=-1 là 500 từ Postgres, limit rất lớn là trả hết
+    # đơn (kèm tên, SĐT khách) trong một lượt.
+    sql += f" ORDER BY o.created_at DESC LIMIT {max(1, min(int(limit), 200))}"
     rows = await db.fetch(sql, *args)
     return [
         {

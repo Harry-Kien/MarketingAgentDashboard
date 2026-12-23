@@ -7,6 +7,7 @@ tầng API. Route HTTP vẫn ở `agent/api/integrations/native_webhooks.py`.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -19,6 +20,8 @@ from agent.omnichannel.accounts.account_repository import PostgresAccountReposit
 from agent.omnichannel.accounts.accounts import Channel, ChannelAccount
 from agent.omnichannel.accounts.credential_loader import VaultCredentialLoader
 from agent.security.credential_vault import CredentialVault, parse_master_keys
+
+logger = logging.getLogger(__name__)
 
 
 class AccountLookup(Protocol):
@@ -141,7 +144,11 @@ class MetaWebhookDispatcher:
             for account in await self._accounts.list_active_by_channel(kenh):
                 try:
                     adapter = await self._factory.create(account.id)
-                except Exception:  # noqa: BLE001 — một tài khoản hỏng không chặn phần còn lại
+                except Exception as exc:  # noqa: BLE001 — một tài khoản hỏng không chặn phần còn lại
+                    # Không ghi thì verify token của tài khoản này lặng lẽ
+                    # biến mất: Meta báo "verify failed", không ai thấy gốc.
+                    logger.warning("verify token: không dựng được adapter %s (%s)",
+                                   account.id, type(exc).__name__)
                     continue
                 token = str(getattr(adapter, "_verify_token", "") or "")
                 if token:

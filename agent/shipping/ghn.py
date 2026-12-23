@@ -4,6 +4,7 @@ Tài liệu tham khảo: https://api.ghn.vn/home/docs/detail
 """
 from __future__ import annotations
 
+import logging
 import re
 import time
 import unicodedata
@@ -17,6 +18,8 @@ from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong
 from agent.shipping.base import BaseShippingProvider
 from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, TrackingTimelineItem, WebhookEventResult
+
+logger = logging.getLogger(__name__)
 
 _DISTRICTS_CACHE: list[dict[str, Any]] | None = None
 _WARDS_CACHE: dict[int, list[dict[str, Any]]] = {}
@@ -207,7 +210,15 @@ class GHNShippingProvider(BaseShippingProvider):
                         f"{goc.replace('/v2', '')}/master-data/district",
                         headers={"Token": tok},
                     )
-                    districts = res.json().get("data", []) if res.status_code == 200 else []
+                    districts = (res.json().get("data") or []) if res.status_code == 200 else []
+                    # Chỉ đệm danh sách THẬT. Đệm `[]` của một lần GHN trả
+                    # 401/5xx thì nó sống tới khi đổi cấu hình: từ đó MỌI vận
+                    # đơn báo "không xác định được quận", agent hỏi lại địa chỉ
+                    # khách mãi, và không ai biết lỗi nằm ở GHN.
+                    if not districts:
+                        logger.warning("ghn: không lấy được danh sách quận/huyện (HTTP %s)",
+                                       res.status_code)
+                        return None, None
                     if _CACHE_EPOCH == epoch:
                         _DISTRICTS_CACHE = districts
 
@@ -249,7 +260,12 @@ class GHNShippingProvider(BaseShippingProvider):
                         headers={"Token": tok},
                         json={"district_id": matched_dist_id},
                     )
-                    wards = res_w.json().get("data", []) if res_w.status_code == 200 else []
+                    wards = (res_w.json().get("data") or []) if res_w.status_code == 200 else []
+                    # Cùng lý do như danh sách quận: không đệm kết quả hỏng.
+                    if not wards:
+                        logger.warning("ghn: không lấy được phường/xã của quận %s (HTTP %s)",
+                                       matched_dist_id, res_w.status_code)
+                        return None, None
                     if _CACHE_EPOCH == epoch:
                         _WARDS_CACHE[matched_dist_id] = wards
 
@@ -272,9 +288,12 @@ class GHNShippingProvider(BaseShippingProvider):
                     return None, None
 
                 return matched_dist_id, matched_ward_code
-        except Exception:
+        except Exception as exc:  # noqa: BLE001
             # Mạng hỏng KHÔNG được biến thành "gửi về Quận 1". Trả None để
-            # lớp trên báo lỗi và chuyển người.
+            # lớp trên báo lỗi và chuyển người — nhưng ghi lại: lớp trên chỉ
+            # thấy "địa chỉ không rõ", nhìn vào đó không đoán được là GHN hỏng.
+            logger.warning("ghn: không phân giải được địa chỉ (%s: %s)",
+                           type(exc).__name__, exc)
             return None, None
 
     async def tao_van_don(self, req: CreateWaybillRequest) -> CreateWaybillResult:

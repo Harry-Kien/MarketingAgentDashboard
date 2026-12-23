@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID
@@ -10,6 +11,8 @@ from agent.channels.base import ChannelAdapter, ConnectionCheck
 
 from agent.omnichannel.accounts.account_service import AccountNotFound
 from agent.omnichannel.accounts.accounts import AccountStatus, ChannelAccount
+
+logger = logging.getLogger(__name__)
 
 
 class NativeVerificationAdapterFactory:
@@ -64,6 +67,11 @@ class NativeConnectionVerifier:
                 adapter = await adapter
             result = await adapter.verify_connection()
         except Exception as exc:  # provider/network failure becomes explicit health
+            # Lỗi của CHÍNH bước dựng adapter (vault, thiếu credential) cũng
+            # rơi vào đây và bị gọi là "unreachable" — ghi đủ lỗi để người
+            # vận hành không đi kiểm mạng trong khi gốc là credential.
+            logger.warning("xác minh tài khoản %s hỏng: %s: %s",
+                           account_id, type(exc).__name__, exc)
             result = ConnectionCheck(
                 False,
                 "provider.unreachable",

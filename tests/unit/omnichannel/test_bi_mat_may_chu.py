@@ -163,10 +163,14 @@ def test_duong_xac_minh_provider_cung_goi():
     `degraded` vào sức khoẻ kênh, nên dashboard hiện Gián đoạn cho một kênh
     vẫn đang nhận tin.
     """
+    from agent.channels import factory
     from agent.omnichannel.accounts import account_verification
 
+    # Từ 24.12.2026 đường xác minh không còn bản chép riêng: nó dựng adapter
+    # bằng ĐÚNG hàm của đường gửi/nhận, và hàm ấy bổ sung bí mật máy chủ.
     nguon = inspect.getsource(account_verification.NativeVerificationAdapterFactory.__call__)
-    assert "bo_sung_bi_mat_may_chu" in nguon
+    assert "dung_adapter_native(" in nguon
+    assert "bo_sung_bi_mat_may_chu(" in inspect.getsource(factory.dung_adapter_native)
 
 
 def test_xac_minh_ky_bang_secret_cua_env_chu_khong_phai_cua_vault(monkeypatch):

@@ -15,7 +15,7 @@
 
 const TEN_KENH = {
   zalo_personal: "Zalo cá nhân", zalo_oa: "Zalo OA", facebook: "Facebook",
-  instagram: "Instagram", whatsapp: "WhatsApp", webchat: "Chat web",
+  instagram: "Instagram", whatsapp: "WhatsApp", webchat: "Chat web", telegram: "Telegram",
 };
 // Tin đi qua hệ thống trung gian cũ mang tên kênh CŨ, không phải "facebook":
 // giấu chúng đi là cửa hàng nhận FB/IG qua trung gian đặt quy tắc "kênh

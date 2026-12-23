@@ -3347,6 +3347,16 @@ svg {
   background: #25D366;
 }
 
+.src--telegram {
+  color: #229ED9;
+  background: #229ED914;
+  border-color: #229ED933;
+}
+
+.src--telegram::before {
+  background: #229ED9;
+}
+
 /* ---------- cổng đăng nhập ---------- */
 
 .cong {

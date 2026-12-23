@@ -49,6 +49,7 @@ sys.path.insert(0, str(ROOT))
 from agent.channels import (  # noqa: E402,F401 — import để lớp con tự đăng ký
     messenger,
     meta_channels,
+    telegram,
     webchat,
     zalo_oa,
     zalo_personal,
@@ -63,11 +64,11 @@ MOC_TUY_CHON = (
     "bao_chuyen_nguoi", "can_send_now", "fetch_new",
 )
 
-# Bảy adapter đang có. Danh sách này KHÔNG dùng để quét — quét bằng
+# Tám adapter đang có. Danh sách này KHÔNG dùng để quét — quét bằng
 # `__subclasses__` ở dưới — mà để phát hiện adapter biến mất hoặc bị đổi tên.
 TEN_DA_BIET = {
     "FacebookAdapter", "InstagramAdapter", "MessengerAdapter",
-    "WebchatAdapter", "WhatsAppAdapter", "ZaloOAAdapter",
+    "TelegramAdapter", "WebchatAdapter", "WhatsAppAdapter", "ZaloOAAdapter",
     "ZaloPersonalAdapter",
 }
 
@@ -79,6 +80,14 @@ _KHONG_CAN: dict[tuple[str, str], str] = {
        for ten in ("FacebookAdapter", "InstagramAdapter", "MessengerAdapter",
                    "WebchatAdapter", "WhatsAppAdapter", "ZaloOAAdapter",
                    "ZaloPersonalAdapter")},
+
+    # Telegram CÓ kéo tin, nhưng bằng `lay_cap_nhat` và vòng riêng của nó
+    # (agent/omnichannel/accounts/telegram_nhan_tin.py): kéo tin Telegram cần
+    # mang theo `offset` để xác nhận tin đã ghi, thứ `fetch_new` không có chỗ chở.
+    ("TelegramAdapter", "fetch_new"): "kéo bằng vòng riêng có offset xác nhận, không qua fetch_new",
+    ("TelegramAdapter", "parse_nhieu"): "mỗi Update mang đúng một tin; vòng kéo đi từng Update",
+    ("TelegramAdapter", "can_send_now"): "bot không có cửa sổ thời gian; khách chặn bot thì send_text báo rõ",
+    ("TelegramAdapter", "bao_chuyen_nguoi"): "không có hộp thư ngoài — tin của bot chỉ hiện trong dashboard",
 
     # `parse_nhieu`: chỉ cần cho nhà cung cấp gộp nhiều tin vào MỘT POST.
     # Meta gộp; những kênh dưới đây đẩy từng tin một.

@@ -112,6 +112,8 @@ mới khởi động lại các cửa hàng còn lại.
 - **Zalo cá nhân** dùng API không chính thức (zca-js) — có thể bị Zalo khoá
   tài khoản. Nói rõ với chủ cửa hàng; ưu tiên Zalo OA.
 - **Meta App Review**: cửa hàng ngoài chủ app chỉ nối được Trang sau khi Meta
-  duyệt `pages_messaging`, `pages_manage_engagement`, Human Agent.
+  duyệt `pages_messaging`, `pages_manage_engagement`, Human Agent. Kênh nào
+  dùng được ngay trong lúc chờ, và cách tự kiểm Trang của mình có cần duyệt
+  không: [noi-kenh-nhanh.md](noi-kenh-nhanh.md).
 - Trên vài trăm cửa hàng, chi phí bộ nhớ của mô hình silo lớn dần — lúc đó
   cân nhắc mô hình pool (một CSDL + RLS), đã có bản khảo sát làm đầu vào.

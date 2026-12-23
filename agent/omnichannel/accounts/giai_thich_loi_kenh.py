@@ -69,6 +69,26 @@ BANG: dict[str, GiaiThich] = {
         "Nền tảng từ chối thông tin đăng nhập",
         "Token / khoá bí mật sai, đã hết hạn hoặc đã bị thu hồi.",
         "Kết nối lại tài khoản để lấy token mới (đăng nhập lại hoặc nhập lại khoá)."),
+    "telegram.ready": GiaiThich(
+        "Bot Telegram đang nhận tin",
+        "Hệ thống giữ một kết nối tới Telegram và nhận tin ngay khi khách nhắn cho bot.",
+        "Không cần làm gì."),
+    "telegram.token_sai_dang": GiaiThich(
+        "Bot token không đúng hình dạng",
+        "Chuỗi vừa dán không phải bot token — thường là dán nhầm tên bot hoặc đường link.",
+        "Mở Telegram, nhắn @BotFather lệnh /mybots → chọn bot → API Token, rồi dán nguyên "
+        "chuỗi dạng 123456789:AA… vào ô Bot token."),
+    "telegram.trung_nguoi_nhan": GiaiThich(
+        "Bot đang được một nơi khác nhận tin",
+        "Mỗi bot Telegram chỉ một nơi nhận tin được. Một bản khác của hệ thống, hoặc một "
+        "phần mềm khác dùng chung token, đang giành tin với hệ thống này.",
+        "Tắt nơi kia, hoặc tạo một bot riêng ở @BotFather cho hệ thống này rồi dán token mới."),
+    "telegram.vong_keo_vo": GiaiThich(
+        "Vòng nhận tin của bot dừng liên tục",
+        "Hệ thống dựng vòng nhận tin cho bot này nhưng nó dừng ngay, nhiều lần liền — "
+        "thường do khoá của tài khoản không đọc được. Trong lúc này tin khách chưa vào.",
+        "Vào Kết nối, dán lại bot token cho tài khoản này. Vẫn lỗi thì xem Nhật ký hệ thống, "
+        "mục “Telegram”, để biết lỗi cụ thể."),
     "provider.token_expired": GiaiThich(
         "Token đã hết hạn",
         "Quyền truy cập do nền tảng cấp có thời hạn và đã quá hạn.",
@@ -166,6 +186,13 @@ _CACH_SUA_THEO_KENH: dict[tuple[str, str], str] = {
     ("provider.unauthorized", "zalo_oa"): "Kết nối lại Zalo OA bằng nút cấp quyền để lấy khoá mới.",
     ("provider.unreachable", "zalo_personal"): (
         "Bật sidecar Zalo cá nhân (python -m scripts.integrations.chay_sidecar_zalo) rồi bấm Kiểm tra kết nối."),
+    ("provider.unauthorized", "telegram"): (
+        "Nhắn @BotFather lệnh /mybots → chọn bot → API Token để lấy token mới, rồi dán vào "
+        "ô Bot token của tài khoản này."),
+    ("reauth_required", "telegram"): (
+        "Lấy bot token mới ở @BotFather (/mybots → API Token) rồi dán vào tài khoản này."),
+    ("provider.unreachable", "telegram"): (
+        "Kiểm tra máy chủ có ra được Internet tới api.telegram.org không rồi bấm Kiểm tra kết nối."),
     ("reauth_required", "meta"): "Bấm Đăng nhập Facebook lại để nối lại Trang.",
     ("reauth_required", "zalo_personal"): "Bấm Quét QR và quét bằng app Zalo trên điện thoại.",
 }

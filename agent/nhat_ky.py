@@ -71,6 +71,11 @@ _HEADER_RE = re.compile(
     r"(?i)\b(bearer|basic|token)\s+([A-Za-z0-9._\-+/=]{8,})"
 )
 
+# Telegram đặt bot token NGAY TRONG ĐƯỜNG DẪN (`/bot<id>:<bí mật>/<method>`),
+# nên bộ che theo tên tham số ở trên không thấy nó. Giữ lại id bot — không
+# phải bí mật, và là thứ duy nhất nói được dòng log thuộc về bot nào.
+_BOT_TELEGRAM_RE = re.compile(r"\bbot(\d{3,}):[A-Za-z0-9_-]{20,}")
+
 CHE = "<đã che>"
 
 # Giá trị bí mật ngắn hơn ngần này thì không quét: chuỗi 6 ký tự dễ trùng
@@ -96,6 +101,7 @@ def che(van_ban: str, gia_tri_bi_mat: tuple[str, ...] = ()) -> str:
     ra = _QUERY_RE.sub(lambda m: f"{m.group(1)}={CHE}", van_ban)
     ra = _URL_AUTH_RE.sub(lambda m: f"{m.group(1)}:{CHE}@", ra)
     ra = _HEADER_RE.sub(lambda m: f"{m.group(1)} {CHE}", ra)
+    ra = _BOT_TELEGRAM_RE.sub(lambda m: f"bot{m.group(1)}:{CHE}", ra)
     if gia_tri_bi_mat and len(ra) <= _DAI_TOI_DA_QUET_GIA_TRI:
         for bm in gia_tri_bi_mat:
             if bm in ra:

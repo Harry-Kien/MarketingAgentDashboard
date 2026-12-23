@@ -15,6 +15,7 @@ class Channel(StrEnum):
     INSTAGRAM = "instagram"
     WHATSAPP = "whatsapp"
     WEBCHAT = "webchat"
+    TELEGRAM = "telegram"
 
     # Chỉ dùng trong giai đoạn strangler migration. Account mới không được
     # tạo bằng các giá trị này sau khi connector native đạt parity.

@@ -612,6 +612,7 @@ class FacebookAdapter(MessengerAdapter):
     """Facebook Page native; dùng cùng Graph transport nhưng tên kênh rõ ràng."""
 
     name = "facebook"
+    DUNG_LAI_KHI_DOI_KHOA = True
 
     def parse_nhieu(self, payload: dict) -> list[InboundMessage]:
         if self._external_account_id:

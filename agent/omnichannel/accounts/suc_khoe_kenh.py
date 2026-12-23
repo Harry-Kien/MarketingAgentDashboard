@@ -50,7 +50,7 @@ XANH, VANG, DO, TAT = "xanh", "vang", "do", "tat"
 class DongKenh:
     muc: str            # xanh | vang | do | tat
     viec: str           # một câu, người đọc hiểu không cần biết kỹ thuật
-    hanh_dong: str      # mã nút: dang_nhap_meta, quet_qr, xac_minh, nhan_thu, bat_lai, ""
+    hanh_dong: str      # mã nút: dang_nhap_meta, quet_qr, doi_token, xac_minh, nhan_thu, bat_lai, ""
 
 
 def _ngay(con_lai: float) -> str:
@@ -86,6 +86,10 @@ def danh_gia(
         if meta:
             return DongKenh(DO, "Mất quyền với Meta — đăng nhập Facebook lại để nối lại.",
                             "dang_nhap_meta")
+        if channel == "telegram":
+            # Không phải "xác minh lại": xác minh bằng token đã chết thì vẫn chết.
+            return DongKenh(DO, "Bot token không còn dùng được — khách nhắn không vào. "
+                                "Lấy token mới ở @BotFather rồi dán vào.", "doi_token")
         return DongKenh(DO, "Mất quyền với nhà cung cấp — kết nối lại tài khoản này.",
                         "xac_minh")
 
@@ -158,7 +162,7 @@ NHAN_TRANG_THAI_KET_NOI = {
     LOI: "Lỗi",
 }
 # Nút đưa người dùng đi ĐĂNG NHẬP / QUÉT LẠI — tức là mất quyền, không phải hỏng.
-_HANH_DONG_XAC_THUC = frozenset({"dang_nhap_meta", "quet_qr"})
+_HANH_DONG_XAC_THUC = frozenset({"dang_nhap_meta", "quet_qr", "doi_token"})
 
 
 def trang_thai_ket_noi(*, status: str, muc: str, hanh_dong: str) -> str:

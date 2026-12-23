@@ -95,9 +95,11 @@ def test_ca_ba_duong_doc_deu_de_bi_mat_may_chu():
     for ham in (
         channel_accounts._zalo_personal_adapter,
         zalo_personal_webhook.zalo_personal_callback,
-        factory.AccountAdapterFactory.create,
+        factory.dung_adapter_native,
     ):
         assert "bo_sung_bi_mat_may_chu" in inspect.getsource(ham), ham.__qualname__
+    # Đường gửi/nhận đi qua hàm dựng chung ấy, không tự ghép credential nữa.
+    assert "dung_adapter_native(" in inspect.getsource(factory.AccountAdapterFactory.create)
 
 
 def test_loi_chu_ky_khong_con_bi_goi_la_sidecar_chua_chay():

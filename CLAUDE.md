@@ -8,7 +8,7 @@ không phải nhớ gõ prompt mở đầu — chỉ cần nói việc cần là
 ## Dự án này là gì
 
 Hệ thống **chăm sóc khách hàng (CSKH)** cho cửa hàng mỹ phẩm BLANICA: nhận
-tin đa kênh (Zalo, Facebook, Instagram, WhatsApp, webchat), tra tài
+tin đa kênh (Zalo, Facebook, Instagram, WhatsApp, Telegram, webchat), tra tài
 liệu công ty để trả lời **có căn cứ**, gọi công cụ khi cần số liệu thật, tự
 lên đơn, **chuyển cho người khi vượt thẩm quyền**.
 

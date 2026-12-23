@@ -574,6 +574,16 @@ async def lifespan(app: FastAPI):
     _nen(don_phien_loop())
     # Giữ kênh Zalo sống qua mọi lần restart — xem giu_phien_zalo_loop.
     _nen(giu_phien_zalo_loop())
+
+    # Telegram KÉO tin về (không có webhook), nên không có vòng này thì kênh
+    # nối xong, xác minh xanh, và không tin nào vào. Chưa có tài khoản
+    # Telegram nào thì mỗi nhịp chỉ là một truy vấn rỗng.
+    from agent.omnichannel.accounts.telegram_nhan_tin import vong_nhan_tin_telegram
+
+    async def log_telegram_error(error: str) -> None:
+        await db.log_event("telegram.vong_loi", error=error)
+
+    _nen(vong_nhan_tin_telegram(log_error=log_telegram_error))
     # Thử lại đơn kẹt `cho_dong_bo`. Vòng này tự bỏ qua khi ERP_GHI_DON tắt,
     # nên dựng nó vô điều kiện là an toàn — và có nó ngay từ đầu nghĩa là
     # ngày bật ghi đơn không phải nhớ bật thêm thứ gì.

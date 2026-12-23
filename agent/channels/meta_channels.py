@@ -48,6 +48,8 @@ def _error_detail(response: httpx.Response) -> str:
 
 
 class _MetaAdapter(ChannelAdapter):
+    DUNG_LAI_KHI_DOI_KHOA = True
+
     def __init__(
         self,
         *,

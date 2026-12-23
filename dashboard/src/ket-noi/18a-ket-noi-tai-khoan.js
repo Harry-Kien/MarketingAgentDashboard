@@ -16,7 +16,7 @@
 const SO_HIEN_SAN = 10;
 
 const KENH_META = ["facebook", "instagram", "whatsapp"];
-const KENH_KET_NOI = ["zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"];
+const KENH_KET_NOI = ["zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat", "telegram"];
 /* Adapter cũ đã gỡ khỏi mã nguồn ở TECH-04 — không cho phép kích hoạt lại. */
 const KN_ADAPTER_DA_GO = new Set(["zalocrm", "chatwoot"]);
 
@@ -235,6 +235,9 @@ function knMenuMuc(account, h) {
   if (noiKenh && account.channel === "zalo_personal") {
     muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR / Kết nối lại</button>`);
   }
+  if (suaKenh && account.channel === "telegram") {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>`);
+  }
   if (suaKenh && !laLegacyDaGo && ["loi", "can_xac_thuc"].includes(tt)) {
     if (KENH_META.includes(account.channel) && dn.meta) {
       muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>`);
@@ -321,6 +324,8 @@ function knChiTietTaiKhoan(account) {
       ? `<button type="button" class="btn btn--sm" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR</button>` : "",
     suaKenh && ["facebook", "instagram"].includes(account.channel) && account.status === "pending"
       ? `<button type="button" class="btn btn--sm" data-subwebhook="${esc(account.id)}">Nhận tin</button>` : "",
+    suaKenh && account.channel === "telegram"
+      ? `<button type="button" class="btn btn--sm${["loi", "can_xac_thuc"].includes(tt) ? " btn--primary" : ""}" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>` : "",
     suaKenh && ["loi", "can_xac_thuc"].includes(tt) && KENH_META.includes(account.channel) && dn.meta
       ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>' : "",
     suaKenh && ["loi", "can_xac_thuc"].includes(tt) && account.channel === "zalo_oa" && dn.zalo_oa
@@ -577,6 +582,14 @@ async function knXuLyClick(e) {
     const k = noiLai.dataset.knKetNoiLai;
     if (k === "meta") $("#btn-oauth-meta")?.click();
     else if (k === "zalo_oa") $("#btn-oauth-zalo-oa")?.click();
+    return;
+  }
+
+  const doiToken = e.target.closest("[data-kn-doi-token]");
+  if (doiToken) {
+    knDongChiTiet();
+    try { await knDoiTokenTelegram(doiToken.dataset.knDoiToken); }
+    catch (err) { toast(err.message, true); }
     return;
   }
 

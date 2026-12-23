@@ -90,7 +90,7 @@ MarketingAgentDashboard/
 | Đơn, kho và danh mục dùng chung | `agent/commerce/` |
 | Công việc, lịch, thông báo | `agent/operations/` |
 | Xác thực, phạm vi, privacy | `agent/security/` |
-| Provider kênh mới | `agent/channels/`, tuân theo `base.py` |
+| Provider kênh mới | `agent/channels/`, tuân theo `base.py`; khai vào `_NATIVE_ADAPTERS` (`factory.py`) là cả đường gửi/nhận lẫn nút xác minh cùng dùng được. Kênh kéo tin thì thêm vòng nền như `agent/omnichannel/accounts/telegram_nhan_tin.py` |
 | Tích hợp ERP hoặc vận chuyển | `agent/erp/` hoặc `agent/shipping/` |
 | Màn hình dashboard | Nhóm chức năng tương ứng trong `dashboard/src/` |
 | Helper giao diện dùng ở nhiều màn | `dashboard/src/nen/`, ưu tiên helper sẵn có |

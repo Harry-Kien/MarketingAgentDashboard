@@ -979,6 +979,9 @@ PLUGIN_MO_TA: dict[str, dict[str, Any]] = {
                           "su_kien": ["Tin nhắn mới (riêng và nhóm)"]}},
     "webchat": {"ten": "Chat trên website", "cach_noi": "Dán đoạn mã vào website",
                 "webhook": lambda: None},
+    # Kéo tin (getUpdates), không có địa chỉ webhook nào để dán ở đâu cả.
+    "telegram": {"ten": "Telegram", "cach_noi": "Tạo bot ở @BotFather, dán bot token",
+                 "webhook": lambda: None},
     "messenger": {"ten": "Messenger (kênh cũ, token trong .env)",
                   "cach_noi": "Token Trang trong .env",
                   "webhook": lambda: {"duong": "/webhook/messenger", "so": "messenger",

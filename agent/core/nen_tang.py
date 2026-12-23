@@ -25,6 +25,7 @@ THU_TU_NEN_TANG = (
     "instagram",
     "whatsapp",
     "webchat",
+    "telegram",
     "khong_ro",
 )
 
@@ -35,6 +36,7 @@ TEN_NEN_TANG: dict[str, str] = {
     "instagram": "Instagram",
     "whatsapp": "WhatsApp",
     "webchat": "Web chat",
+    "telegram": "Telegram",
     "khong_ro": "Chưa xác định",
 }
 
@@ -45,6 +47,7 @@ BI_DANH_NEN_TANG: dict[str, tuple[str, ...]] = {
     "instagram": ("instagram",),
     "whatsapp": ("whatsapp",),
     "webchat": ("webchat", "web", "webwidget"),
+    "telegram": ("telegram",),
     "khong_ro": ("khong_ro",),
 }
 

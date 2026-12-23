@@ -15,6 +15,7 @@ const CHANNEL_LABEL = {
   zalo_personal: "Zalo", zalo_oa: "Zalo OA",
   facebook: "Facebook", messenger: "Facebook", instagram: "Instagram",
   whatsapp: "WhatsApp", webchat: "Web chat", web: "Web chat",
+  telegram: "Telegram",
   khong_ro: "Chưa xác định",
 };
 
@@ -55,7 +56,7 @@ const NEN_TANG_MAU = {
   zalo: "zalo_personal", "zalo oa": "zalo_oa",
   facebook: "facebook", instagram: "instagram", whatsapp: "whatsapp",
   "web chat": "web", "chưa xác định": "plain",
-  email: "chatwoot", telegram: "chatwoot", sms: "chatwoot", line: "chatwoot", api: "chatwoot",
+  email: "chatwoot", telegram: "telegram", sms: "chatwoot", line: "chatwoot", api: "chatwoot",
 };
 
 function srcBadge(ch, nenTang, ...phu) {

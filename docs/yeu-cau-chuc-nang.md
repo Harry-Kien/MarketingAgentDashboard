@@ -857,7 +857,7 @@ Toàn repo: **470+** tệp test, **5000+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 61 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 683 |
+| Phi chức năng (Phần B) | 40 | 685 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

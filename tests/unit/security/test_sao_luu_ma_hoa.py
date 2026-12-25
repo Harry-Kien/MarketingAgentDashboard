@@ -100,6 +100,35 @@ def test_giu_n_ban_tinh_chung_hai_loai(kho, monkeypatch):
         "db-20261028-000000.sql.gz.cskh"]
 
 
+def test_ban_dat_ten_tay_khong_bi_coi_la_moi_nhat(kho):
+    """
+    Đo 26.12.2026: `db-truoc-nang-cap-2026-12-14` đứng sau `db-20261225-…`
+    khi xếp theo tên (chữ đứng sau số), nên `--thu-phuc-hoi` thử bản cũ 11
+    ngày rồi báo ĐẠT — xanh giả cho đúng bản cần phục hồi.
+    """
+    kho.mkdir()
+    for ten in ("db-truoc-nang-cap-2026-12-14.sql.gz", "db-20261215-192445.sql.gz",
+                "db-20261225-163631.sql.gz"):
+        (kho / ten).write_bytes(b"x")
+    assert sl.ban_db()[-1].name == "db-20261225-163631.sql.gz"
+
+
+def test_don_ban_cu_khong_dem_va_khong_xoa_ban_dat_ten_tay(kho, tmp_path, monkeypatch):
+    """Người tự giữ một mốc thì máy không được xoá nó, cũng không để nó chiếm chỗ bản mới."""
+    ngoai = tmp_path / "ngoai"
+    monkeypatch.setattr(sl.settings, "sao_luu_thu_muc_ngoai", str(ngoai))
+    tay = "db-truoc-nang-cap-2026-12-14.sql.gz.cskh"
+    for thu_muc in (kho, ngoai):
+        thu_muc.mkdir()
+        (thu_muc / tay).write_bytes(b"x")
+        for ngay in range(21, 26):
+            (thu_muc / f"db-202612{ngay}-000000.sql.gz.cskh").write_bytes(b"x")
+    assert sl.don_ban_cu(3) == 4
+    for thu_muc in (kho, ngoai):
+        assert {p.name for p in thu_muc.iterdir()} == {
+            tay, *(f"db-202612{ngay}-000000.sql.gz.cskh" for ngay in (23, 24, 25))}
+
+
 def test_moi_noi_doc_sao_luu_deu_hieu_ban_ma_hoa():
     """Bật mã hoá mà một chỗ chỉ tìm *.sql.gz là chỗ đó báo 'chưa có bản sao nào' — đỏ giả."""
     goc = Path(__file__).resolve().parents[3]

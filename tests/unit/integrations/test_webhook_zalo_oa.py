@@ -125,6 +125,21 @@ def test_timestamp_khac_la_chu_ky_lech():
     assert chu_ky_hop_le(_ky(ts="1"), APP, THAN, TS, SECRET) is False
 
 
+@pytest.mark.parametrize("header, ts", [
+    ("mac=\u00e9" + "a" * 63, TS),      # header HTTP giải mã latin-1: byte 0xE9 thành 'é'
+    ("mac=\u4e2d\u6587", TS),
+    ("mac=" + "a" * 64, "\ud800"),      # `timestamp` trong thân JSON là một surrogate lẻ
+])
+def test_chu_ky_hay_moc_thoi_gian_di_dang_la_TU_CHOI_chu_khong_no(header, ts):
+    """
+    Phép kiểm chữ ký phải trả lời được với MỌI đầu vào. Ném lỗi ở đây là route
+    trả 500 cho một yêu cầu chưa ai xác thực: người lạ tự tạo được "cửa hàng
+    hỏng" — Zalo thấy 5xx thì gửi lại, còn cổng nền tảng thì tính đó là một
+    lần hỏng của cửa hàng.
+    """
+    assert chu_ky_hop_le(header, APP, THAN, ts, SECRET) is False
+
+
 # ---------------------------------------------------------------
 #  Chi tiết hiện thực
 # ---------------------------------------------------------------

@@ -72,6 +72,9 @@ _MA_TAM_THOI = frozenset({401, 408, 429})
 # migration (lệnh `khoi_dong_lai` chờ tối đa 300 giây), ngắn hơn nhiều so với
 # ngưỡng nền tảng bỏ cuộc.
 NGAT_SAU_GIAY = 600
+# Lỗi nói rằng CỬA HÀNG không tới được (từ chối kết nối, quá hạn, đứt giữa
+# chừng). Lỗi ngoài nhóm này có thể do chính nội dung được chuyển gây ra.
+_LOI_MANG = (httpx.TransportError, OSError)
 _BANG_CHUNG_TOI_DA = 4096
 # Tệp xác thực tên miền của Zalo dài vài trăm byte. Trần rộng gấp trăm lần mà
 # vẫn đủ nhỏ để đường không đăng nhập này không thành chỗ đọc tệp to vào bộ nhớ.
@@ -228,7 +231,11 @@ class Cong:
             self.dem["cua_hang_hong"] += 1
             self._nk.ghi(logging.ERROR, ("khong_goi_duoc", ma, type(exc).__name__),
                          "cổng: không gọi được cửa hàng %s (%s)", ma, type(exc).__name__)
-            return self._khi_hong((ma, duong))
+            if da_kiem_nguoi_gui or isinstance(exc, _LOI_MANG):
+                return self._khi_hong((ma, duong))
+            # Chưa kiểm người gửi mà lỗi lại không phải lỗi mạng: không có gì
+            # nói cửa hàng hỏng, nên xin gửi lại mà KHÔNG đụng chuỗi hỏng.
+            return KetQua.GUI_LAI
         if ma_tra == 401 and not da_kiem_nguoi_gui:
             # Cổng chưa kiểm người gửi thì 401 này nói về NGƯỜI GỬI, không nói
             # gì về cửa hàng: ai biết mã OA cũng tạo ra được. Tính nó là "cửa
@@ -405,6 +412,11 @@ class Cong:
             return JSONResponse({"ok": True, "da_chuyen": 0})
         dau = {k: v for k, v in request.headers.items() if k.lower().startswith("x-zevent-")}
         dau["content-type"] = request.headers.get("content-type", "application/json")
+        if not all(v.isascii() and v.isprintable() for v in dau.values()):
+            # Đầu đi NGUYÊN VĂN sang cửa hàng. Giá trị ngoài ASCII thì thư viện
+            # gửi ném lỗi ngay tại cổng — trông y như "không gọi được cửa
+            # hàng" dù cửa hàng chưa hề được hỏi. Zalo thật chỉ gửi ASCII.
+            raise HTTPException(400, "Đầu của sự kiện Zalo không hợp lệ")
         return self._ket_qua([await self.chuyen(tuyen[0], tuyen[1], than, dau,
                                                 da_kiem_nguoi_gui=False)])
 

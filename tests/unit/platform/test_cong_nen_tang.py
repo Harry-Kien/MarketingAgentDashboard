@@ -287,6 +287,38 @@ def test_su_kien_zalo_gia_khong_xoa_duoc_chuoi_hong_dang_dem(tmp_path):
     assert _dem(cong)["cua_hang_ngat"] == 1
 
 
+@pytest.mark.parametrize("ten_dau", ["x-zevent-signature", "x-zevent-timestamp", "content-type"])
+def test_dau_zalo_ngoai_ascii_bi_tu_choi_truoc_khi_toi_cua_hang(tmp_path, ten_dau):
+    """
+    Đầu Zalo đi nguyên văn sang cửa hàng. Giá trị ngoài ASCII thì thư viện gửi
+    ném lỗi NGAY Ở CỔNG, trước khi cửa hàng được hỏi — và lỗi ấy từng được tính
+    là "không gọi được cửa hàng": người lạ bật được bộ ngắt bằng một cái đầu.
+    """
+    cong, _ = _cong_co_dong_ho(tmp_path, {})
+
+    r = cong.http.post("/webhook/native/zalo-oa", content=json.dumps({"oa_id": "oa-1"}).encode(),
+                       headers={ten_dau: "mac=\u00e9".encode("latin-1")})
+
+    assert r.status_code == 400
+    assert cong.da_gui == [] and cong.app.state.cong._hong_tu == {}
+
+
+def test_loi_khong_phai_mang_tren_duong_chua_kiem_nguoi_gui_khong_bat_bo_ngat(tmp_path):
+    """
+    Lớp thứ hai, cho thứ đầu vào chưa ai nghĩ tới: trên đường cổng chưa kiểm
+    người gửi, chỉ lỗi MẠNG mới là bằng chứng cửa hàng hỏng. Lỗi khác có thể do
+    chính nội dung người lạ gửi gây ra.
+    """
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": UnicodeEncodeError("ascii", "\u00e9", 0, 1, "thu")})
+
+    assert _zalo(cong).status_code == 503        # chưa giao được: vẫn xin gửi lại
+    gio[0] += cong_mod.NGAT_SAU_GIAY + 1
+    cong._tra = {"zalo-oa": ConnectionError("container đang khởi động lại")}
+
+    assert _zalo(cong).status_code == 503        # lần hỏng THẬT đầu tiên: được chờ, không bị bỏ
+    assert _dem(cong)["cua_hang_ngat"] == 0
+
+
 def test_duong_zalo_hong_keo_dai_khong_ngat_luon_duong_meta(tmp_path):
     cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": 503})
 

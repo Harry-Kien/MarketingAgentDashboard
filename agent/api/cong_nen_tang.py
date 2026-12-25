@@ -73,8 +73,10 @@ _MA_TAM_THOI = frozenset({401, 408, 429})
 # ngưỡng nền tảng bỏ cuộc.
 NGAT_SAU_GIAY = 600
 # Lỗi nói rằng CỬA HÀNG không tới được (từ chối kết nối, quá hạn, đứt giữa
-# chừng). Lỗi ngoài nhóm này có thể do chính nội dung được chuyển gây ra.
-_LOI_MANG = (httpx.TransportError, OSError)
+# chừng). Lỗi ngoài nhóm này có thể do chính nội dung được chuyển gây ra —
+# nên KHÔNG lấy cả `httpx.TransportError`: họ ấy gồm `LocalProtocolError` và
+# `UnsupportedProtocol`, tức là yêu cầu của CỔNG dựng sai, cửa hàng chưa được hỏi.
+_LOI_MANG = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError, OSError)
 _BANG_CHUNG_TOI_DA = 4096
 # Tệp xác thực tên miền của Zalo dài vài trăm byte. Trần rộng gấp trăm lần mà
 # vẫn đủ nhỏ để đường không đăng nhập này không thành chỗ đọc tệp to vào bộ nhớ.
@@ -412,8 +414,9 @@ class Cong:
             return JSONResponse({"ok": True, "da_chuyen": 0})
         dau = {k: v for k, v in request.headers.items() if k.lower().startswith("x-zevent-")}
         dau["content-type"] = request.headers.get("content-type", "application/json")
-        if not all(v.isascii() and v.isprintable() for v in dau.values()):
-            # Đầu đi NGUYÊN VĂN sang cửa hàng. Giá trị ngoài ASCII thì thư viện
+        if not all(v.isascii() and v.isprintable() and v == v.strip() for v in dau.values()):
+            # Đầu đi NGUYÊN VĂN sang cửa hàng. Giá trị ngoài ASCII, hoặc có
+            # khoảng trắng ở rìa, thì thư viện
             # gửi ném lỗi ngay tại cổng — trông y như "không gọi được cửa
             # hàng" dù cửa hàng chưa hề được hỏi. Zalo thật chỉ gửi ASCII.
             raise HTTPException(400, "Đầu của sự kiện Zalo không hợp lệ")

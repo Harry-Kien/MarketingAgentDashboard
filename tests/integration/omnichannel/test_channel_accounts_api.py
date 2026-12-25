@@ -285,3 +285,42 @@ def test_doi_khoa_kenh_web_cung_kiem_dia_chi_website():
     r = client.put(f"/api/channel-accounts/{tk}/credentials", json={
         "credentials": {"widget_secret": "x" * 43, "allowed_origins": ["https://khong co that"]}})
     assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ địa chỉ đích không nhận từ người dùng
+@pytest.mark.parametrize("khoa", ["api_base", "oauth_url", "sidecar_url"])
+def test_tao_tai_khoan_khong_nhan_dia_chi_dich_trong_credential(khoa):
+    """
+    Adapter đọc `api_base` / `oauth_url` từ credential để ghim máy giả lúc thử.
+    Nhận chúng qua API là cho người có quyền nối kênh trỏ adapter sang máy của
+    mình: lần gọi kế tiếp mang theo access token, và lượt làm mới Zalo OA mang
+    theo BÍ MẬT ỨNG DỤNG trong header `secret_key` — với ứng dụng dùng chung,
+    đó là bí mật của mọi cửa hàng.
+    """
+    app, _ = _app(logged_in=True)
+    r = TestClient(app).post("/api/channel-accounts", json={
+        "channel": "zalo_oa", "display_name": "OA", "capabilities": {}, "metadata": {},
+        "credentials": {"refresh_token": "r" * 40, khoa: "https://ke-xau.example"}})
+
+    assert r.status_code == 422, r.text
+    assert khoa in r.text and "máy chủ" in r.text
+
+
+@pytest.mark.parametrize("giu", [False, True])
+def test_doi_khoa_khong_nhan_dia_chi_dich_ke_ca_khi_giu_phan_con_lai(giu):
+    """
+    `giu_phan_con_lai` gộp với khoá ĐANG LƯU. Không chặn thì chỉ cần gửi mỗi
+    `api_base` là giữ nguyên token cũ (thứ người gửi không đọc được) và đổi nơi
+    nó được gửi tới.
+    """
+    app, _ = _app(logged_in=True)
+    client = TestClient(app)
+    tk = client.post("/api/channel-accounts", json={
+        "channel": "webchat", "display_name": "Web", "capabilities": {}, "metadata": {},
+        "credentials": {"widget_secret": "x" * 43, "allowed_origins": ["https://blanica.vn"]}}).json()["id"]
+
+    r = client.put(f"/api/channel-accounts/{tk}/credentials", json={
+        "credentials": {"api_base": "https://ke-xau.example"}, "giu_phan_con_lai": giu})
+
+    assert r.status_code == 422, r.text
+    assert "api_base" in r.text

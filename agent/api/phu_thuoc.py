@@ -33,6 +33,22 @@ async def nguoi_hien_tai(request: Request) -> dict | None:
     return await xac_thuc.doc_phien(request.cookies.get(TEN_COOKIE, ""))
 
 
+async def nguoi_neu_co(request: Request) -> dict | None:
+    """
+    Người đang đăng nhập NẾU CÓ — cho đường miễn đăng nhập mà vẫn cần biết ai.
+
+    Lượt quay về sau OAuth là trình duyệt của người dùng được nền tảng chuyển
+    hướng tới, nên cookie phiên CÓ đi theo (SameSite=Lax cho điều hướng cấp
+    cao nhất). Đường ấy được miễn chốt đăng nhập để trả được một TRANG giải
+    thích thay vì JSON 401, không phải vì nó không cần biết ai đang mở.
+
+    Hàm riêng, ổn định — cùng lý do với `nguoi_da_dang_nhap`: test ghi đè
+    đúng một chỗ.
+    """
+    nguoi = getattr(request.state, "nguoi", None)
+    return nguoi if nguoi is not None else await nguoi_hien_tai(request)
+
+
 async def bat_buoc_dang_nhap(request: Request) -> dict:
     nguoi = await nguoi_hien_tai(request)
     if nguoi is None:

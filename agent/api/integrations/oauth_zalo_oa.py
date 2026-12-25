@@ -47,14 +47,15 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from agent.core.tls import ngu_canh_tls
 from agent import cau_hinh_dong, db
 from agent.config import settings
 
-from agent.api.phu_thuoc import can_quyen
+from agent.api.integrations.oauth_meta import _goc_dashboard
+from agent.api.phu_thuoc import can_quyen, nguoi_neu_co
 from agent.omnichannel.accounts import cong_nen_tang
 
 router = APIRouter(prefix="/api/connect/zalo-oa", tags=["oauth-zalo-oa"])
@@ -77,21 +78,35 @@ class KhoPKCE:
     """
 
     def __init__(self) -> None:
-        # state -> (hạn, user_id, code_verifier, vân tay cấu hình lúc bắt đầu)
-        self._cho: dict[str, tuple[float, Any, str, str]] = {}
+        # state -> (hạn, user_id, code_verifier, vân tay cấu hình lúc bắt đầu,
+        #           gốc dashboard người ấy đang mở)
+        self._cho: dict[str, tuple[float, Any, str, str, str]] = {}
 
     def _don(self) -> None:
         bay_gio = time.time()
-        for s in [s for s, (han, _, _, _) in self._cho.items() if han < bay_gio]:
+        for s in [s for s, muc in self._cho.items() if muc[0] < bay_gio]:
             self._cho.pop(s, None)
 
-    def tao(self, user_id: Any, *, van_tay: str = "") -> tuple[str, str]:
+    def tao(self, user_id: Any, *, van_tay: str = "", goc: str = "") -> tuple[str, str]:
         """Trả `(state, code_challenge)` và nhớ verifier, actor, dấu vân tay cấu hình."""
         self._don()
         state = secrets.token_urlsafe(32)
         verifier = secrets.token_urlsafe(48)
-        self._cho[state] = (time.time() + STATE_SONG_GIAY, user_id, verifier, van_tay)
+        self._cho[state] = (time.time() + STATE_SONG_GIAY, user_id, verifier, van_tay, goc)
         return state, thach_thuc_tu(verifier)
+
+    def xem(self, state: str) -> tuple[Any, str] | None:
+        """
+        `(user_id, gốc dashboard)` mà KHÔNG tiêu lượt.
+
+        Để kiểm đúng người trước khi dùng: trình duyệt quay về ở tên miền
+        không mang phiên thì còn phải được đưa sang nơi có phiên, với chính
+        lượt này.
+        """
+        muc = self._cho.get(state or "")
+        if muc is None or muc[0] < time.time():
+            return None
+        return muc[1], muc[4]
 
     def nhan_kem_van_tay(self, state: str) -> tuple[Any, str, str]:
         """Lấy `(user_id, verifier, van_tay)` và XOÁ."""
@@ -218,6 +233,7 @@ def _trang(tieu_de: str, than: str) -> HTMLResponse:
 
 @router.get("/start")
 async def zalo_oa_start(
+    request: Request,
     user: dict = Depends(can_quyen("kenh.noi")),
 ) -> dict[str, Any]:
     """
@@ -233,7 +249,7 @@ async def zalo_oa_start(
     app_id, secret = _app_id_va_secret()
     redirect_uri = _dia_chi_quay_ve()
     vt = _van_tay_cau_hinh(app_id, secret, redirect_uri)
-    state, thach_thuc = _KHO.tao(user["id"], van_tay=vt)
+    state, thach_thuc = _KHO.tao(user["id"], van_tay=vt, goc=_goc_dashboard(request))
     if cong_nen_tang.dung_cho("zalo-oa"):
         state = cong_nen_tang.boc_state(state)
     return {"url": dung_url_cap_quyen(
@@ -387,19 +403,65 @@ async def _luu_tai_khoan(*, oa_id: str, ten: str, refresh_token: str,
     return moi.id, True
 
 
+async def _chi_nguoi_bat_dau(request: Request, nguoi: dict | None,
+                             code: str, state: str) -> Response | None:
+    """
+    None nếu trình duyệt đang quay về là của ĐÚNG người đã bấm nút nối.
+
+    `state` chỉ chứng minh lượt này do ta phát ra. Nó không chứng minh ai đang
+    cầm trình duyệt: người có quyền nối kênh ở cửa hàng này lấy link cấp quyền
+    rồi gửi cho chủ một OA khác, và cái bấm "Cho phép" của người ấy nối OA CỦA
+    HỌ vào đây. Qua cổng nền tảng, hai bên là hai cửa hàng khác nhau.
+
+    Cookie phiên là SameSite=Lax nên đi theo lượt chuyển hướng từ Zalo. Nó chỉ
+    vắng khi dashboard đang mở ở địa chỉ khác tên miền công khai (127.0.0.1):
+    khi ấy đưa trình duyệt về đúng nơi đó, CHƯA tiêu lượt. `goc` chỉ có thể là
+    máy nội bộ hoặc chính tên miền công khai (`_goc_dashboard`), nên đây không
+    phải chuyển hướng mở.
+    """
+    ma_state = cong_nen_tang.mo_state(state)
+    bat_dau = _KHO.xem(ma_state)
+    if bat_dau is None:
+        _KHO.nhan_kem_van_tay(ma_state)        # ném 400 với câu "hết hạn" sẵn có
+        return None
+    nguoi_bat_dau, goc = bat_dau
+    if nguoi is not None and str(nguoi.get("id")) == str(nguoi_bat_dau):
+        return None
+    day = f"{request.url.scheme}://{request.url.netloc}"
+    if nguoi is None and goc and goc != day:
+        return RedirectResponse(
+            f"{goc}{router.prefix}/callback?" + urlencode({"code": code, "state": state}),
+            status_code=303)
+    # Đốt lượt: link đã tới tay người khác thì không để nó còn dùng được.
+    _KHO.nhan_kem_van_tay(ma_state)
+    await db.log_event("zalo_oa.oauth_khong_dung_nguoi", actor=str(nguoi_bat_dau),
+                       co_phien=nguoi is not None)
+    trang = _trang(
+        "Lượt nối này không thuộc phiên đăng nhập của bạn",
+        "<p><b>Không có OA nào bị nối.</b> Lượt cấp quyền phải kết thúc trên đúng "
+        "trình duyệt đã bấm <b>Nối Zalo OA</b>, khi còn đang đăng nhập dashboard.</p>"
+        "<p>Mở dashboard bằng địa chỉ công khai của cửa hàng, đăng nhập, rồi bấm "
+        "<b>Nối Zalo OA</b> lần nữa. Nếu bạn nhận link này từ người khác thì đóng "
+        "cửa sổ lại — đừng cấp quyền OA của mình qua link người khác gửi.</p>")
+    trang.status_code = 403
+    return trang
+
+
 @router.get("/callback")
 async def zalo_oa_callback(
+    request: Request,
     code: str = Query(default=""),
     state: str = Query(default=""),
     error: str = Query(default=""),
-) -> HTMLResponse:
+    nguoi: dict | None = Depends(nguoi_neu_co),
+) -> Response:
     """
-    Zalo gọi vào đây sau khi người dùng cấp quyền.
+    Zalo đưa trình duyệt của người dùng về đây sau khi họ cấp quyền.
 
-    KHÔNG đòi đăng nhập dashboard: Zalo gọi tới và không mang cookie phiên
-    của ta. Chốt thay thế là `state` dùng một lần, sinh ra ở `/start` — nơi
-    VẪN đòi quyền `kenh.noi`. Không có state hợp lệ thì callback từ chối,
-    nên mở đường này không mở thêm quyền gì.
+    Miễn chốt đăng nhập của middleware để trả được một TRANG giải thích (và
+    để đưa trình duyệt về nơi đang mở dashboard), KHÔNG phải vì nó không cần
+    biết ai đang mở: `state` dùng một lần chứng minh lượt này do `/start` phát
+    ra, và `_chi_nguoi_bat_dau` buộc nó với đúng người đã bấm nút.
     """
     if error:
         return _trang("Chưa nối được",
@@ -408,6 +470,9 @@ async def zalo_oa_callback(
         return _trang("Chưa nối được",
                       "<p>Zalo không trả về mã cấp quyền.</p>")
 
+    tu_choi = await _chi_nguoi_bat_dau(request, nguoi, code, state)
+    if tu_choi is not None:
+        return tu_choi
     nguoi_bam, verifier, vt_bat_dau = _KHO.nhan_kem_van_tay(cong_nen_tang.mo_state(state))
     try:
         await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_ZALO)

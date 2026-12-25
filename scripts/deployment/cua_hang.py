@@ -383,6 +383,9 @@ _DEM_CONG_BAO_DONG = {
                    "giữ nó đang tạm dừng",
     "cua_hang_hong": "cửa hàng không trả lời, trả 5xx, hoặc không nhận chữ ký của cổng — chạy "
                      "`cua_hang kiem`, và `cong noi <mã>` nếu vừa đổi bí mật ứng dụng",
+    "cua_hang_ngat": "một cửa hàng hỏng liên tục quá lâu nên cổng THÔI xin nền tảng gửi lại cho "
+                     "nó — tin của nó đang mất. Cửa hàng nào: docker logs cskh-cong; rồi "
+                     "`cua_hang kiem` và `cong noi <mã>`",
     "chu_ky_sai": "cổng từ chối webhook Meta (401): cổng chưa có CONG_META_APP_SECRET, bí mật "
                   "lệch với ứng dụng thật (sửa .env.nen rồi `cong bat`), hoặc không phải Meta "
                   "gửi — lý do từng lần: docker logs cskh-cong",

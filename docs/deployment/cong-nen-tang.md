@@ -139,6 +139,7 @@ lần cổng khởi động gần nhất.
 | `da_chuyen` | đã giao cho cửa hàng |
 | `khong_tuyen` | webhook của Trang/OA chưa cửa hàng nào khai, hoặc cửa hàng giữ nó đang tạm dừng — **tin không được giao** |
 | `cua_hang_hong` | cửa hàng không trả lời, trả 5xx, quá tải, hoặc **không nhận chữ ký của cổng** (bí mật ứng dụng hai bên lệch nhau) — cổng đã báo nền tảng gửi lại |
+| `cua_hang_ngat` | một cửa hàng hỏng **liên tục quá 10 phút**: cổng vẫn thử giao nhưng THÔI báo nền tảng gửi lại thay cho nó, để lô chung không kéo webhook của các cửa hàng khác vào vòng gửi lại. Tin của cửa hàng ấy trong lúc này **mất** — `docker logs cskh-cong` nói cửa hàng nào; chạy `cua_hang kiem`, và `cong noi <mã>` nếu vừa đổi bí mật ứng dụng |
 | `cua_hang_tu_choi` | cửa hàng trả 4xx khác (tài khoản vừa tắt, sự kiện không hợp lệ) |
 | `khong_ho_tro` | loại sự kiện cổng không chia (ví dụ WhatsApp) |
 | `chu_ky_sai` | webhook Meta mang chữ ký không khớp — cổng trả 401. Tăng đều là `CONG_META_APP_SECRET` gõ sai hoặc đã đổi phía Meta: **mọi** tin Meta đang bị từ chối |

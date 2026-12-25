@@ -38,7 +38,7 @@ from agent import cau_hinh_dong, ket_noi_tich_hop as kn, nhat_ky
 from agent.api.administration import cai_dat_api
 from agent.api.integrations import channel_accounts, ket_noi_tich_hop as api_kn
 from agent.api.integrations import oauth_meta, oauth_zalo_oa, zalo_oa_webhook
-from agent.api import routes
+from agent.api import phu_thuoc, routes
 from agent.channels import webhook_app_meta
 from agent.config import settings
 from agent.security.credential_vault import CredentialVault
@@ -150,11 +150,11 @@ def _tao_client(quyen: tuple[str, ...] = ("cau_hinh.doc", "cau_hinh.sua", "kenh.
     app.include_router(channel_accounts.router)
     app.include_router(oauth_meta.router)
     app.include_router(oauth_zalo_oa.router)
-    app.dependency_overrides[routes.nguoi_da_dang_nhap] = lambda: {
-        "id": str(uuid4()),
-        "ten_dang_nhap": "admin_kn022",
-        "quyen": list(quyen),
-    }
+    # MỘT người cho cả phiên: lượt quay về sau OAuth chỉ nhận đúng người đã bấm
+    # nút, nên id sinh lại mỗi request là mỗi request một người khác nhau.
+    nguoi = {"id": str(uuid4()), "ten_dang_nhap": "admin_kn022", "quyen": list(quyen)}
+    app.dependency_overrides[routes.nguoi_da_dang_nhap] = lambda: nguoi
+    app.dependency_overrides[phu_thuoc.nguoi_neu_co] = lambda: nguoi
     return TestClient(app)
 
 

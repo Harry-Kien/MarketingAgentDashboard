@@ -212,13 +212,19 @@ async def test_bat_dau_dang_nhap_zalo_oa_boc_state_va_callback_bo_tien_to(qua_co
     monkeypatch.setattr(oauth_zalo_oa, "_doi_token", doi_ma)
     monkeypatch.setattr(oauth_zalo_oa.db, "log_event", khong_lam_gi)
 
-    url = (await oauth_zalo_oa.zalo_oa_start(user={"id": "u1"}))["url"]
+    from starlette.requests import Request
+
+    yeu_cau = Request({"type": "http", "method": "GET", "path": "/", "query_string": b"",
+                       "scheme": "https", "server": ("shopa.vi-du.vn", 443),
+                       "headers": [(b"host", b"shopa.vi-du.vn")]})
+    url = (await oauth_zalo_oa.zalo_oa_start(request=yeu_cau, user={"id": "u1"}))["url"]
     q = parse_qs(urlsplit(url).query)
     (state,) = q["state"]
     assert state.startswith("shopa.") and q["redirect_uri"] == ["https://noi.vi-du.vn/noi/zalo-oa/callback"]
 
     with pytest.raises(oauth_zalo_oa.HTTPException) as loi:
-        await oauth_zalo_oa.zalo_oa_callback(code="ma", state=state, error="")
+        await oauth_zalo_oa.zalo_oa_callback(
+            request=yeu_cau, code="ma", state=state, error="", nguoi={"id": "u1"})
 
     # Tới được bước đổi mã = state đã bọc được nhận ra. Không bóc tiền tố thì
     # dừng ở 400 "lượt cấp quyền không hợp lệ" và không bao giờ tới đây.

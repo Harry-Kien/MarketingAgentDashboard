@@ -494,7 +494,8 @@ def test_trang_thai_cong_in_moi_bo_dem_ke_ca_bo_dem_chua_tung_biet():
     assert "bo_dem_moi_tinh=7" in "\n".join(dong) and hong == []
 
 
-@pytest.mark.parametrize("ten", ["khong_tuyen", "cua_hang_hong", "chu_ky_sai", "khoa_sai", "mat_so"])
+@pytest.mark.parametrize("ten", ["khong_tuyen", "cua_hang_hong", "cua_hang_ngat", "chu_ky_sai",
+                                 "khoa_sai", "mat_so"])
 def test_trang_thai_cong_bo_dem_hong_khac_0_la_bao_dong(ten):
     tt = _tt()
     tt["dem"][ten] = 2

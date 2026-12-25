@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from agent.cong_nen_tang.bang_tuyen import BangTuyen
 from agent.cong_nen_tang.so_cua_hang import SoCuaHang
+import agent.api.cong_nen_tang as cong_mod
 from agent.api.cong_nen_tang import CauHinhCong, tao_ung_dung
 
 REPO = Path(__file__).resolve().parents[3]
@@ -183,6 +184,53 @@ def test_cua_hang_qua_tai_tam_thoi_thi_cung_bao_gui_lai(tmp_path, ma_tra):
     cong.khai("shopa", [("facebook", "100", META)])
 
     assert cong.meta(_lo("100")).status_code == 503
+
+
+def test_mot_cua_hang_hong_KEO_DAI_khong_bat_nen_tang_gui_lai_mai_cho_moi_cua_hang(tmp_path, caplog):
+    """
+    Lô của Meta chở tin của NHIỀU cửa hàng, và 503 là cho cả lô. Một cửa hàng
+    hỏng mãi (đổi bí mật mà sót `cong noi`: 401 vĩnh viễn) thì cổng trả 503 mãi,
+    Meta gửi lại mãi rồi tắt webhook của CẢ ứng dụng — tức là của mọi cửa hàng.
+    Quá hạn chờ thì cổng thôi xin gửi lại THAY cho cửa hàng ấy, và phải kêu.
+    """
+    cong = _Cong(tmp_path, tra={"shopa": 401})
+    cong.khai("shopa", [("facebook", "100", META)])
+    cong.khai("shopb", [("facebook", "200", META)])
+    lop = cong.app.state.cong
+    gio = [1000.0]
+    lop._dong_ho = lambda: gio[0]
+
+    assert cong.meta(_lo("100", "200")).status_code == 503      # hỏng thoáng qua: vẫn xin gửi lại
+    gio[0] += cong_mod.NGAT_SAU_GIAY - 1
+    assert cong.meta(_lo("100", "200")).status_code == 503      # chưa quá hạn
+
+    gio[0] += 2
+    with caplog.at_level(logging.ERROR):
+        r = cong.meta(_lo("100", "200"))
+
+    assert r.status_code == 200 and r.json()["da_chuyen"] == 1   # shopb vẫn nhận, Meta thôi gửi lại
+    assert _dem(cong)["cua_hang_ngat"] == 1
+    assert _dong(caplog, "shopa") and _dong(caplog, "cong noi")
+
+
+def test_cua_hang_len_lai_thi_het_ngat_va_lan_hong_sau_lai_duoc_cho(tmp_path):
+    cong = _Cong(tmp_path, tra={"shopa": 503})
+    cong.khai("shopa", [("facebook", "100", META)])
+    lop = cong.app.state.cong
+    gio = [1000.0]
+    lop._dong_ho = lambda: gio[0]
+
+    cong.meta(_lo("100"))
+    gio[0] += cong_mod.NGAT_SAU_GIAY + 1
+    assert cong.meta(_lo("100")).status_code == 200              # đang ngắt
+    # Cổng VẪN thử giao mỗi lần — không thử thì không bao giờ biết nó đã lên lại.
+    assert len(cong.da_gui) == 2
+
+    cong._tra["shopa"] = 200
+    assert cong.meta(_lo("100")).json()["da_chuyen"] == 1
+
+    cong._tra["shopa"] = 503
+    assert cong.meta(_lo("100")).status_code == 503              # hỏng MỚI: lại được chờ
 
 
 def test_cua_hang_tu_choi_4xx_thi_khong_bat_meta_gui_lai(tmp_path):

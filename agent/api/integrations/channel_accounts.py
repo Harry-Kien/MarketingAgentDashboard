@@ -94,6 +94,22 @@ def _loi_goc_website(goc: Any) -> str | None:
     return None
 
 
+# Adapter đọc mấy khoá này từ credential để ghim máy giả lúc thử (có test giữ).
+# Chúng KHÔNG được đi vào qua API: người có quyền nối kênh sẽ trỏ adapter sang
+# máy của mình, và lần gọi kế tiếp mang theo access token; lượt làm mới Zalo OA
+# còn mang BÍ MẬT ỨNG DỤNG trong header `secret_key` — với ứng dụng dùng chung
+# qua cổng nền tảng, đó là bí mật của mọi cửa hàng. Đích do máy chủ quyết.
+_KHOA_DIA_CHI_DICH = frozenset({"api_base", "oauth_url", "sidecar_url"})
+
+
+def _tu_choi_dia_chi_dich(credentials: dict[str, Any] | None) -> None:
+    la = sorted(_KHOA_DIA_CHI_DICH & {str(k) for k in (credentials or {})})
+    if la:
+        raise HTTPException(
+            422, f"Không nhận {', '.join(la)} trong thông tin kết nối: địa chỉ của nền tảng do "
+                 "máy chủ quyết, không nhập từ màn Kết nối.")
+
+
 def _kiem_goc_webchat(channel: Channel, credentials: dict[str, Any] | None) -> None:
     """
     Kênh web chỉ mở khung chat trên ĐÚNG những website khai trong `allowed_origins`.
@@ -314,6 +330,7 @@ async def create_account(
     # Bắt lỗi DÁN NHẦM Ô ngay tại đây, khi người dùng còn đang nhìn form.
     # Để tới lúc gọi provider thì thông điệp là 'Invalid secret key' —
     # đúng, nhưng không nói được rằng họ dán nhầm ô nào.
+    _tu_choi_dia_chi_dich(body.credentials)
     try:
         kiem_hinh_dang(body.channel.value, body.credentials)
     except HinhDangSai as exc:
@@ -626,6 +643,7 @@ async def rotate_credentials(
     # Đường này QUAN TRỌNG HƠN đường tạo mới: nó chính là đường người ta
     # dùng để SỬA một credential dán nhầm. Không kiểm ở đây thì họ sửa,
     # dán nhầm y hệt lần nữa, và lại nhận đúng một thông điệp vô nghĩa.
+    _tu_choi_dia_chi_dich(body.credentials)
     try:
         kiem_hinh_dang(account.channel.value, body.credentials)
     except HinhDangSai as exc:
@@ -639,6 +657,9 @@ async def rotate_credentials(
         # đó sai chữ ký, tin khách bị từ chối im lặng trong khi tài khoản vừa
         # chuyển xanh. Ô để trống = giữ giá trị đang lưu.
         cu = await _loader(repository).load(account_id) or {}
+        # Bỏ cả địa chỉ đích ĐÃ LƯU từ trước khi có chốt trên: giữ nó lại là
+        # gộp một khoá mới vào đúng cái đích không ai còn kiểm.
+        cu = {k: v for k, v in cu.items() if k not in _KHOA_DIA_CHI_DICH}
         moi = {**cu, **{k: v for k, v in body.credentials.items() if v not in (None, "")}}
 
     try:

@@ -24,6 +24,7 @@ import enum
 import hmac
 import json
 import logging
+import time
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -63,6 +64,14 @@ URL_HO_SO_ZALO_OA = "https://openapi.zalo.me/v2.0/oa/getoa"
 # (đổi bí mật mà chưa nối lại cửa hàng). Coi là "xong" thì tin mất cho tới khi
 # có người để ý; báo gửi lại thì sửa xong tin vẫn về.
 _MA_TAM_THOI = frozenset({401, 408, 429})
+# Một cửa hàng hỏng LIÊN TỤC quá ngần này thì cổng thôi xin nền tảng gửi lại
+# thay cho nó. Lô webhook chở tin của nhiều cửa hàng và mã 5xx là cho cả lô:
+# một cửa hàng 401 vĩnh viễn (đổi bí mật mà sót `cong noi`) sẽ kéo cả ứng dụng
+# vào vòng gửi lại, và nền tảng tắt webhook của ứng dụng khi lỗi kéo dài — tức
+# là của MỌI cửa hàng. Mười phút: dài hơn một lần dựng lại container có chạy
+# migration (lệnh `khoi_dong_lai` chờ tối đa 300 giây), ngắn hơn nhiều so với
+# ngưỡng nền tảng bỏ cuộc.
+NGAT_SAU_GIAY = 600
 _BANG_CHUNG_TOI_DA = 4096
 # Tệp xác thực tên miền của Zalo dài vài trăm byte. Trần rộng gấp trăm lần mà
 # vẫn đủ nhỏ để đường không đăng nhập này không thành chỗ đọc tệp to vào bộ nhớ.
@@ -164,12 +173,36 @@ class Cong:
         # thứ cổng TỪ CHỐI (401, 503). Không có số này thì "không ai nhận",
         # "mọi webhook đang bị từ chối" và "không ai nhắn" trông y hệt nhau.
         self.dem = {"da_chuyen": 0, "khong_tuyen": 0, "khong_ho_tro": 0,
-                    "cua_hang_tu_choi": 0, "cua_hang_hong": 0,
+                    "cua_hang_tu_choi": 0, "cua_hang_hong": 0, "cua_hang_ngat": 0,
                     "chu_ky_sai": 0, "khong_chu_ky": 0, "khoa_sai": 0, "mat_so": 0}
         # Cổng chạy với `--no-access-log` (dòng truy cập mang mã cấp quyền
         # OAuth), nên dòng tự ghi ở đây là dấu vết DUY NHẤT của một lần từ
         # chối. Ghi thưa: phần lớn đường dưới đây ai cũng gõ vào được.
         self._nk = NhatKyThua(logger)
+        # Cửa hàng -> lúc bắt đầu chuỗi hỏng CHƯA đứt. Trong bộ nhớ là đủ: cổng
+        # khởi động lại thì mỗi cửa hàng được chờ lại từ đầu, đúng ý.
+        self._hong_tu: dict[str, float] = {}
+        self._dong_ho: Callable[[], float] = time.monotonic
+
+    def _khi_hong(self, ma: str) -> KetQua:
+        """
+        Cửa hàng vừa không nhận: xin gửi lại, TRỪ KHI nó đã hỏng quá hạn chờ.
+
+        Cổng vẫn thử giao mỗi lần (không thử thì không biết nó đã lên lại);
+        thứ đổi đi chỉ là câu trả lời cho nền tảng. Tin của cửa hàng ấy trong
+        lúc ngắt KHÔNG được gửi lại — nên phải đếm riêng và ghi ở mức ERROR.
+        """
+        bay_gio = self._dong_ho()
+        tu = self._hong_tu.setdefault(ma, bay_gio)
+        if bay_gio - tu <= NGAT_SAU_GIAY:
+            return KetQua.GUI_LAI
+        self.dem["cua_hang_ngat"] += 1
+        self._nk.ghi(logging.ERROR, ("ngat", ma),
+                     "cổng: cửa hàng %s hỏng liên tục quá %d giây — THÔI xin nền tảng gửi lại "
+                     "cho nó để không kéo webhook của các cửa hàng khác; tin của nó đang KHÔNG "
+                     "được giao. Chạy `cua_hang kiem`, và `cua_hang cong noi <mã>` nếu vừa đổi "
+                     "bí mật ứng dụng", ma, NGAT_SAU_GIAY)
+        return KetQua.BO
 
     async def chuyen(self, ma: str, duong: str, than: bytes, dau: dict[str, str]) -> KetQua:
         ch = self.so.tim(ma)
@@ -186,11 +219,13 @@ class Cong:
             self.dem["cua_hang_hong"] += 1
             self._nk.ghi(logging.ERROR, ("khong_goi_duoc", ma, type(exc).__name__),
                          "cổng: không gọi được cửa hàng %s (%s)", ma, type(exc).__name__)
-            return KetQua.GUI_LAI
+            return self._khi_hong(ma)
         if ma_tra >= 500 or ma_tra in _MA_TAM_THOI:
             self.dem["cua_hang_hong"] += 1
             self._nk.ghi(logging.ERROR, ("hong", ma, ma_tra), "cổng: cửa hàng %s trả %s", ma, ma_tra)
-            return KetQua.GUI_LAI
+            return self._khi_hong(ma)
+        # Cửa hàng đã TRẢ LỜI (kể cả từ chối): chuỗi hỏng đứt ở đây.
+        self._hong_tu.pop(ma, None)
         if ma_tra >= 400:
             self.dem["cua_hang_tu_choi"] += 1
             self._nk.ghi(logging.WARNING, ("tu_choi", ma, ma_tra, duong),

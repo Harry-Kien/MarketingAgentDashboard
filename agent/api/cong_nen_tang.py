@@ -397,7 +397,7 @@ class Cong:
         self._can_so()
         try:
             payload = json.loads(than)
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, RecursionError):   # RecursionError: JSON lồng rất sâu
             payload = None
         if not isinstance(payload, dict):
             raise HTTPException(400, "Payload Zalo không phải JSON")

@@ -110,10 +110,13 @@ def moc_thoi_gian_co_the(raw_body: bytes, header_ts: str) -> list[str]:
     ra: list[str] = []
     try:
         than = json.loads(raw_body or b"{}")
-    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):
+        # RecursionError: JSON lồng rất sâu, ai cũng gửi được trước chữ ký.
         return []
-    if isinstance(than, dict) and than.get("timestamp") is not None:
-        ra.append(str(than["timestamp"]))
+    # Chỉ chuỗi và số: `str()` của một danh sách lồng sâu cũng tràn đệ quy.
+    moc = than.get("timestamp") if isinstance(than, dict) else None
+    if isinstance(moc, (str, int)) and not isinstance(moc, bool):
+        ra.append(str(moc))
     if header_ts and header_ts not in ra:
         ra.append(header_ts)
     return ra

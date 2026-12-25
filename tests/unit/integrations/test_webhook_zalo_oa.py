@@ -193,3 +193,18 @@ def test_route_da_duoc_gan_vao_app():
 
     spec = get_openapi(title="x", version="1", routes=m.app.routes)
     assert "/webhook/native/zalo-oa/{account_id}" in spec["paths"]
+
+
+@pytest.mark.parametrize("than", [
+    b'{"timestamp":' + b"[" * 200_000 + b"]" * 200_000 + b"}",   # bộ đọc JSON tràn đệ quy
+    b'{"timestamp":' + b"[" * 900 + b"]" * 900 + b"}",           # đọc được, str() có thể tràn
+    b'{"timestamp":{"a":1}}',
+    b'{"timestamp":true}',
+], ids=["tran_de_quy", "long_sau", "doi_tuong", "logic"])
+def test_moc_thoi_gian_long_sau_hay_khong_phai_so_la_tu_choi(than):
+    """
+    Ai biết mã OA cũng gửi được thân này. Ném lỗi là 500, và cổng nền tảng
+    hiểu 500 là "cửa hàng hỏng" — người lạ bật được bộ ngắt của nó.
+    """
+    from agent.api.integrations.zalo_oa_webhook import moc_thoi_gian_co_the
+    assert moc_thoi_gian_co_the(than, "") == []

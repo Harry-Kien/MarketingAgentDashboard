@@ -104,6 +104,7 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 */5 * * * * root cd $GOC && python3 -m scripts.cua_hang kiem --sua >> /var/log/cskh-canh.log 2>&1
 0 2 * * *   root cd $GOC && python3 -m scripts.cua_hang sao_luu --tat-ca >> /var/log/cskh-sao-luu.log 2>&1
+0 3 * * *   root cd $GOC && python3 -m scripts.cua_hang quet_han >> /var/log/cskh-canh.log 2>&1
 CRON
 if [ -n "$ERP_TEN_MIEN" ]; then
   echo "20 2 * * *  root cd $GOC && python3 -m scripts.cua_hang erp sao_luu >> /var/log/cskh-sao-luu.log 2>&1" >> /etc/cron.d/cskh

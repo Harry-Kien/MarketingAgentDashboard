@@ -41,7 +41,10 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
+
+from scripts.deployment import han_goi
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -552,8 +555,12 @@ def dat_goi_env(env: str, goi: str) -> str:
     if goi not in GOI:
         raise LoiCuaHang(f"Không có gói {goi!r}. Có: {', '.join(GOI)}")
     k, nv, ai = GOI[goi]
-    moi = {"GOI_CUOC": goi, "GIOI_HAN_KENH": str(k), "GIOI_HAN_NHAN_VIEN": str(nv),
-           "GIOI_HAN_HOI_THOAI_AI_THANG": str(ai)}
+    return _dat_env(env, {"GOI_CUOC": goi, "GIOI_HAN_KENH": str(k),
+                          "GIOI_HAN_NHAN_VIEN": str(nv),
+                          "GIOI_HAN_HOI_THOAI_AI_THANG": str(ai)})
+
+
+def _dat_env(env: str, moi: dict[str, str]) -> str:
     dong = env.splitlines()
     for khoa, gia_tri in moi.items():
         vi_tri = [i for i, d in enumerate(dong) if d.startswith(f"{khoa}=")]
@@ -607,6 +614,11 @@ CREATE TABLE IF NOT EXISTS cua_hang (
     tao_luc     TIMESTAMPTZ NOT NULL DEFAULT now(),
     cap_nhat_luc TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Hạn dùng (26.12.2026). NULL = không có hạn: cửa hàng có từ trước phải chạy
+-- như cũ, không được tự nhiên hết hạn vì nền tảng vừa cập nhật.
+ALTER TABLE cua_hang ADD COLUMN IF NOT EXISTS het_han DATE;
+ALTER TABLE cua_hang ADD COLUMN IF NOT EXISTS nhac_han TEXT;
+ALTER TABLE cua_hang ADD COLUMN IF NOT EXISTS dung_vi_han BOOLEAN NOT NULL DEFAULT false;
 """
 
 
@@ -755,6 +767,7 @@ class MatPhang:
         noi = self._chuan_bi(ma, ten_mien, gcp_khoa, noi_cong=True, nhan_env=_NHAN_CONG)
 
         self._dang_ky(ma, ten, ten_mien)
+        self._ghi_han(ma, han_goi.hom_nay() + timedelta(days=han_goi.NGAY_DUNG_THU))
         # Sổ cổng TRƯỚC khi app chạy: app khai tuyến ngay lúc khởi động, cổng
         # chưa có dấu khoá của nó thì trả 401 và dòng "Cổng nền tảng" của cửa
         # hàng mới đỏ tới chu kỳ khai sau. `_ghi_caddy` ở cuối ghi lại sổ lần
@@ -905,7 +918,7 @@ class MatPhang:
             ra.append((c["ma"], trang == "healthy", trang))
         return ra
 
-    def doi_trang_thai(self, ma: str, lenh: str) -> None:
+    def doi_trang_thai(self, ma: str, lenh: str, *, vi_han: bool = False) -> None:
         kiem_ma(ma)
         noi = self.thu_muc / ma
         if lenh == "tam_dung":
@@ -918,6 +931,7 @@ class MatPhang:
             self._dung_lai(ma, noi)
             return
         self.sql(CSDL_DIEU_KHIEN, f"UPDATE cua_hang SET trang_thai = {_q(moi)}, "
+                                  f"dung_vi_han = {str(vi_han).lower()}, "
                                   f"cap_nhat_luc = now() WHERE ma = {_q(ma)};")
         self._ghi_caddy()
 
@@ -956,6 +970,82 @@ class MatPhang:
         # Hạn mức đọc từ .env lúc khởi động — phải dựng lại container để áp.
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", "app",
                     cwd=self.thu_muc / ma)
+
+    # --- hạn dùng (scripts/deployment/han_goi.py) ---
+    def _ghi_han(self, ma: str, het_han: date | None) -> None:
+        """Ghi hạn vào .env (app đọc) và sổ (người vận hành đọc)."""
+        tep = self.thu_muc / ma / ".env"
+        tep.write_text(_dat_env(tep.read_text(encoding="utf-8"),
+                                {"GOI_HET_HAN": het_han.isoformat() if het_han else ""}),
+                       encoding="utf-8", newline="\n")
+        gia_tri = _q(het_han.isoformat()) if het_han else "NULL"
+        self.sql(CSDL_DIEU_KHIEN, f"UPDATE cua_hang SET het_han = {gia_tri}, nhac_han = NULL, "
+                                  f"cap_nhat_luc = now() WHERE ma = {_q(ma)};")
+
+    def gia_han(self, ma: str, *, thang: int | None = None, den: date | None = None,
+                nay: date | None = None) -> date | None:
+        """
+        Cộng tháng, đặt tới một ngày, hoặc (không cho gì) bỏ hạn.
+
+        Chỉ tự bật lại cửa hàng bị dừng VÌ HẾT HẠN. Người vận hành tự tay tạm
+        dừng là vì lý do khác; đóng tiền không xoá lý do ấy.
+        """
+        kiem_ma(ma)
+        c = next((c for c in self.danh_sach() if c["ma"] == ma), None)
+        if c is None:
+            raise LoiCuaHang(f"Không có cửa hàng {ma} — xem `cua_hang liet_ke`.")
+        moi = den
+        if thang is not None:
+            cu = date.fromisoformat(c["het_han"]) if c.get("het_han") else None
+            try:
+                moi = han_goi.cong_thang(cu, thang, nay or han_goi.hom_nay())
+            except ValueError as exc:
+                raise LoiCuaHang(str(exc)) from exc
+        self._ghi_han(ma, moi)
+        if c["trang_thai"] == "chay":
+            # Hạn đọc từ .env lúc khởi động — phải dựng lại container để áp.
+            self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", "app",
+                        cwd=self.thu_muc / ma)
+        elif c.get("dung_vi_han"):
+            self.doi_trang_thai(ma, "chay")
+        return moi
+
+    def quet_han(self, *, nay: date | None = None,
+                 bao: Callable[[str], bool] = lambda _: True) -> list[str]:
+        """
+        Cron mỗi ngày: nhắc hạn, và tạm dừng cửa hàng quá ân hạn.
+
+        Mốc chỉ được đánh dấu "đã nhắc" khi `bao` nói đã gửi được. Không gửi
+        được thì mai nhắc lại — đánh dấu trước là lời nhắc duy nhất mất câm.
+        """
+        nay = nay or han_goi.hom_nay()
+        ra = []
+        for c in self.danh_sach():
+            if c["trang_thai"] != "chay" or not c.get("het_han"):
+                continue
+            ma, han = c["ma"], date.fromisoformat(c["het_han"])
+            viec = han_goi.viec_can_lam(han, c.get("nhac_han"), nay)
+            if viec is None:
+                continue
+            ngay = han.strftime("%d/%m/%Y")
+            if viec.loai == "tam_dung":
+                try:
+                    self.doi_trang_thai(ma, "tam_dung", vi_han=True)
+                    loi_nhan = (f"{ma}: hết hạn {ngay}, đã qua {han_goi.NGAY_AN_HAN} ngày ân hạn — "
+                                "đã tạm dừng, dữ liệu còn nguyên. Bật lại: cua_hang gia_han")
+                except LoiCuaHang as exc:
+                    # Một cửa hàng hỏng không được chặn những cửa hàng sau nó.
+                    loi_nhan = f"{ma}: HỎNG khi tạm dừng vì hết hạn {ngay} — {exc}"
+            elif viec.loai == "het_han":
+                loi_nhan = (f"{ma}: ĐÃ HẾT HẠN {ngay}. AI ngừng nhận, nhân viên vẫn trả lời được; "
+                            f"sẽ tạm dừng sau {han_goi.NGAY_AN_HAN} ngày ân hạn")
+            else:
+                loi_nhan = f"{ma}: còn {viec.con} ngày là hết hạn ({ngay})"
+            ra.append(loi_nhan)
+            if bao(loi_nhan) and viec.loai != "tam_dung":
+                self.sql(CSDL_DIEU_KHIEN, f"UPDATE cua_hang SET nhac_han = {_q(viec.moc)} "
+                                          f"WHERE ma = {_q(ma)};")
+        return ra
 
     # --- cổng nền tảng (agent/cong_nen_tang/) ---
     def _ghi_so_cong(self, cac_cua_hang: list[dict]) -> None:
@@ -1793,6 +1883,13 @@ def _bo_doc_lenh() -> argparse.ArgumentParser:
     g = sub.add_parser("goi")
     g.add_argument("ma")
     g.add_argument("ten_goi", choices=sorted(GOI))
+    gh = sub.add_parser("gia_han", help="gia hạn gói; cửa hàng bị dừng vì hết hạn tự chạy lại")
+    gh.add_argument("ma")
+    cach = gh.add_mutually_exclusive_group(required=True)
+    cach.add_argument("--thang", type=int, help="cộng số tháng vào hạn hiện tại")
+    cach.add_argument("--den", type=date.fromisoformat, help="đặt hạn tới ngày YYYY-MM-DD")
+    cach.add_argument("--khong-han", action="store_true", help="bỏ hạn dùng")
+    sub.add_parser("quet_han", help="nhắc hạn và tạm dừng cửa hàng quá ân hạn (cron mỗi ngày)")
     s = sub.add_parser("sao_luu")
     s.add_argument("ma", nargs="?")
     s.add_argument("--tat-ca", action="store_true")
@@ -1862,7 +1959,8 @@ def main(argv: list[str] | None = None) -> int:
             return _lenh_giai_ma(mp, ts)
         elif ts.lenh == "liet_ke":
             for c in mp.danh_sach():
-                print(f"{c['ma']:20} {c['trang_thai']:9} {c['goi']:10} {c['ten_mien']}  — {c['ten']}")
+                print(f"{c['ma']:20} {c['trang_thai']:9} {c['goi']:14} "
+                      f"{c.get('het_han') or 'không hạn':10} {c['ten_mien']}  — {c['ten']}")
         elif ts.lenh == "kiem":
             if ts.sua:
                 viec = mp.sua_hong()
@@ -1904,6 +2002,25 @@ def main(argv: list[str] | None = None) -> int:
             k, nv, ai = GOI[ts.ten_goi]
             print(f"{ts.ma}: gói {ts.ten_goi} — {k or '∞'} kênh, {nv or '∞'} nhân viên, "
                   f"{ai or '∞'} hội thoại AI/tháng. Đã dựng lại app.")
+        elif ts.lenh == "gia_han":
+            moi = mp.gia_han(ts.ma, thang=ts.thang, den=ts.den)
+            print(f"{ts.ma}: " + (f"dùng tới hết {moi:%d/%m/%Y}" if moi else "không có hạn dùng"))
+        elif ts.lenh == "quet_han":
+            chua_bao = []
+
+            def _bao(noi_dung: str) -> bool:
+                if not bao_nguoi_van_hanh(noi_dung):
+                    chua_bao.append(noi_dung)
+                    return False
+                return True
+
+            viec = mp.quet_han(bao=_bao)
+            for v in viec:
+                print(v)
+            if chua_bao:
+                print("CHƯA BÁO ĐƯỢC cho người vận hành — điền CANH_GAC_WEBHOOK trong "
+                      "trien_khai/.env.nen", file=sys.stderr)
+            return 1 if chua_bao or any("HỎNG" in v for v in viec) else 0
         elif ts.lenh == "sao_luu":
             ds = [c["ma"] for c in mp.danh_sach()] if ts.tat_ca else [ts.ma]
             if not ds or ds == [None]:

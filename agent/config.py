@@ -1,7 +1,9 @@
 """Cấu hình tập trung. Mọi giá trị đọc từ .env, không hardcode ở nơi khác."""
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from agent.core.phien_ban_graph import GRAPH_VERSION_MAC_DINH
@@ -254,6 +256,9 @@ class Settings(BaseSettings):
     # KHÔNG áp cho đơn hàng — chứng từ kế toán có thời hạn riêng dài hơn
     # nhiều (Luật Kế toán 2015, Điều 41).
     luu_hoi_thoai_ngay: int = 180
+    # Email / số điện thoại nhận yêu cầu về dữ liệu, hiện trên trang công khai
+    # /quyen-rieng-tu. Trống thì trang chỉ khách nhắn ngay trong hội thoại.
+    lien_he_rieng_tu: str = ""
     # Tự dọn dữ liệu quá hạn mỗi ngày. Tắt thì phải tự bấm trên dashboard.
     tu_dong_don_du_lieu: bool = True
     # Media khách gửi (ảnh, video, tệp) tải về `data/media`: giữ bao nhiêu
@@ -364,6 +369,15 @@ class Settings(BaseSettings):
     gioi_han_kenh: int = 0
     gioi_han_nhan_vien: int = 0
     gioi_han_hoi_thoai_ai_thang: int = 0
+    # Ngày CUỐI còn dùng được, giờ Việt Nam. Trống = không có hạn. Ngày sai
+    # thì app không lên: lờ đi là một cửa hàng hết hạn chạy miễn phí mãi.
+    goi_het_han: date | None = None
+
+    @field_validator("goi_het_han", mode="before")
+    @classmethod
+    def _han_trong_la_khong_han(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
     metrics_token: str = ""
     # --- Cổng nền tảng (agent/cong_nen_tang/) — do mặt phẳng điều khiển đặt ---
     # Một ứng dụng Meta / Zalo OA của nhà cung cấp dùng chung cho mọi cửa hàng:

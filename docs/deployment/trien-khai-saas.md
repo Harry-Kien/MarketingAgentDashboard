@@ -78,6 +78,8 @@ bấm đăng nhập. Xem `docs/deployment/cong-nen-tang.md`.
 | Tạm dừng / chạy lại | `python3 -m scripts.deployment.cua_hang tam_dung shopa` · `chay shopa` |
 | Khởi động lại sau khi sửa `.env` | `python3 -m scripts.deployment.cua_hang khoi_dong_lai shopa` |
 | Đổi gói (dung_thu, co_ban, chuyen_nghiep, khong_gioi_han) | `python3 -m scripts.deployment.cua_hang goi shopa co_ban` |
+| Gia hạn sau khi khách đóng tiền | `python3 -m scripts.deployment.cua_hang gia_han shopa --thang 1` · `--den 2027-03-31` · `--khong-han` |
+| Nhắc hạn, tạm dừng cửa hàng quá ân hạn (cron 3 giờ sáng) | `python3 -m scripts.deployment.cua_hang quet_han` |
 | Sao lưu một / tất cả | `python3 -m scripts.deployment.cua_hang sao_luu shopa` · `sao_luu --tat-ca` |
 | Xoá hẳn (sao lưu trước) | `python3 -m scripts.deployment.cua_hang xoa shopa --xac-nhan shopa` |
 
@@ -138,6 +140,27 @@ docker exec -i cskh-postgres psql -U quan_tri -d postgres -c "DROP DATABASE ch_s
 - Đã diễn tập thật (25.12.2026) các bước 1, 3, 4, 5 trên một Postgres riêng:
   sao lưu → phá dữ liệu → giải mã → nạp, đủ tin và khách, app ghi được. Bước 6
   dùng đúng lệnh mà `nhap` chạy nhưng **chưa** diễn tập riêng.
+
+### Hạn dùng của gói
+
+Cửa hàng tạo mới được dùng thử có hạn; số ngày ở `NGAY_DUNG_THU` trong
+`scripts/deployment/han_goi.py`. Cửa hàng có từ trước, và cửa hàng nhập từ
+máy cũ, **không có hạn** cho tới khi chạy `gia_han`. Đổi gói không đổi hạn.
+
+1. **Sắp hết**: người vận hành được báo; chủ shop thấy dải nhắc trên dashboard.
+2. **Hết hạn**: AI ngừng nhận, ghi lý do; nhân viên vẫn trả lời khách.
+3. **Hết ân hạn** (`NGAY_AN_HAN`): tạm dừng container. Dữ liệu còn nguyên, nhưng
+   tin khách gửi trong lúc dừng không ai nhận. `gia_han` tự bật lại.
+
+Lời nhắc đi qua `CANH_GAC_WEBHOOK` trong `trien_khai/.env.nen`. Chưa điền thì
+lệnh báo lỗi và nhắc lại mỗi ngày trong `/var/log/cskh-canh.log`. Máy chủ cài
+trước 26.12.2026 phải thêm dòng cron `quet_han` (xem `trien_khai/cai_vps.sh`).
+
+Hệ thống **không thu tiền**: nhận chuyển khoản rồi người vận hành gõ `gia_han`.
+
+Đã diễn tập trong Docker (26.12.2026) với hai cửa hàng trên một Postgres: tạo,
+hết hạn, quá ân hạn, gia hạn, đổi gói, sao lưu và thử phục hồi. Caddy và sidecar
+khi ấy là container giả, nên lượt này **không** kiểm TLS và Zalo cá nhân.
 
 ## 5. Cập nhật phiên bản
 

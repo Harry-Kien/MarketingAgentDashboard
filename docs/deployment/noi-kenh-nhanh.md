@@ -123,7 +123,10 @@ kết quả đo được có giá trị hơn mọi tài liệu, kể cả tài l
 Thời gian chờ là của Meta, nhưng số lần bị trả về là của mình. Chuẩn bị đủ
 trong một lần nộp:
 
-- Trang chính sách quyền riêng tư công khai của cửa hàng (URL thật).
+- Trang chính sách quyền riêng tư công khai của cửa hàng (URL thật). Hệ thống
+  có sẵn `https://<tên miền>/quyen-rieng-tu`; hướng dẫn xoá dữ liệu là
+  `https://<tên miền>/quyen-rieng-tu#xoa-du-lieu`. Đọc lại và đặt
+  `LIEN_HE_RIENG_TU` (email hoặc số điện thoại) trong `.env` trước khi nộp.
 - Video quay màn hình: khách nhắn Trang → tin hiện trong dashboard → nhân
   viên trả lời → khách nhận được. Mỗi quyền xin phải thấy được trong video.
 - Chỉ xin quyền đang dùng. Hệ thống xin đúng tập quyền cần cho nhắn tin;

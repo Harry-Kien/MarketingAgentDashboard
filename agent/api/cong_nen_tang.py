@@ -174,17 +174,20 @@ class Cong:
         # "mọi webhook đang bị từ chối" và "không ai nhắn" trông y hệt nhau.
         self.dem = {"da_chuyen": 0, "khong_tuyen": 0, "khong_ho_tro": 0,
                     "cua_hang_tu_choi": 0, "cua_hang_hong": 0, "cua_hang_ngat": 0,
-                    "chu_ky_sai": 0, "khong_chu_ky": 0, "khoa_sai": 0, "mat_so": 0}
+                    "chu_ky_sai": 0, "khong_chu_ky": 0, "zalo_chu_ky_sai": 0,
+                    "khoa_sai": 0, "mat_so": 0}
         # Cổng chạy với `--no-access-log` (dòng truy cập mang mã cấp quyền
         # OAuth), nên dòng tự ghi ở đây là dấu vết DUY NHẤT của một lần từ
         # chối. Ghi thưa: phần lớn đường dưới đây ai cũng gõ vào được.
         self._nk = NhatKyThua(logger)
-        # Cửa hàng -> lúc bắt đầu chuỗi hỏng CHƯA đứt. Trong bộ nhớ là đủ: cổng
-        # khởi động lại thì mỗi cửa hàng được chờ lại từ đầu, đúng ý.
-        self._hong_tu: dict[str, float] = {}
+        # (cửa hàng, đường) -> lúc bắt đầu chuỗi hỏng CHƯA đứt. Trong bộ nhớ là
+        # đủ: cổng khởi động lại thì mỗi nơi được chờ lại từ đầu, đúng ý. Theo
+        # từng ĐƯỜNG chứ không theo cửa hàng: đường Zalo nhận cả sự kiện cổng
+        # chưa kiểm người gửi, và nó không được quyết thay cho đường Meta.
+        self._hong_tu: dict[tuple[str, str], float] = {}
         self._dong_ho: Callable[[], float] = time.monotonic
 
-    def _khi_hong(self, ma: str) -> KetQua:
+    def _khi_hong(self, noi: tuple[str, str]) -> KetQua:
         """
         Cửa hàng vừa không nhận: xin gửi lại, TRỪ KHI nó đã hỏng quá hạn chờ.
 
@@ -193,18 +196,24 @@ class Cong:
         lúc ngắt KHÔNG được gửi lại — nên phải đếm riêng và ghi ở mức ERROR.
         """
         bay_gio = self._dong_ho()
-        tu = self._hong_tu.setdefault(ma, bay_gio)
+        tu = self._hong_tu.setdefault(noi, bay_gio)
         if bay_gio - tu <= NGAT_SAU_GIAY:
             return KetQua.GUI_LAI
+        ma = noi[0]
         self.dem["cua_hang_ngat"] += 1
-        self._nk.ghi(logging.ERROR, ("ngat", ma),
+        self._nk.ghi(logging.ERROR, ("ngat", noi),
                      "cổng: cửa hàng %s hỏng liên tục quá %d giây — THÔI xin nền tảng gửi lại "
                      "cho nó để không kéo webhook của các cửa hàng khác; tin của nó đang KHÔNG "
                      "được giao. Chạy `cua_hang kiem`, và `cua_hang cong noi <mã>` nếu vừa đổi "
                      "bí mật ứng dụng", ma, NGAT_SAU_GIAY)
         return KetQua.BO
 
-    async def chuyen(self, ma: str, duong: str, than: bytes, dau: dict[str, str]) -> KetQua:
+    async def chuyen(self, ma: str, duong: str, than: bytes, dau: dict[str, str], *,
+                     da_kiem_nguoi_gui: bool) -> KetQua:
+        """
+        `da_kiem_nguoi_gui`: cổng đã tự kiểm chữ ký của nền tảng trước khi
+        chuyển (Meta) hay chỉ đưa thư nguyên văn (Zalo OA, cửa hàng kiểm).
+        """
         ch = self.so.tim(ma)
         if ch is None or not ch.dang_chay:
             # Cửa hàng tạm dừng hoặc đã xoá: không có container để nhận. Bảo nền
@@ -219,13 +228,27 @@ class Cong:
             self.dem["cua_hang_hong"] += 1
             self._nk.ghi(logging.ERROR, ("khong_goi_duoc", ma, type(exc).__name__),
                          "cổng: không gọi được cửa hàng %s (%s)", ma, type(exc).__name__)
-            return self._khi_hong(ma)
+            return self._khi_hong((ma, duong))
+        if ma_tra == 401 and not da_kiem_nguoi_gui:
+            # Cổng chưa kiểm người gửi thì 401 này nói về NGƯỜI GỬI, không nói
+            # gì về cửa hàng: ai biết mã OA cũng tạo ra được. Tính nó là "cửa
+            # hàng hỏng" thì người lạ bật được bộ ngắt (tin thật mất đúng lúc
+            # cửa hàng dựng lại); tính nó là "cửa hàng đã trả lời" thì người
+            # lạ xoá được chuỗi hỏng (cổng trả 503 mãi cho một nơi hỏng thật).
+            # Nên KHÔNG đụng chuỗi hỏng theo chiều nào, và không xin gửi lại.
+            self.dem["zalo_chu_ky_sai"] += 1
+            self._nk.ghi(logging.WARNING, ("zalo_chu_ky_sai", ma),
+                         "cổng: cửa hàng %s không nhận chữ ký của một sự kiện Zalo OA (401) — "
+                         "nếu Zalo gửi thật thì OA Secret Key lưu ở cửa hàng đang lệch và tin "
+                         "của OA này KHÔNG được giao; nếu không thì là người lạ gõ vào cổng. "
+                         "Không xin gửi lại; số lần ở bộ đếm zalo_chu_ky_sai", ma)
+            return KetQua.BO
         if ma_tra >= 500 or ma_tra in _MA_TAM_THOI:
             self.dem["cua_hang_hong"] += 1
             self._nk.ghi(logging.ERROR, ("hong", ma, ma_tra), "cổng: cửa hàng %s trả %s", ma, ma_tra)
-            return self._khi_hong(ma)
+            return self._khi_hong((ma, duong))
         # Cửa hàng đã TRẢ LỜI (kể cả từ chối): chuỗi hỏng đứt ở đây.
-        self._hong_tu.pop(ma, None)
+        self._hong_tu.pop((ma, duong), None)
         if ma_tra >= 400:
             self.dem["cua_hang_tu_choi"] += 1
             self._nk.ghi(logging.WARNING, ("tu_choi", ma, ma_tra, duong),
@@ -348,7 +371,7 @@ class Cong:
             # vẫn tự kiểm chữ ký chứ không phải tin lời cổng.
             return await self.chuyen(noi[0], noi[1], phan, {
                 "content-type": "application/json",
-                "x-hub-signature-256": ky_meta(bi_mat, phan)})
+                "x-hub-signature-256": ky_meta(bi_mat, phan)}, da_kiem_nguoi_gui=True)
 
         return self._ket_qua(list(await asyncio.gather(
             *(mot_noi(noi, ds) for noi, ds in self._gom_theo_cua_hang(kenh, payload).items()))))
@@ -382,7 +405,8 @@ class Cong:
             return JSONResponse({"ok": True, "da_chuyen": 0})
         dau = {k: v for k, v in request.headers.items() if k.lower().startswith("x-zevent-")}
         dau["content-type"] = request.headers.get("content-type", "application/json")
-        return self._ket_qua([await self.chuyen(tuyen[0], tuyen[1], than, dau)])
+        return self._ket_qua([await self.chuyen(tuyen[0], tuyen[1], than, dau,
+                                                da_kiem_nguoi_gui=False)])
 
     # ---------------------------------------------------- quay về sau đăng nhập
 

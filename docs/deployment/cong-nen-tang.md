@@ -139,11 +139,12 @@ lần cổng khởi động gần nhất.
 | `da_chuyen` | đã giao cho cửa hàng |
 | `khong_tuyen` | webhook của Trang/OA chưa cửa hàng nào khai, hoặc cửa hàng giữ nó đang tạm dừng — **tin không được giao** |
 | `cua_hang_hong` | cửa hàng không trả lời, trả 5xx, quá tải, hoặc **không nhận chữ ký của cổng** (bí mật ứng dụng hai bên lệch nhau) — cổng đã báo nền tảng gửi lại |
-| `cua_hang_ngat` | một cửa hàng hỏng **liên tục quá 10 phút**: cổng vẫn thử giao nhưng THÔI báo nền tảng gửi lại thay cho nó, để lô chung không kéo webhook của các cửa hàng khác vào vòng gửi lại. Tin của cửa hàng ấy trong lúc này **mất** — `docker logs cskh-cong` nói cửa hàng nào; chạy `cua_hang kiem`, và `cong noi <mã>` nếu vừa đổi bí mật ứng dụng |
+| `cua_hang_ngat` | một cửa hàng hỏng **liên tục quá 10 phút** trên cùng một đường nhận (Meta và Zalo OA tính riêng): cổng vẫn thử giao nhưng THÔI báo nền tảng gửi lại thay cho nó, để lô chung không kéo webhook của các cửa hàng khác vào vòng gửi lại. Tin của cửa hàng ấy trong lúc này **mất** — `docker logs cskh-cong` nói cửa hàng nào; chạy `cua_hang kiem`, và `cong noi <mã>` nếu vừa đổi bí mật ứng dụng |
 | `cua_hang_tu_choi` | cửa hàng trả 4xx khác (tài khoản vừa tắt, sự kiện không hợp lệ) |
 | `khong_ho_tro` | loại sự kiện cổng không chia (ví dụ WhatsApp) |
 | `chu_ky_sai` | webhook Meta mang chữ ký không khớp — cổng trả 401. Tăng đều là `CONG_META_APP_SECRET` gõ sai hoặc đã đổi phía Meta: **mọi** tin Meta đang bị từ chối |
 | `khong_chu_ky` | yêu cầu tới đường webhook Meta mà không mang chữ ký — không phải Meta gửi (máy quét Internet). Chỉ để biết, **không** làm đỏ lệnh |
+| `zalo_chu_ky_sai` | cửa hàng trả 401 cho một sự kiện Zalo OA. Cổng không kiểm chữ ký Zalo (cửa hàng kiểm), nên mã này nói về người gửi chứ không nói về cửa hàng: cổng **không** báo gửi lại và **không** tính vào chuỗi hỏng của bộ ngắt. Tăng đều là OA Secret Key lưu ở cửa hàng lệch với Zalo — tin của OA ấy đang mất; lẻ tẻ là người lạ gõ vào cổng. `docker logs cskh-cong` nói cửa hàng nào |
 | `khoa_sai` | một cửa hàng khai tuyến bằng khoá cổng không khớp sổ — nối lại nó bằng `cong noi` |
 | `mat_so` | webhook hoặc lời khai tới lúc cổng không đọc được sổ cửa hàng — cổng trả 503 |
 

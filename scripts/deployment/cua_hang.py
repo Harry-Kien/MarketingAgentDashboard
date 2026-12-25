@@ -389,6 +389,9 @@ _DEM_CONG_BAO_DONG = {
     "chu_ky_sai": "cổng từ chối webhook Meta (401): cổng chưa có CONG_META_APP_SECRET, bí mật "
                   "lệch với ứng dụng thật (sửa .env.nen rồi `cong bat`), hoặc không phải Meta "
                   "gửi — lý do từng lần: docker logs cskh-cong",
+    "zalo_chu_ky_sai": "một cửa hàng không nhận chữ ký của sự kiện Zalo OA (401), tin ấy KHÔNG "
+                       "được giao và không được gửi lại: OA Secret Key lưu ở cửa hàng lệch với "
+                       "Zalo, hoặc không phải Zalo gửi — cửa hàng nào: docker logs cskh-cong",
     "khoa_sai": "cổng từ chối lượt khai tuyến (401): khoá cổng trong .env cửa hàng không khớp "
                 "dấu trong sổ — chạy `cong noi <mã>`; cửa hàng nào: docker logs cskh-cong",
     "mat_so": "có yêu cầu bị trả 503 vì cổng không đọc được sổ cửa hàng "

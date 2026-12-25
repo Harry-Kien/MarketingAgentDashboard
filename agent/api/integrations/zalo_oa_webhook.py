@@ -59,7 +59,10 @@ def tinh_mac(app_id: str, raw_body: bytes, timestamp: str, secret_key: str) -> s
     ca kiểm đối chiếu được với ví dụ trong tài liệu Zalo.
     """
     chuoi = app_id + raw_body.decode("utf-8", "replace") + timestamp + secret_key
-    return hashlib.sha256(chuoi.encode("utf-8")).hexdigest()
+    # "replace": `timestamp` lấy từ thân JSON, và JSON cho phép một surrogate
+    # lẻ ("\ud800") mà UTF-8 không mã hoá được. Hàm này phải tính được với
+    # mọi đầu vào — ném lỗi là 500 cho một yêu cầu chưa ai xác thực.
+    return hashlib.sha256(chuoi.encode("utf-8", "replace")).hexdigest()
 
 
 def chu_ky_hop_le(
@@ -79,7 +82,9 @@ def chu_ky_hop_le(
     nhan_duoc = header.split("mac=", 1)[-1].strip()
     # `compare_digest` chứ không `==`: so sánh chuỗi thường thoát ra ở byte
     # đầu khác nhau, và thời gian thoát ra rò rỉ từng byte của chữ ký đúng.
-    return hmac.compare_digest(nhan_duoc, mong_doi)
+    # So BYTE: `compare_digest` trên chuỗi NÉM `TypeError` khi gặp ký tự ngoài
+    # ASCII, mà header HTTP giải mã latin-1 nên byte 0xE9 nào cũng thành 'é'.
+    return hmac.compare_digest(nhan_duoc.encode("utf-8", "replace"), mong_doi.encode("ascii"))
 
 
 def moc_thoi_gian_co_the(raw_body: bytes, header_ts: str) -> list[str]:

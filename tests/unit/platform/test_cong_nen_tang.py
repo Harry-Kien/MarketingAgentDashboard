@@ -233,6 +233,105 @@ def test_cua_hang_len_lai_thi_het_ngat_va_lan_hong_sau_lai_duoc_cho(tmp_path):
     assert cong.meta(_lo("100")).status_code == 503              # hỏng MỚI: lại được chờ
 
 
+# Đường Zalo OA cổng KHÔNG kiểm chữ ký (cửa hàng kiểm), nên ai biết mã OA cũng
+# gõ vào được và làm cửa hàng trả 401. Câu trả lời ấy nói về NGƯỜI GỬI, không
+# nói gì về sức khoẻ cửa hàng — nó không được phép bật, kéo dài hay xoá chuỗi
+# hỏng mà bộ ngắt đang đếm.
+
+def _zalo(cong, oa: str = "oa-1"):
+    return cong.http.post("/webhook/native/zalo-oa", content=json.dumps({"oa_id": oa}).encode())
+
+
+def _cong_co_dong_ho(tmp_path, tra):
+    cong = _Cong(tmp_path, tra=tra)
+    cong.khai("shopa", [("facebook", "100", META), ("zalo_oa", "oa-1", OA_A)])
+    gio = [1000.0]
+    cong.app.state.cong._dong_ho = lambda: gio[0]
+    return cong, gio
+
+
+def test_su_kien_zalo_gia_khong_bat_duoc_bo_ngat_cua_cua_hang(tmp_path, caplog):
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": 401})
+
+    with caplog.at_level(logging.WARNING):
+        r = _zalo(cong)
+
+    # Không xin gửi lại (gửi lại một sự kiện sai chữ ký thì vẫn sai), nhưng
+    # phải ĐẾM và kêu: nếu đây là Zalo thật thì Secret Key ở cửa hàng đang lệch
+    # và tin của OA này đang mất.
+    assert (r.status_code, r.json()) == (200, {"ok": True, "da_chuyen": 0})
+    assert _dem(cong)["zalo_chu_ky_sai"] == 1 and _dem(cong)["cua_hang_hong"] == 0
+    assert _dong(caplog, "shopa") and _dong(caplog, "Secret Key")
+
+    # Mười phút sau cửa hàng hỏng THẬT một nhịp (đang dựng lại): đây là lần
+    # hỏng đầu tiên, tin của nó phải được xin gửi lại chứ không bị bỏ.
+    gio[0] += cong_mod.NGAT_SAU_GIAY + 1
+    cong._tra = {"zalo-oa": 401, "shopa": 503}
+    assert cong.meta(_lo("100")).status_code == 503
+    assert _dem(cong)["cua_hang_ngat"] == 0
+
+
+def test_su_kien_zalo_gia_khong_xoa_duoc_chuoi_hong_dang_dem(tmp_path):
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": 503})
+
+    assert _zalo(cong).status_code == 503        # đường Zalo của shopa hỏng thật
+    gio[0] += cong_mod.NGAT_SAU_GIAY - 1
+    cong._tra = {"zalo-oa": 401}
+    _zalo(cong)                                  # cửa hàng "trả lời" 401 cho một sự kiện bịa
+    gio[0] += 2
+    cong._tra = {"zalo-oa": 503}
+
+    # Xoá được chuỗi hỏng bằng sự kiện bịa là giữ được cổng trả 503 mãi cho một
+    # cửa hàng hỏng thật — đúng thứ bộ ngắt sinh ra để chặn.
+    assert _zalo(cong).status_code == 200
+    assert _dem(cong)["cua_hang_ngat"] == 1
+
+
+@pytest.mark.parametrize("ten_dau", ["x-zevent-signature", "x-zevent-timestamp", "content-type"])
+def test_dau_zalo_ngoai_ascii_bi_tu_choi_truoc_khi_toi_cua_hang(tmp_path, ten_dau):
+    """
+    Đầu Zalo đi nguyên văn sang cửa hàng. Giá trị ngoài ASCII thì thư viện gửi
+    ném lỗi NGAY Ở CỔNG, trước khi cửa hàng được hỏi — và lỗi ấy từng được tính
+    là "không gọi được cửa hàng": người lạ bật được bộ ngắt bằng một cái đầu.
+    """
+    cong, _ = _cong_co_dong_ho(tmp_path, {})
+
+    r = cong.http.post("/webhook/native/zalo-oa", content=json.dumps({"oa_id": "oa-1"}).encode(),
+                       headers={ten_dau: "mac=\u00e9".encode("latin-1")})
+
+    assert r.status_code == 400
+    assert cong.da_gui == [] and cong.app.state.cong._hong_tu == {}
+
+
+def test_loi_khong_phai_mang_tren_duong_chua_kiem_nguoi_gui_khong_bat_bo_ngat(tmp_path):
+    """
+    Lớp thứ hai, cho thứ đầu vào chưa ai nghĩ tới: trên đường cổng chưa kiểm
+    người gửi, chỉ lỗi MẠNG mới là bằng chứng cửa hàng hỏng. Lỗi khác có thể do
+    chính nội dung người lạ gửi gây ra.
+    """
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": UnicodeEncodeError("ascii", "\u00e9", 0, 1, "thu")})
+
+    assert _zalo(cong).status_code == 503        # chưa giao được: vẫn xin gửi lại
+    gio[0] += cong_mod.NGAT_SAU_GIAY + 1
+    cong._tra = {"zalo-oa": ConnectionError("container đang khởi động lại")}
+
+    assert _zalo(cong).status_code == 503        # lần hỏng THẬT đầu tiên: được chờ, không bị bỏ
+    assert _dem(cong)["cua_hang_ngat"] == 0
+
+
+def test_duong_zalo_hong_keo_dai_khong_ngat_luon_duong_meta(tmp_path):
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": 503})
+
+    assert _zalo(cong).status_code == 503
+    gio[0] += cong_mod.NGAT_SAU_GIAY + 1
+    assert _zalo(cong).status_code == 200        # đường Zalo của shopa: đã quá hạn, ngắt
+
+    # Đường Meta của cùng cửa hàng chưa hỏng lần nào: lần hỏng đầu của NÓ vẫn
+    # được chờ. Gộp hai đường vào một chuỗi là để đường này quyết thay đường kia.
+    cong._tra = {"zalo-oa": 503, "shopa": 503}
+    assert cong.meta(_lo("100")).status_code == 503
+
+
 def test_cua_hang_tu_choi_4xx_thi_khong_bat_meta_gui_lai(tmp_path):
     cong = _Cong(tmp_path, tra={"shopa": 404})
     cong.khai("shopa", [("facebook", "100", META)])

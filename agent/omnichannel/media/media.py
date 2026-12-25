@@ -54,7 +54,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 
 from agent.core.tls import ngu_canh_tls
-from agent import db, duong_dan_du_lieu
+from agent import db, duong_dan_du_lieu, nhat_ky
 from agent.config import settings
 
 _log = logging.getLogger("agent.media")
@@ -104,7 +104,10 @@ def toi_da_byte() -> int:
 
 
 def an_url(url: str | None) -> str:
-    """URL để GHI NHẬT KÝ: bỏ query (chữ ký Facebook), fragment, user:pass."""
+    """
+    URL để GHI NHẬT KÝ: bỏ query (chữ ký Facebook), fragment, user:pass — và
+    che bot token Telegram, thứ nằm ngay trong ĐƯỜNG DẪN của link tải tệp.
+    """
     try:
         p = urlsplit(str(url or ""))
     except ValueError:
@@ -112,7 +115,7 @@ def an_url(url: str | None) -> str:
     host = p.hostname or ""
     if p.port:
         host = f"{host}:{p.port}"
-    return urlunsplit((p.scheme, host, p.path, "", ""))[:200]
+    return nhat_ky.che(urlunsplit((p.scheme, host, p.path, "", "")))[:200]
 
 
 def _la_http(url: Any) -> bool:

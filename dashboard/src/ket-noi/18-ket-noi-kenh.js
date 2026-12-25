@@ -14,6 +14,7 @@
 const KN_NUT = {
   dang_nhap_meta: "Đăng nhập Facebook",
   quet_qr: "Quét QR",
+  doi_token: "Dán bot token mới",
   xac_minh: "Xác minh lại",
   nhan_tin: "Bật nhận tin",
   nhan_thu: "Kiểm lại",
@@ -168,6 +169,7 @@ async function knLam(b) {
   try {
     if (lam === "dang_nhap_meta") { $("#btn-oauth-meta")?.click(); return; }
     if (lam === "quet_qr") { await quetQR(id); return; }
+    if (lam === "doi_token") { await knDoiTokenTelegram(id); return; }
     if (lam === "nhan_thu") {
       toast("Dùng một tài khoản cá nhân nhắn một tin vào kênh này, đợi vài giây rồi bấm lại. "
         + "Vẫn chưa thấy tin thì địa chỉ webhook khai bên hãng chưa đúng.");
@@ -241,7 +243,7 @@ $(".kn-phan-nav")?.addEventListener("keydown", (e) => {
   knChonPhan(KN_PHAN.includes(nho) ? nho : "kenh");
 }
 
-/* ---------------- Cửa sổ "+ Thêm tài khoản" — 6 kênh native (KN-01) ----------------
+/* ---------------- Cửa sổ "+ Thêm tài khoản" — 7 kênh native (KN-01) ----------------
  * Gộp ba điểm bắt đầu cũ ("Thêm tài khoản", "Nối kênh mới", "Kênh chưa kết nối")
  * thành một cửa sổ chọn nền tảng duy nhất; chọn xong chuyển sang đúng luồng QR,
  * OAuth, Token hoặc Web chat sẵn có, không cho bỏ qua điều kiện kết nối. */
@@ -253,7 +255,11 @@ const KN_NEN_TANG_THEM = [
   { ma: "instagram", ten: "Instagram", phuong_thuc: "Đăng nhập Facebook, chọn Trang liên kết Instagram Business", can: "meta", can_cong_khai: true },
   { ma: "whatsapp", ten: "WhatsApp", phuong_thuc: "Nhập Phone number ID và Access token từ Meta", can_cong_khai: true },
   { ma: "webchat", ten: "Web chat", phuong_thuc: "Nhập địa chỉ website, nhận mã nhúng khung chat" },
+  /* Kênh duy nhất nối xong trong một phút mà không phụ thuộc ai: không xét
+   * duyệt ứng dụng, không cần địa chỉ công khai (hệ thống tự kéo tin về). */
+  { ma: "telegram", ten: "Telegram", phuong_thuc: "Tạo bot ở @BotFather, dán bot token — dùng được ngay, không chờ xét duyệt" },
 ];
+
 
 let knNenTangChon = "";
 
@@ -279,6 +285,12 @@ function knKiemDieuKienNenTang(ma) {
     }
   }
   if (p.luu_y) luuY.push(p.luu_y);
+  /* Chỗ người dùng hay kẹt nhất ở ba kênh Meta không phải kỹ thuật mà là
+   * KHÔNG BIẾT mình đang chờ ai. Nói rõ ngay lúc chọn kênh. */
+  if (["facebook", "instagram", "whatsapp"].includes(p.ma)) {
+    luuY.push("Dùng ứng dụng Meta do chính cửa hàng tạo thì nối và thử được ngay với tài khoản có "
+      + "vai trò trong ứng dụng. Để nhận tin từ mọi khách, Meta có thể yêu cầu xét duyệt ứng dụng.");
+  }
   return { chan, luuY };
 }
 
@@ -438,6 +450,58 @@ async function knNoiZaloCaNhan() {
   await quetQR(tk.id);
 }
 
+/* Ô nhập bot token dùng chung cho nối mới và dán token mới. */
+const KN_O_TOKEN_TELEGRAM = {
+  name: "bot_token", label: "Bot token", type: "password", required: true, maxlength: 200,
+  placeholder: "123456789:AA…",
+  hint: "Mở Telegram → nhắn @BotFather → /newbot (bot mới) hoặc /mybots → API Token (bot đã có)",
+};
+
+/* Kiểm tra ngay sau khi lưu token: không có bước này thì token dán sai chỉ lộ
+ * ra khi khách đã nhắn mà không ai nhận được. */
+async function knKiemTelegram(id) {
+  const kq = await api(`/channel-accounts/${id}/verify`, { method: "POST" });
+  const ten = kq.detail && kq.detail.username ? `@${kq.detail.username}` : "bot";
+  toast(kq.ok ? `Đã nối ${ten}. Khách nhắn cho bot là tin vào hộp thư ngay.`
+    : `Đã lưu nhưng chưa nối được: ${lyDoKetNoi(kq)}`, !kq.ok);
+  return kq.ok;
+}
+
+async function knNoiTelegram() {
+  const d = await hoiHop({
+    tieu_de: "Nối Telegram",
+    phu: "Không cần xét duyệt và không cần địa chỉ công khai — hệ thống tự kéo tin về từ Telegram.",
+    truong: [
+      { name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120, placeholder: "Telegram CSKH" },
+      KN_O_TOKEN_TELEGRAM,
+    ],
+    nut: "Nối bot",
+  });
+  if (!d) return;
+  const tk = await api("/channel-accounts", { method: "POST", body: JSON.stringify({
+    channel: "telegram", display_name: d.ten,
+    capabilities: { send_text: true, receive_message: true }, metadata: {},
+    credentials: { bot_token: String(d.bot_token || "").trim() },
+  }) });
+  await knKiemTelegram(tk.id);
+}
+
+async function knDoiTokenTelegram(id) {
+  const d = await hoiHop({
+    tieu_de: "Dán bot token mới",
+    phu: "Dùng khi token cũ bị thu hồi hoặc dán nhầm. Hội thoại và lịch sử giữ nguyên.",
+    truong: [KN_O_TOKEN_TELEGRAM],
+    nut: "Lưu và kiểm tra",
+  });
+  if (!d) return;
+  await api(`/channel-accounts/${id}/credentials`, { method: "PUT", body: JSON.stringify({
+    credentials: { bot_token: String(d.bot_token || "").trim() },
+  }) });
+  await knKiemTelegram(id);
+  await loadSucKhoeKenh();
+  await loadKetNoi();
+}
+
 async function knBatDauKetNoi(kenh) {
   const { chan } = knKiemDieuKienNenTang(kenh);
   if (chan.length) {
@@ -456,6 +520,8 @@ async function knBatDauKetNoi(kenh) {
     await knNoiWebsite();
   } else if (kenh === "zalo_personal") {
     await knNoiZaloCaNhan();
+  } else if (kenh === "telegram") {
+    await knNoiTelegram();
   } else if (kenh === "whatsapp") {
     $("#connection-create")?.classList.remove("is-hidden");
     const chon = $('#connectionform [name="channel"]');

@@ -1217,7 +1217,7 @@ async def kiem_kenh() -> dict:
     labels = {
         "zalo_personal": "Zalo cá nhân", "zalo_oa": "Zalo OA",
         "facebook": "Facebook", "instagram": "Instagram",
-        "whatsapp": "WhatsApp", "webchat": "Web chat",
+        "whatsapp": "WhatsApp", "webchat": "Web chat", "telegram": "Telegram",
     }
     enabled = [f"{labels.get(row['channel'], row['channel'])} ({row['total']})" for row in rows]
     return _muc("Kênh nhận tin", DU, "provider đã xác minh: " + ", ".join(enabled))

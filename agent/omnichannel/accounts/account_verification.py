@@ -10,8 +10,7 @@ from uuid import UUID
 from agent.channels.base import ChannelAdapter, ConnectionCheck
 
 from agent.omnichannel.accounts.account_service import AccountNotFound
-from agent.omnichannel.accounts.accounts import AccountStatus, Channel, ChannelAccount
-from agent.omnichannel.accounts.bi_mat_may_chu import bo_sung_bi_mat_may_chu
+from agent.omnichannel.accounts.accounts import AccountStatus, ChannelAccount
 
 logger = logging.getLogger(__name__)
 
@@ -24,14 +23,12 @@ class NativeVerificationAdapterFactory:
         credentials = await self._credential_loader.load(account.id)
         if not credentials:
             raise RuntimeError("tài khoản chưa có credential")
-        values = dict(credentials)
-        values.setdefault("external_account_id", account.external_account_id)
-        # Bí mật của MÁY CHỦ lấy từ `.env`, không tin bản trong vault.
+        # Dựng bằng ĐÚNG hàm của đường gửi/nhận, không chép lại danh sách kênh.
         #
-        # ĐO ĐƯỢC 15.09.2026. Đường này là chỗ DUY NHẤT dựng adapter mà quên
-        # gọi hàm ấy, trong khi `_zalo_personal_adapter` (QR, khôi phục,
-        # trạng thái) thì có. Hậu quả là một cặp kết quả mâu thuẫn trên cùng
-        # một tài khoản Zalo cá nhân đang chạy tốt:
+        # ĐO ĐƯỢC 15.09.2026. Bản chép tay ở đây từng quên bổ sung bí mật máy
+        # chủ, trong khi `_zalo_personal_adapter` (QR, khôi phục, trạng thái)
+        # thì có. Hậu quả là một cặp kết quả mâu thuẫn trên cùng một tài
+        # khoản Zalo cá nhân đang chạy tốt:
         #
         #   GET  .../zalo-personal/status  -> connected, own_id đúng
         #   POST .../verify                -> provider.unreachable,
@@ -41,44 +38,13 @@ class NativeVerificationAdapterFactory:
         # hiện Gián đoạn cho một kênh vẫn nhận tin bình thường. Đỏ giả thì
         # tệ hơn đỏ thật: người ta đi chữa thứ không hỏng, rồi thôi đọc bảng.
         #
-        # Gọi cho MỌI kênh chứ không riêng Zalo cá nhân: hàm trả nguyên bản
-        # với các kênh khác, nên đặt ở đây thì kênh sau có bí mật máy chủ
-        # không phải nhớ thêm một dòng nào nữa.
-        values = bo_sung_bi_mat_may_chu(account.channel, values)
-        if account.channel == Channel.FACEBOOK:
-            from agent.channels.messenger import FacebookAdapter
-            return FacebookAdapter(account_id=account.id, credentials=values)
-        if account.channel == Channel.INSTAGRAM:
-            from agent.channels.meta_channels import InstagramAdapter
-            return InstagramAdapter(account_id=account.id, credentials=values)
-        if account.channel == Channel.WHATSAPP:
-            from agent.channels.meta_channels import WhatsAppAdapter
-            return WhatsAppAdapter(account_id=account.id, credentials=values)
-        if account.channel == Channel.ZALO_PERSONAL:
-            from agent.channels.zalo_personal import ZaloPersonalAdapter
-            return ZaloPersonalAdapter(account_id=account.id, credentials=values)
-        if account.channel == Channel.WEBCHAT:
-            from agent.channels.webchat import WebchatAdapter
-            return WebchatAdapter(account_id=account.id, credentials=values)
-        if account.channel == Channel.ZALO_OA:
-            from agent.channels.zalo_oa import ZaloOAAdapter
+        # Nhập trễ: `agent.channels` nhập ngược gói này lúc khởi tạo.
+        from agent.channels.factory import dung_adapter_native
 
-            async def persist(rotated) -> None:
-                await self._credential_loader.store_rotated(account.id, rotated)
-
-            # Nút “Xác minh provider” chính là đường hay xoay khoá nhất —
-            # nên nó cũng phải biết đọc lại kho, không thì bấm hai lần sát
-            # nhau là lần sau hỏng.
-            async def reload_credentials():
-                return await self._credential_loader.load(account.id)
-
-            return ZaloOAAdapter(
-                account_id=account.id,
-                credentials=values,
-                on_credentials_rotated=persist,
-                on_credentials_reload=reload_credentials,
-            )
-        raise RuntimeError("connector này không hỗ trợ xác minh native")
+        try:
+            return dung_adapter_native(account, credentials, self._credential_loader)
+        except LookupError:
+            raise RuntimeError("connector này không hỗ trợ xác minh native") from None
 
 
 class NativeConnectionVerifier:

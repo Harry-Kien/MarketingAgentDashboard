@@ -4,7 +4,7 @@
    hồng mà màn Phân tích thay bằng số đếm theo sự kiện. */
 const KENH_TEN = {
   zalocrm: "Zalo cá nhân", chatwoot: "Kênh tương thích", facebook: "Facebook",
-  instagram: "Instagram", whatsapp: "WhatsApp", web: "Website", email: "Email",
+  instagram: "Instagram", whatsapp: "WhatsApp", telegram: "Telegram", web: "Website", email: "Email",
 };
 
 /* ---------------- các hệ thống đang chạy ---------------- */

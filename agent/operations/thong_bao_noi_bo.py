@@ -416,7 +416,7 @@ QUYEN_QUAN_LY = "hoi_thoai.xem_tat_ca"
 TEN_KENH = {
     "zalo_personal": "Zalo cá nhân", "zalo_oa": "Zalo OA",
     "facebook": "Facebook", "instagram": "Instagram",
-    "whatsapp": "WhatsApp", "webchat": "Chat web",
+    "whatsapp": "WhatsApp", "webchat": "Chat web", "telegram": "Telegram",
 }
 
 # Người có quyền X (hoặc vai trò Quản trị), không bị khoá. `coalesce` vì

@@ -29,7 +29,7 @@ from collections.abc import Mapping
 # mới có tên mặc định mới thì thêm ĐÚNG MỘT chỗ ở đây (có test canh).
 TEN_MAC_DINH = frozenset({
     "", "Khách", "Khách Zalo", "Khách Instagram", "Khách WhatsApp",
-    "Khách Facebook", "Khách website",
+    "Khách Facebook", "Khách website", "Khách Telegram",
 })
 
 # Tên dự phòng của nhóm Zalo khi sidecar không lấy được tên thật. Dấu "…"
@@ -38,14 +38,18 @@ TEN_MAC_DINH = frozenset({
 TIEN_TO_NHOM_DU_PHONG = "Nhóm Zalo …"
 
 
-def ten_nhom_du_phong(thread_id: str) -> str:
-    return f"{TIEN_TO_NHOM_DU_PHONG}{str(thread_id)[-6:]}"
+# Cùng mẹo ấy cho nhóm Telegram không có tiêu đề (hiếm, nhưng Bot API cho phép).
+TIEN_TO_NHOM_DU_PHONG_KHAC = ("Nhóm Telegram …",)
+
+
+def ten_nhom_du_phong(thread_id: str, nen_tang: str = "Zalo") -> str:
+    return f"Nhóm {nen_tang} …{str(thread_id)[-6:]}"
 
 
 def la_ten_mac_dinh(ten: str | None) -> bool:
     """Tên này chỉ là chỗ giữ chỗ, không được đè lên một tên thật đã biết."""
     gon = str(ten or "").strip()
-    return gon in TEN_MAC_DINH or gon.startswith(TIEN_TO_NHOM_DU_PHONG)
+    return gon in TEN_MAC_DINH or gon.startswith((TIEN_TO_NHOM_DU_PHONG, *TIEN_TO_NHOM_DU_PHONG_KHAC))
 
 
 def can_lay_ten(ten_hien_tai: str) -> bool:

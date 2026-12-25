@@ -300,7 +300,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 8.13 (bảng 8.10–8.11) | Cấu hình VietQR không hiện trên giao diện (mã giữ nguyên) | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con` |
 | 8.14 (bảng 8.10–8.11) | CSAT tạm hoãn, mặc định tắt | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **105** hàm test.
+Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **108** hàm test.
 
 **Nơi hiện thực**
 
@@ -713,7 +713,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 
 Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** hàm test.
 
-**Khả năng từng plugin kênh, đọc từ `KHA_NANG_KENH` của adapter** (7 plugin, 10 khả năng):
+**Khả năng từng plugin kênh, đọc từ `KHA_NANG_KENH` của adapter** (8 plugin, 10 khả năng):
 
 | Plugin | Nhận và gửi văn bản | Nhận ảnh khách gửi | Nhận tệp khác (video, tài liệu…) | Gửi ảnh cho khách | Gửi tệp không phải ảnh | Trạng thái Đã gửi (nền tảng đã nhận tin) | Biên nhận đã tới máy khách | Biên nhận khách đã xem | Hiện “đang gõ…” | Ẩn bình luận công khai |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -723,6 +723,7 @@ Test canh nêu tên: **11**; các tệp test ấy (5 tệp) có tổng **48** h�
 | WhatsApp | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | Zalo cá nhân | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | Chat trên website | ✓ | — | — | — | — | ✓ | — | — | — | — |
+| Telegram | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | — |
 | Messenger (kênh cũ, token trong .env) | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | — | ✓ | ✓ |
 
 **Nơi hiện thực**
@@ -832,7 +833,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **450+** tệp test, **4600+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **460+** tệp test, **4700+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -843,7 +844,7 @@ Toàn repo: **450+** tệp test, **4600+** hàm test (đếm `def test_` bằng 
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 133 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
-| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 105 |
+| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 108 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 61 |
 | 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |

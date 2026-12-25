@@ -8,7 +8,8 @@ toán trong cùng một mã nguồn.
 ## Năng lực chính
 
 - Kết nối nhiều tài khoản Zalo cá nhân, Zalo Official Account, Facebook,
-  Instagram, WhatsApp và web chat.
+  Instagram, WhatsApp, Telegram và web chat. Kênh nào nối được ngay, kênh nào
+  phải chờ nền tảng duyệt: `docs/deployment/noi-kenh-nhanh.md`.
 - Hội thoại luôn giữ `account_id`; câu trả lời được gửi lại đúng tài khoản đã
   nhận tin, không cho giao diện tự đổi danh tính gửi.
 - Inbox/outbox bền vững, chống webhook trùng, retry/dead-letter, SSE realtime

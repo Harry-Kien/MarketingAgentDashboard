@@ -335,8 +335,8 @@ def test_kenh_chua_noi_gon_mot_dong_kem_nut():
     """
     d = _node(ma)
     h = d["html"]
-    assert h.count('data-kn-chon-nt="') == 6
-    for ma_kenh in ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"):
+    assert h.count('data-kn-chon-nt="') == 7, "bảy nền tảng native, tính cả Telegram"
+    for ma_kenh in ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat", "telegram"):
         assert f'data-kn-chon-nt="{ma_kenh}"' in h
     assert "Thiếu điều kiện" in h and "channel-card" not in h
     assert d["fb"]["chan"] and "Chưa khai ứng dụng Meta" in d["fb"]["chan"][0]
@@ -453,3 +453,51 @@ def test_dong_thoi_gian_chi_lay_lan_doi_trang_thai():
     from agent import ket_noi_tich_hop as kn
     nguon = inspect.getsource(kn.dong_thoi_gian) + inspect.getsource(kn._doc_nguon_dong_thoi_gian)
     assert "IS DISTINCT FROM status" in nguon, "nhịp tim sidecar sẽ chôn dòng mất kết nối"
+
+
+# ------------------------------------------------------------------ Telegram
+
+def test_cua_so_them_tai_khoan_co_telegram_va_khong_doi_dieu_kien_nao():
+    """Telegram là kênh nối được ngay: không được vướng điều kiện của kênh khác."""
+    ma = _ma_18() + r"""
+    // Máy chưa khai ứng dụng Meta/Zalo OA và chưa có địa chỉ công khai.
+    state.knDangNhap = { meta: false, zalo_oa: false };
+    state.knDieuKien = [{ ten: "Địa chỉ công khai", muc: "do", viec: "chưa có tunnel" }];
+    console.log(JSON.stringify({ tele: knKiemDieuKienNenTang("telegram"),
+      fb: knKiemDieuKienNenTang("facebook"), the: knVeChonNenTang("telegram") }));
+    """
+    d = _node(ma)
+    assert d["tele"] == {"chan": [], "luuY": []}
+    assert d["fb"]["chan"], "Facebook thì vẫn phải chặn khi chưa khai ứng dụng Meta"
+    assert any("xét duyệt" in c for c in d["fb"]["luuY"]), "phải nói trước chuyện Meta xét duyệt"
+    assert 'data-kn-chon-nt="telegram"' in d["the"] and "BotFather" in d["the"]
+
+
+def test_tai_khoan_telegram_co_nut_dan_token_moi_con_kenh_khac_thi_khong():
+    """
+    Token bị thu hồi là kiểu hỏng duy nhất buộc người dùng tự sửa. Không có
+    nút này thì cách sửa duy nhất là xoá tài khoản — mất liên kết hội thoại.
+    """
+    ma = _ma_18a() + r"""
+    const tele = { id: "t1", channel: "telegram", display_name: "Bot CSKH", status: "reauth_required",
+                   external_account_id: "123" };
+    state.knSucKhoe = { t1: { trang_thai: "can_xac_thuc", nhan_trang_thai: "Cần xác thực lại" } };
+    const zalo = { id: "z1", channel: "zalo_personal", display_name: "Zalo", status: "active",
+                   external_account_id: "84" };
+    console.log(JSON.stringify({ menu: knMenuMuc(tele, knTrangThai(tele)),
+      chiTiet: knChiTietTaiKhoan(tele), khac: knMenuMuc(zalo, knTrangThai(zalo)) }));
+    """
+    d = _node(ma)
+    assert 'data-kn-doi-token="t1"' in d["menu"] and "Dán bot token mới" in d["menu"]
+    assert 'btn--primary" data-kn-doi-token="t1"' in d["chiTiet"], "đang hỏng thì nút sửa phải nổi"
+    assert "data-kn-doi-token" not in d["khac"]
+
+
+def test_noi_telegram_luu_token_roi_kiem_ngay():
+    src = _src("ket-noi/18-ket-noi-kenh.js")
+    noi, doi = _ham(src, "knNoiTelegram"), _ham(src, "knDoiTokenTelegram")
+    assert 'channel: "telegram"' in noi and "knKiemTelegram(tk.id)" in noi
+    assert "/credentials" in doi and '"PUT"' in doi and "knKiemTelegram(id)" in doi
+    # Ô token là ô mật khẩu: không hiện trên màn hình, không vào lịch sử gõ.
+    assert 'name: "bot_token", label: "Bot token", type: "password"' in src
+    assert 'kenh === "telegram"' in _ham(src, "knBatDauKetNoi")

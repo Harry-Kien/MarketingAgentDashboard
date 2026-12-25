@@ -33,7 +33,7 @@ def test_dieu_kien_khoa_la_bi_tu_choi():
     with pytest.raises(QuyTacHong, match="url"):
         kiem_dieu_kien({"url": "http://x"})
     with pytest.raises(QuyTacHong, match="kênh không có"):
-        kiem_dieu_kien({"kenh": ["telegram"]})
+        kiem_dieu_kien({"kenh": ["kenh_khong_co_that"]})
     with pytest.raises(QuyTacHong):
         kiem_dieu_kien({"ngoai_gio": "co"})          # không phải bool
     with pytest.raises(QuyTacHong):

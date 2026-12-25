@@ -135,6 +135,12 @@ class ChannelAdapter(ABC):
     # Mỗi adapter cụ thể ghi đè bằng `kha_nang(...)`. Trống ở đây có chủ ý —
     # xem chú thích ở `KHA_NANG`.
     KHA_NANG_KENH: dict[str, bool] = {}
+    # True = adapter chỉ GIỮ khoá do người dùng dán (token tĩnh), không tự
+    # xoay và không giữ trạng thái trong bộ nhớ, nên khi khoá trong kho đổi
+    # thì `registry.get_for_account` dựng lại nó. Mặc định False có chủ ý:
+    # Zalo OA tự xoay refresh token, Zalo cá nhân nhớ loại thread — dựng lại
+    # hai adapter ấy là phá thứ đang chạy. Kênh nào an toàn thì TỰ KHAI.
+    DUNG_LAI_KHI_DOI_KHOA: bool = False
 
     def __init__(self, *, account_id: UUID | None = None) -> None:
         self.account_id = account_id or legacy_account_id(self.name)

@@ -53,10 +53,10 @@ def test_chatwoot_va_zalocrm_da_go_khoi_registry_va_factory(monkeypatch):
     assert not hasattr(main, "nen_chay_poller_legacy")
     assert not hasattr(registry, "keo_tin_moi")
 
-    # Toàn bộ 6 kênh native (gồm Zalo cá nhân Sidecar) vẫn giữ nguyên.
+    # Toàn bộ 7 kênh native (gồm Zalo cá nhân Sidecar) vẫn giữ nguyên.
     assert set(factory._NATIVE_ADAPTERS) == {
         Channel.FACEBOOK, Channel.ZALO_OA, Channel.INSTAGRAM,
-        Channel.WHATSAPP, Channel.ZALO_PERSONAL, Channel.WEBCHAT,
+        Channel.WHATSAPP, Channel.ZALO_PERSONAL, Channel.WEBCHAT, Channel.TELEGRAM,
     }
     duong = {r.path for r in app.routes if hasattr(r, "path")}
     assert "/cable" not in duong

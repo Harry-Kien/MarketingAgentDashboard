@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -303,20 +304,52 @@ def test_dau_zalo_ngoai_ascii_bi_tu_choi_truoc_khi_toi_cua_hang(tmp_path, ten_da
     assert cong.da_gui == [] and cong.app.state.cong._hong_tu == {}
 
 
-def test_loi_khong_phai_mang_tren_duong_chua_kiem_nguoi_gui_khong_bat_bo_ngat(tmp_path):
+@pytest.mark.parametrize("gia_tri", [b" mac=abc", b"mac=abc ", b"mac=a\tbc"])
+def test_dau_zalo_co_khoang_trang_o_ria_cung_bi_tu_choi(tmp_path, gia_tri):
+    # Máy chủ HTTP thường đã cắt khoảng trắng ở rìa, nhưng cổng không được DỰA
+    # vào điều đó: giá trị như vậy làm thư viện gửi từ chối dựng yêu cầu.
+    cong, _ = _cong_co_dong_ho(tmp_path, {})
+
+    r = cong.http.post("/webhook/native/zalo-oa", content=json.dumps({"oa_id": "oa-1"}).encode(),
+                       headers={"x-zevent-signature": gia_tri})
+
+    assert r.status_code == 400 and cong.da_gui == []
+
+
+@pytest.mark.parametrize("loi", [
+    UnicodeEncodeError("ascii", "\u00e9", 0, 1, "thu"),
+    # Lỗi này thuộc họ "lỗi truyền tải" của httpx nhưng nghĩa là yêu cầu CỦA
+    # CỔNG dựng sai (đầu không hợp lệ) — cửa hàng chưa hề được hỏi.
+    httpx.LocalProtocolError("Illegal header value"),
+    httpx.UnsupportedProtocol("thiếu http://"),
+])
+def test_loi_khong_phai_mang_tren_duong_chua_kiem_nguoi_gui_khong_bat_bo_ngat(tmp_path, loi):
     """
     Lớp thứ hai, cho thứ đầu vào chưa ai nghĩ tới: trên đường cổng chưa kiểm
-    người gửi, chỉ lỗi MẠNG mới là bằng chứng cửa hàng hỏng. Lỗi khác có thể do
-    chính nội dung người lạ gửi gây ra.
+    người gửi, chỉ lỗi nói rằng KHÔNG TỚI ĐƯỢC cửa hàng mới là bằng chứng cửa
+    hàng hỏng. Lỗi khác có thể do chính nội dung người lạ gửi gây ra.
     """
-    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": UnicodeEncodeError("ascii", "\u00e9", 0, 1, "thu")})
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": loi})
 
     assert _zalo(cong).status_code == 503        # chưa giao được: vẫn xin gửi lại
+    assert cong.app.state.cong._hong_tu == {}
     gio[0] += cong_mod.NGAT_SAU_GIAY + 1
     cong._tra = {"zalo-oa": ConnectionError("container đang khởi động lại")}
 
     assert _zalo(cong).status_code == 503        # lần hỏng THẬT đầu tiên: được chờ, không bị bỏ
     assert _dem(cong)["cua_hang_ngat"] == 0
+
+
+@pytest.mark.parametrize("loi", [
+    httpx.ConnectError("từ chối kết nối"), httpx.ReadTimeout("quá hạn"),
+    httpx.RemoteProtocolError("đứt giữa chừng"), ConnectionError("container đang khởi động lại")])
+def test_loi_mang_that_tren_duong_zalo_van_duoc_tinh_vao_bo_ngat(tmp_path, loi):
+    # Thu hẹp quá tay thì cửa hàng chết hẳn sẽ giữ cổng trả 503 mãi cho Zalo.
+    cong, gio = _cong_co_dong_ho(tmp_path, {"zalo-oa": loi})
+
+    assert _zalo(cong).status_code == 503
+    gio[0] += cong_mod.NGAT_SAU_GIAY + 1
+    assert _zalo(cong).status_code == 200 and _dem(cong)["cua_hang_ngat"] == 1
 
 
 def test_duong_zalo_hong_keo_dai_khong_ngat_luon_duong_meta(tmp_path):

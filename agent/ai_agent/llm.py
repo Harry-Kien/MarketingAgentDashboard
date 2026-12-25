@@ -1,7 +1,7 @@
 """
 Lớp gọi model — trung lập với nhà cung cấp.
 
-Hỗ trợ 4 đường, đổi bằng LLM_PROVIDER (dashboard → Cấu hình → Cài đặt API,
+Hỗ trợ 4 đường, đổi bằng LLM_PROVIDER (dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản,
 hoặc .env):
   gemini_api - Gemini qua Google AI Studio API key. Không cần dự án GCP.
   gemini     - Gemini trên Vertex AI (MẶC ĐỊNH). Cùng project, cùng ADC với
@@ -103,6 +103,26 @@ def provider() -> str:
     return (cau_hinh_dong.lay("LLM_PROVIDER") or "gemini").strip().lower()
 
 
+def thieu_cau_hinh() -> str:
+    """
+    Nhà cung cấp hiện hành còn THIẾU gì để gọi được model — rỗng khi đủ.
+
+    Không gọi mạng: chỉ bắt "chưa nhập khoá / chưa đặt dự án", không bắt
+    "khoá sai". Dashboard dùng nó cho đèn đầu trang — đèn ấy trước đây chỉ vẽ
+    công tắc ngắt khẩn cấp, nên cửa hàng chưa nhập khoá nào vẫn thấy chấm xanh
+    "Đang chạy" trong khi mọi tin khách rơi vào chuyển người.
+    """
+    p = provider()
+    khoa = {"gemini_api": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
+            "openai": "OPENAI_API_KEY"}.get(p)
+    if khoa:
+        return "" if cau_hinh_dong.lay(khoa) else f"Chưa có {khoa} cho nhà cung cấp {p}"
+    du_an = settings.gcp_project_id
+    if not du_an or du_an.startswith("your-"):
+        return f"Chưa đặt GCP_PROJECT_ID cho nhà cung cấp {p}"
+    return ""
+
+
 def price(model: str, t_in: int, t_out: int, c_read: int = 0, c_write: int = 0) -> float:
     p_in, p_out = PRICING.get(model, (1.0, 5.0))
     return (
@@ -198,7 +218,7 @@ async def _gemini_dich(
         key = api_key or cau_hinh_dong.lay("GEMINI_API_KEY")
         if not key:
             raise RuntimeError(
-                "Chưa có GEMINI_API_KEY. Nhập ở dashboard → Cấu hình → Cài đặt API, "
+                "Chưa có GEMINI_API_KEY. Nhập ở dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản, "
                 "hoặc đặt trong .env"
             )
         return (
@@ -441,7 +461,7 @@ def _anthropic_client(*, provider_name: str | None = None, api_key: str = ""):
         if not key:
             raise RuntimeError(
                 "LLM_PROVIDER=anthropic nhưng thiếu ANTHROPIC_API_KEY. Nhập ở "
-                "dashboard → Cấu hình → Cài đặt API, hoặc đặt trong .env"
+                "dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản, hoặc đặt trong .env"
             )
         khoa_cache: tuple[str, ...] = ("anthropic", key)
         if khoa_cache not in _ANTHROPIC_CACHE:
@@ -584,7 +604,7 @@ def _openai_key(api_key: str = "") -> str:
     if not key:
         raise RuntimeError(
             "LLM_PROVIDER=openai nhưng thiếu OPENAI_API_KEY. Nhập ở "
-            "dashboard → Cấu hình → Cài đặt API, hoặc đặt trong .env"
+            "dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản, hoặc đặt trong .env"
         )
     return key
 
@@ -814,7 +834,7 @@ async def kiem_khoa(
                 if not key:
                     raise RuntimeError(
                         "LLM_PROVIDER=anthropic nhưng thiếu ANTHROPIC_API_KEY. Nhập ở "
-                        "dashboard → Cấu hình → Cài đặt API, hoặc đặt trong .env"
+                        "dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản, hoặc đặt trong .env"
                     )
                 client = Anthropic(api_key=key)
             else:

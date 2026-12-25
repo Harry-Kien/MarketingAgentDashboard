@@ -594,6 +594,13 @@ async def lifespan(app: FastAPI):
         await db.log_event("telegram.vong_loi", error=error)
 
     _nen(vong_nhan_tin_telegram(log_error=log_telegram_error))
+
+    # Cửa hàng nối vào cổng nền tảng phải khai lại tuyến theo chu kỳ: bảng
+    # tuyến của cổng chỉ là bản chép lời khai, mất là tin Facebook / Zalo OA
+    # dừng ở cổng. Không dùng cổng thì vòng này thoát ngay.
+    from agent.omnichannel.accounts.cong_nen_tang import vong_khai_tuyen
+
+    _nen(vong_khai_tuyen())
     # Thử lại đơn kẹt `cho_dong_bo`. Vòng này tự bỏ qua khi ERP_GHI_DON tắt,
     # nên dựng nó vô điều kiện là an toàn — và có nó ngay từ đầu nghĩa là
     # ngày bật ghi đơn không phải nhớ bật thêm thứ gì.

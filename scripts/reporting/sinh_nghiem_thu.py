@@ -62,12 +62,28 @@ def chay() -> list[tuple[str, str, str]]:
     return gom.ket_qua
 
 
+_THU_MUC_MA = ("agent", "scripts", "tests", "dashboard", "connectors", "trien_khai")
+
+
 def _commit() -> str:
+    """
+    Tên commit của mã vừa được kiểm — kèm dấu khi cây làm việc còn bẩn.
+
+    Bảng là bằng chứng "mã NÀY đã qua nghiệm thu". Ghi trần tên commit trong
+    khi còn thay đổi chưa commit là trỏ người đọc tới một bản mã chưa từng
+    được kiểm.
+    """
     try:
-        return subprocess.check_output(
+        ten = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+        # Chỉ soi chỗ có thể đổi kết quả chạy. Soi cả repo thì một thư mục
+        # tài liệu chưa theo dõi cũng khiến dấu này hiện mãi — và dấu luôn
+        # hiện là dấu không ai đọc.
+        ban = subprocess.check_output(
+            ["git", "status", "--porcelain", "--", *_THU_MUC_MA], cwd=ROOT, text=True).strip()
     except Exception:  # noqa: BLE001
         return "?"
+    return f"{ten} + thay đổi chưa commit" if ban else ten
 
 
 def dung_markdown(kq: list[tuple[str, str, str]]) -> str:

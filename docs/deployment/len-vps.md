@@ -169,6 +169,20 @@ Tên miền đã cố định, nên đây là **lần khai cuối** (không còn
 | Webhook URL | `https://cskh.blanica.vn/webhook/native/zalo-oa/<account_id>` — lệnh ở bước 9 in đúng địa chỉ |
 | Callback URL (đăng nhập OA) | `https://cskh.blanica.vn/api/connect/zalo-oa/callback` |
 
+Zalo **từ chối địa chỉ webhook** cho tới khi tên miền được xác thực. Ở
+developers.zalo.me → ứng dụng → *Xác thực domain*, tải tệp
+`zalo_verifier….html` về rồi đặt vào thư mục dữ liệu của cửa hàng — ứng dụng
+tự phục vụ nó ở gốc tên miền:
+
+```bash
+docker exec cskh-blanica-app mkdir -p /app/data/xac_thuc_domain
+docker cp zalo_verifierXXXX.html cskh-blanica-app:/app/data/xac_thuc_domain/
+curl -fsS https://cskh.blanica.vn/zalo_verifierXXXX.html    # phải ra nội dung tệp
+```
+
+Thấy nội dung tệp rồi mới bấm *Xác thực* bên Zalo. Tên miền đổi là phải xác
+thực lại — tệp cũ không dùng cho tên miền mới.
+
 Zalo cá nhân KHÔNG cần khai gì: phiên đăng nhập đi theo CSDL và tự khôi
 phục. Zalo đôi khi đòi đăng nhập lại khi thấy địa chỉ IP mới — khi đó vào
 dashboard → **Kết nối** → quét QR.
@@ -252,5 +266,5 @@ khoảng ấy nằm trên VPS — đừng chạy hai nơi cùng lúc.
 | Nhật ký app | `docker logs --tail 100 cskh-blanica-app` |
 | Sao lưu ngay | `python3 -m scripts.deployment.cua_hang sao_luu blanica` |
 | Thử phục hồi | `python3 -m scripts.deployment.cua_hang thu_phuc_hoi blanica` |
-| Cập nhật phiên bản | `git pull && docker build -t cskh-app:latest . && python3 -m scripts.deployment.cua_hang khoi_dong_lai blanica` |
+| Cập nhật phiên bản | `git pull && docker build -t cskh-app:latest . && docker build -t cskh-sidecar:latest connectors/zalo-personal-sidecar && python3 -m scripts.deployment.cua_hang khoi_dong_lai blanica` |
 | Nhật ký người canh | `tail /var/log/cskh-canh.log` |

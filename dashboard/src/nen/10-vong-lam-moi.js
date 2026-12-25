@@ -356,6 +356,17 @@ const KENH_TRUONG = {
     ],
     ke_tiep: "Cần URL HTTPS công khai để Meta gọi webhook vào.",
   },
+  telegram: {
+    // Kênh DUY NHẤT nối bằng đúng một token dán tay — mà form này từng thiếu nó.
+    // Dùng ô `access_token`; lúc lưu đổi tên thành `bot_token` (xem chỗ gửi form).
+    truong: [
+      {
+        o: "access_token", nhan: "Bot token", bat_buoc: true,
+        goi_y: "Telegram → nhắn @BotFather → /mybots → chọn bot → API Token (dạng 123456789:AA…)"
+      },
+    ],
+    ke_tiep: "Không cần địa chỉ công khai — hệ thống tự kéo tin về. Lưu xong là kiểm với Telegram ngay.",
+  },
   webchat: {
     truong: [
       {
@@ -487,8 +498,15 @@ $("#connectionform")?.addEventListener("submit", async (ev) => {
   }
 
   const credentials = {};
-  for (const key of ["app_id", "access_token", "verify_token"]) {
-    if (form[key]) credentials[key] = form[key];
+  if (form.channel === "telegram") {
+    /* Adapter Telegram đọc `bot_token`. Lưu dưới tên `access_token` là tài
+     * khoản tạo được nhưng không bao giờ xác minh nổi, với một câu lỗi không
+     * nhắc gì tới tên khoá. */
+    credentials.bot_token = form.access_token;
+  } else {
+    for (const key of ["app_id", "access_token", "verify_token"]) {
+      if (form[key]) credentials[key] = form[key];
+    }
   }
   if (form.app_secret) {
     if (form.channel === "zalo_oa") credentials.secret_key = form.app_secret;
@@ -530,7 +548,7 @@ $("#connectionform")?.addEventListener("submit", async (ev) => {
     /* `/verify` trả 200 kèm `{ok:false}` khi provider từ chối — không ném
      * lỗi. Không đọc `ok` thì credential sai được báo XANH "xác minh xong":
      * xanh giả, lộ ra nhiều ngày sau khi khách nhắn mà không ai nhận. Cùng
-     * cách đọc với nút "Xác minh provider" trên thẻ tài khoản. */
+     * cách đọc với nút "Kiểm tra kết nối" trên thẻ tài khoản. */
     const kq = await api(`/channel-accounts/${account.id}/verify`, { method: "POST" });
     toast(kq && kq.ok ? "Đã lưu và xác minh xong với provider."
       : `Đã lưu, nhưng chưa xác minh được: ${lyDoKetNoi(kq || {})} — kiểm lại credential.`,
@@ -543,52 +561,65 @@ $("#connectionform")?.addEventListener("submit", async (ev) => {
 
 
 /*
- * Kết nối Facebook/Instagram bằng ĐĂNG NHẬP.
+ * Kết nối Facebook/Instagram bằng ĐĂNG NHẬP, Zalo OA bằng CẤP QUYỀN.
  *
  * Mở cửa sổ mới thay vì chuyển hướng cả trang: người dùng đang ở giữa việc
  * cấu hình, và kéo họ ra khỏi dashboard rồi thả về là mất ngữ cảnh. Cửa sổ
- * con tự đóng và tự làm mới trang cha khi xong.
+ * Meta tự đóng và tự làm mới trang cha khi xong. Cửa sổ Zalo OA KHÔNG tự
+ * đóng: nó còn hiện địa chỉ webhook người dùng phải dán sang Zalo Developers
+ * — Zalo không có API đăng ký webhook, đóng hộ là lấy mất thứ duy nhất làm
+ * chiều nhận tin chạy được.
  */
-$("#btn-oauth-meta")?.addEventListener("click", async () => {
-  const nut = $("#btn-oauth-meta");
-  nut.disabled = true;
-  try {
-    const r = await api("/connect/meta/start");
-    if (!r.url) throw new Error("Máy chủ không trả về địa chỉ đăng nhập");
-    // Mở TRƯỚC khi await gì thêm: trình duyệt chỉ cho mở cửa sổ mới trong
-    // nhịp xử lý cú bấm, chờ lâu là bị chặn pop-up.
-    const cua_so = window.open(r.url, "ketnoi_meta", "width=620,height=740");
-    if (!cua_so) {
-      toast("Trình duyệt đã chặn cửa sổ. Cho phép pop-up rồi thử lại.", true);
-    }
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    nut.disabled = false;
-  }
-});
+const KN_OAUTH = {
+  meta: { duong: "/connect/meta/start", cua_so: "ketnoi_meta", kich: "width=620,height=740", ten: "Facebook" },
+  zalo_oa: { duong: "/connect/zalo-oa/start", cua_so: "ketnoi_zalo_oa", kich: "width=620,height=760", ten: "Zalo" },
+};
 
 /*
- * Kết nối Zalo OA bằng CẤP QUYỀN. Cùng khuôn với Meta ở trên.
+ * MỘT hàm cho mọi chỗ bấm đăng nhập (trình nối kênh, nút theo sức khoẻ, "Kết
+ * nối lại"). Trả `{ ok, tin }` để nơi gọi tự chọn chỗ báo — trình nối kênh
+ * báo ngay trong cửa sổ của nó và Ở LẠI khi hỏng.
  *
- * Khác một chỗ đáng nói: cửa sổ con KHÔNG tự đóng khi xong, vì nó còn hiện
- * địa chỉ webhook người dùng phải dán sang Zalo Developers — Zalo không có
- * API đăng ký webhook. Đóng hộ họ là lấy mất thứ duy nhất làm chiều nhận
- * tin chạy được.
+ * Cửa sổ mở TRƯỚC khi hỏi máy chủ, rồi mới được trỏ tới trang đăng nhập. Bản
+ * trước hỏi xong mới mở — mà máy chủ còn tự thử địa chỉ công khai, mất tới 12
+ * giây: trình duyệt chỉ cho mở cửa sổ trong nhịp xử lý cú bấm, chờ lâu thế
+ * là bị coi như pop-up tự bật và chặn. Nơi gọi vì vậy KHÔNG được await gì
+ * trước khi gọi hàm này.
  */
-$("#btn-oauth-zalo-oa")?.addEventListener("click", async () => {
-  const nut = $("#btn-oauth-zalo-oa");
-  nut.disabled = true;
-  try {
-    const r = await api("/connect/zalo-oa/start");
-    if (!r.url) throw new Error("Máy chủ không trả về địa chỉ cấp quyền");
-    const cua_so = window.open(r.url, "ketnoi_zalo_oa", "width=620,height=760");
-    if (!cua_so) {
-      toast("Trình duyệt đã chặn cửa sổ. Cho phép pop-up rồi thử lại.", true);
-    }
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    nut.disabled = false;
+async function knBatDauOAuth(nhom) {
+  const c = KN_OAUTH[nhom];
+  if (!c) return { ok: false, tin: "Kênh này không nối bằng đăng nhập." };
+  const cuaSo = window.open("", c.cua_so, c.kich);
+  if (!cuaSo) {
+    return { ok: false, tin: "Trình duyệt đã chặn cửa sổ đăng nhập. Cho phép pop-up cho trang này rồi bấm lại." };
   }
-});
+  try {
+    cuaSo.document.title = `Đang mở ${c.ten}…`;
+    cuaSo.document.body.textContent = `Đang mở trang đăng nhập ${c.ten}…`;
+  } catch { /* cửa sổ cũ còn ở trang của nền tảng: không viết được, không sao */ }
+  try {
+    const r = await api(c.duong);
+    if (!r || !r.url) throw new Error("Máy chủ không trả về địa chỉ đăng nhập.");
+    cuaSo.location.href = r.url;
+    return { ok: true, tin: `Đã mở cửa sổ đăng nhập ${c.ten}. Làm xong ở cửa sổ ấy, tài khoản sẽ hiện trong danh sách.` };
+  } catch (e) {
+    /* Hỏng thì đóng cửa sổ trắng: để nó treo đó là người dùng ngồi chờ một
+     * trang không bao giờ tới. */
+    try { cuaSo.close(); } catch { /* đã bị đóng tay */ }
+    return { ok: false, tin: e.message };
+  }
+}
+
+/* Hai nút ẩn giữ lại cho chỗ nào còn `.click()` chúng: cùng một đường với trên. */
+for (const [chon, nhom] of [["#btn-oauth-meta", "meta"], ["#btn-oauth-zalo-oa", "zalo_oa"]]) {
+  $(chon)?.addEventListener("click", async () => {
+    const nut = $(chon);
+    nut.disabled = true;
+    try {
+      const kq = await knBatDauOAuth(nhom);
+      if (!kq.ok) toast(kq.tin, true);
+    } finally {
+      nut.disabled = false;
+    }
+  });
+}

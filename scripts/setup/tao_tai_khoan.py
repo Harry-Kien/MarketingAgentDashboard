@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -36,7 +37,33 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from agent import db            # noqa: E402
+from agent.config import settings  # noqa: E402
 from agent.security import xac_thuc  # noqa: E402
+
+# Tên máy chỉ có nghĩa BÊN TRONG Docker (mặc định xuất xưởng của
+# PUBLIC_BASE_URL, để container n8n gọi vào) — không phải địa chỉ người dùng
+# mở bằng trình duyệt.
+_TEN_MAY_NOI_BO = {"host.docker.internal"}
+
+
+def loi_moi_dang_nhap() -> str:
+    """Dòng cuối chỉ chỗ đăng nhập, theo cấu hình chứ không in cứng.
+
+    Trước đây in cứng `http://127.0.0.1:8000`. Trên VPS (tên miền riêng) hay
+    khi app chạy cổng khác thì đó là một địa chỉ SAI nói bằng giọng chắc
+    chắn — người vừa tạo tài khoản đầu tiên mở nó ra, thấy "không kết nối
+    được", và kết luận là cài hỏng.
+
+    Script này không biết tiến trình app đang nghe cổng nào; thứ duy nhất nó
+    biết là PUBLIC_BASE_URL. Có địa chỉ dùng được thì nói địa chỉ ấy; không
+    thì nói trung tính và chỉ GỢI Ý cổng mặc định.
+    """
+    dia_chi = (settings.public_base_url or "").strip().rstrip("/")
+    phan = urlsplit(dia_chi)
+    if phan.scheme in ("http", "https") and phan.hostname and phan.hostname not in _TEN_MAY_NOI_BO:
+        return f"Đăng nhập tại {dia_chi}"
+    return ("Đăng nhập tại địa chỉ dashboard của bạn "
+            "(chạy tại chỗ với cổng mặc định thì là http://127.0.0.1:8000).")
 
 
 async def main(argv: list[str]) -> int:
@@ -61,7 +88,7 @@ async def main(argv: list[str]) -> int:
             # Vai trò KHÔNG đổi theo. Đổi mật khẩu và nâng quyền là hai việc
             # khác nhau; gộp lại thì một lệnh đặt lại mật khẩu quên gõ cờ có
             # thể lặng lẽ hạ quyền quản trị xuống nhân viên.
-            print("Vai trò giữ nguyên. Đăng nhập tại http://127.0.0.1:8000")
+            print(f"Vai trò giữ nguyên. {loi_moi_dang_nhap()}")
             return 0
 
         dau_tien = not await xac_thuc.co_nguoi_dung_nao_chua()
@@ -83,7 +110,7 @@ async def main(argv: list[str]) -> int:
         await db.close_db()
 
     print(f"Đã tạo {nd['ten_dang_nhap']} ({nd['vai_tro']}).")
-    print("Đăng nhập tại http://127.0.0.1:8000")
+    print(loi_moi_dang_nhap())
     return 0
 
 

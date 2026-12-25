@@ -17,6 +17,7 @@ LUẬT CỦA CẢ TỆP
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -216,6 +217,31 @@ def _kiem_dia_chi_cong_khai(ghi_de: dict[str, str]) -> tuple[bool, str, int]:
     )
 
 
+# App ID của Meta và của Zalo đều là một dãy CHỮ SỐ (Meta 15–16 số, Zalo tới 19
+# số). `cau_hinh_dong.kiem_gia_tri` nhận mọi chuỗi chữ-số-gạch, nên gõ bừa rồi
+# bấm Lưu là màn hình báo đã lưu và mở nút đăng nhập — tới lúc đăng nhập mới vỡ,
+# ở một trang của Facebook/Zalo không nói gì về App ID (bấm thật 25.12.2026).
+# Khoảng 5–25 số: đủ rộng để không chặn nhầm ứng dụng thật, đủ hẹp để chặn rác.
+_KHOA_APP_ID = frozenset({"META_APP_ID", "ZALO_OA_APP_ID"})
+_HINH_DANG_APP_ID = re.compile(r"^[0-9]{5,25}$")
+# Dịch vụ mà phép "kiểm tra" KHÔNG hỏi nền tảng câu nào — chỉ xem hình dạng.
+# Giao diện đọc cờ này để khỏi vẽ dấu ✓ cho một thứ chưa ai xác nhận.
+_CHI_KIEM_HINH_DANG = frozenset({"dia_chi_cong_khai", "ung_dung_zalo_oa"})
+
+
+def _loi_app_id(khoa: str, gia_tri: str) -> str | None:
+    """Vì sao `gia_tri` không thể là App ID; None khi dùng được hoặc khoá khác."""
+    if khoa not in _KHOA_APP_ID or _HINH_DANG_APP_ID.match((gia_tri or "").strip()):
+        return None
+    # KHÔNG chép giá trị vào câu lỗi: người ta hay dán nhầm Secret vào ô App ID,
+    # và câu lỗi đi vào toast, ảnh chụp màn hình, nhật ký.
+    ten = "Meta App ID" if khoa == "META_APP_ID" else "Zalo OA App ID"
+    noi = ("Meta App Dashboard → App settings → Basic" if khoa == "META_APP_ID"
+           else "developers.zalo.me → ứng dụng → Thông tin ứng dụng")
+    return (f"{ten} phải là một dãy chữ số (5–25 số), không có chữ hay dấu cách. "
+            f"Chép lại ở {noi}.")
+
+
 async def _kiem_ung_dung_meta(ghi_de: dict[str, str]) -> tuple[bool, str, int]:
     """App ID và App Secret, hỏi thẳng Graph API bằng một lời gọi chỉ đọc."""
     loi_csdl = _loi_csdl_chua_ghi_de(("META_APP_ID", "META_APP_SECRET"), ghi_de)
@@ -226,7 +252,7 @@ async def _kiem_ung_dung_meta(ghi_de: dict[str, str]) -> tuple[bool, str, int]:
     if not app_id or not app_secret:
         return False, "Thiếu Meta App ID hoặc Meta App Secret", 0
     for khoa_k, gt_k in (("META_APP_ID", app_id), ("META_APP_SECRET", app_secret)):
-        loi_k = _kiem_url_ghi_de(khoa_k, gt_k)
+        loi_k = _kiem_url_ghi_de(khoa_k, gt_k) or _loi_app_id(khoa_k, gt_k)
         if loi_k:
             return False, loi_k, 0
     t0 = time.perf_counter()
@@ -274,13 +300,16 @@ def _kiem_ung_dung_zalo_oa(ghi_de: dict[str, str]) -> tuple[bool, str, int]:
     if not app_id or not secret:
         return False, "Thiếu Zalo OA App ID hoặc Zalo OA Secret Key", 0
     for khoa_k, gt_k in (("ZALO_OA_APP_ID", app_id), ("ZALO_OA_SECRET_KEY", secret)):
-        loi_k = _kiem_url_ghi_de(khoa_k, gt_k)
+        loi_k = _kiem_url_ghi_de(khoa_k, gt_k) or _loi_app_id(khoa_k, gt_k)
         if loi_k:
             return False, loi_k, 0
+    # KHÔNG có chữ "hợp lệ": chưa hỏi Zalo câu nào. Bản trước in "✓ … hợp lệ"
+    # cho cả hai ô gõ bừa — xanh giả đúng nghĩa (bấm thật 25.12.2026).
     return (
         True,
-        "Đã nhập đủ App ID và Secret Key hợp lệ. Zalo OA chưa hỗ trợ xác minh "
-            "Secret Key trước khi OAuth — trạng thái thực tế sẽ được xác nhận khi kết nối tài khoản OA.",
+        "Đã nhập đủ App ID và Secret Key — nhưng CHƯA xác minh với Zalo. "
+            "Zalo OA chưa hỗ trợ xác minh Secret Key trước khi OAuth: sai hay đúng chỉ biết "
+            "khi bấm + Thêm tài khoản → Zalo OA và cấp quyền.",
         0,
     )
 
@@ -561,6 +590,19 @@ def _url_nen_tang(ma: str) -> list[dict[str, Any]]:
     goc = (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip().rstrip("/")
     co_https = goc.lower().startswith("https://")
     goc_hien = goc if co_https else "<chưa có Địa chỉ HTTPS công khai>"
+    from agent.omnichannel.accounts import cong_nen_tang
+
+    nhom = {"ung_dung_meta": "meta", "ung_dung_zalo_oa": "zalo-oa"}.get(ma)
+    if nhom and cong_nen_tang.dung_cho(nhom):
+        # Ứng dụng dùng chung: callback và webhook là của cổng nền tảng, đã khai
+        # sẵn. Không có địa chỉ nào để chủ cửa hàng chép đi đâu cả.
+        return [{
+            "nhan": "Callback & Webhook",
+            "url": "Do nhà cung cấp dịch vụ quản lý",
+            "chep_duoc": False,
+            "ghi_chu": "Cửa hàng đang dùng ứng dụng của nhà cung cấp dịch vụ — không cần khai địa chỉ "
+                       "nào. Nhập App ID riêng ở đây nếu muốn chuyển sang ứng dụng của chính cửa hàng.",
+        }]
     if ma == "ung_dung_meta":
         return [
             {
@@ -1362,9 +1404,15 @@ async def luu_dich_vu(ma: str, body: LuuIn,
         if not (v or "").strip():
             continue          # ô trống = giữ giá trị đang lưu
         try:
-            hop_le[khoa] = cau_hinh_dong.kiem_gia_tri(khoa, v)
+            gia_tri = cau_hinh_dong.kiem_gia_tri(khoa, v)
         except cau_hinh_dong.KhoaKhongHopLe as exc:
             hong.append({"khoa": khoa, "loi": str(exc)})
+            continue
+        loi_id = _loi_app_id(khoa, gia_tri)
+        if loi_id:
+            hong.append({"khoa": khoa, "loi": loi_id})
+            continue
+        hop_le[khoa] = gia_tri
     # Khi Dashboard lưu cấu hình vận hành GHN/GHTK (không còn ô chọn Sandbox/Staging),
     # tự động áp dụng endpoint Production chính thức nếu cấu hình hiện tại chưa ở Production.
     if body.ap_dung_production and ma in _URL_PRODUCTION_VAN_CHUYEN and not hong:
@@ -1449,7 +1497,8 @@ async def kiem_tra(ma: str, body: KiemIn,
         ma, (await kn.doc_ket_qua_kiem()).get(ma))
     return {"ok": ok, "chi_tiet": chi_tiet, "ms": ms, "da_ghi": da_ghi,
             "dung_gia_tri_luu": dung_gia_tri_luu, "trang_thai": tt,
-            "nhan_trang_thai": kn.NHAN_TRANG_THAI.get(tt, "")}
+            "nhan_trang_thai": kn.NHAN_TRANG_THAI.get(tt, ""),
+            "chi_kiem_hinh_dang": ma in _CHI_KIEM_HINH_DANG}
 
 
 @router.get("/webhook")

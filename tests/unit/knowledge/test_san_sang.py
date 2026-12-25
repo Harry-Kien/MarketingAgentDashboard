@@ -447,7 +447,7 @@ def test_van_con_goi_mang_that():
 
 def test_provider_can_khoa_ma_khong_co_thi_CHAN():
     kq = san_sang.doc_khoa_api("gemini_api", "trong", False, 0)
-    assert kq["muc"] == san_sang.CHAN and "Cài đặt API" in kq["sua"]
+    assert kq["muc"] == san_sang.CHAN and "Cấu hình AI Agent" in kq["sua"]
 
 
 def test_co_khoa_tu_csdl_thi_DU_va_noi_nguon():
@@ -846,3 +846,80 @@ def test_muc_da_duoc_gan_vao_bang_ket_qua():
     """Viết phép kiểm mà quên đưa vào danh sách chạy thì nó không canh gì."""
     nguon = (ROOT / 'scripts/maintenance/san_sang.py').read_text(encoding="utf-8")
     assert "kiem_webhook_zalo_oa()" in nguon
+
+
+# =====================================================================
+#  Cửa hàng nhận tin QUA CỔNG NỀN TẢNG (bắt được khi chạy cổng thật, 25.12.2026)
+# =====================================================================
+
+
+def test_qua_cong_thi_khong_bao_khai_webhook_ve_ten_mien_cua_hang():
+    """
+    Qua cổng, Zalo gọi vào CỔNG; cổng chuyển tiếp với Host là tên container
+    nên "tên miền Zalo đã gọi vào" không bao giờ ghi được — mục này vàng
+    vĩnh viễn và gợi ý "khai địa chỉ theo tên miền cửa hàng". Làm theo gợi ý
+    ấy trên ứng dụng dùng chung là cắt tin của MỌI cửa hàng khác.
+    """
+    kq = san_sang.doc_webhook_zalo_oa([_oa(None)], MOI, qua_cong=True)
+    assert kq["muc"] == san_sang.DU
+    assert "cổng" in kq["ghi"].lower()
+    assert "webhook/native/zalo-oa" not in kq["sua"] and MOI not in kq["sua"]
+    # Không qua cổng thì giữ nguyên hành vi cũ.
+    assert san_sang.doc_webhook_zalo_oa([_oa(None)], MOI)["muc"] == san_sang.CANH_BAO
+
+
+def test_goi_y_webhook_in_dia_chi_that_cua_tung_OA():
+    """Tài liệu hứa lệnh này in đúng địa chỉ; in nguyên chữ `<account_id>` là bắt người ta đi dò."""
+    oa = dict(_oa("cu.trycloudflare.com"), id="11111111-2222-3333-4444-555555555555")
+    kq = san_sang.doc_webhook_zalo_oa([oa], MOI)
+    assert f"{MOI}/webhook/native/zalo-oa/11111111-2222-3333-4444-555555555555" in kq["sua"]
+    assert "<account_id>" not in kq["sua"]
+
+
+def _ket_qua_khai(**kw):
+    import time as _t
+
+    from agent.omnichannel.accounts.cong_nen_tang import KetQuaKhai
+    return KetQuaKhai(**{"ok": True, "luc": _t.time(), **kw})
+
+
+@pytest.mark.parametrize("kq, muc, co", [
+    (None, "DU", "không dùng cổng"),
+    ({"so_tuyen": 2}, "DU", "2 Trang/OA"),
+    ({"ok": False, "loi": "cổng không nhận khoá của cửa hàng"}, "CHAN", "không nhận khoá"),
+    ({"xung_dot": ("Trang A",)}, "CHAN", "Trang A"),
+    ({"chua_chung_minh": ("OA B",)}, "CHAN", "OA B"),
+])
+def test_muc_cong_nen_tang_lay_theo_lan_khai_that(kq, muc, co):
+    """
+    Qua cổng thì "tin có về không" do CỔNG quyết: nó có nhận khoá của cửa
+    hàng không, có đang dẫn Trang/OA về đây không. Không có mục này thì bảng
+    sẵn sàng xanh trong khi cổng đang giao tin của mình cho cửa hàng khác.
+    """
+    ra = san_sang.doc_cong_nen_tang(_ket_qua_khai(**kq) if kq is not None else None)
+    assert ra["ten"] == "Cổng nền tảng" and ra["muc"] == getattr(san_sang, muc)
+    assert co in ra["ghi"]
+
+
+def test_muc_cong_nen_tang_nam_trong_bang_tong_va_khai_that():
+    nguon = (ROOT / 'scripts/maintenance/san_sang.py').read_text(encoding="utf-8")
+    assert "await kiem_cong_nen_tang()" in nguon.split("async def chay()", 1)[1]
+    than = nguon.split("async def kiem_cong_nen_tang()", 1)[1].split("\nasync def ", 1)[0]
+    assert "khai_tuyen()" in than, "phải HỎI cổng thật, không đọc trạng thái nhớ của tiến trình khác"
+
+
+def test_callback_provider_doc_dia_chi_cong_khai_that_khong_phai_bien_khong_ai_dung():
+    """
+    Silo chỉ đặt PUBLIC_BASE_URL; WEBHOOK_PUBLIC_URL không được mang theo và
+    không chỗ nào trong `agent/` đọc nó. Phép kiểm đọc đúng biến ấy nên mọi
+    cửa hàng trên VPS vàng mãi "chưa có HTTPS công khai" — một dòng luôn vàng
+    là dòng người ta thôi đọc.
+    """
+    chon = san_sang.dia_chi_kiem_callback
+    assert chon("https://shop.vn", "http://host.docker.internal:8000/webhook") == "https://shop.vn"
+    assert chon("http://host.docker.internal:8000", "https://x.trycloudflare.com/webhook") \
+        == "https://x.trycloudflare.com/webhook"
+    assert chon("", "") == ""
+    nguon = (ROOT / 'scripts/maintenance/san_sang.py').read_text(encoding="utf-8")
+    than = nguon.split("async def kiem_callback_cong_khai()", 1)[1].split("\nasync def ", 1)[0]
+    assert "dia_chi_kiem_callback(" in than

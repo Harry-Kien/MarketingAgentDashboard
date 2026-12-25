@@ -29,11 +29,25 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 
+from agent.omnichannel.accounts import giai_thich_loi_kenh as gtl
+
 # Kênh mà tin khách đi vào qua WEBHOOK do hãng gọi tới. Với các kênh này,
 # "active" mà chưa từng nhận tin nào là chưa chứng minh được địa chỉ webhook
 # khai bên hãng là đúng.
 KENH_WEBHOOK = frozenset({"facebook", "instagram", "whatsapp", "zalo_oa"})
 KENH_META = frozenset({"facebook", "instagram", "whatsapp"})
+# Kênh Meta nối bằng ĐĂNG NHẬP Facebook — chỉ với chúng thì "đăng nhập lại" mới
+# cấp được token mới. WhatsApp cũng của Meta nhưng token do người DÁN TAY: đưa
+# nó tới nút đăng nhập Facebook là ngõ cụt (bấm thật trên trình duyệt 25.12.2026).
+KENH_DANG_NHAP_META = frozenset({"facebook", "instagram"})
+
+# Mã lỗi mà việc sửa DUY NHẤT là dán khoá khác. Xác minh lại bằng đúng cái khoá
+# hỏng ấy thì vẫn hỏng — nút chính phải dẫn tới chỗ dán.
+_MA_CAN_KHOA_MOI: dict[str, frozenset[str]] = {
+    "telegram": frozenset({"telegram.token_sai_dang", "telegram.vong_keo_vo",
+                           "provider.unauthorized", "provider.token_expired"}),
+    "whatsapp": frozenset({"provider.unauthorized", "provider.token_expired"}),
+}
 
 # Cùng mốc với vòng canh token (agent/channels/suc_khoe_token_meta.py).
 NGAY_BAO_TRUOC = 14
@@ -50,7 +64,9 @@ XANH, VANG, DO, TAT = "xanh", "vang", "do", "tat"
 class DongKenh:
     muc: str            # xanh | vang | do | tat
     viec: str           # một câu, người đọc hiểu không cần biết kỹ thuật
-    hanh_dong: str      # mã nút: dang_nhap_meta, quet_qr, doi_token, xac_minh, nhan_thu, bat_lai, ""
+    # mã nút: dang_nhap_meta, quet_qr, doi_token, doi_token_whatsapp, xac_minh,
+    # nhan_tin, nhan_thu, bat_lai, ""
+    hanh_dong: str
 
 
 def _ngay(con_lai: float) -> str:
@@ -66,15 +82,21 @@ def danh_gia(
     tin_vao_gan_nhat: datetime | None = None,
     token: dict[str, Any] | None = None,
     bay_gio: datetime | None = None,
+    ma_loi: str | None = None,
 ) -> DongKenh:
     """
     `token`: sự kiện mới nhất của vòng canh token Meta cho tài khoản này —
     `{"kind": "meta.token_sap_het" | "meta.token_chet", "ngay_con_lai": float,
     "luc": datetime}` — hoặc None khi không có (token ổn, hoặc không phải Meta).
+
+    `ma_loi`: mã của lần kiểm hỏng gần nhất. Cần nó để chọn ĐÚNG nút: cùng là
+    `degraded` nhưng token sai hình dạng thì phải dán token khác, còn mạng rớt
+    thì chỉ cần kiểm lại.
     """
     bay_gio = bay_gio or datetime.now(timezone.utc)
     st = str(status or "")
-    meta = channel in KENH_META
+    meta = channel in KENH_DANG_NHAP_META
+    ma = str(ma_loi or "").strip()
 
     if st == "disabled":
         return DongKenh(TAT, "Đang tạm ngắt — không nhận, không gửi tin.", "bat_lai")
@@ -86,6 +108,10 @@ def danh_gia(
         if meta:
             return DongKenh(DO, "Mất quyền với Meta — đăng nhập Facebook lại để nối lại.",
                             "dang_nhap_meta")
+        if channel == "whatsapp":
+            return DongKenh(DO, "Meta không còn nhận access token của số WhatsApp này — khách "
+                                "nhắn không vào. Lấy access token mới rồi dán vào.",
+                            "doi_token_whatsapp")
         if channel == "telegram":
             # Không phải "xác minh lại": xác minh bằng token đã chết thì vẫn chết.
             return DongKenh(DO, "Bot token không còn dùng được — khách nhắn không vào. "
@@ -94,14 +120,22 @@ def danh_gia(
                         "xac_minh")
 
     if st in ("pending", "degraded"):
-        ly_do = (ly_do_hong or "").strip()
+        # Adapter không kèm lời nào thì sổ sức khoẻ ghi chính cái mã vào chỗ lý
+        # do. Mã không phải lời cho người vận hành — thay bằng câu đã dịch.
+        ly_do = gtl.ly_do_that(ma, ly_do_hong)
+        dich = gtl.tra(ma, kenh=channel)
         if channel == "zalo_personal":
             return DongKenh(DO, ly_do or "Chưa kết nối được — quét mã QR.", "quet_qr")
         if st == "pending" and channel in ("facebook", "instagram"):
             return DongKenh(VANG, "Đã nối nhưng chưa bật nhận tin — bấm Nhận tin.",
                             "nhan_tin")
         muc = VANG if st == "pending" else DO
-        return DongKenh(muc, ly_do or "Chưa xác minh được với nhà cung cấp.", "xac_minh")
+        if ma in _MA_CAN_KHOA_MOI.get(channel, ()):
+            return DongKenh(muc, (dich.tieu_de if dich else "Khoá đã lưu không dùng được")
+                            + " — dán khoá mới cho tài khoản này.",
+                            "doi_token" if channel == "telegram" else "doi_token_whatsapp")
+        return DongKenh(muc, ly_do or (dich.tieu_de + "." if dich else
+                                       "Chưa xác minh được với nhà cung cấp."), "xac_minh")
 
     # --- active
     if meta and token and bay_gio - token["luc"] <= SU_KIEN_TOKEN_SONG:
@@ -161,8 +195,9 @@ NHAN_TRANG_THAI_KET_NOI = {
     CAN_XAC_THUC: "Cần xác thực lại",
     LOI: "Lỗi",
 }
-# Nút đưa người dùng đi ĐĂNG NHẬP / QUÉT LẠI — tức là mất quyền, không phải hỏng.
-_HANH_DONG_XAC_THUC = frozenset({"dang_nhap_meta", "quet_qr", "doi_token"})
+# Nút đưa người dùng đi ĐĂNG NHẬP / QUÉT LẠI / DÁN KHOÁ MỚI — tức là mất quyền,
+# không phải hỏng.
+_HANH_DONG_XAC_THUC = frozenset({"dang_nhap_meta", "quet_qr", "doi_token", "doi_token_whatsapp"})
 
 
 def trang_thai_ket_noi(*, status: str, muc: str, hanh_dong: str) -> str:

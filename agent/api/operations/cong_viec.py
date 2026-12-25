@@ -121,6 +121,27 @@ class SuaIn(BaseModel):
     ghi_chu: str | None = Field(None, max_length=500)
 
 
+def _chan_ghi_chu_mo_coi(body: SuaIn, cu, moi_tt: str) -> None:
+    """
+    Ghi chú chỉ có MỘT đường vào lịch sử: đi kèm dòng "đổi trạng thái" hoặc
+    "đổi người nhận" do trigger 0061 ghi. Lần sửa không đổi hai thứ ấy thì
+    không dòng nào sinh ra để mang nó.
+
+    Trước đây máy chủ vẫn trả 200 — người gọi tin ghi chú đã lưu trong khi nó
+    rơi mất. Không tự thêm dòng "ghi chú" riêng: đó là dựng lại API ghi tiến
+    độ đã gỡ có chủ ý (BA-CV-01) bằng cửa sau. Nên từ chối, nói rõ vì sao.
+    """
+    if not (body.ghi_chu or "").strip():
+        return
+    nguoi_moi = None if body.xoa_nguoi_nhan else (body.nguoi_nhan or cu["nguoi_nhan"])
+    doi_nguoi = str(nguoi_moi or "") != str(cu["nguoi_nhan"] or "")
+    if moi_tt != cu["trang_thai"] or doi_nguoi:
+        return
+    raise HTTPException(422, (
+        "Ghi chú chỉ được lưu kèm đổi trạng thái hoặc đổi người nhận. Lần sửa "
+        "này không đổi hai thứ ấy nên ghi chú sẽ mất — chưa lưu gì cả."))
+
+
 def _sach(d: dict) -> dict:
     for k in (
         "id", "nguoi_nhan", "nguoi_giao", "contact_id", "conversation_id",
@@ -971,6 +992,7 @@ async def sua(
                     "cần quyền cong_viec.giao."))
 
             moi_tt = body.trang_thai or cu["trang_thai"]
+            _chan_ghi_chu_mo_coi(body, cu, moi_tt)
             await cv.dat_ngu_canh(conn, nguoi_id=_uid(nguoi),
                                   ghi_chu=(body.ghi_chu or "").strip())
             try:

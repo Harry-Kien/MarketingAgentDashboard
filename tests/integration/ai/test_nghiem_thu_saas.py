@@ -398,7 +398,7 @@ def test_07_chuyen_giao_bao_nguoi_va_giao_viec(app_that):
     tm = minh.get("/api/toi/thong-bao").json()["thong_bao"]
     assert [x["loai"] for x in tm] == ["duoc_giao_viec"]
     assert tm[0]["lien_ket"] == {"loai": "cong_viec", "id": vid}
-    assert lan.put(f"/api/cong-viec/{vid}", json={"nguoi_nhan": lan_id}).status_code in (403, 404)
+    assert lan.put(f"/api/cong-viec/{vid}", json={"nguoi_nhan": lan_id}).status_code == 403
 
     r = qt.put(f"/api/cong-viec/{vid}", json={
         "han": "2099-01-01T00:00:00+00:00", "trang_thai": "xong"})
@@ -1011,12 +1011,12 @@ def test_20_quan_ly_nhan_va_gan_nhan_hai_loai(app_that):
 
 def test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su(app_that):
     """
-    Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông.
+    Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông.
 
     BƯỚC 1  Chưa ai có lịch ca → tạo việc "phân công tự động" → Chưa phân công, kèm lý do (không đoán người).
     BƯỚC 2  Quản trị xếp ca 24/7 cho "lan" và "minh" → hai việc tự động chia lần lượt cho hai người; mỗi người có chuông "Được giao việc".
     BƯỚC 3  "lan" (không có cong_viec.giao) đẩy việc của mình sang "minh" → 403; quản trị chuyển kèm ghi chú → "minh" có chuông "Bạn được chuyển một việc".
-    BƯỚC 4  "minh" ghi tiến độ rồi hoàn thành kèm kết quả → chi tiết việc có đủ lịch sử: tạo, phân công tự động, chuyển, tiến độ, đổi trạng thái, kết quả.
+    BƯỚC 4  API ghi tiến độ riêng đã gỡ (BA-CV-01) → gọi vào nhận 404/405; "minh" hoàn thành kèm kết quả → chi tiết việc có đủ lịch sử: tạo, phân công tự động, chuyển, đổi trạng thái, kết quả — không có mục tiến độ.
     BƯỚC 5  Quản trị hủy việc còn lại của "minh" → "minh" có chuông "Việc bị hủy".
     BƯỚC 6  Tổng quan ca trực đếm đúng (1 chưa phân công, 1 hoàn thành hôm nay); lọc "Chưa phân công" ra đúng việc ở bước 1.
     """

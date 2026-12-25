@@ -107,14 +107,20 @@ class NativeConnectionVerifier:
             )
         from agent import db as _db
         if getattr(_db, "_pool", None) is not None:
+            from agent.omnichannel.accounts import giai_thich_loi_kenh
             from agent.operations import thong_bao_noi_bo
 
             if status == AccountStatus.REAUTH_REQUIRED:
+                # Thân chuông là LỜI, mã đứng cuối. Trước đây nó là nguyên cái
+                # mã (`provider.unauthorized`): nhân viên trực thấy chuông mà
+                # không biết bấm gì, kênh cứ thế nằm chết.
                 await thong_bao_noi_bo.bao_kenh_can_xac_thuc(
                     account_id,
                     ten_tai_khoan=account.display_name,
                     kenh=account.channel.value,
-                    ly_do=str((result.detail or {}).get("message") or result.code or ""),
+                    ly_do=giai_thich_loi_kenh.cau_cho_nguoi(
+                        result.code, kenh=account.channel.value,
+                        ly_do=(result.detail or {}).get("message")),
                 )
             elif status == AccountStatus.ACTIVE:
                 await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, account_id)

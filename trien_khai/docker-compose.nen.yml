@@ -41,7 +41,38 @@ services:
       - caddy_cau_hinh:/config
     networks: [nen]
 
+  # Cổng nền tảng (agent/cong_nen_tang/): MỘT ứng dụng Meta / Zalo OA cho mọi
+  # cửa hàng. Chỉ dựng khi `cua_hang cong bat` gọi với `--profile cong` —
+  # máy chủ không dùng chung ứng dụng thì không có container này.
+  #
+  # KHÔNG mở cổng ra ngoài: Caddy đứng trước và chặn /tuyen, /trang-thai.
+  cong:
+    profiles: [cong]
+    image: ${CSKH_IMAGE_APP:-cskh-app:latest}
+    container_name: cskh-cong
+    restart: unless-stopped
+    # Bỏ entrypoint của app: nó chép dữ liệu mẫu của cửa hàng, cổng không dùng.
+    entrypoint: ["python", "-m", "uvicorn", "--factory",
+                 "agent.api.cong_nen_tang:tao_tu_moi_truong",
+                 "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      CONG_META_APP_SECRET: ${CONG_META_APP_SECRET:-}
+      CONG_META_VERIFY_TOKEN: ${CONG_META_VERIFY_TOKEN:-}
+      CONG_SO_CUA_HANG: /cong/cua_hang.json
+      # Dưới /app/data vì image đã cấp thư mục ấy cho người dùng `cskh`.
+      CONG_BANG_TUYEN: /app/data/cong/tuyen.sqlite
+    volumes:
+      - ./cong:/cong:ro
+      - cong_du_lieu:/app/data
+    networks: [nen]
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 256m
+
 volumes:
+  cong_du_lieu:
   postgres:
   caddy_du_lieu:
   caddy_cau_hinh:

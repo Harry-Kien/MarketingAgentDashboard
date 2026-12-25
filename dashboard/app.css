@@ -1493,6 +1493,18 @@ svg {
   box-shadow: 0 0 0 3px hsl(var(--destructive) / .16);
 }
 
+/* Bật nhưng chưa có khoá model: không xanh (xanh là "đang trả lời khách"),
+   không đỏ (đỏ là "người vận hành đã ngắt"). */
+.killswitch.is-thieu {
+  border-color: hsl(var(--warning) / .6);
+  color: hsl(var(--warning));
+}
+
+.killswitch.is-thieu .killswitch__lamp {
+  background: hsl(var(--warning));
+  box-shadow: 0 0 0 3px hsl(var(--warning) / .16);
+}
+
 .themetoggle {
   display: grid;
   place-items: center;
@@ -3555,29 +3567,40 @@ svg {
     min-height: 100%;
   }
 
+  /* Khổ điện thoại: đầu trang MỘT hàng. Trước đây nó xuống hai hàng (đo ở
+     375px: cao 102px) trong khi mọi thanh dính bên dưới vẫn neo theo
+     `--masthead-h: 59px` — tức vừa mất 1/8 màn hình, vừa để thanh dính chui
+     xuống dưới đầu trang. Chỗ lấy lại: bỏ dòng phụ và ô logo (nút menu đã
+     đứng đầu hàng), cho tên được xuống dòng thành hai dòng ngắn thay vì cắt
+     "…" — tên cửa hàng bị cắt cụt trông như lỗi. Đèn trạng thái giữ nguyên
+     chữ: bỏ chữ là chỉ còn màu để phân biệt chạy/dừng. */
   .masthead {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "id" "controls";
-    gap: 9px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "id controls";
+    gap: 8px;
     padding: 11px 12px;
   }
 
   .masthead__id {
     min-width: 0;
+    gap: 8px;
+  }
+
+  .masthead__mark,
+  .masthead__sub {
+    display: none;
   }
 
   .masthead__title {
-    white-space: nowrap;
-  }
-
-  .masthead__sub {
-    margin-left: auto;
-    font-size: 9.5px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+    font-size: 14px;
+    line-height: 1.15;
   }
 
   .masthead__controls {
     min-width: 0;
-    justify-content: flex-start;
     gap: 7px;
   }
 
@@ -6605,6 +6628,26 @@ svg {
   display: none;
 }
 
+/* Thanh cuộn đã giấu, nên phải có thứ khác nói rằng còn tab khuất: mép nào
+   còn nội dung thì mép ấy mờ dần. 01b-dieu-huong.js đặt hai lớp này theo vị
+   trí cuộn, và tự cuộn tab đang chọn vào tầm nhìn — đo 25.12.2026: sáu tab
+   của Cấu hình chung rộng 951px trong khung 727px, tab cuối khuất hẳn mà
+   không có dấu hiệu nào. */
+.tabbar.is-tran-phai {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+}
+
+.tabbar.is-tran-trai {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent);
+}
+
+.tabbar.is-tran-trai.is-tran-phai {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+
 .tabbar__nut {
   flex: 0 0 auto;
   display: inline-flex;
@@ -7548,6 +7591,51 @@ svg {
   text-align: left;
 }
 
+/* Hộp "+ Thêm tài khoản" không bao giờ cao hơn màn hình. Mặc định của
+   `.cong--hop` là để CẢ LỚP PHỦ cuộn; với hộp này thì hàng nút cuối ("Nhập
+   thủ công / Đóng", "Tiếp tục") trôi khỏi màn hình — đo 25.12.2026: bước 1
+   cao 850px trên màn 812px, bước 2 WhatsApp cao hơn màn hình ở cả hai khổ và
+   mọc hai thanh cuộn. Ở đây lớp phủ đứng yên, hộp bị chặn theo chiều cao màn
+   hình, chỉ THÂN (`#knThemDs` / `#knThemNoiDung`) cuộn, hàng nút ở lại đáy.
+   Chọn theo id vì cấu trúc ba tầng này là của riêng hộp ấy. */
+#knThemHop {
+  overflow: hidden;
+  align-items: center;
+  padding: 16px;
+}
+
+#knThemHop .kn-hop__panel {
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+#knThemBuoc1,
+#knThemBuoc2,
+#knThemForm {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Đệm 4px bù bằng lề âm: khung `overflow` cắt mất viền focus và viền thẻ
+   đang chọn nằm sát mép. */
+#knThemDs,
+#knThemNoiDung {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#knThemHop .kn-hop__cuoi {
+  flex: 0 0 auto;
+}
+
 .kn-hop__panel--rong {
   max-width: 740px !important;
 }
@@ -7616,6 +7704,106 @@ svg {
   font-size: 12px;
   line-height: 1.4;
   color: hsl(var(--muted-foreground));
+}
+
+.kn-chon-nhom-ds {
+  display: grid;
+  gap: 14px;
+}
+
+.kn-chon-nhom {
+  min-width: 0;
+}
+
+.kn-chon-nhom__ten {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0 0 7px;
+  font-size: 12.5px;
+}
+
+.kn-chon-nhom__ten span {
+  color: hsl(var(--muted-foreground));
+}
+
+.kn-noi__ten {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kn-noi__phu {
+  margin: 10px 0 0;
+  white-space: normal;
+}
+
+.kn-buoc {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.kn-noi__o {
+  display: grid;
+  gap: 11px;
+  margin-top: 14px;
+}
+
+@media (min-width: 640px) {
+  .kn-noi__o--hai {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .kn-noi__o--hai > .field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* Verify token do hệ thống sinh sẵn, 32 ký tự, và người dùng phải CHÉP nó
+     sang Meta. Nửa hàng (260px) chỉ hiện được 25 ký tự đầu — chép thiếu là
+     Meta từ chối webhook mà không nói vì sao. Cho ô này cả hàng. */
+  .kn-noi__o--hai > .field:has(input[name="verify_token"]) {
+    grid-column: 1 / -1;
+  }
+}
+
+.kn-ma a.btn {
+  text-decoration: none;
+}
+
+.kn-noi-form [data-kn-mo-thiet-lap] {
+  margin-top: 12px;
+}
+
+.kn-noi-loi {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid hsl(var(--destructive));
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: hsl(var(--destructive) / .08);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.kn-trong {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+  text-align: center;
+}
+
+.kn-trong p {
+  margin: 0;
+}
+
+.kn-trong .btn {
+  margin-top: 8px;
 }
 
 .kn-them-dk {
@@ -8158,6 +8346,17 @@ svg {
   outline-offset: 2px;
 }
 
+/* Hộp ẩn là `display:none`, KHÔNG chỉ `visibility:hidden`: hộp absolute rộng
+   ~310px dù vô hình vẫn nằm trong vùng cuộn, nên dấu "?" đứng gần mép phải
+   là cả trang mọc thanh cuộn ngang (đo: scrollWidth 1042 > 1009 ở Cấu hình
+   AI → Cơ bản). Đừng đặt `display` cho `.sla-tip` ở quy tắc nào khác ngoài
+   ba đường mở bên dưới (tests/unit/dashboard/test_bo_cuc_va_trang_thai_rong.py).
+   Hai lề ngang nhận độ dịch do 01-nen.js đo lúc hộp mở, để hộp ĐANG HIỆN
+   cũng không thò khỏi màn hình. Phải là LỀ chứ không phải `translate` /
+   `transform`: đo trên Chrome, dịch bằng transform thì hộp trông đã vào
+   trong mà vùng cuộn của trang vẫn tính theo chỗ cũ (scrollWidth 1185 trên
+   màn 1009) — thanh cuộn ngang vẫn mọc. Lề trái lo hộp neo bằng `left`, lề
+   phải (ngược dấu) lo hộp neo bằng `right`. */
 .sla-tip {
   position: absolute;
   top: calc(100% + 8px);
@@ -8165,7 +8364,9 @@ svg {
   z-index: 30;
   width: min(310px, calc(100vw - 48px));
   padding: 10px 12px;
-  display: grid;
+  display: none;
+  margin-left: var(--sla-tip-dich, 0px);
+  margin-right: calc(-1 * var(--sla-tip-dich, 0px));
   gap: 8px;
   text-align: left;
   white-space: normal;
@@ -8198,13 +8399,43 @@ svg {
   right: 0;
 }
 
+/* Vài màn cho hộp mở NGANG sang phải dấu "?" (tiêu đề panel, Cấu hình AI).
+   Hết chỗ bên phải mà chỉ kéo lùi thì hộp đè lên chính dấu "?" và tiêu đề
+   nó giải thích; khi ấy 01-nen.js gắn lớp này để hộp mở XUỐNG DƯỚI như mặc
+   định. `!important` vì phải thắng mọi biến thể theo màn ở phía dưới tệp. */
+.sla-tip.sla-tip--duoi {
+  top: calc(100% + 8px) !important;
+  left: 0 !important;
+  right: auto !important;
+}
+
+.sla-tip.sla-tip--duoi::before {
+  top: -10px !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: auto !important;
+  height: 10px !important;
+}
+
 .sla-tip-boc:hover .sla-tip,
 .sla-tip-boc:focus-within .sla-tip,
 .sla-tip-boc.is-open .sla-tip {
+  display: grid;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transform: translateY(0);
+}
+
+/* Từ `display:none` thì không có trạng thái trước để chuyển tiếp; khai điểm
+   xuất phát để hộp vẫn hiện dần chứ không bật ra. */
+@starting-style {
+  .sla-tip-boc:hover .sla-tip,
+  .sla-tip-boc:focus-within .sla-tip,
+  .sla-tip-boc.is-open .sla-tip {
+    opacity: 0;
+  }
 }
 
 .sla-tip__y {
@@ -9646,10 +9877,14 @@ svg {
   width: 148px;
 }
 
+/* `break-word` chứ không `anywhere`: hai cái cùng cho ngắt giữa chữ khi hết
+   chỗ, nhưng `anywhere` còn bảo trình duyệt rằng cột này co được xuống một ký
+   tự — bảng liền bóp cột lại và ngắt tên đăng nhập giữa chừng ("chu_shop_th /
+   u", đo ở 375px) dù bảng đằng nào cũng cuộn ngang. */
 .nk-td--actor {
   width: 150px;
   max-width: 190px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .nk-td--action {
@@ -14007,6 +14242,49 @@ body.is-ngan-mo {
 .sp-loi-khung__phu {
   color: hsl(var(--muted-foreground));
   font-size: 12.5px;
+}
+
+/* Trạng thái "chưa nối ERPNext" (cấu hình xuất xưởng). Cố ý KHÔNG dùng màu
+   cảnh báo: đây là việc chưa thiết lập, không phải sự cố — xem
+   29-san-pham-gia.js. */
+.sp-chua-noi {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 620px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.sp-chua-noi__tieu-de {
+  font-size: 15px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.sp-chua-noi__y {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: hsl(var(--muted-foreground));
+}
+
+.sp-chua-noi__nut {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Chưa nối ERPNext thì "+ Thêm sản phẩm", "Quản lý danh mục", "+ Tạo khuyến
+   mãi" bị khoá — nhưng `.btn` không có kiểu chung cho `:disabled`, nên chúng
+   vẫn xanh đậm như bấm được, bấm vào không có gì xảy ra. Nút khoá phải TRÔNG
+   là khoá; lý do nằm ở `title` và ở trạng thái rỗng ngay bên dưới. */
+#sp-danh-sach .btn:disabled,
+#sp-khuyen-mai .btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
 }
 
 /* Lưới xem chi tiết gọn gàng */

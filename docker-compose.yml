@@ -37,6 +37,18 @@ services:
     # KHÔNG dùng `always`: nó bật lại cả container mình vừa cố ý dừng để
     # gỡ lỗi, và chống lại chính người vận hành.
     restart: unless-stopped
+    # `init: true`: tiến trình số 1 là tini, KHÔNG phải postgres.
+    #
+    # ĐO ĐƯỢC 25.12.2026: hai lần trong năm phút, nhật ký ghi "server process
+    # (PID ...) exited with exit code 2" rồi Postgres tự khởi động lại, mỗi
+    # lần 2–3 phút không nhận kết nối. Lúc ấy máy tải nặng.
+    #
+    # Nguyên nhân khả dĩ nhất: healthcheck quá 3 giây, Docker giết shell,
+    # `pg_isready` mồ côi được giao cho tiến trình số 1. Khi đó là postgres
+    # thì nó tưởng một tiến trình con của mình chết bất thường và dựng lại
+    # tất cả (mã 2 là "không có phản hồi" của pg_isready). tini dọn tiến
+    # trình mồ côi thay cho nó.
+    init: true
     image: pgvector/pgvector@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b   # pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: agent

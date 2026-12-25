@@ -214,7 +214,7 @@ sequenceDiagram
 8. **Định danh kết nối:** Khớp cột `channel_accounts.external_account_id` với `oa_id` của Zalo OA. Nếu OA đã từng kết nối, hệ thống tự động xoay khóa (rotate credentials) chứ không tạo tài khoản trùng.
 9. **Đăng ký Webhook:** **Zalo OA không cung cấp API đăng ký webhook tự động.** Sau khi OAuth hoàn tất, Backend hiển thị trang HTML cung cấp URL webhook chuyên biệt dạng `https://<DOMAIN>/webhook/native/zalo-oa/{account_id}` kèm hướng dẫn người vận hành dán vào trang quản trị Zalo Developers.
 10. **Xử lý Token hết hạn:** `access_token` Zalo OA chỉ có hiệu lực 1 giờ. Khi adapter cần gửi tin, hàm `_lay_token()` ([agent/channels/zalo_oa.py#L198](file:///Users/huynhlehoaibao/Documents/AIAgent_mar/agent/channels/zalo_oa.py#L198)) tự động kiểm tra, nếu sắp hết hạn (trước 300 giây) sẽ gọi hàm `_doi_refresh()` dùng `refresh_token` lấy cặp token mới. Do Zalo xoay vòng refresh token (token cũ bị vô hiệu hóa ngay), adapter gọi callback `loader.store_rotated()` cập nhật ngay lập tức refresh token mới vào `credential_secrets`.
-11. **Dấu hiệu sẵn sàng nhận tin:** `channel_accounts.status = 'active'`. Quản trị viên có thể bấm "Xác minh provider" để kích hoạt hàm `verify_connection()` kiểm tra probe gọi `v2.0/oa/getoa`.
+11. **Dấu hiệu sẵn sàng nhận tin:** `channel_accounts.status = 'active'`. Quản trị viên có thể bấm "Kiểm tra kết nối" để kích hoạt hàm `verify_connection()` kiểm tra probe gọi `v2.0/oa/getoa`.
 12. **Xử lý thất bại:** Nếu mã cấp quyền không đổi được token, trả về mã HTTP 502 với thông báo chi tiết, ghi log sự kiện `zalo_oa.oauth_loi`.
 
 ### Sequence Diagram — Kết nối Zalo OA qua OAuth 2.0 PKCE:

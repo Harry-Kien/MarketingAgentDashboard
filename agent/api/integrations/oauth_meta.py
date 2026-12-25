@@ -353,6 +353,7 @@ from agent import db  # noqa: E402
 from agent.config import settings  # noqa: E402
 
 from agent.api.phu_thuoc import can_quyen  # noqa: E402
+from agent.omnichannel.accounts import cong_nen_tang  # noqa: E402
 
 if TYPE_CHECKING:
     from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
@@ -388,7 +389,8 @@ def _app_id_va_secret() -> tuple[str, str]:
     return app_id, app_secret
 
 
-def _dia_chi_quay_ve() -> str:
+def _goc_cong_khai() -> str:
+    """Tên miền công khai của CHÍNH cửa hàng — nơi trình duyệt phải tới được."""
     try:
         cau_hinh_dong.kiem_loi(khoa=("PUBLIC_BASE_URL",))
     except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
@@ -400,6 +402,20 @@ def _dia_chi_quay_ve() -> str:
             "Meta chỉ chấp nhận địa chỉ quay về dùng HTTPS. Cấu hình Địa chỉ công khai "
             "(PUBLIC_BASE_URL) trong Thiết lập nền tảng hoặc .env trước.",
         )
+    return goc
+
+
+def _dia_chi_quay_ve() -> str:
+    """
+    Địa chỉ khai với Meta làm `redirect_uri`.
+
+    Qua cổng nền tảng thì đó là địa chỉ của CỔNG: Meta chỉ nhận địa chỉ đã
+    khai sẵn trong ứng dụng, và ứng dụng dùng chung không thể khai tên miền
+    của từng cửa hàng. Cổng chuyển trình duyệt về `_goc_cong_khai()`.
+    """
+    goc = _goc_cong_khai()
+    if cong_nen_tang.dung_cho("meta"):
+        return cong_nen_tang.dia_chi_quay_ve("meta")
     return goc + "/api/connect/meta/callback"
 
 
@@ -456,7 +472,7 @@ async def meta_start(request: Request, user: dict = Depends(can_quyen("kenh.noi"
         raise HTTPException(503, str(exc)) from exc
     app_id, app_secret = _app_id_va_secret()
     redirect_uri = _dia_chi_quay_ve()
-    if not await _cong_khai_tra_loi(redirect_uri.removesuffix("/api/connect/meta/callback")):
+    if not await _cong_khai_tra_loi(_goc_cong_khai()):
         raise HTTPException(
             503,
             "Địa chỉ công khai đang không trả lời, nên Facebook không quay về được. "
@@ -464,13 +480,10 @@ async def meta_start(request: Request, user: dict = Depends(can_quyen("kenh.noi"
             "rồi bấm lại.",
         )
     vt = _van_tay_cau_hinh(app_id, app_secret, redirect_uri)
-    return {
-        "url": dung_url_dang_nhap(
-            app_id=app_id,
-            redirect_uri=redirect_uri,
-            state=_KHO_STATE.tao(user["id"], van_tay=vt, goc=_goc_dashboard(request)),
-        )
-    }
+    state = _KHO_STATE.tao(user["id"], van_tay=vt, goc=_goc_dashboard(request))
+    if cong_nen_tang.dung_cho("meta"):
+        state = cong_nen_tang.boc_state(state)
+    return {"url": dung_url_dang_nhap(app_id=app_id, redirect_uri=redirect_uri, state=state)}
 
 
 _CSS_TRANG = (
@@ -541,6 +554,7 @@ async def meta_callback(
             "Bạn đã huỷ cấp quyền",
             "<p>Không có tài khoản nào được nối. Đóng cửa sổ và thử lại nếu cần.</p>",
         )
+    state = cong_nen_tang.mo_state(state)
     vt_bat_dau = _KHO_STATE.van_tay(state)
     goc = _KHO_STATE.goc(state)
     nguoi_bam = _KHO_STATE.dung(state)
@@ -639,7 +653,7 @@ async def meta_callback(
     await db.log_event(
         "oauth.meta.hien_chon_trang", actor=str(nguoi_bam), so_trang=len(danh_sach),
     )
-    if goc and goc != redirect_uri.removesuffix("/api/connect/meta/callback"):
+    if goc and goc != _goc_cong_khai():
         # Về đúng nơi có cookie phiên. Phiếu trên URL không phải bí mật đủ để
         # nối Trang: /chon vẫn đòi đăng nhập VÀ đúng người đã bắt đầu.
         return RedirectResponse(f"{goc}/api/connect/meta/chon?phieu={phieu}", status_code=303)
@@ -688,6 +702,19 @@ async def _khai_dia_chi_nhan_tin() -> tuple[bool, str]:
     """
     from agent.channels import webhook_app_meta
 
+    if cong_nen_tang.dung_cho("meta"):
+        # Webhook của ứng dụng dùng chung trỏ về cổng và KHÔNG được đổi từ đây.
+        # Việc của cửa hàng là khai Trang vừa nối để cổng dẫn tin về.
+        kq = await cong_nen_tang.khai_tuyen()
+        if not kq.ok:
+            return False, f"chưa khai được tuyến nhận tin với cổng nền tảng — {kq.loi}"
+        if kq.xung_dot:
+            return False, ("đang được một cửa hàng khác nhận tin: " + ", ".join(kq.xung_dot)
+                           + " — báo cho nhà cung cấp dịch vụ")
+        if kq.chua_chung_minh:
+            return False, ("cổng nền tảng chưa xác nhận được quyền quản trị với: "
+                           + ", ".join(kq.chua_chung_minh))
+        return True, "tin được dẫn về qua cổng nền tảng"
     try:
         return await webhook_app_meta.dang_ky_cho_he_thong()
     except Exception as exc:  # noqa: BLE001 — Trang đã nối xong, không được mất kết quả ấy

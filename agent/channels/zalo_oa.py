@@ -203,6 +203,10 @@ class ZaloOAAdapter(ChannelAdapter):
 
     # ---------------- token ----------------
 
+    async def access_token_con_han(self) -> str:
+        """Cho nơi cần CHỨNG MINH quyền với OA (cổng nền tảng), không phải để gửi tin."""
+        return await self._lay_token()
+
     async def _lay_token(self) -> str:
         """
         Access token còn sống, làm mới nếu cần.

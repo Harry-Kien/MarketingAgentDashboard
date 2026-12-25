@@ -55,6 +55,7 @@ from agent import cau_hinh_dong, db
 from agent.config import settings
 
 from agent.api.phu_thuoc import can_quyen
+from agent.omnichannel.accounts import cong_nen_tang
 
 router = APIRouter(prefix="/api/connect/zalo-oa", tags=["oauth-zalo-oa"])
 
@@ -164,7 +165,11 @@ def _goc_cong_khai() -> str:
 
 
 def _dia_chi_quay_ve() -> str:
-    return _goc_cong_khai() + "/api/connect/zalo-oa/callback"
+    """Qua cổng nền tảng thì Zalo quay về CỔNG — xem `oauth_meta._dia_chi_quay_ve`."""
+    goc = _goc_cong_khai()
+    if cong_nen_tang.dung_cho("zalo-oa"):
+        return cong_nen_tang.dia_chi_quay_ve("zalo-oa")
+    return goc + "/api/connect/zalo-oa/callback"
 
 
 def dung_url_cap_quyen(*, app_id: str, redirect_uri: str, state: str,
@@ -229,6 +234,8 @@ async def zalo_oa_start(
     redirect_uri = _dia_chi_quay_ve()
     vt = _van_tay_cau_hinh(app_id, secret, redirect_uri)
     state, thach_thuc = _KHO.tao(user["id"], van_tay=vt)
+    if cong_nen_tang.dung_cho("zalo-oa"):
+        state = cong_nen_tang.boc_state(state)
     return {"url": dung_url_cap_quyen(
         app_id=app_id, redirect_uri=redirect_uri,
         state=state, code_challenge=thach_thuc)}
@@ -401,7 +408,7 @@ async def zalo_oa_callback(
         return _trang("Chưa nối được",
                       "<p>Zalo không trả về mã cấp quyền.</p>")
 
-    nguoi_bam, verifier, vt_bat_dau = _KHO.nhan_kem_van_tay(state)
+    nguoi_bam, verifier, vt_bat_dau = _KHO.nhan_kem_van_tay(cong_nen_tang.mo_state(state))
     try:
         await cau_hinh_dong.dong_bo(khoa=_KHOA_OAUTH_ZALO)
         app_id, secret = _app_id_va_secret()
@@ -416,7 +423,7 @@ async def zalo_oa_callback(
             "<p>Không đọc được cấu hình ứng dụng Zalo OA hiện hành. Kiểm tra mục "
             "<b>Thiết lập nền tảng</b> trên dashboard rồi thử lại.</p>",
         )
-    redirect_uri = goc + "/api/connect/zalo-oa/callback"
+    redirect_uri = _dia_chi_quay_ve()
     if vt_bat_dau and vt_bat_dau != _van_tay_cau_hinh(app_id, secret, redirect_uri):
         await db.log_event("zalo_oa.oauth_cau_hinh_doi_giua_phien", actor=str(nguoi_bam))
         return _trang(
@@ -446,6 +453,19 @@ async def zalo_oa_callback(
     await db.log_event("zalo_oa.oauth", actor=str(nguoi_bam),
                        oa_id=oa_id, account_id=str(account_id), moi=moi)
 
+    tieu_de = ("Đã nối “%s”" % ten) if moi else ("Đã cấp lại khoá cho “%s”" % ten)
+    if cong_nen_tang.dung_cho("zalo-oa"):
+        # Webhook của ứng dụng dùng chung đã trỏ về cổng: không còn bước làm
+        # tay nào, nhưng tuyến phải khai được thì tin mới về — nói rõ khi chưa.
+        kq = await cong_nen_tang.khai_tuyen()
+        if kq.ok and not kq.xung_dot and not kq.chua_chung_minh:
+            return _trang(tieu_de, "<p>Tin khách nhắn OA sẽ về mục <b>Hội thoại</b>. "
+                                   "Không cần khai webhook.</p>")
+        ly_do = kq.loi or ("OA này đang được một cửa hàng khác nhận tin" if kq.xung_dot
+                           else "cổng nền tảng chưa xác nhận được quyền quản trị OA này")
+        await db.log_event("zalo_oa.khai_tuyen_loi", actor=str(nguoi_bam), error=ly_do[:200])
+        return _trang(tieu_de, "<div class='canh'><p><b>Tin khách chưa về được.</b> "
+                               f"{html.escape(ly_do)}. Báo cho nhà cung cấp dịch vụ.</p></div>")
     webhook = f"{goc}/webhook/native/zalo-oa/{account_id}"
     return _trang(
         ("Đã nối “%s”" % ten) if moi else ("Đã cấp lại khoá cho “%s”" % ten),
@@ -460,4 +480,4 @@ async def zalo_oa_callback(
         f"<p><code>{html.escape(webhook)}</code></p>"
         "<p>Bỏ bước này thì OA gửi đi được nhưng <b>tin khách không vào</b>, "
         "và không có dấu hiệu nào báo.</p></div>"
-        "<p>Xong thì vào <b>Kết nối</b> → <b>Xác minh provider</b> để kiểm.</p>")
+        "<p>Xong thì vào <b>Kết nối</b> → <b>Kiểm tra kết nối</b> để kiểm.</p>")

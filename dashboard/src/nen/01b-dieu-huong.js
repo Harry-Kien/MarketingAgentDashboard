@@ -114,12 +114,14 @@ function dangMo(id) {
   return tabDangHien(id) && !daGan(id);
 }
 
-/* Gắn mô-đun vào MỘT khe (tab hoặc `[data-gan]` bên trong tab), một lần. */
+/* Gắn mô-đun vào MỘT khe (tab hoặc `[data-gan]` bên trong tab), một lần.
+ * Trả về chỗ vẽ VỪA gắn trong lời gọi này (null nếu không gắn gì) để `veTab`
+ * biết khe nào mới tinh — xem chú thích ở đó. */
 function ganKhe(o) {
   const id = o && o.dataset.gan;
-  if (!id || o._daGan || GAN_LOI.has(id)) return;
+  if (!id || o._daGan || GAN_LOI.has(id)) return null;
   const fn = window.GAN_TAB[id];
-  if (typeof fn !== "function") return;
+  if (typeof fn !== "function") return null;
   o._daGan = true;
   const goc = [...o.children].find((c) => c.classList.contains("tab__goc"));
   const cho = document.createElement("div");
@@ -136,7 +138,9 @@ function ganKhe(o) {
     if (goc) goc.hidden = false;
     console.error(`GAN_TAB["${id}"] hỏng:`, e);
     toast(`Mô-đun "${id}" lỗi khi mở — đang hiện nội dung mặc định.`, true);
+    return null;
   }
+  return cho;
 }
 
 /* Gọi ở MỖI nhịp làm mới: mô-đun đăng ký muộn (sau lần đầu tab hiện) vẫn
@@ -148,6 +152,41 @@ function ganTabDangHien() {
   if (!o) return;
   ganKhe(o);
   $$("[data-gan]", o).forEach(ganKhe);
+}
+
+/* ---- thanh tab cuộn ngang: tab đang chọn luôn nằm trong tầm nhìn ----
+ *
+ * Thanh tab tự cuộn trong nó ở khổ hẹp và GIẤU thanh cuộn (app.css). Đo trên
+ * app thật 25.12.2026: "Cấu hình chung" có sáu tab, rộng 951px trong khung
+ * 727px ở màn 1024 — tab "Điều phối hội thoại" khuất hẳn. Vào nó bằng địa
+ * chỉ, thông báo hay nút "Cấu hình" thì thanh đứng yên ở đầu: trông như không
+ * tab nào được chọn, và không có gì trên màn hình nói rằng còn tab nữa.
+ *
+ * Tính bằng toạ độ màn hình rồi cộng vào `scrollLeft`, không gọi
+ * `scrollIntoView`: hàm ấy cuộn MỌI khung cha, kể cả trang — đổi tab lúc
+ * đang đọc dở giữa trang là trang giật về đầu. */
+function tabCuonToi(bar, nut, le = 40) {
+  const k = bar.getBoundingClientRect();
+  const n = nut.getBoundingClientRect();
+  // Chừa `le` để tab kề bên ló ra: thấy được là còn tab, và bấm tiếp được.
+  if (n.left < k.left + le) bar.scrollLeft = Math.max(0, bar.scrollLeft + n.left - k.left - le);
+  else if (n.right > k.right - le) bar.scrollLeft += n.right - k.right + le;
+}
+
+/* Dấu hiệu NHÌN THẤY rằng thanh còn cuộn được: app.css làm mờ mép nào còn
+ * nội dung khuất (`.tabbar.is-tran-trai` / `.is-tran-phai`). */
+function tabDanhDauTran(bar) {
+  const con = bar.scrollWidth - bar.clientWidth;
+  bar.classList.toggle("is-tran-trai", con > 1 && bar.scrollLeft > 1);
+  bar.classList.toggle("is-tran-phai", con > 1 && bar.scrollLeft < con - 1);
+}
+
+function tabDongBoThanh(v) {
+  const bar = $(".tabbar", v);
+  if (!bar) return;
+  const nut = $(".tabbar__nut.is-on", bar);
+  if (nut) tabCuonToi(bar, nut);
+  tabDanhDauTran(bar);
 }
 
 function veTab(man) {
@@ -163,12 +202,19 @@ function veTab(man) {
     b.tabIndex = on ? 0 : -1;
   });
   cacTab(man).forEach((t) => { t.hidden = t.id !== id; });
+  tabDongBoThanh(v);
   const o = document.getElementById(id);
-  ganKhe(o);
-  $$("[data-gan]", o).forEach(ganKhe);
+  /* `tab:hien` là cho lần tab hiện LẠI (hợp đồng ở 00-gan-tab.js). Khe VỪA
+     gắn trong nhịp này thì mô-đun đã tự tải lúc gắn; phát thêm sự kiện cho
+     nó là mọi mô-đun tải dữ liệu HAI lần ở lần mở đầu — đo được hai lượt
+     `/san-pham-quan-tri/bo-chon`, hai lượt `/khuyen-mai-quan-tri` liền nhau.
+     Khung tab (`o`) thì vẫn luôn được báo: có mô-đun nghe ở đó. */
+  const vuaGan = new Set([o, ...$$("[data-gan]", o)].map(ganKhe).filter(Boolean));
   o.dispatchEvent(new CustomEvent("tab:hien", { detail: { id } }));
-  $$(".tab__gan", o).forEach((g) =>
-    g.dispatchEvent(new CustomEvent("tab:hien", { detail: { id: g.dataset.ganVao } })));
+  $$(".tab__gan", o).forEach((g) => {
+    if (vuaGan.has(g)) return;
+    g.dispatchEvent(new CustomEvent("tab:hien", { detail: { id: g.dataset.ganVao } }));
+  });
 }
 
 /* MỘT chỗ đổi màn. `ten` là tên màn, tên màn cũ, hoặc id một tab. Trước
@@ -240,7 +286,25 @@ $$(".tabbar").forEach((bar) => {
     k.focus();
     doiMan(k.dataset.tab);
   });
+  bar.addEventListener("scroll", () => tabDanhDauTran(bar), { passive: true });
+  /* Người dùng chuột không có cách nào kéo một thanh đã giấu thanh cuộn:
+     lăn bánh xe trên thanh tab thì cuộn NGANG. Chỉ nhận khi thanh còn chỗ
+     để đi theo hướng ấy — hết chỗ thì trả bánh xe lại cho trang. */
+  bar.addEventListener("wheel", (e) => {
+    if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const con = bar.scrollWidth - bar.clientWidth;
+    if (con <= 1 || (e.deltaY < 0 ? bar.scrollLeft <= 0 : bar.scrollLeft >= con - 1)) return;
+    e.preventDefault();
+    bar.scrollLeft += e.deltaY;
+  }, { passive: false });
 });
+/* Đổi cỡ cửa sổ / xoay máy: thanh vừa đủ thì bỏ dấu mờ, thiếu thì hiện lại. */
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("resize", () => {
+    const v = $(".view.is-active");
+    if (v) tabDongBoThanh(v);
+  });
+}
 
 /* ---- nhóm "Cài đặt & Quản trị" thu gọn được ---- */
 function moNhomCaiDat(mo) {

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
@@ -209,3 +210,78 @@ def test_verify_provider_moi_duoc_bao_san_sang():
         "external_account_id": "oa-verified",
         "detail": {"name": "OA Hà Nội"},
     }
+
+
+# ------------------------------------------------------------------ lời giải thích đi kèm lần kiểm hỏng
+def test_verify_hong_tra_loi_giai_thich_dung_theo_kenh():
+    """
+    Toast sau "Kiểm tra kết nối" từng ghép câu từ một bảng ở giao diện không
+    biết kênh: Telegram mất mạng được bảo đi kiểm "dịch vụ trung gian
+    (sidecar)" — thứ chỉ Zalo cá nhân mới có.
+    """
+    app, _ = _app(logged_in=True)
+    client = TestClient(app)
+    payload = _payload() | {"channel": "telegram", "external_account_id": None,
+                            "credentials": {"bot_token": "123456:AAtoken"}}
+    account_id = client.post("/api/channel-accounts", json=payload).json()["id"]
+
+    class Verifier:
+        async def verify(self, requested_id, *, actor_id):
+            return ConnectionCheck(False, "provider.unreachable",
+                                   detail={"error_type": "ConnectTimeout"})
+
+    app.dependency_overrides[get_connection_verifier] = lambda: Verifier()
+    d = client.post(f"/api/channel-accounts/{account_id}/verify").json()
+
+    assert d["ok"] is False and d["code"] == "provider.unreachable"
+    g = d["giai_thich"]
+    assert g["ma"] == "provider.unreachable" and g["tieu_de"]
+    assert "sidecar" not in f"{g['nguyen_nhan']} {g['cach_sua']}".lower()
+    assert "api.telegram.org" in g["cach_sua"]
+
+
+# ------------------------------------------------------------------ kênh web: địa chỉ website phải là địa chỉ thật
+def _tao_web(goc):
+    app, _ = _app(logged_in=True)
+    return TestClient(app).post("/api/channel-accounts", json={
+        "channel": "webchat", "display_name": "Web", "capabilities": {}, "metadata": {},
+        "credentials": {"widget_secret": "x" * 43, "allowed_origins": goc}})
+
+
+@pytest.mark.parametrize("goc", [
+    ["https://thu%20khong%20co%20that%20!!"],   # đúng chuỗi người kiểm thử tạo ra được
+    ["https://khongcothat"], ["https://abc!!"], ["https://-shop.vn"], ["https://shop..vn"],
+    ["ftp://shop.vn"], ["shop.vn"], ["https://shop.vn/san-pham"], ["https://shop.vn?a=1"],
+    ["https://blanica.vn", "rác"], [], "", [""], [123],
+])
+def test_kenh_web_tu_choi_dia_chi_khong_phai_ten_mien(goc):
+    """
+    Kênh web chỉ mở trên đúng website khai ở đây. Nhận một chuỗi rác là tạo
+    ra kênh "Hoạt động" màu xanh mà không trình duyệt nào khớp được Origin —
+    khung chat không bao giờ mở, và không dòng nào báo.
+    """
+    r = _tao_web(goc)
+    assert r.status_code == 422, (goc, r.text)
+    assert "website" in r.json()["detail"].lower()
+
+
+@pytest.mark.parametrize("goc", [
+    ["https://blanica.vn"], ["https://shop.com.vn:8443"], ["https://shop.test"],
+    ["http://localhost:3000"], ["http://127.0.0.1:8000"], ["http://[::1]:3000"],
+    ["https://xn--ca-hng-rta.vn"], ["https://blanica.vn", "https://www.blanica.vn"],
+    "https://blanica.vn",
+])
+def test_kenh_web_nhan_ten_mien_va_dia_chi_thu_noi_bo(goc):
+    assert _tao_web(goc).status_code == 201, goc
+
+
+def test_doi_khoa_kenh_web_cung_kiem_dia_chi_website():
+    """Đường sửa khoá là đường người ta dùng để SỬA địa chỉ gõ nhầm — không kiểm thì nhầm lần hai."""
+    app, _ = _app(logged_in=True)
+    client = TestClient(app)
+    tk = client.post("/api/channel-accounts", json={
+        "channel": "webchat", "display_name": "Web", "capabilities": {}, "metadata": {},
+        "credentials": {"widget_secret": "x" * 43, "allowed_origins": ["https://blanica.vn"]}}).json()["id"]
+    r = client.put(f"/api/channel-accounts/{tk}/credentials", json={
+        "credentials": {"widget_secret": "x" * 43, "allowed_origins": ["https://khong co that"]}})
+    assert r.status_code == 422

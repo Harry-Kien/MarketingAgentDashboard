@@ -261,3 +261,182 @@ def test_man_ket_noi_tai_suc_khoe_kenh_moi_vong():
     kn_js = _js("ket-noi/18-ket-noi-kenh.js")
     for ma_kenh in ("zalo_personal", "zalo_oa", "facebook", "instagram", "whatsapp", "webchat"):
         assert f'ma: "{ma_kenh}"' in kn_js, ma_kenh
+
+
+# ------------------------------------------------------------------ nút chính phải là việc SỬA ĐƯỢC lỗi
+def test_whatsapp_mat_quyen_la_dan_lai_token_khong_phai_dang_nhap_facebook():
+    """
+    WhatsApp nối bằng token DÁN TAY. Đăng nhập Facebook chỉ cấp token cho
+    Trang/Instagram — bấm xong tài khoản WhatsApp vẫn đỏ y nguyên, và không
+    còn nút nào khác để thử: ngõ cụt (bấm thật trên trình duyệt 25.12.2026).
+    """
+    d = _dg(channel="whatsapp", status="reauth_required")
+    assert d.muc == skk.DO and d.hanh_dong == "doi_token_whatsapp"
+    assert "đăng nhập facebook" not in d.viec.lower() and "access token" in d.viec.lower()
+    # Vẫn là MẤT QUYỀN chứ không phải hỏng: nhãn trạng thái là "Cần xác thực lại".
+    assert skk.trang_thai_ket_noi(
+        status="active", muc=skk.DO, hanh_dong="doi_token_whatsapp") == skk.CAN_XAC_THUC
+    # Trang và Instagram thì đăng nhập Facebook vẫn là đường đúng.
+    for kenh in ("facebook", "instagram"):
+        assert _dg(channel=kenh, status="reauth_required").hanh_dong == "dang_nhap_meta"
+
+
+def test_whatsapp_khong_nhan_canh_bao_quyen_facebook():
+    """Vòng canh token chỉ hỏi Trang và Instagram; sự kiện lạc sang WhatsApp không được đẻ nút đăng nhập."""
+    d = _dg(channel="whatsapp", status="active", tin_vao_gan_nhat=CO_TIN,
+            token={"kind": "meta.token_chet", "ngay_con_lai": None,
+                   "luc": BAY_GIO - timedelta(hours=1)})
+    assert d.hanh_dong != "dang_nhap_meta"
+
+
+@pytest.mark.parametrize("ma", ["telegram.token_sai_dang", "telegram.vong_keo_vo"])
+def test_telegram_token_hong_thi_nut_chinh_la_dan_token_moi(ma):
+    """Xác minh lại bằng một token sai hình dạng thì vẫn sai: việc cần làm là dán token khác."""
+    d = _dg(channel="telegram", status="degraded", ly_do_hong=ma, ma_loi=ma)
+    assert d.muc == skk.DO and d.hanh_dong == "doi_token"
+    assert ma not in d.viec, "mã thô không phải là lời cho người vận hành"
+
+
+def test_telegram_mat_mang_thi_van_la_kiem_lai():
+    """Token đúng mà mạng rớt: dán token mới không chữa được gì."""
+    d = _dg(channel="telegram", status="degraded", ma_loi="provider.unreachable",
+            ly_do_hong="Không tới được api.telegram.org (ConnectTimeout).")
+    assert d.hanh_dong == "xac_minh" and "api.telegram.org" in d.viec
+
+
+@pytest.mark.parametrize("kenh", ["telegram", "whatsapp", "zalo_oa", "webchat", "facebook"])
+@pytest.mark.parametrize("ma", ["provider.unreachable", "provider.rejected", "provider.invalid_response"])
+def test_viec_can_lam_khong_bao_gio_la_ma_tho(kenh, ma):
+    """
+    Adapter không kèm lời nào thì sổ sức khoẻ chỉ còn mã, và nó từng được in
+    thẳng ra dòng tài khoản: "provider.unreachable".
+    """
+    d = _dg(channel=kenh, status="degraded", ly_do_hong=ma, ma_loi=ma)
+    assert "provider." not in d.viec and d.viec.strip()
+
+
+# ------------------------------------------------------------------ đường thật: WhatsApp dán lại token
+def _whatsapp(qt, ten="WA CSKH") -> str:
+    r = qt.post("/api/channel-accounts", json={
+        "channel": "whatsapp", "display_name": ten, "external_account_id": "1055" + ten[-1:],
+        "capabilities": {"send_text": True, "receive_message": True}, "metadata": {},
+        "credentials": {"access_token": "token-cu", "app_secret": "bi-mat-app", "verify_token": "vt-da-khai"},
+    })
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _dat_suc_khoe(app_that, tk: str, status: str, code: str, detail: dict | None = None) -> None:
+    """Đặt tài khoản vào đúng tình trạng mà một lần /verify hỏng để lại — không gọi mạng."""
+    from uuid import UUID
+
+    from agent import db
+    from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+    from agent.omnichannel.accounts.accounts import AccountStatus
+    from tests.integration.ai.test_nghiem_thu_saas import _sql
+
+    async def chay():
+        await PostgresAccountRepository().record_health(
+            UUID(tk), status=AccountStatus(status), code=code, detail=detail or {})
+        await db.execute("UPDATE channel_accounts SET status = $2 WHERE id = $1", UUID(tk), status)
+    _sql(app_that, chay)
+
+
+def test_whatsapp_sai_token_ra_dung_nut_va_khong_in_ma_tho(app_that):
+    """
+    Meta từ chối token WhatsApp: adapter trả `provider.unauthorized` không kèm
+    lời nào. Màn hình từng in đúng cái mã ấy ở ba chỗ (việc cần làm, "lý do
+    gốc từ nền tảng", lý do trên dòng) và đưa nút "Đăng nhập Facebook".
+    """
+    from tests.integration.ai.test_nghiem_thu_saas import _quan_tri_vao
+
+    qt = _quan_tri_vao(app_that)
+    tk = _whatsapp(qt)
+    _dat_suc_khoe(app_that, tk, "reauth_required", "provider.unauthorized")
+
+    dong = next(k for k in qt.get("/api/channel-accounts/suc-khoe-tong").json()["kenh"] if k["id"] == tk)
+    assert dong["hanh_dong"] == "doi_token_whatsapp" and dong["trang_thai"] == "can_xac_thuc"
+    g = dong["giai_thich"]
+    assert g["ma"] == "provider.unauthorized", "mã vẫn còn để người hỗ trợ tra"
+    assert g["ly_do_goc"] is None, "nền tảng không nói gì thì không bịa ra lý do gốc"
+    for chu in (dong["viec"], g["tieu_de"], g["nguyen_nhan"], g["cach_sua"]):
+        assert "provider." not in chu and "đăng nhập facebook" not in chu.lower(), chu
+    the = next(a for a in qt.get("/api/channel-accounts").json() if a["id"] == tk)
+    assert "provider." not in the.get("ly_do_hong", ""), the.get("ly_do_hong")
+
+
+def test_dan_lai_access_token_khong_xoa_app_secret_va_verify_token(app_that):
+    """
+    Đổi khoá THAY cả bộ. Dán lại mỗi access token mà không giữ phần còn lại
+    là xoá App secret: webhook của Meta từ đó sai chữ ký, tin khách bị từ chối
+    im lặng trong khi tài khoản vừa chuyển xanh.
+    """
+    from uuid import UUID
+
+    from agent.api.integrations.channel_accounts import _loader
+    from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
+    from tests.integration.ai.test_nghiem_thu_saas import _quan_tri_vao, _sql
+
+    qt = _quan_tri_vao(app_that)
+    tk = _whatsapp(qt)
+    r = qt.put(f"/api/channel-accounts/{tk}/credentials",
+               json={"credentials": {"access_token": "token-moi", "app_secret": ""},
+                     "giu_phan_con_lai": True})
+    assert r.status_code == 204, r.text
+
+    async def doc():
+        return await _loader(PostgresAccountRepository()).load(UUID(tk))
+    assert _sql(app_that, doc) == {
+        "access_token": "token-moi", "app_secret": "bi-mat-app", "verify_token": "vt-da-khai"}
+    # Không xin giữ thì vẫn là thay cả bộ như trước (đường "nhập lại từ đầu").
+    assert qt.put(f"/api/channel-accounts/{tk}/credentials",
+                  json={"credentials": {"access_token": "chi-moi-token"}}).status_code == 204
+    assert _sql(app_that, doc) == {"access_token": "chi-moi-token"}
+
+
+# ------------------------------------------------------------------ điều kiện chặn do MÁY CHỦ khai
+def _dieu_kien(qt) -> dict:
+    return {x["ten"]: x for x in qt.get("/api/channel-accounts/suc-khoe-tong").json()["dieu_kien"]}
+
+
+def test_thieu_bi_mat_sidecar_thi_may_chu_khai_chan_zalo_ca_nhan(app_that, monkeypatch):
+    """
+    Cấu hình xuất xưởng để trống ZALO_SIDECAR_SECRET. Zalo cá nhân vẫn nằm
+    trong nhóm "Nối ngay": điền xong, gửi, sáu giây sau mới nhận 503.
+    """
+    from agent.config import settings
+    from tests.integration.ai.test_nghiem_thu_saas import _quan_tri_vao
+
+    qt = _quan_tri_vao(app_that)
+    monkeypatch.setattr(settings, "zalo_sidecar_secret", "")
+    thieu = next(v for k, v in _dieu_kien(qt).items() if "sidecar" in k.lower())
+    assert thieu["muc"] != "xanh" and thieu["chan"] == ["zalo_personal"]
+    # Không sửa được từ dashboard: trình nối kênh phải nói "nhờ người quản trị máy chủ".
+    assert thieu["sua_o"] == "may_chu"
+    assert "ZALO_SIDECAR_SECRET" in thieu["viec"] and "sinh_token" in thieu["viec"]
+
+    monkeypatch.setattr(settings, "zalo_sidecar_secret", "bi-mat-du-dai-de-ky")
+    du = next(v for k, v in _dieu_kien(qt).items() if "sidecar" in k.lower())
+    assert du["muc"] == "xanh" and du["chan"] == []
+
+
+def test_dia_chi_cong_khai_khong_https_chan_cac_kenh_dang_nhap(app_that, monkeypatch):
+    """
+    Máy chủ CHẮC CHẮN từ chối bắt đầu đăng nhập Facebook / Zalo OA khi địa chỉ
+    công khai không phải HTTPS. Điều đã biết chắc thì phải là điều kiện chặn,
+    không phải một dòng "Lưu ý" rồi để người ta bấm và nhận 503.
+    """
+    from agent.config import settings
+    from tests.integration.ai.test_nghiem_thu_saas import _quan_tri_vao
+
+    qt = _quan_tri_vao(app_that)
+    monkeypatch.setattr(settings, "public_base_url", "http://host.docker.internal:8000")
+    dc = _dieu_kien(qt)["Địa chỉ công khai"]
+    assert sorted(dc["chan"]) == ["facebook", "instagram", "zalo_oa"]
+    assert "HTTPS" in dc["ly_do_chan"]
+    # WhatsApp, Telegram, web chat, Zalo cá nhân không qua đăng nhập — không bị chặn vì nó.
+    monkeypatch.setattr(settings, "public_base_url", "https://cskh.blanica.vn")
+    assert _dieu_kien(qt)["Địa chỉ công khai"]["chan"] == []
+    # Tunnel tạm vẫn đăng nhập được: cảnh báo, không chặn.
+    monkeypatch.setattr(settings, "public_base_url", "https://abc-def.trycloudflare.com")
+    assert _dieu_kien(qt)["Địa chỉ công khai"]["chan"] == []

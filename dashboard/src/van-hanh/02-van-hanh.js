@@ -386,7 +386,7 @@ async function kenhSucKhoe(nut) {
     const d = (await api(`/channel-accounts/${id}/health`)).latest;
     const html = d
       ? `<span class="row__sub">Lần kiểm gần nhất ${clock(d.observed_at)}: <b>${esc(ACCOUNT_STATUS_LABEL[d.status] || d.status)}</b> · <code>${esc(d.code || "")}</code></span>`
-      : '<span class="row__sub">Chưa có lần kiểm nào — bấm Xác minh provider.</span>';
+      : '<span class="row__sub">Chưa có lần kiểm nào — bấm Kiểm tra kết nối.</span>';
     state.sucKhoeKenh = state.sucKhoeKenh || {};
     state.sucKhoeKenh[id] = html;      // để lần dựng lại thẻ vẫn còn
     if (o) o.innerHTML = html;
@@ -465,6 +465,7 @@ window.dongBoDemCongViec = dongBoDemCongViec;
 async function loadOverview() {
   if (state.toiQuyen && !state.toiQuyen.has("hoi_thoai.doc")) return;
   const o = await api("/overview");
+  state.aiThieu = o.ai_thieu || "";
   applyRuntime(o.runtime);
   if (o.public_base_url) PUBLIC_BASE = o.public_base_url;
   drawTape(o.tape);

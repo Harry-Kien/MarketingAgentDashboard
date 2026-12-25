@@ -95,8 +95,11 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+/* Bảng DỰ PHÒNG cho máy chủ cũ chưa gửi `giai_thich`. Nó không biết kênh, nên
+ * không được nói điều chỉ đúng cho một kênh: câu "kiểm tra dịch vụ trung gian
+ * (sidecar)" từng hiện cho cả Telegram, kênh không có sidecar nào. */
 const GOI_Y_LOI = {
-  "provider.unreachable": "Không liên lạc được với nền tảng — kiểm tra dịch vụ trung gian (sidecar) đã chạy chưa.",
+  "provider.unreachable": "Không liên lạc được với nền tảng — đợi ít phút rồi bấm Kiểm tra kết nối lại.",
   "provider.unauthorized": "Nền tảng từ chối thông tin đăng nhập — token sai hoặc đã hết hạn, hãy kết nối lại.",
   "provider.rejected": "Nền tảng từ chối yêu cầu — xem lý do ở trên.",
   "provider.invalid_response": "Nền tảng trả về dữ liệu không đọc được — thử lại sau ít phút.",
@@ -104,10 +107,20 @@ const GOI_Y_LOI = {
   "provider.not_connected": "Tài khoản chưa đăng nhập — hoàn tất bước Quét QR / Đăng nhập.",
 };
 
+/* Lời của MÁY CHỦ trước (`giai_thich` — nó biết kênh nên chỉ đúng việc cần
+ * làm), bảng trên chỉ dùng khi máy chủ không gửi. Mã đứng CUỐI cho người hỗ trợ. */
 function lyDoKetNoi(kq) {
   const ma = kq && kq.code;
-  const ly_do = kq && kq.detail && kq.detail.ly_do;
-  const cau = [GOI_Y_LOI[ma], ly_do].filter(Boolean).join(" — ") || "Nền tảng chưa xác nhận kết nối.";
+  const tho = (kq && kq.detail && kq.detail.ly_do) || "";
+  /* Adapter không kèm lời nào thì lý do chỉ là chính cái mã — đừng lặp lại nó. */
+  const ly_do = tho && tho !== ma ? tho : "";
+  const g = kq && kq.giai_thich;
+  /* Lý do do chính máy chủ viết đã mở đầu bằng tiêu đề thì nó tự đủ — ghép
+   * thêm là một câu nói hai lần. Cùng luật với `cau_cho_nguoi` ở máy chủ. */
+  const tuDu = Boolean(g && g.tieu_de && ly_do.toLowerCase().startsWith(g.tieu_de.toLowerCase()));
+  const cau = tuDu ? ly_do : (g && g.tieu_de
+    ? `${g.tieu_de}${ly_do ? ` (${ly_do})` : ""}${g.cach_sua ? ` — ${g.cach_sua}` : ""}`
+    : ([GOI_Y_LOI[ma], ly_do].filter(Boolean).join(" — ") || "Nền tảng chưa xác nhận kết nối."));
   return ma ? `${cau} (mã: ${ma})` : cau;
 }
 
@@ -192,24 +205,34 @@ function knNangCaoTaiKhoan(account, h, t, p) {
   const wh = p && p.webhook;
   const meta = KENH_META.includes(account.channel);
   const suaKenh = typeof coQuyen !== "function" || coQuyen("kenh.sua");
+  /* Kênh đang dùng ứng dụng của nhà cung cấp dịch vụ (qua cổng nền tảng): địa
+   * chỉ webhook của ứng dụng là của CỔNG. In "Callback URL" theo tên miền cửa
+   * hàng kèm nút "Xem verify token" là mời chủ cửa hàng đi khai lại webhook
+   * của ứng dụng chung — làm thật thì cắt tin của mọi cửa hàng khác.
+   * WhatsApp KHÔNG dùng chung được: nó vẫn tự khai, nên vẫn thấy đủ. */
+  const nhomCong = ["facebook", "instagram"].includes(account.channel) ? "meta"
+    : (account.channel === "zalo_oa" ? "zalo_oa" : "");
+  const quaCong = Boolean(nhomCong && (state.knQuaCong || {})[nhomCong]);
   const dong = [
     ["Mã trạng thái", `<code>${esc(account.status)}</code> (${esc(ACCOUNT_STATUS_LABEL[account.status] || account.status)})`],
     g ? ["Mã lỗi", `<code>${esc(g.ma)}</code>`] : null,
-    g && g.ly_do_goc ? ["Lý do gốc từ nền tảng", esc(g.ly_do_goc)] : null,
+    /* Lý do chỉ là chính cái mã thì nền tảng chưa nói gì — đừng gán lời cho nó. */
+    g && g.ly_do_goc && g.ly_do_goc !== g.ma ? ["Lý do gốc từ nền tảng", esc(g.ly_do_goc)] : null,
     ["ID trên nền tảng", esc(account.external_account_id || "chưa có")],
-    callback ? ["Callback URL", `<code class="callback">${esc(callback)}</code>`] : null,
-    t && t.url_webhook && t.url_webhook !== callback ? ["Webhook", `<code class="callback">${esc(t.url_webhook)}</code>`] : null,
-    wh && wh.xac_minh ? ["Xác minh webhook", esc(wh.xac_minh)] : null,
+    quaCong ? ["Webhook", "Do nhà cung cấp dịch vụ quản lý — cửa hàng không khai địa chỉ webhook hay verify token cho kênh này."] : null,
+    callback && !quaCong ? ["Callback URL", `<code class="callback">${esc(callback)}</code>`] : null,
+    t && t.url_webhook && t.url_webhook !== callback && !quaCong ? ["Webhook", `<code class="callback">${esc(t.url_webhook)}</code>`] : null,
+    wh && wh.xac_minh && !quaCong ? ["Xác minh webhook", esc(wh.xac_minh)] : null,
     wh && (wh.su_kien || []).length ? ["Sự kiện", esc((wh.su_kien || []).join(", "))] : null,
     t ? ["Xác minh gần nhất", t.kiem ? `${esc(knttLuc(t.kiem.luc))} · <code>${esc(t.kiem.code || "")}</code>${
-      t.kiem.ly_do ? " — " + esc(t.kiem.ly_do) : ""}` : "Chưa xác minh lần nào."] : null,
+      t.kiem.ly_do && t.kiem.ly_do !== t.kiem.code ? " — " + esc(t.kiem.ly_do) : ""}` : "Chưa xác minh lần nào."] : null,
     t ? ["Webhook nhận vào", knttThongKe(t.webhook)] : (wh ? ["Webhook của kênh", knttThongKe(wh.thong_ke)] : null),
   ].filter(Boolean);
   const lsWh = (state.knLsWh || {})[account.id] || "";
   return `<details class="knh-nangcao" data-kn-mo="nc:${esc(account.id)}"${knMo("nc:" + account.id)}>
     <summary>Chi tiết nâng cao &amp; webhook</summary>
     <dl class="knh-dl">${dong.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${meta && suaKenh ? `<div class="rowbtns"><button type="button" class="btn btn--sm" data-verifytoken-kenh="${esc(account.id)}">Xem verify token</button></div>
+    ${meta && suaKenh && !quaCong ? `<div class="rowbtns"><button type="button" class="btn btn--sm" data-verifytoken-kenh="${esc(account.id)}">Xem verify token</button></div>
       <div class="token-slot" data-tokenslot-kenh="${esc(account.channel)}">${oTokenDaHien(account.channel)}</div>` : ""}
     ${t ? `<div class="rowbtns"><button type="button" class="btn btn--sm btn--ghost" data-kntt-lstk="${esc(account.id)}">Lịch sử webhook</button></div>
       <div class="kntt-lstk">${lsWh}</div>` : ""}
@@ -238,8 +261,13 @@ function knMenuMuc(account, h) {
   if (suaKenh && account.channel === "telegram") {
     muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>`);
   }
+  /* WhatsApp nối bằng token DÁN TAY: "Kết nối lại Meta" (đăng nhập Facebook)
+   * không cấp token cho nó — bấm xong vẫn đỏ, không còn nút nào khác để thử. */
+  if (suaKenh && !laLegacyDaGo && account.channel === "whatsapp") {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-doi-khoa-wa="${esc(account.id)}">Dán lại access token</button>`);
+  }
   if (suaKenh && !laLegacyDaGo && ["loi", "can_xac_thuc"].includes(tt)) {
-    if (KENH_META.includes(account.channel) && dn.meta) {
+    if (["facebook", "instagram"].includes(account.channel) && dn.meta) {
       muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>`);
     } else if (account.channel === "zalo_oa" && dn.zalo_oa) {
       muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="zalo_oa">Kết nối lại Zalo OA</button>`);
@@ -326,7 +354,9 @@ function knChiTietTaiKhoan(account) {
       ? `<button type="button" class="btn btn--sm" data-subwebhook="${esc(account.id)}">Nhận tin</button>` : "",
     suaKenh && account.channel === "telegram"
       ? `<button type="button" class="btn btn--sm${["loi", "can_xac_thuc"].includes(tt) ? " btn--primary" : ""}" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>` : "",
-    suaKenh && ["loi", "can_xac_thuc"].includes(tt) && KENH_META.includes(account.channel) && dn.meta
+    suaKenh && account.channel === "whatsapp"
+      ? `<button type="button" class="btn btn--sm${["loi", "can_xac_thuc"].includes(tt) ? " btn--primary" : ""}" data-kn-doi-khoa-wa="${esc(account.id)}">Dán lại access token</button>` : "",
+    suaKenh && ["loi", "can_xac_thuc"].includes(tt) && ["facebook", "instagram"].includes(account.channel) && dn.meta
       ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>' : "",
     suaKenh && ["loi", "can_xac_thuc"].includes(tt) && account.channel === "zalo_oa" && dn.zalo_oa
       ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="zalo_oa">Kết nối lại Zalo OA</button>' : "",
@@ -540,7 +570,15 @@ async function loadKetNoi() {
       ${items.length > SO_HIEN_SAN ? `<button type="button" class="kn-bang__them" data-mo="kn-bang"
         data-them="Xem thêm ${items.length - SO_HIEN_SAN} tài khoản" data-bot="Thu gọn">
         ${moRong ? "Thu gọn" : `Xem thêm ${items.length - SO_HIEN_SAN} tài khoản`}</button>` : ""}`
-    : `<p class="empty">Chưa có tài khoản kênh nào${suaKenh ? ' — nhấn “+ Thêm tài khoản” để bắt đầu kết nối.' : "."}</p>`;
+    /* Màn hình đầu tiên của người mới: nút bắt đầu nằm NGAY GIỮA, kèm lời
+       nói kênh nào nhanh nhất — không bắt họ đi tìm nút ở góc rồi tự đoán. */
+    : (suaKenh
+      ? `<div class="empty kn-trong">
+          <p><b>Chưa có kênh nào được nối.</b></p>
+          <p>Nhanh nhất là Telegram hoặc Web chat: khoảng hai phút, không chờ ai duyệt.</p>
+          <button type="button" class="btn btn--primary" data-kn-mo-them>+ Nối kênh đầu tiên</button>
+        </div>`
+      : '<p class="empty">Chưa có tài khoản kênh nào.</p>');
 
   const luoi = $("#connectiongrid");
   if (!luoi) return;
@@ -579,9 +617,18 @@ async function knXuLyClick(e) {
   const noiLai = e.target.closest("[data-kn-ket-noi-lai]");
   if (noiLai) {
     knDongChiTiet();
-    const k = noiLai.dataset.knKetNoiLai;
-    if (k === "meta") $("#btn-oauth-meta")?.click();
-    else if (k === "zalo_oa") $("#btn-oauth-zalo-oa")?.click();
+    /* Gọi thẳng, KHÔNG await gì trước: cửa sổ đăng nhập phải mở ngay trong
+     * cú bấm này (xem `knBatDauOAuth`). */
+    const kq = await knBatDauOAuth(noiLai.dataset.knKetNoiLai);
+    if (!kq.ok) toast(kq.tin, true);
+    return;
+  }
+
+  const doiKhoaWa = e.target.closest("[data-kn-doi-khoa-wa]");
+  if (doiKhoaWa) {
+    knDongChiTiet();
+    try { await knDoiKhoaWhatsApp(doiKhoaWa.dataset.knDoiKhoaWa); }
+    catch (err) { toast(err.message, true); }
     return;
   }
 

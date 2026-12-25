@@ -147,7 +147,7 @@ python -m scripts.integrations.chay_sidecar_zalo          # chạy nền
 python -m scripts.integrations.chay_sidecar_zalo --hien   # xem log ngay trên terminal
 ```
 
-Bật xong vào dashboard → **Kết nối** → **Xác minh provider**. Phiên cũ tự
+Bật xong vào dashboard → **Kết nối** → **Kiểm tra kết nối**. Phiên cũ tự
 khôi phục nếu còn hạn; hết hạn mới phải quét QR lại.
 
 Sau khi cài một **gói kỹ năng** từ dashboard, kiểm ba mảnh của nó đã tới nơi
@@ -178,6 +178,14 @@ mục HỎNG.
 **Lên VPS**: `docs/deployment/len-vps.md` — `trien_khai/cai_vps.sh` cài máy chủ,
 `python -m scripts.deployment.chuyen_nha dong_goi` đóng gói cửa hàng máy này (mã hoá),
 `python3 -m scripts.deployment.cua_hang nhap` dựng lại trên VPS. Đã diễn tập thật.
+
+**Nhiều cửa hàng chung một ứng dụng Meta / Zalo OA**: `docs/deployment/cong-nen-tang.md`.
+Cổng nền tảng (`agent/api/cong_nen_tang.py`) là tiến trình RIÊNG nhận webhook
+và lượt quay về sau đăng nhập rồi chia về đúng cửa hàng. Cửa hàng đang qua
+cổng thì **không bao giờ** tự khai địa chỉ webhook của ứng dụng về tên miền
+mình (có test canh) — làm vậy là cắt tin của mọi cửa hàng khác. Phần này có
+test tự động và đã chạy trong Docker sau Caddy trên máy phát triển (25–26.12.2026),
+nhưng CHƯA nhận webhook thật của Meta / Zalo và CHƯA chạy với TLS thật.
 
 JavaScript của dashboard viết ở `dashboard/src/`, chia nhóm chức năng theo
 `docs/cau-truc-thu-muc.md`. Thứ tự nối khai trong `dashboard/nguon.json`.

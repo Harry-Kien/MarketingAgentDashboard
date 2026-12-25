@@ -5,8 +5,12 @@ Mặt phẳng điều khiển SaaS: dựng, dừng, sao lưu, xoá từng CỬA 
     python -m scripts.deployment.cua_hang tao <ma> --ten "Tên" --ten-mien shop.vi-du.vn
     python -m scripts.deployment.cua_hang liet_ke
     python -m scripts.deployment.cua_hang kiem                         mã thoát ≠ 0 nếu có cửa hàng hỏng
-    python -m scripts.deployment.cua_hang tam_dung <ma> | chay <ma> | khoi_dong_lai <ma>
+    python -m scripts.deployment.cua_hang tam_dung <ma> | chay <ma>
+    python -m scripts.deployment.cua_hang khoi_dong_lai <ma>           DỰNG LẠI container: áp .env và image mới
     python -m scripts.deployment.cua_hang sao_luu <ma> | --tat-ca
+    python -m scripts.deployment.cua_hang thu_phuc_hoi <ma> | --tat-ca
+    python -m scripts.deployment.cua_hang giai_ma <tệp.cskh> --ra <tệp>  mở bản sao lưu để khôi phục THẬT
+    python -m scripts.deployment.cua_hang cong bat | noi <ma> | trang_thai   cổng nền tảng
     python -m scripts.deployment.cua_hang xoa <ma> --xac-nhan <ma>     sao lưu TRƯỚC, rồi mới xoá
 
 MÔ HÌNH SILO
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -111,7 +116,7 @@ def dien(mau: str, gia_tri: dict[str, str]) -> str:
 
 UID_APP = 10001       # người dùng `cskh` trong Dockerfile
 
-# Đuôi bản sao lưu đã mã hoá — cùng định dạng gói chuyển nhà (scripts/goi_ma_hoa).
+# Đuôi bản sao lưu đã mã hoá — cùng định dạng gói chuyển nhà (scripts/deployment/goi_ma_hoa.py).
 DUOI_MA_HOA = ".cskh"
 
 # Dấu mốc ghi vào volume dữ liệu của cửa hàng. Tên khớp `agent/suc_khoe.py`
@@ -206,8 +211,248 @@ def sinh_tep(ma: str, ten_mien: str, bi_mat: dict[str, str], *,
     }
 
 
+CONG_CONTAINER = "cskh-cong"
+CONG_NOI_BO = f"http://{CONG_CONTAINER}:8000"
+# Thứ người vận hành tự điền vào .env.nen -> biến mà cửa hàng đọc.
+_UNG_DUNG_CHUNG = {"CONG_META_APP_ID": "META_APP_ID", "CONG_META_APP_SECRET": "META_APP_SECRET",
+                   "CONG_ZALO_OA_APP_ID": "ZALO_OA_APP_ID",
+                   "CONG_ZALO_OA_SECRET_KEY": "ZALO_OA_SECRET_KEY"}
+# (tên cho người đọc, khoá App ID, khoá bí mật). Khoá App ID cũng là CỜ ghi
+# vào .env cửa hàng: có cờ = cửa hàng đang dùng chung ứng dụng ấy.
+_CAP_UNG_DUNG = (("Meta", "CONG_META_APP_ID", "CONG_META_APP_SECRET"),
+                 ("Zalo OA", "CONG_ZALO_OA_APP_ID", "CONG_ZALO_OA_SECRET_KEY"))
+
+# Số bước trong tài liệu mà lời nhắc của lệnh trỏ tới. Để ở MỘT chỗ và có
+# test đối chiếu với đề mục thật (tests/unit/security/test_cua_hang_van_hanh.py):
+# số gõ thẳng trong câu in đã từng trỏ sai bước mà không ai biết.
+BUOC_LEN_VPS_KHAI_WEBHOOK = 8          # docs/deployment/len-vps.md
+BUOC_CONG_DIEN_UNG_DUNG = 3            # docs/deployment/cong-nen-tang.md
+BUOC_CONG_KHAI_DIA_CHI = (4, 5)        # như trên: Meta, Zalo
+
+# Che nhật ký của Caddy. Khi upstream không trả lời (cổng/app đang dựng lại
+# hay đã chết), Caddy ghi lỗi kèm NGUYÊN request: `uri` có `code=…` (mã cấp
+# quyền OAuth, đổi được ra token Trang), `hub.verify_token=…`, `state=…`;
+# header có X-Hub-Signature-256, khoá tích hợp, secret token của Telegram.
+# `docker logs cskh-caddy` giữ chúng tới khi log xoay vòng.
+#
+# Che chứ KHÔNG tắt: dòng lỗi ấy là thứ duy nhất nói upstream đang chết.
+# Đặt ở khối TOÀN CỤC vì lượt quay về OAuth của ứng dụng riêng đi qua tên
+# miền cửa hàng, không chỉ qua cổng. Bỏ cả query và cả khối header thay vì
+# liệt kê tên: danh sách đen thiếu một tên mới là lộ lại trong im lặng.
+# Đã chạy thật với Caddy 2.11 (validate + tái hiện upstream tắt) 25.12.2026;
+# bộ lọc `regexp` cần Caddy >= 2.5.
+CADDY_DA_CHE = "?[da-che]"
+_CADDY_CHE_NHAT_KY = f"""\tlog {{
+\t\tformat filter {{
+\t\t\twrap json
+\t\t\tfields {{
+\t\t\t\trequest>uri regexp "[?].*" "{CADDY_DA_CHE}"
+\t\t\t\trequest>headers delete
+\t\t\t\tresp_headers delete
+\t\t\t}}
+\t\t}}
+\t}}
+"""
+
+
+def sinh_caddy_cong(ten_mien: str) -> str:
+    """
+    Cổng nền tảng ra Internet qua Caddy — TRỪ hai đường chỉ dành cho bên trong.
+
+    `/tuyen` quyết định tin của Trang nào về cửa hàng nào. Cửa hàng gọi nó
+    qua mạng Docker; chặn ở Caddy để khoá của cửa hàng không phải là lớp
+    bảo vệ duy nhất.
+    """
+    return f"""{kiem_ten_mien(ten_mien)} {{
+\tencode gzip
+\trequest_body {{
+\t\tmax_size 20MB
+\t}}
+\theader {{
+\t\tStrict-Transport-Security "max-age=31536000"
+\t\tX-Content-Type-Options nosniff
+\t\tReferrer-Policy no-referrer
+\t\t-Server
+\t}}
+\t@noi_bo path /tuyen* /trang-thai*
+\trespond @noi_bo 404
+\treverse_proxy {CONG_CONTAINER}:8000
+}}
+"""
+
+
+def env_cong_cho_cua_hang(ma: str, nen: dict[str, str], khoa: str) -> dict[str, str]:
+    """
+    Biến môi trường nối MỘT cửa hàng vào cổng (rỗng nếu cổng chưa bật).
+
+    Ứng dụng chưa điền thì KHÔNG ghi dòng nào cho nó: `META_APP_ID=` rỗng
+    trong .env trông như đã cấu hình mà thực ra che mất giá trị mặc định.
+    """
+    if not nen.get("CONG_TEN_MIEN"):
+        return {}
+    ra = {"MA_CUA_HANG": ma, "CONG_NEN_TANG_URL": f"https://{nen['CONG_TEN_MIEN']}",
+          "CONG_NEN_TANG_NOI_BO": CONG_NOI_BO, "CONG_NEN_TANG_KHOA": khoa}
+    for _, *cap in _CAP_UNG_DUNG:
+        if all(nen.get(k) for k in cap):          # đủ CẶP mới ghi: nửa cặp là ứng dụng hỏng
+            ra.update({_UNG_DUNG_CHUNG[k]: nen[k] for k in cap})
+            # Cờ "ứng dụng NÀO là ứng dụng chung": cửa hàng so App ID đang dùng
+            # với nó. Không có cờ thì ứng dụng riêng mang từ máy cũ cũng bị coi
+            # là ứng dụng chung chỉ vì nằm trong .env.
+            ra[cap[0]] = nen[cap[0]]
+    return ra
+
+
+def ung_dung_chung_thieu(nen: dict[str, str]) -> dict[str, list[str]]:
+    """Tên ứng dụng -> khoá CÒN TRỐNG trong .env.nen. Rỗng = đủ cặp, dùng chung được."""
+    return {ten: [k for k in cap if not nen.get(k)] for ten, *cap in _CAP_UNG_DUNG}
+
+
+def ung_dung_cua_hang_dung_chung(env: dict[str, str]) -> list[str]:
+    """
+    Ứng dụng mà MỘT cửa hàng thật sự đi qua cổng, đọc từ .env của chính nó.
+
+    Đọc .env cửa hàng chứ không suy từ .env.nen: thứ app nạp lúc khởi động
+    mới là sự thật, và hai tệp lệch nhau đúng vào lúc người vận hành sửa
+    .env.nen mà chưa `cong noi` lại.
+    """
+    if not env.get("CONG_NEN_TANG_KHOA"):
+        return []
+    return [ten for ten, co, _ in _CAP_UNG_DUNG if env.get(co)]
+
+
+def canh_bao_noi_cong(ma: str, env: dict[str, str], nen: dict[str, str]) -> list[str]:
+    """
+    Cảnh báo khi cửa hàng có khoá cổng mà ứng dụng dùng chung CHƯA tới nơi.
+
+    `env_cong_cho_cua_hang` chỉ ghi ứng dụng khi đủ cặp. Thiếu cặp thì cửa
+    hàng vẫn lên khoẻ và chạy đường ứng dụng RIÊNG — trong khi lệnh in "đã
+    nối" và người vận hành tin là đã dùng chung. Rỗng = không có gì phải báo.
+
+    Trống CẢ cặp của một ứng dụng khi ứng dụng kia đã đủ là chủ ý (tài liệu
+    cho phép chỉ dùng Meta hoặc chỉ dùng Zalo) — không cảnh báo.
+    """
+    if not env.get("CONG_NEN_TANG_KHOA"):
+        return []
+    thieu = ung_dung_chung_thieu(nen)
+    ra = [f"CẢNH BÁO: {ten} — trien_khai/.env.nen thiếu {k[0]} (mới điền nửa cặp): "
+          f"ứng dụng {ten} KHÔNG được dùng chung."
+          for ten, k in thieu.items() if len(k) == 1]
+    if not ung_dung_cua_hang_dung_chung(env):
+        trong = [k for ks in thieu.values() for k in ks]
+        ly_do = (f"trien_khai/.env.nen còn trống: {', '.join(trong)}" if trong else
+                 "ứng dụng đã điền trong .env.nen nhưng chưa được ghi vào .env của cửa hàng")
+        ra.append(f"CẢNH BÁO: {ma} đã có khoá cổng nhưng CHƯA dùng chung ứng dụng nào — "
+                  f"{ly_do}. Cửa hàng vẫn chạy đường ứng dụng RIÊNG: đăng nhập và webhook về "
+                  "thẳng tên miền cửa hàng.")
+    if ra:
+        ra.append("Việc phải làm: điền đủ cặp App ID + bí mật trong trien_khai/.env.nen (nếu "
+                  f"còn trống), chạy lại `cua_hang cong bat`, rồi `cua_hang cong noi {ma}`.")
+    return ra
+
+
+def nhac_webhook(ten_mien: str, env: dict[str, str], *, sau_nhap: bool = False) -> list[str]:
+    """
+    Lời nhắc khai DNS / webhook sau `tao` và `nhap`, theo ĐÚNG đường cửa hàng đi.
+
+    Cửa hàng dùng chung ứng dụng qua cổng thì webhook do CỔNG nhận. Câu cũ
+    ("khai URL webhook theo tên miền ấy") in vô điều kiện; làm theo nó trên
+    ứng dụng dùng chung là trỏ webhook của MỌI cửa hàng về một cửa hàng.
+    """
+    chung = ung_dung_cua_hang_dung_chung(env)
+    if not chung:
+        if sau_nhap:
+            return [f"Tiếp: trỏ DNS {ten_mien} về máy này, rồi khai lại webhook Meta/Zalo OA "
+                    f"theo https://{ten_mien} (xem docs/deployment/len-vps.md, bước "
+                    f"{BUOC_LEN_VPS_KHAI_WEBHOOK})."]
+        return ["Nhớ trỏ DNS tên miền về máy này, rồi khai URL webhook Meta/Zalo theo tên miền ấy."]
+    cong = env.get("CONG_NEN_TANG_URL", "cổng nền tảng")
+    ra = [f"{'Tiếp' if sau_nhap else 'Nhớ'}: trỏ DNS {ten_mien} về máy này (dashboard của cửa hàng).",
+          f"Webhook và đăng nhập {' + '.join(chung)} do CỔNG nhận ({cong}): KHÔNG khai địa chỉ "
+          f"nào của ứng dụng dùng chung theo {ten_mien} — làm vậy là cắt tin của mọi cửa hàng khác."]
+    rieng = [ten for ten, _, _ in _CAP_UNG_DUNG if ten not in chung]
+    if rieng:
+        ra.append(f"{' + '.join(rieng)}: không dùng chung. Nếu cửa hàng nối bằng ứng dụng RIÊNG "
+                  f"thì khai webhook của ứng dụng riêng ấy theo https://{ten_mien}.")
+    return ra
+
+
+# Bộ đếm của cổng mà khác 0 là có việc phải xem. Bộ đếm KHÔNG nằm ở đây vẫn
+# được in (lệnh in mọi thứ cổng trả về) — chỉ không tự làm đỏ lệnh.
+_DEM_CONG_BAO_DONG = {
+    "khong_tuyen": "tin KHÔNG được giao: Trang/OA chưa cửa hàng nào khai tuyến, hoặc cửa hàng "
+                   "giữ nó đang tạm dừng",
+    "cua_hang_hong": "cửa hàng không trả lời, trả 5xx, hoặc không nhận chữ ký của cổng — chạy "
+                     "`cua_hang kiem`, và `cong noi <mã>` nếu vừa đổi bí mật ứng dụng",
+    "chu_ky_sai": "cổng từ chối webhook Meta (401): cổng chưa có CONG_META_APP_SECRET, bí mật "
+                  "lệch với ứng dụng thật (sửa .env.nen rồi `cong bat`), hoặc không phải Meta "
+                  "gửi — lý do từng lần: docker logs cskh-cong",
+    "khoa_sai": "cổng từ chối lượt khai tuyến (401): khoá cổng trong .env cửa hàng không khớp "
+                "dấu trong sổ — chạy `cong noi <mã>`; cửa hàng nào: docker logs cskh-cong",
+    "mat_so": "có yêu cầu bị trả 503 vì cổng không đọc được sổ cửa hàng "
+              "(trien_khai/cong/cua_hang.json)",
+}
+
+
+def _bool_cong(gia_tri: object) -> str:
+    return "true" if gia_tri is True else "false" if gia_tri is False else str(gia_tri)
+
+
+def danh_gia_cong(tt: object, nen: dict[str, str]) -> tuple[list[str], list[str]]:
+    """
+    Đọc câu trả lời `/trang-thai` của cổng -> (dòng in ra, việc HỎNG phải xem).
+
+    In MỌI bộ đếm và MỌI cờ `san_sang` cổng trả về, không theo danh sách gõ
+    cứng: cổng thêm bộ đếm mới thì lệnh tự hiện, không phải chờ ai nhớ sửa.
+
+    Thiếu khoá KHÁC với hỏng. Cổng dựng từ image cũ không có `san_sang.so`
+    hay ba bộ đếm mới — coi đó là hỏng thì lệnh đỏ vĩnh viễn trên mọi máy
+    chưa cập nhật, và bảng luôn đỏ là bảng người ta thôi đọc. Chỉ giá trị
+    CÓ MẶT và xấu (false, > 0) mới là hỏng.
+    """
+    dem = tt.get("dem") if isinstance(tt, dict) else None
+    if not isinstance(tt, dict) or not isinstance(dem, dict):
+        return (["cổng: trả lời không có bảng `dem`"],
+                ["cổng trả lời không có bảng `dem` — không biết nó có đang giao tin hay không"])
+    dong = [f"cổng: {tt.get('cua_hang')} cửa hàng, {tt.get('tuyen')} tuyến · "
+            + " · ".join(f"{k}={v}" for k, v in sorted(dem.items()))]
+    hong = [f"{ten}={dem[ten]} — {nghia}" for ten, nghia in _DEM_CONG_BAO_DONG.items()
+            if isinstance(dem.get(ten), (int, float)) and dem[ten] > 0]
+
+    san_sang = tt.get("san_sang")
+    if not isinstance(san_sang, dict):
+        dong.append("san_sang: cổng không báo (image cổng bản cũ — dựng lại image rồi `cong bat`)")
+        return dong, hong
+    ghi_chu = ""
+    thieu = ung_dung_chung_thieu(nen)
+    if san_sang.get("meta") is False:
+        # Chỉ dùng Zalo (cặp Meta trống CẢ HAI, cặp Zalo đủ) là cấu hình tài
+        # liệu cho phép: Meta chưa sẵn sàng khi ấy là đúng, không phải hỏng.
+        if len(thieu["Meta"]) == 2 and not thieu["Zalo OA"]:
+            ghi_chu = " (không dùng Meta: cặp CONG_META_* để trống trong .env.nen)"
+        else:
+            hong.append("san_sang.meta=false — cổng không có bí mật ứng dụng / verify token của "
+                        "Meta nên KHÔNG xác minh được webhook Meta nào: điền CONG_META_APP_ID, "
+                        "CONG_META_APP_SECRET trong trien_khai/.env.nen rồi chạy lại "
+                        "`cua_hang cong bat`")
+    if san_sang.get("so") is False:
+        hong.append("san_sang.so=false — cổng không đọc được sổ cửa hàng "
+                    "(trien_khai/cong/cua_hang.json): MỌI webhook đang bị trả 503. Chạy lại "
+                    "`cua_hang cong bat` để ghi lại sổ, rồi kiểm quyền đọc của tệp")
+    dong.append("san_sang: " + " · ".join(f"{k}={_bool_cong(v)}" for k, v in sorted(san_sang.items()))
+                + ghi_chu)
+    return dong, hong
+
+
+def sinh_so_cong(cac_cua_hang: list[tuple[str, str, str, bool]]) -> str:
+    """Sổ cửa hàng của cổng: (mã, tên miền, khoá, đang chạy) -> JSON chỉ giữ DẤU của khoá."""
+    return json.dumps({"cua_hang": {
+        ma: {"ten_mien": ten_mien, "noi_bo": f"http://cskh-{ma}-app:8000",
+             "khoa_sha256": hashlib.sha256(khoa.encode()).hexdigest(), "dang_chay": dang_chay}
+        for ma, ten_mien, khoa, dang_chay in sorted(cac_cua_hang)}}, ensure_ascii=False, indent=1) + "\n"
+
+
 def sinh_caddy(cac_cua_hang: list[tuple[str, str]], email: str = "") -> str:
-    dau = ("{\n" + (f"\temail {email}\n" if email else "") + "}\n\n")
+    dau = ("{\n" + (f"\temail {email}\n" if email else "") + _CADDY_CHE_NHAT_KY + "}\n\n")
     khoi = []
     for ma, ten_mien in sorted(cac_cua_hang):
         khoi.append(f"""{ten_mien} {{
@@ -245,7 +490,11 @@ def sinh_caddy_erp(ten_mien: str) -> str:
 """
 
 
-def gop_env(env: str, them: dict[str, str]) -> str:
+_NHAN_MAY_CU = "Mang từ máy cũ (scripts.deployment.chuyen_nha)"
+_NHAN_CONG = "Cổng nền tảng: ứng dụng Meta / Zalo OA của nhà cung cấp (cua_hang cong)"
+
+
+def gop_env(env: str, them: dict[str, str], *, nhan: str = _NHAN_MAY_CU) -> str:
     """
     Gộp giá trị mang từ máy cũ vào .env vừa sinh: khoá đã có thì thay giá
     trị TẠI CHỖ, khoá chưa có thì thêm vào một khối riêng ở cuối — để người
@@ -258,7 +507,7 @@ def gop_env(env: str, them: dict[str, str]) -> str:
         if m and m.group(1) in con:
             dong[i] = f"{m.group(1)}={con.pop(m.group(1))}"
     if con:
-        dong += ["", "# --- Mang từ máy cũ (scripts.deployment.chuyen_nha) ---"]
+        dong += ["", f"# --- {nhan} ---"]
         dong += [f"{k}={v}" for k, v in sorted(con.items())]
     return "\n".join(dong) + "\n"
 
@@ -424,7 +673,8 @@ class MatPhang:
             m = re.search(r"^TLS_EMAIL=(.*)$",
                           (self.goc / ".env.nen").read_text(encoding="utf-8"), re.M)
             email = m.group(1).strip() if m else ""
-        ds = [(c["ma"], c["ten_mien"]) for c in self.danh_sach() if c["trang_thai"] == "chay"]
+        tat_ca = self.danh_sach()
+        ds = [(c["ma"], c["ten_mien"]) for c in tat_ca if c["trang_thai"] == "chay"]
         tep = self.goc / "caddy" / "Caddyfile"
         tep.parent.mkdir(parents=True, exist_ok=True)
         noi_dung = sinh_caddy(ds, email)
@@ -433,14 +683,28 @@ class MatPhang:
             m = re.search(r"^ERP_TEN_MIEN=(.+)$", env_erp.read_text(encoding="utf-8"), re.M)
             if m and m.group(1).strip():
                 noi_dung += "\n" + sinh_caddy_erp(m.group(1).strip())
+        nen = self.cau_hinh_nen()
+        if nen.get("CONG_TEN_MIEN"):
+            noi_dung += "\n" + sinh_caddy_cong(nen["CONG_TEN_MIEN"])
+            # Sổ của cổng đi cùng Caddyfile: cả hai sinh từ danh sách cửa hàng,
+            # và mọi lệnh đổi danh sách ấy đều đã gọi hàm này.
+            self._cap_nhat_so_cong(tat_ca)
         tep.write_text(noi_dung, encoding="utf-8", newline="\n")
         # Caddy đọc lại cấu hình KHÔNG làm rơi kết nối đang mở.
         self.docker("exec", "cskh-caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile")
 
     # --- lệnh ---
     def _chuan_bi(self, ma: str, ten_mien: str, gcp_khoa: Path | None,
-                  them_env: dict[str, str] | None = None) -> Path:
-        """CSDL + role + thư mục cấu hình của một cửa hàng MỚI. Chưa bật container."""
+                  them_env: dict[str, str] | None = None, *, noi_cong: bool = False,
+                  nhan_env: str = _NHAN_MAY_CU) -> Path:
+        """
+        CSDL + role + thư mục cấu hình của một cửa hàng MỚI. Chưa bật container.
+
+        `noi_cong` chỉ bật cho cửa hàng tạo mới. Cửa hàng NHẬP từ máy cũ mang
+        theo Trang đã nối bằng ứng dụng riêng của nó; tự đổi sang ứng dụng
+        dùng chung là mọi Trang ấy ngừng nhận tin. Muốn chuyển thì người vận
+        hành chạy `cong noi <mã>` có chủ ý.
+        """
         kiem_ma(ma)
         if any(c["ma"] == ma or c["ten_mien"] == ten_mien for c in self.danh_sach()):
             raise LoiCuaHang(f"Mã {ma} hoặc tên miền {ten_mien} đã có cửa hàng dùng.")
@@ -448,12 +712,15 @@ class MatPhang:
         bi_mat = sinh_bi_mat()
         for csdl, lenh in sql_tao_csdl(ma, bi_mat["MAT_KHAU_DB"]):
             self.sql(csdl, lenh)
+        if noi_cong:
+            cong = env_cong_cho_cua_hang(ma, self.cau_hinh_nen(), secrets.token_urlsafe(32))
+            them_env = {**(them_env or {}), **cong}
 
         noi = self.thu_muc / ma
         noi.mkdir(parents=True, exist_ok=False)
         for ten_tep, noi_dung in sinh_tep(ma, ten_mien, bi_mat, gcp=gcp).items():
             if ten_tep == ".env" and them_env:
-                noi_dung = gop_env(noi_dung, them_env)
+                noi_dung = gop_env(noi_dung, them_env, nhan=nhan_env)
             (noi / ten_tep).write_text(noi_dung, encoding="utf-8", newline="\n")
         _chi_chu_doc(noi / ".env")
         if gcp_khoa:
@@ -482,9 +749,14 @@ class MatPhang:
 
     def tao(self, ma: str, ten: str, ten_mien: str, gcp_khoa: Path | None = None) -> Path:
         ten_mien = kiem_ten_mien(ten_mien)
-        noi = self._chuan_bi(ma, ten_mien, gcp_khoa)
+        noi = self._chuan_bi(ma, ten_mien, gcp_khoa, noi_cong=True, nhan_env=_NHAN_CONG)
 
         self._dang_ky(ma, ten, ten_mien)
+        # Sổ cổng TRƯỚC khi app chạy: app khai tuyến ngay lúc khởi động, cổng
+        # chưa có dấu khoá của nó thì trả 401 và dòng "Cổng nền tảng" của cửa
+        # hàng mới đỏ tới chu kỳ khai sau. `_ghi_caddy` ở cuối ghi lại sổ lần
+        # nữa — vô hại, và giữ nguyên chỗ mọi lệnh khác vẫn dựa vào.
+        self._cap_nhat_so_cong()
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", cwd=noi)
         self._cho_khoe(ma)
 
@@ -558,6 +830,13 @@ class MatPhang:
                 self.sql(csdl, lenh)
             except LoiCuaHang:
                 pass
+        # Sổ cổng được ghi TRƯỚC khi bật app (xem `_nhap_csdl_va_bat`), nên
+        # dọn nhập dở phải gỡ cả dòng ở đó: để lại là cổng tiếp tục giữ tuyến
+        # cho một cửa hàng không còn tồn tại.
+        try:
+            self._cap_nhat_so_cong()
+        except LoiCuaHang:
+            pass
 
     def _nhap_csdl_va_bat(self, ma: str, ten: str, ten_mien: str, noi: Path, tam: Path,
                           manifest: dict, dien_tap: bool) -> dict:
@@ -590,6 +869,9 @@ class MatPhang:
         if kq.returncode != 0:
             raise LoiCuaHang("chép tệp dữ liệu vào volume hỏng: "
                              + (kq.stderr or b"").decode("utf-8", "replace")[:300])
+        # Gói từ một máy đã qua cổng mang theo khoá cổng: cùng lý do với `tao`,
+        # cổng phải biết khoá ấy trước khi app khai tuyến lần đầu.
+        self._cap_nhat_so_cong()
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", cwd=noi)
         self._cho_khoe(ma, giay=300)
         self._ghi_caddy()
@@ -630,11 +912,36 @@ class MatPhang:
             self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", cwd=noi)
             moi = "chay"
         else:
-            self.docker("compose", "-p", f"cskh-{ma}", "restart", cwd=noi)
+            self._dung_lai(ma, noi)
             return
         self.sql(CSDL_DIEU_KHIEN, f"UPDATE cua_hang SET trang_thai = {_q(moi)}, "
                                   f"cap_nhat_luc = now() WHERE ma = {_q(ma)};")
         self._ghi_caddy()
+
+    def _dung_lai(self, ma: str, noi: Path) -> None:
+        """
+        `khoi_dong_lai`: DỰNG LẠI container của cửa hàng, không `restart`.
+
+        `docker compose restart` khởi động lại đúng container CŨ: không đọc
+        lại `env_file`, không đổi image. Mà lệnh này chính là thứ tài liệu
+        bảo chạy "sau khi sửa .env" và "cập nhật phiên bản" — cửa hàng chạy
+        tiếp mã cũ, cấu hình cũ, và `kiem` vẫn báo healthy. `--force-recreate`
+        không nêu tên dịch vụ để sidecar cũng nhận image mới (sidecar không
+        giữ gì trên đĩa: app nạp lại phiên Zalo từ kho bí mật).
+
+        Chờ app khoẻ rồi mới về: image mới không lên được thì người vận hành
+        phải biết NGAY ở lệnh này, không phải năm phút sau qua người canh.
+        """
+        trang_thai = next((c["trang_thai"] for c in self.danh_sach() if c["ma"] == ma), None)
+        if trang_thai is None:
+            raise LoiCuaHang(f"Không có cửa hàng {ma} — xem `cua_hang liet_ke`.")
+        if trang_thai != "chay":
+            # Dựng lại là BẬT container. Cửa hàng tạm dừng sẽ chạy lại và gửi
+            # nốt tin tồn trong khi sổ vẫn ghi tạm dừng, Caddy không trỏ tới.
+            raise LoiCuaHang(f"Cửa hàng {ma} đang tạm dừng — `cua_hang chay {ma}` sẽ dựng nó "
+                             "với .env và image hiện có.")
+        self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", cwd=noi)
+        self._cho_khoe(ma, giay=300)        # 300 như `nhap`: migration trên CSDL có dữ liệu
 
     def doi_goi(self, ma: str, goi: str) -> None:
         kiem_ma(ma)
@@ -646,6 +953,122 @@ class MatPhang:
         # Hạn mức đọc từ .env lúc khởi động — phải dựng lại container để áp.
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", "app",
                     cwd=self.thu_muc / ma)
+
+    # --- cổng nền tảng (agent/cong_nen_tang/) ---
+    def _ghi_so_cong(self, cac_cua_hang: list[dict]) -> None:
+        """
+        Sổ cửa hàng của cổng: mọi cửa hàng CHƯA XOÁ và đã có khoá cổng.
+
+        Cửa hàng tạm dừng Ở LẠI sổ với `dang_chay: false`. Rời sổ là cổng coi
+        Trang của nó vô chủ và cho cửa hàng khác nhận — chỉ cửa hàng đã xoá
+        mới được như vậy.
+        """
+        ds = []
+        for c in cac_cua_hang:
+            khoa = doc_env_cua_hang(self.thu_muc / c["ma"] / ".env").get("CONG_NEN_TANG_KHOA", "")
+            if khoa:
+                ds.append((c["ma"], c["ten_mien"], khoa, c["trang_thai"] == "chay"))
+        tep = self.goc / "cong" / "cua_hang.json"
+        tep.parent.mkdir(parents=True, exist_ok=True)
+        # Quyền TƯỜNG MINH, không để mặc umask: máy chủ đặt umask 027/077 thì
+        # uid 10001 trong container cổng không đọc được sổ và MỌI webhook
+        # nhận 503. Mở cho mọi người đọc là an toàn — sổ chỉ giữ băm của khoá.
+        _cho_moi_nguoi_doc(tep.parent, 0o755)
+        # Tạo SẴN thư mục tệp xác thực tên miền Zalo (cổng phục vụ nó ở gốc tên
+        # miền). Để người vận hành tự mkdir dưới umask chặt là container cổng
+        # không bước vào được: Zalo nhận 404 và không ai biết vì sao.
+        xac_thuc = tep.parent / "xac_thuc"
+        xac_thuc.mkdir(exist_ok=True)
+        _cho_moi_nguoi_doc(xac_thuc, 0o755)
+        # Ghi ra tệp tạm rồi đổi tên: cổng đọc lại sổ mỗi khi tệp đổi, đọc
+        # trúng lúc đang ghi dở là thấy một sổ cụt. Đặt quyền TRƯỚC khi đổi
+        # tên vì cùng lý do: không có lúc nào tệp mang tên thật mà chưa đọc được.
+        tam = tep.with_suffix(".tam")
+        tam.write_text(sinh_so_cong(ds), encoding="utf-8", newline="\n")
+        _cho_moi_nguoi_doc(tam, 0o644)
+        os.replace(tam, tep)
+
+    def _cap_nhat_so_cong(self, cac_cua_hang: list[dict] | None = None) -> None:
+        """Ghi lại sổ cổng nếu cổng đã bật; chưa bật thì không sinh tệp nào."""
+        if self.cau_hinh_nen().get("CONG_TEN_MIEN"):
+            self._ghi_so_cong(self.danh_sach() if cac_cua_hang is None else cac_cua_hang)
+
+    def cong_bat(self, ten_mien: str) -> list[str]:
+        """
+        Bật cổng nền tảng. Chạy lại bao nhiêu lần cũng được: chỉ thêm dòng còn
+        thiếu vào .env.nen, không đụng giá trị người vận hành đã điền.
+
+        App ID / secret KHÔNG nhận qua tham số: dòng lệnh nằm lại trong lịch sử
+        shell và danh sách tiến trình. Người vận hành mở .env.nen tự điền.
+        """
+        ten_mien = kiem_ten_mien(ten_mien)
+        tep = self.goc / ".env.nen"
+        if not tep.exists():
+            raise LoiCuaHang("Chưa có trien_khai/.env.nen — chạy `cua_hang khoi_tao` trước.")
+        nen = self.cau_hinh_nen()
+        viec = []
+        if nen.get("CONG_TEN_MIEN") not in (None, "", ten_mien):
+            raise LoiCuaHang(
+                f"Cổng đang dùng tên miền {nen['CONG_TEN_MIEN']}. Đổi tên miền là đổi địa chỉ "
+                "đã khai với Meta/Zalo — sửa tay CONG_TEN_MIEN trong .env.nen nếu thật sự muốn.")
+        them = []
+        if "CONG_TEN_MIEN" not in nen:
+            them += ["", "# --- Cổng nền tảng: MỘT ứng dụng Meta / Zalo OA cho mọi cửa hàng ---",
+                     "# Xem docs/deployment/cong-nen-tang.md. Điền bốn dòng trống dưới đây rồi",
+                     "# chạy lại `cua_hang cong bat`.",
+                     f"CONG_TEN_MIEN={ten_mien}",
+                     f"CONG_META_VERIFY_TOKEN={secrets.token_urlsafe(32)}"]
+            viec.append("đã thêm cấu hình cổng vào trien_khai/.env.nen")
+        them += [f"{k}=" for k in _UNG_DUNG_CHUNG if k not in nen]
+        if them:
+            # Tệp sửa tay có thể không kết thúc bằng xuống dòng: nối thẳng vào
+            # là dính dòng mới vào GIÁ TRỊ của dòng cuối.
+            dau = "" if tep.read_text(encoding="utf-8").endswith("\n") else "\n"
+            with tep.open("a", encoding="utf-8", newline="\n") as f:
+                f.write(dau + "\n".join(them) + "\n")
+            _chi_chu_doc(tep)
+        nen = self.cau_hinh_nen()
+        self._ghi_caddy()
+        self.docker("compose", "-f", str(self.goc / "docker-compose.nen.yml"),
+                    "--env-file", str(tep), "--profile", "cong", "up", "-d", "cong")
+        viec.append(f"cổng đang chạy ở https://{ten_mien}")
+        thieu = [k for k in _UNG_DUNG_CHUNG if not nen.get(k)]
+        if thieu:
+            viec.append("CHƯA ĐIỀN trong trien_khai/.env.nen: " + ", ".join(thieu))
+        return viec
+
+    def cong_noi(self, ma: str) -> None:
+        """Nối một cửa hàng ĐÃ CÓ vào cổng: ghi biến môi trường, dựng lại app."""
+        kiem_ma(ma)
+        nen = self.cau_hinh_nen()
+        if not nen.get("CONG_TEN_MIEN"):
+            raise LoiCuaHang("Cổng chưa bật — chạy `cua_hang cong bat --ten-mien ...` trước.")
+        tep = self.thu_muc / ma / ".env"
+        if not tep.exists():
+            raise LoiCuaHang(f"Không thấy cấu hình của cửa hàng {ma}.")
+        trang_thai = next((c["trang_thai"] for c in self.danh_sach() if c["ma"] == ma), "")
+        if trang_thai != "chay":
+            # Nối là dựng lại app. Với cửa hàng tạm dừng, đó là cho nó chạy lại
+            # và gửi nốt tin tồn trong khi sổ vẫn ghi tạm dừng.
+            raise LoiCuaHang(f"Cửa hàng {ma} đang tạm dừng — `cua_hang chay {ma}` rồi nối.")
+        # Giữ khoá đang dùng: đổi khoá giữa chừng là cửa hàng khai tuyến bị từ
+        # chối cho tới khi app dựng lại xong.
+        khoa = doc_env_cua_hang(tep).get("CONG_NEN_TANG_KHOA") or secrets.token_urlsafe(32)
+        tep.write_text(gop_env(tep.read_text(encoding="utf-8"),
+                               env_cong_cho_cua_hang(ma, nen, khoa), nhan=_NHAN_CONG),
+                       encoding="utf-8", newline="\n")
+        _chi_chu_doc(tep)
+        self._ghi_caddy()
+        self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", "app",
+                    cwd=self.thu_muc / ma)
+
+    def cong_trang_thai(self) -> dict:
+        """Số liệu cổng tự đếm — đường này Caddy chặn từ ngoài nên hỏi từ trong container."""
+        ra = self.docker("exec", CONG_CONTAINER, "curl", "-fsS", "http://127.0.0.1:8000/trang-thai")
+        try:
+            return json.loads(ra)
+        except ValueError as exc:
+            raise LoiCuaHang("cổng trả lời không đọc được") from exc
 
     # --- cấu hình của người vận hành (trien_khai/.env.nen) ---
     def cau_hinh_nen(self) -> dict[str, str]:
@@ -888,6 +1311,54 @@ class MatPhang:
         self._ghi_dau_moc(ma, DAU_MOC_THU_PHUC_HOI, kq_moc)
         return kq_moc
 
+    def giai_ma_sao_luu(self, tep: Path, ra: Path, mat_khau: str | None = None) -> int:
+        """
+        Mở MỘT bản sao lưu đã mã hoá (`*.dump.cskh`, `*-du-lieu.tar.cskh`) ra
+        tệp rõ để khôi phục THẬT. Trả số byte bản rõ.
+
+        `thu_phuc_hoi` giải mã trong bộ nhớ rồi xoá — đúng cho việc thử, nhưng
+        ngày cần khôi phục thật thì người vận hành cầm một tệp .cskh mà không
+        lệnh nào mở được. Mật khẩu lấy từ ĐÚNG chỗ `thu_phuc_hoi` lấy
+        (SAO_LUU_MAT_KHAU trong .env.nen) và KHÔNG sinh mới khi thiếu: mật
+        khẩu mới không mở được bản nào mà nằm trong .env.nen y như mật khẩu thật.
+
+        Không ghi đè: đích đã có có thể là thứ người vận hành đang giữ, hoặc
+        chính tệp sao lưu. Giải mã qua tệp tạm và xoá nó khi hỏng — một bản rõ
+        dở dang mang tên thật là thứ `pg_restore` nạp được một nửa.
+        """
+        from scripts.deployment import goi_ma_hoa
+
+        tep, ra = Path(tep), Path(ra)
+        if not tep.is_file():
+            raise LoiCuaHang(f"không thấy tệp sao lưu {tep}")
+        if ra.exists() or ra.is_symlink():
+            raise LoiCuaHang(f"{ra} đã có — KHÔNG ghi đè. Chọn tên khác, hoặc tự xoá tệp cũ.")
+        if not ra.parent.is_dir():
+            raise LoiCuaHang(f"thư mục đích {ra.parent} không tồn tại")
+        if mat_khau is None:
+            nguon = "SAO_LUU_MAT_KHAU trong trien_khai/.env.nen"
+            mat_khau = self.mat_khau_sao_luu(sinh_neu_thieu=False)
+        else:
+            nguon = "tệp --mat-khau-tep"
+        if not mat_khau:
+            raise LoiCuaHang(f"không có mật khẩu: {nguon} trống. Điền mật khẩu đã cất ngoài máy "
+                             "vào SAO_LUU_MAT_KHAU, hoặc dùng --mat-khau-tep <tệp>.")
+        tam = ra.with_name(ra.name + ".dang-ghi")
+        try:
+            # 0600 ngay lúc TẠO, không chmod sau: bản rõ là SĐT, địa chỉ, ảnh
+            # da của khách — không được có lúc nào người khác trên máy đọc được.
+            co = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+            with tep.open("rb") as vao, os.fdopen(os.open(tam, co, 0o600), "wb") as dich:
+                so_byte = goi_ma_hoa.giai_ma(vao, dich, mat_khau)
+        except goi_ma_hoa.LoiGoi as exc:
+            tam.unlink(missing_ok=True)
+            raise LoiCuaHang(f"giải mã {tep.name} HỎNG: {exc}. Mật khẩu lấy từ {nguon}.") from None
+        except BaseException:
+            tam.unlink(missing_ok=True)
+            raise
+        tam.replace(ra)
+        return so_byte
+
     def sua_hong(self) -> list[tuple[str, str]]:
         """
         Người canh trên VPS (cron 5 phút): container app/sidecar nào không
@@ -1124,12 +1595,27 @@ def _chi_chu_doc(tep: Path) -> None:
         pass                    # Windows: quyền theo ACL, không theo chmod
 
 
+def _cho_moi_nguoi_doc(duong: Path, quyen: int) -> None:
+    """
+    Đặt quyền đọc cho thứ một container chạy bằng uid KHÁC phải đọc được.
+
+    Không nuốt lỗi như `_chi_chu_doc`: ở đó hỏng là tệp rộng quyền hơn ý
+    muốn, ở đây hỏng là cổng mù sổ và mọi webhook 503 — phải có người biết.
+    """
+    try:
+        os.chmod(duong, quyen)
+    except OSError as exc:
+        print(f"CẢNH BÁO: không đặt được quyền {quyen:o} cho {duong} ({type(exc).__name__}) — "
+              f"container cổng (uid {UID_APP}) có thể không đọc được sổ cửa hàng. Kiểm bằng "
+              "`cua_hang cong trang_thai`.", file=sys.stderr)
+
+
 def bao_nguoi_van_hanh(noi_dung: str, goc: Path = TRIEN_KHAI) -> bool:
     """
     Gửi một dòng tới webhook của NGƯỜI VẬN HÀNH (`CANH_GAC_WEBHOOK` trong
     .env.nen — khác webhook của từng cửa hàng). Không có thì chỉ in: cron
     gửi đầu ra qua thư nếu máy có cấu hình mail, còn không thì nằm trong
-    /var/log/cskh-canh.log do scripts/cai_vps.sh đặt.
+    /var/log/cskh-canh.log do trien_khai/cai_vps.sh đặt.
     """
     tep = goc / ".env.nen"
     m = re.search(r"^CANH_GAC_WEBHOOK=(.+)$", tep.read_text(encoding="utf-8"), re.M) \
@@ -1176,7 +1662,86 @@ def khoi_tao(goc: Path = TRIEN_KHAI, email: str = "") -> list[str]:
     return viec
 
 
-def main(argv: list[str] | None = None) -> int:
+def _in_loi_nhac(ma: str, ten_mien: str, mp: MatPhang, *, sau_nhap: bool = False) -> None:
+    """Sau `tao`/`nhap`: nhắc DNS + webhook theo đúng đường cửa hàng đi, và cảnh báo nếu lệch."""
+    env = doc_env_cua_hang(mp.thu_muc / ma / ".env")
+    for dong in nhac_webhook(ten_mien, env, sau_nhap=sau_nhap):
+        print(dong)
+    for dong in canh_bao_noi_cong(ma, env, mp.cau_hinh_nen()):
+        print(dong, file=sys.stderr)
+
+
+def _lenh_cong(mp: MatPhang, ts: argparse.Namespace) -> int:
+    if ts.viec == "bat":
+        ten_mien = ts.ten_mien or mp.cau_hinh_nen().get("CONG_TEN_MIEN", "")
+        if not ten_mien:
+            raise LoiCuaHang("thiếu --ten-mien <tên miền của cổng>")
+        for v in mp.cong_bat(ten_mien):
+            print(v)
+        tai_lieu = "docs/deployment/cong-nen-tang.md"
+        khai = "–".join(str(b) for b in BUOC_CONG_KHAI_DIA_CHI)
+        if all(ung_dung_chung_thieu(mp.cau_hinh_nen()).values()):
+            # Chưa ứng dụng nào đủ cặp: khai địa chỉ lúc này là khai cho một
+            # cổng chưa xác minh được webhook nào.
+            print(f"Tiếp: điền ứng dụng vào trien_khai/.env.nen rồi chạy lại lệnh này "
+                  f"({tai_lieu}, bước {BUOC_CONG_DIEN_UNG_DUNG}); xong mới khai địa chỉ của "
+                  f"cổng trong ứng dụng Meta / Zalo (bước {khai}).")
+        else:
+            print(f"Tiếp: khai địa chỉ của cổng trong ứng dụng Meta / Zalo ({tai_lieu}, "
+                  f"bước {khai}).")
+        return 0
+    if ts.viec == "noi":
+        if not ts.ma:
+            raise LoiCuaHang("thiếu mã cửa hàng: cua_hang cong noi <mã>")
+        mp.cong_noi(ts.ma)
+        env = doc_env_cua_hang(mp.thu_muc / ts.ma / ".env")
+        chung = ung_dung_cua_hang_dung_chung(env)
+        if chung:
+            print(f"{ts.ma}: đã nối vào cổng và dựng lại app — dùng chung ứng dụng "
+                  f"{' + '.join(chung)}. Trang đã nối bằng ứng dụng RIÊNG trước đây phải đăng "
+                  "nhập lại để chuyển sang ứng dụng dùng chung.")
+            rieng = [ten for ten, _, _ in _CAP_UNG_DUNG if ten not in chung]
+            if rieng:
+                print(f"{' + '.join(rieng)}: không dùng chung — kênh ấy cửa hàng vẫn đi đường "
+                      "ứng dụng RIÊNG.")
+        else:
+            print(f"{ts.ma}: đã ghi khoá cổng và dựng lại app, nhưng CHƯA dùng chung ứng dụng nào.")
+        canh_bao = canh_bao_noi_cong(ts.ma, env, mp.cau_hinh_nen())
+        for dong in canh_bao:
+            print(dong, file=sys.stderr)
+        # Mã ≠ 0: lệnh tồn tại để chuyển cửa hàng sang ứng dụng dùng chung;
+        # chưa chuyển được mà thoát 0 là kịch bản gọi nó tin rằng đã chuyển.
+        return 1 if canh_bao else 0
+    dong, hong = danh_gia_cong(mp.cong_trang_thai(), mp.cau_hinh_nen())
+    for d in dong:
+        print(d)
+    for h in hong:
+        print(f"HỎNG: {h}", file=sys.stderr)
+    return 1 if hong else 0
+
+
+def _doc_tep_mat_khau(duong: str) -> str:
+    """
+    Tệp mật khẩu thiếu hay sai mã hoá phải ra MỘT dòng LỖI nêu tên tệp. Hai
+    lệnh đọc nó (`nhap`, `giai_ma`) đều chạy lúc đang gián đoạn — traceback ở
+    đó là thứ người vận hành phải tự dịch. Chỉ nêu đường dẫn, không nêu nội dung.
+    """
+    try:
+        return Path(duong).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError) as exc:
+        raise LoiCuaHang(f"không đọc được tệp mật khẩu {duong} ({type(exc).__name__})") from None
+
+
+def _lenh_giai_ma(mp: MatPhang, ts: argparse.Namespace) -> int:
+    mat_khau = _doc_tep_mat_khau(ts.mat_khau_tep) if ts.mat_khau_tep else None
+    so_byte = mp.giai_ma_sao_luu(Path(ts.tep), Path(ts.ra), mat_khau)
+    print(f"Đã giải mã {Path(ts.tep).name} -> {ts.ra} ({so_byte} byte).")
+    print("BẢN RÕ: tệp này là dữ liệu khách KHÔNG mã hoá — xoá ngay sau khi khôi phục xong, "
+          "không chép ra ngoài máy.")
+    return 0
+
+
+def _bo_doc_lenh() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m scripts.deployment.cua_hang")
     sub = ap.add_subparsers(dest="lenh", required=True)
     k = sub.add_parser("khoi_tao")
@@ -1200,6 +1765,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("viec", choices=["khoi_tao", "chay", "tao_site", "nhap", "sao_luu", "ping"])
     e.add_argument("--ten-mien", default="")
     e.add_argument("--tu", help="thư mục bản sao lưu bench (cho `erp nhap`)")
+    cg = sub.add_parser("cong", help="cổng nền tảng: một ứng dụng Meta / Zalo OA cho mọi cửa hàng")
+    cg.add_argument("viec", choices=["bat", "noi", "trang_thai"])
+    cg.add_argument("ma", nargs="?", help="mã cửa hàng (cho `cong noi`)")
+    cg.add_argument("--ten-mien", default="", help="tên miền của cổng (cho `cong bat`)")
     sub.add_parser("liet_ke")
     kk = sub.add_parser("kiem")
     kk.add_argument("--sua", action="store_true",
@@ -1207,6 +1776,15 @@ def main(argv: list[str] | None = None) -> int:
     tp = sub.add_parser("thu_phuc_hoi")
     tp.add_argument("ma", nargs="?")
     tp.add_argument("--tat-ca", action="store_true")
+    gm = sub.add_parser("giai_ma", help="mở một bản sao lưu đã mã hoá (*.cskh) để khôi phục THẬT")
+    gm.add_argument("tep", help="tệp trong trien_khai/sao_luu/<mã>/ — *.dump.cskh hoặc "
+                                "*-du-lieu.tar.cskh")
+    gm.add_argument("--ra", required=True, help="tệp bản rõ sẽ ghi; đã có thì từ chối")
+    # Mật khẩu KHÔNG nhận thẳng trên dòng lệnh: đối số nằm lại trong lịch sử
+    # shell và danh sách tiến trình.
+    gm.add_argument("--mat-khau-tep",
+                    help="tệp chứa mật khẩu sao lưu — khi SAO_LUU_MAT_KHAU của máy này không "
+                         "phải mật khẩu đã mã hoá bản ấy (khôi phục trên máy khác)")
     for ten in ("tam_dung", "chay", "khoi_dong_lai"):
         sub.add_parser(ten).add_argument("ma")
     g = sub.add_parser("goi")
@@ -1218,7 +1796,37 @@ def main(argv: list[str] | None = None) -> int:
     x = sub.add_parser("xoa")
     x.add_argument("ma")
     x.add_argument("--xac-nhan", required=True)
-    ts = ap.parse_args(argv)
+    return ap
+
+
+def _lenh_erp(mp: MatPhang, ts: argparse.Namespace) -> int:
+    erp = ERP(mp)
+    if ts.viec == "khoi_tao":
+        for v in erp.khoi_tao(ts.ten_mien):
+            print(v)
+    elif ts.viec == "chay":
+        erp.chay()
+        print("ERPNext đang khởi động (lần đầu mất 1–2 phút).")
+    elif ts.viec == "tao_site":
+        erp.tao_site()
+        print("Đã tạo site ERPNext mới. Mật khẩu Administrator: trien_khai/erp/.env.erp")
+    elif ts.viec == "nhap":
+        if not ts.tu:
+            raise LoiCuaHang("thiếu --tu <thư mục bản sao lưu>")
+        print(f"Đã khôi phục ERPNext: {erp.nhap(Path(ts.tu))['tep']}")
+    elif ts.viec == "sao_luu":
+        print(f"Sao lưu ERPNext: {erp.sao_luu()}")
+    else:
+        ok = erp.ping()
+        print("ERPNext trả lời" if ok else "ERPNext KHÔNG trả lời")
+        return 0 if ok else 1
+    if ts.viec in ("khoi_tao", "nhap", "tao_site"):
+        mp._ghi_caddy()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ts = _bo_doc_lenh().parse_args(argv)
 
     mp = MatPhang(chay=_chay_nhi_phan)
     try:
@@ -1228,7 +1836,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Tiếp: docker compose -f trien_khai/docker-compose.nen.yml "
                   "--env-file trien_khai/.env.nen up -d")
         elif ts.lenh == "nhap":
-            mk = Path(ts.mat_khau_tep).read_text(encoding="utf-8").strip()
+            mk = _doc_tep_mat_khau(ts.mat_khau_tep)
             kq = mp.nhap(ts.ma, ts.ten, ts.ten_mien, Path(ts.goi), mk,
                          gcp_khoa=Path(ts.gcp_khoa) if ts.gcp_khoa else None,
                          khong_erp=ts.khong_erp, dien_tap=ts.dien_tap)
@@ -1236,37 +1844,19 @@ def main(argv: list[str] | None = None) -> int:
                   f"{kq['so_tin_da_nhap']}/{kq['so_tin']} tin, {kq['so_khach']} khách, "
                   f"ERP: {'có' if kq.get('erp') and not ts.khong_erp else 'không'}"
                   + (" — CHẾ ĐỘ DIỄN TẬP (không vòng nền)" if kq["dien_tap"] else ""))
-            print(f"Tiếp: trỏ DNS {ts.ten_mien} về máy này, rồi khai lại webhook Meta/Zalo OA "
-                  f"theo https://{ts.ten_mien} (xem docs/deployment/len-vps.md, bước 6).")
+            _in_loi_nhac(ts.ma, ts.ten_mien, mp, sau_nhap=True)
         elif ts.lenh == "erp":
-            erp = ERP(mp)
-            if ts.viec == "khoi_tao":
-                for v in erp.khoi_tao(ts.ten_mien):
-                    print(v)
-            elif ts.viec == "chay":
-                erp.chay()
-                print("ERPNext đang khởi động (lần đầu mất 1–2 phút).")
-            elif ts.viec == "tao_site":
-                erp.tao_site()
-                print("Đã tạo site ERPNext mới. Mật khẩu Administrator: trien_khai/erp/.env.erp")
-            elif ts.viec == "nhap":
-                if not ts.tu:
-                    raise LoiCuaHang("thiếu --tu <thư mục bản sao lưu>")
-                print(f"Đã khôi phục ERPNext: {erp.nhap(Path(ts.tu))['tep']}")
-            elif ts.viec == "sao_luu":
-                print(f"Sao lưu ERPNext: {erp.sao_luu()}")
-            else:
-                ok = erp.ping()
-                print("ERPNext trả lời" if ok else "ERPNext KHÔNG trả lời")
-                return 0 if ok else 1
-            if ts.viec in ("khoi_tao", "nhap", "tao_site"):
-                mp._ghi_caddy()
+            return _lenh_erp(mp, ts)
         elif ts.lenh == "tao":
             tep = mp.tao(ts.ma, ts.ten, ts.ten_mien,
                          gcp_khoa=Path(ts.gcp_khoa) if ts.gcp_khoa else None)
             print(f"Đã dựng cửa hàng {ts.ma}. Thông tin đăng nhập đầu tiên: {tep} "
                   "(không in ra đây).")
-            print("Nhớ trỏ DNS tên miền về máy này, rồi khai URL webhook Meta/Zalo theo tên miền ấy.")
+            _in_loi_nhac(ts.ma, ts.ten_mien, mp)
+        elif ts.lenh == "cong":
+            return _lenh_cong(mp, ts)
+        elif ts.lenh == "giai_ma":
+            return _lenh_giai_ma(mp, ts)
         elif ts.lenh == "liet_ke":
             for c in mp.danh_sach():
                 print(f"{c['ma']:20} {c['trang_thai']:9} {c['goi']:10} {c['ten_mien']}  — {c['ten']}")
@@ -1301,7 +1891,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
         elif ts.lenh in ("tam_dung", "chay", "khoi_dong_lai"):
             mp.doi_trang_thai(ts.ma, ts.lenh)
-            print(f"{ts.lenh}: {ts.ma} xong")
+            if ts.lenh == "khoi_dong_lai":
+                print(f"khoi_dong_lai: {ts.ma} — đã dựng lại container app + sidecar "
+                      "(áp .env và image hiện có), app khoẻ")
+            else:
+                print(f"{ts.lenh}: {ts.ma} xong")
         elif ts.lenh == "goi":
             mp.doi_goi(ts.ma, ts.ten_goi)
             k, nv, ai = GOI[ts.ten_goi]

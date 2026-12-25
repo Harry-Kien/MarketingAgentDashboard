@@ -226,6 +226,8 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "oauth.meta.loi_cau_hinh": ("Lỗi cấu hình khi kết nối Meta OAuth", _V),
     "zalo_oa.oauth_cau_hinh_doi_giua_phien": ("Cấu hình Zalo OA thay đổi giữa phiên kết nối OAuth", _V),
     "zalo_oa.oauth_loi_cau_hinh": ("Lỗi cấu hình khi kết nối Zalo OA OAuth", _V),
+    "zalo_oa.khai_tuyen_loi": ("Nối Zalo OA xong nhưng chưa khai được tuyến nhận tin với cổng nền tảng", _V),
+    "cong_nen_tang.khai_loi": ("Chưa khai được tuyến nhận tin với cổng nền tảng", _V),
 
     # ---------------------------------------- sản phẩm, giá bán & khuyến mãi
     "san_pham.tao": ("Tạo sản phẩm mới trên ERP", _N),

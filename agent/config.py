@@ -4,6 +4,8 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from agent.core.phien_ban_graph import GRAPH_VERSION_MAC_DINH
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -89,7 +91,7 @@ class Settings(BaseSettings):
     #
     # Meta ngừng hỗ trợ từng phiên bản theo lịch. Gom về một chỗ để nâng cấp
     # là sửa một dòng, không phải đi tìm bốn chỗ và bỏ sót một.
-    graph_version: str = "v23.0"
+    graph_version: str = GRAPH_VERSION_MAC_DINH
 
     @property
     def graph_base(self) -> str:
@@ -363,6 +365,24 @@ class Settings(BaseSettings):
     gioi_han_nhan_vien: int = 0
     gioi_han_hoi_thoai_ai_thang: int = 0
     metrics_token: str = ""
+    # --- Cổng nền tảng (agent/cong_nen_tang/) — do mặt phẳng điều khiển đặt ---
+    # Một ứng dụng Meta / Zalo OA của nhà cung cấp dùng chung cho mọi cửa hàng:
+    # đăng nhập quay về cổng, webhook tới cổng rồi được dẫn về cửa hàng theo
+    # tuyến cửa hàng tự khai. Thiếu MỘT trong bốn giá trị là coi như không có
+    # cổng — chạy một cửa hàng như cũ không đổi gì.
+    #   URL     : địa chỉ công khai của cổng (HTTPS) — dùng làm địa chỉ quay về.
+    #   NOI_BO  : địa chỉ cổng trong mạng nội bộ — cửa hàng khai tuyến ở đây.
+    #   KHOA    : khoá RIÊNG của cửa hàng này với cổng.
+    cong_nen_tang_url: str = ""
+    cong_nen_tang_noi_bo: str = ""
+    cong_nen_tang_khoa: str = ""
+    ma_cua_hang: str = ""
+    # App ID của ứng dụng DÙNG CHUNG. Kênh đi qua cổng khi App ID đang dùng
+    # bằng đúng giá trị này — so GIÁ TRỊ chứ không đoán theo việc nó nằm trong
+    # .env hay CSDL: dashboard có nút chép giá trị .env vào CSDL, và cửa hàng
+    # chuyển từ máy cũ mang ứng dụng riêng ngay trong .env.
+    cong_meta_app_id: str = ""
+    cong_zalo_oa_app_id: str = ""
 
     # Mẫu gói tin gửi tới CANH_GAC_WEBHOOK. Để trống là dùng dạng mặc định.
     #

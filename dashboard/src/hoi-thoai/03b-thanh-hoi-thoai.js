@@ -335,6 +335,25 @@ function veGhiChuTrongLuong(g) {
   </div>`;
 }
 
+/* Phần nhập của khung soạn. Kênh đã TẮT thì không vẽ ô trả lời: máy chủ sẽ
+ * từ chối (409), và để ô mở là mời người trực gõ một câu khách không bao giờ
+ * nhận. Ghi chú nội bộ không đi qua kênh nên vẫn viết được. */
+function veOSoan({ ghi, nhom, kenhTat }) {
+  if (kenhTat && !ghi) {
+    return `<p class="empty" role="status">Kênh này đã tắt — không gửi được tin cho khách.</p>`;
+  }
+  return `<div class="convo__soan">
+        <textarea name="text" required aria-label="${ghi ? "Ghi chú nội bộ" : "Trả lời khách"}"
+          placeholder="${ghi ? "Ghi chú nội bộ — chỉ nhân viên thấy, KHÔNG gửi cho khách…"
+      : nhom ? "Nhắn cho CẢ NHÓM — mọi thành viên đều thấy…" : "Nhắn trực tiếp cho khách…"}"></textarea>
+        ${ghi ? "" : `<span class="convo__dinhkem">
+          <button type="button" class="btn btn--sm" data-dinhkem title="Gửi ảnh hoặc tài liệu">📎</button>
+          <input type="file" id="tep-dinhkem" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden>
+        </span>`}
+        <button type="submit" class="btn ${ghi ? "btn--ghichu" : "btn--primary"}">${ghi ? "Lưu ghi chú" : "Gửi"}</button>
+      </div>`;
+}
+
 /* Hai thẻ chọn kiểu soạn. Người không có `hoi_thoai.ghi_chu` chỉ có một
  * kiểu — không vẽ thẻ nào, để khỏi mời một 403. */
 function veCheDoSoan(id, ghiChuDuoc) {

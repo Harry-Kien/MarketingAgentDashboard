@@ -48,10 +48,21 @@ class QuyetDinhGui:
 async def xet_tin_nhan_vien(conversation_id: UUID, loai: str = "chu") -> QuyetDinhGui:
     """`loai`: "chu" (tin chữ) hoặc "tep" (ảnh, tệp)."""
     conv = await db.fetchrow(
-        "SELECT account_id, channel, external_id FROM conversations WHERE id = $1",
+        "SELECT account_id, channel, external_id, "
+        "(SELECT a.status FROM channel_accounts a "
+        " WHERE a.id = conversations.account_id) AS account_status "
+        "FROM conversations WHERE id = $1",
         conversation_id)
     if conv is None:
         return QuyetDinhGui(True)          # để route trả 404 như cũ
+
+    # Xét TRƯỚC khi dựng adapter: kênh cũ đã tắt không dựng được adapter, và
+    # nhánh `except` bên dưới cố ý cho qua — tin sẽ vào outbox rồi chết.
+    if conv.get("account_status") == "disabled":
+        return QuyetDinhGui(False, ly_do=(
+            "Kênh của hội thoại này đã tắt nên không gửi được cho khách. Bật "
+            "lại kênh ở Cài đặt → Kết nối & Tích hợp, hoặc liên hệ khách qua "
+            "kênh khác."))
 
     if str(conv["external_id"]).startswith("cmt:"):
         # Trả lời riêng một BÌNH LUẬN: Meta cho đúng một tin chữ. Tin thứ

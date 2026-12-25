@@ -143,6 +143,19 @@ class OutboundService:
         self._repository = repository
 
     @staticmethod
+    def _ensure_kenh_dang_bat(conversation: Mapping[str, Any]) -> None:
+        """
+        Kênh đã tắt thì không xếp hàng cho BẤT KỲ vai nào.
+
+        Tin của người đã bị chặn sớm hơn, kèm lý do, ở `cua_so_gui.py`. Đây
+        là lưới cho mọi đường còn lại (tin tự động, báo vận đơn, câu cảm
+        ơn): không có nó thì job thử tám lần rồi `dead`, còn trên màn hình
+        tin hiện như đã gửi. Đo được 25.12.2026.
+        """
+        if conversation.get("account_status") == "disabled":
+            raise OutboundBlocked("Kênh của hội thoại này đã tắt")
+
+    @staticmethod
     def _ensure_role_allowed(conversation: Mapping[str, Any], role: str) -> None:
         if role == "agent" and (
             conversation.get("mode") == "human"
@@ -234,6 +247,7 @@ class OutboundService:
             conversation = await tx.get_conversation(conversation_id)
             if conversation is None:
                 raise ConversationNotFound("không tìm thấy hội thoại")
+            self._ensure_kenh_dang_bat(conversation)
             self._ensure_role_allowed(conversation, role)
             await self._ensure_consent_allowed(tx, conversation, purpose)
             account_id = conversation["account_id"]
@@ -294,6 +308,7 @@ class OutboundService:
             conversation = await tx.get_conversation(conversation_id)
             if conversation is None:
                 raise ConversationNotFound("không tìm thấy hội thoại")
+            self._ensure_kenh_dang_bat(conversation)
             account_id = conversation["account_id"]
             await tx.lock_idempotency(account_id, key)
             existing = await tx.find_existing(account_id, key)
@@ -369,6 +384,7 @@ class OutboundService:
             conversation = await tx.get_conversation(conversation_id)
             if conversation is None:
                 raise ConversationNotFound("không tìm thấy hội thoại")
+            self._ensure_kenh_dang_bat(conversation)
             self._ensure_role_allowed(conversation, role)
             await self._ensure_consent_allowed(tx, conversation, purpose)
             account_id = conversation["account_id"]
@@ -436,7 +452,9 @@ class PostgresOutboundTransaction:
         return await self._connection.fetchrow(
             """
             SELECT id, account_id, external_id, status, mode, state, contact_id,
-                   thread_type
+                   thread_type,
+                   (SELECT a.status FROM channel_accounts a
+                    WHERE a.id = conversations.account_id) AS account_status
             FROM conversations WHERE id = $1
             FOR SHARE
             """,

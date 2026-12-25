@@ -648,20 +648,12 @@ async function loadThread(id) {
   const drawer_cuon_cu = giuDrawer ? ($(".convo-drawer__content")?.scrollTop || 0) : 0;
 
   const headHtml = veThanhThongTin(c, hd);
-  const formSig = JSON.stringify([traLoiDuoc, ghiChuDuoc, ghi, nhom]);
+  const kenhTat = c.account_status === "disabled";
+  const formSig = JSON.stringify([traLoiDuoc, ghiChuDuoc, ghi, nhom, kenhTat]);
   const formSoan = (traLoiDuoc || ghiChuDuoc) ? `
     <form class="convo__bar${ghi ? " convo__bar--ghichu" : ""}" id="replyform">
       ${veCheDoSoan(id, ghiChuDuoc)}
-      <div class="convo__soan">
-        <textarea name="text" required aria-label="${ghi ? "Ghi chú nội bộ" : "Trả lời khách"}"
-          placeholder="${ghi ? "Ghi chú nội bộ — chỉ nhân viên thấy, KHÔNG gửi cho khách…"
-      : nhom ? "Nhắn cho CẢ NHÓM — mọi thành viên đều thấy…" : "Nhắn trực tiếp cho khách…"}"></textarea>
-        ${ghi ? "" : `<span class="convo__dinhkem">
-          <button type="button" class="btn btn--sm" data-dinhkem title="Gửi ảnh hoặc tài liệu">📎</button>
-          <input type="file" id="tep-dinhkem" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden>
-        </span>`}
-        <button type="submit" class="btn ${ghi ? "btn--ghichu" : "btn--primary"}">${ghi ? "Lưu ghi chú" : "Gửi"}</button>
-      </div>
+      ${veOSoan({ ghi, nhom, kenhTat })}
     </form>` : "";
 
   let daDoiHead = false;

@@ -293,7 +293,7 @@ def test_dashboard_gan_nhan_nhom_va_ten_nguoi_gui():
     assert "${srcBadge(" not in src[src.index("function convRow"):src.index("function wireConvRows")]
     thanh = (ROOT / "dashboard/src/hoi-thoai/03b-thanh-hoi-thoai.js").read_text(encoding="utf-8")
     assert "${nhomBadge(c)}" not in thanh
-    assert 'nhom ? "Nhắn cho CẢ NHÓM' in src
+    assert 'nhom ? "Nhắn cho CẢ NHÓM' in thanh and "veOSoan({ ghi, nhom, kenhTat })" in src
     assert "m.sender_name" in src and "msg__nguoi" in src
     # Không mời "Để agent tự trả lời" hay "Trả về AI" trong nhóm (bảng đầy đủ chạy bằng node ở
     # test_thanh_thong_tin_hoi_thoai.py và test_ba_ht_01_trang_thai_va_hanh_dong.py).

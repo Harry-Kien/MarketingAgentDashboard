@@ -162,6 +162,18 @@ Hệ thống **không thu tiền**: nhận chuyển khoản rồi người vận
 hết hạn, quá ân hạn, gia hạn, đổi gói, sao lưu và thử phục hồi. Caddy và sidecar
 khi ấy là container giả, nên lượt này **không** kiểm TLS và Zalo cá nhân.
 
+Từ đó, CI diễn tập lại ở **mỗi lần đẩy mã** (job `saas`) bằng image dựng từ
+Dockerfile, Caddy và sidecar thật: HTTPS, cô lập giữa hai cửa hàng, một tin khách
+web đi trọn vòng, sao lưu và thử phục hồi, hết hạn và gia hạn, tự bật lại app chết.
+Chạy tay trên một máy Linux **chưa có cửa hàng nào**:
+
+```bash
+python3 -m scripts.development.dien_tap_saas
+```
+
+Nó **không** kiểm: tên miền và chứng chỉ công khai, webhook thật của Meta/Zalo,
+phiên Zalo cá nhân, câu trả lời của model.
+
 ## 5. Cập nhật phiên bản
 
 ```bash

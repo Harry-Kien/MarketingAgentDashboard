@@ -238,3 +238,22 @@ jobs:
       - name: Chạy kiểm thử trên bản clone sạch
         run: python -m pytest tests/ -q
 
+
+  # ===============================================================
+  #  Diễn tập SaaS — image thật, Caddy thật, hai cửa hàng thật
+  # ===============================================================
+  # Ba job trên không dựng Dockerfile nào và không đi qua Caddy: hỏng ở đó
+  # trước đây chỉ lộ ra trên máy chủ của khách đầu tiên.
+  saas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m scripts.development.dien_tap_saas
+        env:
+          PYTHONUTF8: "1"

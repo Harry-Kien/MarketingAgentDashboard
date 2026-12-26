@@ -11,6 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
+from agent.security.so_bi_mat import bang_nhau
 from agent import db
 from agent.omnichannel.inbox import hop_thu_ben
 from agent.channels.zalo_personal import ZaloPersonalAdapter, ly_do_bo_qua
@@ -86,7 +87,7 @@ def verify_sidecar_callback(
     expected = "sha256=" + hmac.new(
         secret.encode(), canonical, hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(expected, supplied):
+    if not bang_nhau(expected, supplied):
         return False
     seen_nonces[nonce] = current
     for key, seen_at in list(seen_nonces.items()):

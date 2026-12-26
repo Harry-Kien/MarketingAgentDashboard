@@ -4,7 +4,6 @@ Bộ điều phối nghiệp vụ vận chuyển: 4 chốt kiểm duyệt, xử 
 from __future__ import annotations
 
 import hashlib
-import hmac
 from contextlib import suppress
 from contextvars import ContextVar
 import json
@@ -14,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+from agent.security.so_bi_mat import bang_nhau
 from agent import db
 from agent.config import settings
 from agent.operations import cong_viec
@@ -1227,7 +1227,7 @@ def kiem_bi_mat_webhook(headers: dict[str, Any], query_token: str = "") -> tuple
 
     # compare_digest: so sánh thường thoát sớm ở byte đầu khác nhau, đủ để
     # dò từng ký tự bằng cách đo thời gian.
-    if not hmac.compare_digest(gui_len, bi_mat):
+    if not bang_nhau(gui_len, bi_mat):
         return False, "Bí mật webhook không đúng"
     return True, ""
 

@@ -6,8 +6,9 @@ Dùng chung cho đăng nhập (`xac_thuc`) và mã dự phòng hai bước (`hai
 from __future__ import annotations
 
 import hashlib
-import hmac
 import secrets
+
+from agent.security.so_bi_mat import bang_nhau
 
 
 # scrypt: chậm và tốn bộ nhớ có chủ đích. Tham số theo khuyến nghị OWASP
@@ -49,4 +50,4 @@ def kiem_mat_khau(mat_khau: str, bam: str) -> bool:
         )
     except (ValueError, TypeError):
         return False
-    return hmac.compare_digest(khoa.hex(), khoa_hex)
+    return bang_nhau(khoa.hex(), khoa_hex)

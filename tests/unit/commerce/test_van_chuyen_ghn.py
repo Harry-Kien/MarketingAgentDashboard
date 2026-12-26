@@ -147,7 +147,7 @@ def test_so_sanh_bi_mat_khong_thoat_som():
     """
     from agent.shipping import service
 
-    assert "compare_digest" in inspect.getsource(service.kiem_bi_mat_webhook)
+    assert "bang_nhau(" in inspect.getsource(service.kiem_bi_mat_webhook)
 
 
 def test_duong_webhook_co_that():

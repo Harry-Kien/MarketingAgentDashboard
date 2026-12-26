@@ -65,7 +65,8 @@ def test_so_sanh_khong_thoat_som():
     """So sánh chuỗi thường dừng ở byte đầu khác nhau — đủ để dò từng ký tự."""
     from agent import main
 
-    assert "compare_digest" in inspect.getsource(main.webhook)
+    # Phép so nằm trong hàm chung; test_so_bi_mat.py canh hàm ấy dùng compare_digest.
+    assert "bang_nhau(" in inspect.getsource(main.webhook)
 
 
 def test_ba_cho_deu_cung_mot_luat():

@@ -1,6 +1,7 @@
 """Instagram Messaging và WhatsApp Cloud native, account-scoped."""
 from __future__ import annotations
 
+from agent.security.so_bi_mat import bang_nhau
 from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
@@ -78,7 +79,7 @@ class _MetaAdapter(ChannelAdapter):
         expected = "sha256=" + hmac.new(
             self._app_secret.encode(), raw_body, hashlib.sha256
         ).hexdigest()
-        return hmac.compare_digest(expected, signature)
+        return bang_nhau(expected, signature)
 
     def verify_challenge(self, params) -> str | None:
         if (

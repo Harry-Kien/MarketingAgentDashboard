@@ -72,6 +72,7 @@ from agent.omnichannel.inbox import hop_thu_ben
 from agent.config import ROOT, settings
 from agent import canh_gac
 from agent import quan_sat
+from agent.security.so_bi_mat import bang_nhau
 from agent.security import du_lieu_ca_nhan, quyen, xac_thuc
 from agent.omnichannel.outbox.outbox import PostgresOutboxRepository
 from agent.omnichannel.sla.sla import PostgresSlaRepository, SlaMonitor, sla_loop
@@ -1104,7 +1105,7 @@ async def webhook(
         or request.query_params.get("token", "")
         or ""
     )
-    if not secrets.compare_digest(supplied, settings.webhook_secret or ""):
+    if not bang_nhau(supplied, settings.webhook_secret or ""):
         return JSONResponse({"ok": False, "error": "sai secret"}, status_code=401)
 
     try:

@@ -181,7 +181,7 @@ def test_webhook_khong_di_qua_lop_dang_nhap():
     WEBHOOK_SECRET. Bắt nó đăng nhập là chặn luôn kênh.
     """
     src = inspect.getsource(app_main.webhook)
-    assert "webhook_secret" in src and "compare_digest" in src
+    assert "webhook_secret" in src and "bang_nhau(" in src
 
 
 # =====================================================================

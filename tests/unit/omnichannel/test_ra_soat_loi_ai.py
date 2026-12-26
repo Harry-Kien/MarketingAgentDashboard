@@ -174,6 +174,10 @@ def _chot(text, stop="STOP", cost=0.02):
     ("tra_cuu_san_pham", {"tim_thay": False, "ghi_chu": "không có"}),
     ("goi_y_san_pham", {"so_luong": 0, "san_pham": []}),
     ("tra_cuu_san_pham", {"loi": "CSDL hỏng"}),
+    # Công cụ gửi ảnh báo KHÔNG gửi được: không có số liệu nào trong đó cả.
+    # Bản trước coi nó là "dữ liệu thật" nên câu "Dạ có ạ, giá tốt lắm" không
+    # căn cứ vẫn đi tới khách với độ tin cậy 0,8.
+    ("gui_anh_san_pham", {"gui_duoc": False, "ly_do": "Chưa có ảnh cho món này."}),
 ])
 def test_cong_cu_tra_hut_khong_nang_do_tin_cay(san, ten, ket_qua):
     san["ket_qua"] = ket_qua
@@ -181,6 +185,39 @@ def test_cong_cu_tra_hut_khong_nang_do_tin_cay(san, ten, ket_qua):
     r = chay(brain.respond(conversation_id=uuid.uuid4(), history=[], question="kem x giá sao?"))
     assert r.escalate and r.luoi_bat == "tin_cay_thap", (ten, ket_qua)
     assert r.grounded is False
+
+
+@pytest.mark.parametrize("ten,co", [
+    ("tra_cuu_san_pham", "tim_thay"),
+    ("gui_anh_san_pham", "gui_duoc"),
+])
+def test_ten_mo_ho_kem_ung_vien_co_gia_la_du_lieu_that(san, ten, co):
+    """
+    Tên khớp nhiều món: công cụ không chốt món nào nhưng trả danh sách ứng
+    viên KÈM GIÁ từ danh mục. Câu "bên em có A giá X và B giá Y, chị lấy loại
+    nào" đọc đúng từ đó — coi nó là tra hụt thì mọi câu hỏi "kem chống nắng
+    giá sao" ở cửa hàng có hai loại kem chống nắng đều bị chuyển người.
+    """
+    san["ket_qua"] = {co: False, "so_ung_vien": 2, "ung_vien": [
+        {"ma": "A1", "ten": "Kem chống nắng A", "gia": 245000},
+        {"ma": "B1", "ten": "Kem chống nắng B", "gia": 300000}]}
+    san["kich_ban"] = [
+        _goi(ten, {"ten_san_pham": "kem chống nắng"}),
+        _chot("Dạ bên em có Kem chống nắng A giá 245.000đ và Kem chống nắng B "
+              "giá 300.000đ, chị muốn loại nào ạ?")]
+    r = chay(brain.respond(conversation_id=uuid.uuid4(), history=[],
+                           question="kem chống nắng giá sao?"))
+    assert not r.escalate, r.luoi_bat
+    assert r.confidence >= 0.8
+
+
+def test_ung_vien_chi_co_ten_khong_co_gia_thi_chua_phai_du_lieu(san):
+    """Không có con số nào trong kết quả thì câu trả lời nêu giá vẫn là bịa."""
+    san["ket_qua"] = {"tim_thay": False, "ung_vien": ["Kem A", "Kem B"]}
+    san["kich_ban"] = [_goi("tra_cuu_san_pham", {"ten_san_pham": "kem"}),
+                       _chot("Dạ có ạ, giá tốt lắm.")]
+    r = chay(brain.respond(conversation_id=uuid.uuid4(), history=[], question="kem giá sao?"))
+    assert r.escalate and r.luoi_bat == "tin_cay_thap"
 
 
 def test_cong_cu_co_du_lieu_van_duoc_tin(san):
@@ -246,6 +283,9 @@ def _cong_erp(monkeypatch, ton):
             return ton
 
     monkeypatch.setattr(nha_may, "cong", lambda: Cong())
+    # Chốt tồn sống chỉ chạy khi có ERP ngoài; ở chế độ tệp các test dưới vẫn
+    # xanh nhưng vì lý do KHÁC (không có CSDL), tức là không còn canh chốt này.
+    monkeypatch.setattr(tools.settings, "erp_loai", "erpnext")
 
 
 def test_len_don_khong_tra_duoc_ton_dat_co(monkeypatch):

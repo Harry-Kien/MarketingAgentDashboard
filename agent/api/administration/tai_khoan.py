@@ -396,11 +396,28 @@ async def khoa_nguoi_dung(ten: str, khoa: bool = True, bo_qua_viec: bool = False
     — mở khoá nó một cú bấm là trao toàn quyền hệ thống cho một tài khoản
     người ta nhớ là "chỉ xem". Chốt ở MÁY CHỦ, không chỉ ở hộp thoại: màn cũ,
     script hay ai gọi thẳng API đều phải gặp cùng câu hỏi.
+
+    MỞ khoá là thêm một người đang hoạt động, nên cũng hỏi HẠN MỨC GÓI như
+    lúc tạo tài khoản — cùng mã 422, cùng câu báo. Chỉ đường tạo hỏi thì gói
+    3 người vượt được bằng: khoá C → tạo D → mở khoá C.
     """
     if ten.strip().lower() == nguoi["ten_dang_nhap"]:
         raise HTTPException(422, "Không tự khoá tài khoản của mình được")
+    from agent import goi_cuoc
     from agent.api.operations.nhan_su import viec_dang_giu
     from agent.api.administration.quyen import KhoaCungNgoaiHeThong, _con_nguoi_giu_quyen_song_con, chan_cap_vuot, ghi_lich_su, quyen_cua_nguoi, vai_tro_nhay_cam_cua
+
+    # Hỏi hạn mức TRƯỚC khi cầm kết nối: `goi_cuoc` đọc qua pool, và hỏi nó
+    # giữa giao dịch bên dưới là một yêu cầu cầm hai kết nối cùng lúc. Kết quả
+    # chỉ GIỮ lại ở đây; có áp hay không do trạng thái đọc trong giao dịch
+    # quyết định, để "mở khoá" một người vốn không khoá không thành lỗi hạn
+    # mức, và để lỗi không-có-tài-khoản / vượt cấp vẫn được báo trước.
+    vuot_goi: goi_cuoc.VuotHanMuc | None = None
+    if not khoa:
+        try:
+            await goi_cuoc.kiem_them_nhan_vien()
+        except goi_cuoc.VuotHanMuc as exc:
+            vuot_goi = exc
 
     async with db.pool().acquire() as conn:
         async with conn.transaction():
@@ -414,6 +431,12 @@ async def khoa_nguoi_dung(ten: str, khoa: bool = True, bo_qua_viec: bool = False
             viec: dict = {}
             nhay_cam: dict[str, list[str]] = {}
             if not khoa and cu["khoa"]:
+                if vuot_goi is not None:
+                    # 422 + nguyên câu của gói: đúng thứ `them_nguoi_dung` trả
+                    # khi `tao_nguoi_dung` ném `VuotHanMuc`. Đứng TRƯỚC câu hỏi
+                    # xác nhận quyền nhạy cảm — hỏi xác nhận rồi mới báo gói
+                    # đầy là bắt người ta xác nhận một việc không làm được.
+                    raise HTTPException(422, str(vuot_goi)) from vuot_goi
                 nhay_cam = await vai_tro_nhay_cam_cua(conn, cu["id"])
                 if nhay_cam and not xac_nhan_nhay_cam:
                     raise HTTPException(409, {

@@ -467,8 +467,15 @@ async def _kiem_khach_cho_lau() -> dict:
     # tới 8 giờ sáng là cách nhanh nhất khiến người ta tắt thông báo — rồi
     # lần hỏng thật tiếp theo không ai đọc. Đúng 8 giờ, phép kiểm này sống
     # lại và báo ngay những người đã chờ suốt đêm.
+    #
+    # `ngoai_gio=True`: `tot` ở đây nghĩa là "KHÔNG ĐẾM", không phải "đếm
+    # được 0 khách". Dashboard không cần phân biệt, nhưng canh gác thì có —
+    # nó từng đọc `canh_bao -> tot` lúc tiệm đóng cửa thành "Đã xử lý hết
+    # khách chờ" và gửi câu ấy ra ngoài trong khi khách vẫn ngồi đó. Cờ
+    # riêng chứ không để canh gác soi chuỗi ghi chú: ghi chú là chữ cho
+    # người đọc, sửa câu chữ không được làm hỏng một chốt báo động.
     if not gio_lam_viec.dang_trong_gio():
-        return _muc("Khách chờ người", TOT, "ngoài giờ trực")
+        return _muc("Khách chờ người", TOT, "ngoài giờ trực", ngoai_gio=True)
 
     nguong = max(1, settings.cho_nguoi_toi_da_phut)
     try:

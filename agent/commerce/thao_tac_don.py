@@ -87,6 +87,21 @@ def kiem_tra_thong_tin_giao_hang(
     return ten, sdt, dia_chi, [], loi_dia_gioi
 
 
+def dung_erp_ngoai() -> bool:
+    """
+    Tồn và giá có đang do một ERP NGOÀI (ERPNext, Odoo) giữ không.
+
+    Chế độ `tep` thì không: cổng `tep` đáp bằng `ton_kho` TĨNH trong tệp danh
+    mục, còn số sống nằm ở bảng `ton_kho` — nên ở chế độ ấy không lối tạo đơn
+    nào được hỏi tồn qua cổng, mà để `kho.giu_hang` (khoá dòng) quyết.
+
+    MỘT chỗ hỏi cho cả lối AI lẫn lối thủ công. Trước bản này chỉ lối thủ
+    công biết bỏ cổng: AI vừa tư vấn "còn hàng" bằng số CSDL thì chính công
+    cụ lên đơn của nó báo "hết hàng" bằng số trong tệp.
+    """
+    return (settings.erp_loai or "tep").strip().lower() != "tep"
+
+
 async def kiem_tra_ton_song_erp(
     cong_erp: Any,
     ma: str,
@@ -549,9 +564,15 @@ async def _tra_kho_hoac_giao_viec_kiem(
 
 async def _nhac_huy_tay_ben_erp(
     *, don: dict[str, Any], ma_don: str, cu: str, kq: dict, actor: str, oid: UUID,
-    ma_vd_sau: str,
+    ma_vd_sau: str, ghi_nhat_ky: bool = True,
 ) -> None:
-    """Huỷ ở đây không huỷ bên ERP: ghi vào kết quả và tạo việc để nhân viên xử lý."""
+    """
+    Huỷ ở đây không huỷ bên ERP: ghi vào kết quả và tạo việc để nhân viên xử lý.
+
+    `ghi_nhat_ky=False` cho lần BẤM LẠI không bù được gì: lời nhắc vẫn hiện và
+    việc vẫn được bảo đảm (CSDL chống trùng theo `khoa`), nhưng không thêm một
+    dòng `order.cancel_can_huy_tay` cho mỗi lần bấm thừa.
+    """
     from agent.operations import cong_viec
 
     # Huỷ ở đây KHÔNG huỷ bên ERP. Nói thẳng lúc bấm và tạo việc chống trùng
@@ -590,15 +611,16 @@ async def _nhac_huy_tay_ben_erp(
             "Đơn đã có bên " + " và ".join(ben)
             + ": vào đó huỷ tay, hệ thống không tự huỷ hộ."
         )
-        await db.log_event(
-            "order.cancel_can_huy_tay",
-            actor=actor,
-            ref_id=oid,
-            ma_don=ma_don,
-            erp_ma_don=don.get("erp_ma_don"),
-            ma_van_don=ma_vd_sau or None,
-            trang_thai_cu=cu,
-        )
+        if ghi_nhat_ky:
+            await db.log_event(
+                "order.cancel_can_huy_tay",
+                actor=actor,
+                ref_id=oid,
+                ma_don=ma_don,
+                erp_ma_don=don.get("erp_ma_don"),
+                ma_van_don=ma_vd_sau or None,
+                trang_thai_cu=cu,
+            )
 
 
 async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict:
@@ -623,6 +645,8 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
       `tao_van_don_cho_don` để chống race condition và deadlock.
     """
 
+    don: Any = None
+    don_da_huy: dict[str, Any] | None = None
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             hien = await conn.fetchrow(
@@ -643,11 +667,12 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
                 raise LoiThaoTacDon(409, "Đơn không thuộc hội thoại của đề xuất.")
             cu = str(hien["trang_thai"] or "")
             if cu == "da_huy":
-                return {
-                    "ok": True,
-                    "da_huy_tu_truoc": True,
-                    "ghi_chu": "Đơn đã huỷ từ trước, không trả kho lần nữa.",
-                }
+                # KHÔNG trả `ok` ngay ở đây — xem `_hau_huy`. Cũng không chạy
+                # hậu huỷ TRONG giao dịch này: nó đang giữ khoá dòng `orders`,
+                # còn `kho.nhap_hang_hoan` khoá theo thứ tự ngược lại (khoá
+                # `tra_hang:<mã đơn>` rồi mới tới `orders`) — gọi `tra_hang`
+                # khi còn cầm khoá dòng là tự dựng deadlock.
+                don_da_huy = dict(hien)
             if cu == "da_giao":
                 raise LoiThaoTacDon(
                     409,
@@ -656,38 +681,68 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
                     "hàng về rồi nhập kho (Kho → Nhập).",
                 )
 
-            yc_vd = await conn.fetchrow(
-                "SELECT trang_thai, ma_van_don FROM shipping_waybill_requests "
-                "WHERE order_id = $1 FOR UPDATE",
-                oid,
-            )
-            tt_yc = str((yc_vd or {}).get("trang_thai") or "")
-            if tt_yc in _TRANG_THAI_DOI_SOAT_VD_CHAN:
-                raise LoiThaoTacDon(
-                    409,
-                    f"Đơn đang chờ đối soát tạo vận đơn ({tt_yc}) — không thể huỷ "
-                    "lúc này. Hoàn tất đối soát với hãng vận chuyển trước để tránh "
-                    "vừa tạo vận đơn vừa trả kho.",
+            if don_da_huy is None:
+                yc_vd = await conn.fetchrow(
+                    "SELECT trang_thai, ma_van_don FROM shipping_waybill_requests "
+                    "WHERE order_id = $1 FOR UPDATE",
+                    oid,
                 )
+                tt_yc = str((yc_vd or {}).get("trang_thai") or "")
+                if tt_yc in _TRANG_THAI_DOI_SOAT_VD_CHAN:
+                    raise LoiThaoTacDon(
+                        409,
+                        f"Đơn đang chờ đối soát tạo vận đơn ({tt_yc}) — không thể huỷ "
+                        "lúc này. Hoàn tất đối soát với hãng vận chuyển trước để tránh "
+                        "vừa tạo vận đơn vừa trả kho.",
+                    )
 
-            ma_vd = str(hien.get("ma_van_don") or (yc_vd or {}).get("ma_van_don") or "").strip()
-            tt_giao = str(hien.get("trang_thai_giao_hang") or "").strip()
+                ma_vd = str(hien.get("ma_van_don") or (yc_vd or {}).get("ma_van_don") or "").strip()
+                tt_giao = str(hien.get("trang_thai_giao_hang") or "").strip()
 
-            _chan_huy_theo_van_don(ma_vd, tt_giao)
+                _chan_huy_theo_van_don(ma_vd, tt_giao)
 
-            don = await conn.fetchrow(
-                "UPDATE orders SET trang_thai='da_huy', updated_at=now() "
-                "WHERE id=$1 AND trang_thai <> 'da_huy' "
-                "RETURNING ma_don, erp_ma_don, ma_van_don, don_vi_van_chuyen, "
-                "trang_thai_giao_hang, van_don_da_lay_hang, so_tien_da_thu, conversation_id",
-                oid,
-            )
+                don = await conn.fetchrow(
+                    "UPDATE orders SET trang_thai='da_huy', updated_at=now() "
+                    "WHERE id=$1 AND trang_thai <> 'da_huy' "
+                    "RETURNING ma_don, erp_ma_don, ma_van_don, don_vi_van_chuyen, "
+                    "trang_thai_giao_hang, van_don_da_lay_hang, so_tien_da_thu, conversation_id",
+                    oid,
+                )
     if don is None:
-        return {
-            "ok": True,
-            "da_huy_tu_truoc": True,
-            "ghi_chu": "Đơn đã huỷ từ trước, không trả kho lần nữa.",
-        }
+        # Đã huỷ từ trước (hoặc UPDATE không đổi dòng nào): làm nốt hậu huỷ.
+        return await _hau_huy(
+            don_da_huy or dict(hien), oid=oid, cu="da_huy", actor=actor, bam_lai=True)
+    return await _hau_huy(dict(don), oid=oid, cu=cu, actor=actor, bam_lai=False)
+
+
+async def _hau_huy(
+    don: dict[str, Any], *, oid: UUID, cu: str, actor: str, bam_lai: bool,
+) -> dict:
+    """
+    Mọi việc phải làm SAU khi `da_huy` đã commit: trả kho, chốt chuông duyệt,
+    nhắc phần phải huỷ tay bên ERP, nhắc hoàn tiền.
+
+    VÌ SAO LẦN BẤM LẠI CŨNG CHẠY QUA ĐÂY (`bam_lai=True`)
+    ----------------------------------------------------
+    Các bước này nằm NGOÀI giao dịch đặt `da_huy`. Mất kết nối hay tiến trình
+    bị khởi động lại đúng khoảng giữa thì đơn đã huỷ mà hàng còn bị giữ. Bản
+    trước, lần bấm lại thấy `da_huy` và trả `ok` ngay — hàng nằm trong sổ giữ
+    của một đơn không còn sống, vĩnh viễn, và không dòng nhật ký nào nói thế.
+
+    Chạy lại được vì từng bước luỹ đẳng: `kho.tra_hang` tự chống trùng theo sổ
+    (mọi lý do hoàn cộng lại, có khoá theo mã đơn) nên đơn đã trả kho thì nhận
+    0; việc nhắc có `khoa_chong_trung` duy nhất trong CSDL; chốt chuông duyệt
+    là một câu UPDATE có `coalesce`. Luật BUG-17-04 giữ nguyên vì vẫn đi qua
+    `_tra_kho_hoac_giao_viec_kiem`: hàng có thể đã rời kho thì KHÔNG tự cộng.
+
+    Lỗi ở đây KHÔNG được nuốt: nuốt là quay lại đúng lỗi cũ. Người bấm thấy
+    lỗi thì bấm lại, và lần bấm lại làm nốt.
+
+    Một thứ lần bấm lại KHÔNG khôi phục được: trạng thái trước lúc huỷ (`cu`).
+    Đơn bị huỷ khi đang `cho_dong_bo` mà lần đầu hỏng thì lời nhắc "tra ERP
+    theo mã đơn" không dựng lại được — chỉ còn nhắc khi đơn đã có `erp_ma_don`.
+    """
+    from agent.operations import thong_bao_noi_bo
 
     ma_don = str(don["ma_don"])
     ma_vd_sau = str(don.get("ma_van_don") or "").strip()
@@ -699,16 +754,22 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
         don=don,
     )
 
-    await db.log_event(
-        "order.cancel",
-        actor=actor,
-        ref_id=oid,
-        ma_don=ma_don,
-        so_mat_hang_tra_kho=so_dong,
-        trang_thai_cu=cu,
-        can_kiem_kho=can_kiem_kho,
-    )
-    from agent.operations import thong_bao_noi_bo
+    # Lần bấm lại chỉ ghi nhật ký khi VỪA BÙ được hàng về kho: dòng `huy_don`
+    # mới trong sổ kho phải có một sự kiện nói ai bấm và vì sao (sổ biến động
+    # dò tác nhân theo `order.cancel`), còn bấm thừa trên đơn đã huỷ trọn vẹn
+    # thì không được làm sổ kiểm toán nói đơn bị huỷ nhiều lần.
+    da_bu = bam_lai and so_dong > 0
+    if not bam_lai or da_bu:
+        await db.log_event(
+            "order.cancel",
+            actor=actor,
+            ref_id=oid,
+            ma_don=ma_don,
+            so_mat_hang_tra_kho=so_dong,
+            trang_thai_cu=cu,
+            can_kiem_kho=can_kiem_kho,
+            **({"bu_hau_huy": True} if da_bu else {}),
+        )
 
     await thong_bao_noi_bo.ket_thuc_duyet_don(None, oid)
     kq: dict = {
@@ -717,8 +778,16 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
         "da_tra_kho": so_dong,
         "can_kiem_kho": can_kiem_kho,
     }
+    if bam_lai:
+        kq["da_huy_tu_truoc"] = True
+        kq["ghi_chu"] = (
+            f"Đơn đã huỷ từ trước nhưng kho CHƯA được trả — vừa trả nốt {so_dong} "
+            "mặt hàng về kho."
+            if da_bu else "Đơn đã huỷ từ trước, không trả kho lần nữa."
+        )
     await _nhac_huy_tay_ben_erp(
         don=don, ma_don=ma_don, cu=cu, kq=kq, actor=actor, oid=oid, ma_vd_sau=ma_vd_sau,
+        ghi_nhat_ky=not bam_lai or da_bu,
     )
     if int(don.get("so_tien_da_thu") or 0) > 0:
         kq["can_hoan_tien"] = (
@@ -977,8 +1046,7 @@ async def _tinh_gia_va_kiem_ton_thu_cong(
         for sp in catalog.get("san_pham", [])
         if str(sp.get("ma") or "").strip()
     }
-    la_erp_ngoai = (settings.erp_loai or "tep").strip().lower() != "tep"
-    cong_erp = nha_may.cong() if la_erp_ngoai else None
+    cong_erp = nha_may.cong() if dung_erp_ngoai() else None
 
     lines: list[dict[str, Any]] = []
     tong = 0

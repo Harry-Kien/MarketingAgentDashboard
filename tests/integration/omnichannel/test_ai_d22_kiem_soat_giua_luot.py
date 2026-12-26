@@ -390,17 +390,23 @@ def test_a3_tat_ai_truoc_khi_tao_de_xuat_nghiep_vu(csdl_kiem_thu, monkeypatch, k
                     "input": {"ma_don": ma_don, "ma_san_pham": SP["ma"], "so_luong": 3, "ly_do": "mua thêm"},
                 }
             else:
-                # Tắt AI đúng sau khi kiểm tồn sống và ngay trước `_de_xuat_tao_don` -> `tao_de_xuat`.
-                from agent.erp import nha_may
-                cong_goc = nha_may.cong()
-                ton_goc = cong_goc.ton_kho
+                # Tắt AI đúng sau chốt uỷ quyền cuối cùng và ngay trước
+                # `_de_xuat_tao_don` -> `tao_de_xuat`.
+                #
+                # Trước đây test móc vào lượt đọc tồn sống của cổng ERP. Ở chế
+                # độ kho nội bộ (`ERP_LOAI=tep`) lên đơn không còn hỏi cổng —
+                # kho quyết lúc giữ hàng — nên cái móc ấy không bao giờ chạy,
+                # AI không bị tắt, và test đỏ vì chính nó chứ không vì mã.
+                # Móc vào chốt uỷ quyền thì đúng ở mọi chế độ ERP, và sát
+                # `tao_de_xuat` hơn điểm cũ.
+                chot_goc = tools._chot_uy_quyen_truoc_khi_luu
 
-                async def _ton_tat_ai(ma, bo_qua_cache=False):
-                    kq = await ton_goc(ma, bo_qua_cache=bo_qua_cache)
+                async def _chot_roi_tat_ai(*a, **k):
+                    kq = await chot_goc(*a, **k)
                     await runtime.luu({"enabled": False}, boi="admin")
                     return kq
 
-                monkeypatch.setattr(cong_goc, "ton_kho", _ton_tat_ai)
+                monkeypatch.setattr(tools, "_chot_uy_quyen_truoc_khi_luu", _chot_roi_tat_ai)
                 tool_call = {"id": "c-td", "name": "tao_don_hang", "input": dict(DON_HOP_LE)}
 
             async def _fake_complete(**_kw):

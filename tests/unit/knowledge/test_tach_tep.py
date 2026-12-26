@@ -282,8 +282,9 @@ def test_danh_gia_khong_bi_canh_bao_nham_la_gia():
 
 
 def test_doan_qua_dai_duoc_cat_de_khong_bi_embedding_bo_duoi():
-    """`rag.chunk_text` chỉ cắt ở dòng trống. Một đoạn 9.000 ký tự thành MỘT
-    chunk, và model embedding lặng lẽ bỏ phần quá hạn token."""
+    """Một đoạn 9.000 ký tự không dòng trống từng thành MỘT chunk, và model
+    embedding lặng lẽ bỏ phần quá hạn token. Bộ tách tệp cắt trước; từ
+    26.12.2026 `rag.chunk_text` cũng tự cắt (xem `test_chia_doan.py`)."""
     kq = tach("a.txt", (DOAN_DAI + " ").encode() * 120)
     doan = kq.van_ban.split("\n\n")
     assert max(map(len, doan)) <= tach_tep.DOAN_TOI_DA

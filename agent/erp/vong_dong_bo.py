@@ -236,6 +236,12 @@ class PostgresKhoDon:
         Bỏ qua `delivered` và `returned`: chúng là trạng thái CUỐI, hỏi lại
         ERP về chúng mỗi phút là đốt hạn mức cho một câu trả lời không bao
         giờ đổi nữa.
+
+        Bỏ qua cả đơn ĐÃ CÓ MÃ VẬN ĐƠN: với chúng, webhook của hãng vận
+        chuyển là nguồn sự thật và là đường duy nhất có tác dụng phụ (đổi đơn
+        sang `da_giao`, mở đổi/trả). Phiếu giao bên ERP chuyển "To Bill" ngay
+        lúc kho bàn giao cho hãng; ghi `delivered` từ đó là webhook `delivered`
+        thật bị chốt chống lặp coi là trùng, và đơn kẹt `da_chot` mãi.
         """
         from agent import db
 
@@ -245,6 +251,7 @@ class PostgresKhoDon:
                    trang_thai_giao_hang AS trang_thai_giao
             FROM orders
             WHERE erp_ma_don IS NOT NULL
+              AND ma_van_don IS NULL
               AND (trang_thai_giao_hang IS NULL
                    OR trang_thai_giao_hang NOT IN ('delivered', 'returned', 'cancelled'))
               AND trang_thai <> 'da_huy'

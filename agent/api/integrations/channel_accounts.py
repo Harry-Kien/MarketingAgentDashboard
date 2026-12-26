@@ -800,7 +800,10 @@ async def enable_account(
 ) -> dict[str, Any]:
     try:
         account = await service.enable_account(account_id, actor=_actor(user))
-    except (AccountNotFound, AccountDisabled) as exc:
+    except (AccountNotFound, AccountDisabled, VuotHanMuc) as exc:
+        # `VuotHanMuc`: bật lại kênh đã tắt khi gói đã đầy. Không bắt ở đây
+        # là dashboard nhận 500 trần trụi thay cho câu "nâng gói hoặc tắt
+        # một kênh" (402).
         _raise_public(exc)
     await _lich_su(user, account, "bat", "trang_thai")
     _khai_lai_tuyen_cong()

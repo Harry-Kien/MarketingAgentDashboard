@@ -194,6 +194,58 @@ def test_nguoi_van_hanh_tu_bat_lai_thi_xoa_dau_dung_vi_han(mp):
     assert "dung_vi_han = false" in r.sql()
 
 
+def test_doi_goi_cua_hang_tam_dung_khong_bat_lai_container(mp):
+    """
+    Cửa hàng hết ân hạn đã bị dừng. Đổi gói mà `up -d --force-recreate` là nó
+    chạy ngầm trở lại: sổ vẫn ghi tạm dừng, Caddy không trỏ tới, `quet_han`
+    bỏ qua — một cửa hàng chưa đóng tiền gửi nốt tin tồn mà không ai thấy.
+    """
+    m, r = mp
+    noi = _co_cua_hang(mp, het_han=NAY - timedelta(days=30), trang_thai="tam_dung",
+                       dung_vi_han=True)
+
+    da_dung_lai = m.doi_goi("shopa", "chuyen_nghiep")
+
+    env = (noi / ".env").read_text(encoding="utf-8")
+    assert "GOI_CUOC=chuyen_nghiep" in env and "GIOI_HAN_KENH=10" in env
+    assert "WEBHOOK_SECRET=bi-mat" in env
+    assert "goi = 'chuyen_nghiep'" in r.sql()
+    assert r.docker() == [], "đổi gói đã bật lại container của cửa hàng tạm dừng"
+    assert "trang_thai = 'chay'" not in r.sql()
+    assert da_dung_lai is False
+
+
+def test_doi_goi_cua_hang_dang_chay_thi_van_dung_lai_app(mp):
+    m, r = mp
+    _co_cua_hang(mp, het_han=None)
+
+    assert m.doi_goi("shopa", "chuyen_nghiep") is True
+
+    assert ["docker", "compose", "-p", "cskh-shopa", "up", "-d", "--force-recreate",
+            "app"] in r.docker()
+
+
+def test_doi_goi_ma_la_thi_bao_ro(mp):
+    with pytest.raises(ch.LoiCuaHang, match="khongco"):
+        mp[0].doi_goi("khongco", "co_ban")
+
+
+@pytest.mark.parametrize("trang_thai, dung_vi_han, phai_co", [
+    ("tam_dung", True, "gia_han"), ("tam_dung", False, "cua_hang chay shopa")])
+def test_lenh_goi_cua_hang_tam_dung_noi_ro_khi_nao_co_hieu_luc(
+        mp, monkeypatch, capsys, trang_thai, dung_vi_han, phai_co):
+    m, _ = mp
+    _co_cua_hang(mp, het_han=NAY - timedelta(days=30), trang_thai=trang_thai,
+                 dung_vi_han=dung_vi_han)
+    monkeypatch.setattr(ch, "MatPhang", lambda **kw: m)
+
+    assert ch.main(["goi", "shopa", "co_ban"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Đã dựng lại app" not in out, "in 'đã dựng lại' cho một cửa hàng không hề được dựng"
+    assert "tạm dừng" in out and "bật lại" in out and phai_co in out
+
+
 def test_lenh_quet_han_nam_trong_lich_cua_vps():
     kich_ban = (ch.TRIEN_KHAI / "cai_vps.sh").read_text(encoding="utf-8")
     assert "cua_hang quet_han" in kich_ban

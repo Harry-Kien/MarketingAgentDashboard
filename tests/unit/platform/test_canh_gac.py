@@ -360,3 +360,139 @@ def test_trong_gio_thi_van_bao_binh_thuong(monkeypatch):
     monkeypatch.setattr(suc_khoe.gio_lam_viec, "dang_trong_gio", lambda *_: True)
     monkeypatch.setattr(suc_khoe.db, "fetchrow", fetchrow_gia)
     assert asyncio.run(suc_khoe._kiem_khach_cho_lau())["trang_thai"] == suc_khoe.CANH_BAO
+
+
+# =====================================================================
+#  Hết giờ làm KHÔNG phải là "đã xử lý hết khách chờ"
+# =====================================================================
+# Ngoài giờ, phép kiểm khách chờ cố ý im (trả `tot`, "ngoài giờ trực"). Canh
+# gác thì chỉ nhìn trạng thái đổi, nên đọc `canh_bao -> tot` lúc tiệm đóng
+# cửa thành "Đã xử lý hết khách chờ" và GỬI câu ấy ra ngoài — trong khi ba
+# khách vẫn ngồi đó. Xanh giả gửi thẳng vào điện thoại người trực.
+#
+# Các ca dưới GHÉP HAI HÀM THẬT (`suc_khoe._kiem_khach_cho_lau` và
+# `canh_gac.kiem_mot_lan`): lỗi nằm ở chỗ hai hàm hiểu chữ `tot` khác nhau,
+# nên kiểm riêng từng hàm với kết quả giả thì cả hai đều xanh.
+
+def _chay_ghep(monkeypatch,
+               chuoi: list[tuple[bool, int | None]]) -> list[tuple[int, str]]:
+    """
+    Chạy canh gác qua nhiều lượt, mỗi lượt là (đang trong giờ trực?, số khách
+    đang chờ quá ngưỡng). Số khách `None` nghĩa là CSDL ném lỗi ở lượt đó.
+
+    Trả (lượt thứ mấy, mức độ đã báo). Phải kèm LƯỢT: "đã xử lý hết" phát
+    lúc đóng cửa và phát lúc hết khách thật cho ra cùng một danh sách mức
+    độ — chỉ khác nhau ở chỗ nó được phát khi nào.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    da_bao: list[tuple[int, str]] = []
+    luot: dict = {"thu": 0, "trong_gio": True, "so": 0}
+
+    async def bao_gia(muc_do, tieu_de, chi_tiet, kq):
+        da_bao.append((luot["thu"], muc_do))
+
+    async def fetchrow_gia(sql, *args):
+        if luot["so"] is None:
+            raise RuntimeError("mat ket noi")
+        return {"so": luot["so"],
+                "lau_nhat": (datetime.now(timezone.utc) - timedelta(minutes=95)
+                             if luot["so"] else None)}
+
+    async def tong_kiem_chi_khach_cho():
+        # Chỉ phép kiểm khách chờ là THẬT; các phép kia (model, kênh, cổng
+        # công khai…) ra mạng và không liên quan tới điều đang canh.
+        muc = await suc_khoe._kiem_khach_cho_lau()
+        return {"trang_thai": muc["trang_thai"], "muc": [muc]}
+
+    monkeypatch.setattr(suc_khoe.gio_lam_viec, "dang_trong_gio",
+                        lambda *_: luot["trong_gio"])
+    monkeypatch.setattr(suc_khoe.db, "fetchrow", fetchrow_gia)
+    monkeypatch.setattr(canh_gac.suc_khoe, "tong_kiem", tong_kiem_chi_khach_cho)
+    monkeypatch.setattr(canh_gac, "_bao", bao_gia)
+    monkeypatch.setattr(canh_gac, "_truoc", None)
+    monkeypatch.setattr(canh_gac, "_cho_truoc", False)
+    monkeypatch.setattr(canh_gac, "_tap_hong_truoc", frozenset())
+
+    async def chay_het():
+        for thu, (trong_gio, so) in enumerate(chuoi):
+            luot.update(thu=thu, trong_gio=trong_gio, so=so)
+            await canh_gac.kiem_mot_lan()
+
+    asyncio.run(chay_het())
+    # Mục `hong` của chính phép kiểm này (ca CSDL lỗi) đi đường báo động
+    # chung; ở đây chỉ canh đường riêng của khách chờ.
+    return [(thu, m) for thu, m in da_bao if m.startswith("khach_cho")]
+
+
+TRONG_GIO, NGOAI_GIO = True, False
+
+
+def test_het_gio_lam_KHONG_bao_da_xu_ly_het_khi_khach_van_cho(monkeypatch):
+    """Ca gốc của lỗi: 3 khách đang chờ, tiệm đóng cửa, không ai đụng tới họ."""
+    chuoi = [(TRONG_GIO, 3), (NGOAI_GIO, 3), (NGOAI_GIO, 3)]
+    assert _chay_ghep(monkeypatch, chuoi) == [(0, "khach_cho")], (
+        "hết giờ làm bị báo thành 'Đã xử lý hết khách chờ'")
+
+
+def test_sang_hom_sau_con_khach_cho_thi_khong_phat_sinh_bao_sai(monkeypatch):
+    """
+    Trạng thái đã nhớ phải sống qua đêm. Quên nó ở lượt ngoài giờ thì sáng
+    ra hoặc có một câu "đã xử lý hết" sai, hoặc cùng một nhóm khách bị báo
+    lại như thể mới — và người trực không còn biết tin nào là tin mới.
+    """
+    chuoi = [(TRONG_GIO, 3), (NGOAI_GIO, 3), (NGOAI_GIO, 3),
+             (TRONG_GIO, 3), (TRONG_GIO, 3)]
+    assert _chay_ghep(monkeypatch, chuoi) == [(0, "khach_cho")]
+
+
+def test_sang_hom_sau_het_khach_that_thi_bao_xong_dung_mot_lan(monkeypatch):
+    """
+    Giữ trạng thái qua đêm không được nuốt luôn tin "đã xong" THẬT — và tin
+    ấy phải phát ở lượt ĐẾM ĐƯỢC 0 khách (lượt 3), không phải lúc đóng cửa
+    (lượt 1) như bản cũ.
+    """
+    chuoi = [(TRONG_GIO, 3), (NGOAI_GIO, 3), (NGOAI_GIO, 0),
+             (TRONG_GIO, 0), (TRONG_GIO, 0)]
+    assert _chay_ghep(monkeypatch, chuoi) == [(0, "khach_cho"),
+                                              (3, "khach_cho_xong")]
+
+
+def test_khach_bat_dau_cho_trong_dem_thi_sang_ra_van_duoc_bao(monkeypatch):
+    """Im ban đêm là hoãn báo, không phải bỏ báo."""
+    chuoi = [(TRONG_GIO, 0), (NGOAI_GIO, 2), (NGOAI_GIO, 2), (TRONG_GIO, 2)]
+    assert _chay_ghep(monkeypatch, chuoi) == [(3, "khach_cho")]
+
+
+def test_ngoai_gio_khong_co_gi_de_nho_thi_cung_khong_bao_gi(monkeypatch):
+    chuoi = [(NGOAI_GIO, 5), (NGOAI_GIO, 5), (NGOAI_GIO, 0)]
+    assert _chay_ghep(monkeypatch, chuoi) == []
+
+
+def test_khong_dem_duoc_khach_cho_KHONG_phai_la_da_xu_ly_het(monkeypatch):
+    """
+    Cùng một gốc lỗi với ca hết giờ: "không biết" bị đọc thành "không còn".
+    CSDL chập chờn một lượt mà canh gác báo "Đã xử lý hết khách chờ" là
+    người trực bỏ đi đúng lúc không ai đếm được còn bao nhiêu khách.
+    """
+    chuoi = [(TRONG_GIO, 3), (TRONG_GIO, None), (TRONG_GIO, 3), (TRONG_GIO, 0)]
+    assert _chay_ghep(monkeypatch, chuoi) == [(0, "khach_cho"),
+                                              (3, "khach_cho_xong")]
+
+
+def test_muc_ngoai_gio_tu_khai_la_khong_dem(monkeypatch):
+    """
+    Canh gác phân biệt "đếm được 0 khách" với "không đếm" bằng cờ
+    `ngoai_gio` của mục, KHÔNG bằng chuỗi ghi chú: ghi chú là chữ cho người
+    đọc, đổi câu chữ không được làm hỏng một chốt báo động.
+    """
+    monkeypatch.setattr(suc_khoe.gio_lam_viec, "dang_trong_gio", lambda *_: False)
+    muc = asyncio.run(suc_khoe._kiem_khach_cho_lau())
+    assert muc["ngoai_gio"] is True
+    # Dashboard vẫn thấy `tot` như cũ — ngoài giờ không phải cảnh báo.
+    assert muc["trang_thai"] == suc_khoe.TOT
+
+    ngoai_gio = {"trang_thai": "tot", "muc": [
+        {"ten": canh_gac.MUC_KHACH_CHO, "trang_thai": suc_khoe.TOT,
+         "ghi_chu": "câu chữ nào cũng được", "ngoai_gio": True}]}
+    assert _chay(monkeypatch, [_kq(cho_lau=True), ngoai_gio]) == ["khach_cho"]

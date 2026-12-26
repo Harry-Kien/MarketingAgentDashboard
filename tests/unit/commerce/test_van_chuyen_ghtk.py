@@ -278,6 +278,104 @@ def test_ma_chi_thong_tin_KHONG_doi_don(monkeypatch):
     assert any("trang_thai = 'da_giao'" in s for s in ghi)
 
 
+# Chốt "sự kiện cũ" của service so `thoi_gian` với `cap_nhat_van_chuyen_luc`.
+# Gán giờ NHẬN cho mọi webhook thì chốt ấy không bao giờ nổ: GHTK phát lại
+# webhook "đang giao" sau khi đơn đã "đã giao" là trạng thái lùi, khách nhận
+# tin "đơn đang giao" cho món đã cầm trên tay.
+
+def test_webhook_doc_action_time_cua_GHTK():
+    from datetime import datetime, timedelta, timezone
+
+    e = GHTKShippingProvider().parse_webhook(
+        _form(label_id="S1", status_id=4, action_time="2016-11-02T12:18:39+07:00"), {})
+    assert e.hop_le
+    assert e.thoi_gian == datetime(2016, 11, 2, 12, 18, 39, tzinfo=timezone(timedelta(hours=7)))
+    # JSON (GHTK vẽ ví dụ bằng JSON) cũng phải đọc được, kể cả hậu tố Z.
+    e = GHTKShippingProvider().parse_webhook(
+        {"label_id": "S1", "status_id": 4, "action_time": "2016-11-02T05:18:39Z"}, {})
+    assert e.thoi_gian == datetime(2016, 11, 2, 5, 18, 39, tzinfo=timezone.utc)
+
+
+def test_webhook_action_time_mat_dau_cong_vi_form_van_doc_duoc():
+    """
+    Form urlencoded giải mã `+` thành dấu cách. GHTK gửi `+07:00` không mã hoá
+    thì chuỗi tới nơi là `...39 07:00` — coi là "không đọc được" thì bản vá
+    này nằm im trên đúng đường GHTK dùng, không ai biết.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from agent.main import doc_than_webhook_van_chuyen as doc
+
+    than = doc(b"label_id=S1&status_id=4&action_time=2016-11-02T12:18:39+07:00",
+               "application/x-www-form-urlencoded")
+    assert than is not None and than["action_time"] == "2016-11-02T12:18:39 07:00"
+    e = GHTKShippingProvider().parse_webhook(than, {})
+    assert e.thoi_gian == datetime(2016, 11, 2, 12, 18, 39, tzinfo=timezone(timedelta(hours=7)))
+
+
+@pytest.mark.parametrize("action_time", [
+    None,                        # thiếu hẳn
+    "",                          # rỗng
+    "hom qua",                   # rác
+    "2016-11-02T12:18:39",       # KHÔNG múi giờ: đoán UTC hay +07 đều lệch 7 tiếng
+    12345,                       # không phải chuỗi ISO
+])
+def test_webhook_action_time_khong_doc_duoc_thi_lui_ve_gio_nhan(action_time):
+    from datetime import datetime, timezone
+
+    than: dict = {"label_id": "S1", "status_id": 4}
+    if action_time is not None:
+        than["action_time"] = action_time
+    truoc = datetime.now(timezone.utc)
+    e = GHTKShippingProvider().parse_webhook(than, {})
+    sau = datetime.now(timezone.utc)
+    assert e.hop_le, "giờ hỏng không được làm mất cả webhook"
+    assert e.thoi_gian is not None and truoc <= e.thoi_gian <= sau
+
+
+def test_webhook_action_time_o_tuong_lai_khong_khoa_don():
+    """
+    `cap_nhat_van_chuyen_luc` nhận đúng giá trị này. Một mốc ở tương lai (đồng
+    hồ lệch, dữ liệu rác) ghi xuống là MỌI webhook thật đến sau đều "cũ" —
+    trạng thái giao đứng im vĩnh viễn, không lỗi, không nhật ký.
+    """
+    from datetime import datetime, timezone
+
+    truoc = datetime.now(timezone.utc)
+    e = GHTKShippingProvider().parse_webhook(
+        {"label_id": "S1", "status_id": 4, "action_time": "2999-01-01T00:00:00+07:00"}, {})
+    assert e.thoi_gian is not None and truoc <= e.thoi_gian <= datetime.now(timezone.utc)
+
+
+def test_webhook_cu_phat_lai_mang_gio_cu_xuong_chot_su_kien_cu(monkeypatch):
+    """Trọn đường service: giờ của GHTK — không phải giờ nhận — tới câu UPDATE có chốt."""
+    from datetime import datetime, timedelta, timezone
+
+    from agent.config import settings
+    from agent.shipping import service
+
+    monkeypatch.setattr(settings, "shipping_webhook_secret", "bi-mat")
+    tham_so: list[tuple] = []
+
+    async def fetchrow(sql, *a):
+        if "UPDATE orders" in sql and "cap_nhat_van_chuyen_luc" in sql:
+            tham_so.append(a)
+            return None          # CSDL từ chối vì sự kiện cũ hơn mốc đã ghi
+        return {"id": 1, "ma_don": "DH1", "ma_van_don": "S1.A1.2", "conversation_id": None}
+
+    async def khong_lam_gi(*a, **k):
+        return None
+
+    monkeypatch.setattr(service.db, "fetchrow", fetchrow)
+    monkeypatch.setattr(service.db, "execute", khong_lam_gi)
+    monkeypatch.setattr(service.db, "log_event", khong_lam_gi)
+    asyncio.run(service.xu_ly_webhook_van_chuyen(
+        "ghtk", _form(label_id="S1.A1.2", partner_id="DH1", status_id=4,
+                      action_time="2016-11-02T12:18:39+07:00"), {}, query_token="bi-mat"))
+    assert tham_so, "webhook không tới câu UPDATE có chốt thời gian"
+    assert tham_so[0][2] == datetime(2016, 11, 2, 12, 18, 39, tzinfo=timezone(timedelta(hours=7)))
+
+
 def test_get_provider_tra_GHTK():
     from agent.shipping.service import get_provider
 

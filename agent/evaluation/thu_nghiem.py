@@ -122,21 +122,36 @@ def _mo_phong_don_hang(args: dict, products: list[dict]) -> dict:
     if not items:
         return {"thu_nghiem": True, "tao_duoc": False, "ly_do": "Chưa có sản phẩm nào trong đơn.",
                 "ghi_chu": "ĐANG THỬ."}
-    from agent.commerce.tim_san_pham import _score
+    # Phòng thử dùng CHÍNH hai hàm của bản thật (`tools._tao_don_hang`) để chọn
+    # món và đọc số lượng, không chép lại luật: bản chép từng lệch đúng ở chỗ
+    # đáng thử nhất — tên khớp hai món thì phòng thử lấy món đầu và báo "đã
+    # chốt", còn ngoài đời agent hỏi lại; số lượng lạ thì phòng thử nổ.
+    from agent.commerce.tim_san_pham import (
+        chon_san_pham,
+        so_luong_dat,
+        ung_vien_cho_model,
+    )
 
     dong, tong = [], 0
     for it in items:
         q = str(it.get("ten_san_pham") or it.get("ma") or "")
-        diem, sp = max(((_score(q, sp), sp) for sp in products), key=lambda x: x[0],
-                       default=(0, None))
-        # Phòng thử phải dùng cùng ngưỡng như bản thật (`tools._tao_don_hang`):
-        # < 0.5 = không chấp nhận; spec đòi "mã sai trả đúng lỗi như bản thật",
-        # và ngưỡng lệch là phòng thử gắn nhầm hàng vào đơn giả.
-        if sp is None or diem < 0.5:
+        sp, ung_vien = chon_san_pham(q, products)
+        if ung_vien:
+            return {"thu_nghiem": True, "tao_duoc": False, "ten_mo_ho": q,
+                    **ung_vien_cho_model(ung_vien),
+                    "ly_do": f"Tên {q!r} khớp {len(ung_vien)} sản phẩm khác nhau. Đơn CHƯA "
+                             "được tạo. Hỏi lại khách muốn loại nào, không tự chọn.",
+                    "ghi_chu": "ĐANG THỬ: tên mơ hồ bị từ chối như bản thật."}
+        if sp is None:
             return {"thu_nghiem": True, "tao_duoc": False,
                     "ly_do": f"Không tìm thấy sản phẩm {q!r} trong danh mục.",
                     "ghi_chu": "ĐANG THỬ: hỏi lại khách tên sản phẩm chính xác."}
-        sl = max(1, int(it.get("so_luong") or 1))
+        sl = so_luong_dat(it.get("so_luong"))
+        if sl is None:
+            return {"thu_nghiem": True, "tao_duoc": False,
+                    "ly_do": f"Số lượng của {sp['ten']} không hợp lệ "
+                             f"({it.get('so_luong')!r}): phải là số nguyên lớn hơn 0.",
+                    "ghi_chu": "ĐANG THỬ: hỏi lại khách số lượng, không tự điền."}
 
         # Tồn kho: dùng con số CÓ TRONG DANH MỤC, và chỉ khi có.
         #

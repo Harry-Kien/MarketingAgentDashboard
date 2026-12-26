@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import (APIRouter, Depends, Response)
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agent import db, runtime
 from agent.channels import registry as channels
@@ -82,12 +83,20 @@ async def overview(_quyen: dict = Depends(can_quyen("hoi_thoai.doc"))) -> dict:
 # ---------------------------------------------------------------
 
 class RuntimeBody(BaseModel):
+    # Miền giá trị khớp `_MO_TA_CAU_HINH` (cau_hinh_api.py) — có test canh hai
+    # nơi không lệch nhau. Thanh trượt trên dashboard chỉ chặn ở TRÌNH DUYỆT;
+    # không chặn ở đây thì một lời gọi thẳng đặt được ngưỡng 1,5 (chuyển người
+    # tất cả) hay `mode` lạ (không nhánh nào nhận), và nhật ký vẫn ghi "đã đổi".
     enabled: bool | None = None
-    mode: str | None = None
-    confidence_floor: float | None = None
-    max_cost_per_conversation: float | None = None
-    tran_chi_phi_ngay_usd: float | None = None
-    phong_thu_tran_ngay_usd: float | None = None
+    mode: Literal["assist", "auto"] | None = None
+    confidence_floor: float | None = Field(
+        None, ge=0.0, le=1.0, allow_inf_nan=False)
+    max_cost_per_conversation: float | None = Field(
+        None, ge=0.01, le=5.0, allow_inf_nan=False)
+    tran_chi_phi_ngay_usd: float | None = Field(
+        None, ge=0.0, le=500.0, allow_inf_nan=False)
+    phong_thu_tran_ngay_usd: float | None = Field(
+        None, ge=0.0, le=50.0, allow_inf_nan=False)
 
 
 @router.post("/runtime")

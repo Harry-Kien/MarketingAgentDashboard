@@ -335,6 +335,9 @@ async def _save(body: DocBody, user: dict, document_id: UUID | None = None) -> d
             actor=actor,
             actor_id=actor_id,
             meta=meta,
+            # Người đang mở sẵn form "Sửa nháp" bấm lưu sau khi tài liệu bị lưu
+            # trữ: không có cờ này thì bản đã xuất bản cũ lặng lẽ quay lại.
+            tu_choi_neu_luu_tru=True,
         )
     except rag.KnowledgeConflict as exc:
         raise HTTPException(409, str(exc)) from exc
@@ -410,6 +413,7 @@ async def publish_document(
         result = await rag.publish_version(
             document_id=document_id, version_id=body.version_id,
             account_id=scope, actor=actor, actor_id=actor_id,
+            tu_choi_neu_luu_tru=True,
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc

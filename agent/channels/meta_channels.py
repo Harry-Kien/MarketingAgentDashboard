@@ -48,6 +48,87 @@ def _error_detail(response: httpx.Response) -> str:
     return f"HTTP {response.status_code}"
 
 
+# Nằm chung mảng `messages[]` của WhatsApp nhưng KHÔNG phải lời khách nói:
+# thả cảm xúc lên một tin cũ, và thông báo hệ thống (khách đổi số…). Đưa
+# vào hộp thư là mở lại hội thoại đã giải quyết và gọi agent trả lời một cái
+# 👍. Danh sách ĐÓNG có chủ ý: loại nào không nằm ở đây đều được coi là tin
+# của khách — Meta thêm loại mới thì nó hiện ra thay vì biến mất.
+_WA_KHONG_PHAI_TIN_KHACH = frozenset({"reaction", "system"})
+
+_WA_TEP = frozenset({"image", "video", "audio", "document", "sticker"})
+
+_WA_CHUA_DOC_DUOC = "[Khách gửi một loại tin chưa đọc được]"
+
+
+def _tu_dien(gia_tri: Any) -> Mapping[str, Any]:
+    """Payload từ ngoài vào: chỗ lẽ ra là object mà không phải thì coi như rỗng,
+    để một tin dị dạng không kéo rơi các tin lành chung webhook."""
+    return gia_tri if isinstance(gia_tri, Mapping) else {}
+
+
+def _chu(gia_tri: Any) -> str:
+    return gia_tri.strip() if isinstance(gia_tri, str) else ""
+
+
+def _la_toa_do(gia_tri: Any) -> bool:
+    if isinstance(gia_tri, bool):
+        return False
+    return isinstance(gia_tri, (int, float)) or bool(_chu(gia_tri))
+
+
+def _wa_chu_thay_the(kind: str, message: Mapping[str, Any]) -> str:
+    """
+    Một dòng chữ cho tin WhatsApp không mang chữ lẫn tệp.
+
+    Cùng khuôn ngoặc vuông với `agent/channels/telegram.py`. Trước đây các
+    loại này rơi vào `else: continue` không một dòng nhật ký: khách bấm nút
+    trên tin mẫu hay gửi vị trí giao hàng, shop không thấy gì.
+
+    Thiếu trường thì lui về câu chung chứ không ném và không in `None`.
+    """
+    if kind == "location":
+        vi_tri = _tu_dien(message.get("location"))
+        vi_do, kinh_do = vi_tri.get("latitude"), vi_tri.get("longitude")
+        # Đủ cả hai, và đều là số hoặc chuỗi, mới in — "10.7, None" hay một
+        # object lồng in thẳng ra trông như toạ độ thật.
+        if not (_la_toa_do(vi_do) and _la_toa_do(kinh_do)):
+            return "[Khách gửi vị trí — chưa đọc được toạ độ]"
+        noi = ", ".join(x for x in (_chu(vi_tri.get("name")),
+                                    _chu(vi_tri.get("address"))) if x)
+        return f"[Khách gửi vị trí: {vi_do}, {kinh_do}" + (f" — {noi}]" if noi else "]")
+    if kind == "interactive":
+        tuong_tac = _tu_dien(message.get("interactive"))
+        for khoa, nhan in (("button_reply", "bấm nút"), ("list_reply", "chọn mục")):
+            tieu_de = _chu(_tu_dien(tuong_tac.get(khoa)).get("title"))
+            if tieu_de:
+                return f"[Khách {nhan}: {tieu_de}]"
+        return "[Khách bấm một nút tương tác chưa đọc được]"
+    if kind == "button":
+        chu = _chu(_tu_dien(message.get("button")).get("text"))
+        return f"[Khách bấm nút: {chu}]" if chu else "[Khách bấm một nút chưa đọc được]"
+    if kind == "contacts":
+        ds = message.get("contacts")
+        ra = []
+        for muc in ds if isinstance(ds, list) else []:
+            muc = _tu_dien(muc)
+            ten = _chu(_tu_dien(muc.get("name")).get("formatted_name"))
+            so = muc.get("phones")
+            so_dt = _chu(_tu_dien(so[0]).get("phone")) if isinstance(so, list) and so else ""
+            if ten or so_dt:
+                ra.append(f"{ten} {so_dt}".strip())
+        return f"[Khách gửi danh bạ: {'; '.join(ra)}]" if ra else "[Khách gửi danh bạ]"
+    if kind == "order":
+        don = _tu_dien(message.get("order"))
+        hang = don.get("product_items")
+        # Chỉ báo SỐ mặt hàng: mã hàng ở đây là mã trong danh mục Meta, chưa
+        # chắc khớp mã của shop — in ra là mời người trực lên đơn nhầm hàng.
+        so_luong = f": {len(hang)} mặt hàng" if isinstance(hang, list) and hang else ""
+        loi_nhan = _chu(don.get("text"))
+        return ("[Khách gửi đơn đặt hàng từ danh mục WhatsApp" + so_luong
+                + (f" — {loi_nhan}]" if loi_nhan else "]"))
+    return _WA_CHUA_DOC_DUOC
+
+
 class _MetaAdapter(ChannelAdapter):
     DUNG_LAI_KHI_DOI_KHOA = True
 
@@ -204,7 +285,16 @@ class InstagramAdapter(_MetaAdapter):
                         )
                 text = str(message.get("text") or "").strip()
                 if not text and not attachments:
-                    continue
+                    # Không có `mid` thì đây không phải tin (đã xem, thả tim…);
+                    # `is_deleted` là khách thu hồi tin — cả hai không phải
+                    # lời khách nói, bỏ qua là đúng.
+                    if not message.get("mid") or message.get("is_deleted"):
+                        continue
+                    # Còn lại là TIN CỦA KHÁCH mà ta không đọc được: nhắc shop
+                    # trong story, chia sẻ bài, loại Meta chưa mở cho API.
+                    # KHÔNG `continue` — bỏ là khách chờ câu trả lời cho thứ
+                    # không ai trong shop nhìn thấy, không một dòng nhật ký.
+                    text = _WA_CHUA_DOC_DUOC
                 mid = str(message.get("mid") or event.get("timestamp") or "")
                 result.append(
                     InboundMessage(
@@ -309,12 +399,14 @@ class WhatsAppAdapter(_MetaAdapter):
                     if not sender or not message_id:
                         continue
                     kind = str(message.get("type") or "")
+                    if kind in _WA_KHONG_PHAI_TIN_KHACH:
+                        continue
                     text = ""
                     attachments = []
                     if kind == "text":
-                        text = str((message.get("text") or {}).get("body") or "")
-                    elif kind in {"image", "video", "audio", "document", "sticker"}:
-                        media = message.get(kind) or {}
+                        text = str(_tu_dien(message.get("text")).get("body") or "")
+                    elif kind in _WA_TEP:
+                        media = _tu_dien(message.get(kind))
                         text = str(media.get("caption") or "")
                         attachments.append(
                             {
@@ -323,8 +415,11 @@ class WhatsAppAdapter(_MetaAdapter):
                                 "mime_type": str(media.get("mime_type") or ""),
                             }
                         )
-                    else:
-                        continue
+                    if not text.strip() and not attachments:
+                        # KHÔNG `continue`. Đây là tin của khách (có người
+                        # gửi, có id) mà ta không đọc được nội dung; bỏ là
+                        # khách chờ câu trả lời cho thứ không ai thấy.
+                        text = _wa_chu_thay_the(kind, message)
                     result.append(
                         InboundMessage(
                             account_id=self.account_id,

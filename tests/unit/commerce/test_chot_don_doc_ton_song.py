@@ -26,6 +26,11 @@ def nguon(monkeypatch):
     # "sữa rửa mặt" thì test dừng ở bước tìm hàng, chưa tới bước tra tồn.
     mau = danh_muc.doc_tu_tep(tools.CATALOG_MAU, tools.CATALOG_MAU)
     monkeypatch.setattr(tools, "_catalog", lambda: mau)
+    # Chốt đọc tồn SỐNG chỉ tồn tại khi có ERP ngoài. Ở chế độ `tep` cổng đáp
+    # bằng số tĩnh trong tệp nên lối lên đơn không hỏi nó, để `kho.giu_hang`
+    # quyết (xem tests/unit/ai/test_ten_san_pham_mo_ho.py). Không ghim chế độ
+    # ở đây thì test chạy theo `.env` của từng máy.
+    monkeypatch.setattr(tools.settings, "erp_loai", "erpnext")
     yield n
     nha_may.dat_lai()
 

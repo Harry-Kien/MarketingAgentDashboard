@@ -144,6 +144,12 @@ Lệnh khôi phục ERPNext, CSDL, tệp dữ liệu, rồi **so số tin nhắn
 thiếu dù một tin là dừng và dọn sạch, không bật cửa hàng dở dang. Xong ra
 dòng `Đã nhập cửa hàng blanica: … 198/198 tin …`.
 
+**Gói sau khi nhập**: cửa hàng nhập **không** nhận gói dùng thử như cửa hàng
+tạo mới. `.env` máy cũ không khai `GOI_CUOC` thì nó vào gói `khong_gioi_han`
+(không giới hạn kênh, nhân viên, hội thoại AI) và không có hạn dùng; máy cũ có
+khai thì giữ nguyên. Muốn tính tiền theo gói:
+`python3 -m scripts.deployment.cua_hang goi blanica co_ban`, rồi đặt hạn bằng `gia_han`.
+
 Mở `https://cskh.blanica.vn` — đăng nhập bằng **tài khoản cũ** (đi theo CSDL).
 
 ---

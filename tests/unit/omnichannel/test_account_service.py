@@ -182,3 +182,121 @@ def test_disable_account_chan_moi_duong_gui():
 
     with pytest.raises(AccountDisabled):
         asyncio.run(service.require_sendable(account.id))
+
+
+# ---------------------------------------------------------------- hạn mức gói
+
+def _da_cham_han_muc(monkeypatch) -> list[int]:
+    """Gói đã đầy kênh: `kiem_them_kenh` ném như thật. Trả bộ đếm số lần bị hỏi."""
+    from agent import goi_cuoc
+
+    da_hoi: list[int] = []
+
+    async def _vuot() -> None:
+        da_hoi.append(1)
+        raise goi_cuoc.VuotHanMuc("Gói dung_thu cho tối đa 1 tài khoản kênh. "
+                                  "Tắt một kênh cũ hoặc nâng gói.")
+
+    monkeypatch.setattr("agent.goi_cuoc.kiem_them_kenh", _vuot)
+    return da_hoi
+
+
+def test_tai_khoan_da_co_thi_bao_trung_chu_khong_bao_vuot_han_muc(monkeypatch):
+    """
+    Luồng đăng nhập Meta dựa vào `AccountAlreadyExists` để rẽ sang NỐI LẠI
+    tài khoản cũ. Kiểm hạn mức trước khi biết tài khoản đã có thì cửa hàng đã
+    đầy kênh không nối lại được Trang nào của chính mình — và trang kết quả
+    báo "Đã nối 0 Trang" không lý do. Nối lại không tăng số kênh.
+    """
+    repository = _AccountsInMemory()
+    service = _service(repository)
+    admin = _admin()
+    asyncio.run(service.create_account(_command(), actor=admin))
+    da_hoi = _da_cham_han_muc(monkeypatch)
+
+    with pytest.raises(AccountAlreadyExists):
+        asyncio.run(service.create_account(_command(), actor=admin))
+
+    assert da_hoi == [], "tài khoản đã có thì không có gì để hỏi hạn mức"
+    assert len(repository.accounts) == 1
+
+
+def test_tao_moi_that_su_van_bi_han_muc_chan(monkeypatch):
+    """Chiều ngược lại: dời chốt xuống dưới không được làm nó biến mất."""
+    from agent.goi_cuoc import VuotHanMuc
+
+    repository = _AccountsInMemory()
+    service = _service(repository)
+    da_hoi = _da_cham_han_muc(monkeypatch)
+    cho_dang_nhap = CreateAccountCommand(
+        channel=Channel.ZALO_PERSONAL, display_name="Zalo chờ đăng nhập",
+        external_account_id=None, capabilities={}, metadata={},
+        credentials={"sidecar_secret": "s" * 32})
+
+    for lenh in (_command(), cho_dang_nhap):       # có mã ngoài · chưa có mã ngoài
+        with pytest.raises(VuotHanMuc, match="tối đa 1 tài khoản kênh"):
+            asyncio.run(service.create_account(lenh, actor=_admin()))
+
+    assert len(da_hoi) == 2
+    assert repository.accounts == {} and repository.secrets == {} and repository.audits == []
+
+
+def test_bat_lai_kenh_da_tat_khi_goi_da_day_thi_bi_chan(monkeypatch):
+    """
+    Kênh đã tắt không tính vào hạn mức. Bật lại mà không hỏi hạn mức là có
+    đường vượt gói: tắt kênh A, tạo kênh C (đang 1/2, qua), bật lại A — ba
+    kênh chạy trên gói hai kênh, lặp lại được vô hạn.
+    """
+    from agent.goi_cuoc import VuotHanMuc
+
+    repository = _AccountsInMemory()
+    service = _service(repository)
+    admin = _admin()
+    account = asyncio.run(service.create_account(_command(), actor=admin))
+    asyncio.run(service.enable_account(account.id, actor=admin))
+    asyncio.run(service.disable_account(account.id, actor=admin))
+
+    da_hoi = _da_cham_han_muc(monkeypatch)
+    with pytest.raises(VuotHanMuc, match="tối đa 1 tài khoản kênh"):
+        asyncio.run(service.enable_account(account.id, actor=admin))
+
+    assert da_hoi == [1]
+    assert repository.accounts[account.id].status == AccountStatus.DISABLED
+
+
+def test_bat_kenh_chua_tung_tat_khong_hoi_han_muc(monkeypatch):
+    """
+    Kênh đang chờ kích hoạt ĐÃ được đếm lúc tạo. Hỏi lại ở bước bật là cửa
+    hàng dùng đúng số kênh của gói không kích hoạt nổi kênh cuối cùng.
+    """
+    repository = _AccountsInMemory()
+    service = _service(repository)
+    admin = _admin()
+    account = asyncio.run(service.create_account(_command(), actor=admin))
+
+    da_hoi = _da_cham_han_muc(monkeypatch)
+    bat = asyncio.run(service.enable_account(account.id, actor=admin))
+
+    assert da_hoi == [] and bat.status == AccountStatus.ACTIVE
+
+
+def test_route_bat_kenh_vuot_han_muc_tra_402_chu_khong_500():
+    """Route chỉ bắt hai lỗi cũ thì `VuotHanMuc` thành 500 trần trụi trên dashboard."""
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+
+    from agent.api.integrations import channel_accounts
+    from agent.goi_cuoc import VuotHanMuc
+
+    class _DichVuDay:
+        async def enable_account(self, account_id, *, actor):
+            raise VuotHanMuc("Gói co_ban cho tối đa 3 tài khoản kênh. "
+                             "Tắt một kênh cũ hoặc nâng gói.")
+
+    with pytest.raises(HTTPException) as loi:
+        asyncio.run(channel_accounts.enable_account(
+            uuid4(), user={"id": str(uuid4()), "ten_dang_nhap": "qt", "quyen": ["kenh.sua"]},
+            service=_DichVuDay()))
+    assert loi.value.status_code == 402
+    assert "tối đa 3 tài khoản kênh" in str(loi.value.detail)

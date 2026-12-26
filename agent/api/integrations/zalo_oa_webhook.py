@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
@@ -41,6 +42,7 @@ from fastapi.responses import JSONResponse
 from agent.omnichannel.inbox import hop_thu_ben
 from agent.channels.factory import AccountAdapterFactory
 from agent.channels.ten_khach import lam_giau_ten
+from agent.channels.zalo_oa import SU_KIEN_KHACH
 from agent.config import settings
 from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
 from agent.omnichannel.accounts.accounts import Channel
@@ -49,6 +51,8 @@ from agent.omnichannel.accounts.webhook_da_toi import ghi_nhan as ghi_nhan_webho
 from agent.security.credential_vault import CredentialVault, parse_master_keys
 
 router = APIRouter(prefix="/webhook/native/zalo-oa", tags=["zalo-oa-webhook"])
+
+logger = logging.getLogger(__name__)
 
 
 def tinh_mac(app_id: str, raw_body: bytes, timestamp: str, secret_key: str) -> str:
@@ -223,6 +227,24 @@ async def zalo_oa_webhook(
         if dong is not None:
             await dong()
     if not tin:
+        # HAI LOẠI "KHÔNG CÓ TIN" KHÁC HẲN NHAU, và trước đây chung một câu
+        # trả lời im lặng. Sự kiện không phải tin của khách (đã xem, theo
+        # dõi, tin do chính OA gửi) thì bỏ qua là đúng. Sự kiện THUỘC nhóm
+        # tin khách mà vẫn không ra tin là một tin đã mất: khách chờ trả lời
+        # cho thứ không ai nhìn thấy.
+        #
+        # Vẫn trả 200 — trả lỗi là Zalo gửi lại mãi đúng payload ấy. Nên
+        # nhật ký là dấu vết duy nhất. Chỉ ghi tài khoản và TÊN sự kiện (đã
+        # đối chiếu với tập cố định): nội dung tin là dữ liệu của khách,
+        # không thuộc về tệp log.
+        su_kien = str(payload.get("event_name") or "") if isinstance(payload, dict) else ""
+        if su_kien in SU_KIEN_KHACH:
+            logger.warning(
+                "Zalo OA %s: sự kiện tin khách %s không đọc ra tin — tin này "
+                "KHÔNG vào hộp thư (thiếu sender.id hoặc hình dạng payload lạ)",
+                account_id, su_kien,
+            )
+            return JSONResponse({"ok": True, "skipped": "tin khách không đọc được"})
         return JSONResponse({"ok": True, "skipped": "không phải tin văn bản đến"})
 
     # Trả 200 ngay để Zalo không gửi lại; xử lý ở nền.

@@ -83,6 +83,18 @@ bấm đăng nhập. Xem `docs/deployment/cong-nen-tang.md`.
 | Sao lưu một / tất cả | `python3 -m scripts.deployment.cua_hang sao_luu shopa` · `sao_luu --tat-ca` |
 | Xoá hẳn (sao lưu trước) | `python3 -m scripts.deployment.cua_hang xoa shopa --xac-nhan shopa` |
 
+Ba điều các lệnh trên cố ý làm khác đi so với cách hiển nhiên:
+
+- **`goi` trên cửa hàng đang tạm dừng không bật lại container.** Gói được ghi
+  vào `.env` và sổ, có hiệu lực khi cửa hàng chạy lại bằng `gia_han` hoặc
+  `chay`. Bật lại ở đây là cửa hàng hết hạn chạy ngầm trong khi sổ vẫn ghi
+  tạm dừng.
+- **`xoa` từ chối khi sao lưu volume dữ liệu không trọn.** Ảnh khách gửi, tri
+  thức, danh mục và phiên Zalo chỉ nằm trong volume; có bản CSDL thôi thì
+  chưa đủ để xoá. Sửa nguyên nhân rồi chạy lại — không có cờ vượt qua.
+- **`sao_luu --tat-ca` không dừng ở cửa hàng hỏng đầu tiên.** Nó sao lưu nốt
+  các cửa hàng còn lại, báo người vận hành, rồi thoát mã khác 0.
+
 **Lịch sao lưu** (crontab, 2 giờ sáng): `0 2 * * * cd /srv/cskh && python3 -m scripts.deployment.cua_hang sao_luu --tat-ca`.
 Chép thư mục `trien_khai/sao_luu/` ra NGOÀI máy chủ (ổ khác, dịch vụ lưu trữ) —
 bản sao lưu nằm cùng máy với CSDL không cứu được khi máy hỏng.

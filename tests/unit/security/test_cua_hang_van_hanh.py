@@ -19,6 +19,7 @@ Runner giả ghi lại từng lệnh, giống `test_cua_hang_cong.py`.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -250,6 +251,139 @@ def test_nhap_do_dang_thi_cua_hang_roi_so_cong(mp, tmp_path):
     so = json.loads((goc / "cong" / "cua_hang.json").read_text(encoding="utf-8"))["cua_hang"]
     assert "shopb" not in so
     assert not (goc / "cua_hang" / "shopb").exists()
+
+
+# ------------------------------------------------- 2b. gói cước sau khi `nhap`
+
+_MAY_CU = {"CREDENTIAL_MASTER_KEYS": "1:" + base64.b64encode(b"\x07" * 32).decode(),
+           "GIO_LAM_VIEC": "8-22"}
+_KHOA_HAN_MUC = ("GIOI_HAN_KENH", "GIOI_HAN_NHAN_VIEN", "GIOI_HAN_HOI_THOAI_AI_THANG")
+
+
+def _goi_chuyen_nha(thu_muc: Path, cau_hinh: dict[str, str]) -> tuple[Path, str]:
+    """Gói chuyển nhà mã hoá THẬT, đúng bố cục `chuyen_nha.dong_goi`, 61 tin như runner đếm."""
+    import io
+    import tarfile
+
+    from scripts.deployment import chuyen_nha
+
+    manifest = {"phien_ban": chuyen_nha.PHIEN_BAN, "so_tin": 61, "so_hoi_thoai": 7,
+                "so_khach": 5, "erp": []}
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        for ten, nd in (("manifest.json", json.dumps(manifest).encode()),
+                        ("cau_hinh.json", json.dumps(cau_hinh).encode()),
+                        ("csdl.dump", b"PGDMP"), ("du_lieu.tar", b"TAR")):
+            muc = tarfile.TarInfo(ten)
+            muc.size = len(nd)
+            tar.addfile(muc, io.BytesIO(nd))
+    buf.seek(0)
+    goi = thu_muc / "goi-thu.cskh"
+    with goi.open("wb") as f:
+        goi_ma_hoa.ma_hoa(buf, f, "mat-khau-goi-thu")
+    return goi, "mat-khau-goi-thu"
+
+
+def _sql_da_chay(r: _Runner) -> list[str]:
+    return [dv for _, dv in r.lenh if isinstance(dv, str)]
+
+
+@pytest.mark.parametrize("goi_may_cu", [None, ""])
+def test_nhap_tu_may_cu_khong_bi_bop_ve_han_muc_dung_thu(mp, tmp_path, monkeypatch, goi_may_cu):
+    """
+    `.env` máy cũ không có GOI_*: cửa hàng ấy đang chạy KHÔNG giới hạn. Nhập
+    lên VPS mà nhận hạn mức dùng thử (200 hội thoại AI/tháng) là cửa hàng
+    thật chuyển giữa tháng hết lượt ngay lần khởi động đầu — AI chuyển người
+    MỌI khách mới, và người vận hành chỉ biết khi chủ shop gọi.
+    """
+    m, r, goc = mp
+    cau_hinh = dict(_MAY_CU) if goi_may_cu is None else {**_MAY_CU, "GOI_CUOC": goi_may_cu}
+    goi, mk = _goi_chuyen_nha(tmp_path, cau_hinh)
+
+    kq = m.nhap("shopx", "Shop X", "x.vi-du.vn", goi, mk)
+
+    env = ch.doc_env_cua_hang(goc / "cua_hang" / "shopx" / ".env")
+    assert env["GOI_CUOC"] == "khong_gioi_han"
+    assert [env[k] for k in _KHOA_HAN_MUC] == ["0", "0", "0"]
+    assert env["GIO_LAM_VIEC"] == "8-22", "cấu hình mang theo khác vẫn phải tới nơi"
+    # Sổ điều khiển nói cùng một điều với .env — `liet_ke` đọc sổ.
+    sql = _sql_da_chay(r)
+    i_dang_ky = next(i for i, s in enumerate(sql) if "INSERT INTO cua_hang" in s)
+    i_goi = next(i for i, s in enumerate(sql)
+                 if "UPDATE cua_hang SET goi = 'khong_gioi_han'" in s and "'shopx'" in s)
+    assert i_dang_ky < i_goi
+    assert kq["goi"] == "khong_gioi_han"
+    # App đọc ĐÚNG những khoá này: tên khoá lệch là hạn mức lặng lẽ không áp.
+    from agent.config import Settings
+    for k in ("GOI_CUOC", *_KHOA_HAN_MUC):
+        monkeypatch.setenv(k, env[k])
+    cai = Settings(_env_file=None)
+    assert (cai.gioi_han_kenh, cai.gioi_han_nhan_vien, cai.gioi_han_hoi_thoai_ai_thang) == (0, 0, 0)
+
+
+def test_nhap_giu_nguyen_goi_ma_may_cu_mang_theo(mp, tmp_path):
+    m, r, goc = mp
+    goi, mk = _goi_chuyen_nha(tmp_path, {
+        **_MAY_CU, "GOI_CUOC": "co_ban", "GIOI_HAN_KENH": "3", "GIOI_HAN_NHAN_VIEN": "5",
+        "GIOI_HAN_HOI_THOAI_AI_THANG": "1500"})
+
+    kq = m.nhap("shopx", "Shop X", "x.vi-du.vn", goi, mk)
+
+    noi_dung = (goc / "cua_hang" / "shopx" / ".env").read_text(encoding="utf-8")
+    env = ch.doc_env_cua_hang(goc / "cua_hang" / "shopx" / ".env")
+    assert env["GOI_CUOC"] == "co_ban"
+    assert [env[k] for k in _KHOA_HAN_MUC] == ["3", "5", "1500"]
+    assert noi_dung.count("GOI_CUOC=") == 1, "hai dòng GOI_CUOC là app đọc dòng nào tuỳ may rủi"
+    assert any("UPDATE cua_hang SET goi = 'co_ban'" in s for s in _sql_da_chay(r))
+    assert kq["goi"] == "co_ban"
+
+
+def test_nhap_goi_mang_theo_thieu_han_muc_thi_khong_muon_han_muc_dung_thu(mp, tmp_path):
+    """Máy cũ khai tên gói mà không khai hạn mức thì đang chạy với mặc định của app: 0."""
+    m, _, goc = mp
+    goi, mk = _goi_chuyen_nha(tmp_path, {**_MAY_CU, "GOI_CUOC": "co_ban"})
+
+    m.nhap("shopx", "Shop X", "x.vi-du.vn", goi, mk)
+
+    env = ch.doc_env_cua_hang(goc / "cua_hang" / "shopx" / ".env")
+    assert env["GOI_CUOC"] == "co_ban"
+    assert [env[k] for k in _KHOA_HAN_MUC] == ["0", "0", "0"]
+
+
+def test_tao_moi_van_o_goi_dung_thu_ca_env_lan_so(mp):
+    """Nới cho `nhap` không được nới luôn cho `tao`: cửa hàng mới vẫn là dùng thử."""
+    m, r, goc = mp
+
+    m.tao("shopa", "Shop A", "shopa.vi-du.vn")
+
+    env = ch.doc_env_cua_hang(goc / "cua_hang" / "shopa" / ".env")
+    k, nv, ai = ch.GOI["dung_thu"]
+    assert env["GOI_CUOC"] == "dung_thu"
+    assert [env[x] for x in _KHOA_HAN_MUC] == [str(k), str(nv), str(ai)]
+    assert not any("UPDATE cua_hang SET goi" in s for s in _sql_da_chay(r))
+    assert "goi         TEXT NOT NULL DEFAULT 'dung_thu'" in ch.SQL_DIEU_KHIEN
+
+
+def test_main_nhap_in_goi_va_lenh_doi_goi(mp, tmp_path, capsys):
+    _, _, _ = mp
+    goi, mk = _goi_chuyen_nha(tmp_path, dict(_MAY_CU))
+    tep_mk = tmp_path / "mk.txt"
+    tep_mk.write_text(mk + "\n", encoding="utf-8")
+
+    assert ch.main(["nhap", "shopx", "--ten", "Shop X", "--ten-mien", "x.vi-du.vn",
+                    "--goi", str(goi), "--mat-khau-tep", str(tep_mk)]) == 0
+
+    out = capsys.readouterr().out
+    assert "khong_gioi_han" in out and "cua_hang goi shopx" in out
+
+
+def test_tai_lieu_len_vps_noi_goi_sau_khi_nhap():
+    """Đổi GOI_SAU_NHAP mà quên tài liệu thì người vận hành đọc một gói, máy chạy gói khác."""
+    tai_lieu = (GOC / "docs" / "deployment" / "len-vps.md").read_text(encoding="utf-8")
+    buoc_nhap = tai_lieu[tai_lieu.index("## 7. Nhập cửa hàng trên VPS"):
+                         tai_lieu.index(f"## {ch.BUOC_LEN_VPS_KHAI_WEBHOOK}. ")]
+    assert f"`{ch.GOI_SAU_NHAP}`" in buoc_nhap
+    assert "scripts.deployment.cua_hang goi " in buoc_nhap
 
 
 # --------------------------------------------- 3+4. lời nhắc đúng với tình trạng

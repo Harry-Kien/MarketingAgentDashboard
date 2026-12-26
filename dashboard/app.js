@@ -2513,6 +2513,12 @@ async function loadThread(id) {
         ev.preventDefault();
         const text = new FormData(ev.target).get("text").trim();
         if (!text) return;
+        // Đang chờ máy chủ thì lần nhấn Enter thứ hai KHÔNG gửi gì. Khoá
+        // chung trong `guiTuKhungSoan` lo phía máy chủ; chốt này để nhân
+        // viên không thấy hai dòng "Đang gửi" cho một câu.
+        const o_form = ev.target;
+        if (o_form.dataset.dangGui) return;
+        o_form.dataset.dangGui = "1";
         const laGhiChu = dangGhiChu(id);
         try {
           const r = await guiTuKhungSoan(id, text, laGhiChu);
@@ -2524,6 +2530,7 @@ async function loadThread(id) {
           }
           refresh();
         } catch (e) { toast(e.message, true); }
+        finally { delete o_form.dataset.dangGui; }
       });
     }
   }
@@ -2834,6 +2841,23 @@ function khoaNhap(id) {
   return dangGhiChu(id) ? `${id}:ghichu` : String(id);
 }
 
+/* Khoá chống gửi trùng cho MỘT lần soạn. Máy chủ có sẵn `idempotency_key`,
+ * nhưng không gửi lên thì nó tự sinh khoá ngẫu nhiên cho mỗi lời gọi: nhấn
+ * Enter hai lần khi mạng chậm là hai tin tới khách. Cùng hội thoại + cùng câu
+ * thì dùng lại khoá cho tới khi gửi XONG — kể cả sau một lời gọi báo lỗi mạng,
+ * vì báo lỗi không có nghĩa là máy chủ chưa nhận. */
+function khoaGuiTin(id, text) {
+  state.khoaGui = state.khoaGui || {};
+  const cu = state.khoaGui[id];
+  if (cu && cu.text === text) return cu.khoa;
+  const ngau = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  const khoa = `staff-ui:${ngau}`;
+  state.khoaGui[id] = { text, khoa };
+  return khoa;
+}
+
 async function guiTuKhungSoan(id, text, laGhiChu) {
   if (typeof state !== "undefined" && state.toiQuyen) {
     if (laGhiChu && !state.toiQuyen.has("hoi_thoai.ghi_chu")) {
@@ -2849,9 +2873,13 @@ async function guiTuKhungSoan(id, text, laGhiChu) {
     });
     return { ok: true, ghi_chu: true };
   }
-  return api(`/conversations/${id}/send`, {
-    method: "POST", body: JSON.stringify({ text }),
+  const khoa = khoaGuiTin(id, text);
+  const kq = await api(`/conversations/${id}/send`, {
+    method: "POST", body: JSON.stringify({ text, idempotency_key: khoa }),
   });
+  // Chỉ bỏ khoá khi đã gửi xong; lời gọi ném lỗi thì khoá ở lại cho lần thử lại.
+  if (state.khoaGui[id] && state.khoaGui[id].khoa === khoa) delete state.khoaGui[id];
+  return kq;
 }
 
 document.addEventListener("click", (ev) => {

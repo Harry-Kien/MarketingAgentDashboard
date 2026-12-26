@@ -208,9 +208,21 @@ def test_khong_co_anh_thi_noi_that():
 
 
 def test_ten_mo_ho_thi_hoi_lai_khong_doan():
-    """Gửi nhầm ảnh sản phẩm khác còn tệ hơn không gửi."""
-    khoi = inspect.getsource(tools._gui_anh_san_pham)
-    assert "< 0.5" in khoi and "Hỏi lại tên" in khoi
+    """
+    Gửi nhầm ảnh sản phẩm khác còn tệ hơn không gửi.
+
+    Trước đây test này soi CHỮ `< 0.5` trong thân hàm. Ngưỡng nay nằm ở hàm
+    chọn dùng chung (`tim_san_pham.chon_san_pham`), nên kiểm bằng HÀNH VI:
+    khớp yếu thì hỏi lại tên, hai món hoà điểm thì không gửi món nào.
+    """
+    import asyncio
+
+    sp = [{"ma": "A1", "ten": "Kem tẩy lông toàn thân", "gia": 1},
+          {"ma": "A2", "ten": "Kem tẩy lông vùng kín", "gia": 2}]
+    yeu = asyncio.run(tools._gui_anh_san_pham({"ten_san_pham": "son môi đỏ"}, sp, {}))
+    assert yeu["gui_duoc"] is False and "Hỏi lại tên" in yeu["ly_do"]
+    hoa = asyncio.run(tools._gui_anh_san_pham({"ten_san_pham": "kem tẩy lông"}, sp, {}))
+    assert hoa["gui_duoc"] is False and len(hoa["ung_vien"]) == 2
 
 
 def test_anh_di_sau_loi():

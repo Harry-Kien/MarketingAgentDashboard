@@ -161,10 +161,28 @@ async def che_do_an_binh_luan(account_id) -> str:
     return cau_hinh_dong.lay("AN_BINH_LUAN_CO_SDT")
 
 
+LY_DO_BINH_LUAN = ("Khách bình luận dưới bài đăng — AI không trả lời bình luận, "
+                   "cần nhân viên xem.")
+
+
 async def _xu_ly_binh_luan(msg, cid: uuid.UUID) -> None:
-    await db.execute(
+    # `mode <> 'human'` + RETURNING: biết hội thoại VỪA đổi sang chờ người
+    # hay người đã cầm sẵn — chỉ lần đầu mới báo.
+    doi = await db.fetchrow(
         "UPDATE conversations SET status = 'escalated', mode = 'human', "
-        "version = version + 1, updated_at = now() WHERE id = $1", cid)
+        "version = version + 1, updated_at = now() "
+        "WHERE id = $1 AND mode <> 'human' RETURNING id", cid)
+    if doi is not None:
+        # ĐỔI CỜ KHÔNG PHẢI LÀ BÁO. Đây từng là đường chuyển người duy nhất
+        # trong tệp chỉ UPDATE rồi thôi: bình luận nằm trong hộp thư chờ ai
+        # đó tình cờ mở, và vòng canh SLA chuyển giao không bao giờ mở lượt
+        # đo — nó tìm đúng sự kiện `conversation.escalated`
+        # (agent/omnichannel/sla/sla_chuyen_giao.py) mà đường này không ghi.
+        #
+        # TRƯỚC bước ẩn bên dưới: bước ấy gọi ra Graph, chậm và có thể hỏng;
+        # người trực phải biết có bình luận dù việc ẩn ra sao.
+        await db.log_event("conversation.escalated", ref_id=cid, reason=LY_DO_BINH_LUAN)
+        await thong_bao_noi_bo.bao_ai_chuyen_giao(cid, ly_do=LY_DO_BINH_LUAN)
     meta = msg.meta or {}
     if not meta.get("co_sdt") or await che_do_an_binh_luan(msg.account_id) != "bat":
         return
@@ -605,19 +623,11 @@ async def handle_inbound(msg: InboundMessage) -> None:
     #
     # Đặt cờ `escalated` luôn: nếu hội thoại chưa được đánh dấu (ví dụ quyền
     # bị app khác giành, không đi qua đường chuyển người của ta) thì đây là
-    # lần duy nhất hệ thống biết được điều đó.
-    #
-    # KHÔNG đụng hội thoại đã giải quyết: ghi `status='escalated'` lên một
-    # hội thoại `state='resolved'` là trạng thái lai — hộp thư coi nó đã
-    # xong, còn hàng chờ người coi nó đang chờ, và không đường nào dọn nó
-    # (rà soát 16.11.2026). Đã `human` thì cũng không cần ghi lại.
+    # lần duy nhất hệ thống biết được điều đó — nên phải BÁO, không chỉ đổi
+    # cờ. Hội thoại đã giải quyết thì mở lại trước. Xem hàm bên dưới.
     if (msg.meta or {}).get("standby"):
-        await db.execute(
-            "UPDATE conversations SET status = 'escalated', mode = 'human', "
-            "version = version + 1, updated_at = now() "
-            "WHERE id = $1 AND mode <> 'human' "
-            "AND state NOT IN ('resolved', 'closed')", cid,
-        )
+        await _giao_nguoi_tin_standby(
+            cid, conv, getattr(ingested, "conversation_state", None))
         return
 
     # BÌNH LUẬN dưới bài đăng: lưu, chuyển người, ẩn nếu có SĐT.
@@ -903,6 +913,53 @@ async def _giao_nguoi_tin_nhom(cid: uuid.UUID, conv: dict, state: str | None) ->
         return
     await db.log_event("conversation.escalated", ref_id=cid, reason=LY_DO_TIN_NHOM)
     await thong_bao_noi_bo.bao_ai_chuyen_giao(cid, ly_do=LY_DO_TIN_NHOM)
+
+
+LY_DO_STANDBY = ("Khách nhắn khi nhân viên đang phụ trách ở hộp thư Trang (Messenger) — "
+                 "AI đứng ngoài, cần nhân viên xem.")
+
+
+async def _giao_nguoi_tin_standby(cid: uuid.UUID, conv: dict, state: str | None) -> None:
+    """
+    Tin `standby`: giao người (`escalated`) VÀ báo nhân viên; AI đứng ngoài.
+
+    Cùng khuôn với `_giao_nguoi_tin_nhom`. Trước bản này nhánh standby chỉ
+    chạy một câu UPDATE rồi `return`, và hỏng im lặng ở hai chỗ:
+
+    * Hội thoại ĐÃ GIẢI QUYẾT: câu UPDATE không khớp dòng nào (chốt `state
+      NOT IN` bên dưới), còn `return` thì đứng TRƯỚC nhánh mở lại của luồng
+      thường. Khách nhắn lại mà hội thoại vẫn "đã xong" — không mở lại,
+      không vào hàng chờ người, không ai được báo. Nay mở một lượt mới bằng
+      đúng hàm mở lại của luồng thường (chu kỳ SLA mới) rồi mới giao người.
+    * Hội thoại đang ở tay AI (`auto`/`assist`): đổi cờ mà không ghi sự kiện
+      `conversation.escalated`, nên không ai được báo và SLA chuyển giao
+      không mở lượt đo.
+
+    CHỐT `state NOT IN ('resolved', 'closed')` VẪN GIỮ, có chủ ý (rà soát
+    16.11.2026): ghi `status='escalated'` lên một hội thoại còn đóng là
+    trạng thái lai — hộp thư coi nó đã xong, hàng chờ người coi nó đang chờ,
+    và không đường nào dọn nó. Mở lại TRƯỚC rồi mới UPDATE nên chốt này chỉ
+    còn chặn ca hàm mở lại không mở được.
+
+    KHÔNG giành lại thread control với Meta: standby nghĩa là người thật
+    đang trả lời khách ở Page Inbox, giành quyền là cắt ngang họ. Và KHÔNG
+    xét điểm CSAT như luồng thường: nhánh ấy tự gửi câu cảm ơn, mà standby
+    là lúc máy không được tự nói với khách — con số khách nhắn lúc này để
+    NGƯỜI đọc.
+    """
+    if conv.get("status") == "closed" or state == "resolved":
+        await giai_quyet.mo_lai_neu_da_giai_quyet(cid)
+    doi = await db.fetchrow(
+        "UPDATE conversations SET status = 'escalated', mode = 'human', "
+        "version = version + 1, updated_at = now() "
+        "WHERE id = $1 AND mode <> 'human' AND state NOT IN ('resolved', 'closed') "
+        "RETURNING id", cid)
+    # Người đã cầm rồi (ca thường gặp: ta chuyển người, khách nhắn tiếp cho
+    # nhân viên) thì không báo lại ở mỗi tin — họ đang làm.
+    if doi is None:
+        return
+    await db.log_event("conversation.escalated", ref_id=cid, reason=LY_DO_STANDBY)
+    await thong_bao_noi_bo.bao_ai_chuyen_giao(cid, ly_do=LY_DO_STANDBY)
 
 
 async def adapter_bao_nguoi(msg: InboundMessage, cid: uuid.UUID, *, bao_khach: bool = True) -> None:

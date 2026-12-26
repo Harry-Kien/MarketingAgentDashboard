@@ -72,6 +72,15 @@ GOI: dict[str, tuple[int, int, int]] = {
     "khong_gioi_han": (0, 0, 0),
 }
 
+# Gói đặt cho cửa hàng NHẬP từ máy cũ khi `.env` máy cũ không khai gói. Máy
+# một-cửa-hàng không có GOI_* nên đang chạy không giới hạn; để nó rơi về hạn
+# mức dùng thử của mẫu (200 hội thoại AI/tháng) là cửa hàng thật chuyển giữa
+# tháng hết lượt ngay lần khởi động đầu, AI chuyển người MỌI khách mới. Cùng ý
+# với hạn dùng: cửa hàng nhập không có hạn cho tới khi người vận hành gõ
+# `gia_han` (docs/deployment/trien-khai-saas.md). Siết lại là việc CÓ CHỦ Ý:
+# `cua_hang goi <mã> <gói>`.
+GOI_SAU_NHAP = "khong_gioi_han"
+
 # Mã đi thẳng vào TÊN role/CSDL/container — định danh SQL không tham số hoá
 # được, nên chặn ở đây bằng danh sách ký tự cho phép, không bằng thoát chuỗi.
 _MA = re.compile(r"^[a-z0-9]{3,20}$")
@@ -550,6 +559,10 @@ def cau_hinh_nhap(cau_hinh: dict[str, str], *, co_gcp: bool, co_erp_vps: bool,
         ra["ERPNEXT_URL"] = ERP_URL_NOI_BO
     if dien_tap:
         ra.update(_DIEN_TAP)
+    # `GOI_CUOC=` rỗng trên máy cũ nghĩa là KHÔNG khai gói. Mang dòng rỗng ấy
+    # sang là đè mất gói `nhap` đặt sẵn (GOI_SAU_NHAP) bằng một tên trống.
+    if not ra.get("GOI_CUOC", "").strip():
+        ra.pop("GOI_CUOC", None)
     return ra
 
 
@@ -714,9 +727,13 @@ class MatPhang:
     # --- lệnh ---
     def _chuan_bi(self, ma: str, ten_mien: str, gcp_khoa: Path | None,
                   them_env: dict[str, str] | None = None, *, noi_cong: bool = False,
-                  nhan_env: str = _NHAN_MAY_CU) -> Path:
+                  nhan_env: str = _NHAN_MAY_CU, goi_nen: str | None = None) -> Path:
         """
         CSDL + role + thư mục cấu hình của một cửa hàng MỚI. Chưa bật container.
+
+        `goi_nen`: gói đặt vào .env TRƯỚC khi gộp `them_env` (None = giữ gói
+        dùng thử của mẫu, đúng cho `tao`). Đặt trước chứ không sau để GOI_* mà
+        cấu hình mang theo CÓ khai vẫn thắng — `nhap` chỉ lấp chỗ máy cũ để trống.
 
         `noi_cong` chỉ bật cho cửa hàng tạo mới. Cửa hàng NHẬP từ máy cũ mang
         theo Trang đã nối bằng ứng dụng riêng của nó; tự đổi sang ứng dụng
@@ -737,6 +754,8 @@ class MatPhang:
         noi = self.thu_muc / ma
         noi.mkdir(parents=True, exist_ok=False)
         for ten_tep, noi_dung in sinh_tep(ma, ten_mien, bi_mat, gcp=gcp).items():
+            if ten_tep == ".env" and goi_nen:
+                noi_dung = dat_goi_env(noi_dung, goi_nen)
             if ten_tep == ".env" and them_env:
                 noi_dung = gop_env(noi_dung, them_env, nhan=nhan_env)
             (noi / ten_tep).write_text(noi_dung, encoding="utf-8", newline="\n")
@@ -826,7 +845,7 @@ class MatPhang:
             # ERP TRƯỚC cửa hàng: hỏng ở đây thì chưa có gì của cửa hàng để dọn.
             if manifest.get("erp") and not khong_erp:
                 erp.nhap(tam / "erp")
-            noi = self._chuan_bi(ma, ten_mien, gcp_khoa, them_env=them)
+            noi = self._chuan_bi(ma, ten_mien, gcp_khoa, them_env=them, goi_nen=GOI_SAU_NHAP)
             try:
                 return self._nhap_csdl_va_bat(ma, ten, ten_mien, noi, tam, manifest, dien_tap)
             except BaseException:
@@ -873,6 +892,12 @@ class MatPhang:
                              "thiếu dữ liệu, KHÔNG bật cửa hàng.")
 
         self._dang_ky(ma, ten, ten_mien)
+        # Sổ mặc định ghi 'dung_thu' — đúng cho `tao`, sai cho cửa hàng nhập.
+        # Ghi ĐÚNG gói .env của nó đang mang: `liet_ke` đọc sổ, và sổ nói
+        # dung_thu cho một cửa hàng không giới hạn là người vận hành tính sai.
+        goi = doc_env_cua_hang(noi / ".env").get("GOI_CUOC") or GOI_SAU_NHAP
+        self.sql(CSDL_DIEU_KHIEN, f"UPDATE cua_hang SET goi = {_q(goi)}, "
+                                  f"cap_nhat_luc = now() WHERE ma = {_q(ma)};")
         # Tạo container + volume nhưng CHƯA chạy: tệp dữ liệu phải nằm sẵn
         # trong volume trước lần khởi động đầu, không thì app nạp danh mục
         # mẫu và ghi đè dấu "đã nạp" của tri thức.
@@ -894,7 +919,7 @@ class MatPhang:
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", cwd=noi)
         self._cho_khoe(ma, giay=300)
         self._ghi_caddy()
-        return {**manifest, "so_tin_da_nhap": so_tin, "dien_tap": dien_tap}
+        return {**manifest, "so_tin_da_nhap": so_tin, "dien_tap": dien_tap, "goi": goi}
 
     def _cho_khoe(self, ma: str, giay: int = 120) -> None:
         """Chờ container app báo healthy — migration chạy lần đầu mất vài giây."""
@@ -963,16 +988,33 @@ class MatPhang:
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", cwd=noi)
         self._cho_khoe(ma, giay=300)        # 300 như `nhap`: migration trên CSDL có dữ liệu
 
-    def doi_goi(self, ma: str, goi: str) -> None:
+    def doi_goi(self, ma: str, goi: str) -> bool:
+        """
+        Ghi gói vào .env và sổ. Trả True nếu ĐÃ dựng lại app để áp ngay.
+
+        Cửa hàng không ở trạng thái `chay` thì chỉ ghi, KHÔNG `up`: dựng lại
+        là BẬT container. Cửa hàng bị dừng vì hết ân hạn sẽ chạy ngầm trở lại
+        và gửi nốt tin tồn trong khi sổ vẫn ghi tạm dừng, Caddy không trỏ tới,
+        `quet_han` bỏ qua nó — cùng lý do `_dung_lai` và `cong_noi` từ chối.
+        Khác hai lệnh ấy, ở đây KHÔNG từ chối: nâng gói cho khách vừa đóng tiền
+        rồi mới `gia_han` là thứ tự tự nhiên, và `gia_han`/`chay` dựng container
+        từ .env hiện có nên gói mới có hiệu lực đúng lúc cửa hàng chạy lại.
+        """
         kiem_ma(ma)
+        trang_thai = next((c["trang_thai"] for c in self.danh_sach() if c["ma"] == ma), None)
+        if trang_thai is None:
+            raise LoiCuaHang(f"Không có cửa hàng {ma} — xem `cua_hang liet_ke`.")
         tep = self.thu_muc / ma / ".env"
         tep.write_text(dat_goi_env(tep.read_text(encoding="utf-8"), goi),
                        encoding="utf-8", newline="\n")
         self.sql(CSDL_DIEU_KHIEN, f"UPDATE cua_hang SET goi = {_q(goi)}, "
                                   f"cap_nhat_luc = now() WHERE ma = {_q(ma)};")
+        if trang_thai != "chay":
+            return False
         # Hạn mức đọc từ .env lúc khởi động — phải dựng lại container để áp.
         self.docker("compose", "-p", f"cskh-{ma}", "up", "-d", "--force-recreate", "app",
                     cwd=self.thu_muc / ma)
+        return True
 
     # --- hạn dùng (scripts/deployment/han_goi.py) ---
     def _ghi_han(self, ma: str, het_han: date | None) -> None:
@@ -1203,6 +1245,11 @@ class MatPhang:
         return mk
 
     def sao_luu(self, ma: str) -> Path:
+        """
+        Chỉ trả tệp bản CSDL — KHÔNG nói volume dữ liệu có sao lưu được không.
+        Việc nào sắp PHÁ dữ liệu (như `xoa`) phải gọi `sao_luu_day_du` và đọc
+        cờ `du_lieu`; dùng hàm này ở đó là đúng lỗi đã sửa 26.12.2026.
+        """
         return self.sao_luu_day_du(ma)["tep"]
 
     def sao_luu_day_du(self, ma: str) -> dict:
@@ -1513,7 +1560,19 @@ class MatPhang:
         kiem_ma(ma)
         if xac_nhan != ma:
             raise LoiCuaHang("Gõ lại đúng mã cửa hàng ở --xac-nhan để xoá.")
-        ban = self.sao_luu(ma)          # sao lưu hỏng thì nổ ở đây, chưa xoá gì
+        kq = self.sao_luu_day_du(ma)    # pg_dump hỏng thì nổ ở đây, chưa xoá gì
+        if not kq["du_lieu"]:
+            # `sao_luu_day_du` cố ý KHÔNG ném khi tar volume hỏng: với lượt sao
+            # lưu hằng đêm, có bản CSDL vẫn hơn không có gì. Ở đây thì khác —
+            # dòng kế tiếp là `down -v`, và volume là nơi DUY NHẤT giữ ảnh
+            # khách gửi, tri thức, danh mục, phiên Zalo. Chỉ nhìn `tep` (bản
+            # CSDL) rồi xoá là mất hẳn nửa còn lại mà lệnh vẫn in "Đã xoá".
+            raise LoiCuaHang(
+                f"sao lưu volume dữ liệu của {ma} KHÔNG trọn ({kq['du_lieu_ghi']}) — CHƯA xoá "
+                f"gì. Bản CSDL đã có ở {kq['tep']}, nhưng ảnh khách gửi, tri thức, danh mục và "
+                "phiên Zalo chỉ nằm trong volume: xoá lúc này là mất hẳn. Sửa nguyên nhân "
+                f"(image còn không? `cua_hang sao_luu {ma}` phải báo `dữ liệu: có`) rồi chạy lại.")
+        ban = kq["tep"]
         noi = self.thu_muc / ma
         self.docker("compose", "-p", f"cskh-{ma}", "down", "-v", cwd=noi)
         self.sql("postgres", f"DROP DATABASE IF EXISTS ch_{ma} WITH (FORCE);")
@@ -1947,6 +2006,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"{kq['so_tin_da_nhap']}/{kq['so_tin']} tin, {kq['so_khach']} khách, "
                   f"ERP: {'có' if kq.get('erp') and not ts.khong_erp else 'không'}"
                   + (" — CHẾ ĐỘ DIỄN TẬP (không vòng nền)" if kq["dien_tap"] else ""))
+            # Nói ra gói: cửa hàng nhập KHÔNG nhận gói dùng thử như `tao`, và
+            # người vận hành phải biết mình còn một việc nếu muốn tính tiền.
+            print(f"Gói: {kq['goi']} — cửa hàng nhập giữ gói của máy cũ; máy cũ không khai thì "
+                  f"{GOI_SAU_NHAP}, KHÔNG phải dùng thử. Đổi gói: `cua_hang goi {ts.ma} <gói>`.")
             _in_loi_nhac(ts.ma, ts.ten_mien, mp, sau_nhap=True)
         elif ts.lenh == "erp":
             return _lenh_erp(mp, ts)
@@ -2001,10 +2064,15 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"{ts.lenh}: {ts.ma} xong")
         elif ts.lenh == "goi":
-            mp.doi_goi(ts.ma, ts.ten_goi)
+            da_dung_lai = mp.doi_goi(ts.ma, ts.ten_goi)
             k, nv, ai = GOI[ts.ten_goi]
             print(f"{ts.ma}: gói {ts.ten_goi} — {k or '∞'} kênh, {nv or '∞'} nhân viên, "
-                  f"{ai or '∞'} hội thoại AI/tháng. Đã dựng lại app.")
+                  f"{ai or '∞'} hội thoại AI/tháng. "
+                  + ("Đã dựng lại app." if da_dung_lai else
+                     "Cửa hàng đang tạm dừng nên KHÔNG bật lại container: gói đã ghi vào .env "
+                     "và sổ, có hiệu lực khi cửa hàng được bật lại — "
+                     f"`cua_hang gia_han {ts.ma} …` nếu dừng vì hết hạn, hoặc "
+                     f"`cua_hang chay {ts.ma}`."))
         elif ts.lenh == "gia_han":
             moi = mp.gia_han(ts.ma, thang=ts.thang, den=ts.den)
             print(f"{ts.ma}: " + (f"dùng tới hết {moi:%d/%m/%Y}" if moi else "không có hạn dùng"))
@@ -2030,7 +2098,17 @@ def main(argv: list[str] | None = None) -> int:
                 raise LoiCuaHang("Chỉ rõ mã cửa hàng hoặc --tat-ca.")
             van_de = []
             for ma in ds:
-                kq = mp.sao_luu_day_du(ma)
+                # Bọc TỪNG cửa hàng: cron chạy `--tat-ca`, và một cửa hàng hỏng
+                # (pg_dump rỗng, đĩa đầy lúc ghi) mà ném ra ngoài vòng lặp thì
+                # mọi cửa hàng xếp sau nó không có bản đêm ấy — và nhánh báo ở
+                # dưới không bao giờ chạy. OSError cũng bắt: đĩa đầy là kiểu
+                # hỏng thật nhất của một lượt sao lưu.
+                try:
+                    kq = mp.sao_luu_day_du(ma)
+                except (LoiCuaHang, OSError) as exc:
+                    print(f"{ma}: HỎNG — {exc}", file=sys.stderr)
+                    van_de.append(f"{ma}: KHÔNG có bản sao lưu — {exc}"[:300])
+                    continue
                 print(f"{ma}: {kq['tep']} (đã mã hoá) · dữ liệu: "
                       f"{'có' if kq['du_lieu'] else 'HỎNG'} ({kq['du_lieu_ghi']}) · ngoài máy: "
                       f"{kq['ngoai_ghi']}")

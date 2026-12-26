@@ -35,10 +35,14 @@ Hai lý do, cả hai đều thật:
 """
 from __future__ import annotations
 
+import logging
+import math
 from typing import Any, NamedTuple
 
-from agent import db
+from agent import db, runtime
 from agent.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class HoSo(NamedTuple):
@@ -49,6 +53,51 @@ class HoSo(NamedTuple):
     tran_chi_phi: float
 
 
+# Giá trị hỏng đã cảnh báo rồi — hàm dưới chạy ở MỖI tin khách, ghi lại mỗi
+# lần là chôn nhật ký dưới cùng một dòng.
+_DA_CANH_BAO: set[tuple[str, str]] = set()
+
+
+def _so_dang_chay(khoa: str, lui: float, *, hop_le) -> float:
+    """
+    Một con số trong `runtime.STATE`, hoặc `.env` nếu nó hỏng.
+
+    Không ném: hàm này chạy trên đường xử lý tin khách, và một dòng
+    `cau_hinh_agent` sửa tay thành chuỗi lạ mà ném ở đây là mọi tin khách
+    chết theo. Nhưng cũng không nhận bừa — ngưỡng 1,5 là chuyển người tất
+    cả, trần 0 là không hội thoại nào được trả lời.
+    """
+    gt = runtime.STATE.get(khoa, lui)
+    if (isinstance(gt, (int, float)) and not isinstance(gt, bool)
+            and math.isfinite(gt) and hop_le(float(gt))):
+        return float(gt)
+    dau = (khoa, repr(gt))
+    if dau not in _DA_CANH_BAO:
+        _DA_CANH_BAO.add(dau)
+        logger.warning(
+            "Cấu hình %s đang lưu là %r — ngoài miền hợp lệ. Dùng %s từ .env.",
+            khoa, gt, lui)
+    return lui
+
+
+def toan_cuc() -> tuple[float, float]:
+    """
+    (ngưỡng tự tin, trần chi phí mỗi hội thoại) ĐANG CHẠY.
+
+    Đọc từ `runtime.STATE`, KHÔNG đọc thẳng `settings`. Đọc `settings` thì hai
+    ô nhập trên dashboard thành đồ trang trí: bấm được, ghi được xuống CSDL,
+    hiện "khác mặc định" — mà agent vẫn chạy con số trong `.env`. Cùng lỗi đã
+    vá cho trần ngày ở `ngan_sach.tran()`; hai khoá này bị sót.
+    """
+    return (
+        _so_dang_chay("confidence_floor", float(settings.confidence_floor),
+                      hop_le=lambda so: 0.0 <= so <= 1.0),
+        _so_dang_chay("max_cost_per_conversation",
+                      float(settings.max_cost_per_conversation),
+                      hop_le=lambda so: so > 0.0),
+    )
+
+
 def mac_dinh() -> HoSo:
     """
     Hồ sơ khi kênh chưa gán gì — đúng hành vi trước khi có khối này.
@@ -57,10 +106,10 @@ def mac_dinh() -> HoSo:
     không cần rẽ nhánh `if ho_so is None` ở mọi chỗ dùng. Rẽ nhánh ở nhiều
     chỗ là chỗ để một nhánh bị quên.
     """
+    nguong, tran = toan_cuc()
     return HoSo(
         id=None, ten="Mặc định", huong_dan="",
-        nguong_tu_tin=float(settings.confidence_floor),
-        tran_chi_phi=float(settings.max_cost_per_conversation),
+        nguong_tu_tin=nguong, tran_chi_phi=tran,
     )
 
 
@@ -71,8 +120,7 @@ def siet(dong: dict[str, Any]) -> HoSo:
     Đây là chỗ ràng buộc "chỉ được siết" thành mã. Đọc thẳng giá trị trong
     CSDL mà dùng là để một ô nhập trên dashboard nới được lưới an toàn.
     """
-    toan_cuc_nguong = float(settings.confidence_floor)
-    toan_cuc_tran = float(settings.max_cost_per_conversation)
+    toan_cuc_nguong, toan_cuc_tran = toan_cuc()
 
     nguong = dong.get("nguong_tu_tin")
     tran = dong.get("tran_chi_phi")

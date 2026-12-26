@@ -302,6 +302,149 @@ def test_standby_khong_ghi_escalated_len_hoi_thoai_da_giai_quyet():
     assert "mode <> 'human' AND state NOT IN ('resolved', 'closed')" in cuoi
 
 
+# Chốt soi chuỗi ở trên chỉ nói "không ghi `escalated` lên hội thoại đã đóng".
+# Nó vẫn xanh trong lúc nhánh standby `return` trước nhánh mở lại — tức khách
+# nhắn lại vào hội thoại đã giải quyết thì tin nằm im, không mở lại, không
+# báo ai. Ba ca dưới canh HÀNH VI trên Postgres thật; bản không cần CSDL nằm
+# ở tests/unit/omnichannel/test_standby_mo_lai.py.
+
+def _dua_tin_vao(app, tk: str, cid: str | None, text: str, *, ref: str | None = None,
+                 **meta) -> None:
+    """Đưa một tin qua `handle_inbound` THẬT, vào đúng hội thoại `cid` (hoặc `ref` mới)."""
+    from datetime import datetime, timezone
+
+    from agent.channels.base import InboundMessage
+    from agent.omnichannel.inbox import xu_ly_tin_vao
+
+    hk = (_mot(app, "SELECT channel, external_id, customer_ref, customer_name "
+                    "FROM conversations WHERE id = $1::uuid", cid) if cid else None)
+
+    async def chay():
+        await xu_ly_tin_vao.handle_inbound(InboundMessage(
+            account_id=UUID(tk),
+            channel=hk["channel"] if hk else "webchat",
+            conversation_ref=hk["external_id"] if hk else str(ref),
+            customer_ref=(hk["customer_ref"] if hk else f"khach-{ref}") or "khach",
+            customer_name=(hk["customer_name"] if hk else "Chị Hoa") or "Khách",
+            text=text, dedupe_key=f"kt:{uuid4()}",
+            received_at=datetime.now(timezone.utc), meta=dict(meta)))
+    _sql(app, chay)
+
+
+def _so_su_kien_chuyen_nguoi(app, cid: str) -> int:
+    return int(_mot(app, "SELECT count(*) n FROM events WHERE kind = 'conversation.escalated' "
+                         "AND ref_id = $1::uuid", cid)["n"])
+
+
+def test_standby_vao_hoi_thoai_da_giai_quyet_thi_mo_lai_giao_nguoi_va_bao(
+        app_that, monkeypatch):
+    bao = _ghi_bao(monkeypatch)
+    qt = _quan_tri_vao(app_that)
+    tk = _kenh_webchat(qt)
+    _khach(app_that, tk)("cần tư vấn")
+    cid = _hoi_thoai_cua(app_that, tk)
+    assert qt.post(f"/api/inbox/conversations/{cid}/giai-quyet").status_code == 200
+    assert _mot(app_that, "SELECT state FROM conversations WHERE id = $1::uuid",
+                cid)["state"] == "resolved"
+    su_kien_truoc, bao_truoc = _so_su_kien_chuyen_nguoi(app_that, cid), len(bao)
+
+    _dua_tin_vao(app_that, tk, cid, "shop ơi em hỏi thêm", standby=True)
+
+    hk = _mot(app_that, "SELECT state, status, mode FROM conversations WHERE id = $1::uuid", cid)
+    assert (hk["state"], hk["status"], hk["mode"]) == ("open", "escalated", "human"), (
+        "khách nhắn lại qua standby mà hội thoại không mở lại / không sang chờ người")
+    assert _so_su_kien_chuyen_nguoi(app_that, cid) == su_kien_truoc + 1, (
+        "thiếu sự kiện conversation.escalated — SLA chuyển giao không mở lượt đo")
+    assert len(bao) == bao_truoc + 1, "mở lại qua standby mà không báo nhân viên"
+
+    # Tin standby tiếp theo: người đã cầm, không báo lại, không thêm sự kiện.
+    _dua_tin_vao(app_that, tk, cid, "alo shop", standby=True)
+    assert _so_su_kien_chuyen_nguoi(app_that, cid) == su_kien_truoc + 1
+    assert len(bao) == bao_truoc + 1
+
+
+def test_standby_day_hoi_thoai_dang_o_tay_ai_sang_cho_nguoi_thi_bao(app_that, monkeypatch):
+    bao = _ghi_bao(monkeypatch)
+    qt = _quan_tri_vao(app_that)
+    tk = _kenh_webchat(qt)
+    _khach(app_that, tk)("alo")
+    cid = _hoi_thoai_cua(app_that, tk)
+    _mot(app_that, "UPDATE conversations SET mode = 'auto', status = 'auto' "
+                   "WHERE id = $1::uuid RETURNING 1", cid)
+    _mot(app_that, "UPDATE thong_bao SET da_doc_luc = now() WHERE conversation_id = $1::uuid "
+                   "AND da_doc_luc IS NULL RETURNING 1", cid)
+    su_kien_truoc, bao_truoc = _so_su_kien_chuyen_nguoi(app_that, cid), len(bao)
+
+    _dua_tin_vao(app_that, tk, cid, "em nhắn chị nhân viên ạ", standby=True)
+
+    hk = _mot(app_that, "SELECT status, mode FROM conversations WHERE id = $1::uuid", cid)
+    assert (hk["status"], hk["mode"]) == ("escalated", "human")
+    assert _so_su_kien_chuyen_nguoi(app_that, cid) == su_kien_truoc + 1
+    assert len(bao) == bao_truoc + 1
+
+
+def test_binh_luan_moi_ghi_su_kien_chuyen_nguoi_va_bao_dung_mot_lan(app_that, monkeypatch):
+    """
+    Bình luận dưới bài đăng: trước đây chỉ đổi cờ. Không có sự kiện
+    `conversation.escalated` thì `sla_chuyen_giao._SQL_MO_LUOT` không bao giờ
+    mở lượt đo cho hội thoại ấy.
+    """
+    bao = _ghi_bao(monkeypatch)
+    qt = _quan_tri_vao(app_that)
+    tk = _kenh_webchat(qt)
+    ref = f"cmt:{uuid4().hex}"
+
+    _dua_tin_vao(app_that, tk, None, "giá bao nhiêu shop", ref=ref,
+                 loai="binh_luan", comment_id=ref[4:])
+
+    cid = _hoi_thoai_cua(app_that, tk)
+    hk = _mot(app_that, "SELECT status, mode FROM conversations WHERE id = $1::uuid", cid)
+    assert (hk["status"], hk["mode"]) == ("escalated", "human")
+    assert _so_su_kien_chuyen_nguoi(app_that, cid) == 1
+    assert len(bao) == 1, "bình luận mới mà không báo nhân viên"
+
+    # Tin nữa vào CÙNG hội thoại (người đã được báo, đang chờ họ): không báo lại.
+    _dua_tin_vao(app_that, tk, cid, "shop ơi", loai="binh_luan", comment_id=ref[4:])
+    assert _so_su_kien_chuyen_nguoi(app_that, cid) == 1
+    assert len(bao) == 1
+
+
+@pytest.mark.parametrize("trang_thai,duoc_gui_lai", [
+    ("dead", True), ("cancelled", True), ("failed", True), ("draft", True),
+    ("queued", False), ("sending", False), ("sent", False),
+    ("delivered", False), ("read", False),
+])
+def test_tra_loi_rieng_binh_luan_chi_dem_tin_da_hoac_dang_toi_khach(
+        app_that, trang_thai, duoc_gui_lai):
+    """
+    Tin trả lời riêng đã `dead` (token hết hạn) không được khoá vĩnh viễn
+    bình luận; tin đang chờ gửi / thử lại (`queued`) thì PHẢI khoá. Chạy câu
+    SQL thật trên bảng `messages` thật, với đủ tập giá trị của CHECK
+    `messages_delivery_status_check`.
+    """
+    from agent.omnichannel.outbox import cua_so_gui
+
+    qt = _quan_tri_vao(app_that)
+    tk = _kenh_webchat(qt)
+    ref = f"cmt:{uuid4().hex}"
+    _dua_tin_vao(app_that, tk, None, "giá bao nhiêu shop", ref=ref,
+                 loai="binh_luan", comment_id=ref[4:])
+    cid = _hoi_thoai_cua(app_that, tk)
+    _mot(app_that,
+         "INSERT INTO messages (conversation_id, role, content, delivered, direction, "
+         "delivery_status) VALUES ($1::uuid, 'staff', 'Dạ shop inbox chị ạ', $3, 'outbound', $2) "
+         "RETURNING id", cid, trang_thai, trang_thai in ("sent", "delivered", "read"))
+
+    async def xet():
+        return await cua_so_gui.xet_tin_nhan_vien(UUID(cid))
+    qd = _sql(app_that, xet)
+    if duoc_gui_lai:
+        assert "trả lời riêng" not in qd.ly_do, (
+            f"tin {trang_thai} chưa tới khách mà khoá luôn bình luận: {qd.ly_do}")
+    else:
+        assert not qd.duoc and "một lần" in qd.ly_do
+
+
 # ------------------------------------------------------------------ 4. đổi chế độ theo kênh
 
 def test_doi_che_do_ngoai_kenh_bi_404_ca_route_lan_service(app_that):

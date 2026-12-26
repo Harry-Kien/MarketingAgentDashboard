@@ -179,7 +179,11 @@ async def _thi_hanh_huy_don(dx: dict, nguoi: dict) -> KetQuaThiHanh:
         kq = await thao_tac_don.huy_don(oid, actor=_ten(nguoi), conversation_id=dx["conversation_id"])
     except thao_tac_don.LoiThaoTacDon as exc:
         return False, {}, exc.thong_diep, None
-    if kq.get("da_huy_tu_truoc"):
+    # Đơn đã huỷ từ trước mà lần này KHÔNG bù được gì thì đúng là không thi
+    # hành. Nhưng `huy_don` chạy lại phần hậu huỷ: nếu lần trước hỏng giữa
+    # chừng, lần này vừa trả nốt hàng về kho — báo "không thi hành" khi ấy là
+    # nói ngược việc vừa xảy ra.
+    if kq.get("da_huy_tu_truoc") and not kq.get("da_tra_kho"):
         return False, kq, "Đơn đã huỷ từ trước — không thi hành lần nữa.", None
     # Đề xuất khác còn chờ trên chính đơn này (vd. duyệt đơn) hết nghĩa.
     await uy_quyen.dong_theo_don(oid, "huy", boi=_ten(nguoi))

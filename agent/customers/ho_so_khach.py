@@ -40,6 +40,7 @@ quên đường xoá là tạo ra một kho dữ liệu ngoài tầm kiểm soá
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any
 
@@ -49,6 +50,11 @@ from agent.channels.base import la_ref_nhom
 # Bao nhiêu mẩu ghi nhớ được nhét vào ngữ cảnh. Quá nhiều thì loãng và tốn
 # token; quá ít thì quên mất điều khách vừa nói tuần trước.
 SO_GHI_NHO_TOI_DA = 8
+
+# Mẩu BỀN — loại da và điều khách nói về an toàn (mang thai, dị ứng...) — có
+# chỗ riêng, không tranh chỗ với mẩu hành động. Xem `_xep`. Phải nhỏ hơn
+# `SO_GHI_NHO_TOI_DA` để mẩu bền luôn lọt trọn vào ngữ cảnh.
+SO_GHI_NHO_BEN_TOI_DA = 6
 
 # Loại mẩu, xếp theo mức đáng tin. `hanh_dong` suy ra từ việc đã xảy ra nên
 # chắc chắn; `agent_ghi` là điều agent nghe được, kém chắc hơn.
@@ -119,6 +125,80 @@ _LUU_Y_LAU_DAI = (
 )
 
 
+_GHI_CHU_BEN = frozenset(ghi_chu for _, ghi_chu in _LUU_Y_LAU_DAI)
+
+_UU_TIEN_NGUON = {"hanh_dong": 3, "don_hang": 3, "khach_noi": 2, "agent_ghi": 1}
+
+
+def _la_mau_ben(mau: dict) -> bool:
+    nd = str(mau.get("noi_dung") or "")
+    return nd in _GHI_CHU_BEN or nd.startswith("Loại da:")
+
+
+def _xep(mau: list[dict]) -> list[dict]:
+    """
+    Mẩu bền đứng đầu và không bị mẩu hành động đẩy ra.
+
+    Bản trước xếp chung một hàng theo nguồn rồi cắt đuôi: mỗi lượt
+    `goi_y_san_pham(nhu_cau=...)` khác chữ là một mẩu "hành động" mới đứng
+    trên lời khách. Sau sáu lượt, "đang mang thai" rơi khỏi prompt; sau mười
+    sáu, nó bị xoá khỏi CSDL — đúng điều duy nhất không được phép quên.
+    """
+    theo_tin = sorted(
+        mau,
+        key=lambda m: (_UU_TIEN_NGUON.get(m.get("nguon", ""), 0), m.get("luc", "")),
+        reverse=True,
+    )
+    ben = [m for m in theo_tin if _la_mau_ben(m)][:SO_GHI_NHO_BEN_TOI_DA]
+    khac = [m for m in theo_tin if not _la_mau_ben(m)]
+    return ben + khac
+
+
+# Từ đứng chen giữa từ phủ định và điều được nói: "không HỀ BỊ dị ứng".
+_DEM_PHU_DINH = r"(?:(?:hề|có|bị|phải|đang|từng|gây|là)\s+)*"
+_PHU_DINH = r"(?<!\w)(?:không|ko|hông|chưa|chẳng|chả|đâu)\s+" + _DEM_PHU_DINH
+# Đuôi câu hỏi: "... kích ứng không shop", "... dị ứng da không ạ".
+_DUOI_HOI = (
+    r"(?:\s+\S+)?\s+(?:không|ko|hông|chưa)"
+    r"(?:\s+(?:ạ|a|shop|sốp|ad|em|chị|anh|bạn|nhỉ|vậy|thế|hả|ơi|nha|nhé))*\s*$"
+)
+# Người được nhắc tới không phải khách: "mẹ em đang mang thai".
+_NGUOI_KHAC = re.compile(
+    r"(?<!\w)(?:mẹ|vợ|bạn|bạn gái|người yêu|bà xã|em gái|chị gái|con gái|"
+    r"chị dâu|em dâu)\s+(?:của\s+)?(?:em|anh|chị|mình|tôi|tui|tớ)(?!\w)"
+)
+
+
+def _khach_khang_dinh(low: str, khoa: str, *, xet_cau_hoi: bool = True) -> bool:
+    """
+    Khách có NÓI VỀ MÌNH điều `khoa` không — hay chỉ hỏi, phủ định, kể về
+    người khác.
+
+    Bản trước so chuỗi con: "sản phẩm này có gây kích ứng không shop?" thành
+    "Khách từng nói da bị kích ứng", rồi nằm trong prompt mọi lần sau. Thà bỏ
+    sót còn hơn ghi sai: lưới ④ vẫn soi tin hiện tại, còn một mẩu sai trong hồ
+    sơ thì đi theo khách mãi mà họ không biết hệ thống đang tin điều gì.
+
+    Xét từng mệnh đề (cắt ở dấu câu), vì "em bị dị ứng cồn, dùng được không?"
+    là một lời khẳng định đứng trước một câu hỏi.
+    """
+    # Khớp TRỌN TỪ. So chuỗi con thì "kem này hợp da không shop" chứa "da
+    # khô" (+ "ng") và mọi khách hỏi câu ấy bị ghi thành da khô.
+    k = r"(?<!\w)" + re.escape(khoa) + r"(?!\w)"
+    for menh_de in re.split(r"[.,;!?\n]+", low):
+        khop = re.search(k, menh_de)
+        if not khop:
+            continue
+        if re.search(_PHU_DINH + k, menh_de):
+            continue
+        if xet_cau_hoi and re.search(k + _DUOI_HOI, menh_de):
+            continue
+        if _NGUOI_KHAC.search(menh_de[:khop.start()]):
+            continue
+        return True
+    return False
+
+
 async def lay(customer_ref: str, channel: str) -> dict | None:
     """Hồ sơ của một khách, hoặc None nếu chưa từng gặp."""
     # Hội thoại NHÓM không có "trí nhớ về khách": nhóm không phải một
@@ -185,12 +265,10 @@ async def ghi(
         })
 
     # Giữ mẩu mới nhất, nhưng ưu tiên mẩu suy ra từ hành động thật: chúng
-    # kiểm chứng được, còn `agent_ghi` chỉ là điều agent nghe được.
-    # Xếp theo mức đáng tin rồi tới mới nhất. Mẩu suy từ hành động thật
-    # đứng trước mẩu chỉ nghe được.
-    _uu_tien = {"hanh_dong": 3, "don_hang": 3, "khach_noi": 2, "agent_ghi": 1}
-    mau.sort(key=lambda m: (_uu_tien.get(m["nguon"], 0), m["luc"]), reverse=True)
-    mau = mau[: SO_GHI_NHO_TOI_DA * 2]
+    # kiểm chứng được, còn `agent_ghi` chỉ là điều agent nghe được. Mẩu bền
+    # (loại da, điều khách nói về an toàn) có chỗ riêng — xem `_xep`.
+    mau = _xep(mau)
+    mau = mau[: SO_GHI_NHO_BEN_TOI_DA + SO_GHI_NHO_TOI_DA * 2]
 
     await db.execute(
         "UPDATE ho_so_khach SET ghi_nho = $3, lan_cuoi = now() "
@@ -199,12 +277,18 @@ async def ghi(
     )
 
 
-async def tu_tool(customer_ref: str, channel: str, ten_tool: str, args: dict) -> None:
+async def tu_tool(
+    customer_ref: str, channel: str, ten_tool: str, args: dict,
+    *, ket_qua: Any = None,
+) -> None:
     """
     Rút hiểu biết từ một lời gọi công cụ.
 
     Đây là nguồn dữ liệu chính, và là lý do hồ sơ không thể bịa: agent chỉ
     gọi `goi_y_san_pham(loai_da="da dầu")` khi khách đã nói điều đó.
+
+    `ket_qua` là thứ công cụ TRẢ VỀ. Việc mua hàng chỉ được ghi khi công cụ
+    báo đã tạo được đơn — model gọi `tao_don_hang` không có nghĩa là có đơn.
     """
     if not customer_ref or la_ref_nhom(customer_ref):
         return
@@ -221,13 +305,29 @@ async def tu_tool(customer_ref: str, channel: str, ten_tool: str, args: dict) ->
                       f"Đã từng chuyển nhân viên: {ly_do}"[:180], nguon="hanh_dong")
 
     elif ten_tool == "tao_don_hang":
+        # Không có kết quả, hoặc kết quả không nói "tạo được" -> KHÔNG ghi.
+        # Bản trước ghi "Đã mua" cho cả đơn hụt (hết hàng, thiếu số điện
+        # thoại): hồ sơ nói khách đã mua thứ họ chưa từng mua.
+        if not isinstance(ket_qua, dict) or ket_qua.get("tao_duoc") is not True:
+            return
         ten = (args.get("khach_ten") or "").strip()
-        sp = ", ".join(
-            str(i.get("ten") or i.get("ma") or "")
-            for i in (args.get("items") or [])
-        )[:180]
+        # Ưu tiên tên trong KẾT QUẢ (tên danh mục, đúng món đã lên đơn); lời
+        # model gõ ở tham số có thể là tên rút gọn. Khoá của tham số là
+        # `ten_san_pham` theo schema công cụ — bản trước đọc `ten` nên đơn
+        # một món không ghi gì, đơn hai món ghi mẩu rác "Đã mua: ,".
+        mon = [i for i in (ket_qua.get("items") or []) if isinstance(i, dict)] \
+            or [i for i in (args.get("items") or []) if isinstance(i, dict)]
+        ten_mon = [
+            str(i.get("ten") or i.get("ten_san_pham") or i.get("ma") or "").strip()
+            for i in mon
+        ]
+        sp = ", ".join(t for t in ten_mon if t)[:180]
         if sp:
-            await ghi(customer_ref, channel, f"Đã mua: {sp}",
+            # Đơn chờ duyệt / chờ đồng bộ CHƯA phải đã mua: nhân viên còn có
+            # thể từ chối. Ghi đúng mức đã xảy ra.
+            dau = ("Đã mua" if ket_qua.get("trang_thai") == "da_chot"
+                   else "Đã đặt, chờ xác nhận")
+            await ghi(customer_ref, channel, f"{dau}: {sp}",
                       nguon="don_hang", ten=ten)
 
 
@@ -244,15 +344,19 @@ async def tu_tin_nhan(customer_ref: str, channel: str, tin: str) -> None:
     """
     if not customer_ref or not tin or la_ref_nhom(customer_ref):
         return
-    low = _go_dai_tu(tin.lower())
+    # NFC trước khi so: bộ gõ tổ hợp cho ra cùng chữ khác byte, không chuẩn
+    # hoá thì không từ khoá có dấu nào khớp và mẩu lặng lẽ không được ghi.
+    low = _go_dai_tu(unicodedata.normalize("NFC", tin).lower())
 
     for tu in _tu_khoa_loai_da():
-        if tu in low:
+        # Với loại da chỉ loại câu PHỦ ĐỊNH ("em không phải da dầu"). Câu hỏi
+        # "da dầu dùng được không shop?" gần như luôn do người da dầu hỏi.
+        if tu in low and _khach_khang_dinh(low, tu, xet_cau_hoi=False):
             await ghi(customer_ref, channel, f"Loại da: {tu}", nguon="khach_noi")
             break          # một loại da là đủ, khớp cái cụ thể nhất
 
     for khoa, ghi_chu in _LUU_Y_LAU_DAI:
-        if khoa in low:
+        if khoa in low and _khach_khang_dinh(low, khoa):
             await ghi(customer_ref, channel, ghi_chu, nguon="khach_noi")
 
 
@@ -267,7 +371,8 @@ async def lam_ngu_canh(customer_ref: str, channel: str) -> str:
     if not ho_so:
         return ""
 
-    mau = (ho_so.get("ghi_nho") or [])[:SO_GHI_NHO_TOI_DA]
+    # `_xep` lại lúc đọc: hồ sơ ghi trước bản vá còn nằm theo thứ tự cũ.
+    mau = _xep(list(ho_so.get("ghi_nho") or []))[:SO_GHI_NHO_TOI_DA]
     if not mau:
         return ""
 

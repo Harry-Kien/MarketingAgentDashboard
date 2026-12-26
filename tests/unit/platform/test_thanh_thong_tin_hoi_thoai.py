@@ -238,7 +238,8 @@ def test_chi_tiet_hoi_thoai_co_uu_tien_version_che_do_khong_co_sla():
 # ============================================================ 6.6 ghi chú nội bộ trong ô soạn
 
 def test_o_soan_kieu_ghi_chu_khong_bao_gio_goi_duong_gui():
-    ma = (_ham("guiTuKhungSoan") + """
+    ma = (_ham("khoaGuiTin") + _ham("guiTuKhungSoan") + """
+const state = {};
 const goi = [];
 async function api(duong, opts) { goi.push([duong, JSON.parse(opts.body)]); return { ok: true }; }
 (async () => {
@@ -250,7 +251,12 @@ async function api(duong, opts) { goi.push([duong, JSON.parse(opts.body)]); retu
 """)
     kq = _node(ma)
     assert kq["ghi"] == [["/inbox/conversations/c9/ghi-chu", {"noi_dung": "khách này hay bom hàng"}]]
-    assert kq["gui"] == [["/conversations/c9/send", {"text": "Dạ em gửi ạ"}]]
+    # Tin gửi khách mang thêm khoá chống trùng (bấm Gửi hai lần không thành hai
+    # tin — tests/unit/dashboard/test_gui_tin_khong_trung.py); ghi chú thì không.
+    [[duong, than]] = kq["gui"]
+    assert duong == "/conversations/c9/send"
+    assert than["text"] == "Dạ em gửi ạ" and set(than) == {"text", "idempotency_key"}
+    assert than["idempotency_key"].startswith("staff-ui:")
 
 
 def test_ban_nhap_tach_theo_kieu_soan():

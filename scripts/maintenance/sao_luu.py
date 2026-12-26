@@ -341,17 +341,23 @@ def don_ban_cu(giu: int) -> int:
     """
     Xoá bản cũ, giữ lại `giu` bản gần nhất của mỗi loại. Bản CSDL người đặt
     tên tay không bị đếm và không bị xoá.
+
+    `giu <= 0` là KHÔNG dọn gì, không phải "giữ 0 bản". Ở mọi cấu hình khác
+    của kho 0 nghĩa là không giới hạn; trước 26.12.2026 nhánh này xoá sạch mọi
+    bản — kể cả bản vừa tạo — rồi lượt sao lưu vẫn báo "Xong".
     """
+    if giu <= 0:
+        return 0
     da_xoa = 0
     # Bản CSDL thường và mã hoá đếm CHUNG một hàng: giữ 14 bản gần nhất là
     # 14 bản, không phải 14 bản mỗi loại.
     for ban in (_ban_db_tu_dong(), sorted(KHO.glob("knowledge-*.tar.gz"), key=lambda p: p.name),
                 sorted(KHO.glob("tep-*.tar.gz*"), key=lambda p: p.name)):
-        for cu in (ban[:-giu] if giu > 0 else ban):
+        for cu in ban[:-giu]:
             cu.unlink(missing_ok=True)
             da_xoa += 1
     noi = settings.sao_luu_thu_muc_ngoai.strip()
-    if noi and giu > 0 and Path(noi).is_dir():
+    if noi and Path(noi).is_dir():
         for cu in _ban_db_tu_dong(Path(noi))[:-giu]:
             try:
                 cu.unlink(missing_ok=True)
@@ -436,7 +442,8 @@ def liet_ke() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--liet-ke", action="store_true")
-    ap.add_argument("--giu", type=int, default=GIU_MAC_DINH)
+    ap.add_argument("--giu", type=int, default=GIU_MAC_DINH,
+                    help="số bản gần nhất giữ lại mỗi loại; 0 = giữ tất cả, không dọn")
     ap.add_argument("--thu-phuc-hoi", action="store_true",
                     help="phục hồi bản mới nhất vào CSDL tạm để chứng minh nó dùng được")
     ap.add_argument("--giai-ma", metavar="TEP",

@@ -915,6 +915,12 @@ async function loadThread(id) {
         ev.preventDefault();
         const text = new FormData(ev.target).get("text").trim();
         if (!text) return;
+        // Đang chờ máy chủ thì lần nhấn Enter thứ hai KHÔNG gửi gì. Khoá
+        // chung trong `guiTuKhungSoan` lo phía máy chủ; chốt này để nhân
+        // viên không thấy hai dòng "Đang gửi" cho một câu.
+        const o_form = ev.target;
+        if (o_form.dataset.dangGui) return;
+        o_form.dataset.dangGui = "1";
         const laGhiChu = dangGhiChu(id);
         try {
           const r = await guiTuKhungSoan(id, text, laGhiChu);
@@ -926,6 +932,7 @@ async function loadThread(id) {
           }
           refresh();
         } catch (e) { toast(e.message, true); }
+        finally { delete o_form.dataset.dangGui; }
       });
     }
   }

@@ -51,6 +51,43 @@ _DAU_PHUONG = re.compile(r"^(?!xa lo\b)(phuong|xa|thi tran|p\.?|tt\.?)(\s|\d|$)"
 _DAU_QUAN = re.compile(r"^(quan|huyen|thi xa|thanh pho|tp\.?|q\.?|h\.?|tx\.?)(\s|\d|$)")
 
 
+# `...T12:18:39 07:00`: dấu `+` của múi giờ đã bị bộ giải mã form đổi thành
+# dấu cách (xem `_gio_su_kien`). Múi giờ âm giữ nguyên dấu `-` nên không cần.
+_MUI_GIO_MAT_DAU_CONG = re.compile(r"(?<=\d) (?=\d{2}:?\d{2}$)")
+
+
+def _gio_su_kien(tho: Any) -> datetime:
+    """
+    Giờ GHTK nói sự kiện XẢY RA (`action_time`), không phải giờ ta nhận.
+
+    Chốt "sự kiện cũ" của `service._cap_nhat_trang_thai_giao` so đúng giá trị
+    này với `cap_nhat_van_chuyen_luc`. Gán giờ nhận cho mọi webhook là chốt ấy
+    vô hiệu: GHTK phát lại "đang giao" sau khi đơn đã "đã giao" thì trạng
+    thái lùi, và khách nhận tin báo giao cho món đã cầm trên tay.
+
+    Ba ca lui về giờ nhận (hành vi cũ), không ca nào được làm mất webhook:
+      · thiếu hoặc không phân tích được;
+      · KHÔNG có múi giờ — GHTK ở +07 còn GHN ghi UTC, đoán bên nào cũng có
+        thể lệch bảy tiếng mà không ai biết;
+      · ở TƯƠNG LAI — mốc ấy ghi xuống đơn là mọi webhook thật đến sau đều
+        bị coi là cũ, trạng thái giao đứng im vĩnh viễn.
+    """
+    bay_gio = datetime.now(timezone.utc)
+    if not isinstance(tho, str) or not tho.strip():
+        return bay_gio
+    # Webhook GHTK là form urlencoded: `+07:00` gửi không mã hoá tới nơi thành
+    # ` 07:00`. Không trả lại dấu cộng thì bản vá nằm im trên đúng đường GHTK
+    # dùng thật.
+    chuoi = _MUI_GIO_MAT_DAU_CONG.sub("+", tho.strip()).replace("Z", "+00:00")
+    try:
+        gio = datetime.fromisoformat(chuoi)
+    except ValueError:
+        return bay_gio
+    if gio.tzinfo is None or gio > bay_gio:
+        return bay_gio
+    return gio
+
+
 def tach_dia_chi(dia_chi: str) -> dict[str, str] | None:
     """
     "12 Lê Lợi, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh"
@@ -576,7 +613,7 @@ class GHTKShippingProvider(BaseShippingProvider):
             trang_thai_noi_bo=None if self.chi_thong_tin(goc) else self.map_status(goc),
             chi_thong_tin=self.chi_thong_tin(goc),
             mo_ta=str(body.get("reason") or ""),
-            thoi_gian=datetime.now(timezone.utc), du_lieu_goc=body,
+            thoi_gian=_gio_su_kien(body.get("action_time")), du_lieu_goc=body,
         )
 
 

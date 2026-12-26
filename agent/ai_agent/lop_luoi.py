@@ -90,8 +90,24 @@ def _co_du_lieu_that(out) -> bool:
         return bool(out)
     if "loi" in out or out.get("bi_chan"):
         return False
+    # Tên khớp NHIỀU món: công cụ chưa chốt món nào (`tim_thay`/`gui_duoc`
+    # False) nhưng trả ứng viên kèm giá đọc từ danh mục. Đó là số liệu thật —
+    # agent hỏi lại "loại A giá X hay loại B giá Y" là đọc đúng từ đây. Coi là
+    # tra hụt thì câu hỏi giá nào trúng hai món cũng chuyển người. Ứng viên
+    # chỉ có TÊN thì chưa có con số nào để nói, nên không tính.
+    ung_vien = out.get("ung_vien")
+    if isinstance(ung_vien, list) and any(
+            isinstance(u, dict) and u.get("gia") is not None for u in ung_vien):
+        return True
     if out.get("tim_thay") is False:
         return False
     if out.get("so_luong") == 0:
+        return False
+    # Gửi ảnh hụt không mang số liệu nào — chỉ có lý do không gửi được.
+    # KHÔNG làm vậy với `tao_duoc: False`: lý do không lên được đơn ("hết
+    # hàng", "thiếu số điện thoại") chính là dữ liệu hệ thống mà agent phải
+    # nói lại cho khách; coi nó là "tra hụt" thì agent chuyển người ngay ở
+    # bước hỏi nốt thông tin đặt hàng.
+    if out.get("gui_duoc") is False:
         return False
     return True

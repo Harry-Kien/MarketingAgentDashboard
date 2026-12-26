@@ -10,7 +10,11 @@ import base64
 
 import pytest
 
+from agent import goi_cuoc as _goi_cuoc
 from tests.integration.ai.test_nghiem_thu_saas import _quan_tri_vao, _sql
+
+# Giữ bản THẬT trước khi fixture `noi` thay nó bằng bản bỏ qua hạn mức.
+_KIEM_THEM_KENH_THAT = _goi_cuoc.kiem_them_kenh
 
 
 @pytest.fixture
@@ -75,3 +79,53 @@ def test_dang_ky_webhook_hong_thi_khong_hien_la_dang_bat(noi):
     dang_ky["ok"] = False
     chay()
     assert trang_thai()["facebook"] == "pending"
+
+
+# ------------------------------------------------------------ gói đã đầy kênh
+#
+# Hai ca dưới dùng `kiem_them_kenh` THẬT (fixture `noi` thay nó bằng bản bỏ
+# qua) và đếm bằng SQL thật của `goi_cuoc.dang_dung`. Bản đơn vị không cần
+# Postgres: tests/unit/omnichannel/test_oauth_meta_han_muc.py.
+
+def _goi_vua_day(app_that, monkeypatch) -> int:
+    """Hạn mức kênh = ĐÚNG số kênh đang dùng lúc này. Trả về số ấy."""
+    from agent import goi_cuoc
+
+    monkeypatch.setattr("agent.goi_cuoc.kiem_them_kenh", _KIEM_THEM_KENH_THAT)
+    dang = _sql(app_that, goi_cuoc.dang_dung)["kenh"]
+    assert dang >= 1, "hạn mức 0 nghĩa là không giới hạn — ca này cần ít nhất một kênh đang dùng"
+    monkeypatch.setattr(goi_cuoc.settings, "goi_cuoc", "dung_thu")
+    monkeypatch.setattr(goi_cuoc.settings, "gioi_han_kenh", dang)
+    return dang
+
+
+def _dat_trang_thai(app_that, ma_ngoai: str, trang_thai: str) -> None:
+    from agent import db
+
+    _sql(app_that, lambda: db.execute(
+        "UPDATE channel_accounts SET status = $2 WHERE external_account_id = $1",
+        ma_ngoai, trang_thai))
+
+
+def test_goi_da_day_van_noi_lai_duoc_trang_het_han_token(noi, app_that, monkeypatch):
+    """Nối lại không thêm kênh nào: cửa hàng đầy kênh vẫn phải đổi được token hết hạn."""
+    chay, trang_thai, _, _ = noi
+    chay()
+    _dat_trang_thai(app_that, "pg-1", "reauth_required")
+    _goi_vua_day(app_that, monkeypatch)          # Trang + Instagram chiếm trọn gói
+
+    chay()
+
+    assert trang_thai() == {"facebook": "active", "instagram": "active"}
+
+
+def test_goi_da_day_thi_tick_lai_trang_da_tat_khong_bat_len(noi, app_that, monkeypatch):
+    """Tài khoản đã tắt không tính vào hạn mức — bật lại nó là thêm một kênh, phải bị gói chặn."""
+    chay, trang_thai, _, _ = noi
+    chay()
+    _dat_trang_thai(app_that, "pg-1", "disabled")
+    _goi_vua_day(app_that, monkeypatch)          # còn Instagram đang bật = gói đầy
+
+    chay()
+
+    assert trang_thai() == {"facebook": "disabled", "instagram": "active"}

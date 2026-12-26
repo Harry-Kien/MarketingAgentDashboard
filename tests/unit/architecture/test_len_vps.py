@@ -148,7 +148,8 @@ def test_chi_caddy_publish_cong(tep):
     cong = _cong_publish(ROOT / "trien_khai" / tep)
     assert set(cong) <= {"caddy"}, f"{tep}: dịch vụ ngoài Caddy publish cổng: {cong}"
     if cong:
-        assert sorted(cong["caddy"]) == ["443:443", "80:80"]
+        # CADDY_NGHE trống trên máy chủ thật; chỉ diễn tập đặt nó (test_dien_tap_saas.py).
+        assert sorted(cong["caddy"]) == ["${CADDY_NGHE:-}443:443", "${CADDY_NGHE:-}80:80"]
 
 
 def test_erp_vps_ghim_dung_ban_dang_giu_du_lieu():

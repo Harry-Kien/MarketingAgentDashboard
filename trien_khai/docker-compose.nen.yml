@@ -33,8 +33,10 @@ services:
     container_name: cskh-caddy
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      # CADDY_NGHE để TRỐNG trên máy chủ thật (nghe mọi địa chỉ); chỉ diễn tập
+      # đặt "127.0.0.1:" — xem scripts/development/dien_tap_saas.py.
+      - "${CADDY_NGHE:-}80:80"
+      - "${CADDY_NGHE:-}443:443"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_du_lieu:/data

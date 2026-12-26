@@ -171,8 +171,16 @@ Chạy tay trên một máy Linux **chưa có cửa hàng nào**:
 python3 -m scripts.development.dien_tap_saas
 ```
 
-Nó **không** kiểm: tên miền và chứng chỉ công khai, webhook thật của Meta/Zalo,
-phiên Zalo cá nhân, câu trả lời của model.
+Bản diễn tập còn cho tin khách Facebook, Instagram, Zalo OA (qua cổng nền tảng),
+WhatsApp và Telegram đi trọn vòng: vào đúng cửa hàng, nhân viên trả lời, nền tảng
+nhận đúng một lần. Nền tảng ở đây là máy **giả** mang đúng tên miền thật
+(`scripts/development/nen_tang_gia.py`), nên app chạy đúng mã và đúng địa chỉ như
+trên máy chủ. Job `vps` chạy thật `cai_vps.sh` trên Ubuntu 24.04 đã gỡ Docker, cài
+lần hai, chạy từng dòng cron và khởi động lại Docker.
+
+Những việc CI **không** chứng minh được: Meta/Zalo duyệt ứng dụng và cấp quyền,
+tên miền và chứng chỉ công khai, phiên Zalo cá nhân (cần quét QR), câu trả lời của
+model, sức chịu tải, ERPNext trên VPS.
 
 ## 5. Cập nhật phiên bản
 

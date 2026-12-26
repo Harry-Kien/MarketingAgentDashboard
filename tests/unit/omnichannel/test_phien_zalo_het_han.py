@@ -186,3 +186,15 @@ def test_lenh_con_tren_windows_co_console_an_rieng(monkeypatch):
     monkeypatch.setattr(khoi_dong.os, "name", "posix")
     khoi_dong._chay("pkill", "-f", "cloudflared")
     assert goi["creationflags"] == 0
+
+
+def test_phien_hong_cua_tai_khoan_DA_TAT_khong_keo_no_ra_khoi_trang_thai_tat():
+    """
+    `reauth_required` là "không tắt": ghi nó lên một tài khoản quản trị đã tắt
+    là tài khoản ấy quay lại bảng kênh đang dùng (và tính vào hạn mức gói) mà
+    không ai bấm Bật. Người đã tắt nó cũng không cần chuông "quét lại QR".
+    """
+    repo = _Repo(AccountStatus.DISABLED)
+    kq, bao, _ghi = _bao(repo, "phiên hết hạn")
+    assert kq is False and bao == []
+    assert repo.doi == [] and repo.tk.status == AccountStatus.DISABLED

@@ -53,3 +53,38 @@ def test_khoa_tao_mo_khoa_khong_vuot_duoc_han_muc_nhan_vien(app_that, monkeypatc
     assert qt.post("/api/nguoi-dung/nv.d/khoa?khoa=true").status_code == 200
     assert qt.post("/api/nguoi-dung/nv.c/khoa?khoa=false").status_code == 200
     assert _dang_hoat_dong(app_that) == day
+
+
+def test_hai_luot_mo_khoa_cung_luc_chi_mot_luot_lot_qua_cho_trong_cuoi(app_that, monkeypatch):
+    """
+    Còn đúng MỘT chỗ, hai lượt mở khoá hai người khác nhau tới cùng lúc. Đếm
+    hạn mức ngoài giao dịch thì cả hai cùng thấy "còn một chỗ" và cùng ghi.
+    Chạy trên Postgres thật vì thứ được kiểm là khoá tư vấn của chính CSDL.
+    """
+    import asyncio
+
+    import httpx
+
+    from agent import goi_cuoc
+    from agent.api.routes import TEN_COOKIE
+    from tests.conftest import GOC_WEB
+
+    qt = _quan_tri_vao(app_that)
+    for ten in ("nv.e", "nv.f"):
+        assert _tao(qt, ten).status_code == 200
+        assert qt.post(f"/api/nguoi-dung/{ten}/khoa?khoa=true").status_code == 200
+    day = _dang_hoat_dong(app_that)
+    monkeypatch.setattr(goi_cuoc.settings, "goi_cuoc", "dung_thu")
+    monkeypatch.setattr(goi_cuoc.settings, "gioi_han_nhan_vien", day + 1)   # còn đúng một chỗ
+
+    async def _hai_luot():
+        async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app_that.app), base_url=GOC_WEB,
+                headers={"origin": GOC_WEB}, cookies={TEN_COOKIE: qt.token}) as c:
+            return await asyncio.gather(*(
+                c.post(f"/api/nguoi-dung/{ten}/khoa?khoa=false") for ten in ("nv.e", "nv.f")))
+
+    ma = sorted(r.status_code for r in _sql(app_that, _hai_luot))
+
+    assert ma == [200, 422], f"hai lượt cùng lúc phải một qua một bị chặn, được {ma}"
+    assert _dang_hoat_dong(app_that) == day + 1

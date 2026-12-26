@@ -417,7 +417,11 @@ async def zalo_personal_callback(
             detail={"own_id": str(data.get("own_id") or "")},
         )
         status_truoc = account.status
-        if status_truoc != status:
+        # Tài khoản ĐÃ TẮT thì nhịp sức khoẻ chỉ được ghi lại, không được bật
+        # nó lên: sidecar gửi `health` mỗi phút, và để nó đổi trạng thái là
+        # nút Tắt của quản trị có hiệu lực đúng một phút — đồng thời là một
+        # lối bật kênh không qua chốt hạn mức gói của `enable_account`.
+        if status_truoc != status and status_truoc != AccountStatus.DISABLED:
             await repository.update_status(
                 account_id,
                 status,

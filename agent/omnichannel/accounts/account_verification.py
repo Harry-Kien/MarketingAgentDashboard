@@ -99,7 +99,13 @@ class NativeConnectionVerifier:
             code=result.code,
             detail=result.detail,
         )
-        if account.status != status:
+        # Kênh ĐÃ TẮT thì chỉ ghi kết quả đo, KHÔNG đổi trạng thái. Kiểm tra
+        # kết nối là phép đo chứ không phải lệnh bật: đổi trạng thái ở đây là
+        # kênh quản trị đã tắt chạy lại sau một cú bấm "Kiểm tra", và hạn mức
+        # gói vượt được bằng tắt A → tạo C → kiểm tra A — đường Bật
+        # (`enable_account`) có hỏi hạn mức, đường này thì không. Kết quả đo
+        # không mất: `enable_account` đọc `latest_health` lúc bật lại.
+        if account.status != status and account.status != AccountStatus.DISABLED:
             await self._repository.update_status(
                 account_id,
                 status,

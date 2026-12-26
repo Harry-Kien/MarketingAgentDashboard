@@ -150,7 +150,10 @@ async def bao_phien_hong(
             return False
         da_bao_lech.add(account_id)
     else:
-        if tk is None or tk.status == AccountStatus.REAUTH_REQUIRED:
+        # `DISABLED`: quản trị đã tắt tài khoản này. Ghi `reauth_required`
+        # đè lên là nó hết "tắt" — quay lại bảng kênh đang dùng và tính vào
+        # hạn mức gói mà không ai bấm Bật (đường Bật mới hỏi hạn mức).
+        if tk is None or tk.status in {AccountStatus.REAUTH_REQUIRED, AccountStatus.DISABLED}:
             return False
         await repository.record_health(
             account_id, status=AccountStatus.REAUTH_REQUIRED,

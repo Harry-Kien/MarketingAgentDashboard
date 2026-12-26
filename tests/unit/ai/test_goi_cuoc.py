@@ -109,18 +109,33 @@ def test_cua_hang_moi_bat_dau_o_goi_dung_thu():
 class _KetNoiGia:
     """Kết nối giả cho `khoa_nguoi_dung`: một tài khoản đích, ghi lại mọi câu lệnh ghi."""
 
-    def __init__(self, dang_khoa: bool | None):
+    def __init__(self, dang_khoa: bool | None, hop: dict | None = None):
         self.dang_khoa = dang_khoa              # None = không có tài khoản ấy
         self.id = uuid.uuid4()
         self.lenh: list[tuple[str, tuple]] = []
+        self.hop = hop or {}
+        self.thu_tu: list[str] = []             # khoá hạn mức / đếm / ghi — theo thứ tự xảy ra
 
     async def fetchrow(self, sql, *a):
+        if sql.lstrip().startswith("INSERT INTO nguoi_dung"):
+            self.thu_tu.append("ghi")
+            self.lenh.append((sql, a))
+            return {"id": self.id, "ten_dang_nhap": a[0], "ho_ten": a[2], "vai_tro": a[3]}
         return None if self.dang_khoa is None else {"id": self.id, "khoa": self.dang_khoa}
 
     async def fetchval(self, sql, *a):
+        if "count(*)" in sql and "nguoi_dung" in sql:
+            # Số người đang hoạt động NHÌN TỪ TRONG GIAO DỊCH, sau khi cầm khoá
+            # hạn mức. `nhan_vien_gd` cho phép nó khác con số pool nhìn thấy.
+            self.thu_tu.append("dem")
+            return self.hop.get("nhan_vien_gd", self.hop.get("nhan_vien", 0))
         return None
 
     async def execute(self, sql, *a):
+        if "pg_advisory_xact_lock" in sql:      # khoá, không phải lệnh ghi
+            self.thu_tu.append("khoa_han_muc")
+            return
+        self.thu_tu.append("ghi")
         self.lenh.append((sql, a))
 
     def transaction(self):
@@ -166,7 +181,7 @@ def nhan_su(goi, monkeypatch):
     nguoi = {"id": str(uuid.uuid4()), "ten_dang_nhap": "sep", "quyen": ["nguoi_dung.sua"]}
 
     def mo(dang_khoa: bool | None, khoa: bool = False):
-        ket_noi = goi["ket_noi"] = _KetNoiGia(dang_khoa)    # giữ lại: ca bị chặn không trả về gì
+        ket_noi = goi["ket_noi"] = _KetNoiGia(dang_khoa, goi)   # giữ lại: ca bị chặn không trả về gì
         monkeypatch.setattr(tai_khoan.db, "pool", lambda: ket_noi)
         kq = asyncio.run(tai_khoan.khoa_nguoi_dung(
             "nv.c", khoa=khoa, bo_qua_viec=False, xac_nhan_nhay_cam=False, nguoi=nguoi))
@@ -206,7 +221,7 @@ def test_mo_khoa_bi_chan_tra_dung_ma_va_cau_cua_duong_tao_nguoi_dung(nhan_su, mo
     nhan_su.update(nhan_vien=3)
     with pytest.raises(HTTPException) as mo_khoa:
         nhan_su["mo"](True)
-    monkeypatch.setattr(tai_khoan.db, "pool", lambda: _KetNoiGia(None))
+    monkeypatch.setattr(tai_khoan.db, "pool", lambda: _KetNoiGia(None, nhan_su))
     with pytest.raises(HTTPException) as tao:
         asyncio.run(tai_khoan.them_nguoi_dung(
             tai_khoan.TaoNguoiDungIn(ten_dang_nhap="nv.d", mat_khau="mat-khau-dai"),
@@ -245,3 +260,54 @@ def test_khong_gioi_han_thi_mo_khoa_khong_hoi_gi(nhan_su):
     _, ket_noi = nhan_su["mo"](True)
 
     assert ket_noi.doi_khoa() == [False]
+
+
+# ------------- hai lượt cùng lúc: đếm phải nằm TRONG giao dịch, sau một khoá chung -------------
+
+def test_mo_khoa_dem_trong_giao_dich_sau_khi_cam_khoa_han_muc(nhan_su):
+    """
+    Đếm qua pool TRƯỚC giao dịch là hai lượt mở khoá cùng lúc đều thấy "còn một
+    chỗ" rồi cùng ghi — gói 3 người thành 4. Ở đây pool thấy còn chỗ (2/3) nhưng
+    kết nối đang cầm khoá hạn mức thấy đã đầy (3/3): phải tin con số sau khoá.
+    """
+    from fastapi import HTTPException
+
+    nhan_su["dat"]("co_ban", nv=3)
+    nhan_su.update(nhan_vien=2, nhan_vien_gd=3)
+
+    with pytest.raises(HTTPException) as loi:
+        nhan_su["mo"](True)
+
+    assert loi.value.status_code == 422 and "tối đa 3 nhân viên" in str(loi.value.detail)
+    ket_noi = nhan_su["ket_noi"]
+    assert ket_noi.thu_tu == ["khoa_han_muc", "dem"], "phải cầm khoá rồi mới đếm, và không ghi gì"
+
+
+def test_tao_nguoi_dung_cung_dem_sau_cung_mot_khoa(nhan_su, monkeypatch):
+    """Tạo và mở khoá tranh cùng một chỗ trống: phải xếp hàng sau CÙNG một khoá."""
+    from fastapi import HTTPException
+
+    from agent.api.administration import tai_khoan
+
+    nhan_su["dat"]("co_ban", nv=3)
+    nhan_su.update(nhan_vien=2, nhan_vien_gd=3)
+    ket_noi = _KetNoiGia(None, nhan_su)
+    monkeypatch.setattr(tai_khoan.db, "pool", lambda: ket_noi)
+
+    with pytest.raises(HTTPException) as loi:
+        asyncio.run(tai_khoan.them_nguoi_dung(
+            tai_khoan.TaoNguoiDungIn(ten_dang_nhap="nv.d", mat_khau="mat-khau-dai"),
+            nguoi=nhan_su["nguoi"]))
+
+    assert loi.value.status_code == 422 and "tối đa 3 nhân viên" in str(loi.value.detail)
+    assert ket_noi.thu_tu == ["khoa_han_muc", "dem"] and ket_noi.lenh == []
+
+
+def test_khong_gioi_han_thi_khong_cam_khoa_han_muc(nhan_su):
+    """Gói không giới hạn không được xếp hàng mọi lượt mở khoá sau một cái khoá vô ích."""
+    nhan_su["dat"]("khong_gioi_han")
+    nhan_su.update(nhan_vien=999)
+
+    _kq, ket_noi = nhan_su["mo"](True)
+
+    assert "khoa_han_muc" not in ket_noi.thu_tu and ket_noi.doi_khoa() == [False]

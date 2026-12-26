@@ -265,12 +265,19 @@ async def _dung_vi_token(account_id, kho, ghi_nhat_ky, bao_can_xac_thuc) -> None
 
     tk = await kho.get(account_id)
     ten = getattr(tk, "display_name", "") or str(account_id)
-    da_biet = tk is not None and tk.status == AccountStatus.REAUTH_REQUIRED
+    # Tài khoản quản trị ĐÃ TẮT (vòng kéo còn chạy dở lúc họ bấm Tắt): vẫn
+    # ghi kết quả đo để lúc bật lại `enable_account` đọc được, nhưng KHÔNG đổi
+    # trạng thái và không rung chuông. `reauth_required` là "không tắt" — ghi
+    # đè lên là kênh quay lại bảng đang dùng và tính vào hạn mức gói mà không
+    # ai bấm Bật.
+    da_tat = tk is not None and tk.status == AccountStatus.DISABLED
+    da_biet = da_tat or (tk is not None and tk.status == AccountStatus.REAUTH_REQUIRED)
     await kho.record_health(
         account_id, status=AccountStatus.REAUTH_REQUIRED, code="provider.unauthorized",
         detail={"ly_do": "Telegram không còn nhận bot token này."})
-    await kho.update_status(account_id, AccountStatus.REAUTH_REQUIRED,
-                            actor_id=SYSTEM_ACTOR_ID)
+    if not da_tat:
+        await kho.update_status(account_id, AccountStatus.REAUTH_REQUIRED,
+                                actor_id=SYSTEM_ACTOR_ID)
     await ghi_nhat_ky("telegram.token_hong", actor="system", ref_id=account_id)
     if bao_can_xac_thuc is not None and not da_biet:
         await bao_can_xac_thuc(

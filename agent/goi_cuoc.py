@@ -87,9 +87,33 @@ async def kiem_them_kenh() -> None:
                          "Tắt một kênh cũ hoặc nâng gói.")
 
 
-async def kiem_them_nhan_vien() -> None:
+# Khoá tư vấn chung cho MỌI đường thêm một nhân viên đang hoạt động (tạo tài
+# khoản, mở khoá). Tên cố định: hai đường phải xếp hàng sau cùng một cái khoá.
+KHOA_HAN_MUC_NHAN_VIEN = "han_muc:nhan_vien"
+
+
+async def kiem_them_nhan_vien(conn: Any = None) -> None:
+    """
+    Còn chỗ cho thêm một nhân viên đang hoạt động không; hết thì `VuotHanMuc`.
+
+    `conn` là kết nối ĐANG MỞ GIAO DỊCH của chính thao tác sắp ghi. Có nó thì
+    hàm cầm khoá tư vấn tới hết giao dịch rồi mới đếm, trên chính kết nối ấy.
+    Đếm qua pool trước giao dịch là kiểm-rồi-mới-ghi: hai lượt tới cùng lúc
+    đều thấy "còn một chỗ", cùng ghi, và gói 3 người thành 4 — không lỗi nào.
+    Mọi đường GHI phải truyền `conn`; gọi không tham số chỉ dành cho chỗ chỉ
+    muốn biết còn chỗ hay không (không ghi gì sau đó).
+    """
     hm = han_muc()
-    if hm.nhan_vien and (await dang_dung())["nhan_vien"] >= hm.nhan_vien:
+    if not hm.nhan_vien:
+        return      # không giới hạn: không xếp hàng ai sau một cái khoá vô ích
+    if conn is None:
+        dang = (await dang_dung())["nhan_vien"]
+    else:
+        await conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext($1))", KHOA_HAN_MUC_NHAN_VIEN)
+        dang = int(await conn.fetchval(
+            "SELECT count(*) FROM nguoi_dung WHERE NOT khoa") or 0)
+    if dang >= hm.nhan_vien:
         raise VuotHanMuc(f"Gói {hm.goi} cho tối đa {hm.nhan_vien} nhân viên đang hoạt động. "
                          "Khoá một tài khoản cũ hoặc nâng gói.")
 

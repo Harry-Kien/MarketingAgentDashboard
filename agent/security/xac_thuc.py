@@ -100,17 +100,23 @@ async def tao_nguoi_dung(
     if vai_tro not in VAI_TRO:
         raise ValueError(f"Vai trò không hợp lệ. Chỉ nhận: {VAI_TRO}")
     from agent import goi_cuoc
-    await goi_cuoc.kiem_them_nhan_vien()
 
-    row = await db.fetchrow(
-        "INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_bam, ho_ten, vai_tro) "
-        "VALUES ($1,$2,$3,$4) "
-        "ON CONFLICT (ten_dang_nhap) DO NOTHING "
-        "RETURNING id, ten_dang_nhap, ho_ten, vai_tro",
-        ten_dang_nhap, bam_mat_khau(mat_khau), ho_ten or ten_dang_nhap, vai_tro,
-    )
-    if row is None:
+    # Hỏi hạn mức và ghi trong MỘT giao dịch, sau khoá hạn mức dùng chung với
+    # đường mở khoá (`goi_cuoc.kiem_them_nhan_vien`). Hỏi qua pool rồi mới
+    # INSERT là hai lượt tạo cùng lúc đều thấy "còn một chỗ" và cùng ghi.
+    async with db.pool().acquire() as conn:
+        async with conn.transaction():
+            await goi_cuoc.kiem_them_nhan_vien(conn)
+            ban_ghi = await conn.fetchrow(
+                "INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_bam, ho_ten, vai_tro) "
+                "VALUES ($1,$2,$3,$4) "
+                "ON CONFLICT (ten_dang_nhap) DO NOTHING "
+                "RETURNING id, ten_dang_nhap, ho_ten, vai_tro",
+                ten_dang_nhap, bam_mat_khau(mat_khau), ho_ten or ten_dang_nhap, vai_tro,
+            )
+    if ban_ghi is None:
         raise ValueError(f"Tên đăng nhập {ten_dang_nhap!r} đã tồn tại")
+    row = dict(ban_ghi)
     if gan_vai_tro_dung_san:
         await db.execute(
             "INSERT INTO nguoi_dung_vai_tro (nguoi_dung_id, vai_tro_id) "

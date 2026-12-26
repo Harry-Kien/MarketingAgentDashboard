@@ -242,7 +242,7 @@ def doc_sao_luu_silo(sao_luu: dict | None, phuc_hoi: dict | None) -> dict:
     """
     ten = "Sao lưu"
     sua = ("Trên máy chủ: python3 -m scripts.deployment.cua_hang sao_luu --tat-ca (cron 2 giờ sáng, "
-           "do scripts/cai_vps.sh đặt) rồi python3 -m scripts.deployment.cua_hang thu_phuc_hoi <ma>")
+           "do trien_khai/cai_vps.sh đặt) rồi python3 -m scripts.deployment.cua_hang thu_phuc_hoi <ma>")
     tuoi = _tuoi_gio((sao_luu or {}).get("luc"))
     if tuoi is None:
         return _muc(ten, CHAN, "chưa có bản sao lưu nào do máy chủ ghi nhận", sua)
@@ -568,7 +568,7 @@ def doc_nguoi_canh(tuoi_phut: float | None) -> dict:
     biết nó đã chạy lại chưa và đã làm gì.
     """
     ten = "Người canh bên ngoài"
-    sua = ("Trên VPS: cron `cua_hang kiem --sua` 5 phút một lần (scripts/cai_vps.sh "
+    sua = ("Trên VPS: cron `cua_hang kiem --sua` 5 phút một lần (trien_khai/cai_vps.sh "
            "đặt sẵn). Trên máy Windows: task schtasks, xem đầu scripts/maintenance/canh_gac_ngoai.py. "
            "Không có nó, app chết lúc 2 giờ sáng là chết tới sáng") if trong_silo() else (
            "Đăng ký task 5 phút một lần: xem đầu scripts/maintenance/canh_gac_ngoai.py "
@@ -1033,14 +1033,14 @@ def doc_khoa_api(provider: str, nguon_khoa: str, co_khoa: bool, giai_ma_hong: in
     if giai_ma_hong:
         return _muc(
             ten, CHAN, f"{giai_ma_hong} khoá trong CSDL không giải mã được",
-            "khoá chủ vault đã đổi. Nhập lại khoá ở dashboard → Cấu hình → Cài đặt API, "
+            "khoá chủ vault đã đổi. Nhập lại khoá ở dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản, "
             "hoặc khôi phục CREDENTIAL_MASTER_KEYS cũ",
         )
     can_khoa = provider in ("gemini_api", "anthropic")
     if can_khoa and not co_khoa:
         return _muc(
             ten, CHAN, f"provider {provider} cần API key mà không có ở đâu cả",
-            "Nhập ở dashboard → Cấu hình → Cài đặt API (hoặc .env). Không có thì agent "
+            "Nhập ở dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản (hoặc .env). Không có thì agent "
             "không trả lời được một tin nào",
         )
     nguon = {"csdl": "khoá từ dashboard", "env": "khoá từ .env", "trong": "không cần khoá"}[nguon_khoa]
@@ -1207,12 +1207,12 @@ async def kiem_kenh() -> dict:
         return _muc(
             "Kênh nhận tin", CHAN,
             f"không kiểm được account native ({type(exc).__name__})",
-            "Khởi động PostgreSQL, tạo account trong màn Kết nối và bấm Xác minh provider",
+            "Khởi động PostgreSQL, tạo account trong màn Kết nối và bấm Kiểm tra kết nối",
         )
     if not rows:
         return _muc(
             "Kênh nhận tin", CHAN, "chưa có account native được provider xác minh",
-            "Mở Kết nối, đăng nhập/cấp quyền rồi chạy Xác minh provider cho ít nhất một account",
+            "Mở Kết nối, đăng nhập/cấp quyền rồi bấm Kiểm tra kết nối cho ít nhất một account",
         )
     labels = {
         "zalo_personal": "Zalo cá nhân", "zalo_oa": "Zalo OA",
@@ -1223,7 +1223,8 @@ async def kiem_kenh() -> dict:
     return _muc("Kênh nhận tin", DU, "provider đã xác minh: " + ", ".join(enabled))
 
 
-def doc_webhook_zalo_oa(tai_khoan: list[dict], public_base_url: str) -> dict:
+def doc_webhook_zalo_oa(tai_khoan: list[dict], public_base_url: str, *,
+                        qua_cong: bool = False) -> dict:
     """
     Địa chỉ webhook đã khai ở Zalo Console còn trỏ đúng chỗ không.
 
@@ -1244,23 +1245,38 @@ def doc_webhook_zalo_oa(tai_khoan: list[dict], public_base_url: str) -> dict:
 
     if not tai_khoan:
         return _muc("Webhook Zalo OA", DU, "chưa nối OA nào")
+    if qua_cong:
+        # Qua cổng, Zalo gọi vào CỔNG; cổng chuyển tiếp với Host là tên
+        # container nên "tên miền Zalo đã gọi vào" không bao giờ ghi được. So
+        # tiếp là vàng vĩnh viễn kèm gợi ý "khai theo tên miền cửa hàng" —
+        # làm theo trên ứng dụng dùng chung là cắt tin của mọi cửa hàng khác.
+        return _muc("Webhook Zalo OA", DU,
+                    "Zalo gọi vào cổng nền tảng, không gọi thẳng tên miền cửa hàng "
+                    "— tin có về hay không xem mục “Cổng nền tảng”")
 
-    lech, chua_ro = [], []
+    goc = (public_base_url or "").rstrip("/")
+
+    def dia_chi(tk: dict) -> str:
+        # In địa chỉ THẬT của từng OA: bắt người vận hành tự thay `<account_id>`
+        # giữa lúc kênh đang gián đoạn là thêm một chỗ để dán nhầm.
+        ma = tk.get("id")
+        return f"{goc}/webhook/native/zalo-oa/{ma if ma else '<account_id>'}"
+
+    lech, chua_ro, can_dan = [], [], []
     for tk in tai_khoan:
         trang, ly_do = so_dia_chi(tk.get("metadata"), public_base_url)
         ten = str(tk.get("display_name") or "OA")
         if trang == TRANG_LECH:
             lech.append(f"{ten}: {ly_do}")
+            can_dan.append(f"{ten} → {dia_chi(tk)}")
         elif trang == TRANG_CHUA_RO:
             chua_ro.append(ten)
+            can_dan.append(f"{ten} → {dia_chi(tk)}")
 
-    goc = (public_base_url or "").rstrip("/")
     if lech:
         return _muc(
             "Webhook Zalo OA", CHAN, "; ".join(lech),
-            "Vào Zalo Developers → OA → Webhook, dán lại "
-            f"{goc}/webhook/native/zalo-oa/<account_id>. "
-            "Lấy đúng địa chỉ ở dashboard → Kết nối",
+            "Vào Zalo Developers → OA → Webhook, dán lại: " + "; ".join(can_dan),
         )
     if chua_ro:
         return _muc(
@@ -1268,7 +1284,7 @@ def doc_webhook_zalo_oa(tai_khoan: list[dict], public_base_url: str) -> dict:
             f"chưa có webhook nào của Zalo tới được ({', '.join(chua_ro)})",
             "Chưa chứng minh được địa chỉ trong Zalo Console là đúng — "
             "nhắn thử một tin vào OA rồi chạy lại lệnh này. "
-            f"Địa chỉ cần khai: {goc}/webhook/native/zalo-oa/<account_id>",
+            "Địa chỉ cần khai: " + "; ".join(can_dan),
         )
     return _muc("Webhook Zalo OA", DU,
                 f"Zalo gọi đúng vào {_host_goc(public_base_url)}")
@@ -1285,7 +1301,7 @@ async def kiem_webhook_zalo_oa() -> dict:
     try:
         await db.init_db()
         dong = await db.fetch(
-            "SELECT display_name, metadata FROM channel_accounts "
+            "SELECT id, display_name, metadata FROM channel_accounts "
             "WHERE channel = 'zalo_oa' AND status IN ('active', 'degraded')")
     except Exception as exc:  # noqa: BLE001 — mất DB vẫn phải in đủ bảng readiness
         return _muc("Webhook Zalo OA", CHAN,
@@ -1294,8 +1310,61 @@ async def kiem_webhook_zalo_oa() -> dict:
     from agent import cau_hinh_dong
 
     await cau_hinh_dong.dong_bo(nem_loi=False)
+    from agent.omnichannel.accounts import cong_nen_tang as cong
+
     return doc_webhook_zalo_oa([dict(d) for d in dong],
-                               cau_hinh_dong.lay("PUBLIC_BASE_URL") or "")
+                               cau_hinh_dong.lay("PUBLIC_BASE_URL") or "",
+                               qua_cong=cong.dung_cho("zalo_oa"))
+
+
+def doc_cong_nen_tang(kq) -> dict:
+    """
+    Cửa hàng nhận tin qua cổng nền tảng thì "tin có về không" do CỔNG quyết.
+
+    `kq` là kết quả một lần khai tuyến THẬT (`KetQuaKhai`), hoặc None khi cửa
+    hàng không dùng cổng. Không có mục này thì bảng sẵn sàng xanh trong khi
+    cổng đang từ chối khoá của cửa hàng, hoặc đang giao tin của Trang mình
+    cho cửa hàng khác.
+    """
+    ten = "Cổng nền tảng"
+    if kq is None:
+        return _muc(ten, DU, "không dùng cổng — cửa hàng tự khai webhook theo tên miền mình")
+    if not kq.ok:
+        return _muc(
+            ten, CHAN, f"chưa khai được tuyến nhận tin với cổng — {kq.loi}",
+            "Tin Facebook, Instagram, Zalo OA có thể không về. Kiểm cổng đang chạy "
+            "(cua_hang cong trang_thai) và nối lại cửa hàng (cua_hang cong noi <mã>)")
+    if kq.xung_dot:
+        return _muc(
+            ten, CHAN, "đang được một cửa hàng khác nhận tin: " + ", ".join(kq.xung_dot),
+            "Tin của các tài khoản này KHÔNG về đây. Gỡ chúng ở cửa hàng kia trước, "
+            "rồi đăng nhập lại kênh ở màn Kết nối")
+    if kq.chua_chung_minh:
+        return _muc(
+            ten, CHAN,
+            "chưa chứng minh được quyền quản trị với: " + ", ".join(kq.chua_chung_minh),
+            "Tin của các tài khoản này CHƯA về đây — đăng nhập lại kênh ấy ở màn Kết nối")
+    return _muc(ten, DU, f"cổng đang dẫn tin của {kq.so_tuyen} Trang/OA về cửa hàng này")
+
+
+async def kiem_cong_nen_tang() -> dict:
+    """
+    HỎI cổng thật, không đọc trạng thái nhớ: lệnh này là một tiến trình khác
+    với app, nên "lần khai gần nhất" của app không có ở đây. Khai tuyến là
+    đúng việc app làm 120 giây một lần — gọi thêm một lượt không đổi gì.
+    """
+    from agent import cau_hinh_dong, db
+    from agent.omnichannel.accounts import cong_nen_tang as cong
+
+    if not cong.bat():
+        return doc_cong_nen_tang(None)
+    try:
+        await db.init_db()
+        await cau_hinh_dong.dong_bo(nem_loi=False)
+        return doc_cong_nen_tang(await cong.khai_tuyen())
+    except Exception as exc:  # noqa: BLE001 — mất DB/mạng vẫn phải in đủ bảng readiness
+        return _muc("Cổng nền tảng", CHAN, f"không hỏi được cổng ({type(exc).__name__})",
+                    "Kiểm kết nối PostgreSQL và cổng nền tảng rồi chạy lại readiness")
 
 
 def doc_callback_cong_khai(url: str, ma_http: int | None, loi: str | None, la_app_nay: bool) -> dict:
@@ -1359,13 +1428,31 @@ def doc_callback_cong_khai(url: str, ma_http: int | None, loi: str | None, la_ap
     return _muc(ten, DU, "URL công khai gọi tới được và trả đúng ứng dụng này")
 
 
+def dia_chi_kiem_callback(cong_khai: str, webhook: str) -> str:
+    """
+    Địa chỉ công khai mà nền tảng THẬT SỰ gọi vào.
+
+    Mọi địa chỉ webhook và callback của app dựng từ PUBLIC_BASE_URL;
+    WEBHOOK_PUBLIC_URL chỉ còn `chay_tunnel` ghi. Cửa hàng trên VPS (silo)
+    chỉ đặt biến đầu, nên đọc riêng biến sau là vàng "chưa có HTTPS" mãi mãi
+    trên một cửa hàng đang nhận tin bình thường.
+    """
+    for u in (cong_khai, webhook):
+        if (u or "").startswith("https://"):
+            return u
+    return webhook or cong_khai or ""
+
+
 async def kiem_callback_cong_khai() -> dict:
     """Gọi THẬT vào URL công khai, không chỉ đọc chuỗi trong `.env`."""
     from urllib.parse import urlsplit
 
     import httpx
 
-    url = settings.webhook_public_url or ""
+    from agent import cau_hinh_dong
+
+    url = dia_chi_kiem_callback(cau_hinh_dong.lay("PUBLIC_BASE_URL") or "",
+                                settings.webhook_public_url or "")
     if not url.startswith("https://"):
         return doc_callback_cong_khai(url, None, None, False)
 
@@ -1552,7 +1639,7 @@ async def chay() -> int:
         kiem_bi_mat(), await kiem_khoa_api(), await kiem_embedding(),
         kiem_du_lieu_that(), kiem_ten_trong_prompt(),
         await kiem_kenh(), await kiem_callback_cong_khai(),
-        await kiem_webhook_zalo_oa(),
+        await kiem_webhook_zalo_oa(), await kiem_cong_nen_tang(),
         await kiem_tai_khoan(), await kiem_kho_bi_mat_tai_khoan(),
         await kiem_bi_mat_sidecar(), await kiem_phien_zalo(),
         await kiem_outbox(), await kiem_ton_kho(),

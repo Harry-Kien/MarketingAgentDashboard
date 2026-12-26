@@ -245,8 +245,12 @@ def test_ten_oa_duoc_thoat_truoc_khi_vao_trang(monkeypatch, moi):
     monkeypatch.setattr(oz, "_luu_tai_khoan", lambda **_k: _tra((uuid4(), moi)))
     monkeypatch.setattr(oz.db, "log_event", lambda *_a, **_k: _tra(None))
 
+    from agent.api import phu_thuoc
+
     app = FastAPI()
     app.include_router(oz.router)
+    # Trang kết quả chỉ hiện cho đúng người đã bắt đầu lượt nối.
+    app.dependency_overrides[phu_thuoc.nguoi_neu_co] = lambda: {"id": UID}
     state, _ = oz._KHO.tao(UID)
     tra = TestClient(app).get("/api/connect/zalo-oa/callback",
                               params={"code": "c", "state": state})

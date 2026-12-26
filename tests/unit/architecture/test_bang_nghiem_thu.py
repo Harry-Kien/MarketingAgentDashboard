@@ -49,3 +49,26 @@ def test_dung_markdown_thuan_khong_can_csdl():
     assert "| 1 | Đăng nhập | đạt |" in md
     assert "**KHÔNG ĐẠT**" in md
     assert "1. Mở trang." in md and "2. Gõ." in md
+
+
+def test_bang_noi_ro_khi_ma_da_kiem_khac_commit_ghi_ten(monkeypatch):
+    """
+    Bảng là BẰNG CHỨNG "mã này đã qua nghiệm thu". Ghi trần tên commit trong
+    khi cây làm việc còn thay đổi chưa commit là bằng chứng trỏ sai mã: người
+    đọc checkout đúng commit ấy và nhận về thứ chưa từng được kiểm.
+    """
+    from scripts.reporting import sinh_nghiem_thu as s
+
+    def gia(ban: bool):
+        def chay(lenh, **_kw):
+            if lenh[:2] == ["git", "rev-parse"]:
+                return "abc1234\n"
+            assert lenh[:3] == ["git", "status", "--porcelain"], lenh
+            return " M agent/main.py\n" if ban else ""
+        return chay
+
+    monkeypatch.setattr(s.subprocess, "check_output", gia(ban=False))
+    assert s._commit() == "abc1234"
+    monkeypatch.setattr(s.subprocess, "check_output", gia(ban=True))
+    assert s._commit().startswith("abc1234") and "chưa commit" in s._commit()
+    assert "chưa commit" in s.dung_markdown([("1", "Thử", "đạt")])

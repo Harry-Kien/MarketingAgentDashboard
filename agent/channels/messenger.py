@@ -53,6 +53,7 @@ khoá nên registry không bật, không có gì chạy nhầm.
 """
 from __future__ import annotations
 
+from agent.security.so_bi_mat import bang_nhau
 from agent.core.tls import ngu_canh_tls
 from agent.channels.base import kha_nang
 
@@ -126,7 +127,7 @@ def kiem_chu_ky(than: bytes, chu_ky: str, app_secret: str | None = None) -> bool
     mong_doi = "sha256=" + hmac.new(
         khoa.encode(), than, hashlib.sha256
     ).hexdigest()
-    return hmac.compare_digest(mong_doi, chu_ky)
+    return bang_nhau(mong_doi, chu_ky)
 
 
 def tra_loi_xac_minh(params, verify_token: str | None = None) -> str | None:

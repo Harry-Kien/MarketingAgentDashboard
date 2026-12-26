@@ -1,8 +1,12 @@
 """Cấu hình tập trung. Mọi giá trị đọc từ .env, không hardcode ở nơi khác."""
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from agent.core.phien_ban_graph import GRAPH_VERSION_MAC_DINH
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -89,7 +93,7 @@ class Settings(BaseSettings):
     #
     # Meta ngừng hỗ trợ từng phiên bản theo lịch. Gom về một chỗ để nâng cấp
     # là sửa một dòng, không phải đi tìm bốn chỗ và bỏ sót một.
-    graph_version: str = "v23.0"
+    graph_version: str = GRAPH_VERSION_MAC_DINH
 
     @property
     def graph_base(self) -> str:
@@ -252,6 +256,9 @@ class Settings(BaseSettings):
     # KHÔNG áp cho đơn hàng — chứng từ kế toán có thời hạn riêng dài hơn
     # nhiều (Luật Kế toán 2015, Điều 41).
     luu_hoi_thoai_ngay: int = 180
+    # Email / số điện thoại nhận yêu cầu về dữ liệu, hiện trên trang công khai
+    # /quyen-rieng-tu. Trống thì trang chỉ khách nhắn ngay trong hội thoại.
+    lien_he_rieng_tu: str = ""
     # Tự dọn dữ liệu quá hạn mỗi ngày. Tắt thì phải tự bấm trên dashboard.
     tu_dong_don_du_lieu: bool = True
     # Media khách gửi (ảnh, video, tệp) tải về `data/media`: giữ bao nhiêu
@@ -362,7 +369,34 @@ class Settings(BaseSettings):
     gioi_han_kenh: int = 0
     gioi_han_nhan_vien: int = 0
     gioi_han_hoi_thoai_ai_thang: int = 0
+    # Ngày CUỐI còn dùng được, giờ Việt Nam. Trống = không có hạn. Ngày sai
+    # thì app không lên: lờ đi là một cửa hàng hết hạn chạy miễn phí mãi.
+    goi_het_han: date | None = None
+
+    @field_validator("goi_het_han", mode="before")
+    @classmethod
+    def _han_trong_la_khong_han(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
     metrics_token: str = ""
+    # --- Cổng nền tảng (agent/cong_nen_tang/) — do mặt phẳng điều khiển đặt ---
+    # Một ứng dụng Meta / Zalo OA của nhà cung cấp dùng chung cho mọi cửa hàng:
+    # đăng nhập quay về cổng, webhook tới cổng rồi được dẫn về cửa hàng theo
+    # tuyến cửa hàng tự khai. Thiếu MỘT trong bốn giá trị là coi như không có
+    # cổng — chạy một cửa hàng như cũ không đổi gì.
+    #   URL     : địa chỉ công khai của cổng (HTTPS) — dùng làm địa chỉ quay về.
+    #   NOI_BO  : địa chỉ cổng trong mạng nội bộ — cửa hàng khai tuyến ở đây.
+    #   KHOA    : khoá RIÊNG của cửa hàng này với cổng.
+    cong_nen_tang_url: str = ""
+    cong_nen_tang_noi_bo: str = ""
+    cong_nen_tang_khoa: str = ""
+    ma_cua_hang: str = ""
+    # App ID của ứng dụng DÙNG CHUNG. Kênh đi qua cổng khi App ID đang dùng
+    # bằng đúng giá trị này — so GIÁ TRỊ chứ không đoán theo việc nó nằm trong
+    # .env hay CSDL: dashboard có nút chép giá trị .env vào CSDL, và cửa hàng
+    # chuyển từ máy cũ mang ứng dụng riêng ngay trong .env.
+    cong_meta_app_id: str = ""
+    cong_zalo_oa_app_id: str = ""
 
     # Mẫu gói tin gửi tới CANH_GAC_WEBHOOK. Để trống là dùng dạng mặc định.
     #

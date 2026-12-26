@@ -258,7 +258,10 @@ def test_noi_lai_la_thay_khoa_chu_khong_tao_ban_sao():
 
 # ---------------- chạy trên HTTP thật ----------------
 
-def _client(nguoi: dict):
+NGUOI_NOI = "00000000-0000-0000-0000-000000000001"
+
+
+def _client(nguoi: dict, *, goc: str = "https://x.vn"):
     """
     App chỉ có router OAuth Zalo OA. Không dựng CSDL: mọi thứ chạm CSDL đều
     được thay ở từng test, nên phần đo được ở đây là HTTP và phân quyền.
@@ -268,10 +271,14 @@ def _client(nguoi: dict):
 
     from agent.api import routes
 
+    from agent.api import phu_thuoc
+
     app = FastAPI()
     app.include_router(oz.router)
     app.dependency_overrides[routes.nguoi_da_dang_nhap] = lambda: nguoi
-    return TestClient(app, raise_server_exceptions=False)
+    # `{}` = trình duyệt KHÔNG có phiên dashboard (Zalo, hay nạn nhân bị dụ bấm link).
+    app.dependency_overrides[phu_thuoc.nguoi_neu_co] = lambda: (nguoi or None)
+    return TestClient(app, raise_server_exceptions=False, base_url=goc, follow_redirects=False)
 
 
 def _cau_hinh_du(monkeypatch):
@@ -352,8 +359,8 @@ def test_callback_hien_dia_chi_webhook_day_du(monkeypatch):
     _cau_hinh_du(monkeypatch)
     _gia_lap_zalo(monkeypatch, moi=True, ma_tk=ma_tk)
 
-    state, _ = oz._KHO.tao("00000000-0000-0000-0000-000000000001")
-    tra = _client({}).get(
+    state, _ = oz._KHO.tao(NGUOI_NOI)
+    tra = _client({"id": NGUOI_NOI}).get(
         "/api/connect/zalo-oa/callback", params={"code": "c", "state": state})
 
     assert tra.status_code == 200
@@ -373,10 +380,134 @@ def test_callback_bao_ro_khi_la_noi_lai(monkeypatch):
     _cau_hinh_du(monkeypatch)
     _gia_lap_zalo(monkeypatch, moi=False, ma_tk=uuid4())
 
-    state, _ = oz._KHO.tao("00000000-0000-0000-0000-000000000001")
-    tra = _client({}).get(
+    state, _ = oz._KHO.tao(NGUOI_NOI)
+    tra = _client({"id": NGUOI_NOI}).get(
         "/api/connect/zalo-oa/callback", params={"code": "c", "state": state})
     assert "cấp lại khoá" in tra.text
+
+
+# ---------------- lượt quay về phải thuộc đúng người đã bắt đầu ----------------
+
+def _nguoi_noi_kenh() -> dict:
+    from tests.conftest import nguoi_thu
+
+    nguoi = nguoi_thu("kenh.noi")
+    assert nguoi["id"] == NGUOI_NOI
+    return nguoi
+
+
+def _dem_goi(monkeypatch) -> dict:
+    """Gắn bộ đếm vào hai bước có hậu quả: đổi mã lấy khoá, và lưu tài khoản."""
+    from uuid import uuid4
+
+    dem = {"doi": 0, "luu": 0}
+    _gia_lap_zalo(monkeypatch, moi=True, ma_tk=uuid4())
+    doi_goc, luu_goc = oz._doi_token, oz._luu_tai_khoan
+
+    async def doi(*a, **k):
+        dem["doi"] += 1
+        return await doi_goc(*a, **k)
+
+    async def luu(**k):
+        dem["luu"] += 1
+        return await luu_goc(**k)
+
+    monkeypatch.setattr(oz, "_doi_token", doi)
+    monkeypatch.setattr(oz, "_luu_tai_khoan", luu)
+    return dem
+
+
+@pytest.mark.parametrize("nguoi_mo_link", [{}, {"id": "00000000-0000-0000-0000-0000000000ff"}])
+def test_callback_tu_trinh_duyet_khong_phai_nguoi_bat_dau_thi_khong_noi_gi(monkeypatch, nguoi_mo_link):
+    """
+    `state` chỉ chứng minh lượt này DO TA phát ra, không chứng minh trình duyệt
+    đang quay về là của người đã bấm nút. Thiếu chốt này, người có quyền nối
+    kênh ở cửa hàng A gửi link cấp quyền cho chủ một OA khác: họ bấm "Cho phép"
+    trên Zalo là OA CỦA HỌ bị nối vào cửa hàng A — và tin khách của họ chảy
+    sang đó. Qua cổng nền tảng, A và nạn nhân là hai cửa hàng khác nhau.
+    """
+    _cau_hinh_du(monkeypatch)
+    dem = _dem_goi(monkeypatch)
+    state, _ = oz._KHO.tao(NGUOI_NOI)
+
+    tra = _client(nguoi_mo_link).get(
+        "/api/connect/zalo-oa/callback", params={"code": "c", "state": state})
+
+    assert tra.status_code == 403
+    assert dem == {"doi": 0, "luu": 0}
+    assert "Shop Mỹ Phẩm" not in tra.text
+    # Lượt ấy bị ĐỐT: không để kẻ gửi link dùng lại chính state này.
+    with pytest.raises(HTTPException):
+        oz._KHO.nhan(state)
+
+
+def test_callback_ve_ten_mien_cong_khai_khong_co_phien_thi_dua_ve_noi_dang_mo_dashboard(monkeypatch):
+    """
+    Dashboard mở ở 127.0.0.1 còn Zalo luôn quay về tên miền CÔNG KHAI: cookie
+    phiên không đi theo sang đó. Từ chối thẳng là chặn luôn người dùng thật —
+    nên đưa trình duyệt về đúng nơi họ đang đăng nhập, và CHƯA tiêu lượt.
+    """
+    _cau_hinh_du(monkeypatch)
+    dem = _dem_goi(monkeypatch)
+    url = _client(_nguoi_noi_kenh(), goc="http://127.0.0.1:8000").get(
+        "/api/connect/zalo-oa/start").json()["url"]
+    (state,) = parse_qs(urlparse(url).query)["state"]
+
+    tra = _client({}).get("/api/connect/zalo-oa/callback", params={"code": "c", "state": state})
+
+    assert tra.status_code == 303
+    dich = urlparse(tra.headers["location"])
+    assert (dich.scheme, dich.netloc, dich.path) == (
+        "http", "127.0.0.1:8000", "/api/connect/zalo-oa/callback")
+    assert parse_qs(dich.query) == {"code": ["c"], "state": [state]}
+    assert dem == {"doi": 0, "luu": 0}
+
+    # Tới nơi có phiên thì nối được — lượt chưa bị tiêu ở bước chuyển hướng.
+    xong = _client({"id": NGUOI_NOI}, goc="http://127.0.0.1:8000").get(
+        "/api/connect/zalo-oa/callback", params={"code": "c", "state": state})
+    assert xong.status_code == 200 and dem == {"doi": 1, "luu": 1}
+
+
+def test_callback_khong_chuyen_huong_toi_dia_chi_la(monkeypatch):
+    """Nhớ Host tuỳ ý ở `/start` là biến callback thành chuyển hướng mở, mang theo mã cấp quyền."""
+    _cau_hinh_du(monkeypatch)
+    _dem_goi(monkeypatch)
+    url = _client(_nguoi_noi_kenh(), goc="https://ke-xau.example").get(
+        "/api/connect/zalo-oa/start").json()["url"]
+    (state,) = parse_qs(urlparse(url).query)["state"]
+
+    tra = _client({}).get("/api/connect/zalo-oa/callback", params={"code": "c", "state": state})
+
+    assert tra.status_code == 403 and "location" not in tra.headers
+
+
+def test_tren_app_that_luot_quay_ve_tu_doc_phien_cua_nguoi_bat_dau(app_that, monkeypatch):
+    """
+    Các test trên dựng FastAPI trần và ghi đè `nguoi_neu_co`. Trên app thật,
+    callback nằm trong danh sách MIỄN đăng nhập của middleware, nên middleware
+    không gắn người vào request: chốt chỉ chạy nếu route TỰ đọc cookie phiên.
+    Hỏng mối nối ấy thì hoặc ai cũng bị từ chối, hoặc không ai bị — và test
+    dựng app trần vẫn xanh.
+    """
+    from tests.integration.ai.test_nghiem_thu_saas import Nguoi, _quan_tri_vao
+
+    _cau_hinh_du(monkeypatch)
+    dem = _dem_goi(monkeypatch)
+    qt = _quan_tri_vao(app_that)
+
+    def bat_dau() -> str:
+        tra = qt.get("/api/connect/zalo-oa/start")
+        assert tra.status_code == 200, tra.text
+        (state,) = parse_qs(urlparse(tra.json()["url"]).query)["state"]
+        return state
+
+    la = Nguoi(app_that, None).get("/api/connect/zalo-oa/callback",
+                                   params={"code": "c", "state": bat_dau()})
+    assert la.status_code == 403 and dem == {"doi": 0, "luu": 0}
+
+    xong = qt.get("/api/connect/zalo-oa/callback", params={"code": "c", "state": bat_dau()})
+    assert xong.status_code == 200, xong.text
+    assert dem == {"doi": 1, "luu": 1}
 
 
 # ---------------- dashboard ----------------

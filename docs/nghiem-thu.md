@@ -2,7 +2,7 @@
 
 <!-- SINH TỰ ĐỘNG bởi scripts/reporting/sinh_nghiem_thu.py — đừng sửa tay. -->
 
-Chạy lúc 2026-12-14 06:40 UTC trên commit `51916e1`. **22/22 kịch bản đạt.**
+Chạy lúc 2026-12-26 07:10 UTC trên commit `3533e59`. **22/22 kịch bản đạt.**
 
 Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + lifespan) và Postgres thật, không kho giả, không gọi model. Các bước dưới đây là docstring của chính test — bảng không mô tả luồng nào khác luồng đã kiểm.
 
@@ -28,7 +28,7 @@ Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + life
 | 18 | Địa chỉ chắc chắn sai thì không lên đơn (danh mục hành chính sau sáp nhập 2025) | đạt |
 | 19 | Đổi ưu tiên hội thoại và xem màn Phân tích | đạt |
 | 20 | Quản lý nhãn: hai loại độc lập, gắn đúng màn, ngừng thay vì xoá | đạt |
-| 21 | Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông | đạt |
+| 21 | Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông | đạt |
 | 22 | Ba mức ủy quyền thực thi của AI: chế độ Gợi ý không tự làm, phê duyệt có kiểm lại | đạt |
 
 ## 1. Đăng nhập và phiên
@@ -234,14 +234,14 @@ Kết quả: **đạt** · `test_20_quan_ly_nhan_va_gan_nhan_hai_loai`
 5. Xoá «Khách sỉ» đang dùng → 409; Ngừng sử dụng → biến khỏi ô chọn, khách vẫn mang nhãn (đã ngừng).
 6. Nhân viên không có quyền cấu hình không sửa được danh mục (403); mọi thao tác nằm trong nhật ký.
 
-## 21. Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông
+## 21. Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông
 
 Kết quả: **đạt** · `test_21_he_thong_giao_viec_theo_ca_chuyen_viec_va_lich_su`
 
 1. Chưa ai có lịch ca → tạo việc "phân công tự động" → Chưa phân công, kèm lý do (không đoán người).
 2. Quản trị xếp ca 24/7 cho "lan" và "minh" → hai việc tự động chia lần lượt cho hai người; mỗi người có chuông "Được giao việc".
 3. "lan" (không có cong_viec.giao) đẩy việc của mình sang "minh" → 403; quản trị chuyển kèm ghi chú → "minh" có chuông "Bạn được chuyển một việc".
-4. "minh" ghi tiến độ rồi hoàn thành kèm kết quả → chi tiết việc có đủ lịch sử: tạo, phân công tự động, chuyển, tiến độ, đổi trạng thái, kết quả.
+4. API ghi tiến độ riêng đã gỡ (BA-CV-01) → gọi vào nhận 404/405; "minh" hoàn thành kèm kết quả → chi tiết việc có đủ lịch sử: tạo, phân công tự động, chuyển, đổi trạng thái, kết quả — không có mục tiến độ.
 5. Quản trị hủy việc còn lại của "minh" → "minh" có chuông "Việc bị hủy".
 6. Tổng quan ca trực đếm đúng (1 chưa phân công, 1 hoàn thành hôm nay); lọc "Chưa phân công" ra đúng việc ở bước 1.
 

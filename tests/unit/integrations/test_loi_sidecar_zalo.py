@@ -135,3 +135,16 @@ def test_khong_con_de_ngoai_le_lot_thanh_500():
         assert "except Exception" in than, (
             f"{ten} không còn bắt ngoại lệ chung — sẽ lọt thành 500"
         )
+
+
+def test_dia_chi_sidecar_trong_cau_loi_theo_cau_hinh(monkeypatch):
+    """
+    Câu lỗi từng gõ cứng "cổng 3210". Máy đặt ZALO_SIDECAR_URL sang cổng khác
+    thì nó chỉ người vận hành tới một cổng không có gì nghe.
+    """
+    from agent.config import settings
+
+    monkeypatch.setattr(settings, "zalo_sidecar_url", "http://10.0.0.5:4321")
+    chi_tiet = _loi_sidecar(RuntimeError("ConnectError: sidecar không phản hồi")).detail
+    assert "http://10.0.0.5:4321" in chi_tiet and "3210" not in chi_tiet
+    assert "chay_sidecar_zalo" in chi_tiet, "phải nói lệnh bật, không chỉ nói địa chỉ"

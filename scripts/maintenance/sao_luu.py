@@ -35,6 +35,7 @@ import argparse
 import gzip
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -57,14 +58,28 @@ DUOI_MA_HOA = ".cskh"
 # chế độ silo (scripts/deployment/cua_hang.py) để hai nghĩa không lẫn vào nhau.
 DAU_MOC_NGOAI = ROOT / "data" / ".sao_luu_ra_ngoai_may"
 _MAU_DB = ("db-*.sql.gz", "db-*.sql.gz" + DUOI_MA_HOA)
+# Tên do chính lệnh này đặt. Bản khác (`db-truoc-nang-cap-…`) là mốc người tự giữ.
+_TEN_TU_DONG = re.compile(r"db-\d{8}-\d{6}\.sql\.gz")
 
 
 def ban_db(kho: Path | None = None) -> list[Path]:
-    """Mọi bản sao lưu CSDL — thường và đã mã hoá — cũ trước, mới sau."""
+    """
+    Mọi bản sao lưu CSDL — thường và đã mã hoá — cũ trước, mới sau.
+
+    Bản người đặt tên tay đứng ĐẦU: xếp thẳng theo tên thì chữ đứng sau số,
+    và `db-truoc-nang-cap-…` thành "bản mới nhất" mãi mãi. Không xếp theo
+    mtime vì chép tệp sang máy khác là mất mtime.
+    """
     kho = kho or KHO
     if not kho.exists():
         return []
-    return sorted({p for m in _MAU_DB for p in kho.glob(m)}, key=lambda p: p.name)
+    return sorted({p for m in _MAU_DB for p in kho.glob(m)},
+                  key=lambda p: (bool(_TEN_TU_DONG.match(p.name)), p.name))
+
+
+def _ban_db_tu_dong(kho: Path | None = None) -> list[Path]:
+    """Chỉ các bản lệnh này tự tạo — thứ duy nhất được phép tự xoá."""
+    return [p for p in ban_db(kho) if _TEN_TU_DONG.match(p.name)]
 
 
 def doc_ban_db(tep: Path, mat_khau: str | None = None) -> bytes:
@@ -323,18 +338,21 @@ def sao_luu_tep(dich: Path) -> tuple[bool, str]:
 
 
 def don_ban_cu(giu: int) -> int:
-    """Xoá bản cũ, giữ lại `giu` bản gần nhất của mỗi loại."""
+    """
+    Xoá bản cũ, giữ lại `giu` bản gần nhất của mỗi loại. Bản CSDL người đặt
+    tên tay không bị đếm và không bị xoá.
+    """
     da_xoa = 0
     # Bản CSDL thường và mã hoá đếm CHUNG một hàng: giữ 14 bản gần nhất là
     # 14 bản, không phải 14 bản mỗi loại.
-    for ban in (ban_db(), sorted(KHO.glob("knowledge-*.tar.gz"), key=lambda p: p.name),
+    for ban in (_ban_db_tu_dong(), sorted(KHO.glob("knowledge-*.tar.gz"), key=lambda p: p.name),
                 sorted(KHO.glob("tep-*.tar.gz*"), key=lambda p: p.name)):
         for cu in (ban[:-giu] if giu > 0 else ban):
             cu.unlink(missing_ok=True)
             da_xoa += 1
     noi = settings.sao_luu_thu_muc_ngoai.strip()
     if noi and giu > 0 and Path(noi).is_dir():
-        for cu in ban_db(Path(noi))[:-giu]:
+        for cu in _ban_db_tu_dong(Path(noi))[:-giu]:
             try:
                 cu.unlink(missing_ok=True)
                 da_xoa += 1

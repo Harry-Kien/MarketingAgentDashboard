@@ -23,6 +23,7 @@ from uuid import UUID
 
 import pyotp
 
+from agent.security.so_bi_mat import bang_nhau
 from agent import db
 from agent.config import settings
 from agent.security.mat_khau import bam_mat_khau, kiem_mat_khau
@@ -98,7 +99,7 @@ def _buoc_khop(bi_mat: str, ma: str, t: float | None = None) -> int | None:
     totp = pyotp.TOTP(bi_mat)
     b = _buoc(t)
     for lech in (0, -1, 1):
-        if secrets.compare_digest(totp.at((b + lech) * BUOC_GIAY), ma):
+        if bang_nhau(totp.at((b + lech) * BUOC_GIAY), ma):
             return b + lech
     return None
 

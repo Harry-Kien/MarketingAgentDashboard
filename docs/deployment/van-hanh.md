@@ -696,7 +696,7 @@ Người tạo yêu cầu không tự duyệt được — máy chủ chặn, m�
 
 **Sức khoẻ từng kênh**: trên thẻ kênh ở **Kết nối**, nút *Sức khoẻ* hiện
 lần kiểm gần nhất (trạng thái, mã, lúc nào). Chưa có lần kiểm nào thì bấm
-*Xác minh provider* trước.
+*Kiểm tra kết nối* trước.
 
 ---
 
@@ -1299,6 +1299,20 @@ Tên miền đã cố định, nên đây là **lần khai cuối** (không còn
 | Webhook URL | `https://cskh.blanica.vn/webhook/native/zalo-oa/<account_id>` — lệnh ở bước 9 in đúng địa chỉ |
 | Callback URL (đăng nhập OA) | `https://cskh.blanica.vn/api/connect/zalo-oa/callback` |
 
+Zalo **từ chối địa chỉ webhook** cho tới khi tên miền được xác thực. Ở
+developers.zalo.me → ứng dụng → *Xác thực domain*, tải tệp
+`zalo_verifier….html` về rồi đặt vào thư mục dữ liệu của cửa hàng — ứng dụng
+tự phục vụ nó ở gốc tên miền:
+
+```bash
+docker exec cskh-blanica-app mkdir -p /app/data/xac_thuc_domain
+docker cp zalo_verifierXXXX.html cskh-blanica-app:/app/data/xac_thuc_domain/
+curl -fsS https://cskh.blanica.vn/zalo_verifierXXXX.html    # phải ra nội dung tệp
+```
+
+Thấy nội dung tệp rồi mới bấm *Xác thực* bên Zalo. Tên miền đổi là phải xác
+thực lại — tệp cũ không dùng cho tên miền mới.
+
 Zalo cá nhân KHÔNG cần khai gì: phiên đăng nhập đi theo CSDL và tự khôi
 phục. Zalo đôi khi đòi đăng nhập lại khi thấy địa chỉ IP mới — khi đó vào
 dashboard → **Kết nối** → quét QR.
@@ -1356,7 +1370,7 @@ khoảng ấy nằm trên VPS — đừng chạy hai nơi cùng lúc.
 | Nhật ký app | `docker logs --tail 100 cskh-blanica-app` |
 | Sao lưu ngay | `python3 -m scripts.deployment.cua_hang sao_luu blanica` |
 | Thử phục hồi | `python3 -m scripts.deployment.cua_hang thu_phuc_hoi blanica` |
-| Cập nhật phiên bản | `git pull && docker build -t cskh-app:latest . && python3 -m scripts.deployment.cua_hang khoi_dong_lai blanica` |
+| Cập nhật phiên bản | `git pull && docker build -t cskh-app:latest . && docker build -t cskh-sidecar:latest connectors/zalo-personal-sidecar && python3 -m scripts.deployment.cua_hang khoi_dong_lai blanica` |
 | Nhật ký người canh | `tail /var/log/cskh-canh.log` |
 
 ---
@@ -1445,18 +1459,77 @@ Sau đó trong dashboard của cửa hàng:
 Chép thư mục `trien_khai/sao_luu/` ra NGOÀI máy chủ (ổ khác, dịch vụ lưu trữ) —
 bản sao lưu nằm cùng máy với CSDL không cứu được khi máy hỏng.
 
-**Khôi phục** một cửa hàng: tạm dừng cửa hàng, rồi
-`docker exec -i cskh-postgres pg_restore -U quan_tri -d ch_shopa --clean < tep.dump`,
-rồi `chay shopa`.
+### Khôi phục một cửa hàng từ bản sao lưu
+
+Bản sao lưu trong `trien_khai/sao_luu/<mã>/` đã **mã hoá** (`*.dump.cskh`,
+`*-du-lieu.tar.cskh`) — `pg_restore` không đọc thẳng được. Mở nó bằng lệnh
+`giai_ma`, mật khẩu lấy từ `SAO_LUU_MAT_KHAU` trong `trien_khai/.env.nen`:
+
+```bash
+cd /srv/cskh
+# 1. Dừng app để không ai ghi vào CSDL (bước 4 cũng cần: đổi tên CSDL không
+#    chạy khi còn kết nối)
+python3 -m scripts.deployment.cua_hang tam_dung shopa
+# 2. CSDL còn đọc được thì sao lưu hiện trạng trước
+python3 -m scripts.deployment.cua_hang sao_luu shopa
+# 3. Giải mã bản cần khôi phục
+mkdir -p /root/khoi-phuc
+python3 -m scripts.deployment.cua_hang giai_ma \
+    trien_khai/sao_luu/shopa/ch_shopa-<ngày-giờ>.dump.cskh --ra /root/khoi-phuc/ch_shopa.dump
+# 4. Giữ CSDL hỏng dưới tên khác, tạo CSDL trống
+docker exec -i cskh-postgres psql -U quan_tri -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+ALTER DATABASE ch_shopa RENAME TO ch_shopa_hong;
+CREATE DATABASE ch_shopa OWNER ch_shopa;
+REVOKE ALL ON DATABASE ch_shopa FROM PUBLIC;
+SQL
+docker exec -i cskh-postgres psql -U quan_tri -d ch_shopa -v ON_ERROR_STOP=1 <<'SQL'
+CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS pgcrypto; ALTER SCHEMA public OWNER TO ch_shopa;
+SQL
+# 5. Nạp
+docker exec -i cskh-postgres pg_restore -U quan_tri -d ch_shopa --no-owner \
+    --role=ch_shopa --no-comments --exit-on-error < /root/khoi-phuc/ch_shopa.dump
+# 6. CHỈ khi mất volume dữ liệu (ảnh khách gửi, tri thức, danh mục)
+python3 -m scripts.deployment.cua_hang giai_ma \
+    trien_khai/sao_luu/shopa/ch_shopa-<ngày-giờ>-du-lieu.tar.cskh --ra /root/khoi-phuc/du-lieu.tar
+docker run --rm -i --user 10001 -v cskh-shopa-du-lieu:/app/data --entrypoint tar \
+    cskh-app:latest -xf - -C /app/data < /root/khoi-phuc/du-lieu.tar
+# 7. Bật lại và kiểm
+python3 -m scripts.deployment.cua_hang chay shopa
+python3 -m scripts.deployment.cua_hang kiem
+docker exec cskh-shopa-app python -m scripts.maintenance.san_sang
+# 8. Xoá bản RÕ ngay; khi đã chắc chắn thì bỏ CSDL hỏng
+rm -f /root/khoi-phuc/*
+docker exec -i cskh-postgres psql -U quan_tri -d postgres -c "DROP DATABASE ch_shopa_hong;"
+```
+
+- Khôi phục trên **máy chủ khác**: mật khẩu sao lưu của máy cũ phải được cất
+  ngoài máy từ trước. Dùng `giai_ma … --mat-khau-tep <tệp chứa mật khẩu cũ>`.
+  Mất mật khẩu ấy là mất bản sao lưu — không có đường mở nào khác.
+- Token của các kênh chỉ giải mã được khi `.env` của cửa hàng còn đúng
+  `CREDENTIAL_MASTER_KEYS`. Mất `.env` thì CSDL về nhưng phải nối lại từng kênh.
+- Đã diễn tập thật (25.12.2026) các bước 1, 3, 4, 5 trên một Postgres riêng:
+  sao lưu → phá dữ liệu → giải mã → nạp, đủ tin và khách, app ghi được. Bước 6
+  dùng đúng lệnh mà `nhap` chạy nhưng **chưa** diễn tập riêng.
 
 ## 5. Cập nhật phiên bản
 
 ```bash
 git pull
 docker build -t cskh-app:latest .
+docker build -t cskh-sidecar:latest connectors/zalo-personal-sidecar
 python3 -m scripts.deployment.cua_hang khoi_dong_lai shopa      # thử MỘT cửa hàng trước
 python3 -m scripts.deployment.cua_hang kiem
+python3 -m scripts.deployment.cua_hang cong bat                 # chỉ khi dùng cổng nền tảng
 ```
+
+`khoi_dong_lai` **dựng lại** container app và sidecar của cửa hàng (không
+phải `restart`, vốn giữ nguyên image và `.env` cũ), rồi chờ app khoẻ; mã thoát
+khác 0 nếu nó không lên. Lệnh từ chối cửa hàng đang tạm dừng — cửa hàng ấy
+nhận bản mới khi `chay`. Cổng nền tảng dùng chung image `cskh-app` nhưng là
+container riêng: không chạy lại `cong bat` thì cổng vẫn chạy mã cũ. Dựng lại
+cổng đưa bộ đếm về 0; bảng tuyến nằm trong volume nên còn nguyên.
 
 Migration chạy tự động khi app khởi động, trên CSDL của từng cửa hàng, bằng
 role của chính cửa hàng ấy (không cần superuser). Cửa hàng đầu lên khoẻ rồi

@@ -90,6 +90,7 @@ MarketingAgentDashboard/
 | Đơn, kho và danh mục dùng chung | `agent/commerce/` |
 | Công việc, lịch, thông báo | `agent/operations/` |
 | Xác thực, phạm vi, privacy | `agent/security/` |
+| Dùng chung một ứng dụng Meta / Zalo OA cho nhiều cửa hàng | `agent/cong_nen_tang/` (sổ cửa hàng, bảng tuyến, chữ ký — không nói HTTP), app riêng ở `agent/api/cong_nen_tang.py`; phía cửa hàng ở `agent/omnichannel/accounts/cong_nen_tang.py`. Vận hành: `docs/deployment/cong-nen-tang.md` |
 | Provider kênh mới | `agent/channels/`, tuân theo `base.py`; khai vào `_NATIVE_ADAPTERS` (`factory.py`) là cả đường gửi/nhận lẫn nút xác minh cùng dùng được. Kênh kéo tin thì thêm vòng nền như `agent/omnichannel/accounts/telegram_nhan_tin.py` |
 | Tích hợp ERP hoặc vận chuyển | `agent/erp/` hoặc `agent/shipping/` |
 | Màn hình dashboard | Nhóm chức năng tương ứng trong `dashboard/src/` |

@@ -80,3 +80,50 @@ def test_verify_that_bai_degraded_va_khong_bind_identity():
     assert repository.statuses[-1][1] == AccountStatus.REAUTH_REQUIRED
     assert repository.health[-1][1]["code"] == "provider.unauthorized"
     assert adapter.closed is True
+
+
+def test_chuong_bao_kenh_can_xac_thuc_noi_loi_nguoi_doc_duoc_khong_chi_ma_tho(monkeypatch):
+    """
+    Chuông là thứ nhân viên trực nhìn thấy đầu tiên khi một kênh rớt. Thân
+    chuông từng là nguyên cái mã (`provider.unauthorized`) — không ai ngoài
+    người viết mã biết phải làm gì, và kênh cứ thế nằm chết.
+    """
+    from agent import db
+    from agent.operations import thong_bao_noi_bo
+
+    da_bao: list[dict] = []
+
+    async def bao(account_id, **kw):
+        da_bao.append(kw)
+        return 1
+
+    monkeypatch.setattr(db, "_pool", object())
+    monkeypatch.setattr(thong_bao_noi_bo, "bao_kenh_can_xac_thuc", bao)
+    account = replace(_account(), channel=Channel.WHATSAPP, status=AccountStatus.ACTIVE,
+                      external_account_id="wa-1")
+    repository = _Repository(account)
+    adapter = _Adapter(ConnectionCheck(False, "provider.unauthorized", None, {}))
+    verifier = NativeConnectionVerifier(repository, lambda _account: adapter)
+
+    asyncio.run(verifier.verify(account.id, actor_id=uuid4()))
+
+    assert repository.statuses[-1][1] == AccountStatus.REAUTH_REQUIRED
+    ly_do = da_bao[-1]["ly_do"]
+    assert ly_do != "provider.unauthorized", "thân chuông chỉ là cái mã"
+    # Lời đúng theo KÊNH: WhatsApp không đăng nhập Facebook, nó dán lại token.
+    assert "access token" in ly_do.lower() and "đăng nhập facebook" not in ly_do.lower()
+    assert "provider.unauthorized" in ly_do, "mã vẫn phải còn ở cuối để người hỗ trợ tra"
+
+
+def test_goi_y_cua_chuong_dung_theo_kenh():
+    from agent.operations import thong_bao_noi_bo as tb
+
+    wa = tb.huong_dan_thong_bao("kenh_can_xac_thuc", "whatsapp")
+    zalo = tb.huong_dan_thong_bao("kenh_can_xac_thuc", "zalo_personal")
+
+    # Một câu chung "xác thực lại hoặc quét QR" bảo người dùng WhatsApp đi tìm
+    # một mã QR không tồn tại.
+    assert "access token" in wa and "QR" not in wa
+    assert "QR" in zalo
+    assert tb.huong_dan_thong_bao("viec_qua_han", "whatsapp") == tb._HUONG_DAN["viec_qua_han"]
+    assert tb.huong_dan_thong_bao("kenh_can_xac_thuc", None)      # không rõ kênh vẫn có lời

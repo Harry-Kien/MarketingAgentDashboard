@@ -383,6 +383,7 @@
     </div>
 
     <main class="stage" id="stage">
+      <p id="goi-nhac" class="goi-nhac" role="status" hidden></p>
 
       <!-- ============ HỘI THOẠI ============ -->
       <section class="view is-active" data-view="hoithoai">
@@ -1462,6 +1463,7 @@
                     <option value="facebook">Facebook Page</option>
                     <option value="instagram">Instagram</option>
                     <option value="whatsapp">WhatsApp Cloud</option>
+                    <option value="telegram">Telegram</option>
                     <option value="webchat">Website chat</option>
                   </select></label>
                 <label class="field"><span>Tên hiển thị</span><input name="display_name" required maxlength="120"
@@ -1498,16 +1500,29 @@
             aria-labelledby="knThemTieuDe">
             <div class="cong__form kn-hop__panel">
               <button type="button" class="btn btn--sm btn--ghost cong__dong" id="knThemDong" aria-label="Đóng cửa sổ">✕</button>
-              <h3 class="kn-hop__ten" id="knThemTieuDe">Thêm tài khoản kết nối</h3>
-              <p class="row__sub kn-hop__phu">Chọn nền tảng muốn kết nối. Bạn có thể thêm nhiều tài khoản trên cùng một nền tảng.</p>
-              <div class="kn-chon-ds" id="knThemDs" role="radiogroup" aria-label="Chọn nền tảng kết nối"></div>
-              <div class="kn-them-dk" id="knThemDieuKien" hidden></div>
-              <div class="kn-hop__cuoi">
-                <button type="button" class="btn btn--sm btn--ghost" id="kn-nhap-tay-mo">Nhập thủ công (nâng cao)</button>
-                <div class="rowbtns">
-                  <button type="button" class="btn btn--sm" id="knThemHuy">Huỷ</button>
-                  <button type="button" class="btn btn--sm btn--primary" id="knThemTiepTuc" disabled>Tiếp tục</button>
+              <!-- Bước 1: chọn kênh. Một cú bấm vào thẻ là sang bước 2. -->
+              <div id="knThemBuoc1">
+                <h3 class="kn-hop__ten" id="knThemTieuDe">Nối kênh mới</h3>
+                <p class="row__sub kn-hop__phu">Chọn kênh — hệ thống hướng dẫn từng bước ngay tại đây. Một nền tảng nối được nhiều tài khoản.</p>
+                <div class="kn-chon-nhom-ds" id="knThemDs" aria-label="Chọn nền tảng kết nối"></div>
+                <div class="kn-hop__cuoi">
+                  <button type="button" class="btn btn--sm btn--ghost" id="kn-nhap-tay-mo">Nhập thủ công (nâng cao)</button>
+                  <div class="rowbtns">
+                    <button type="button" class="btn btn--sm" id="knThemHuy">Đóng</button>
+                  </div>
                 </div>
+              </div>
+              <!-- Bước 2: hướng dẫn + ô nhập của ĐÚNG kênh đã chọn. Lỗi hiện tại chỗ,
+                 cửa sổ không đóng — đóng là mất hết thứ vừa gõ. -->
+              <div id="knThemBuoc2" hidden>
+                <form id="knThemForm" class="kn-noi-form" autocomplete="off">
+                  <div id="knThemNoiDung"></div>
+                  <p class="kn-noi-loi" id="knThemLoi" role="alert" hidden></p>
+                  <div class="kn-hop__cuoi">
+                    <button type="button" class="btn btn--sm btn--ghost" id="knThemLui">← Chọn kênh khác</button>
+                    <button type="submit" class="btn btn--sm btn--primary" id="knThemTiepTuc">Tiếp tục</button>
+                  </div>
+                </form>
               </div>
             </div>
           </div>
@@ -2488,6 +2503,7 @@
         </div>
         <section class="tabpanel" id="ht-suc-khoe" data-gan="ht-suc-khoe" role="tabpanel" hidden>
           <div class="tab__goc">
+            <div data-gan="ht-goi-cuoc"></div>
             <section class="panel">
               <h2 class="panel__head">Các hệ thống đang chạy
                 <span class="panel__note">bấm để mở</span>

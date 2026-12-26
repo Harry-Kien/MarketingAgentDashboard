@@ -38,7 +38,7 @@ from agent import cau_hinh_dong, ket_noi_tich_hop as kn, nhat_ky
 from agent.api.administration import cai_dat_api
 from agent.api.integrations import channel_accounts, ket_noi_tich_hop as api_kn
 from agent.api.integrations import oauth_meta, oauth_zalo_oa, zalo_oa_webhook
-from agent.api import routes
+from agent.api import phu_thuoc, routes
 from agent.channels import webhook_app_meta
 from agent.config import settings
 from agent.security.credential_vault import CredentialVault
@@ -103,6 +103,9 @@ def moi_truong_nen_tang(monkeypatch):
         "messenger_app_secret",
         "zalo_oa_app_id",
         "zalo_oa_secret_key",
+        # Dòng "Bí mật sidecar Zalo cá nhân" của bảng điều kiện đọc khoá này:
+        # để nó ăn theo .env của máy thì test xanh/đỏ tuỳ máy.
+        "zalo_sidecar_secret",
     ):
         monkeypatch.setattr(settings, attr, "")
 
@@ -147,11 +150,11 @@ def _tao_client(quyen: tuple[str, ...] = ("cau_hinh.doc", "cau_hinh.sua", "kenh.
     app.include_router(channel_accounts.router)
     app.include_router(oauth_meta.router)
     app.include_router(oauth_zalo_oa.router)
-    app.dependency_overrides[routes.nguoi_da_dang_nhap] = lambda: {
-        "id": str(uuid4()),
-        "ten_dang_nhap": "admin_kn022",
-        "quyen": list(quyen),
-    }
+    # MỘT người cho cả phiên: lượt quay về sau OAuth chỉ nhận đúng người đã bấm
+    # nút, nên id sinh lại mỗi request là mỗi request một người khác nhau.
+    nguoi = {"id": str(uuid4()), "ten_dang_nhap": "admin_kn022", "quyen": list(quyen)}
+    app.dependency_overrides[routes.nguoi_da_dang_nhap] = lambda: nguoi
+    app.dependency_overrides[phu_thuoc.nguoi_neu_co] = lambda: nguoi
     return TestClient(app)
 
 
@@ -238,7 +241,7 @@ def test_02_ma_hoa_che_dau_chan_cai_dat_api_va_hong_dong(moi_truong_nen_tang, mo
 
     r1 = client.put(
         "/api/ket-noi/dich-vu/ung_dung_meta",
-        json={"gia_tri": {"META_APP_ID": "app_111", "META_APP_SECRET": secret_cu}},
+        json={"gia_tri": {"META_APP_ID": "111000111000", "META_APP_SECRET": secret_cu}},
     )
     assert r1.status_code == 200
 
@@ -291,7 +294,14 @@ def test_02_ma_hoa_che_dau_chan_cai_dat_api_va_hong_dong(moi_truong_nen_tang, mo
 
 
 def test_03_san_sang_cap_nhat_ngay_va_kiem_tra_trung_thuc_3_muc(moi_truong_nen_tang, monkeypatch):
-    """Lưu cấu hình -> suc-khoe-tong chuyển xanh ngay; kiểm tra 3 mức trung thực (không xanh giả Zalo OA)."""
+    """
+    Lưu cấu hình -> suc-khoe-tong mở đăng nhập NGAY; kiểm tra 3 mức trung thực.
+
+    "Mở đăng nhập" khác "sẵn sàng": bản trước tô xanh cả ba mục ngay khi các ô
+    có chữ, nên lưu ba mục bịa là đầu mục hiện "3/3 sẵn sàng" (bấm thật
+    25.12.2026). Meta chỉ xanh sau khi Meta xác nhận; Zalo OA chỉ xanh khi có
+    một OA đang chạy.
+    """
     client = _tao_client()
     repo_gia = SimpleNamespace(list_for_user=AsyncMock(return_value=[]))
     client.app.dependency_overrides[channel_accounts.get_account_repository] = lambda: repo_gia
@@ -305,15 +315,23 @@ def test_03_san_sang_cap_nhat_ngay_va_kiem_tra_trung_thuc_3_muc(moi_truong_nen_t
     assert client.put("/api/ket-noi/dich-vu/dia_chi_cong_khai",
                       json={"gia_tri": {"PUBLIC_BASE_URL": "https://shop.blanica.vn"}}).status_code == 200
     assert client.put("/api/ket-noi/dich-vu/ung_dung_meta",
-                      json={"gia_tri": {"META_APP_ID": "meta_app_999", "META_APP_SECRET": "meta_sec_999999"}}).status_code == 200
+                      json={"gia_tri": {"META_APP_ID": "999000111222333", "META_APP_SECRET": "meta_sec_999999"}}).status_code == 200
     assert client.put("/api/ket-noi/dich-vu/ung_dung_zalo_oa",
-                      json={"gia_tri": {"ZALO_OA_APP_ID": "zalo_app_777", "ZALO_OA_SECRET_KEY": "zalo_sec_777777"}}).status_code == 200
+                      json={"gia_tri": {"ZALO_OA_APP_ID": "777000111222", "ZALO_OA_SECRET_KEY": "zalo_sec_777777"}}).status_code == 200
 
-    # Ngay lập tức suc-khoe-tong phản ánh 3/3 sẵn sàng + dia_chi_cong_khai
+    # Ngay lập tức nút đăng nhập mở + dia_chi_cong_khai; nhưng CHƯA mục nào
+    # của Meta / Zalo được gọi là sẵn sàng vì chưa nền tảng nào xác nhận.
     sk1 = client.get("/api/channel-accounts/suc-khoe-tong").json()
     assert sk1["dang_nhap"] == {"meta": True, "zalo_oa": True}
     assert sk1["dia_chi_cong_khai"] == "https://shop.blanica.vn"
-    assert all(dk["muc"] == "xanh" for dk in sk1["dieu_kien"])
+    dk1 = {dk["ten"]: dk for dk in sk1["dieu_kien"]}
+    assert dk1["Địa chỉ công khai"]["muc"] == "xanh" and dk1["Địa chỉ công khai"]["chan"] == []
+    meta1 = dk1["Ứng dụng Meta (Facebook, Instagram)"]
+    assert meta1["muc"] == "vang" and meta1["nhan"] == "Chưa kiểm tra" and "CHƯA kiểm" in meta1["viec"]
+    zalo1 = dk1["Ứng dụng Zalo OA"]
+    assert zalo1["muc"] == "vang" and zalo1["nhan"] == "Chờ cấp quyền"
+    # Chưa kiểm KHÔNG chặn đăng nhập: lần kiểm có thể hỏng chỉ vì mạng.
+    assert meta1["chan"] == [] and zalo1["chan"] == []
 
     # Kiểm tra Mức 2 — Địa chỉ công khai: trung thực chỉ là kiểm tra định dạng
     r_dc = client.post("/api/ket-noi/dich-vu/dia_chi_cong_khai/kiem-tra", json={"gia_tri": {}}).json()
@@ -325,7 +343,7 @@ def test_03_san_sang_cap_nhat_ngay_va_kiem_tra_trung_thuc_3_muc(moi_truong_nen_t
 
     def _meta_handler(req: httpx.Request) -> httpx.Response:
         captured.append((req.method, str(req.url), req.headers.get("authorization", "")))
-        return httpx.Response(200, json={"id": "meta_app_999", "name": "BLANICA CSKH"})
+        return httpx.Response(200, json={"id": "999000111222333", "name": "BLANICA CSKH"})
 
     orig_client = httpx.AsyncClient
 
@@ -337,13 +355,23 @@ def test_03_san_sang_cap_nhat_ngay_va_kiem_tra_trung_thuc_3_muc(moi_truong_nen_t
     r_mt = client.post("/api/ket-noi/dich-vu/ung_dung_meta/kiem-tra", json={"gia_tri": {}}).json()
     assert r_mt["ok"] is True and "BLANICA CSKH" in r_mt["chi_tiet"]
     assert captured and captured[0][0] == "GET"
-    assert "/meta_app_999" in captured[0][1] and ("fields=id%2Cname" in captured[0][1] or "fields=id,name" in captured[0][1])
-    assert captured[0][2] == "Bearer meta_app_999|meta_sec_999999"
+    assert "/999000111222333" in captured[0][1] and ("fields=id%2Cname" in captured[0][1] or "fields=id,name" in captured[0][1])
+    assert captured[0][2] == "Bearer 999000111222333|meta_sec_999999"
+    assert r_mt["chi_kiem_hinh_dang"] is False, "Meta là lần kiểm THẬT với nền tảng"
+
+    # Meta đã xác nhận -> mục Meta mới được xanh. Zalo OA vẫn chờ: chưa có OA nào chạy.
+    dk2 = {dk["ten"]: dk for dk in client.get("/api/channel-accounts/suc-khoe-tong").json()["dieu_kien"]}
+    assert dk2["Ứng dụng Meta (Facebook, Instagram)"]["muc"] == "xanh"
+    assert dk2["Ứng dụng Zalo OA"]["muc"] == "vang"
 
     # Kiểm tra Mức 2 — Zalo OA: không gọi ngoài, trung thực báo chờ kết nối OAuth
     r_zl = client.post("/api/ket-noi/dich-vu/ung_dung_zalo_oa/kiem-tra", json={"gia_tri": {}}).json()
     assert r_zl["ok"] is True
     assert "chưa hỗ trợ xác minh Secret Key trước khi OAuth" in r_zl["chi_tiet"]
+    # Chưa hỏi Zalo câu nào thì không được nói "hợp lệ", và giao diện phải
+    # biết đây chỉ là kiểm hình dạng để khỏi vẽ dấu ✓.
+    assert "hợp lệ" not in r_zl["chi_tiet"] and "CHƯA" in r_zl["chi_tiet"]
+    assert r_zl["chi_kiem_hinh_dang"] is True and r_dc["chi_kiem_hinh_dang"] is True
 
     # Xác nhận nhãn 3 mức trên GET /api/ket-noi
     tq = client.get("/api/ket-noi").json()
@@ -367,13 +395,13 @@ def test_04_meta_oauth_dung_csdl_va_tu_choi_khi_doi_cau_hinh_giua_chung(moi_truo
     assert client.put("/api/ket-noi/dich-vu/dia_chi_cong_khai",
                       json={"gia_tri": {"PUBLIC_BASE_URL": "https://a.blanica.vn"}}).status_code == 200
     assert client.put("/api/ket-noi/dich-vu/ung_dung_meta",
-                      json={"gia_tri": {"META_APP_ID": "meta_id_A", "META_APP_SECRET": "meta_sec_A_123456"}}).status_code == 200
+                      json={"gia_tri": {"META_APP_ID": "100000000000001", "META_APP_SECRET": "meta_sec_A_123456"}}).status_code == 200
 
     # /start sinh redirect URI dùng cấu hình CSDL
     r_start = client.get("/api/connect/meta/start")
     assert r_start.status_code == 200
     loc = r_start.json()["url"]
-    assert "client_id=meta_id_A" in loc
+    assert "client_id=100000000000001" in loc
     assert "https%3A%2F%2Fa.blanica.vn%2Fapi%2Fconnect%2Fmeta%2Fcallback" in loc
     state = loc.split("state=")[1].split("&")[0]
 
@@ -408,12 +436,12 @@ def test_05_zalo_oa_oauth_dung_csdl_va_tu_choi_khi_doi_cau_hinh_giua_chung(moi_t
     assert client.put("/api/ket-noi/dich-vu/dia_chi_cong_khai",
                       json={"gia_tri": {"PUBLIC_BASE_URL": "https://a.blanica.vn"}}).status_code == 200
     assert client.put("/api/ket-noi/dich-vu/ung_dung_zalo_oa",
-                      json={"gia_tri": {"ZALO_OA_APP_ID": "zalo_id_A", "ZALO_OA_SECRET_KEY": "zalo_sec_A_123456"}}).status_code == 200
+                      json={"gia_tri": {"ZALO_OA_APP_ID": "200000000000001", "ZALO_OA_SECRET_KEY": "zalo_sec_A_123456"}}).status_code == 200
 
     r_start = client.get("/api/connect/zalo-oa/start")
     assert r_start.status_code == 200
     loc = r_start.json()["url"]
-    assert "app_id=zalo_id_A" in loc
+    assert "app_id=200000000000001" in loc
     assert "https%3A%2F%2Fa.blanica.vn%2Fapi%2Fconnect%2Fzalo-oa%2Fcallback" in loc
     state = loc.split("state=")[1].split("&")[0]
 
@@ -440,7 +468,7 @@ def test_06_webhook_zalo_oa_va_webhook_app_meta_dung_csdl_va_hong_dong(moi_truon
     """Zalo OA webhook xác minh bằng secret CSDL khi tài khoản không có secret riêng, từ chối sai chữ ký, hỏng-đóng khi lỗi giải mã."""
     client = _tao_client()
     assert client.put("/api/ket-noi/dich-vu/ung_dung_zalo_oa",
-                      json={"gia_tri": {"ZALO_OA_APP_ID": "z_app_1", "ZALO_OA_SECRET_KEY": "z_sec_csdl_123456"}}).status_code == 200
+                      json={"gia_tri": {"ZALO_OA_APP_ID": "300000000001", "ZALO_OA_SECRET_KEY": "z_sec_csdl_123456"}}).status_code == 200
 
     Channel = zalo_oa_webhook.Channel
 
@@ -479,8 +507,8 @@ def test_06_webhook_zalo_oa_va_webhook_app_meta_dung_csdl_va_hong_dong(moi_truon
     wh_client = TestClient(app_wh)
     import time
     ts = str(int(time.time() * 1000))
-    body_bytes = json.dumps({"app_id": "z_app_1", "event_name": "follow", "timestamp": ts}).encode()
-    mac_dung = "mac=" + hashlib.sha256(("z_app_1" + body_bytes.decode() + ts + "z_sec_csdl_123456").encode()).hexdigest()
+    body_bytes = json.dumps({"app_id": "300000000001", "event_name": "follow", "timestamp": ts}).encode()
+    mac_dung = "mac=" + hashlib.sha256(("300000000001" + body_bytes.decode() + ts + "z_sec_csdl_123456").encode()).hexdigest()
 
     # Chữ ký đúng với secret CSDL -> 200
     r_ok = wh_client.post(
@@ -523,8 +551,8 @@ def test_06_webhook_zalo_oa_va_webhook_app_meta_dung_csdl_va_hong_dong(moi_truon
 
     # webhook_app_meta dùng CSDL & hỏng-đóng khi lỗi giải mã Meta App Secret
     assert client.put("/api/ket-noi/dich-vu/ung_dung_meta",
-                      json={"gia_tri": {"META_APP_ID": "m_id_1", "META_APP_SECRET": "m_sec_123456"}}).status_code == 200
-    assert webhook_app_meta.khoa_app() == "m_id_1|m_sec_123456"
+                      json={"gia_tri": {"META_APP_ID": "400000000001", "META_APP_SECRET": "m_sec_123456"}}).status_code == 200
+    assert webhook_app_meta.khoa_app() == "400000000001|m_sec_123456"
     moi_truong_nen_tang.kho.dong["META_APP_SECRET"]["ciphertext"] = b"hong-giai-ma"
     asyncio.run(cau_hinh_dong.nap())
     with pytest.raises(ValueError, match="META_APP_SECRET"):
@@ -540,7 +568,7 @@ def test_07_kiem_soat_thay_doi_chan_doi_app_id_va_yeu_cau_xac_nhan(moi_truong_ne
     # Thiết lập lần đầu (0 tài khoản) -> lưu ngay
     r0 = client.put(
         "/api/ket-noi/dich-vu/ung_dung_meta",
-        json={"gia_tri": {"META_APP_ID": "meta_cu_111", "META_APP_SECRET": "meta_sec_cu_111111"}},
+        json={"gia_tri": {"META_APP_ID": "111111111111", "META_APP_SECRET": "meta_sec_cu_111111"}},
     )
     assert r0.status_code == 200 and r0.json()["loai_thay_doi"] == "thiet_lap_lan_dau"
     assert client.put(
@@ -554,12 +582,12 @@ def test_07_kiem_soat_thay_doi_chan_doi_app_id_va_yeu_cau_xac_nhan(moi_truong_ne
     # 1) Đổi App ID sang app khác khi còn tài khoản đang bật -> CHẶN CỨNG 409 (kể cả khi gửi xac_nhan_anh_huong=True)
     r_chan = client.put(
         "/api/ket-noi/dich-vu/ung_dung_meta",
-        json={"gia_tri": {"META_APP_ID": "meta_moi_222"}, "xac_nhan_anh_huong": True},
+        json={"gia_tri": {"META_APP_ID": "222222222222"}, "xac_nhan_anh_huong": True},
     )
     assert r_chan.status_code == 409
     assert r_chan.json()["detail"]["ma_loi"] == "chan_doi_app_id"
     assert r_chan.json()["detail"]["so_tai_khoan_anh_huong"] == 2
-    assert cau_hinh_dong.lay("META_APP_ID") == "meta_cu_111"
+    assert cau_hinh_dong.lay("META_APP_ID") == "111111111111"
 
     # 2) Xoay App Secret khi có tài khoản đang bật -> 409 yêu cầu xác nhận, có xác nhận thì cho lưu
     r_sec_hoi = client.put(
@@ -595,15 +623,15 @@ def test_07_kiem_soat_thay_doi_chan_doi_app_id_va_yeu_cau_xac_nhan(moi_truong_ne
     monkeypatch.setattr(api_kn, "_dem_tai_khoan_nen_tang_csdl", AsyncMock(return_value=(0, 2)))
     r_id_hoi = client.put(
         "/api/ket-noi/dich-vu/ung_dung_meta",
-        json={"gia_tri": {"META_APP_ID": "meta_moi_222"}},
+        json={"gia_tri": {"META_APP_ID": "222222222222"}},
     )
     assert r_id_hoi.status_code == 409 and r_id_hoi.json()["detail"]["ma_loi"] == "can_xac_nhan_anh_huong"
 
     r_id_ok = client.put(
         "/api/ket-noi/dich-vu/ung_dung_meta",
-        json={"gia_tri": {"META_APP_ID": "meta_moi_222"}, "xac_nhan_anh_huong": True},
+        json={"gia_tri": {"META_APP_ID": "222222222222"}, "xac_nhan_anh_huong": True},
     )
-    assert r_id_ok.status_code == 200 and cau_hinh_dong.lay("META_APP_ID") == "meta_moi_222"
+    assert r_id_ok.status_code == 200 and cau_hinh_dong.lay("META_APP_ID") == "222222222222"
 
 
 # ------------------------------------------------------------------ 7. RBAC
@@ -614,7 +642,7 @@ def test_08_phan_quyen_rbac_cau_hinh_nen_tang(moi_truong_nen_tang, monkeypatch):
     admin = _tao_client(("cau_hinh.doc", "cau_hinh.sua", "kenh.doc", "kenh.sua"))
     assert admin.put(
         "/api/ket-noi/dich-vu/ung_dung_meta",
-        json={"gia_tri": {"META_APP_ID": "rbac_meta_id", "META_APP_SECRET": "rbac_meta_secret_999"}},
+        json={"gia_tri": {"META_APP_ID": "555000555000", "META_APP_SECRET": "rbac_meta_secret_999"}},
     ).status_code == 200
 
     nhan_vien = _tao_client(("kenh.doc",))
@@ -645,9 +673,9 @@ def test_09_giao_dien_thiet_lap_nen_tang_va_vong_lam_moi_6s(moi_truong_nen_tang)
     assert client.put("/api/ket-noi/dich-vu/dia_chi_cong_khai",
                       json={"gia_tri": {"PUBLIC_BASE_URL": "https://ui.blanica.vn"}}).status_code == 200
     assert client.put("/api/ket-noi/dich-vu/ung_dung_meta",
-                      json={"gia_tri": {"META_APP_ID": "ui_meta_id", "META_APP_SECRET": "ui_meta_sec_123456"}}).status_code == 200
+                      json={"gia_tri": {"META_APP_ID": "666000666000", "META_APP_SECRET": "ui_meta_sec_123456"}}).status_code == 200
     assert client.put("/api/ket-noi/dich-vu/ung_dung_zalo_oa",
-                      json={"gia_tri": {"ZALO_OA_APP_ID": "ui_zalo_id", "ZALO_OA_SECRET_KEY": "ui_zalo_sec_123456"}}).status_code == 200
+                      json={"gia_tri": {"ZALO_OA_APP_ID": "777000777000", "ZALO_OA_SECRET_KEY": "ui_zalo_sec_123456"}}).status_code == 200
 
     payload = client.get("/api/ket-noi").json()
     src22 = (ROOT / "dashboard" / "src" / "ket-noi/22-ket-noi-tich-hop.js").read_text(encoding="utf-8")
@@ -689,3 +717,46 @@ def test_09_giao_dien_thiet_lap_nen_tang_va_vong_lam_moi_6s(moi_truong_nen_tang)
     assert 'data-kntt-chep-url="https://ui.blanica.vn/api/connect/zalo-oa/callback"' in cards["ung_dung_zalo_oa"]
     # Kiểm tra chữ ký HMAC hợp lệ cũng có trong helper để đảm bảo không còn lỗi import
     assert hmac.compare_digest("ok", "ok")
+
+
+# ------------------------------------------------------------------ 10. Không nhận rác, không nói "hợp lệ" khi chưa hỏi nền tảng
+
+
+@pytest.mark.parametrize("ma, khoa", [("ung_dung_meta", "META_APP_ID"), ("ung_dung_zalo_oa", "ZALO_OA_APP_ID")])
+@pytest.mark.parametrize("rac", ["thu_khong_co_that", "abc", "12ab34567", "1234"])
+def test_10_app_id_khong_phai_so_bi_tu_choi_khi_luu(moi_truong_nen_tang, ma, khoa, rac):
+    """
+    App ID của Meta và của Zalo đều là một dãy CHỮ SỐ. Bản trước nhận bất kỳ
+    chuỗi chữ-số-gạch nào: gõ bừa rồi bấm Lưu là màn hình báo đã lưu và mở
+    nút đăng nhập — tới lúc đăng nhập mới vỡ, ở một trang của Facebook/Zalo
+    không nói gì về App ID.
+    """
+    client = _tao_client()
+    r = client.put(f"/api/ket-noi/dich-vu/{ma}", json={"gia_tri": {khoa: rac}})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["da_luu"] == [] and [h["khoa"] for h in d["hong"]] == [khoa]
+    assert "chữ số" in d["hong"][0]["loi"]
+    assert rac not in d["hong"][0]["loi"], "không chép lại giá trị người dùng gõ vào câu lỗi"
+    assert cau_hinh_dong.lay(khoa) == ""
+
+
+def test_11_kiem_cau_hinh_bat_app_id_rac_truoc_khi_ra_mang(moi_truong_nen_tang, monkeypatch):
+    """
+    "Kiểm tra cấu hình" Zalo OA với hai ô rác từng trả "✓ Đã nhập đủ App ID
+    và Secret Key hợp lệ" — không phép kiểm nào chạy mà vẫn chữ "hợp lệ".
+    """
+    client = _tao_client()
+
+    class _CamRaMang:
+        def __init__(self, **kw):
+            raise AssertionError("App ID sai hình dạng thì không được gọi ra Meta")
+
+    monkeypatch.setattr(api_kn.httpx, "AsyncClient", _CamRaMang)
+    for ma, gia_tri in (
+        ("ung_dung_zalo_oa", {"ZALO_OA_APP_ID": "thu_khong_co_that", "ZALO_OA_SECRET_KEY": "rac_rac_rac_123456"}),
+        ("ung_dung_meta", {"META_APP_ID": "thu_khong_co_that", "META_APP_SECRET": "rac_rac_rac_123456"}),
+    ):
+        r = client.post(f"/api/ket-noi/dich-vu/{ma}/kiem-tra", json={"gia_tri": gia_tri}).json()
+        assert r["ok"] is False and "chữ số" in r["chi_tiet"], (ma, r)
+        assert "hợp lệ" not in r["chi_tiet"]

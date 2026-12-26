@@ -125,6 +125,21 @@ def test_timestamp_khac_la_chu_ky_lech():
     assert chu_ky_hop_le(_ky(ts="1"), APP, THAN, TS, SECRET) is False
 
 
+@pytest.mark.parametrize("header, ts", [
+    ("mac=\u00e9" + "a" * 63, TS),      # header HTTP giải mã latin-1: byte 0xE9 thành 'é'
+    ("mac=\u4e2d\u6587", TS),
+    ("mac=" + "a" * 64, "\ud800"),      # `timestamp` trong thân JSON là một surrogate lẻ
+])
+def test_chu_ky_hay_moc_thoi_gian_di_dang_la_TU_CHOI_chu_khong_no(header, ts):
+    """
+    Phép kiểm chữ ký phải trả lời được với MỌI đầu vào. Ném lỗi ở đây là route
+    trả 500 cho một yêu cầu chưa ai xác thực: người lạ tự tạo được "cửa hàng
+    hỏng" — Zalo thấy 5xx thì gửi lại, còn cổng nền tảng thì tính đó là một
+    lần hỏng của cửa hàng.
+    """
+    assert chu_ky_hop_le(header, APP, THAN, ts, SECRET) is False
+
+
 # ---------------------------------------------------------------
 #  Chi tiết hiện thực
 # ---------------------------------------------------------------
@@ -178,3 +193,18 @@ def test_route_da_duoc_gan_vao_app():
 
     spec = get_openapi(title="x", version="1", routes=m.app.routes)
     assert "/webhook/native/zalo-oa/{account_id}" in spec["paths"]
+
+
+@pytest.mark.parametrize("than", [
+    b'{"timestamp":' + b"[" * 200_000 + b"]" * 200_000 + b"}",   # bộ đọc JSON tràn đệ quy
+    b'{"timestamp":' + b"[" * 900 + b"]" * 900 + b"}",           # đọc được, str() có thể tràn
+    b'{"timestamp":{"a":1}}',
+    b'{"timestamp":true}',
+], ids=["tran_de_quy", "long_sau", "doi_tuong", "logic"])
+def test_moc_thoi_gian_long_sau_hay_khong_phai_so_la_tu_choi(than):
+    """
+    Ai biết mã OA cũng gửi được thân này. Ném lỗi là 500, và cổng nền tảng
+    hiểu 500 là "cửa hàng hỏng" — người lạ bật được bộ ngắt của nó.
+    """
+    from agent.api.integrations.zalo_oa_webhook import moc_thoi_gian_co_the
+    assert moc_thoi_gian_co_the(than, "") == []

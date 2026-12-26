@@ -114,8 +114,16 @@ async def khai_callback(client: httpx.AsyncClient, callback_url: str,
 async def dang_ky_cho_he_thong(public_base_url: str | None = None) -> tuple[bool, str]:
     """Dùng trong tiến trình có CSDL + kho bí mật: lấy verify token rồi khai."""
     from agent.channels.webhook_meta import _dispatcher
+    from agent.omnichannel.accounts import cong_nen_tang
 
     await cau_hinh_dong.dong_bo(khoa=("PUBLIC_BASE_URL", "META_APP_ID", "META_APP_SECRET"))
+    if cong_nen_tang.ung_dung_chung("meta"):
+        # Meta chỉ có MỘT ô địa chỉ webhook cho cả ứng dụng, và ứng dụng này
+        # dùng chung: ghi tên miền của cửa hàng vào đó là mọi cửa hàng khác
+        # ngừng nhận tin mà không ai thấy lỗi. Chốt ở đây chứ không ở nơi gọi,
+        # vì lệnh `noi_lai_facebook` cũng đi qua hàm này.
+        return False, ("ứng dụng Meta dùng chung qua cổng nền tảng — địa chỉ webhook do nhà "
+                       "cung cấp dịch vụ quản lý, cửa hàng không khai lại")
     goc = (public_base_url if public_base_url is not None else cau_hinh_dong.lay("PUBLIC_BASE_URL")) or ""
     tokens = sorted(await _dispatcher().verify_tokens_dang_dung())
     if len(tokens) > 1:

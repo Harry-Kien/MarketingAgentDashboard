@@ -55,5 +55,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 # thì đặt FORWARDED_ALLOW_IPS=<ip> trong .env cửa hàng — KHÔNG cần build lại.
 ENV FORWARDED_ALLOW_IPS="*"
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+# --timeout-graceful-shutdown: dashboard đang mở giữ một luồng SSE không tự
+# đóng; không có trần thì uvicorn chờ mãi, Docker giết cứng sau 10 giây và
+# phần dọn khi tắt không chạy. 5 giây để còn chỗ cho phần dọn ấy.
 CMD ["python", "-m", "uvicorn", "agent.main:app", "--host", "0.0.0.0", \
-     "--port", "8000", "--proxy-headers"]
+     "--port", "8000", "--proxy-headers", "--timeout-graceful-shutdown", "5"]

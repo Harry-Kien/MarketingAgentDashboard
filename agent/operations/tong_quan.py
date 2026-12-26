@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime
 
 from agent import db, runtime
+from agent.ai_agent import llm
 from agent.operations.phan_tich import co_nguoi_can_thiep
 from agent.omnichannel.inbox.lien_he_nhom import sql_khong_phai_nhom
 from agent.security.xac_thuc import duoc_phep
@@ -195,6 +196,10 @@ async def so_lieu_tong_quan(
             ),
         },
         "runtime": await runtime.nap(),
+        # Tách khỏi `runtime`: đó là trạng thái người vận hành LƯU, còn đây là
+        # thứ máy chủ tự thấy. Gộp vào thì câu trả lời của POST /runtime (không
+        # mang trường này) xoá mất cảnh báo ngay lần bấm công tắc đầu tiên.
+        "ai_thieu": llm.thieu_cau_hinh(),
         # Địa chỉ CÔNG KHAI để dashboard dựng URL callback cho Meta.
         # Trình duyệt chỉ biết `location.origin` — tức 127.0.0.1 khi
         # người vận hành mở dashboard tại chỗ. Copy địa chỉ đó dán vào

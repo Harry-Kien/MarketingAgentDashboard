@@ -445,6 +445,7 @@ class PostgresInboxQueryRepository:
                    account.channel AS account_channel,
                    {_sql_the_khach(the_khach)} AS nhan_khach_chi_tiet,
                    account.agent_bat AS account_agent_bat,
+                   account.status AS account_status,
                    {_ten_nguoi_sql("nd.id = conversation.assigned_to")} AS assigned_to_ten,
                    (SELECT team.name FROM teams team
                     WHERE team.id = conversation.assigned_team_id) AS assigned_team_ten,

@@ -39,7 +39,9 @@ from agent.api.operations.phan_tich import router as phan_tich_router
 from agent.api.omnichannel.uu_tien import router as uu_tien_router
 from agent.api.omnichannel.sla_cau_hinh import router as sla_cau_hinh_router
 from agent.api.commerce.thanh_toan import router as thanh_toan_router
+from agent.api.administration.goi_cuoc_api import router as goi_cuoc_router
 from agent.api.administration.media_api import router as media_router
+from agent.api.administration.quyen_rieng_tu import router as quyen_rieng_tu_router
 from agent.api.ai.uy_quyen_ai import router as uy_quyen_ai_router
 from agent.api.omnichannel.thanh_vien_kenh import router as thanh_vien_kenh_router
 from agent.api.integrations.channel_accounts import router as channel_accounts_router
@@ -70,6 +72,7 @@ from agent.omnichannel.inbox import hop_thu_ben
 from agent.config import ROOT, settings
 from agent import canh_gac
 from agent import quan_sat
+from agent.security.so_bi_mat import bang_nhau
 from agent.security import du_lieu_ca_nhan, quyen, xac_thuc
 from agent.omnichannel.outbox.outbox import PostgresOutboxRepository
 from agent.omnichannel.sla.sla import PostgresSlaRepository, SlaMonitor, sla_loop
@@ -594,6 +597,13 @@ async def lifespan(app: FastAPI):
         await db.log_event("telegram.vong_loi", error=error)
 
     _nen(vong_nhan_tin_telegram(log_error=log_telegram_error))
+
+    # Cửa hàng nối vào cổng nền tảng phải khai lại tuyến theo chu kỳ: bảng
+    # tuyến của cổng chỉ là bản chép lời khai, mất là tin Facebook / Zalo OA
+    # dừng ở cổng. Không dùng cổng thì vòng này thoát ngay.
+    from agent.omnichannel.accounts.cong_nen_tang import vong_khai_tuyen
+
+    _nen(vong_khai_tuyen())
     # Thử lại đơn kẹt `cho_dong_bo`. Vòng này tự bỏ qua khi ERP_GHI_DON tắt,
     # nên dựng nó vô điều kiện là an toàn — và có nó ngay từ đầu nghĩa là
     # ngày bật ghi đơn không phải nhớ bật thêm thứ gì.
@@ -961,6 +971,8 @@ app.include_router(uu_tien_router)
 app.include_router(sla_cau_hinh_router)
 app.include_router(thanh_toan_router)
 app.include_router(media_router)
+app.include_router(goi_cuoc_router)
+app.include_router(quyen_rieng_tu_router)
 app.include_router(uy_quyen_ai_router)
 app.include_router(quan_sat.router)
 app.include_router(nhat_ky_router)
@@ -1093,7 +1105,7 @@ async def webhook(
         or request.query_params.get("token", "")
         or ""
     )
-    if not secrets.compare_digest(supplied, settings.webhook_secret or ""):
+    if not bang_nhau(supplied, settings.webhook_secret or ""):
         return JSONResponse({"ok": False, "error": "sai secret"}, status_code=401)
 
     try:

@@ -208,8 +208,8 @@ console.log(JSON.stringify({
 def test_dau_nhom_chi_o_danh_sach_canh_bao_o_o_soan():
     assert "nhomBadge(c)" in _ham("convRow")
     assert "nhomBadge(" not in _ham("veThanhThongTin")
-    than = _ham("loadThread")
-    assert 'nhom ? "Nhắn cho CẢ NHÓM' in than
+    assert "veOSoan({ ghi, nhom, kenhTat })" in _ham("loadThread")
+    assert 'nhom ? "Nhắn cho CẢ NHÓM' in _ham("veOSoan")
 
 
 # ============================================================ UX-16-01 / 16-02 căn cứ

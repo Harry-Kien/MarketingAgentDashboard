@@ -149,7 +149,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 19 — Đổ
 | 4.9 | Khổ hẹp: thanh bên thu gọn, mở bằng ☰ | Đạt | `test_cay_menu::test_thanh_ben_thu_gon_o_kho_hep` |
 | 4.10 (bảng 4.8) | Ẩn CSAT và cấu hình VietQR khỏi giao diện, giữ mã nguồn và API *Bảng ghi tạm hoãn — đã ẩn đúng như bảng, có test canh.* | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con`<br>`test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **101** hàm test.
+Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **102** hàm test.
 
 **Cây menu đọc từ `dashboard/index.html`:**
 
@@ -300,7 +300,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 8.13 (bảng 8.10–8.11) | Cấu hình VietQR không hiện trên giao diện (mã giữ nguyên) | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con` |
 | 8.14 (bảng 8.10–8.11) | CSAT tạm hoãn, mặc định tắt | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **108** hàm test.
+Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **141** hàm test.
 
 **Nơi hiện thực**
 
@@ -472,7 +472,7 @@ Test canh nêu tên: **15**; các tệp test ấy (3 tệp) có tổng **55** h�
 
 **Trạng thái: Đạt**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 14 — Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông (**đạt**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 14 — Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông (**đạt**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|
@@ -487,7 +487,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 14.9 | Quy tắc tự động tạo việc có tuỳ chọn tự phân công | Đạt | `test_he_thong_giao_viec::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la` |
 | 14.10 (bảng 14.3) | AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không tạo thêm; tối đa 3 việc mở; việc kiểu "trả lời khách" bị từ chối (14.2); Resolve không đóng hộ, huỷ đơn không ghi đè | Đạt | `test_ai_tao_viec_van_don_csdl::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung`<br>`test_ai_tao_viec_van_don_csdl::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi`<br>`test_ai_tao_viec_van_don_csdl::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho`<br>`test_ai_tao_viec_van_don::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra` |
 
-Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **105** hàm test.
+Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **106** hàm test.
 
 **Nơi hiện thực**
 
@@ -665,7 +665,7 @@ Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **36** h�
 
 **Trạng thái: Đạt**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông (**đạt**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông (**đạt**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|
@@ -676,7 +676,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 19.5 | API chỉ trả thông báo của chính người đăng nhập; đánh dấu đã đọc không làm xong việc gì | Đạt | `test_thong_bao_noi_bo::test_api_chi_thay_cua_minh_doc_khong_lam_xong_viec_gi`<br>`test_thong_bao_noi_bo::test_api_doi_dang_nhap`<br>`test_thong_bao_noi_bo::test_moi_duong_thong_bao_duoc_khai_mien_tru_tung_cai` |
 | 19.6 | Sinh thông báo hỏng không bao giờ làm hỏng lượt trả lời khách, nhưng ghi lỗi | Đạt | `test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
 
-Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **60** hàm test.
+Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **61** hàm test.
 
 **Loại thông báo đọc từ `agent/operations/thong_bao_noi_bo.py`** (12): Được giao hội thoại, AI chuyển giao, Cần duyệt, Được giao việc, SLA sắp trễ, SLA đã trễ, Việc chưa phân công, Việc bị hủy, Việc quá hạn, Kênh cần xác thực lại, Tin nhắn gửi thất bại, Được giao khách hàng.
 
@@ -764,7 +764,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **340** — **324** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **341** — **325** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **74** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -833,31 +833,31 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **460+** tệp test, **4700+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **470+** tệp test, **5000+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
-| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 101 |
+| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 102 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 133 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
-| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 108 |
+| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 141 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 61 |
 | 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
-| 14. Phân công công việc | 5 | 105 |
+| 14. Phân công công việc | 5 | 106 |
 | 15. SLA | 3 | 71 |
 | 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 61 |
 | 17. Ba cấp ủy quyền hành động của AI | 4 | 75 |
 | 18. Trách nhiệm giải trình của AI | 3 | 36 |
-| 19. Thông báo nội bộ (chuông) | 2 | 60 |
+| 19. Thông báo nội bộ (chuông) | 2 | 61 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 677 |
+| Phi chức năng (Phần B) | 40 | 685 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

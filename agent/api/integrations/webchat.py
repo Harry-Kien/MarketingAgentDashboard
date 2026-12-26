@@ -15,6 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from agent.security.so_bi_mat import bang_nhau
 from agent.security.gioi_han import GioiHanTanSuat
 from agent.omnichannel.inbox import hop_thu_ben
 from agent import db
@@ -74,7 +75,7 @@ def verify_widget_token(
         expected = _b64(
             hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest()
         )
-        if not hmac.compare_digest(expected, supplied):
+        if not bang_nhau(expected, supplied):
             raise ValueError("widget token sai chữ ký")
         claims = json.loads(_unb64(payload))
     except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -148,7 +149,7 @@ def visitor_hop_le(*, secret: str, account_id: UUID, visitor_id: UUID | None,
     if visitor_id is None or not chu_ky:
         return False
     dung = ky_visitor(secret=secret, account_id=account_id, visitor_id=visitor_id)
-    return hmac.compare_digest(dung, chu_ky)
+    return bang_nhau(dung, chu_ky)
 
 
 class WebchatSessionIn(BaseModel):

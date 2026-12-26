@@ -14,7 +14,7 @@
 #   7. cron: người canh 5 phút, sao lưu 2 giờ sáng, thử phục hồi Chủ nhật,
 #      dọn bản sao lưu cũ hơn 14 ngày
 #
-# KHÔNG làm: trỏ DNS, nhập cửa hàng (bước sau, xem docs/len-vps.md).
+# KHÔNG làm: trỏ DNS, nhập cửa hàng (bước sau, xem docs/deployment/len-vps.md).
 set -euo pipefail
 
 EMAIL_TLS=""
@@ -63,7 +63,7 @@ ufw --force enable >/dev/null
 ufw status | head -8
 # Ghi chú: Docker tự mở cổng nó publish, vượt qua ufw. Vì thế mọi compose
 # ở đây chỉ Caddy publish cổng (80/443) — Postgres, app, ERPNext, sidecar
-# đều chỉ nghe trong mạng Docker (tests/test_trien_khai_cong.py canh).
+# đều chỉ nghe trong mạng Docker (tests/unit/architecture/test_len_vps.py canh).
 
 buoc "4. Docker"
 if ! command -v docker >/dev/null; then
@@ -104,6 +104,7 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 */5 * * * * root cd $GOC && python3 -m scripts.cua_hang kiem --sua >> /var/log/cskh-canh.log 2>&1
 0 2 * * *   root cd $GOC && python3 -m scripts.cua_hang sao_luu --tat-ca >> /var/log/cskh-sao-luu.log 2>&1
+0 3 * * *   root cd $GOC && python3 -m scripts.cua_hang quet_han >> /var/log/cskh-canh.log 2>&1
 CRON
 if [ -n "$ERP_TEN_MIEN" ]; then
   echo "20 2 * * *  root cd $GOC && python3 -m scripts.cua_hang erp sao_luu >> /var/log/cskh-sao-luu.log 2>&1" >> /etc/cron.d/cskh
@@ -126,7 +127,7 @@ ROT
 buoc "XONG"
 IP=$(curl -fsS -4 https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')
 cat <<HET
-Máy chủ đã sẵn sàng nhận cửa hàng. Việc tiếp theo (chi tiết: docs/len-vps.md):
+Máy chủ đã sẵn sàng nhận cửa hàng. Việc tiếp theo (chi tiết: docs/deployment/len-vps.md):
 
   1. Trỏ bản ghi A của tên miền cửa hàng${ERP_TEN_MIEN:+ và $ERP_TEN_MIEN} về: $IP
   2. Chép gói chuyển nhà + tệp mật khẩu + khoá GCP lên máy này (scp, HAI lần riêng)

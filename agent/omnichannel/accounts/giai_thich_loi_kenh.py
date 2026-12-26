@@ -60,11 +60,15 @@ BANG: dict[str, GiaiThich] = {
         "Phiên làm việc bị ngắt — thường do mạng, do máy chủ khởi động lại hoặc phiên hết hạn.",
         "Bấm Kiểm tra kết nối; với Zalo cá nhân, quét lại mã QR nếu vẫn ngắt."),
     # --- kết quả xác minh với nền tảng
+    # Lời CHUNG không được nhắc tới sidecar: chỉ Zalo cá nhân đi qua sidecar, và
+    # câu này từng hiện cho cả Telegram — người ta đi tìm một tiến trình không có.
+    # Phần riêng của Zalo cá nhân nằm ở hai bảng theo kênh bên dưới.
     "provider.unreachable": GiaiThich(
         "Không liên lạc được với nền tảng",
-        "Dịch vụ trung gian chưa chạy (sidecar Zalo cá nhân), mạng chập chờn, "
-        "hoặc nền tảng đang gián đoạn.",
-        "Kiểm tra dịch vụ trung gian đã chạy chưa rồi bấm Kiểm tra kết nối lại."),
+        "Máy chủ không ra được Internet tới nền tảng, nền tảng đang gián đoạn, "
+        "hoặc khoá đã lưu của tài khoản không đọc được.",
+        "Đợi ít phút rồi bấm Kiểm tra kết nối lại. Vẫn lỗi thì kiểm tra máy chủ có ra "
+        "được Internet không."),
     "provider.unauthorized": GiaiThich(
         "Nền tảng từ chối thông tin đăng nhập",
         "Token / khoá bí mật sai, đã hết hạn hoặc đã bị thu hồi.",
@@ -180,8 +184,32 @@ _THEO_TIEN_TO: tuple[tuple[str, GiaiThich], ...] = (
         "Bấm Kiểm tra kết nối; nếu vẫn lỗi thì Quét QR lại.")),
 )
 
+# WhatsApp nối bằng token DÁN TAY, không qua đăng nhập Facebook. Gộp nó vào nhóm
+# "meta" là chỉ người dùng tới một nút không cấp được token cho nó (ngõ cụt đo
+# được 25.12.2026) — nên nó có dòng riêng, tra TRƯỚC dòng của nhóm.
+_DAN_LAI_TOKEN_WHATSAPP = (
+    "Lấy Access token mới ở Meta App Dashboard → WhatsApp → API Setup (dùng token của "
+    "System User để khỏi hết hạn), rồi bấm Dán lại access token trên tài khoản này.")
+
+# Nguyên nhân riêng theo KÊNH, khi lời chung nói sai chỗ cho kênh ấy.
+_NGUYEN_NHAN_THEO_KENH: dict[tuple[str, str], str] = {
+    ("provider.unreachable", "zalo_personal"): (
+        "Sidecar Zalo cá nhân chưa chạy hoặc đã dừng — nó là tiến trình riêng, không tự "
+        "lên sau khi khởi động máy."),
+    ("provider.unreachable", "telegram"): (
+        "Máy chủ không ra được Internet tới api.telegram.org, hoặc Telegram đang gián đoạn."),
+    ("provider.unauthorized", "whatsapp"): (
+        "Access token đã dán bị sai, đã hết hạn (token tạm thời chỉ sống khoảng một ngày) "
+        "hoặc đã bị thu hồi."),
+    ("provider.unauthorized", "telegram"): "Bot token sai hoặc đã bị thu hồi ở @BotFather.",
+}
+
 # Cách sửa riêng theo KÊNH cho những mã mà việc phải làm khác nhau giữa nền tảng.
 _CACH_SUA_THEO_KENH: dict[tuple[str, str], str] = {
+    ("provider.unauthorized", "whatsapp"): _DAN_LAI_TOKEN_WHATSAPP,
+    ("provider.token_expired", "whatsapp"): _DAN_LAI_TOKEN_WHATSAPP,
+    ("reauth_required", "whatsapp"): _DAN_LAI_TOKEN_WHATSAPP,
+    ("provider.token_expired", "meta"): "Bấm Đăng nhập Facebook lại để gia hạn quyền.",
     ("provider.unauthorized", "meta"): "Bấm Đăng nhập Facebook lại để Meta cấp token mới.",
     ("provider.unauthorized", "zalo_oa"): "Kết nối lại Zalo OA bằng nút cấp quyền để lấy khoá mới.",
     ("provider.unreachable", "zalo_personal"): (
@@ -210,8 +238,25 @@ def tra(ma: str | None, *, kenh: str = "") -> GiaiThich | None:
     goc = BANG.get(m) or next((g for tien_to, g in _THEO_TIEN_TO if m.startswith(tien_to)), None)
     if goc is None:
         return None
-    rieng = _CACH_SUA_THEO_KENH.get((m, _nhom_kenh(kenh)))
-    return GiaiThich(goc.tieu_de, goc.nguyen_nhan, rieng) if rieng else goc
+    # Kênh cụ thể trước, nhóm sau: WhatsApp thuộc nhóm "meta" nhưng sửa khác hẳn.
+    nhom = _nhom_kenh(kenh)
+    nguyen_nhan = (_NGUYEN_NHAN_THEO_KENH.get((m, kenh))
+                   or _NGUYEN_NHAN_THEO_KENH.get((m, nhom)) or goc.nguyen_nhan)
+    cach_sua = (_CACH_SUA_THEO_KENH.get((m, kenh))
+                or _CACH_SUA_THEO_KENH.get((m, nhom)) or goc.cach_sua)
+    return GiaiThich(goc.tieu_de, nguyen_nhan, cach_sua)
+
+
+def ly_do_that(ma: str | None, ly_do: str | None) -> str:
+    """
+    Lý do NỀN TẢNG nói, hoặc "" khi thứ được ghi làm lý do chỉ là chính cái mã.
+
+    Adapter trả `provider.unauthorized` không kèm lời nào thì sổ sức khoẻ ghi
+    mã vào chỗ lý do. In nó ra dưới nhãn "Lý do gốc từ nền tảng" là gán cho
+    nền tảng một câu nó chưa từng nói.
+    """
+    goc = (ly_do or "").strip()
+    return "" if goc == str(ma or "").strip() else goc
 
 
 def giai_thich(ma: str | None, *, kenh: str = "", ly_do: str | None = None) -> dict[str, Any] | None:
@@ -220,7 +265,49 @@ def giai_thich(ma: str | None, *, kenh: str = "", ly_do: str | None = None) -> d
     if g is None:
         return None
     return {"ma": str(ma), "tieu_de": g.tieu_de, "nguyen_nhan": g.nguyen_nhan,
-            "cach_sua": g.cach_sua, "ly_do_goc": (ly_do or "").strip()[:300] or None}
+            "cach_sua": g.cach_sua, "ly_do_goc": ly_do_that(ma, ly_do)[:300] or None}
+
+
+def cau_cho_nguoi(ma: str | None, *, kenh: str = "", ly_do: str | None = None) -> str:
+    """
+    MỘT câu cho chỗ chỉ có một dòng (chuông thông báo, toast): chuyện gì, làm
+    gì, rồi mới tới mã.
+
+    Mã đứng CUỐI chứ không bỏ: người vận hành đọc lời, người hỗ trợ cần mã để
+    tra. Mã lạ thì giữ lời gốc — bịa một lời giải thích còn tệ hơn in mã.
+    """
+    m = str(ma or "").strip()
+    goc = ly_do_that(m, ly_do)[:300]
+    g = tra(m, kenh=kenh)
+    if g is None:
+        than = goc
+    elif goc.casefold().startswith(g.tieu_de.casefold()):
+        # Lý do do CHÍNH hệ thống viết (không phải nền tảng) đã mở đầu bằng tiêu
+        # đề và tự nói cách sửa — ghép thêm là một câu nói hai lần (bấm thật
+        # 25.12.2026: "Bot token không đúng hình dạng (Bot token không đúng…)").
+        than = goc
+    else:
+        than = f"{g.tieu_de} ({goc}) — {g.cach_sua}" if goc else f"{g.tieu_de} — {g.cach_sua}"
+    if not m:
+        return than
+    return f"{than} (mã: {m})" if than else f"mã: {m}"
+
+
+# Bước xác thực lại của TỪNG kênh. Câu dùng chung "xác thực lại hoặc quét QR"
+# đúng cho mỗi Zalo cá nhân: Telegram và WhatsApp không có mã QR nào để quét.
+_XAC_THUC_LAI: dict[str, str] = {
+    "zalo_personal": "Mở Kết nối, bấm Quét QR trên tài khoản này rồi quét bằng app Zalo.",
+    "telegram": "Mở Kết nối, bấm Dán bot token mới (lấy ở @BotFather → /mybots → API Token).",
+    "whatsapp": "Mở Kết nối, bấm Dán lại access token (lấy ở Meta App Dashboard → WhatsApp → API Setup).",
+    "meta": "Mở Kết nối, bấm Đăng nhập Facebook rồi chọn lại Trang này.",
+    "zalo_oa": "Mở Kết nối, bấm Kết nối lại Zalo OA rồi cấp quyền lại.",
+}
+
+
+def huong_dan_xac_thuc(kenh: str) -> str:
+    """Gợi ý "bấm gì" cho thông báo kênh cần xác thực lại, đúng theo kênh."""
+    return (_XAC_THUC_LAI.get(kenh) or _XAC_THUC_LAI.get(_nhom_kenh(kenh))
+            or "Mở Kết nối, bấm Kiểm tra kết nối trên tài khoản này và làm theo hướng dẫn hiện ra.")
 
 
 def cau_loi(ma: str, mac_dinh: str) -> str:

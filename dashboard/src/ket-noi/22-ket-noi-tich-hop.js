@@ -86,7 +86,7 @@ const KNTT_TIP_KIEM = {
     '<span class="sla-tip__y"><b>Kiểm tra ứng dụng</b> gọi yêu cầu chỉ đọc tới Meta Graph API để xác nhận cặp App ID / App Secret hợp lệ — không tự kết nối Trang hay đăng ký webhook.</span>'
     + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu mã hóa vào CSDL, đồng bộ cho mọi tiến trình và không xóa hay ghi đè tài khoản đang có.</span>',
   ung_dung_zalo_oa:
-    '<span class="sla-tip__y"><b>Kiểm tra cấu hình</b> xác minh đủ App ID và Secret Key hợp lệ. Zalo OA chưa hỗ trợ xác minh Secret Key trước khi OAuth — trạng thái thực tế được xác nhận khi kết nối OA.</span>'
+    '<span class="sla-tip__y"><b>Kiểm tra cấu hình</b> chỉ xem đã nhập đủ và đúng hình dạng (App ID là dãy chữ số) — KHÔNG hỏi Zalo. Zalo OA chưa hỗ trợ xác minh Secret Key trước khi OAuth: sai hay đúng chỉ biết khi cấp quyền nối OA.</span>'
     + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu mã hóa vào CSDL, đồng bộ cho mọi tiến trình và không xóa hay ghi đè tài khoản OA đang có.</span>',
 };
 const KNTT_NHAN_CHON = {
@@ -201,8 +201,12 @@ function knttCotTaiKhoanNenTang(tk) {
     lop = "knh-tt--hoat_dong";
     nhan = bat > hd ? `${hd}/${bat} hoạt động` : `${hd} hoạt động`;
   } else if (bat > 0) {
+    /* "N đang bật" đếm cả tài khoản đang lỗi / cần xác thực lại (mọi thứ chưa
+     * tạm ngắt), nên một WhatsApp hỏng hiện ở đây là "1 đang bật" trong khi
+     * bảng bên dưới tô nó đỏ. Cùng một thước với nhánh trên: hoạt động / chưa
+     * tạm ngắt. */
     lop = "knh-tt--canh-bao";
-    nhan = `${bat} đang bật`;
+    nhan = `0/${bat} hoạt động`;
   } else if (tong > 0) {
     lop = "knh-tt--tam_ngat";
     nhan = `${tong} tạm ngắt`;
@@ -466,6 +470,27 @@ async function knttDatSuDungVanChuyen(hang, napLai, xacNhan = false) {
   }
 }
 
+/* App ID của Meta và Zalo là dãy CHỮ SỐ. Chặn ngay ở đây để câu lỗi hiện cạnh ô
+ * đang gõ; máy chủ kiểm lại y như vậy (`_loi_app_id`) vì API còn được gọi bằng
+ * script. KHÔNG chép giá trị vào câu lỗi — người ta hay dán nhầm Secret vào ô ID. */
+function knttLoiHinhDang(giaTri) {
+  for (const [khoa, ten] of [["META_APP_ID", "Meta App ID"], ["ZALO_OA_APP_ID", "Zalo OA App ID"]]) {
+    const v = (giaTri || {})[khoa];
+    if (v && !/^[0-9]{5,25}$/.test(String(v).trim())) {
+      return `${ten} phải là một dãy chữ số (5–25 số), không có chữ hay dấu cách — chép lại từ trang ứng dụng của nền tảng.`;
+    }
+  }
+  return "";
+}
+
+/* Dấu đứng trước kết quả kiểm. ✓ là lời hứa "nền tảng đã xác nhận": phép kiểm
+ * chỉ xem hình dạng (Zalo OA, địa chỉ công khai) thì không được mang dấu ấy —
+ * hai ô gõ bừa từng nhận về "✓ … hợp lệ" (bấm thật 25.12.2026). */
+function knttDauKetQua(r) {
+  if (!r.ok) return "✗ ";
+  return r.chi_kiem_hinh_dang ? "Chỉ kiểm hình dạng — " : "✓ ";
+}
+
 async function knttLuu(the, ma, napLai, xacNhan = false) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   const gia_tri = knttGom(the, true);
@@ -473,6 +498,12 @@ async function knttLuu(the, ma, napLai, xacNhan = false) {
   const canProd = Boolean(laVanChuyen && the.classList && the.classList.contains("is-can-prod"));
   if (!Object.keys(gia_tri).length && !canProd) {
     toast("Chưa đổi ô nào — nhập giá trị rồi bấm Lưu.", true);
+    return;
+  }
+  const loiDang = knttLoiHinhDang(gia_tri);
+  if (loiDang) {
+    toast(loiDang, true);
+    if (kq) kq.textContent = loiDang;
     return;
   }
   try {
@@ -504,6 +535,12 @@ async function knttLuu(the, ma, napLai, xacNhan = false) {
 
 async function knttKiem(the, ma, napLai) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
+  const loiDang = knttLoiHinhDang(knttGom(the, true));
+  if (loiDang) {
+    if (kq) kq.textContent = "✗ " + loiDang;
+    toast(loiDang, true);
+    return;
+  }
   if (kq) kq.textContent = "đang kiểm…";
   try {
     const body = { gia_tri: knttGom(the, true) };
@@ -512,7 +549,7 @@ async function knttKiem(the, ma, napLai) {
       method: "POST", body: JSON.stringify(body),
     });
     const ghi = r.dung_gia_tri_luu ? "" : " (kiểm bằng giá trị CHƯA LƯU — kết quả không ghi vào trạng thái)";
-    const tb = (r.ok ? "✓ " : "✗ ") + r.chi_tiet + ghi;
+    const tb = knttDauKetQua(r) + r.chi_tiet + ghi;
     if (r.dung_gia_tri_luu) {
       await napLai();
       /* Khi kết quả đã ghi vào trạng thái (napLai đã vẽ lại knttKetQuaKiem),

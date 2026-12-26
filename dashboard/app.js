@@ -224,6 +224,60 @@ if (!window._slaTipDocBound) {
   });
 }
 
+/* ---- tooltip "?" không tràn khỏi màn hình ----
+ *
+ * `.sla-tip` neo vào dấu "?" bằng `position:absolute` với bề rộng cố định
+ * (~310px). Dấu "?" đứng gần mép phải thì hộp thò ra ngoài màn hình: chữ bị
+ * cắt và trang mọc thanh cuộn ngang. CSS không biết dấu "?" đang đứng đâu,
+ * nên lúc hộp MỞ ra (rê chuột, focus bàn phím, bấm) đo một lần rồi đẩy nó
+ * vào trong. Độ dịch đi qua biến `--sla-tip-dich`, app.css đổi nó thành lề
+ * ngang (không phải transform — lý do ghi ở quy tắc `.sla-tip`). */
+function slaTipDoDich(r, rongManHinh, le = 8) {
+  let dich = 0;
+  if (r.right > rongManHinh - le) dich = rongManHinh - le - r.right;
+  // Hộp rộng hơn cả màn hình thì giữ mép TRÁI: đầu câu phải đọc được.
+  if (r.left + dich < le) dich = le - r.left;
+  return dich;
+}
+
+/* Hộp ở vị trí `r`, dịch ngang `dich`, có đè lên dấu "?" (`n`) không. */
+function slaTipDeNut(r, dich, n) {
+  return r.top < n.bottom && r.bottom > n.top && r.left + dich < n.right && r.right + dich > n.left;
+}
+
+function slaTipCanChinh(boc) {
+  const tip = boc && boc.querySelector(".sla-tip");
+  if (!tip) return;
+  tip.classList.remove("sla-tip--duoi");
+  tip.style.setProperty("--sla-tip-dich", "0px");
+  let r = tip.getBoundingClientRect();
+  if (!r.width) return;          // hộp đang ẩn (display:none): không có gì để đo
+  const rong = document.documentElement.clientWidth;
+  let dich = slaTipDoDich(r, rong);
+  /* Hộp mở NGANG mà phải kéo lùi tới mức đè lên chính dấu "?" thì cho nó mở
+     xuống dưới rồi đo lại — che mất thứ đang được giải thích là hỏng kiểu khác. */
+  if (dich && slaTipDeNut(r, dich, boc.getBoundingClientRect())) {
+    tip.classList.add("sla-tip--duoi");
+    r = tip.getBoundingClientRect();
+    dich = slaTipDoDich(r, rong);
+  }
+  tip.style.setProperty("--sla-tip-dich", `${Math.round(dich)}px`);
+}
+
+function slaTipKhiMo(ev) {
+  const boc = ev.target.closest?.(".sla-tip-boc");
+  if (boc) slaTipCanChinh(boc);
+}
+
+if (!window._slaTipCanBound) {
+  window._slaTipCanBound = true;
+  /* Đủ BA đường mở của app.css (:hover, :focus-within, .is-open). `click`
+     đăng ký SAU bộ bật/tắt `.is-open` ở trên nên chạy sau nó. */
+  document.addEventListener("mouseover", slaTipKhiMo);
+  document.addEventListener("focusin", slaTipKhiMo);
+  document.addEventListener("click", slaTipKhiMo);
+}
+
 function coQuyenDieuKhienAi() {
   return !state.toiQuyen || state.toiQuyen.has("agent.dieu_khien");
 }
@@ -267,13 +321,33 @@ $$(".modeswitch__opt").forEach((btn) =>
   })
 );
 
+/* Đèn đầu trang nói BA điều, không phải hai. Trước đây nó chỉ vẽ công tắc
+   ngắt khẩn cấp: cửa hàng chưa nhập khoá model nào vẫn thấy chấm xanh "Đang
+   chạy" trong khi agent không trả lời được tin nào. `thieu` là câu máy chủ
+   trả ở /api/overview (`ai_thieu`), rỗng khi đủ. "Đã ngắt" thắng: đó là việc
+   người vận hành chủ động làm, không được để cảnh báo cấu hình che mất. */
+function nhanDenAi(rt, thieu) {
+  if (!rt.enabled) return { chu: "Đã ngắt", lop: "is-off", goi_y: "" };
+  if (thieu) {
+    return {
+      chu: "AI chưa cấu hình",
+      lop: "is-thieu",
+      goi_y: thieu + ". Nhập ở Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản.",
+    };
+  }
+  return { chu: "Đang chạy", lop: "", goi_y: "" };
+}
+
 function applyRuntime(rt) {
   state.runtime = rt;
   const duocSua = coQuyenDieuKhienAi();
   const sw = $("#killswitch");
-  sw.classList.toggle("is-off", !rt.enabled);
+  const den = nhanDenAi(rt, state.aiThieu || "");
+  sw.classList.toggle("is-off", den.lop === "is-off");
+  sw.classList.toggle("is-thieu", den.lop === "is-thieu");
+  sw.title = den.goi_y;
   sw.disabled = !duocSua;
-  $("#killswitch-label").textContent = rt.enabled ? "Đang chạy" : "Đã ngắt";
+  $("#killswitch-label").textContent = den.chu;
   $$(".modeswitch__opt").forEach((b) => {
     b.classList.toggle("is-on", b.dataset.mode === rt.mode);
     b.disabled = !rt.enabled || !duocSua;
@@ -480,12 +554,14 @@ function dangMo(id) {
   return tabDangHien(id) && !daGan(id);
 }
 
-/* Gắn mô-đun vào MỘT khe (tab hoặc `[data-gan]` bên trong tab), một lần. */
+/* Gắn mô-đun vào MỘT khe (tab hoặc `[data-gan]` bên trong tab), một lần.
+ * Trả về chỗ vẽ VỪA gắn trong lời gọi này (null nếu không gắn gì) để `veTab`
+ * biết khe nào mới tinh — xem chú thích ở đó. */
 function ganKhe(o) {
   const id = o && o.dataset.gan;
-  if (!id || o._daGan || GAN_LOI.has(id)) return;
+  if (!id || o._daGan || GAN_LOI.has(id)) return null;
   const fn = window.GAN_TAB[id];
-  if (typeof fn !== "function") return;
+  if (typeof fn !== "function") return null;
   o._daGan = true;
   const goc = [...o.children].find((c) => c.classList.contains("tab__goc"));
   const cho = document.createElement("div");
@@ -502,7 +578,9 @@ function ganKhe(o) {
     if (goc) goc.hidden = false;
     console.error(`GAN_TAB["${id}"] hỏng:`, e);
     toast(`Mô-đun "${id}" lỗi khi mở — đang hiện nội dung mặc định.`, true);
+    return null;
   }
+  return cho;
 }
 
 /* Gọi ở MỖI nhịp làm mới: mô-đun đăng ký muộn (sau lần đầu tab hiện) vẫn
@@ -514,6 +592,41 @@ function ganTabDangHien() {
   if (!o) return;
   ganKhe(o);
   $$("[data-gan]", o).forEach(ganKhe);
+}
+
+/* ---- thanh tab cuộn ngang: tab đang chọn luôn nằm trong tầm nhìn ----
+ *
+ * Thanh tab tự cuộn trong nó ở khổ hẹp và GIẤU thanh cuộn (app.css). Đo trên
+ * app thật 25.12.2026: "Cấu hình chung" có sáu tab, rộng 951px trong khung
+ * 727px ở màn 1024 — tab "Điều phối hội thoại" khuất hẳn. Vào nó bằng địa
+ * chỉ, thông báo hay nút "Cấu hình" thì thanh đứng yên ở đầu: trông như không
+ * tab nào được chọn, và không có gì trên màn hình nói rằng còn tab nữa.
+ *
+ * Tính bằng toạ độ màn hình rồi cộng vào `scrollLeft`, không gọi
+ * `scrollIntoView`: hàm ấy cuộn MỌI khung cha, kể cả trang — đổi tab lúc
+ * đang đọc dở giữa trang là trang giật về đầu. */
+function tabCuonToi(bar, nut, le = 40) {
+  const k = bar.getBoundingClientRect();
+  const n = nut.getBoundingClientRect();
+  // Chừa `le` để tab kề bên ló ra: thấy được là còn tab, và bấm tiếp được.
+  if (n.left < k.left + le) bar.scrollLeft = Math.max(0, bar.scrollLeft + n.left - k.left - le);
+  else if (n.right > k.right - le) bar.scrollLeft += n.right - k.right + le;
+}
+
+/* Dấu hiệu NHÌN THẤY rằng thanh còn cuộn được: app.css làm mờ mép nào còn
+ * nội dung khuất (`.tabbar.is-tran-trai` / `.is-tran-phai`). */
+function tabDanhDauTran(bar) {
+  const con = bar.scrollWidth - bar.clientWidth;
+  bar.classList.toggle("is-tran-trai", con > 1 && bar.scrollLeft > 1);
+  bar.classList.toggle("is-tran-phai", con > 1 && bar.scrollLeft < con - 1);
+}
+
+function tabDongBoThanh(v) {
+  const bar = $(".tabbar", v);
+  if (!bar) return;
+  const nut = $(".tabbar__nut.is-on", bar);
+  if (nut) tabCuonToi(bar, nut);
+  tabDanhDauTran(bar);
 }
 
 function veTab(man) {
@@ -529,12 +642,19 @@ function veTab(man) {
     b.tabIndex = on ? 0 : -1;
   });
   cacTab(man).forEach((t) => { t.hidden = t.id !== id; });
+  tabDongBoThanh(v);
   const o = document.getElementById(id);
-  ganKhe(o);
-  $$("[data-gan]", o).forEach(ganKhe);
+  /* `tab:hien` là cho lần tab hiện LẠI (hợp đồng ở 00-gan-tab.js). Khe VỪA
+     gắn trong nhịp này thì mô-đun đã tự tải lúc gắn; phát thêm sự kiện cho
+     nó là mọi mô-đun tải dữ liệu HAI lần ở lần mở đầu — đo được hai lượt
+     `/san-pham-quan-tri/bo-chon`, hai lượt `/khuyen-mai-quan-tri` liền nhau.
+     Khung tab (`o`) thì vẫn luôn được báo: có mô-đun nghe ở đó. */
+  const vuaGan = new Set([o, ...$$("[data-gan]", o)].map(ganKhe).filter(Boolean));
   o.dispatchEvent(new CustomEvent("tab:hien", { detail: { id } }));
-  $$(".tab__gan", o).forEach((g) =>
-    g.dispatchEvent(new CustomEvent("tab:hien", { detail: { id: g.dataset.ganVao } })));
+  $$(".tab__gan", o).forEach((g) => {
+    if (vuaGan.has(g)) return;
+    g.dispatchEvent(new CustomEvent("tab:hien", { detail: { id: g.dataset.ganVao } }));
+  });
 }
 
 /* MỘT chỗ đổi màn. `ten` là tên màn, tên màn cũ, hoặc id một tab. Trước
@@ -606,7 +726,25 @@ $$(".tabbar").forEach((bar) => {
     k.focus();
     doiMan(k.dataset.tab);
   });
+  bar.addEventListener("scroll", () => tabDanhDauTran(bar), { passive: true });
+  /* Người dùng chuột không có cách nào kéo một thanh đã giấu thanh cuộn:
+     lăn bánh xe trên thanh tab thì cuộn NGANG. Chỉ nhận khi thanh còn chỗ
+     để đi theo hướng ấy — hết chỗ thì trả bánh xe lại cho trang. */
+  bar.addEventListener("wheel", (e) => {
+    if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const con = bar.scrollWidth - bar.clientWidth;
+    if (con <= 1 || (e.deltaY < 0 ? bar.scrollLeft <= 0 : bar.scrollLeft >= con - 1)) return;
+    e.preventDefault();
+    bar.scrollLeft += e.deltaY;
+  }, { passive: false });
 });
+/* Đổi cỡ cửa sổ / xoay máy: thanh vừa đủ thì bỏ dấu mờ, thiếu thì hiện lại. */
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("resize", () => {
+    const v = $(".view.is-active");
+    if (v) tabDongBoThanh(v);
+  });
+}
 
 /* ---- nhóm "Cài đặt & Quản trị" thu gọn được ---- */
 function moNhomCaiDat(mo) {
@@ -1360,7 +1498,7 @@ async function kenhSucKhoe(nut) {
     const d = (await api(`/channel-accounts/${id}/health`)).latest;
     const html = d
       ? `<span class="row__sub">Lần kiểm gần nhất ${clock(d.observed_at)}: <b>${esc(ACCOUNT_STATUS_LABEL[d.status] || d.status)}</b> · <code>${esc(d.code || "")}</code></span>`
-      : '<span class="row__sub">Chưa có lần kiểm nào — bấm Xác minh provider.</span>';
+      : '<span class="row__sub">Chưa có lần kiểm nào — bấm Kiểm tra kết nối.</span>';
     state.sucKhoeKenh = state.sucKhoeKenh || {};
     state.sucKhoeKenh[id] = html;      // để lần dựng lại thẻ vẫn còn
     if (o) o.innerHTML = html;
@@ -1439,6 +1577,7 @@ window.dongBoDemCongViec = dongBoDemCongViec;
 async function loadOverview() {
   if (state.toiQuyen && !state.toiQuyen.has("hoi_thoai.doc")) return;
   const o = await api("/overview");
+  state.aiThieu = o.ai_thieu || "";
   applyRuntime(o.runtime);
   if (o.public_base_url) PUBLIC_BASE = o.public_base_url;
   drawTape(o.tape);
@@ -2107,20 +2246,12 @@ async function loadThread(id) {
   const drawer_cuon_cu = giuDrawer ? ($(".convo-drawer__content")?.scrollTop || 0) : 0;
 
   const headHtml = veThanhThongTin(c, hd);
-  const formSig = JSON.stringify([traLoiDuoc, ghiChuDuoc, ghi, nhom]);
+  const kenhTat = c.account_status === "disabled";
+  const formSig = JSON.stringify([traLoiDuoc, ghiChuDuoc, ghi, nhom, kenhTat]);
   const formSoan = (traLoiDuoc || ghiChuDuoc) ? `
     <form class="convo__bar${ghi ? " convo__bar--ghichu" : ""}" id="replyform">
       ${veCheDoSoan(id, ghiChuDuoc)}
-      <div class="convo__soan">
-        <textarea name="text" required aria-label="${ghi ? "Ghi chú nội bộ" : "Trả lời khách"}"
-          placeholder="${ghi ? "Ghi chú nội bộ — chỉ nhân viên thấy, KHÔNG gửi cho khách…"
-      : nhom ? "Nhắn cho CẢ NHÓM — mọi thành viên đều thấy…" : "Nhắn trực tiếp cho khách…"}"></textarea>
-        ${ghi ? "" : `<span class="convo__dinhkem">
-          <button type="button" class="btn btn--sm" data-dinhkem title="Gửi ảnh hoặc tài liệu">📎</button>
-          <input type="file" id="tep-dinhkem" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden>
-        </span>`}
-        <button type="submit" class="btn ${ghi ? "btn--ghichu" : "btn--primary"}">${ghi ? "Lưu ghi chú" : "Gửi"}</button>
-      </div>
+      ${veOSoan({ ghi, nhom, kenhTat })}
     </form>` : "";
 
   let daDoiHead = false;
@@ -2753,6 +2884,25 @@ function veGhiChuTrongLuong(g) {
     <div class="msg__bubble"><span class="msg__ghichu-nhan">Ghi chú nội bộ · khách không thấy</span>${esc(g.noi_dung)}</div>
     <div class="msg__meta"><span>${esc([gioTin(g.tao_luc), g.nguoi || "Nhân viên"].filter(Boolean).join(" · "))}</span></div>
   </div>`;
+}
+
+/* Phần nhập của khung soạn. Kênh đã TẮT thì không vẽ ô trả lời: máy chủ sẽ
+ * từ chối (409), và để ô mở là mời người trực gõ một câu khách không bao giờ
+ * nhận. Ghi chú nội bộ không đi qua kênh nên vẫn viết được. */
+function veOSoan({ ghi, nhom, kenhTat }) {
+  if (kenhTat && !ghi) {
+    return `<p class="empty" role="status">Kênh này đã tắt — không gửi được tin cho khách.</p>`;
+  }
+  return `<div class="convo__soan">
+        <textarea name="text" required aria-label="${ghi ? "Ghi chú nội bộ" : "Trả lời khách"}"
+          placeholder="${ghi ? "Ghi chú nội bộ — chỉ nhân viên thấy, KHÔNG gửi cho khách…"
+      : nhom ? "Nhắn cho CẢ NHÓM — mọi thành viên đều thấy…" : "Nhắn trực tiếp cho khách…"}"></textarea>
+        ${ghi ? "" : `<span class="convo__dinhkem">
+          <button type="button" class="btn btn--sm" data-dinhkem title="Gửi ảnh hoặc tài liệu">📎</button>
+          <input type="file" id="tep-dinhkem" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden>
+        </span>`}
+        <button type="submit" class="btn ${ghi ? "btn--ghichu" : "btn--primary"}">${ghi ? "Lưu ghi chú" : "Gửi"}</button>
+      </div>`;
 }
 
 /* Hai thẻ chọn kiểu soạn. Người không có `hoi_thoai.ghi_chu` chỉ có một
@@ -8937,6 +9087,7 @@ async function refresh() {
   taiSoThongBao();
   try {
     await dongBoQuyen();
+    nhacHanGoi();
     if (coQuyen("hoi_thoai.doc")) await loadOverview();
     // Mô-đun đăng ký SAU lần đầu tab hiện vẫn được gắn ở nhịp kế tiếp.
     ganTabDangHien();
@@ -9267,6 +9418,17 @@ const KENH_TRUONG = {
     ],
     ke_tiep: "Cần URL HTTPS công khai để Meta gọi webhook vào.",
   },
+  telegram: {
+    // Kênh DUY NHẤT nối bằng đúng một token dán tay — mà form này từng thiếu nó.
+    // Dùng ô `access_token`; lúc lưu đổi tên thành `bot_token` (xem chỗ gửi form).
+    truong: [
+      {
+        o: "access_token", nhan: "Bot token", bat_buoc: true,
+        goi_y: "Telegram → nhắn @BotFather → /mybots → chọn bot → API Token (dạng 123456789:AA…)"
+      },
+    ],
+    ke_tiep: "Không cần địa chỉ công khai — hệ thống tự kéo tin về. Lưu xong là kiểm với Telegram ngay.",
+  },
   webchat: {
     truong: [
       {
@@ -9398,8 +9560,15 @@ $("#connectionform")?.addEventListener("submit", async (ev) => {
   }
 
   const credentials = {};
-  for (const key of ["app_id", "access_token", "verify_token"]) {
-    if (form[key]) credentials[key] = form[key];
+  if (form.channel === "telegram") {
+    /* Adapter Telegram đọc `bot_token`. Lưu dưới tên `access_token` là tài
+     * khoản tạo được nhưng không bao giờ xác minh nổi, với một câu lỗi không
+     * nhắc gì tới tên khoá. */
+    credentials.bot_token = form.access_token;
+  } else {
+    for (const key of ["app_id", "access_token", "verify_token"]) {
+      if (form[key]) credentials[key] = form[key];
+    }
   }
   if (form.app_secret) {
     if (form.channel === "zalo_oa") credentials.secret_key = form.app_secret;
@@ -9441,7 +9610,7 @@ $("#connectionform")?.addEventListener("submit", async (ev) => {
     /* `/verify` trả 200 kèm `{ok:false}` khi provider từ chối — không ném
      * lỗi. Không đọc `ok` thì credential sai được báo XANH "xác minh xong":
      * xanh giả, lộ ra nhiều ngày sau khi khách nhắn mà không ai nhận. Cùng
-     * cách đọc với nút "Xác minh provider" trên thẻ tài khoản. */
+     * cách đọc với nút "Kiểm tra kết nối" trên thẻ tài khoản. */
     const kq = await api(`/channel-accounts/${account.id}/verify`, { method: "POST" });
     toast(kq && kq.ok ? "Đã lưu và xác minh xong với provider."
       : `Đã lưu, nhưng chưa xác minh được: ${lyDoKetNoi(kq || {})} — kiểm lại credential.`,
@@ -9454,55 +9623,68 @@ $("#connectionform")?.addEventListener("submit", async (ev) => {
 
 
 /*
- * Kết nối Facebook/Instagram bằng ĐĂNG NHẬP.
+ * Kết nối Facebook/Instagram bằng ĐĂNG NHẬP, Zalo OA bằng CẤP QUYỀN.
  *
  * Mở cửa sổ mới thay vì chuyển hướng cả trang: người dùng đang ở giữa việc
  * cấu hình, và kéo họ ra khỏi dashboard rồi thả về là mất ngữ cảnh. Cửa sổ
- * con tự đóng và tự làm mới trang cha khi xong.
+ * Meta tự đóng và tự làm mới trang cha khi xong. Cửa sổ Zalo OA KHÔNG tự
+ * đóng: nó còn hiện địa chỉ webhook người dùng phải dán sang Zalo Developers
+ * — Zalo không có API đăng ký webhook, đóng hộ là lấy mất thứ duy nhất làm
+ * chiều nhận tin chạy được.
  */
-$("#btn-oauth-meta")?.addEventListener("click", async () => {
-  const nut = $("#btn-oauth-meta");
-  nut.disabled = true;
-  try {
-    const r = await api("/connect/meta/start");
-    if (!r.url) throw new Error("Máy chủ không trả về địa chỉ đăng nhập");
-    // Mở TRƯỚC khi await gì thêm: trình duyệt chỉ cho mở cửa sổ mới trong
-    // nhịp xử lý cú bấm, chờ lâu là bị chặn pop-up.
-    const cua_so = window.open(r.url, "ketnoi_meta", "width=620,height=740");
-    if (!cua_so) {
-      toast("Trình duyệt đã chặn cửa sổ. Cho phép pop-up rồi thử lại.", true);
-    }
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    nut.disabled = false;
-  }
-});
+const KN_OAUTH = {
+  meta: { duong: "/connect/meta/start", cua_so: "ketnoi_meta", kich: "width=620,height=740", ten: "Facebook" },
+  zalo_oa: { duong: "/connect/zalo-oa/start", cua_so: "ketnoi_zalo_oa", kich: "width=620,height=760", ten: "Zalo" },
+};
 
 /*
- * Kết nối Zalo OA bằng CẤP QUYỀN. Cùng khuôn với Meta ở trên.
+ * MỘT hàm cho mọi chỗ bấm đăng nhập (trình nối kênh, nút theo sức khoẻ, "Kết
+ * nối lại"). Trả `{ ok, tin }` để nơi gọi tự chọn chỗ báo — trình nối kênh
+ * báo ngay trong cửa sổ của nó và Ở LẠI khi hỏng.
  *
- * Khác một chỗ đáng nói: cửa sổ con KHÔNG tự đóng khi xong, vì nó còn hiện
- * địa chỉ webhook người dùng phải dán sang Zalo Developers — Zalo không có
- * API đăng ký webhook. Đóng hộ họ là lấy mất thứ duy nhất làm chiều nhận
- * tin chạy được.
+ * Cửa sổ mở TRƯỚC khi hỏi máy chủ, rồi mới được trỏ tới trang đăng nhập. Bản
+ * trước hỏi xong mới mở — mà máy chủ còn tự thử địa chỉ công khai, mất tới 12
+ * giây: trình duyệt chỉ cho mở cửa sổ trong nhịp xử lý cú bấm, chờ lâu thế
+ * là bị coi như pop-up tự bật và chặn. Nơi gọi vì vậy KHÔNG được await gì
+ * trước khi gọi hàm này.
  */
-$("#btn-oauth-zalo-oa")?.addEventListener("click", async () => {
-  const nut = $("#btn-oauth-zalo-oa");
-  nut.disabled = true;
-  try {
-    const r = await api("/connect/zalo-oa/start");
-    if (!r.url) throw new Error("Máy chủ không trả về địa chỉ cấp quyền");
-    const cua_so = window.open(r.url, "ketnoi_zalo_oa", "width=620,height=760");
-    if (!cua_so) {
-      toast("Trình duyệt đã chặn cửa sổ. Cho phép pop-up rồi thử lại.", true);
-    }
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    nut.disabled = false;
+async function knBatDauOAuth(nhom) {
+  const c = KN_OAUTH[nhom];
+  if (!c) return { ok: false, tin: "Kênh này không nối bằng đăng nhập." };
+  const cuaSo = window.open("", c.cua_so, c.kich);
+  if (!cuaSo) {
+    return { ok: false, tin: "Trình duyệt đã chặn cửa sổ đăng nhập. Cho phép pop-up cho trang này rồi bấm lại." };
   }
-});
+  try {
+    cuaSo.document.title = `Đang mở ${c.ten}…`;
+    cuaSo.document.body.textContent = `Đang mở trang đăng nhập ${c.ten}…`;
+  } catch { /* cửa sổ cũ còn ở trang của nền tảng: không viết được, không sao */ }
+  try {
+    const r = await api(c.duong);
+    if (!r || !r.url) throw new Error("Máy chủ không trả về địa chỉ đăng nhập.");
+    cuaSo.location.href = r.url;
+    return { ok: true, tin: `Đã mở cửa sổ đăng nhập ${c.ten}. Làm xong ở cửa sổ ấy, tài khoản sẽ hiện trong danh sách.` };
+  } catch (e) {
+    /* Hỏng thì đóng cửa sổ trắng: để nó treo đó là người dùng ngồi chờ một
+     * trang không bao giờ tới. */
+    try { cuaSo.close(); } catch { /* đã bị đóng tay */ }
+    return { ok: false, tin: e.message };
+  }
+}
+
+/* Hai nút ẩn giữ lại cho chỗ nào còn `.click()` chúng: cùng một đường với trên. */
+for (const [chon, nhom] of [["#btn-oauth-meta", "meta"], ["#btn-oauth-zalo-oa", "zalo_oa"]]) {
+  $(chon)?.addEventListener("click", async () => {
+    const nut = $(chon);
+    nut.disabled = true;
+    try {
+      const kq = await knBatDauOAuth(nhom);
+      if (!kq.ok) toast(kq.tin, true);
+    } finally {
+      nut.disabled = false;
+    }
+  });
+}
 /* ---------------- kỹ năng (skill) và plugin ---------------- */
 
 const RUI_RO_NHAN = { doc: "đọc", ghi_nhan: "ghi nhận", hanh_dong: "HÀNH ĐỘNG" };
@@ -13196,6 +13378,7 @@ const KN_NUT = {
   dang_nhap_meta: "Đăng nhập Facebook",
   quet_qr: "Quét QR",
   doi_token: "Dán bot token mới",
+  doi_token_whatsapp: "Dán lại access token",
   xac_minh: "Xác minh lại",
   nhan_tin: "Bật nhận tin",
   nhan_thu: "Kiểm lại",
@@ -13220,6 +13403,9 @@ function knCanXuLy(k) {
   return ["loi", "can_xac_thuc", "chua_ket_noi"].includes(k.trang_thai) || Boolean(k.canh_bao);
 }
 
+/* Nhãn mặc định theo màu. Máy chủ gửi `nhan` riêng khi màu không đủ nói: một
+ * mục ĐÃ nhập đủ nhưng chưa kiểm cũng màu vàng, mà gọi nó là "Chưa cấu hình"
+ * là bảo người ta đi nhập lại thứ đã nhập. */
 const KN_DK_NHAN = { xanh: "Sẵn sàng", vang: "Chưa cấu hình", do: "Cần kiểm tra" };
 
 function knVeThietLapNenTang(dieuKien) {
@@ -13228,7 +13414,7 @@ function knVeThietLapNenTang(dieuKien) {
   const dongHtml = ds.map((k) => `<div class="kn-dk">
       <span class="kn-cham kn-cham--${esc(k.muc)}" aria-hidden="true"></span>
       <span class="kn-dk__ten"><b>${esc(k.ten)}</b>
-        <span class="tag tag--${k.muc === "xanh" ? "auto" : (k.muc === "do" ? "halt" : "assist")}">${esc(KN_DK_NHAN[k.muc] || k.muc)}</span></span>
+        <span class="tag tag--${k.muc === "xanh" ? "auto" : (k.muc === "do" ? "halt" : "assist")}">${esc(k.nhan || KN_DK_NHAN[k.muc] || k.muc)}</span></span>
       <span class="kn-dk__viec">${esc(k.viec)}</span>
     </div>`).join("");
   const tip = `<span class="sla-tip-boc">
@@ -13267,7 +13453,7 @@ function knCapNhatThietLapNenTang(dieuKien) {
   const dongHtml = ds.map((k) => `<div class="kn-dk">
       <span class="kn-cham kn-cham--${esc(k.muc)}" aria-hidden="true"></span>
       <span class="kn-dk__ten"><b>${esc(k.ten)}</b>
-        <span class="tag tag--${k.muc === "xanh" ? "auto" : (k.muc === "do" ? "halt" : "assist")}">${esc(KN_DK_NHAN[k.muc] || k.muc)}</span></span>
+        <span class="tag tag--${k.muc === "xanh" ? "auto" : (k.muc === "do" ? "halt" : "assist")}">${esc(k.nhan || KN_DK_NHAN[k.muc] || k.muc)}</span></span>
       <span class="kn-dk__viec">${esc(k.viec)}</span>
     </div>`).join("");
   knVe($("#kn-tlnt-doc"), dongHtml);
@@ -13285,6 +13471,8 @@ async function loadSucKhoeKenh() {
   }
   if (typeof d.dia_chi_cong_khai === "string") PUBLIC_BASE = d.dia_chi_cong_khai;
   state.knDangNhap = d.dang_nhap || {};
+  /* Kênh nào đang dùng ứng dụng của nhà cung cấp dịch vụ (qua cổng nền tảng). */
+  state.knQuaCong = d.qua_cong || {};
   state.knNhanTT = d.nhan_trang_thai || {};
   state.knSucKhoe = Object.fromEntries(d.kenh.map((k) => [k.id, k]));
   state.knDieuKien = d.dieu_kien || [];
@@ -13319,7 +13507,7 @@ async function loadSucKhoeKenh() {
     knVeLaiChiTiet();
   }
   if ($("#knThemHop") && !$("#knThemHop").classList.contains("is-off")) {
-    knVeHopThem();
+    knLamMoiHopThem();
   }
 }
 
@@ -13348,9 +13536,16 @@ async function knLam(b) {
   const id = b.dataset.knId, lam = b.dataset.knLam;
   b.disabled = true;
   try {
-    if (lam === "dang_nhap_meta") { $("#btn-oauth-meta")?.click(); return; }
+    if (lam === "dang_nhap_meta") {
+      /* Gọi thẳng, KHÔNG await gì trước: cửa sổ đăng nhập phải mở ngay trong
+       * cú bấm này (xem `knBatDauOAuth`). */
+      const kq = await knBatDauOAuth("meta");
+      if (!kq.ok) toast(kq.tin, true);
+      return;
+    }
     if (lam === "quet_qr") { await quetQR(id); return; }
     if (lam === "doi_token") { await knDoiTokenTelegram(id); return; }
+    if (lam === "doi_token_whatsapp") { await knDoiKhoaWhatsApp(id); return; }
     if (lam === "nhan_thu") {
       toast("Dùng một tài khoản cá nhân nhắn một tin vào kênh này, đợi vài giây rồi bấm lại. "
         + "Vẫn chưa thấy tin thì địa chỉ webhook khai bên hãng chưa đúng.");
@@ -13424,29 +13619,116 @@ $(".kn-phan-nav")?.addEventListener("keydown", (e) => {
   knChonPhan(KN_PHAN.includes(nho) ? nho : "kenh");
 }
 
-/* ---------------- Cửa sổ "+ Thêm tài khoản" — 7 kênh native (KN-01) ----------------
- * Gộp ba điểm bắt đầu cũ ("Thêm tài khoản", "Nối kênh mới", "Kênh chưa kết nối")
- * thành một cửa sổ chọn nền tảng duy nhất; chọn xong chuyển sang đúng luồng QR,
- * OAuth, Token hoặc Web chat sẵn có, không cho bỏ qua điều kiện kết nối. */
-const KN_NEN_TANG_THEM = [
-  { ma: "zalo_personal", ten: "Zalo cá nhân", phuong_thuc: "Quét mã QR bằng ứng dụng Zalo",
-    luu_y: "Kênh không chính thức — Zalo có thể hạn chế tài khoản." },
-  { ma: "zalo_oa", ten: "Zalo OA", phuong_thuc: "Đăng nhập & cấp quyền qua Zalo (OAuth)", can: "zalo_oa", can_cong_khai: true },
-  { ma: "facebook", ten: "Facebook", phuong_thuc: "Đăng nhập Facebook, chọn Trang (OAuth)", can: "meta", can_cong_khai: true },
-  { ma: "instagram", ten: "Instagram", phuong_thuc: "Đăng nhập Facebook, chọn Trang liên kết Instagram Business", can: "meta", can_cong_khai: true },
-  { ma: "whatsapp", ten: "WhatsApp", phuong_thuc: "Nhập Phone number ID và Access token từ Meta", can_cong_khai: true },
-  { ma: "webchat", ten: "Web chat", phuong_thuc: "Nhập địa chỉ website, nhận mã nhúng khung chat" },
-  /* Kênh duy nhất nối xong trong một phút mà không phụ thuộc ai: không xét
-   * duyệt ứng dụng, không cần địa chỉ công khai (hệ thống tự kéo tin về). */
-  { ma: "telegram", ten: "Telegram", phuong_thuc: "Tạo bot ở @BotFather, dán bot token — dùng được ngay, không chờ xét duyệt" },
+/* ---------------- Cửa sổ "+ Thêm tài khoản" — trình hướng dẫn hai bước (KN-01) ----------------
+ * Bước 1 chọn kênh, bước 2 làm theo hướng dẫn NGAY TRONG cửa sổ ấy.
+ *
+ * Bản trước: chọn thẻ → bấm "Tiếp tục" → mỗi kênh mở thêm một hộp khác, riêng
+ * WhatsApp rơi xuống form sáu ô dùng chung ở cuối trang. Ba chỗ làm người mới
+ * bỏ dở, đều đo được trên chính màn hình ấy:
+ *   - bảy thẻ ngang hàng, không nói kênh nào hai phút là xong, kênh nào phải
+ *     chờ nền tảng duyệt — người ta chọn Facebook trước rồi kẹt ở đó.
+ *   - thiếu điều kiện thì chỉ có dòng chữ đỏ và nút bị mờ: ngõ cụt.
+ *   - nối hỏng (dán nhầm token) là hộp đóng, mất hết thứ vừa gõ, và tài khoản
+ *     hỏng đã kịp nằm lại trong danh sách — sửa xong thành hai tài khoản.
+ */
+
+/* Ô nhập bot token dùng chung cho nối mới và dán token mới. */
+const KN_O_TOKEN_TELEGRAM = {
+  name: "bot_token", label: "Bot token", type: "password", required: true, maxlength: 200,
+  placeholder: "123456789:AA…",
+  hint: "Mở Telegram → nhắn @BotFather → /newbot (bot mới) hoặc /mybots → API Token (bot đã có)",
+};
+
+/* Mọi ô mà bước 2 có thể hỏi. Mỗi kênh chỉ khai TÊN các ô nó cần, nên một
+ * kênh không bao giờ hiện ô của kênh khác (form cũ có ô nhãn "Refresh token /
+ * sidecar secret / widget secret" cho cả sáu kênh). */
+const KN_O_NHAP = {
+  ten: { name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120 },
+  bot_token: KN_O_TOKEN_TELEGRAM,
+  web: { name: "web", label: "Địa chỉ website", required: true, placeholder: "https://tencuahang.vn",
+    hint: "Trang chủ là đủ. Khung chat chỉ mở được trên đúng website này." },
+  external_account_id: { name: "external_account_id", label: "Phone number ID", required: true,
+    maxlength: 240,
+    hint: "Meta App Dashboard → WhatsApp → API Setup → Phone number ID (không phải số điện thoại)" },
+  access_token: { name: "access_token", label: "Access token", type: "password", required: true,
+    hint: "Cùng trang API Setup. Token tạm thời chỉ sống khoảng một ngày — dùng token của System User để khỏi dán lại." },
+  app_secret: { name: "app_secret", label: "App secret", type: "password", required: true,
+    hint: "Meta App Dashboard → App settings → Basic → App secret" },
+  /* Máy sinh sẵn: bắt người tự nghĩ ra một chuỗi bí mật là nhận về "123456". */
+  verify_token: { name: "verify_token", label: "Verify token", required: true, maxlength: 120,
+    value: () => knBiMat().slice(0, 32),
+    hint: "Hệ thống đã sinh sẵn. Sau khi lưu, dán đúng chuỗi này vào ô Verify token khi khai webhook bên Meta." },
+};
+
+const KN_NHOM_NEN_TANG = [
+  { ma: "ngay", ten: "Nối ngay", phu: "Khoảng hai phút, không chờ ai duyệt." },
+  { ma: "thiet_lap", ten: "Cần thiết lập trước",
+    phu: "Cần ứng dụng nhà phát triển của nền tảng và một địa chỉ công khai." },
 ];
 
+const KN_NEN_TANG_THEM = [
+  /* Kênh duy nhất nối xong trong một phút mà không phụ thuộc ai: không xét
+   * duyệt ứng dụng, không cần địa chỉ công khai (hệ thống tự kéo tin về). */
+  { ma: "telegram", ten: "Telegram", nhom: "ngay", nut: "Nối bot", ten_san: "Telegram CSKH",
+    phuong_thuc: "Dán bot token lấy từ @BotFather",
+    truong: ["ten", "bot_token"],
+    buoc: ["Mở Telegram, nhắn @BotFather lệnh /newbot rồi đặt tên cho bot.",
+      "Sao chép chuỗi token BotFather trả về (dạng 123456789:AA…).",
+      "Dán vào ô dưới rồi bấm Nối bot. Khách nhắn cho bot là tin vào hộp thư ngay."] },
+  { ma: "webchat", ten: "Web chat", nhom: "ngay", nut: "Tạo kênh và lấy mã nhúng", ten_san: "Chat website",
+    phuong_thuc: "Nhập địa chỉ website, nhận một dòng mã nhúng",
+    truong: ["ten", "web"],
+    buoc: ["Nhập địa chỉ website của cửa hàng.",
+      "Bấm nút bên dưới — hệ thống trả về một dòng mã nhúng.",
+      "Dán dòng mã ấy vào cuối trang web, ngay trước thẻ đóng body."] },
+  { ma: "zalo_personal", ten: "Zalo cá nhân", nhom: "ngay", nut: "Tạo và quét QR",
+    ten_mau: "Zalo shop — Lan", phuong_thuc: "Quét mã QR bằng ứng dụng Zalo",
+    luu_y: "Kênh không chính thức — Zalo có thể hạn chế tài khoản. Kênh bền lâu dài là Zalo OA.",
+    truong: ["ten"],
+    buoc: ["Đặt tên gợi nhớ cho nick Zalo này.",
+      "Bấm Tạo và quét QR — mã QR hiện ra.",
+      "Mở Zalo trên điện thoại, quét mã rồi xác nhận đăng nhập."] },
+  { ma: "facebook", ten: "Facebook", nhom: "thiet_lap", nut: "Đăng nhập Facebook",
+    phuong_thuc: "Đăng nhập Facebook, chọn Trang", can: "meta", can_cong_khai: true,
+    buoc: ["Bấm Đăng nhập Facebook — một cửa sổ Facebook mở ra.",
+      "Đăng nhập bằng tài khoản đang quản trị Trang, chọn Trang muốn nối và đồng ý các quyền.",
+      "Cửa sổ tự đóng, Trang hiện trong danh sách tài khoản."] },
+  { ma: "instagram", ten: "Instagram", nhom: "thiet_lap", nut: "Đăng nhập Facebook",
+    phuong_thuc: "Đăng nhập Facebook, chọn Trang liên kết Instagram Business",
+    can: "meta", can_cong_khai: true,
+    buoc: ["Tài khoản Instagram phải là loại Business và đã liên kết với một Trang Facebook.",
+      "Bấm Đăng nhập Facebook, chọn đúng Trang đang liên kết với Instagram ấy.",
+      "Cửa sổ tự đóng, Instagram hiện trong danh sách tài khoản."] },
+  { ma: "zalo_oa", ten: "Zalo OA", nhom: "thiet_lap", nut: "Cấp quyền Zalo OA",
+    phuong_thuc: "Đăng nhập và cấp quyền qua Zalo", can: "zalo_oa", can_cong_khai: true,
+    buoc: ["Bấm Cấp quyền Zalo OA — trang cấp quyền của Zalo mở ra.",
+      "Đăng nhập bằng tài khoản quản trị OA rồi đồng ý cấp quyền.",
+      "Quay lại đây, OA hiện trong danh sách tài khoản."] },
+  { ma: "whatsapp", ten: "WhatsApp", nhom: "thiet_lap", nut: "Lưu và kiểm tra", ten_san: "WhatsApp CSKH",
+    phuong_thuc: "Nhập Phone number ID và Access token từ Meta", can_cong_khai: true,
+    truong: ["ten", "external_account_id", "access_token", "app_secret", "verify_token"],
+    buoc: ["Mở Meta App Dashboard → WhatsApp → API Setup, lấy Phone number ID và Access token.",
+      "Lấy App secret ở App settings → Basic.",
+      "Điền các ô dưới rồi bấm Lưu và kiểm tra.",
+      "Khai webhook bên Meta bằng địa chỉ và Verify token hiện ra sau khi lưu."] },
+];
 
 let knNenTangChon = "";
+/* Tài khoản bước 2 vừa tạo mà CHƯA xác minh được. Lần bấm sau sửa khoá của
+ * chính nó thay vì tạo thêm một tài khoản nữa. */
+let knNoiDo = "";
+/* Kênh của tài khoản đang dở: quay lại bước 1 rồi chọn LẠI đúng kênh ấy thì
+ * vẫn sửa chính nó, không tạo thêm một tài khoản hỏng nằm cạnh. */
+let knNoiDoKenh = "";
+/* Dấu của bước 2 đang hiện (kênh + điều kiện lúc vẽ) — xem `knLamMoiHopThem`. */
+let knBuoc2DaVe = "";
 
 function knKiemDieuKienNenTang(ma) {
   const p = KN_NEN_TANG_THEM.find((x) => x.ma === ma);
-  if (!p) return { chan: [], luuY: [] };
+  if (!p) return { chan: [], luuY: [], quaCong: false, mayChu: false };
+  /* Ứng dụng của nhà cung cấp dịch vụ: chủ cửa hàng không tạo ứng dụng, không
+   * khai webhook, không chờ ai duyệt — chỉ đăng nhập. */
+  const quaCong = Boolean(p.can && (state.knQuaCong || {})[p.can]);
   const dn = state.knDangNhap || {};
   const dk = state.knDieuKien || [];
   const chan = [];
@@ -13459,65 +13741,173 @@ function knKiemDieuKienNenTang(ma) {
     const z = dk.find((x) => /zalo oa/i.test(x.ten || ""));
     chan.push((z && z.viec) || "Chưa khai ZALO_OA_APP_ID / ZALO_OA_SECRET_KEY trong Thiết lập nền tảng (hoặc mặc định máy chủ) — chưa thể cấp quyền Zalo OA.");
   }
+  /* Điều kiện chặn do MÁY CHỦ khai: `chan` là những kênh nó CHẮC CHẮN sẽ từ
+   * chối. Máy chủ là nơi từ chối nên nó là nơi biết chắc; giao diện tự đoán
+   * thì hai nơi lệch nhau — đã xảy ra hai lần: Zalo cá nhân thiếu bí mật
+   * sidecar cho điền hết rồi 503 sau sáu giây, và đăng nhập Facebook thiếu
+   * HTTPS chỉ hiện là một dòng "Lưu ý" trước khi 503 (bấm thật 25.12.2026). */
+  let soMayChu = 0;
+  const biChan = (k) => Array.isArray(k.chan) && k.chan.includes(p.ma);
+  for (const k of dk.filter(biChan)) {
+    chan.push(k.ly_do_chan || k.viec || `${k.ten} chưa sẵn sàng.`);
+    if (k.sua_o === "may_chu") soMayChu += 1;
+  }
   if (p.can_cong_khai) {
     const dc = dk.find((x) => /địa chỉ công khai/i.test(x.ten || ""));
-    if (dc && dc.muc !== "xanh") {
+    /* Đã chặn vì nó thì không nhắc lại lần nữa dưới dạng lưu ý. */
+    if (dc && dc.muc !== "xanh" && !biChan(dc)) {
       luuY.push(`Địa chỉ công khai chưa sẵn sàng: ${dc.viec}`);
     }
   }
   if (p.luu_y) luuY.push(p.luu_y);
   /* Chỗ người dùng hay kẹt nhất ở ba kênh Meta không phải kỹ thuật mà là
    * KHÔNG BIẾT mình đang chờ ai. Nói rõ ngay lúc chọn kênh. */
-  if (["facebook", "instagram", "whatsapp"].includes(p.ma)) {
+  if (["facebook", "instagram", "whatsapp"].includes(p.ma) && !quaCong) {
     luuY.push("Dùng ứng dụng Meta do chính cửa hàng tạo thì nối và thử được ngay với tài khoản có "
       + "vai trò trong ứng dụng. Để nhận tin từ mọi khách, Meta có thể yêu cầu xét duyệt ứng dụng.");
   }
-  return { chan, luuY };
+  /* `mayChu`: MỌI lý do chặn đều là việc của người quản trị máy chủ — khi ấy
+   * đừng đẩy người dùng tới Thiết lập nền tảng, nơi không sửa được nó. */
+  return { chan, luuY, quaCong, mayChu: chan.length > 0 && soMayChu === chan.length };
 }
 
 function knVeChonNenTang(dangChon = "") {
-  return KN_NEN_TANG_THEM.map((p) => {
-    const { chan } = knKiemDieuKienNenTang(p.ma);
-    const chon = dangChon === p.ma;
-    return `<button type="button" role="radio" class="kn-chon-the${chon ? " is-chon" : ""}${chan.length ? " is-thieu" : ""}"
-      data-kn-chon-nt="${esc(p.ma)}" aria-checked="${chon ? "true" : "false"}">
-      <span class="kn-chon-the__dau">${srcBadge(p.ma)}<b>${esc(p.ten)}</b>${
-        chan.length ? '<span class="tag tag--assist">Thiếu điều kiện</span>' : ""}</span>
-      <span class="kn-chon-the__pt">${esc(p.phuong_thuc)}</span>
-    </button>`;
+  /* Kênh "cần thiết lập" mà nhà cung cấp đã lo phần ứng dụng thì với chủ cửa
+   * hàng nó là kênh nối ngay — xếp đúng chỗ người ta sẽ tìm. */
+  const nhomCua = (p) => (p.nhom === "thiet_lap" && knKiemDieuKienNenTang(p.ma).quaCong ? "ngay" : p.nhom);
+  return KN_NHOM_NEN_TANG.map((n) => {
+    const the = KN_NEN_TANG_THEM.filter((p) => nhomCua(p) === n.ma).map((p) => {
+      const { chan } = knKiemDieuKienNenTang(p.ma);
+      return `<button type="button" class="kn-chon-the${dangChon === p.ma ? " is-chon" : ""}${chan.length ? " is-thieu" : ""}"
+        data-kn-chon-nt="${esc(p.ma)}">
+        <span class="kn-chon-the__dau">${srcBadge(p.ma)}<b>${esc(p.ten)}</b>${
+          chan.length ? '<span class="tag tag--assist">Thiếu điều kiện</span>' : ""}</span>
+        <span class="kn-chon-the__pt">${esc(p.phuong_thuc)}</span>
+      </button>`;
+    }).join("");
+    return `<div class="kn-chon-nhom">
+      <p class="kn-chon-nhom__ten"><b>${esc(n.ten)}</b><span>${esc(n.phu)}</span></p>
+      <div class="kn-chon-ds">${the}</div>
+    </div>`;
   }).join("");
 }
 
+function knVeO(t, macDinh = "", goiY = "") {
+  const giaTri = typeof t.value === "function" ? t.value() : (t.value ?? macDinh);
+  const mau = t.placeholder || goiY;
+  return `<label class="field"><span>${esc(t.label)}</span>
+    <input type="${esc(t.type || "text")}" name="${esc(t.name)}"${t.required ? " required" : ""}${
+      mau ? ` placeholder="${esc(mau)}"` : ""}${t.maxlength ? ` maxlength="${t.maxlength}"` : ""
+    } value="${esc(giaTri)}" autocomplete="${t.type === "password" ? "new-password" : "off"}">${
+      t.hint ? `<small class="field__goiy">${esc(t.hint)}</small>` : ""}</label>`;
+}
+
+function knVeBuocNoi(ma) {
+  const p = KN_NEN_TANG_THEM.find((x) => x.ma === ma);
+  if (!p) return "";
+  const { chan, luuY, mayChu } = knKiemDieuKienNenTang(ma);
+  const dau = `<h3 class="kn-hop__ten kn-noi__ten" id="knThemTieuDe2">${srcBadge(p.ma)}<span>Nối ${esc(p.ten)}</span></h3>`;
+  const buoc = `<ol class="kn-buoc">${p.buoc.map((b) => `<li>${esc(b)}</li>`).join("")}</ol>`;
+  const nhac = luuY.map((c) => `<p class="kn-them-dk__luuy"><b>Lưu ý:</b> ${esc(c)}</p>`).join("");
+  if (chan.length) {
+    /* Thiếu điều kiện thì KHÔNG hiện ô nhập: điền xong mới biết không nối
+     * được là bắt người ta làm việc thừa. Chỉ đúng một việc: đi khai cho đủ. */
+    return `${dau}<div class="kn-them-dk">${
+      chan.map((c) => `<p class="kn-them-dk__chan"><b>Chưa nối được:</b> ${esc(c)}</p>`).join("")}</div>
+      ${mayChu
+    ? `<p class="row__sub kn-noi__phu">Việc này làm trên máy chủ, không làm được từ màn hình này — nhờ người quản trị máy chủ. Xong thì mở lại cửa sổ này; các bước sau đó:</p>
+      ${buoc}`
+    : `<p class="row__sub kn-noi__phu">Khai xong ở mục Thiết lập nền tảng rồi quay lại đây — các bước sau đó:</p>
+      ${buoc}
+      <button type="button" class="btn btn--sm btn--primary" data-kn-mo-thiet-lap>Mở Thiết lập nền tảng</button>`}`;
+  }
+  const o = (p.truong || []).map((ten) =>
+    knVeO(KN_O_NHAP[ten], ten === "ten" ? (p.ten_san || "") : "", ten === "ten" ? (p.ten_mau || "") : "")).join("");
+  return `${dau}${buoc}${nhac ? `<div class="kn-them-dk">${nhac}</div>` : ""}${
+    o ? `<div class="kn-noi__o${(p.truong || []).length > 3 ? " kn-noi__o--hai" : ""}">${o}</div>` : ""}`;
+}
+
+function knBaoLoiNoi(loi) {
+  const o = $("#knThemLoi");
+  if (!o) return;
+  o.textContent = loi || "";
+  o.hidden = !loi;
+}
+
+function knDauBuoc2(ma) {
+  return `${ma}|${JSON.stringify(knKiemDieuKienNenTang(ma))}`;
+}
+
 function knVeHopThem() {
-  const ds = $("#knThemDs");
-  if (ds) ds.innerHTML = knVeChonNenTang(knNenTangChon);
-  const dkBox = $("#knThemDieuKien");
-  const nut = $("#knThemTiepTuc");
-  if (!knNenTangChon) {
-    if (dkBox) { dkBox.innerHTML = ""; dkBox.hidden = true; }
-    if (nut) nut.disabled = true;
+  const b1 = $("#knThemBuoc1");
+  const b2 = $("#knThemBuoc2");
+  if (!b1 || !b2) return;
+  const p = KN_NEN_TANG_THEM.find((x) => x.ma === knNenTangChon);
+  b1.hidden = Boolean(p);
+  b2.hidden = !p;
+  if (!p) {
+    knBuoc2DaVe = "";
+    const ds = $("#knThemDs");
+    if (ds) ds.innerHTML = knVeChonNenTang();
     return;
   }
-  const { chan, luuY } = knKiemDieuKienNenTang(knNenTangChon);
-  const dong = [
-    ...chan.map((c) => `<p class="kn-them-dk__chan"><b>Chưa đủ điều kiện kết nối:</b> ${esc(c)}</p>`),
-    ...luuY.map((c) => `<p class="kn-them-dk__luuy"><b>Lưu ý:</b> ${esc(c)}</p>`),
-  ];
-  if (dkBox) {
-    dkBox.innerHTML = dong.join("");
-    dkBox.hidden = !dong.length;
+  knBuoc2DaVe = knDauBuoc2(p.ma);
+  $("#knThemNoiDung").innerHTML = knVeBuocNoi(p.ma);
+  knBaoLoiNoi("");
+  const nut = $("#knThemTiepTuc");
+  nut.textContent = p.nut;
+  nut.disabled = false;
+  nut.hidden = knKiemDieuKienNenTang(p.ma).chan.length > 0;
+}
+
+/* Vòng làm mới 6 giây đi vào đây, KHÔNG vào `knVeHopThem`. Gán lại `innerHTML`
+ * của bước 2 mỗi 6 giây là xoá token người dùng đang gõ dở, xoá thông báo lỗi
+ * vừa hiện, và sinh lại verify token — chuỗi họ chép sang Meta khác chuỗi đã
+ * lưu. Bước 2 chỉ vẽ lại khi điều kiện THẬT SỰ đổi, và vẫn giữ thứ đã gõ. */
+function knLamMoiHopThem() {
+  const p = KN_NEN_TANG_THEM.find((x) => x.ma === knNenTangChon);
+  if (!p) { knVeHopThem(); return; }
+  if (knDauBuoc2(p.ma) === knBuoc2DaVe) return;
+  const giu = {};
+  for (const o of $$("#knThemNoiDung input")) giu[o.name] = o.value;
+  const loi = ($("#knThemLoi") || {}).textContent || "";
+  knVeHopThem();
+  for (const o of $$("#knThemNoiDung input")) {
+    if (o.name in giu) o.value = giu[o.name];
   }
-  if (nut) nut.disabled = chan.length > 0;
+  knBaoLoiNoi(loi);
+}
+
+function knNhoTaiKhoanDo(kenh, id) {
+  knNoiDo = id || "";
+  knNoiDoKenh = id ? kenh : "";
+}
+
+function knChonNenTang(ma) {
+  /* Tài khoản dở chỉ còn nghĩa khi nó CÒN trong danh sách: người dùng đã xoá
+   * nó ở ngoài thì sửa tiếp là PUT vào hư không. */
+  const conDo = knNoiDo && (!Array.isArray(state.knTaiKhoan)
+    || state.knTaiKhoan.some((t) => t.id === knNoiDo));
+  if (!conDo || (ma && ma !== knNoiDoKenh)) knNhoTaiKhoanDo("", "");
+  knNenTangChon = ma;
+  knVeHopThem();
+  setTimeout(() => {
+    /* Ô đầu tiên CÒN TRỐNG: tên gợi nhớ đã điền sẵn, con trỏ nằm ở đó là
+       người ta gõ đè token lên tên. */
+    const dich = knNenTangChon
+      ? ($$("#knThemNoiDung input").find((o) => !o.value) || $("#knThemNoiDung input")
+        || $("#knThemNoiDung [data-kn-mo-thiet-lap]") || $("#knThemTiepTuc"))
+      : $("#knThemDs [data-kn-chon-nt]");
+    dich?.focus();
+  }, 0);
 }
 
 function knMoHopThem() {
   const hop = $("#knThemHop");
   if (!hop) return;
   knChonPhan("kenh");
-  knNenTangChon = "";
-  knVeHopThem();
   hop.classList.remove("is-off");
-  setTimeout(() => hop.querySelector("[data-kn-chon-nt]")?.focus(), 0);
+  knChonNenTang("");
 }
 
 function knDongHopThem() {
@@ -13530,24 +13920,33 @@ function knDongHopThem() {
 $("#connection-add-toggle")?.addEventListener("click", () => knMoHopThem());
 $("#knThemDong")?.addEventListener("click", () => knDongHopThem());
 $("#knThemHuy")?.addEventListener("click", () => knDongHopThem());
+$("#knThemLui")?.addEventListener("click", () => knChonNenTang(""));
 $("#knThemHop")?.addEventListener("click", (e) => {
   if (e.target === e.currentTarget) { knDongHopThem(); return; }
+  /* MỘT cú bấm vào thẻ là sang bước 2 — không còn "chọn rồi bấm Tiếp tục". */
   const b = e.target.closest("[data-kn-chon-nt]");
-  if (b) {
-    knNenTangChon = b.dataset.knChonNt;
-    knVeHopThem();
-    $(`#knThemDs [data-kn-chon-nt="${knNenTangChon}"]`)?.focus();
+  if (b) { knChonNenTang(b.dataset.knChonNt); return; }
+  if (e.target.closest("[data-kn-mo-thiet-lap]")) {
+    knDongHopThem();
+    const tl = $("#kn-dieukien");
+    const gap = tl?.querySelector("details");
+    if (gap) gap.open = true;
+    tl?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
+/* Phím mũi tên đi giữa các thẻ; Enter/Space là bấm (nút thường, không cần mã). */
 $("#knThemDs")?.addEventListener("keydown", (e) => {
   if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
+  const the = $$("#knThemDs [data-kn-chon-nt]");
+  const i = the.indexOf(document.activeElement);
+  if (i < 0) return;
   e.preventDefault();
-  const ds = KN_NEN_TANG_THEM.map((p) => p.ma);
-  const idx = Math.max(0, ds.indexOf(knNenTangChon));
-  const buoc = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : ds.length - 1;
-  knNenTangChon = ds[(idx + buoc) % ds.length];
-  knVeHopThem();
-  $(`#knThemDs [data-kn-chon-nt="${knNenTangChon}"]`)?.focus();
+  const buoc = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : the.length - 1;
+  the[(i + buoc) % the.length].focus();
+});
+/* Màn hình chưa có kênh nào tự đặt một nút bắt đầu ở giữa (18a). */
+document.addEventListener("click", (e) => {
+  if (e.target.closest?.("[data-kn-mo-them]")) knMoHopThem();
 });
 
 $("#kn-nhap-tay-mo")?.addEventListener("click", () => {
@@ -13575,23 +13974,62 @@ function knGocWebsite(nhap) {
      lưu nguyên thì không phiên nào khớp. */
   let s = String(nhap || "").trim();
   if (s && !/^https?:\/\//i.test(s)) s = "https://" + s;
-  try { return new URL(s).origin; } catch { return ""; }
+  let u;
+  try { u = new URL(s); } catch { return ""; }
+  /* `new URL()` nhận gần như mọi thứ: "khongcothat" thành https://khongcothat,
+     và trình duyệt đổi dấu cách thành %20 thay vì báo lỗi. Kênh tạo từ chuỗi
+     ấy bật xanh "Hoạt động" mà không website nào khớp được Origin (bấm thật
+     25.12.2026). Chỉ nhận tên miền có dấu chấm, `localhost`, hoặc địa chỉ IP
+     — máy chủ kiểm lại y như vậy (`_kiem_goc_webchat`). */
+  const may = u.hostname.replace(/^\[|\]$/g, "");
+  const laIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(may) || may.includes(":");
+  const nhan = may.split(".");
+  const laTenMien = nhan.length >= 2 && !/^\d+$/.test(nhan[nhan.length - 1])
+    && nhan.every((n) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(n));
+  return (may === "localhost" || laIp || laTenMien) ? u.origin : "";
 }
 
-async function knNoiWebsite() {
-  const d = await hoiHop({
-    tieu_de: "Nối chat trên website",
-    phu: "Khung chat chỉ mở được trên đúng website này.",
-    truong: [
-      { name: "ten", label: "Tên kênh", required: true, maxlength: 120, value: "Website BLANICA" },
-      { name: "web", label: "Địa chỉ website", required: true, placeholder: "https://blanica.vn",
-        hint: "trang chủ là đủ" },
-    ],
-    nut: "Tạo kênh",
-  });
-  if (!d) return;
+/* Mã nhúng lấy `widget.js` từ ĐỊA CHỈ CÔNG KHAI của hệ thống. Địa chỉ ấy còn
+ * là địa chỉ nội bộ (mặc định xuất xưởng: http://host.docker.internal:8000)
+ * hoặc không có HTTPS thì khách ngoài mạng không tải được tệp — trang HTTPS
+ * còn chặn hẳn script HTTP. Khung chat không hiện và KHÔNG lỗi nào báo cho
+ * chủ cửa hàng, nên phải nói ngay cạnh mã nhúng. Trả "" khi dùng được. */
+function knCanhBaoGocNhung(goc) {
+  let u = null;
+  try { u = new URL(String(goc || "")); } catch { /* rỗng / không đọc được: coi như chưa khai */ }
+  const may = u ? u.hostname.replace(/^\[|\]$/g, "") : "";
+  const noiBo = !u || may === "localhost" || may === "host.docker.internal" || may.endsWith(".local")
+    || !may.includes(".") || may.includes(":")
+    || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(may);
+  if (u && u.protocol === "https:" && !noiBo) return "";
+  return `Mã nhúng đang lấy khung chat từ ${goc || "một địa chỉ chưa khai"} — địa chỉ ${
+    noiBo ? "nội bộ" : "không có HTTPS"}. Khách ngoài mạng này không tải được: khung chat sẽ KHÔNG hiện `
+    + "trên website và không có lỗi nào báo. Khai Địa chỉ công khai (HTTPS) ở Thiết lập nền tảng, "
+    + "rồi đổi địa chỉ trong dòng mã nhúng cho khớp.";
+}
+
+/* Khối kết quả sau khi nối: thứ người dùng phải mang đi dán ở NƠI KHÁC (mã
+ * nhúng, địa chỉ webhook). Nằm lại trên trang tới khi họ tự đóng — toast biến
+ * mất sau vài giây thì không kịp chép. */
+function knHienKetQua(html, chep = {}) {
+  const o = $("#kn-ketqua");
+  if (!o) return;
+  o.innerHTML = `<section class="panel kn-ma-panel">${html}
+      <button type="button" class="btn btn--sm btn--ghost" data-kn-kq-dong>Đóng</button>
+    </section>`;
+  o.onclick = async (e) => {
+    if (e.target.closest("[data-kn-kq-dong]")) { o.innerHTML = ""; return; }
+    const b = e.target.closest("[data-kn-chep]");
+    if (!b) return;
+    try { await navigator.clipboard.writeText(chep[b.dataset.knChep] || ""); toast("Đã sao chép."); }
+    catch { toast("Trình duyệt chặn sao chép — bôi đen rồi Ctrl+C.", true); }
+  };
+  o.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function knNoiWebsite(d) {
   const goc = knGocWebsite(d.web);
-  if (!goc) { toast("Địa chỉ website không hợp lệ.", true); return; }
+  if (!goc) return { ok: false, tin: "Địa chỉ website không hợp lệ — ví dụ đúng: https://tencuahang.vn" };
   const tk = await api("/channel-accounts", { method: "POST", body: JSON.stringify({
     channel: "webchat", display_name: d.ten,
     capabilities: { send_text: true, receive_message: true }, metadata: {},
@@ -13599,72 +14037,54 @@ async function knNoiWebsite() {
   }) });
   await api(`/channel-accounts/${tk.id}/enable`, { method: "POST" });
   const ma = `<script src="${goc_cong_khai()}/widget.js" data-account-id="${tk.id}"></script>`;
-  $("#kn-ketqua").innerHTML = `<section class="panel kn-ma-panel">
-      <div class="kn-ma">
+  const canh = knCanhBaoGocNhung(goc_cong_khai());
+  knHienKetQua(`<div class="kn-ma">
         <code id="kn-ma-nhung">${esc(ma)}</code>
-        <button type="button" class="btn btn--sm btn--primary" id="kn-chep">Sao chép</button>
-        <button type="button" class="btn btn--sm btn--ghost" id="kn-ma-dong" aria-label="Đóng mã nhúng">Đóng</button>
+        <button type="button" class="btn btn--sm btn--primary" data-kn-chep="ma">Sao chép</button>
       </div>
       <p class="row__sub">Dán đoạn này vào cuối trang của <b>${esc(goc)}</b> (trước thẻ &lt;/body&gt;).
-        Khách mở website sẽ thấy khung chat; tin vào hộp thư chung.</p>
-    </section>`;
-  $("#kn-chep").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(ma); toast("Đã sao chép mã nhúng."); }
-    catch { toast("Trình duyệt chặn sao chép — bôi đen đoạn mã rồi Ctrl+C.", true); }
-  });
-  $("#kn-ma-dong")?.addEventListener("click", () => { $("#kn-ketqua").innerHTML = ""; });
-  toast("Đã tạo kênh website.");
+        Khách mở website sẽ thấy khung chat; tin vào hộp thư chung.</p>${canh
+    ? `<div class="kn-them-dk"><p class="kn-them-dk__chan"><b>Chưa dùng được với khách thật:</b> ${esc(canh)}</p></div>` : ""}`, { ma });
+  return { ok: true, id: tk.id, tin: canh
+    ? "Đã tạo kênh website, nhưng mã nhúng CHƯA dùng được với khách ngoài — xem cảnh báo cạnh mã nhúng."
+    : "Đã tạo kênh website. Mã nhúng nằm ngay phía trên danh sách." };
 }
 
-async function knNoiZaloCaNhan() {
-  const d = await hoiHop({
-    tieu_de: "Nối Zalo cá nhân",
-    phu: "Không chính thức — Zalo có thể khoá nick. Kênh bền lâu dài là Zalo OA.",
-    truong: [{ name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120, placeholder: "Zalo shop — Lan" }],
-    nut: "Tạo và quét QR",
-  });
-  if (!d) return;
+async function knNoiZaloCaNhan(d) {
   const tk = await api("/channel-accounts", { method: "POST", body: JSON.stringify({
     channel: "zalo_personal", display_name: d.ten,
     capabilities: { send_text: true, receive_message: true }, metadata: {}, credentials: {},
   }) });
-  await quetQR(tk.id);
+  /* Mã QR hiện SAU khi cửa sổ này đóng — hai hộp chồng nhau là hộp QR bị che. */
+  return { ok: true, id: tk.id, sau: () => quetQR(tk.id) };
 }
-
-/* Ô nhập bot token dùng chung cho nối mới và dán token mới. */
-const KN_O_TOKEN_TELEGRAM = {
-  name: "bot_token", label: "Bot token", type: "password", required: true, maxlength: 200,
-  placeholder: "123456789:AA…",
-  hint: "Mở Telegram → nhắn @BotFather → /newbot (bot mới) hoặc /mybots → API Token (bot đã có)",
-};
 
 /* Kiểm tra ngay sau khi lưu token: không có bước này thì token dán sai chỉ lộ
  * ra khi khách đã nhắn mà không ai nhận được. */
 async function knKiemTelegram(id) {
   const kq = await api(`/channel-accounts/${id}/verify`, { method: "POST" });
-  const ten = kq.detail && kq.detail.username ? `@${kq.detail.username}` : "bot";
-  toast(kq.ok ? `Đã nối ${ten}. Khách nhắn cho bot là tin vào hộp thư ngay.`
-    : `Đã lưu nhưng chưa nối được: ${lyDoKetNoi(kq)}`, !kq.ok);
-  return kq.ok;
+  /* Tên bot đi vào một đường link: chỉ nhận đúng bảng chữ Telegram cho phép. */
+  const tho = String((kq.detail && kq.detail.username) || "");
+  const username = /^[A-Za-z0-9_]{3,64}$/.test(tho) ? tho : "";
+  const ten = username ? `@${username}` : "bot";
+  return { ok: Boolean(kq.ok), id, username,
+    tin: kq.ok ? `Đã nối ${ten}. Khách nhắn cho bot là tin vào hộp thư ngay.`
+      : `Chưa nối được: ${lyDoKetNoi(kq)}` };
 }
 
-async function knNoiTelegram() {
-  const d = await hoiHop({
-    tieu_de: "Nối Telegram",
-    phu: "Không cần xét duyệt và không cần địa chỉ công khai — hệ thống tự kéo tin về từ Telegram.",
-    truong: [
-      { name: "ten", label: "Tên gợi nhớ", required: true, maxlength: 120, placeholder: "Telegram CSKH" },
-      KN_O_TOKEN_TELEGRAM,
-    ],
-    nut: "Nối bot",
-  });
-  if (!d) return;
-  const tk = await api("/channel-accounts", { method: "POST", body: JSON.stringify({
-    channel: "telegram", display_name: d.ten,
-    capabilities: { send_text: true, receive_message: true }, metadata: {},
-    credentials: { bot_token: String(d.bot_token || "").trim() },
-  }) });
-  await knKiemTelegram(tk.id);
+async function knNoiTelegram(d, idCu = "") {
+  const credentials = { bot_token: String(d.bot_token || "").trim() };
+  let id = idCu;
+  if (id) {
+    await api(`/channel-accounts/${id}/credentials`, { method: "PUT", body: JSON.stringify({ credentials }) });
+  } else {
+    const tk = await api("/channel-accounts", { method: "POST", body: JSON.stringify({
+      channel: "telegram", display_name: d.ten,
+      capabilities: { send_text: true, receive_message: true }, metadata: {}, credentials,
+    }) });
+    id = tk.id;
+  }
+  return knKiemTelegram(id);
 }
 
 async function knDoiTokenTelegram(id) {
@@ -13678,56 +14098,148 @@ async function knDoiTokenTelegram(id) {
   await api(`/channel-accounts/${id}/credentials`, { method: "PUT", body: JSON.stringify({
     credentials: { bot_token: String(d.bot_token || "").trim() },
   }) });
-  await knKiemTelegram(id);
+  const kq = await knKiemTelegram(id);
+  toast(kq.tin, !kq.ok);
   await loadSucKhoeKenh();
   await loadKetNoi();
 }
 
-async function knBatDauKetNoi(kenh) {
+/* WhatsApp nối bằng token DÁN TAY, và token tạm thời chỉ sống khoảng một
+ * ngày. Trước đây tài khoản hỏng vì token chỉ có nút "Đăng nhập Facebook" —
+ * đường cấp token cho Trang, không cấp cho WhatsApp: bấm xong vẫn đỏ, không
+ * còn gì khác để thử ngoài xoá tài khoản (bấm thật 25.12.2026). */
+async function knDoiKhoaWhatsApp(id) {
+  const d = await hoiHop({
+    tieu_de: "Dán lại access token WhatsApp",
+    phu: "Dùng khi Meta không còn nhận token cũ. Số điện thoại, webhook, hội thoại và lịch sử giữ nguyên.",
+    truong: [
+      { ...KN_O_NHAP.access_token },
+      { name: "app_secret", label: "App secret (chỉ điền khi đã đổi)", type: "password", required: false,
+        hint: "Để trống = giữ App secret đang lưu." },
+    ],
+    nut: "Lưu và kiểm tra",
+  });
+  if (!d) return;
+  const credentials = { access_token: String(d.access_token || "").trim() };
+  const biMat = String(d.app_secret || "").trim();
+  if (biMat) credentials.app_secret = biMat;
+  /* `giu_phan_con_lai`: lưu khoá là THAY cả bộ. Không xin giữ thì dán mỗi
+   * access token là xoá App secret và verify token — webhook của Meta từ đó
+   * sai chữ ký, tin khách bị từ chối im lặng trong khi tài khoản vừa xanh. */
+  await api(`/channel-accounts/${id}/credentials`, { method: "PUT",
+    body: JSON.stringify({ credentials, giu_phan_con_lai: true }) });
+  /* `/verify` trả 200 kèm `{ok:false}` khi Meta từ chối — đọc `ok`, không thì xanh giả. */
+  const kq = await api(`/channel-accounts/${id}/verify`, { method: "POST" });
+  toast(kq && kq.ok ? "Meta đã nhận token mới — WhatsApp hoạt động lại."
+    : `Đã lưu nhưng Meta chưa nhận: ${lyDoKetNoi(kq || {})}`, !(kq && kq.ok));
+  await loadSucKhoeKenh();
+  await loadKetNoi();
+}
+
+async function knNoiWhatsApp(d, idCu = "") {
+  const so = String(d.external_account_id || "").trim();
+  const credentials = { access_token: d.access_token, app_secret: d.app_secret, verify_token: d.verify_token };
+  let id = idCu;
+  if (id) {
+    /* Sửa lại sau lần kiểm hỏng: adapter đọc `phone_number_id` trong khoá
+     * trước, nên gõ nhầm cả Phone number ID cũng sửa được ở đây. */
+    await api(`/channel-accounts/${id}/credentials`, { method: "PUT",
+      body: JSON.stringify({ credentials: { ...credentials, phone_number_id: so } }) });
+  } else {
+    const tk = await api("/channel-accounts", { method: "POST", body: JSON.stringify({
+      channel: "whatsapp", display_name: d.ten, external_account_id: so,
+      capabilities: { send_text: true, receive_message: true }, metadata: {}, credentials,
+    }) });
+    id = tk.id;
+  }
+  /* `/verify` trả 200 kèm `{ok:false}` khi Meta từ chối — đọc `ok`, không thì xanh giả. */
+  const kq = await api(`/channel-accounts/${id}/verify`, { method: "POST" });
+  return { ok: Boolean(kq && kq.ok), id,
+    tin: kq && kq.ok ? "Đã lưu và Meta nhận token. Còn một bước: khai webhook bên Meta (hướng dẫn ở phía trên danh sách)."
+      : `Đã lưu nhưng Meta chưa nhận: ${lyDoKetNoi(kq || {})}` };
+}
+
+function knHienWebhookWhatsApp(verifyToken) {
+  const url = `${goc_cong_khai()}/webhook/native/meta`;
+  knHienKetQua(`<p class="row__sub"><b>Bước cuối cho WhatsApp:</b> Meta App Dashboard → WhatsApp → Configuration →
+        Webhook → Edit, dán hai giá trị dưới đây, rồi đăng ký (Subscribe) trường <b>messages</b>.
+        Chưa làm bước này thì gửi được nhưng tin khách không vào.</p>
+      <div class="kn-ma"><code>${esc(url)}</code>
+        <button type="button" class="btn btn--sm btn--primary" data-kn-chep="url">Chép Callback URL</button></div>
+      <div class="kn-ma"><code>${esc(verifyToken)}</code>
+        <button type="button" class="btn btn--sm" data-kn-chep="vt">Chép Verify token</button></div>`,
+    { url, vt: verifyToken });
+}
+
+/* Trả `{ ok, id?, tin?, sau? }`. `ok: false` = chưa xong, cửa sổ ở lại cho sửa. */
+async function knBatDauKetNoi(kenh, d = {}, idCu = "") {
   const { chan } = knKiemDieuKienNenTang(kenh);
-  if (chan.length) {
-    toast(chan[0], true);
-    return;
-  }
-  if (kenh === "facebook" || kenh === "instagram" || kenh === "meta") {
-    $("#btn-oauth-meta")?.click();
-    return;
-  }
-  if (kenh === "zalo_oa") {
-    $("#btn-oauth-zalo-oa")?.click();
-    return;
-  }
-  if (kenh === "webchat") {
-    await knNoiWebsite();
-  } else if (kenh === "zalo_personal") {
-    await knNoiZaloCaNhan();
-  } else if (kenh === "telegram") {
-    await knNoiTelegram();
-  } else if (kenh === "whatsapp") {
-    $("#connection-create")?.classList.remove("is-hidden");
-    const chon = $('#connectionform [name="channel"]');
-    if (chon) {
-      chon.value = "whatsapp";
-      veFormKenh("whatsapp");
-      $("#nhap-tay")?.setAttribute("open", "");
-      chon.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (chan.length) return { ok: false, tin: chan[0] };
+  /* CHỜ kết quả thật của bước mở đăng nhập. Bản trước bấm hộ một nút ẩn rồi
+   * trả `ok: true` ngay: cửa sổ này tự đóng, và lỗi của máy chủ ("địa chỉ
+   * công khai không trả lời") chỉ kịp hiện trong một toast vài giây. KHÔNG
+   * await gì trước hai dòng này — cửa sổ đăng nhập phải mở ngay trong cú bấm. */
+  if (kenh === "facebook" || kenh === "instagram" || kenh === "meta") return knBatDauOAuth("meta");
+  if (kenh === "zalo_oa") return knBatDauOAuth("zalo_oa");
+  if (kenh === "webchat") return knNoiWebsite(d);
+  if (kenh === "zalo_personal") return knNoiZaloCaNhan(d);
+  if (kenh === "telegram") {
+    const kq = await knNoiTelegram(d, idCu);
+    /* "Đã nối" mới là token đúng. Tự nhắn một tin rồi thấy nó vào hộp thư mới
+       là lúc người dùng tin kênh chạy — đưa luôn đường mở bot. */
+    if (kq.ok && kq.username) {
+      knHienKetQua(`<p class="row__sub"><b>Đã nối @${esc(kq.username)}.</b> Nhắn thử một tin cho bot —
+          vài giây sau tin hiện ở mục Hội thoại.</p>
+        <div class="kn-ma"><a class="btn btn--sm btn--primary" href="https://t.me/${esc(kq.username)}"
+          target="_blank" rel="noopener noreferrer">Mở bot trên Telegram</a></div>`);
     }
-    return;
+    return kq;
   }
-  await loadSucKhoeKenh();
-  await loadKetNoi();
+  if (kenh === "whatsapp") {
+    const kq = await knNoiWhatsApp(d, idCu);
+    if (kq.ok) knHienWebhookWhatsApp(d.verify_token);
+    return kq;
+  }
+  return { ok: false, tin: "Kênh này chưa nối được từ đây." };
 }
 
-$("#knThemTiepTuc")?.addEventListener("click", async () => {
-  if (!knNenTangChon) return;
-  const { chan } = knKiemDieuKienNenTang(knNenTangChon);
-  if (chan.length) { toast(chan[0], true); return; }
+$("#knThemForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
   const kenh = knNenTangChon;
-  $("#knThemHop")?.classList.add("is-off");
+  const nut = $("#knThemTiepTuc");
+  if (!kenh || !nut || nut.disabled) return;
+  const d = {};
+  for (const [k, v] of new FormData(e.target)) d[k] = String(v ?? "").trim();
+  const nhan = nut.textContent;
+  nut.disabled = true;
+  nut.textContent = "Đang nối…";
+  knBaoLoiNoi("");
+  let sau = null;
   try {
-    await knBatDauKetNoi(kenh);
-  } catch (e) {
-    toast(e.message, true);
+    const kq = await knBatDauKetNoi(kenh, d, knNoiDo);
+    if (kq.ok === false) {
+      /* Ở LẠI cửa sổ: đóng là mất hết thứ vừa gõ. Nhớ tài khoản đã tạo để lần
+         bấm sau sửa chính nó. */
+      knNhoTaiKhoanDo(kenh, kq.id || knNoiDo);
+      knBaoLoiNoi(kq.tin || "Chưa nối được.");
+    } else {
+      knNhoTaiKhoanDo("", "");
+      if (kq.tin) toast(kq.tin);
+      sau = kq.sau || null;
+      knDongHopThem();
+    }
+  } catch (err) {
+    knBaoLoiNoi(err.message);
+  } finally {
+    nut.disabled = false;
+    nut.textContent = nhan;
+  }
+  try {
+    if (sau) await sau();
+    await loadSucKhoeKenh();
+    await loadKetNoi();
+  } catch (err) {
+    toast(err.message, true);
   }
 });
 
@@ -13835,8 +14347,11 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+/* Bảng DỰ PHÒNG cho máy chủ cũ chưa gửi `giai_thich`. Nó không biết kênh, nên
+ * không được nói điều chỉ đúng cho một kênh: câu "kiểm tra dịch vụ trung gian
+ * (sidecar)" từng hiện cho cả Telegram, kênh không có sidecar nào. */
 const GOI_Y_LOI = {
-  "provider.unreachable": "Không liên lạc được với nền tảng — kiểm tra dịch vụ trung gian (sidecar) đã chạy chưa.",
+  "provider.unreachable": "Không liên lạc được với nền tảng — đợi ít phút rồi bấm Kiểm tra kết nối lại.",
   "provider.unauthorized": "Nền tảng từ chối thông tin đăng nhập — token sai hoặc đã hết hạn, hãy kết nối lại.",
   "provider.rejected": "Nền tảng từ chối yêu cầu — xem lý do ở trên.",
   "provider.invalid_response": "Nền tảng trả về dữ liệu không đọc được — thử lại sau ít phút.",
@@ -13844,10 +14359,20 @@ const GOI_Y_LOI = {
   "provider.not_connected": "Tài khoản chưa đăng nhập — hoàn tất bước Quét QR / Đăng nhập.",
 };
 
+/* Lời của MÁY CHỦ trước (`giai_thich` — nó biết kênh nên chỉ đúng việc cần
+ * làm), bảng trên chỉ dùng khi máy chủ không gửi. Mã đứng CUỐI cho người hỗ trợ. */
 function lyDoKetNoi(kq) {
   const ma = kq && kq.code;
-  const ly_do = kq && kq.detail && kq.detail.ly_do;
-  const cau = [GOI_Y_LOI[ma], ly_do].filter(Boolean).join(" — ") || "Nền tảng chưa xác nhận kết nối.";
+  const tho = (kq && kq.detail && kq.detail.ly_do) || "";
+  /* Adapter không kèm lời nào thì lý do chỉ là chính cái mã — đừng lặp lại nó. */
+  const ly_do = tho && tho !== ma ? tho : "";
+  const g = kq && kq.giai_thich;
+  /* Lý do do chính máy chủ viết đã mở đầu bằng tiêu đề thì nó tự đủ — ghép
+   * thêm là một câu nói hai lần. Cùng luật với `cau_cho_nguoi` ở máy chủ. */
+  const tuDu = Boolean(g && g.tieu_de && ly_do.toLowerCase().startsWith(g.tieu_de.toLowerCase()));
+  const cau = tuDu ? ly_do : (g && g.tieu_de
+    ? `${g.tieu_de}${ly_do ? ` (${ly_do})` : ""}${g.cach_sua ? ` — ${g.cach_sua}` : ""}`
+    : ([GOI_Y_LOI[ma], ly_do].filter(Boolean).join(" — ") || "Nền tảng chưa xác nhận kết nối."));
   return ma ? `${cau} (mã: ${ma})` : cau;
 }
 
@@ -13932,24 +14457,34 @@ function knNangCaoTaiKhoan(account, h, t, p) {
   const wh = p && p.webhook;
   const meta = KENH_META.includes(account.channel);
   const suaKenh = typeof coQuyen !== "function" || coQuyen("kenh.sua");
+  /* Kênh đang dùng ứng dụng của nhà cung cấp dịch vụ (qua cổng nền tảng): địa
+   * chỉ webhook của ứng dụng là của CỔNG. In "Callback URL" theo tên miền cửa
+   * hàng kèm nút "Xem verify token" là mời chủ cửa hàng đi khai lại webhook
+   * của ứng dụng chung — làm thật thì cắt tin của mọi cửa hàng khác.
+   * WhatsApp KHÔNG dùng chung được: nó vẫn tự khai, nên vẫn thấy đủ. */
+  const nhomCong = ["facebook", "instagram"].includes(account.channel) ? "meta"
+    : (account.channel === "zalo_oa" ? "zalo_oa" : "");
+  const quaCong = Boolean(nhomCong && (state.knQuaCong || {})[nhomCong]);
   const dong = [
     ["Mã trạng thái", `<code>${esc(account.status)}</code> (${esc(ACCOUNT_STATUS_LABEL[account.status] || account.status)})`],
     g ? ["Mã lỗi", `<code>${esc(g.ma)}</code>`] : null,
-    g && g.ly_do_goc ? ["Lý do gốc từ nền tảng", esc(g.ly_do_goc)] : null,
+    /* Lý do chỉ là chính cái mã thì nền tảng chưa nói gì — đừng gán lời cho nó. */
+    g && g.ly_do_goc && g.ly_do_goc !== g.ma ? ["Lý do gốc từ nền tảng", esc(g.ly_do_goc)] : null,
     ["ID trên nền tảng", esc(account.external_account_id || "chưa có")],
-    callback ? ["Callback URL", `<code class="callback">${esc(callback)}</code>`] : null,
-    t && t.url_webhook && t.url_webhook !== callback ? ["Webhook", `<code class="callback">${esc(t.url_webhook)}</code>`] : null,
-    wh && wh.xac_minh ? ["Xác minh webhook", esc(wh.xac_minh)] : null,
+    quaCong ? ["Webhook", "Do nhà cung cấp dịch vụ quản lý — cửa hàng không khai địa chỉ webhook hay verify token cho kênh này."] : null,
+    callback && !quaCong ? ["Callback URL", `<code class="callback">${esc(callback)}</code>`] : null,
+    t && t.url_webhook && t.url_webhook !== callback && !quaCong ? ["Webhook", `<code class="callback">${esc(t.url_webhook)}</code>`] : null,
+    wh && wh.xac_minh && !quaCong ? ["Xác minh webhook", esc(wh.xac_minh)] : null,
     wh && (wh.su_kien || []).length ? ["Sự kiện", esc((wh.su_kien || []).join(", "))] : null,
     t ? ["Xác minh gần nhất", t.kiem ? `${esc(knttLuc(t.kiem.luc))} · <code>${esc(t.kiem.code || "")}</code>${
-      t.kiem.ly_do ? " — " + esc(t.kiem.ly_do) : ""}` : "Chưa xác minh lần nào."] : null,
+      t.kiem.ly_do && t.kiem.ly_do !== t.kiem.code ? " — " + esc(t.kiem.ly_do) : ""}` : "Chưa xác minh lần nào."] : null,
     t ? ["Webhook nhận vào", knttThongKe(t.webhook)] : (wh ? ["Webhook của kênh", knttThongKe(wh.thong_ke)] : null),
   ].filter(Boolean);
   const lsWh = (state.knLsWh || {})[account.id] || "";
   return `<details class="knh-nangcao" data-kn-mo="nc:${esc(account.id)}"${knMo("nc:" + account.id)}>
     <summary>Chi tiết nâng cao &amp; webhook</summary>
     <dl class="knh-dl">${dong.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${meta && suaKenh ? `<div class="rowbtns"><button type="button" class="btn btn--sm" data-verifytoken-kenh="${esc(account.id)}">Xem verify token</button></div>
+    ${meta && suaKenh && !quaCong ? `<div class="rowbtns"><button type="button" class="btn btn--sm" data-verifytoken-kenh="${esc(account.id)}">Xem verify token</button></div>
       <div class="token-slot" data-tokenslot-kenh="${esc(account.channel)}">${oTokenDaHien(account.channel)}</div>` : ""}
     ${t ? `<div class="rowbtns"><button type="button" class="btn btn--sm btn--ghost" data-kntt-lstk="${esc(account.id)}">Lịch sử webhook</button></div>
       <div class="kntt-lstk">${lsWh}</div>` : ""}
@@ -13978,8 +14513,13 @@ function knMenuMuc(account, h) {
   if (suaKenh && account.channel === "telegram") {
     muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>`);
   }
+  /* WhatsApp nối bằng token DÁN TAY: "Kết nối lại Meta" (đăng nhập Facebook)
+   * không cấp token cho nó — bấm xong vẫn đỏ, không còn nút nào khác để thử. */
+  if (suaKenh && !laLegacyDaGo && account.channel === "whatsapp") {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-doi-khoa-wa="${esc(account.id)}">Dán lại access token</button>`);
+  }
   if (suaKenh && !laLegacyDaGo && ["loi", "can_xac_thuc"].includes(tt)) {
-    if (KENH_META.includes(account.channel) && dn.meta) {
+    if (["facebook", "instagram"].includes(account.channel) && dn.meta) {
       muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>`);
     } else if (account.channel === "zalo_oa" && dn.zalo_oa) {
       muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-ket-noi-lai="zalo_oa">Kết nối lại Zalo OA</button>`);
@@ -14066,7 +14606,9 @@ function knChiTietTaiKhoan(account) {
       ? `<button type="button" class="btn btn--sm" data-subwebhook="${esc(account.id)}">Nhận tin</button>` : "",
     suaKenh && account.channel === "telegram"
       ? `<button type="button" class="btn btn--sm${["loi", "can_xac_thuc"].includes(tt) ? " btn--primary" : ""}" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>` : "",
-    suaKenh && ["loi", "can_xac_thuc"].includes(tt) && KENH_META.includes(account.channel) && dn.meta
+    suaKenh && account.channel === "whatsapp"
+      ? `<button type="button" class="btn btn--sm${["loi", "can_xac_thuc"].includes(tt) ? " btn--primary" : ""}" data-kn-doi-khoa-wa="${esc(account.id)}">Dán lại access token</button>` : "",
+    suaKenh && ["loi", "can_xac_thuc"].includes(tt) && ["facebook", "instagram"].includes(account.channel) && dn.meta
       ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="meta">Kết nối lại Meta</button>' : "",
     suaKenh && ["loi", "can_xac_thuc"].includes(tt) && account.channel === "zalo_oa" && dn.zalo_oa
       ? '<button type="button" class="btn btn--sm btn--primary" data-kn-ket-noi-lai="zalo_oa">Kết nối lại Zalo OA</button>' : "",
@@ -14280,7 +14822,15 @@ async function loadKetNoi() {
       ${items.length > SO_HIEN_SAN ? `<button type="button" class="kn-bang__them" data-mo="kn-bang"
         data-them="Xem thêm ${items.length - SO_HIEN_SAN} tài khoản" data-bot="Thu gọn">
         ${moRong ? "Thu gọn" : `Xem thêm ${items.length - SO_HIEN_SAN} tài khoản`}</button>` : ""}`
-    : `<p class="empty">Chưa có tài khoản kênh nào${suaKenh ? ' — nhấn “+ Thêm tài khoản” để bắt đầu kết nối.' : "."}</p>`;
+    /* Màn hình đầu tiên của người mới: nút bắt đầu nằm NGAY GIỮA, kèm lời
+       nói kênh nào nhanh nhất — không bắt họ đi tìm nút ở góc rồi tự đoán. */
+    : (suaKenh
+      ? `<div class="empty kn-trong">
+          <p><b>Chưa có kênh nào được nối.</b></p>
+          <p>Nhanh nhất là Telegram hoặc Web chat: khoảng hai phút, không chờ ai duyệt.</p>
+          <button type="button" class="btn btn--primary" data-kn-mo-them>+ Nối kênh đầu tiên</button>
+        </div>`
+      : '<p class="empty">Chưa có tài khoản kênh nào.</p>');
 
   const luoi = $("#connectiongrid");
   if (!luoi) return;
@@ -14319,9 +14869,18 @@ async function knXuLyClick(e) {
   const noiLai = e.target.closest("[data-kn-ket-noi-lai]");
   if (noiLai) {
     knDongChiTiet();
-    const k = noiLai.dataset.knKetNoiLai;
-    if (k === "meta") $("#btn-oauth-meta")?.click();
-    else if (k === "zalo_oa") $("#btn-oauth-zalo-oa")?.click();
+    /* Gọi thẳng, KHÔNG await gì trước: cửa sổ đăng nhập phải mở ngay trong
+     * cú bấm này (xem `knBatDauOAuth`). */
+    const kq = await knBatDauOAuth(noiLai.dataset.knKetNoiLai);
+    if (!kq.ok) toast(kq.tin, true);
+    return;
+  }
+
+  const doiKhoaWa = e.target.closest("[data-kn-doi-khoa-wa]");
+  if (doiKhoaWa) {
+    knDongChiTiet();
+    try { await knDoiKhoaWhatsApp(doiKhoaWa.dataset.knDoiKhoaWa); }
+    catch (err) { toast(err.message, true); }
     return;
   }
 
@@ -17727,7 +18286,7 @@ const KNTT_TIP_KIEM = {
     '<span class="sla-tip__y"><b>Kiểm tra ứng dụng</b> gọi yêu cầu chỉ đọc tới Meta Graph API để xác nhận cặp App ID / App Secret hợp lệ — không tự kết nối Trang hay đăng ký webhook.</span>'
     + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu mã hóa vào CSDL, đồng bộ cho mọi tiến trình và không xóa hay ghi đè tài khoản đang có.</span>',
   ung_dung_zalo_oa:
-    '<span class="sla-tip__y"><b>Kiểm tra cấu hình</b> xác minh đủ App ID và Secret Key hợp lệ. Zalo OA chưa hỗ trợ xác minh Secret Key trước khi OAuth — trạng thái thực tế được xác nhận khi kết nối OA.</span>'
+    '<span class="sla-tip__y"><b>Kiểm tra cấu hình</b> chỉ xem đã nhập đủ và đúng hình dạng (App ID là dãy chữ số) — KHÔNG hỏi Zalo. Zalo OA chưa hỗ trợ xác minh Secret Key trước khi OAuth: sai hay đúng chỉ biết khi cấp quyền nối OA.</span>'
     + '<span class="sla-tip__y"><b>Lưu thay đổi</b> lưu mã hóa vào CSDL, đồng bộ cho mọi tiến trình và không xóa hay ghi đè tài khoản OA đang có.</span>',
 };
 const KNTT_NHAN_CHON = {
@@ -17842,8 +18401,12 @@ function knttCotTaiKhoanNenTang(tk) {
     lop = "knh-tt--hoat_dong";
     nhan = bat > hd ? `${hd}/${bat} hoạt động` : `${hd} hoạt động`;
   } else if (bat > 0) {
+    /* "N đang bật" đếm cả tài khoản đang lỗi / cần xác thực lại (mọi thứ chưa
+     * tạm ngắt), nên một WhatsApp hỏng hiện ở đây là "1 đang bật" trong khi
+     * bảng bên dưới tô nó đỏ. Cùng một thước với nhánh trên: hoạt động / chưa
+     * tạm ngắt. */
     lop = "knh-tt--canh-bao";
-    nhan = `${bat} đang bật`;
+    nhan = `0/${bat} hoạt động`;
   } else if (tong > 0) {
     lop = "knh-tt--tam_ngat";
     nhan = `${tong} tạm ngắt`;
@@ -18107,6 +18670,27 @@ async function knttDatSuDungVanChuyen(hang, napLai, xacNhan = false) {
   }
 }
 
+/* App ID của Meta và Zalo là dãy CHỮ SỐ. Chặn ngay ở đây để câu lỗi hiện cạnh ô
+ * đang gõ; máy chủ kiểm lại y như vậy (`_loi_app_id`) vì API còn được gọi bằng
+ * script. KHÔNG chép giá trị vào câu lỗi — người ta hay dán nhầm Secret vào ô ID. */
+function knttLoiHinhDang(giaTri) {
+  for (const [khoa, ten] of [["META_APP_ID", "Meta App ID"], ["ZALO_OA_APP_ID", "Zalo OA App ID"]]) {
+    const v = (giaTri || {})[khoa];
+    if (v && !/^[0-9]{5,25}$/.test(String(v).trim())) {
+      return `${ten} phải là một dãy chữ số (5–25 số), không có chữ hay dấu cách — chép lại từ trang ứng dụng của nền tảng.`;
+    }
+  }
+  return "";
+}
+
+/* Dấu đứng trước kết quả kiểm. ✓ là lời hứa "nền tảng đã xác nhận": phép kiểm
+ * chỉ xem hình dạng (Zalo OA, địa chỉ công khai) thì không được mang dấu ấy —
+ * hai ô gõ bừa từng nhận về "✓ … hợp lệ" (bấm thật 25.12.2026). */
+function knttDauKetQua(r) {
+  if (!r.ok) return "✗ ";
+  return r.chi_kiem_hinh_dang ? "Chỉ kiểm hình dạng — " : "✓ ";
+}
+
 async function knttLuu(the, ma, napLai, xacNhan = false) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
   const gia_tri = knttGom(the, true);
@@ -18114,6 +18698,12 @@ async function knttLuu(the, ma, napLai, xacNhan = false) {
   const canProd = Boolean(laVanChuyen && the.classList && the.classList.contains("is-can-prod"));
   if (!Object.keys(gia_tri).length && !canProd) {
     toast("Chưa đổi ô nào — nhập giá trị rồi bấm Lưu.", true);
+    return;
+  }
+  const loiDang = knttLoiHinhDang(gia_tri);
+  if (loiDang) {
+    toast(loiDang, true);
+    if (kq) kq.textContent = loiDang;
     return;
   }
   try {
@@ -18145,6 +18735,12 @@ async function knttLuu(the, ma, napLai, xacNhan = false) {
 
 async function knttKiem(the, ma, napLai) {
   const kq = the.querySelector(`[data-kntt-kq="${ma}"]`);
+  const loiDang = knttLoiHinhDang(knttGom(the, true));
+  if (loiDang) {
+    if (kq) kq.textContent = "✗ " + loiDang;
+    toast(loiDang, true);
+    return;
+  }
   if (kq) kq.textContent = "đang kiểm…";
   try {
     const body = { gia_tri: knttGom(the, true) };
@@ -18153,7 +18749,7 @@ async function knttKiem(the, ma, napLai) {
       method: "POST", body: JSON.stringify(body),
     });
     const ghi = r.dung_gia_tri_luu ? "" : " (kiểm bằng giá trị CHƯA LƯU — kết quả không ghi vào trạng thái)";
-    const tb = (r.ok ? "✓ " : "✗ ") + r.chi_tiet + ghi;
+    const tb = knttDauKetQua(r) + r.chi_tiet + ghi;
     if (r.dung_gia_tri_luu) {
       await napLai();
       /* Khi kết quả đã ghi vào trạng thái (napLai đã vẽ lại knttKetQuaKiem),
@@ -20866,6 +21462,79 @@ async function ganMedia(goc, ctx) {
 
 window.GAN_TAB = window.GAN_TAB || {};
 GAN_TAB["ht-sao-luu-media"] = (o, ctx) => { ganMedia(o, ctx); };
+/* ---------------- Gói cước: mức đã dùng và hạn ----------------
+ *
+ * Gắn qua `GAN_TAB['ht-goi-cuoc']` (khe trong tab Sức khoẻ hệ thống), kèm dải
+ * nhắc `#goi-nhac` trên mọi màn khi gói sắp hết hoặc đã hết hạn. Hạn chỉ nằm
+ * trong tab Hệ thống thì không ai thấy cho tới lúc AI đã ngừng trả lời.
+ */
+
+const GOI_TEN = {
+  dung_thu: "Dùng thử", co_ban: "Cơ bản", chuyen_nghiep: "Chuyên nghiệp",
+  khong_gioi_han: "Không giới hạn",
+};
+const GOI_MUC = {
+  kenh: "Tài khoản kênh", nhan_vien: "Nhân viên", hoi_thoai_ai_thang: "Hội thoại AI tháng này",
+};
+
+const goiNgay = (iso) => String(iso || "").split("-").reverse().join("/");
+
+function goiCauHan(d) {
+  if (d.trang_thai === "het_han") {
+    return `Gói đã hết hạn ngày ${goiNgay(d.het_han)}. AI đã ngừng trả lời; nhân viên vẫn trả lời khách được. `
+      + "Liên hệ nhà cung cấp để gia hạn.";
+  }
+  if (d.trang_thai === "sap_het") {
+    return `Gói dùng tới hết ${goiNgay(d.het_han)} (còn ${d.con_ngay} ngày). Quá ngày này AI sẽ ngừng trả lời.`;
+  }
+  return d.het_han ? `Dùng tới hết ${goiNgay(d.het_han)}.` : "Không có hạn dùng.";
+}
+
+function goiVe(d) {
+  const o = Object.entries(d.muc).map(([k, m]) => {
+    const day = m.toi_da > 0 && m.da_dung >= m.toi_da;
+    return `<div class="readout__cell"><span class="readout__label">${esc(GOI_MUC[k] || k)}</span>
+      <span class="readout__value">${esc(m.da_dung)}</span>
+      <span class="readout__unit">${m.toi_da > 0 ? `trên ${esc(m.toi_da)}${day ? " · đã hết" : ""}` : "không giới hạn"}</span></div>`;
+  }).join("");
+  const loai = d.trang_thai === "het_han" ? "halt" : d.trang_thai === "sap_het" ? "assist" : "auto";
+  return `<section class="panel">
+    <h2 class="panel__head">Gói cước <span class="tag tag--${loai}">${esc(GOI_TEN[d.goi] || d.goi)}</span></h2>
+    <p class="panel__note">${esc(goiCauHan(d))}</p>
+    <div class="readout">${o}</div></section>`;
+}
+
+/* Mỗi 10 phút là đủ: hạn tính theo NGÀY, còn vòng làm mới chạy mỗi 6 giây. */
+let goiNhacLuc = 0;
+async function nhacHanGoi() {
+  const dai = document.getElementById("goi-nhac");
+  if (!dai || !state.toiQuyen || !coQuyen("cau_hinh.doc") || Date.now() - goiNhacLuc < 600000) return;
+  goiNhacLuc = Date.now();
+  try {
+    const d = await api("/goi-cuoc");
+    const can = d.trang_thai === "sap_het" || d.trang_thai === "het_han";
+    dai.hidden = !can;
+    dai.classList.toggle("goi-nhac--het", d.trang_thai === "het_han");
+    dai.textContent = can ? goiCauHan(d) : "";
+  } catch (e) {
+    goiNhacLuc = 0;                      // hỏng thì nhịp sau thử lại
+    console.error("Không tải được gói cước:", e);
+  }
+}
+
+window.GAN_TAB = window.GAN_TAB || {};
+GAN_TAB["ht-goi-cuoc"] = async (o) => {
+  if (!coQuyen("cau_hinh.doc")) return;  // tab này mở cả cho người chỉ xem nhật ký
+  const nap = async () => {
+    try {
+      o.innerHTML = goiVe(await api("/goi-cuoc"));
+    } catch (e) {
+      o.innerHTML = `<p class="empty">Không tải được gói cước: ${esc(e.message)}</p>`;
+    }
+  };
+  o.addEventListener("tab:hien", nap);
+  await nap();
+};
 /* ================= CÔNG VIỆC — ngăn chi tiết (UX-14-05/06/07) =================
  *
  * Chi tiết mở ở NGĂN BÊN PHẢI cạnh danh sách (máy tính) hoặc tấm phủ TOÀN
@@ -24006,9 +24675,35 @@ document.addEventListener("click", async (e) => {
     }
   };
 
+  /* Mã máy chủ trả (503) khi cửa hàng chạy bằng danh mục nội bộ — `ERP_LOAI=tep`,
+   * tức CẤU HÌNH XUẤT XƯỞNG (agent/erp/cong.py). Máy chủ cố ý cấm lui về tệp
+   * cho nghiệp vụ quản trị sản phẩm/khuyến mãi; luật ấy giữ nguyên. Nhưng với
+   * chủ cửa hàng thì đây không phải sự cố: họ chưa nối ERPNext, thế thôi. Hiện
+   * khối đỏ "cấm fallback sang data/catalog.json" ngay ở lần mở đầu tiên là dạy
+   * người ta rằng màn này hỏng — trong khi tab Kho vẫn hiện đủ hàng.
+   *
+   * Rẽ theo MÃ, không theo `nhom_loi_ui` hay câu chữ: ERPNext rớt mạng cũng
+   * thuộc nhóm `mat_ket_noi`, và đó là lỗi thật phải hiện đỏ. */
+  const MA_CHUA_NOI_ERP = "LEGACY_CATALOG_FALLBACK_FORBIDDEN";
+
   /* ---------------- Phân tích & hiển thị chuẩn 6 nhóm lỗi tích hợp ERPNext (Mục 6.3) ---------------- */
   window.spPhanTichLoiERP = function spPhanTichLoiERP(err) {
     const ct = (err && typeof err.chi_tiet === "object" && err.chi_tiet) ? err.chi_tiet : {};
+    if (String(ct.ma_loi || "") === MA_CHUA_NOI_ERP) {
+      /* Ba câu này còn đi vào `title` của nút Thêm/Tạo bị khoá và hộp lỗi của
+         các modal, nên cũng phải là câu cho chủ cửa hàng đọc. */
+      return {
+        nhom: "chua_noi_erp",
+        chuaNoiErp: true,
+        tieuDe: "Quản lý sản phẩm và khuyến mãi cần kết nối ERPNext",
+        thongDiep: "Cửa hàng đang dùng danh mục nội bộ nên chưa thêm, sửa sản phẩm hay tạo khuyến mãi tại đây được. "
+          + "Hàng đang bán và tồn kho vẫn xem được ở màn Kho.",
+        huongDan: "Muốn quản lý tại đây: nối ERPNext ở Cài đặt & Quản trị → Cấu hình chung → Kết nối & Tích hợp → "
+          + "Tích hợp hệ thống ngoài. Thẻ ERPNext ở đó ghi rõ việc còn lại để ERPNext thành nguồn dữ liệu.",
+        choPhepGhi: false,
+        muc: "trong",
+      };
+    }
     const msgGoc = String(ct.thong_diep || err?.message || "Đã xảy ra lỗi khi xử lý yêu cầu.").trim();
     const vbThuong = msgGoc.toLowerCase();
     let nhom = String(ct.nhom_loi_ui || "").trim();
@@ -24101,6 +24796,24 @@ document.addEventListener("click", async (e) => {
   };
 
   window.spVeKhungLoiERP = function spVeKhungLoiERP(thongTinLoi, nutThuLaiAttr) {
+    if (thongTinLoi.chuaNoiErp) {
+      /* Nút dẫn đường chỉ hiện khi người này vào được đích: mời bấm rồi báo
+         "không có quyền" là một ngõ cụt nữa. Câu chữ thì luôn hiện — người
+         không có quyền vẫn cần biết phải nhờ ai làm gì. */
+      const thayKho = typeof manDuocThay !== "function" || manDuocThay("kho");
+      const thayKetNoi = typeof tabDuocThay !== "function" || tabDuocThay("cc-ket-noi");
+      return `
+      <div class="dh-empty sp-chua-noi" role="status">
+        <b class="sp-chua-noi__tieu-de">${esc(thongTinLoi.tieuDe)}</b>
+        <p class="sp-chua-noi__y">${esc(thongTinLoi.thongDiep)}</p>
+        <p class="sp-chua-noi__y">${esc(thongTinLoi.huongDan)}</p>
+        <div class="sp-chua-noi__nut">
+          ${thayKho ? '<button type="button" class="btn btn--sm btn--primary" data-sp-di-toi="kho">Xem hàng ở màn Kho</button>' : ""}
+          ${thayKetNoi ? '<button type="button" class="btn btn--sm" data-sp-di-toi="erpnext">Mở Tích hợp hệ thống ngoài</button>' : ""}
+          <button type="button" class="btn btn--sm btn--ghost" ${nutThuLaiAttr}="1">Thử tải lại</button>
+        </div>
+      </div>`;
+    }
     const lop = thongTinLoi.muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do";
     return `
       <div class="dh-empty">
@@ -24112,6 +24825,20 @@ document.addEventListener("click", async (e) => {
         <div><button type="button" class="btn btn--sm btn--primary" ${nutThuLaiAttr}="1">Thử tải lại</button></div>
       </div>`;
   };
+
+  /* Hai nút dẫn đường của trạng thái "chưa nối ERPNext". Bắt ở document vì
+     khung này được vẽ lại bằng innerHTML ở cả tab Danh sách lẫn Khuyến mãi. */
+  document.addEventListener("click", (e) => {
+    const nut = e.target.closest?.("[data-sp-di-toi]");
+    if (!nut) return;
+    if (nut.dataset.spDiToi === "kho") {
+      doiMan("kho");
+    } else if (nut.dataset.spDiToi === "erpnext") {
+      /* Thẻ ERPNext nằm ở khu "Tích hợp hệ thống ngoài" của tab Kết nối; tab
+         ấy nhớ khu vực lần trước, nên phải chọn lại khu cho đúng. */
+      if (doiMan("cc-ket-noi") && typeof knChonPhan === "function") knChonPhan("tich-hop");
+    }
+  });
 
   /* ---------------- Filter Popover nhiều tiêu chí ---------------- */
   window.spTaoFilterPopover = function spTaoFilterPopover({

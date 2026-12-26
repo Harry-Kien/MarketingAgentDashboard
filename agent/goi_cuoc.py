@@ -8,6 +8,7 @@ chạy một cửa hàng như hiện nay không đổi gì.
 VƯỢT HẠN MỨC KHÔNG ĐƯỢC LÀ IM LẶNG
 ---------------------------------
 - Thêm kênh / nhân viên vượt gói: báo rõ gói cho tối đa bao nhiêu (402).
+- Hết hạn gói: AI ngừng nhận MỌI hội thoại kèm lý do, nhân viên vẫn làm việc.
 - Hết lượt hội thoại AI trong tháng: hội thoại MỚI chuyển cho người như khi
   agent tắt — sinh việc, ghi nhật ký — không ngừng trả lời mà không ai biết.
   Hội thoại AI đã trả lời trong tháng thì KHÔNG bị cắt giữa chừng: cắt giữa
@@ -16,10 +17,14 @@ VƯỢT HẠN MỨC KHÔNG ĐƯỢC LÀ IM LẶNG
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from agent import db
 from agent.config import settings
+from agent.operations.gio_lam_viec import VN
+
+SAP_HET_NGAY = 7
 
 # Ngày theo giờ Việt Nam: "tháng này" của chủ shop bắt đầu 0h ngày 1 giờ VN.
 _DAU_THANG = "date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'"
@@ -35,6 +40,26 @@ class HanMuc:
     kenh: int
     nhan_vien: int
     hoi_thoai_ai_thang: int
+
+
+@dataclass(frozen=True)
+class HanDung:
+    het_han: date | None
+    con_ngay: int | None
+    trang_thai: str      # khong_han | con_han | sap_het | het_han
+
+
+def hom_nay() -> date:
+    return datetime.now(VN).date()
+
+
+def han_dung() -> HanDung:
+    han = settings.goi_het_han
+    if han is None:
+        return HanDung(None, None, "khong_han")
+    con = (han - hom_nay()).days
+    return HanDung(han, con, "het_han" if con < 0 else
+                   "sap_het" if con <= SAP_HET_NGAY else "con_han")
 
 
 def han_muc() -> HanMuc:
@@ -82,3 +107,16 @@ async def con_luot_ai(conversation_id: Any) -> bool:
     if r is None:
         return True
     return bool(r["da_co"]) or int(r["da_dung"] or 0) < hm.hoi_thoai_ai_thang
+
+
+async def tom_tat() -> dict[str, Any]:
+    """Gói, mức đã dùng và hạn cho màn Hệ thống. `toi_da` 0 = không giới hạn."""
+    hm, han, dung = han_muc(), han_dung(), await dang_dung()
+    return {
+        "goi": hm.goi,
+        "het_han": han.het_han.isoformat() if han.het_han else None,
+        "con_ngay": han.con_ngay,
+        "trang_thai": han.trang_thai,
+        "muc": {k: {"da_dung": dung[k], "toi_da": getattr(hm, k)}
+                for k in ("kenh", "nhan_vien", "hoi_thoai_ai_thang")},
+    }

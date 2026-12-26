@@ -96,6 +96,21 @@ _HUONG_DAN: dict[str, str] = {
     "duoc_giao_khach": "Mở hồ sơ khách hàng để theo dõi và chăm sóc.",
 }
 
+
+
+def huong_dan_thong_bao(loai: str, kenh: str | None) -> str:
+    """
+    Gợi ý "bấm gì" của một thông báo. Riêng kênh cần xác thực thì theo KÊNH:
+    một câu chung "xác thực lại hoặc quét QR" bảo người dùng WhatsApp đi tìm
+    một mã QR không tồn tại.
+    """
+    if loai == "kenh_can_xac_thuc" and kenh:
+        from agent.omnichannel.accounts.giai_thich_loi_kenh import huong_dan_xac_thuc
+
+        return huong_dan_xac_thuc(str(kenh))
+    return _HUONG_DAN.get(loai, "")
+
+
 # "CẦN XỬ LÝ" hay "THÔNG TIN" (UX-19-04). Phân theo LOẠI chưa đủ: mỗi loại
 # hành động mang điều kiện TÌNH TRẠNG THẬT đọc lúc hiển thị từ đúng đối tượng
 # và đúng chu kỳ nghiệp vụ phát sinh thông báo — đọc KHÔNG làm xong việc.
@@ -1525,7 +1540,7 @@ async def liet_ke(nguoi_id: UUID, *, chi_chua_doc: bool = False,
             "noi_dung": (chuan_hoa_noi_dung_thong_bao(r["loai"], r["noi_dung"])
                          if mo_duoc
                          else "Thông báo thuộc đối tượng đã xóa hoặc bạn không còn quyền truy cập."),
-            "huong_dan": _HUONG_DAN.get(r["loai"], "") if mo_duoc else "",
+            "huong_dan": huong_dan_thong_bao(r["loai"], r["kenh"]) if mo_duoc else "",
             "ten_khach": r["ten_khach"] if mo_duoc else None,
             "kenh": (
                 ten_nen_tang(

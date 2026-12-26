@@ -106,9 +106,35 @@
     }
   };
 
+  /* Mã máy chủ trả (503) khi cửa hàng chạy bằng danh mục nội bộ — `ERP_LOAI=tep`,
+   * tức CẤU HÌNH XUẤT XƯỞNG (agent/erp/cong.py). Máy chủ cố ý cấm lui về tệp
+   * cho nghiệp vụ quản trị sản phẩm/khuyến mãi; luật ấy giữ nguyên. Nhưng với
+   * chủ cửa hàng thì đây không phải sự cố: họ chưa nối ERPNext, thế thôi. Hiện
+   * khối đỏ "cấm fallback sang data/catalog.json" ngay ở lần mở đầu tiên là dạy
+   * người ta rằng màn này hỏng — trong khi tab Kho vẫn hiện đủ hàng.
+   *
+   * Rẽ theo MÃ, không theo `nhom_loi_ui` hay câu chữ: ERPNext rớt mạng cũng
+   * thuộc nhóm `mat_ket_noi`, và đó là lỗi thật phải hiện đỏ. */
+  const MA_CHUA_NOI_ERP = "LEGACY_CATALOG_FALLBACK_FORBIDDEN";
+
   /* ---------------- Phân tích & hiển thị chuẩn 6 nhóm lỗi tích hợp ERPNext (Mục 6.3) ---------------- */
   window.spPhanTichLoiERP = function spPhanTichLoiERP(err) {
     const ct = (err && typeof err.chi_tiet === "object" && err.chi_tiet) ? err.chi_tiet : {};
+    if (String(ct.ma_loi || "") === MA_CHUA_NOI_ERP) {
+      /* Ba câu này còn đi vào `title` của nút Thêm/Tạo bị khoá và hộp lỗi của
+         các modal, nên cũng phải là câu cho chủ cửa hàng đọc. */
+      return {
+        nhom: "chua_noi_erp",
+        chuaNoiErp: true,
+        tieuDe: "Quản lý sản phẩm và khuyến mãi cần kết nối ERPNext",
+        thongDiep: "Cửa hàng đang dùng danh mục nội bộ nên chưa thêm, sửa sản phẩm hay tạo khuyến mãi tại đây được. "
+          + "Hàng đang bán và tồn kho vẫn xem được ở màn Kho.",
+        huongDan: "Muốn quản lý tại đây: nối ERPNext ở Cài đặt & Quản trị → Cấu hình chung → Kết nối & Tích hợp → "
+          + "Tích hợp hệ thống ngoài. Thẻ ERPNext ở đó ghi rõ việc còn lại để ERPNext thành nguồn dữ liệu.",
+        choPhepGhi: false,
+        muc: "trong",
+      };
+    }
     const msgGoc = String(ct.thong_diep || err?.message || "Đã xảy ra lỗi khi xử lý yêu cầu.").trim();
     const vbThuong = msgGoc.toLowerCase();
     let nhom = String(ct.nhom_loi_ui || "").trim();
@@ -201,6 +227,24 @@
   };
 
   window.spVeKhungLoiERP = function spVeKhungLoiERP(thongTinLoi, nutThuLaiAttr) {
+    if (thongTinLoi.chuaNoiErp) {
+      /* Nút dẫn đường chỉ hiện khi người này vào được đích: mời bấm rồi báo
+         "không có quyền" là một ngõ cụt nữa. Câu chữ thì luôn hiện — người
+         không có quyền vẫn cần biết phải nhờ ai làm gì. */
+      const thayKho = typeof manDuocThay !== "function" || manDuocThay("kho");
+      const thayKetNoi = typeof tabDuocThay !== "function" || tabDuocThay("cc-ket-noi");
+      return `
+      <div class="dh-empty sp-chua-noi" role="status">
+        <b class="sp-chua-noi__tieu-de">${esc(thongTinLoi.tieuDe)}</b>
+        <p class="sp-chua-noi__y">${esc(thongTinLoi.thongDiep)}</p>
+        <p class="sp-chua-noi__y">${esc(thongTinLoi.huongDan)}</p>
+        <div class="sp-chua-noi__nut">
+          ${thayKho ? '<button type="button" class="btn btn--sm btn--primary" data-sp-di-toi="kho">Xem hàng ở màn Kho</button>' : ""}
+          ${thayKetNoi ? '<button type="button" class="btn btn--sm" data-sp-di-toi="erpnext">Mở Tích hợp hệ thống ngoài</button>' : ""}
+          <button type="button" class="btn btn--sm btn--ghost" ${nutThuLaiAttr}="1">Thử tải lại</button>
+        </div>
+      </div>`;
+    }
     const lop = thongTinLoi.muc === "vang" ? "sp-canh-bao--vang" : "sp-canh-bao--do";
     return `
       <div class="dh-empty">
@@ -212,6 +256,20 @@
         <div><button type="button" class="btn btn--sm btn--primary" ${nutThuLaiAttr}="1">Thử tải lại</button></div>
       </div>`;
   };
+
+  /* Hai nút dẫn đường của trạng thái "chưa nối ERPNext". Bắt ở document vì
+     khung này được vẽ lại bằng innerHTML ở cả tab Danh sách lẫn Khuyến mãi. */
+  document.addEventListener("click", (e) => {
+    const nut = e.target.closest?.("[data-sp-di-toi]");
+    if (!nut) return;
+    if (nut.dataset.spDiToi === "kho") {
+      doiMan("kho");
+    } else if (nut.dataset.spDiToi === "erpnext") {
+      /* Thẻ ERPNext nằm ở khu "Tích hợp hệ thống ngoài" của tab Kết nối; tab
+         ấy nhớ khu vực lần trước, nên phải chọn lại khu cho đúng. */
+      if (doiMan("cc-ket-noi") && typeof knChonPhan === "function") knChonPhan("tich-hop");
+    }
+  });
 
   /* ---------------- Filter Popover nhiều tiêu chí ---------------- */
   window.spTaoFilterPopover = function spTaoFilterPopover({

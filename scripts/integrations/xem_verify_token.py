@@ -62,7 +62,7 @@ async def main() -> int:
 
         if not dong:
             print("Chưa có tài khoản Meta nào đang hoạt động, hoặc chưa có "
-                  "verify token. Xác minh provider cho ít nhất một Trang trước.")
+                  "verify token. Bấm Kiểm tra kết nối cho ít nhất một Trang trước.")
             return 1
 
         DICH.parent.mkdir(parents=True, exist_ok=True)

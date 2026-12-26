@@ -424,6 +424,42 @@ def test_lich_su_ghi_tao_giao_chuyen_trang_thai_ket_qua_tien_do(csdl_kiem_thu):
     assert ("duoc_giao_viec", "Bạn được chuyển một việc") in _thong_bao(csdl_kiem_thu, binh)
 
 
+def test_ghi_chu_khong_kem_thay_doi_thi_tu_choi_chu_khong_nuot(csdl_kiem_thu):
+    """
+    Ghi chú chỉ vào lịch sử qua dòng "đổi trạng thái" hoặc "đổi người nhận"
+    (trigger 0061). Gửi ghi chú mà hai thứ ấy không đổi thì trước đây máy chủ
+    trả 200 và ghi chú biến mất — người gọi tin là đã lưu.
+
+    Từ chối to còn hơn nhận rồi đánh rơi: 422, và việc không bị sửa gì.
+    """
+    (an,) = _dung(csdl_kiem_thu, ("an", {}))
+    kh_id = _khach_id(csdl_kiem_thu)
+    with TestClient(_app(csdl_kiem_thu, _sep())) as khach:
+        tao = khach.post("/api/cong-viec", json={"tieu_de": "Gọi lại chị Hoa", "contact_id": kh_id})
+        assert tao.status_code == 201, tao.text
+        vid = tao.json()["id"]
+        chi_ghi_chu = khach.put(f"/api/cong-viec/{vid}",
+                                json={"ghi_chu": "Đã gọi, khách hẹn 15h"})
+        assert chi_ghi_chu.status_code == 422, chi_ghi_chu.text
+        assert "ghi chú" in chi_ghi_chu.json()["detail"].lower()
+        # Kèm một trường KHÔNG mang ghi chú (tiêu đề) cũng rơi y như vậy.
+        kem_tieu_de = khach.put(f"/api/cong-viec/{vid}", json={
+            "tieu_de": "Gọi lại chị Hoa gấp", "ghi_chu": "Đã gọi, khách hẹn 15h"})
+        assert kem_tieu_de.status_code == 422, kem_tieu_de.text
+        # Gửi lại đúng trạng thái đang có cũng không sinh dòng nào để mang ghi chú.
+        assert khach.put(f"/api/cong-viec/{vid}", json={
+            "trang_thai": "moi", "ghi_chu": "vẫn thế"}).status_code == 422
+        # Kèm thay đổi thật thì ghi chú phải tới nơi.
+        assert khach.put(f"/api/cong-viec/{vid}", json={
+            "nguoi_nhan": an, "ghi_chu": "An rảnh ca chiều"}).status_code == 200
+        ct = khach.get(f"/api/cong-viec/{vid}").json()
+
+    ls = _lich_su(csdl_kiem_thu, vid)
+    assert [x["loai"] for x in ls] == ["tao", "giao"], "lần bị từ chối không được để lại dấu gì"
+    assert ls[1]["ghi_chu"] == "An rảnh ca chiều"
+    assert ct["cong_viec"]["tieu_de"] == "Gọi lại chị Hoa", "422 thì tiêu đề cũng không được đổi"
+
+
 def test_lich_su_ghi_ca_duong_khong_qua_api_cong_viec(csdl_kiem_thu):
     """
     Trigger, không phải API, là chốt: đường cập nhật thẳng bằng SQL (định

@@ -148,7 +148,8 @@ def test_chi_caddy_publish_cong(tep):
     cong = _cong_publish(ROOT / "trien_khai" / tep)
     assert set(cong) <= {"caddy"}, f"{tep}: dịch vụ ngoài Caddy publish cổng: {cong}"
     if cong:
-        assert sorted(cong["caddy"]) == ["443:443", "80:80"]
+        # CADDY_NGHE trống trên máy chủ thật; chỉ diễn tập đặt nó (test_dien_tap_saas.py).
+        assert sorted(cong["caddy"]) == ["${CADDY_NGHE:-}443:443", "${CADDY_NGHE:-}80:80"]
 
 
 def test_erp_vps_ghim_dung_ban_dang_giu_du_lieu():
@@ -191,3 +192,23 @@ def test_huong_dan_len_vps_co_va_dan_dung_lenh():
     for can in ("cai_vps.sh", "chuyen_nha dong_goi --dung-may-nay", "cua_hang nhap",
                 "--gcp-khoa", "san_sang"):
         assert can in doc, can
+
+
+def test_dashboard_dang_mo_khong_lam_app_bi_giet_cung():
+    """
+    Dashboard mở giữ một luồng SSE không bao giờ tự đóng. Uvicorn mặc định
+    chờ nó VÔ HẠN, nên `docker stop` giết cứng sau 10 giây và mọi bước dọn khi
+    tắt bị bỏ qua — ở mỗi lần cập nhật, tạm dừng, đổi gói (đo 26.12.2026).
+    """
+    import json
+    import re
+    from pathlib import Path
+
+    goc = Path(__file__).resolve().parents[3]
+    cmd = re.search(r"^CMD (\[.*?\])", (goc / "Dockerfile").read_text(encoding="utf-8"),
+                    re.M | re.S)
+    assert cmd
+    lenh = json.loads(cmd.group(1).replace("\\\n", ""))
+    assert "--timeout-graceful-shutdown" in lenh
+    giay = int(lenh[lenh.index("--timeout-graceful-shutdown") + 1])
+    assert 0 < giay <= 6, "phải còn chỗ cho phần dọn trong 10 giây của docker stop"

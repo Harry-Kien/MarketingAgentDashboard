@@ -243,8 +243,13 @@ async def agent_duoc_tra_loi(
     if not runtime.enabled():
         return KetQua(False, "Công tắc ngắt toàn hệ thống đang bật")
 
+    from agent import goi_cuoc
+    han = goi_cuoc.han_dung()
+    if han.het_han and han.trang_thai == "het_han":
+        return KetQua(False, f"Gói {goi_cuoc.han_muc().goi} đã hết hạn ngày "
+                             f"{han.het_han:%d/%m/%Y} — gia hạn để agent nhận tiếp")
+
     if conv is not None and conv.get("id") is not None:
-        from agent import goi_cuoc
         if not await goi_cuoc.con_luot_ai(conv["id"]):
             hm = goi_cuoc.han_muc()
             return KetQua(False, f"Hết lượt hội thoại AI của gói {hm.goi} trong tháng "

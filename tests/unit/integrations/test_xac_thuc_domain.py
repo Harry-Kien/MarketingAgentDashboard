@@ -122,8 +122,13 @@ def test_chan_vuot_thu_muc_TRUOC_khi_cham_dia():
     """
     from agent.api.integrations import xac_thuc_domain as m
 
-    nguon = (ROOT / 'agent/api/integrations/xac_thuc_domain.py').read_text(encoding="utf-8")
+    # Phép kiểm đã dời sang mô-đun dùng chung với cổng nền tảng (hai chỗ kiểm
+    # thì cái lỏng hơn quyết định) — chốt này đi theo nó, và route ở đây phải
+    # thật sự gọi chỗ dùng chung ấy chứ không giữ một bản riêng.
+    nguon = (ROOT / 'agent/core/tep_xac_thuc.py').read_text(encoding="utf-8")
     assert '".." in ten' in nguon
+    tai_cho = (ROOT / 'agent/api/integrations/xac_thuc_domain.py').read_text(encoding="utf-8")
+    assert "tim_tep(THU_MUC, ten_file, MAU_CUA_HANG)" in tai_cho
     assert m.hop_le("../abc.txt") is False
 
 

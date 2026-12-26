@@ -78,7 +78,7 @@ async def _embed_gemini_api(texts: list[str], task: str) -> list[list[float]]:
     key = cau_hinh_dong.lay("GEMINI_API_KEY")
     if not key:
         raise RuntimeError(
-            "Chưa có GEMINI_API_KEY cho embedding. Nhập ở dashboard → Cấu hình → Cài đặt API"
+            "Chưa có GEMINI_API_KEY cho embedding. Nhập ở dashboard → Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản"
         )
     body = {
         "requests": [

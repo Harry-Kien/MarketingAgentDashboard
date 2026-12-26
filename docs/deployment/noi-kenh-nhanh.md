@@ -60,12 +60,15 @@ không chết im lặng khi tên miền tunnel đổi.
   không dựng đường như vậy.** Công cụ không chính thức (đăng nhập giả lập,
   đọc tin bằng phiên trình duyệt) vi phạm điều khoản của Meta và kết cục
   thường là mất Trang — thứ đắt hơn nhiều so với vài tuần chờ.
-- **Mỗi cửa hàng dùng ứng dụng Meta của chính mình.** Đây là cách hệ thống
-  được dựng (mỗi cửa hàng một bản riêng, tự khai `META_APP_ID` /
-  `META_APP_SECRET` ở *Kết nối → Thiết lập nền tảng*). Chủ cửa hàng là quản
-  trị viên của ứng dụng ấy nên **nối Trang của mình và thử được ngay**, không
-  chờ ai. Một ứng dụng dùng chung cho nhiều cửa hàng thì khác hẳn: Meta coi đó
-  là nhà cung cấp công nghệ, bắt buộc xét duyệt và xác minh doanh nghiệp.
+- **Hai cách dùng ứng dụng Meta, đổi lấy hai thứ khác nhau.**
+  - *Mỗi cửa hàng một ứng dụng riêng* (tự khai `META_APP_ID` /
+    `META_APP_SECRET` ở *Kết nối → Thiết lập nền tảng*): chủ cửa hàng là quản
+    trị viên của ứng dụng ấy nên **nối Trang của mình và thử được ngay**,
+    không chờ ai — nhưng phải tự tạo ứng dụng nhà phát triển.
+  - *Một ứng dụng dùng chung qua cổng nền tảng*
+    (`docs/deployment/cong-nen-tang.md`): chủ cửa hàng chỉ bấm đăng nhập —
+    nhưng Meta coi nhà cung cấp là bên công nghệ, **bắt buộc xét duyệt ứng
+    dụng và xác minh doanh nghiệp** một lần cho cả dịch vụ.
 - Meta cần gọi được vào máy chủ, nên **phải có địa chỉ HTTPS công khai**
   (`PUBLIC_BASE_URL`). Không có thì chiều gửi vẫn chạy, chiều nhận không.
 - Ngoài 24 giờ kể từ tin cuối của khách, Meta không cho gửi tin tự do.
@@ -98,7 +101,10 @@ duy nhất để biết là thử — mất khoảng năm phút.
 1. Tạo ứng dụng ở developers.facebook.com bằng tài khoản quản trị Trang, thêm
    sản phẩm Messenger (và Instagram nếu dùng).
 2. Khai *App ID* và *App Secret* ở dashboard → **Kết nối → Thiết lập nền
-   tảng**, rồi **+ Thêm tài khoản → Facebook** → đăng nhập, chọn Trang.
+   tảng**. Cũng ở đó có sẵn địa chỉ *Valid OAuth Redirect URI* — chép nó sang
+   ứng dụng Meta (Facebook Login → Settings); thiếu bước này Facebook báo lỗi
+   redirect ngay khi đăng nhập. Rồi **+ Thêm tài khoản → Facebook** → đăng
+   nhập, chọn Trang.
 3. Nhắn cho Trang từ **chính tài khoản quản trị**: tin phải vào hộp thư. Bước
    này xác nhận phần kỹ thuật (địa chỉ công khai, webhook, chữ ký) đã đúng.
 4. Nhắn cho Trang từ **một tài khoản Facebook không có vai trò gì** trong
@@ -117,7 +123,10 @@ kết quả đo được có giá trị hơn mọi tài liệu, kể cả tài l
 Thời gian chờ là của Meta, nhưng số lần bị trả về là của mình. Chuẩn bị đủ
 trong một lần nộp:
 
-- Trang chính sách quyền riêng tư công khai của cửa hàng (URL thật).
+- Trang chính sách quyền riêng tư công khai của cửa hàng (URL thật). Hệ thống
+  có sẵn `https://<tên miền>/quyen-rieng-tu`; hướng dẫn xoá dữ liệu là
+  `https://<tên miền>/quyen-rieng-tu#xoa-du-lieu`. Đọc lại và đặt
+  `LIEN_HE_RIENG_TU` (email hoặc số điện thoại) trong `.env` trước khi nộp.
 - Video quay màn hình: khách nhắn Trang → tin hiện trong dashboard → nhân
   viên trả lời → khách nhận được. Mỗi quyền xin phải thấy được trong video.
 - Chỉ xin quyền đang dùng. Hệ thống xin đúng tập quyền cần cho nhắn tin;

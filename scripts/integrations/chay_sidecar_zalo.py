@@ -155,7 +155,7 @@ def main() -> int:
 
     if _song(cong):
         print(f"Sidecar sống trên http://127.0.0.1:{cong} — nhật ký: {nhat_ky.name}")
-        print("Vào dashboard → Kết nối → Xác minh provider.")
+        print("Vào dashboard → Kết nối → Kiểm tra kết nối.")
         return 0
     print(f"Sidecar không lên sau 45 giây. Xem {nhat_ky.name}, hoặc chạy lại")
     print("với --hien để nhìn log ngay trên terminal.")

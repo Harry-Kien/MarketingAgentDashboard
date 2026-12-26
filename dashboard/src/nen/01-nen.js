@@ -203,6 +203,60 @@ if (!window._slaTipDocBound) {
   });
 }
 
+/* ---- tooltip "?" không tràn khỏi màn hình ----
+ *
+ * `.sla-tip` neo vào dấu "?" bằng `position:absolute` với bề rộng cố định
+ * (~310px). Dấu "?" đứng gần mép phải thì hộp thò ra ngoài màn hình: chữ bị
+ * cắt và trang mọc thanh cuộn ngang. CSS không biết dấu "?" đang đứng đâu,
+ * nên lúc hộp MỞ ra (rê chuột, focus bàn phím, bấm) đo một lần rồi đẩy nó
+ * vào trong. Độ dịch đi qua biến `--sla-tip-dich`, app.css đổi nó thành lề
+ * ngang (không phải transform — lý do ghi ở quy tắc `.sla-tip`). */
+function slaTipDoDich(r, rongManHinh, le = 8) {
+  let dich = 0;
+  if (r.right > rongManHinh - le) dich = rongManHinh - le - r.right;
+  // Hộp rộng hơn cả màn hình thì giữ mép TRÁI: đầu câu phải đọc được.
+  if (r.left + dich < le) dich = le - r.left;
+  return dich;
+}
+
+/* Hộp ở vị trí `r`, dịch ngang `dich`, có đè lên dấu "?" (`n`) không. */
+function slaTipDeNut(r, dich, n) {
+  return r.top < n.bottom && r.bottom > n.top && r.left + dich < n.right && r.right + dich > n.left;
+}
+
+function slaTipCanChinh(boc) {
+  const tip = boc && boc.querySelector(".sla-tip");
+  if (!tip) return;
+  tip.classList.remove("sla-tip--duoi");
+  tip.style.setProperty("--sla-tip-dich", "0px");
+  let r = tip.getBoundingClientRect();
+  if (!r.width) return;          // hộp đang ẩn (display:none): không có gì để đo
+  const rong = document.documentElement.clientWidth;
+  let dich = slaTipDoDich(r, rong);
+  /* Hộp mở NGANG mà phải kéo lùi tới mức đè lên chính dấu "?" thì cho nó mở
+     xuống dưới rồi đo lại — che mất thứ đang được giải thích là hỏng kiểu khác. */
+  if (dich && slaTipDeNut(r, dich, boc.getBoundingClientRect())) {
+    tip.classList.add("sla-tip--duoi");
+    r = tip.getBoundingClientRect();
+    dich = slaTipDoDich(r, rong);
+  }
+  tip.style.setProperty("--sla-tip-dich", `${Math.round(dich)}px`);
+}
+
+function slaTipKhiMo(ev) {
+  const boc = ev.target.closest?.(".sla-tip-boc");
+  if (boc) slaTipCanChinh(boc);
+}
+
+if (!window._slaTipCanBound) {
+  window._slaTipCanBound = true;
+  /* Đủ BA đường mở của app.css (:hover, :focus-within, .is-open). `click`
+     đăng ký SAU bộ bật/tắt `.is-open` ở trên nên chạy sau nó. */
+  document.addEventListener("mouseover", slaTipKhiMo);
+  document.addEventListener("focusin", slaTipKhiMo);
+  document.addEventListener("click", slaTipKhiMo);
+}
+
 function coQuyenDieuKhienAi() {
   return !state.toiQuyen || state.toiQuyen.has("agent.dieu_khien");
 }
@@ -246,13 +300,33 @@ $$(".modeswitch__opt").forEach((btn) =>
   })
 );
 
+/* Đèn đầu trang nói BA điều, không phải hai. Trước đây nó chỉ vẽ công tắc
+   ngắt khẩn cấp: cửa hàng chưa nhập khoá model nào vẫn thấy chấm xanh "Đang
+   chạy" trong khi agent không trả lời được tin nào. `thieu` là câu máy chủ
+   trả ở /api/overview (`ai_thieu`), rỗng khi đủ. "Đã ngắt" thắng: đó là việc
+   người vận hành chủ động làm, không được để cảnh báo cấu hình che mất. */
+function nhanDenAi(rt, thieu) {
+  if (!rt.enabled) return { chu: "Đã ngắt", lop: "is-off", goi_y: "" };
+  if (thieu) {
+    return {
+      chu: "AI chưa cấu hình",
+      lop: "is-thieu",
+      goi_y: thieu + ". Nhập ở Cài đặt & Quản trị → Cấu hình AI Agent → Cấu hình cơ bản.",
+    };
+  }
+  return { chu: "Đang chạy", lop: "", goi_y: "" };
+}
+
 function applyRuntime(rt) {
   state.runtime = rt;
   const duocSua = coQuyenDieuKhienAi();
   const sw = $("#killswitch");
-  sw.classList.toggle("is-off", !rt.enabled);
+  const den = nhanDenAi(rt, state.aiThieu || "");
+  sw.classList.toggle("is-off", den.lop === "is-off");
+  sw.classList.toggle("is-thieu", den.lop === "is-thieu");
+  sw.title = den.goi_y;
   sw.disabled = !duocSua;
-  $("#killswitch-label").textContent = rt.enabled ? "Đang chạy" : "Đã ngắt";
+  $("#killswitch-label").textContent = den.chu;
   $$(".modeswitch__opt").forEach((b) => {
     b.classList.toggle("is-on", b.dataset.mode === rt.mode);
     b.disabled = !rt.enabled || !duocSua;

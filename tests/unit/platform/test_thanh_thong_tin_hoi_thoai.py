@@ -272,7 +272,8 @@ def test_nop_form_doc_kieu_soan_truoc_khi_cho_mang():
     assert "/send`" not in nop, "form chỉ được gửi qua guiTuKhungSoan"
     # Tệp đính kèm đi thẳng tới khách: kiểu ghi chú không vẽ nút, và trình
     # nghe vẫn chặn.
-    assert '${ghi ? "" : `<span class="convo__dinhkem">' in than
+    assert "veOSoan({ ghi, nhom, kenhTat })" in than
+    assert '${ghi ? "" : `<span class="convo__dinhkem">' in _ham("veOSoan")
     assert "if (!f || dangGhiChu(id)) return;" in than
 
 

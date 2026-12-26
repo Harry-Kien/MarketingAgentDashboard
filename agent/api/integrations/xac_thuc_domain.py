@@ -38,46 +38,26 @@ Không có ba chốt đó thì đây là một lỗ đọc file tuỳ ý, phơi 
 """
 from __future__ import annotations
 
-import re
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from agent.config import ROOT
+from agent.core.tep_xac_thuc import MAU_CUA_HANG, ten_hop_le, tim_tep
 
 router = APIRouter(tags=["xac-thuc-domain"])
 
 THU_MUC = ROOT / "data" / "xac_thuc_domain"
-
-# Tên file xác thực của từng nền tảng. Danh sách ĐÓNG — thêm nền tảng là
-# phải sửa mã và viết test, đúng như ý đồ.
-#
-# Mở rộng thành "mọi tệp .html" là biến thư mục này thành nơi phục vụ tệp
-# tuỳ ý ở gốc domain, không đăng nhập. Ai ghi được vào thư mục là đăng được
-# một trang mang tên miền của cửa hàng.
-_MAU_TEN = re.compile(
-    r"^(?:"
-    r"zalo_verifier[A-Za-z0-9_-]{4,64}\.html"           # Zalo
-    r"|google[0-9a-f]{16}\.html"                        # Google Search Console
-    r"|[A-Za-z0-9_-]{1,64}\.txt"                        # Meta / xác thực dạng txt
-    r")$"
-)
 
 
 def hop_le(ten: str) -> bool:
     """
     Tên file có phải file xác thực hợp lệ không.
 
-    Tách riêng để test được mà không cần dựng request, và để mọi chốt nằm ở
-    MỘT chỗ — hai chỗ kiểm thì cái lỏng hơn quyết định.
+    Phép kiểm (danh sách tên ĐÓNG, chặn `..` và gạch chéo trước khi regex
+    chạy) nằm ở `agent/core/tep_xac_thuc.py`: cổng nền tảng phục vụ cùng loại
+    tệp cho tên miền của nó, và hai chỗ kiểm thì cái lỏng hơn quyết định.
     """
-    if not ten or len(ten) > 128:
-        return False
-    # Chặn TRƯỚC khi regex chạy: `..` và gạch chéo không bao giờ hợp lệ, và
-    # dựa vào regex một mình là dựa vào việc mình viết regex không sót.
-    if "/" in ten or "\\" in ten or ".." in ten:
-        return False
-    return bool(_MAU_TEN.match(ten))
+    return ten_hop_le(ten, MAU_CUA_HANG)
 
 
 def _tra(ten_file: str) -> PlainTextResponse:
@@ -94,18 +74,11 @@ def _tra(ten_file: str) -> PlainTextResponse:
     Ba đường tường minh dưới đây không thể va vào đường nào khác, và thứ tự
     đăng ký thôi là chuyện phải nhớ.
     """
-    if not hop_le(ten_file):
+    # Mọi chốt (tên hợp lệ, nằm thẳng trong thư mục, không theo liên kết ra
+    # ngoài) ở một hàm dùng chung với cổng nền tảng.
+    that = tim_tep(THU_MUC, ten_file, MAU_CUA_HANG)
+    if that is None:
         raise HTTPException(404, "Không tìm thấy")
-
-    tep = THU_MUC / ten_file
-    # `resolve()` rồi đối chiếu cha: chốt cuối chống đường dẫn vượt thư mục,
-    # phòng khi ba chốt trên có kẽ hở nào chưa nghĩ ra.
-    try:
-        that = tep.resolve()
-        if that.parent != THU_MUC.resolve() or not that.is_file():
-            raise HTTPException(404, "Không tìm thấy")
-    except OSError:
-        raise HTTPException(404, "Không tìm thấy") from None
 
     return PlainTextResponse(that.read_text(encoding="utf-8", errors="replace"))
 

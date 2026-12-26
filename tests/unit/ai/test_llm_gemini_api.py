@@ -33,7 +33,9 @@ def test_thieu_khoa_thi_noi_ro_cho_nhap():
     with pytest.raises(RuntimeError) as e:
         asyncio.run(llm._gemini_dich("gemini-2.5-flash"))
     assert "GEMINI_API_KEY" in str(e.value)
-    assert "Cài đặt API" in str(e.value)
+    # Tên mục THẬT trên dashboard — câu lỗi trỏ tới một mục không tồn tại là
+    # người dùng đi tìm mãi không thấy chỗ nhập khoá.
+    assert "Cấu hình AI Agent" in str(e.value)
 
 
 def test_provider_doc_tu_cau_hinh_dong():

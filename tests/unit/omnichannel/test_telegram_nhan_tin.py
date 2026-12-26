@@ -66,6 +66,13 @@ class _Kho:
     async def update_status(self, account_id, status, *, actor_id):
         self.trang_thai = status
 
+    async def update_status_tru_khi_da_tat(self, account_id, status, *, actor_id):
+        # Như câu UPDATE thật: xét trạng thái HIỆN TẠI của kho lúc ghi.
+        if self.trang_thai == AccountStatus.DISABLED:
+            return None
+        self.trang_thai = status
+        return await self.get(account_id)
+
 
 def _chay(adapter, kho=None, nhan=None, ghi_bo_tin=None):
     kho = kho or _Kho()

@@ -45,6 +45,13 @@ class _Repo:
         self.doi.append(status)
         self.tk.status = status
 
+    async def update_status_tru_khi_da_tat(self, _id, status, *, actor_id):
+        # Như câu UPDATE thật: xét trạng thái HIỆN TẠI của kho lúc ghi.
+        if self.tk.status == AccountStatus.DISABLED:
+            return None
+        await self.update_status(_id, status, actor_id=actor_id)
+        return self.tk
+
 
 def _bao(repo, ly_do, da_bao_lech=None, da_bao_khong_toi=None, bay_gio=None):
     bao, ghi = [], []

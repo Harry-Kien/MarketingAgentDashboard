@@ -158,7 +158,7 @@ async def bao_phien_hong(
         await repository.record_health(
             account_id, status=AccountStatus.REAUTH_REQUIRED,
             code="zalo_personal.can_quet_lai", detail={"ly_do": str(ly_do)[:200]})
-        await repository.update_status(
+        await repository.update_status_tru_khi_da_tat(
             account_id, AccountStatus.REAUTH_REQUIRED, actor_id=SYSTEM_ACTOR_ID)
         from agent import db as _db
         if getattr(_db, "_pool", None) is not None:

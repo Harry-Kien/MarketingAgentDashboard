@@ -421,19 +421,27 @@ async def zalo_personal_callback(
         # nó lên: sidecar gửi `health` mỗi phút, và để nó đổi trạng thái là
         # nút Tắt của quản trị có hiệu lực đúng một phút — đồng thời là một
         # lối bật kênh không qua chốt hạn mức gói của `enable_account`.
-        if status_truoc != status and status_truoc != AccountStatus.DISABLED:
-            await repository.update_status(
+        #
+        # Chốt nằm trong câu UPDATE của kho (`…_tru_khi_da_tat`): `account` là
+        # bản đọc từ đầu request, quản trị có thể vừa bấm Tắt.
+        dang_tat = status_truoc == AccountStatus.DISABLED
+        if status_truoc != status:
+            doi = await repository.update_status_tru_khi_da_tat(
                 account_id,
                 status,
                 actor_id=SYSTEM_ACTOR_ID,
             )
+            dang_tat = doi is None
         from agent import db as _db
         if getattr(_db, "_pool", None) is not None and connected:
             from agent.operations import thong_bao_noi_bo
 
             await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, account_id)
         da_ghi_kn = False
-        if connected:
+        # Tài khoản đang tắt thì KHÔNG ghi `channel_account.reconnected`: sự
+        # kiện ấy nói "đã kết nối lại, trạng thái active" trong khi kênh vẫn
+        # tắt — người rà sự cố đọc nhật ký sẽ tin nó đang chạy.
+        if connected and not dang_tat:
             da_ghi_kn = await _ghi_su_kien_ket_noi_lai(
                 account,
                 status_truoc=status_truoc,

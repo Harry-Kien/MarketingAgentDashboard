@@ -30,6 +30,13 @@ class _Repository:
         self.account = replace(self.account, status=status)
         return self.account
 
+    async def update_status_tru_khi_da_tat(self, account_id, status, *, actor_id):
+        # Như câu UPDATE thật: điều kiện xét trên trạng thái HIỆN TẠI của kho,
+        # không phải bản người gọi đã đọc từ trước.
+        if self.account.status == AccountStatus.DISABLED:
+            return None
+        return await self.update_status(account_id, status, actor_id=actor_id)
+
 
 class _Adapter:
     def __init__(self, result):
@@ -190,8 +197,11 @@ def test_sidecar_bao_song_KHONG_bat_lai_tai_khoan_zalo_da_tat(monkeypatch):
             return json.dumps({"event": "health",
                                "data": {"status": "connected", "own_id": "page-123"}}).encode()
 
+    da_ghi_ket_noi_lai: list = []
+
     async def _khong_ghi(*a, **k):
-        return False
+        da_ghi_ket_noi_lai.append(k)
+        return True
 
     monkeypatch.setattr(zw, "PostgresAccountRepository", lambda: repository)
     monkeypatch.setattr(zw, "_vault_loader", lambda _r: _Loader())
@@ -204,4 +214,30 @@ def test_sidecar_bao_song_KHONG_bat_lai_tai_khoan_zalo_da_tat(monkeypatch):
 
     assert kq["ok"] is True
     assert repository.statuses == [], "tài khoản Zalo đã tắt bị nhịp sức khoẻ bật lại"
+    # Nhật ký không được nói "đã kết nối lại, trạng thái active" cho một tài
+    # khoản vẫn đang tắt — người rà sự cố đọc nhật ký sẽ tin kênh đang chạy.
+    assert da_ghi_ket_noi_lai == [] and kq["reconnected_logged"] is False
     assert repository.health[-1][1]["status"] == AccountStatus.ACTIVE
+
+
+def test_quan_tri_tat_kenh_GIUA_luc_dang_kiem_tra_thi_kenh_van_tat():
+    """
+    Phép kiểm gọi ra nhà cung cấp mất vài giây. Quản trị bấm Tắt trong lúc ấy:
+    bản tài khoản phép kiểm đang cầm vẫn ghi `pending`, và ghi kết quả theo
+    bản ấy là bật lại kênh vừa tắt. Chốt phải xét trạng thái lúc GHI.
+    """
+    account = _account()
+    repository = _Repository(account)
+
+    class _AdapterCham(_Adapter):
+        async def verify_connection(self):
+            repository.account = replace(repository.account, status=AccountStatus.DISABLED)
+            return self.result
+
+    adapter = _AdapterCham(ConnectionCheck(True, "provider.ok", "page-123", {}))
+    verifier = NativeConnectionVerifier(repository, lambda _a: adapter)
+
+    asyncio.run(verifier.verify(account.id, actor_id=uuid4()))
+
+    assert repository.account.status == AccountStatus.DISABLED
+    assert repository.statuses == []

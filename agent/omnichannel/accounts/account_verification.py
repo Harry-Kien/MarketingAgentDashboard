@@ -105,8 +105,12 @@ class NativeConnectionVerifier:
         # gói vượt được bằng tắt A → tạo C → kiểm tra A — đường Bật
         # (`enable_account`) có hỏi hạn mức, đường này thì không. Kết quả đo
         # không mất: `enable_account` đọc `latest_health` lúc bật lại.
-        if account.status != status and account.status != AccountStatus.DISABLED:
-            await self._repository.update_status(
+        #
+        # Chốt "trừ khi đã tắt" nằm trong câu UPDATE của kho, không so ở đây:
+        # `account` là bản đọc TRƯỚC lúc gọi ra nhà cung cấp, quản trị có thể
+        # đã bấm Tắt trong mấy giây ấy.
+        if account.status != status:
+            await self._repository.update_status_tru_khi_da_tat(
                 account_id,
                 status,
                 actor_id=actor_id,

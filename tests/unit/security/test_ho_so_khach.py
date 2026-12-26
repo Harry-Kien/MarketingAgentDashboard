@@ -76,9 +76,15 @@ def test_mau_suy_tu_hanh_dong_duoc_uu_tien():
     Chỗ ngồi trong ngữ cảnh có hạn. Khi phải bỏ bớt, mẩu suy từ hành động
     thật phải ở lại trước mẩu chỉ nghe được.
     """
-    src = inspect.getsource(hs.ghi)
-    assert '"hanh_dong": 3' in src and '"agent_ghi": 1' in src
-    assert '"khach_noi": 2' in src
+    uu = hs._UU_TIEN_NGUON
+    assert uu["hanh_dong"] > uu["khach_noi"] > uu["agent_ghi"]
+    cu = "2026-01-01T00:00:00+00:00"
+    moi = "2026-06-01T00:00:00+00:00"
+    xep = hs._xep([
+        {"noi_dung": "nghe được", "nguon": "agent_ghi", "luc": moi},
+        {"noi_dung": "Quan tâm: trị mụn", "nguon": "hanh_dong", "luc": cu},
+    ])
+    assert [m["noi_dung"] for m in xep] == ["Quan tâm: trị mụn", "nghe được"]
 
 
 def test_gioi_han_so_mau_trong_ngu_canh():
@@ -210,3 +216,151 @@ def test_doc_danh_muc_dung_chung_mot_cho_voi_tools():
     # không tự mở `catalog.json`, nên chính nó chứa chuỗi đang bị cấm.
     ma = chr(10).join(d for d in src.splitlines() if not d.strip().startswith("#"))
     assert "read_text" not in ma, "vẫn đang tự mở file"
+
+
+# =====================================================================
+#  Hành vi thật của kho ghi nhớ (CSDL giả trong RAM, không soi chuỗi nguồn)
+# =====================================================================
+
+@pytest.fixture
+def kho(monkeypatch):
+    """Một hồ sơ trong RAM: `ghi` đọc và ghi đúng vào đây."""
+    o = {"ghi_nho": [], "lan_dau": None, "ten": ""}
+
+    async def _bao_dam(customer_ref, channel, ten=""):
+        return {"ghi_nho": [dict(m) for m in o["ghi_nho"]], "ten": ten}
+
+    async def _execute(sql, customer_ref, channel, mau):
+        o["ghi_nho"] = mau
+
+    async def _lay(customer_ref, channel):
+        return o
+
+    monkeypatch.setattr(hs, "_bao_dam", _bao_dam)
+    monkeypatch.setattr(hs.db, "execute", _execute)
+    monkeypatch.setattr(hs, "lay", _lay)
+    return o
+
+
+def _noi_dung(kho):
+    return [m["noi_dung"] for m in kho["ghi_nho"]]
+
+
+def _chay(coro):
+    import asyncio
+    return asyncio.run(coro)
+
+
+def test_dieu_khach_noi_ve_an_toan_khong_bi_hanh_dong_day_ra(kho):
+    """
+    "Em đang mang thai, dị ứng cồn, da nhạy cảm" là thứ phải nhớ MÃI. Bản
+    trước xếp mọi mẩu hành động lên trên lời khách: sau sáu lượt gợi ý với
+    nhu cầu khác chữ thì "mang thai" rơi khỏi prompt, sau mười sáu thì bị xoá
+    khỏi CSDL — lần sau agent tư vấn như chưa từng biết.
+    """
+    async def kich_ban():
+        await hs.tu_tin_nhan("k1", "zalo", "Em đang mang thai, hay bị dị ứng, da nhạy cảm")
+        for i in range(25):
+            await hs.tu_tool("k1", "zalo", "goi_y_san_pham", {"nhu_cau": f"nhu cầu số {i}"})
+        return await hs.lam_ngu_canh("k1", "zalo")
+
+    ngu_canh = _chay(kich_ban())
+    for can in ("Khách nói đang mang thai", "Khách từng nói bị dị ứng", "Loại da: da nhạy cảm"):
+        assert can in _noi_dung(kho), f"mẩu {can!r} đã bị xoá khỏi hồ sơ"
+        assert can in ngu_canh, f"mẩu {can!r} không còn trong ngữ cảnh đưa cho model"
+    assert len(kho["ghi_nho"]) <= hs.SO_GHI_NHO_TOI_DA * 2 + hs.SO_GHI_NHO_BEN_TOI_DA
+    assert ngu_canh.count("\n- ") + 1 <= hs.SO_GHI_NHO_TOI_DA + 1
+
+
+@pytest.mark.parametrize("tin", [
+    "Sản phẩm này có gây kích ứng không shop?",
+    "kem này dùng có bị dị ứng không ạ",
+    "Dùng lâu có kích ứng da không shop",
+    "Em không bị dị ứng gì cả, mẹ em mới đang mang thai",
+    "em chưa có bầu",
+    "em đâu có mang thai",
+    "vợ em đang có bầu",
+    "Bà bầu dùng được không? Em hỏi cho bạn em đang mang thai",
+    # "da không" chứa chuỗi con "da khô": so chuỗi con là mọi khách hỏi câu
+    # này bị ghi thành "Loại da: da khô".
+    "kem này hợp da không shop",
+])
+def test_cau_hoi_va_cau_phu_dinh_khong_thanh_su_that_ve_khach(kho, tin):
+    """
+    Bản trước so chuỗi con: "có gây kích ứng không shop?" ghi thành "Khách
+    từng nói da bị kích ứng", rồi vào prompt mọi lần sau dưới tiêu đề "Điều
+    đã biết về khách này". Đó là BỊA — đúng loại hỏng tệp này canh.
+    """
+    _chay(hs.tu_tin_nhan("k1", "zalo", tin))
+    assert _noi_dung(kho) == []
+
+
+@pytest.mark.parametrize("tin,mong", [
+    ("Em đang mang thai 3 tháng", "Khách nói đang mang thai"),
+    ("em bị dị ứng cồn, dùng được không shop?", "Khách từng nói bị dị ứng"),
+    ("em bị dị ứng dùng được không shop", "Khách từng nói bị dị ứng"),
+    ("em không dùng được do dị ứng", "Khách từng nói bị dị ứng"),
+    ("da em hay bị kích ứng lắm", "Khách từng nói da bị kích ứng"),
+    ("em đang cho con bú", "Khách nói đang cho con bú"),
+])
+def test_loi_khang_dinh_cua_khach_van_duoc_ghi(kho, tin, mong):
+    _chay(hs.tu_tin_nhan("k1", "zalo", tin))
+    assert mong in _noi_dung(kho)
+
+
+def test_tin_go_bang_dau_to_hop_van_khop_tu_khoa(kho):
+    """
+    Bộ gõ tổ hợp (NFD) cho ra cùng chữ, khác byte. Không chuẩn hoá thì không
+    từ khoá có dấu nào khớp và mẩu an toàn lặng lẽ không được ghi.
+    """
+    import unicodedata
+    tin = unicodedata.normalize("NFD", "em bị dị ứng nặng lắm")
+    assert "dị ứng" not in tin, "tiền đề: chuỗi NFD phải khác byte với từ khoá"
+    _chay(hs.tu_tin_nhan("k1", "zalo", tin))
+    assert "Khách từng nói bị dị ứng" in _noi_dung(kho)
+
+
+def test_phu_dinh_loai_da_khong_ghi_nham(kho):
+    _chay(hs.tu_tin_nhan("k1", "zalo", "em không phải da dầu, em da khô"))
+    assert _noi_dung(kho) == ["Loại da: da khô"]
+
+
+def test_don_tao_duoc_thi_ghi_dung_ten_mon(kho):
+    """
+    Schema công cụ đặt tên món ở khoá `ten_san_pham`; bản trước đọc `ten`
+    nên đơn một món không ghi gì, đơn hai món ghi mẩu rác "Đã mua: ,".
+    """
+    args = {"khach_ten": "Lan", "items": [
+        {"ten_san_pham": "Kem chống nắng", "so_luong": 1},
+        {"ten_san_pham": "Serum B5", "so_luong": 2}]}
+    kq = {"tao_duoc": True, "trang_thai": "da_chot", "ma_don": "DH1",
+          "items": [{"ten": "Kem chống nắng SPF50", "so_luong": 1},
+                    {"ten": "Serum B5 30ml", "so_luong": 2}]}
+    _chay(hs.tu_tool("k1", "zalo", "tao_don_hang", args, ket_qua=kq))
+    assert _noi_dung(kho) == ["Đã mua: Kem chống nắng SPF50, Serum B5 30ml"]
+
+
+def test_don_cho_duyet_khong_ghi_la_da_mua(kho):
+    args = {"items": [{"ten_san_pham": "Kem chống nắng", "so_luong": 1}]}
+    kq = {"tao_duoc": True, "trang_thai": "cho_duyet", "items": [{"ten": "Kem chống nắng SPF50"}]}
+    _chay(hs.tu_tool("k1", "zalo", "tao_don_hang", args, ket_qua=kq))
+    assert _noi_dung(kho) == ["Đã đặt, chờ xác nhận: Kem chống nắng SPF50"]
+
+
+@pytest.mark.parametrize("kq", [
+    {"tao_duoc": False, "ly_do": "Hết hàng"},
+    {"loi": "CSDL hỏng"},
+    None,
+    "chuỗi lạ",
+])
+def test_don_khong_tao_duoc_thi_khong_ghi_la_da_mua(kho, kq):
+    """Đơn hụt mà ghi "Đã mua" là hồ sơ nói khách đã mua thứ họ chưa từng mua."""
+    args = {"items": [{"ten_san_pham": "Kem chống nắng", "so_luong": 1}]}
+    _chay(hs.tu_tool("k1", "zalo", "tao_don_hang", args, ket_qua=kq))
+    assert _noi_dung(kho) == []
+
+
+def test_agent_truyen_ket_qua_cong_cu_cho_ho_so():
+    """Không truyền kết quả thì chốt "chỉ ghi khi tạo được đơn" không có gì để soi."""
+    nguon = (ROOT / "agent/ai_agent/agent.py").read_text(encoding="utf-8")
+    assert "ket_qua=out" in nguon

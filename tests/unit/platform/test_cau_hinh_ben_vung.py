@@ -277,3 +277,54 @@ def test_nap_doc_duoc_ca_dong_moi_lan_dong_cu_ma_hoa_hai_lan(bang):
     chay(runtime.nap())
     assert runtime.STATE["mode"] == "auto"
     assert runtime.STATE["enabled"] is False
+
+
+# =====================================================================
+#  Giá trị ngoài miền không được vào tới CSDL
+# =====================================================================
+
+@pytest.mark.parametrize("than", [
+    {"confidence_floor": 1.5},
+    {"confidence_floor": -0.1},
+    {"confidence_floor": float("nan")},
+    {"max_cost_per_conversation": 0},
+    {"max_cost_per_conversation": -1},
+    {"max_cost_per_conversation": float("inf")},
+    {"tran_chi_phi_ngay_usd": -1},
+    {"phong_thu_tran_ngay_usd": -1},
+    {"mode": "bay"},
+    {"mode": ""},
+])
+def test_gia_tri_ngoai_mien_bi_tu_choi(than):
+    """
+    Dashboard chỉ cho kéo trong khoảng, nhưng khoảng ấy nằm ở trình duyệt.
+    Gọi thẳng `POST /api/runtime` với ngưỡng 1,5 thì mọi câu trả lời bị chuyển
+    người; với `mode` lạ thì agent rơi vào một chế độ không nhánh nào nhận.
+    """
+    from pydantic import ValidationError
+    from agent.api.operations.tong_quan import RuntimeBody
+    with pytest.raises(ValidationError):
+        RuntimeBody(**than)
+
+
+def test_mien_gia_tri_cua_API_khop_mo_ta_tren_dashboard():
+    """Một nguồn sự thật: khoảng người vận hành thấy là khoảng API nhận."""
+    from pydantic import ValidationError
+    from agent.api.administration.cau_hinh_api import _MO_TA_CAU_HINH
+    from agent.api.operations.tong_quan import RuntimeBody
+
+    da_kiem = 0
+    for khoa, mo_ta in _MO_TA_CAU_HINH.items():
+        if mo_ta["kieu"] == "so":
+            RuntimeBody(**{khoa: mo_ta["min"]})
+            RuntimeBody(**{khoa: mo_ta["max"]})
+            with pytest.raises(ValidationError):
+                RuntimeBody(**{khoa: mo_ta["max"] + mo_ta["buoc"]})
+            with pytest.raises(ValidationError):
+                RuntimeBody(**{khoa: mo_ta["min"] - mo_ta["buoc"]})
+            da_kiem += 1
+        elif mo_ta["kieu"] == "chon":
+            for gt in mo_ta["chon"]:
+                RuntimeBody(**{khoa: gt})
+            da_kiem += 1
+    assert da_kiem >= 5, "vòng lặp không kiểm gì thì test này xanh giả"

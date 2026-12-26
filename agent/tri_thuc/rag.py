@@ -11,6 +11,7 @@ import logging
 import re
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -429,9 +430,53 @@ def as_context(passages: list[Passage]) -> str:
 
 # ---------------- Nạp tài liệu ----------------
 
+def _cat_doan_dai(doan: str, size: int) -> Iterator[str]:
+    """
+    Cắt MỘT đoạn dài hơn `size`: ở xuống dòng, rồi hết câu, rồi khoảng trắng,
+    cuối cùng mới cắt cứng. Đoạn ≤ `size` trả nguyên. Chỉ bỏ khoảng trắng ở
+    hai mép chỗ cắt — không mất ký tự nội dung nào.
+
+    Cùng phép cắt với `tach_tep._cat_doan`, chép lại chứ không gọi sang: bên ấy
+    khoá cứng ngưỡng của mình, còn chiều ngược lại thì `tach_tep` không được
+    import module này (nó chạy ở tiến trình con không có CSDL). Hai bản lệch
+    nhau là cùng một văn bản ra hai bộ chunk tuỳ tải tệp hay dán tay — có test
+    so hai bản.
+    """
+    doan = doan.strip()
+    # `size` ≤ 0 thì mỗi vòng cắt 0 ký tự: treo cả lượt nạp mà không lỗi nào.
+    while len(doan) > size > 0:
+        khuc = doan[:size]
+        cho = khuc.rfind("\n")
+        # Xuống dòng nằm quá sớm thì cắt ở đó để lại một mẩu vụn; thà tìm hết câu.
+        if cho < size // 3:
+            cau = [m.end() for m in re.finditer(r"[.!?;:…](?=\s)", khuc)]
+            cho = cau[-1] if cau else khuc.rfind(" ")
+        if cho <= 0:
+            cho = size
+        yield doan[:cho].strip()
+        doan = doan[cho:].strip()
+    if doan:
+        yield doan
+
+
 def chunk_text(text: str, size: int = 900, overlap: int = 150) -> list[str]:
-    """Cắt theo đoạn văn, gộp tới ngưỡng size. Giữ ranh giới ngữ nghĩa."""
-    paras = [p.strip() for p in text.split("\n\n") if p.strip()]
+    """
+    Cắt theo đoạn văn, gộp tới ngưỡng size. Giữ ranh giới ngữ nghĩa.
+
+    Đoạn dài hơn `size` bị cắt tiếp Ở ĐÂY chứ không trông vào người gọi: mọi
+    đường nạp đều qua hàm này, còn tự cắt trước thì chỉ đường tải tệp làm. Dán
+    tay một chính sách 5.500 ký tự mỗi mục một dòng, không dòng trống, từng
+    thành MỘT chunk — công cụ tìm tri thức chỉ trả phần đầu, và một vector
+    cho cả tài liệu làm điểm khớp loãng — mà tài liệu vẫn hiện "đã xuất bản".
+    """
+    # `"\r\n\r\n"` không chứa `"\n\n"`: để nguyên thì tài liệu từ Windows có
+    # dòng trống đàng hoàng vẫn không tách được ở đâu cả.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    paras = [
+        khuc
+        for p in text.split("\n\n") if p.strip()
+        for khuc in _cat_doan_dai(p, size)
+    ]
     chunks, cur = [], ""
     for p in paras:
         if len(cur) + len(p) + 2 <= size:
@@ -447,6 +492,10 @@ def chunk_text(text: str, size: int = 900, overlap: int = 150) -> list[str]:
 
 class KnowledgeConflict(RuntimeError):
     """Tài liệu/phiên bản đã đổi trong lúc thao tác đang chạy."""
+
+
+class TaiLieuDaLuuTru(KnowledgeConflict):
+    """Tài liệu đã được lưu trữ; thao tác từ dashboard không được mở nó lại."""
 
 
 class KnowledgeNotReady(RuntimeError):
@@ -515,6 +564,25 @@ def _kiem_meta_nguon(meta: MetaNguon, text: str) -> None:
                 f"Tài liệu Google còn {len(sot)} dòng giá/tồn/khuyến mãi/đơn "
                     f"(vd: {sot[0][:80]!r}). ERPNext là nguồn duy nhất cho các số này"
             )
+
+
+def _chan_tai_lieu_luu_tru(document: dict[str, Any]) -> None:
+    """
+    Gọi SAU khi đã khoá dòng tài liệu (`FOR UPDATE`), TRƯỚC mọi câu lệnh ghi.
+
+    Lưu nháp và xuất bản đều đặt lại `lifecycle_status`, nên chạy trên tài
+    liệu đã lưu trữ là mở nó lại: bản đã xuất bản cũ quay về làm căn cứ trả
+    lời khách — đúng thứ người quản lý vừa gỡ vì chính sách đã sai — trong
+    khi dashboard báo "chưa dùng cho tới khi Publish". Kiểm trên dòng ĐÃ KHOÁ
+    chứ không ở tầng API: phép đọc ở đó không khoá, người đang mở sẵn form
+    "Sửa nháp" vẫn lọt nếu tài liệu bị lưu trữ ngay sau bước đọc ấy.
+    """
+    if document["lifecycle_status"] == "archived":
+        raise TaiLieuDaLuuTru(
+            "Tài liệu này đã được lưu trữ nên không lưu nháp, xuất bản hay rollback "
+            "được nữa. Hãy tải lại danh sách tài liệu; nếu vẫn cần nội dung này thì "
+            "nạp nó thành một tài liệu mới."
+        )
 
 
 async def _khoa_tai_lieu(
@@ -670,9 +738,16 @@ async def save_draft(
     actor_id: UUID | None = None,
     document_id: UUID | None = None,
     meta: MetaNguon | None = None,
+    tu_choi_neu_luu_tru: bool = False,
 ) -> dict[str, Any]:
     """
     Tạo/cập nhật draft, lập index nhưng tuyệt đối chưa cho RAG đọc.
+
+    `tu_choi_neu_luu_tru` — tài liệu đang lưu trữ thì ném `TaiLieuDaLuuTru`
+    thay vì mở lại. Dashboard LUÔN bật (có test canh mọi lời gọi dưới
+    `agent/api/`). Mặc định tắt vì hai đường mở lại có chủ ý đi qua đây mà
+    không truyền gì: gói kỹ năng lưu trữ bản cũ theo tiền tố rồi `ingest` lại
+    cùng `source`, và bộ đồng bộ Google đưa về tài liệu vừa có lại trên nguồn.
 
     `meta` = metadata INT-01; None = giữ nguyên metadata đang có (sửa tay
     từ dashboard cũ, rollback, scripts.data.ingest). Hai chốt nằm ở đây vì mọi
@@ -697,6 +772,8 @@ async def save_draft(
                 document_id=document_id, conn=conn, account_id=account_id, source=source,
                 title=title,
             )
+            if tu_choi_neu_luu_tru:
+                _chan_tai_lieu_luu_tru(document)
 
             loai_hien = document.get("source_type") or "nhap_tay"
             # Bộ đồng bộ LUÔN mang content_hash; thiếu hash = không phải nó.
@@ -795,8 +872,13 @@ async def publish_version(
     account_id: UUID | None,
     actor: str,
     actor_id: UUID | None = None,
+    tu_choi_neu_luu_tru: bool = False,
 ) -> dict[str, Any]:
-    """Publish một draft đã index; khoá document để hai người không đua nhau."""
+    """
+    Publish một draft đã index; khoá document để hai người không đua nhau.
+
+    `tu_choi_neu_luu_tru`: như ở `save_draft`.
+    """
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             document = await conn.fetchrow(
@@ -810,6 +892,10 @@ async def publish_version(
             )
             if document is None:
                 raise LookupError("Không tìm thấy tài liệu trong phạm vi tài khoản")
+            # Trước cả nhánh "đã xuất bản rồi": nhánh ấy không ghi gì, nhưng trả
+            # `published: True` cho một tài liệu agent không còn dùng.
+            if tu_choi_neu_luu_tru:
+                _chan_tai_lieu_luu_tru(document)
             version = await conn.fetchrow(
                 """
                 SELECT * FROM document_versions
@@ -905,7 +991,12 @@ async def rollback_version(
     actor: str,
     actor_id: UUID | None = None,
 ) -> dict[str, Any]:
-    """Khôi phục nội dung cũ thành version MỚI rồi Publish an toàn."""
+    """
+    Khôi phục nội dung cũ thành version MỚI rồi Publish an toàn.
+
+    Tài liệu đã lưu trữ thì LUÔN từ chối, không có cờ: rollback chỉ có
+    dashboard gọi, và không đường mở lại có chủ ý nào đi qua đây.
+    """
     async with db.pool().acquire() as conn:
         source = await conn.fetchrow(
             """
@@ -930,13 +1021,17 @@ async def rollback_version(
         account_id=account_id,
         actor=actor,
         actor_id=actor_id,
+        tu_choi_neu_luu_tru=True,
     )
+    # Lưu nháp và xuất bản là HAI giao dịch: bị lưu trữ chen vào giữa thì bước
+    # này phải dừng, nếu không chính nó mở lại tài liệu.
     published = await publish_version(
         document_id=document_id,
         version_id=draft["version_id"],
         account_id=account_id,
         actor=actor,
         actor_id=actor_id,
+        tu_choi_neu_luu_tru=True,
     )
     async with db.pool().acquire() as conn:
         await conn.execute(

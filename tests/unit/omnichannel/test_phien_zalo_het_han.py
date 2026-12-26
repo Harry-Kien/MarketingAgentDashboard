@@ -45,6 +45,13 @@ class _Repo:
         self.doi.append(status)
         self.tk.status = status
 
+    async def update_status_tru_khi_da_tat(self, _id, status, *, actor_id):
+        # Như câu UPDATE thật: xét trạng thái HIỆN TẠI của kho lúc ghi.
+        if self.tk.status == AccountStatus.DISABLED:
+            return None
+        await self.update_status(_id, status, actor_id=actor_id)
+        return self.tk
+
 
 def _bao(repo, ly_do, da_bao_lech=None, da_bao_khong_toi=None, bay_gio=None):
     bao, ghi = [], []
@@ -186,3 +193,15 @@ def test_lenh_con_tren_windows_co_console_an_rieng(monkeypatch):
     monkeypatch.setattr(khoi_dong.os, "name", "posix")
     khoi_dong._chay("pkill", "-f", "cloudflared")
     assert goi["creationflags"] == 0
+
+
+def test_phien_hong_cua_tai_khoan_DA_TAT_khong_keo_no_ra_khoi_trang_thai_tat():
+    """
+    `reauth_required` là "không tắt": ghi nó lên một tài khoản quản trị đã tắt
+    là tài khoản ấy quay lại bảng kênh đang dùng (và tính vào hạn mức gói) mà
+    không ai bấm Bật. Người đã tắt nó cũng không cần chuông "quét lại QR".
+    """
+    repo = _Repo(AccountStatus.DISABLED)
+    kq, bao, _ghi = _bao(repo, "phiên hết hạn")
+    assert kq is False and bao == []
+    assert repo.doi == [] and repo.tk.status == AccountStatus.DISABLED

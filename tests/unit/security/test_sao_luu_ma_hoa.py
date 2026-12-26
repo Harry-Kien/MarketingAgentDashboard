@@ -129,6 +129,29 @@ def test_don_ban_cu_khong_dem_va_khong_xoa_ban_dat_ten_tay(kho, tmp_path, monkey
             tay, *(f"db-202612{ngay}-000000.sql.gz.cskh" for ngay in (23, 24, 25))}
 
 
+@pytest.mark.parametrize("giu", [0, -1])
+def test_giu_0_la_khong_don_chu_khong_phai_xoa_sach(kho, tmp_path, monkeypatch, giu):
+    """
+    `--giu 0` / `SAO_LUU_GIU_LAI=0` từng xoá SẠCH mọi bản — kể cả bản vừa tạo
+    xong — rồi `main` in "Xong" và thoát 0. Ở mọi cấu hình khác của kho, 0
+    nghĩa là "không giới hạn"; ở đây nó phải nghĩa là KHÔNG dọn.
+    """
+    ngoai = tmp_path / "ngoai"
+    monkeypatch.setattr(sl.settings, "sao_luu_thu_muc_ngoai", str(ngoai))
+    for thu_muc in (kho, ngoai):
+        thu_muc.mkdir()
+        for ngay in range(21, 26):
+            (thu_muc / f"db-202612{ngay}-000000.sql.gz.cskh").write_bytes(b"x")
+    (kho / "knowledge-20261225-000000.tar.gz").write_bytes(b"x")
+    (kho / "tep-20261225-000000.tar.gz.cskh").write_bytes(b"x")
+    truoc = {p.name for p in kho.iterdir()}
+
+    assert sl.don_ban_cu(giu) == 0
+
+    assert {p.name for p in kho.iterdir()} == truoc and len(truoc) == 7
+    assert len(list(ngoai.iterdir())) == 5
+
+
 def test_moi_noi_doc_sao_luu_deu_hieu_ban_ma_hoa():
     """Bật mã hoá mà một chỗ chỉ tìm *.sql.gz là chỗ đó báo 'chưa có bản sao nào' — đỏ giả."""
     goc = Path(__file__).resolve().parents[3]

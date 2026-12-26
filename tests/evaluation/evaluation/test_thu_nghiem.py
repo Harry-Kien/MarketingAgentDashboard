@@ -365,3 +365,32 @@ def test_mo_phong_het_hang_thi_tu_choi():
     kq_khong = chay(thu_nghiem.mo_phong("tao_don_hang", args, [
         {"ma": "AS-CL01", "ten": "Sữa rửa mặt dịu nhẹ", "gia": 245000}]))
     assert kq_khong["tao_duoc"] is True
+
+
+# --------------------------------------------------- phòng thử khớp bản thật
+
+_DON_THU = {"khach_da_xac_nhan": True, "khach_ten": "Nguyễn Thị Lan",
+            "khach_sdt": "0901234567", "khach_dia_chi": "12 Lê Lợi, Bến Nghé, Quận 1, TP.HCM"}
+_HAI_KEM = [{"ma": "KT1", "ten": "Kem tẩy lông toàn thân", "gia": 189000},
+            {"ma": "KT2", "ten": "Kem tẩy lông vùng nhạy cảm", "gia": 229000}]
+
+
+def test_phong_thu_ten_mo_ho_cung_hoi_lai_nhu_ban_that():
+    """
+    Bản thật không lên đơn khi tên khớp nhiều món. Phòng thử mà lấy món đầu là
+    người vận hành thử thấy "đã chốt" cho một câu ngoài đời agent sẽ hỏi lại.
+    """
+    kq = chay(thu_nghiem.mo_phong("tao_don_hang", {
+        **_DON_THU, "items": [{"ten_san_pham": "kem tẩy lông", "so_luong": 1}]}, _HAI_KEM))
+    assert kq["thu_nghiem"] is True and kq["tao_duoc"] is False
+    assert [u["ma"] for u in kq["ung_vien"]] == ["KT1", "KT2"]
+
+
+@pytest.mark.parametrize("so_luong", [0, -2, "hai chai", None, 2.5, True])
+def test_phong_thu_so_luong_khong_hop_le_cung_bi_tu_choi(so_luong):
+    """Không nổ `ValueError`, không lặng lẽ thành 1 — như `tools._so_luong_dat`."""
+    kq = chay(thu_nghiem.mo_phong("tao_don_hang", {
+        **_DON_THU, "items": [{"ten_san_pham": "Kem tẩy lông toàn thân",
+                               "so_luong": so_luong}]}, _HAI_KEM))
+    assert kq["thu_nghiem"] is True and kq["tao_duoc"] is False
+    assert "Số lượng" in kq["ly_do"]

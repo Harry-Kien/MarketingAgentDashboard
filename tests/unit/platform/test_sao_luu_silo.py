@@ -152,6 +152,7 @@ class _Runner:
         self.lenh: list[tuple[list[str], object]] = []
         self.pg_dump, self.tar, self.lenh_ngoai_ma = pg_dump, tar, lenh_ngoai_ma
         self.dau_moc: dict[str, dict] = {}
+        self.dau_moc_theo_ma: dict[str, dict[str, dict]] = {}
         self.restore_vao: bytes | None = None
 
     def __call__(self, lenh, *, dau_vao=None, cwd=None, nhi_phan=False):
@@ -167,7 +168,11 @@ class _Runner:
             self.restore_vao = dau_vao
             return subprocess.CompletedProcess(lenh, 0, b"", b"")
         if lenh[-2:-1] == ["-c"] and lenh[-1].startswith("cat > /app/data/"):
-            self.dau_moc[lenh[-1].rsplit("/", 1)[-1]] = json.loads(dau_vao)
+            ten = lenh[-1].rsplit("/", 1)[-1]
+            self.dau_moc[ten] = json.loads(dau_vao)
+            # Dấu mốc ghi qua container `cskh-<mã>-app`: giữ riêng theo cửa hàng.
+            ma = next((x[5:-4] for x in lenh if x.startswith("cskh-") and x.endswith("-app")), "?")
+            self.dau_moc_theo_ma.setdefault(ma, {})[ten] = self.dau_moc[ten]
             return subprocess.CompletedProcess(lenh, 0, "", "")
         if dau_vao and "count(*)" in str(dau_vao):
             return subprocess.CompletedProcess(lenh, 0, "61\n", "")
@@ -298,6 +303,102 @@ def test_thu_phuc_hoi_giai_ma_truoc_khi_pg_restore(mp):
     assert r.restore_vao == r.pg_dump, "pg_restore phải nhận bản đã giải mã"
     assert kq["tep"].endswith(".dump.cskh")
     assert ".thu_phuc_hoi" in r.dau_moc
+
+
+# ---------------------------------------------------------------- 2a. --tat-ca
+
+_BA_CUA_HANG = ("shopa", "shopb", "shopc")
+
+
+class _RunnerBaCuaHang(_Runner):
+    """Ba cửa hàng trong sổ; `pg_dump` của cửa hàng nêu trong `rong` trả rỗng."""
+
+    def __init__(self, rong: tuple[str, ...] = ()):
+        super().__init__()
+        self.rong = rong
+
+    def __call__(self, lenh, *, dau_vao=None, cwd=None, nhi_phan=False):
+        lenh = list(lenh)
+        if "pg_dump" in lenh and lenh[-1] in {f"ch_{ma}" for ma in self.rong}:
+            self.lenh.append((lenh, dau_vao))
+            return subprocess.CompletedProcess(lenh, 0, b"", b"")
+        if dau_vao and "json_agg" in str(dau_vao):
+            self.lenh.append((lenh, dau_vao))
+            return subprocess.CompletedProcess(lenh, 0, json.dumps(
+                [{"ma": ma, "trang_thai": "chay", "ten_mien": f"{ma}.vn"}
+                 for ma in _BA_CUA_HANG]), "")
+        return super().__call__(lenh, dau_vao=dau_vao, cwd=cwd, nhi_phan=nhi_phan)
+
+
+def _main_ba_cua_hang(tmp_path, monkeypatch, r: _Runner) -> list[str]:
+    """`ch.main` chạy trên mặt phẳng giả; trả danh sách lời đã báo người vận hành."""
+    m = ch.MatPhang(chay=r, goc=tmp_path, ping=lambda u, s: True)
+    for ma in _BA_CUA_HANG:
+        (tmp_path / "cua_hang" / ma).mkdir(parents=True)
+        (tmp_path / "cua_hang" / ma / "compose.yml").write_text(
+            "services:\n  app:\n    image: cskh-app:latest\n", encoding="utf-8")
+    da_bao: list[str] = []
+    monkeypatch.setattr(ch, "MatPhang", lambda **kw: m)
+    monkeypatch.setattr(ch, "bao_nguoi_van_hanh",
+                        lambda noi_dung, *a, **k: da_bao.append(noi_dung) or True)
+    return da_bao
+
+
+def _ban_sao_luu(tmp_path: Path, ma: str) -> list[str]:
+    kho = tmp_path / "sao_luu" / ma
+    return sorted(p.name for p in kho.glob("*.cskh")) if kho.is_dir() else []
+
+
+@pytest.mark.parametrize("kieu_hong", ["pg_dump_rong", "dia_day"])
+def test_sao_luu_tat_ca_mot_cua_hang_hong_khong_chan_cua_hang_sau(
+        tmp_path, monkeypatch, capsys, kieu_hong):
+    """
+    Cron 2 giờ sáng chạy `sao_luu --tat-ca`. Cửa hàng ĐẦU hỏng mà cả lượt dừng
+    thì mọi cửa hàng xếp sau nó không có bản đêm ấy — và không ai được báo,
+    vì nhánh báo chỉ chạy khi vòng lặp đi hết.
+    """
+    r = _RunnerBaCuaHang(rong=("shopa",) if kieu_hong == "pg_dump_rong" else ())
+    da_bao = _main_ba_cua_hang(tmp_path, monkeypatch, r)
+    if kieu_hong == "dia_day":
+        ghi_that = ch._ghi_ma_hoa
+
+        def ghi(tep, *a, **k):
+            if tep.name.startswith("ch_shopa-"):
+                raise OSError(28, "No space left on device")
+            return ghi_that(tep, *a, **k)
+        monkeypatch.setattr(ch, "_ghi_ma_hoa", ghi)
+
+    ma_thoat = ch.main(["sao_luu", "--tat-ca"])
+
+    assert _ban_sao_luu(tmp_path, "shopa") == []
+    for ma in ("shopb", "shopc"):
+        ban = _ban_sao_luu(tmp_path, ma)
+        assert len(ban) == 2, f"{ma} xếp sau cửa hàng hỏng nên không được sao lưu: {ban}"
+        assert r.dau_moc_theo_ma[ma][".sao_luu_may_chu"]["du_lieu"] is True
+    assert ma_thoat != 0
+    assert len(da_bao) == 1 and "shopa" in da_bao[0], da_bao
+    assert "shopb" not in da_bao[0] and "shopc" not in da_bao[0]
+    ra = capsys.readouterr()
+    assert "shopa" in ra.err and "HỎNG" in ra.err
+    assert "shopb:" in ra.out and "shopc:" in ra.out
+
+
+def test_sao_luu_tat_ca_tron_thi_khong_bao_va_thoat_0(tmp_path, monkeypatch):
+    """Chiều ngược lại: lượt trọn vẹn mà cũng báo động thì báo động thành tiếng ồn."""
+    da_bao = _main_ba_cua_hang(tmp_path, monkeypatch, _RunnerBaCuaHang())
+
+    assert ch.main(["sao_luu", "--tat-ca"]) == 0
+
+    assert da_bao == []
+    assert all(len(_ban_sao_luu(tmp_path, ma)) == 2 for ma in _BA_CUA_HANG)
+
+
+def test_sao_luu_mot_cua_hang_hong_cung_bao_va_thoat_khac_0(tmp_path, monkeypatch):
+    da_bao = _main_ba_cua_hang(tmp_path, monkeypatch, _RunnerBaCuaHang(rong=("shopb",)))
+
+    assert ch.main(["sao_luu", "shopb"]) != 0
+
+    assert len(da_bao) == 1 and "shopb" in da_bao[0]
 
 
 def test_khoi_tao_sinh_mat_khau_sao_luu(tmp_path):

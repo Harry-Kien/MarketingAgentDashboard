@@ -21,6 +21,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("GCP_PROJECT_ID", "test")
@@ -189,3 +191,57 @@ def test_main_truyen_ho_so_theo_kenh():
     nguon = (ROOT / 'agent/omnichannel/inbox/xu_ly_tin_vao.py').read_text(encoding="utf-8")
     assert "agent_ho_so.cho_kenh(msg.account_id)" in nguon
     assert "ho_so=ho_so" in nguon
+
+
+# =====================================================================
+#  Ngưỡng toàn cục là ngưỡng ĐANG CHẠY, không phải con số trong `.env`
+# =====================================================================
+
+@pytest.fixture
+def state_sach(monkeypatch):
+    """STATE về đúng `.env` cho mỗi ca, để ca trước không rò sang ca sau."""
+    from agent import runtime
+    monkeypatch.setitem(runtime.STATE, "confidence_floor", settings.confidence_floor)
+    monkeypatch.setitem(
+        runtime.STATE, "max_cost_per_conversation", settings.max_cost_per_conversation)
+    return runtime.STATE
+
+
+def test_nguong_doi_tren_dashboard_co_hieu_luc_voi_ho_so_mac_dinh(state_sach):
+    """
+    Dashboard ghi "Ngưỡng độ tin cậy" và "Trần chi phí mỗi hội thoại" vào
+    `runtime.STATE`. Bản trước `mac_dinh()` đọc thẳng `settings`: ô nhập bấm
+    được, lưu được, hiện "khác mặc định" — còn agent vẫn chạy con số cũ. Người
+    vận hành siết ngưỡng sau một ca agent trả lời ẩu và tin là đã siết.
+    """
+    state_sach["confidence_floor"] = 0.9
+    state_sach["max_cost_per_conversation"] = 0.01
+    m = hs.mac_dinh()
+    assert m.nguong_tu_tin == 0.9
+    assert m.tran_chi_phi == 0.01
+
+
+def test_ho_so_kenh_duoc_siet_so_voi_nguong_DANG_CHAY(state_sach):
+    """"Chỉ được siết" phải so với ngưỡng đang chạy, không so với `.env`."""
+    state_sach["confidence_floor"] = 0.9
+    state_sach["max_cost_per_conversation"] = 0.01
+    ket = hs.siet(_dong(nguong_tu_tin=0.6, tran_chi_phi=0.2))
+    assert ket.nguong_tu_tin == 0.9, "hồ sơ kênh không được lỏng hơn ngưỡng đang chạy"
+    assert ket.tran_chi_phi == 0.01, "hồ sơ kênh không được tiêu quá trần đang chạy"
+
+
+@pytest.mark.parametrize("hong", [None, "abc", float("nan"), -0.2, 1.5, True])
+def test_nguong_hong_trong_STATE_thi_lui_ve_env_khong_nem(state_sach, hong):
+    """
+    Hàm này chạy trên đường xử lý tin khách. Một dòng `cau_hinh_agent` sửa tay
+    thành chuỗi lạ mà ném ở đây là mọi tin khách chết theo; nhận luôn giá trị
+    ngoài miền (âm, lớn hơn 1) thì lưới tin cậy tắt hoặc chuyển người tất cả.
+    """
+    state_sach["confidence_floor"] = hong
+    assert hs.mac_dinh().nguong_tu_tin == float(settings.confidence_floor)
+
+
+@pytest.mark.parametrize("hong", [None, "abc", float("nan"), 0, -1, True])
+def test_tran_hong_trong_STATE_thi_lui_ve_env_khong_nem(state_sach, hong):
+    state_sach["max_cost_per_conversation"] = hong
+    assert hs.mac_dinh().tran_chi_phi == float(settings.max_cost_per_conversation)

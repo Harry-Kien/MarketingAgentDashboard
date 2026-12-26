@@ -26,8 +26,14 @@ from agent.commerce.anh_san_pham import (  # noqa: F401 -- tên cũ, nơi gọi 
 )
 from agent.commerce.tim_san_pham import (
     _norm,
-    _score,
+    UNG_VIEN_TOI_DA,  # noqa: F401 -- test đọc qua `tools.UNG_VIEN_TOI_DA`
+    _score,  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng `tools._score`
+    chon_san_pham,
 )
+# Hai hàm này nằm ở mô-đun lá vì phòng thử (`agent/evaluation/thu_nghiem.py`)
+# phải dùng ĐÚNG chúng, mà phòng thử nhập `tools` là thành vòng phụ thuộc.
+from agent.commerce.tim_san_pham import so_luong_dat as _so_luong_dat
+from agent.commerce.tim_san_pham import ung_vien_cho_model as _ung_vien_cho_model
 
 if TYPE_CHECKING:
     # Chỉ để chú kiểu: nhập lúc chạy ở đây là dựng lại vòng phụ thuộc.
@@ -1008,19 +1014,20 @@ async def _tim_kien_thuc(args: dict, *, account_id=None) -> dict:
 
 async def _tra_cuu_san_pham(args: dict, products: list[dict]) -> dict:
     """Tra ĐÍCH DANH một sản phẩm: giá, tồn, hạn dùng nếu biết chắc."""
-    q = _norm(args.get("ten_san_pham", ""))
-    ranked = sorted(
-        ((_score(q, sp), sp) for sp in products), key=lambda x: x[0], reverse=True
-    )
-    if ranked and ranked[0][0] >= 0.5:
-        best_score, best = ranked[0]
-        if len(ranked) > 1 and ranked[1][0] == best_score < 1.0:
-            return {
-                "tim_thay": False,
-                "ghi_chu": "Tên mơ hồ, khớp nhiều sản phẩm. Hỏi lại khách "
-                           "tên đầy đủ, tuyệt đối không đoán.",
-                "ung_vien": [p.get("ten") for s, p in ranked if s == best_score],
-            }
+    best, ung_vien = chon_san_pham(args.get("ten_san_pham", ""), products)
+    if ung_vien:
+        # `tim_thay: False` có chủ ý: CHƯA chốt được món nào. Nhưng trả đủ
+        # tên + giá TỪNG ứng viên (không phải giá của riêng món đứng đầu) để
+        # agent hỏi lại được một câu có căn cứ; lưới tin cậy
+        # (`lop_luoi._co_du_lieu_that`) coi ứng viên có giá là số liệu thật.
+        return {
+            "tim_thay": False,
+            "ghi_chu": "Tên mơ hồ, khớp nhiều sản phẩm. Hỏi lại khách muốn loại "
+                       "nào — nêu tên và giá từng loại trong `ung_vien`. Tuyệt "
+                       "đối không tự chọn, không nêu giá nào ngoài danh sách này.",
+            **_ung_vien_cho_model(ung_vien),
+        }
+    if best is not None:
         out = {"tim_thay": True, **best}
         out["con_hang"] = (best.get("ton_kho") or 0) > 0
 
@@ -1145,14 +1152,21 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
 
 async def _gui_anh_san_pham(args: dict, products: list[dict], catalog: dict) -> dict:
     """Báo ảnh nào được gửi. KHÔNG tự gửi — lớp kênh gửi sau."""
-    q = _norm(args.get("ten_san_pham", ""))
-    ranked = sorted(
-        ((_score(q, sp), sp) for sp in products), key=lambda x: x[0], reverse=True
-    )
-    if not ranked or ranked[0][0] < 0.5:
+    sp, ung_vien = chon_san_pham(args.get("ten_san_pham", ""), products)
+    if ung_vien:
+        # Gửi nhầm ảnh món khác còn tệ hơn không gửi: khách nhìn ảnh rồi đặt.
+        return {
+            "gui_duoc": False,
+            **_ung_vien_cho_model(ung_vien),
+            "ly_do": (
+                f"Tên '{args.get('ten_san_pham')}' khớp {len(ung_vien)} sản phẩm. CHƯA "
+                "gửi ảnh nào. Hỏi lại khách muốn xem loại nào trong `ung_vien`, "
+                "rồi gọi lại bằng tên đầy đủ. Tuyệt đối không tự chọn."
+            ),
+        }
+    if sp is None:
         return {"gui_duoc": False,
                 "ly_do": "Không rõ khách muốn xem ảnh sản phẩm nào. Hỏi lại tên."}
-    sp = ranked[0][1]
     anh = _anh_san_pham(sp["ma"])
     if not anh:
         return {"gui_duoc": False,
@@ -1479,32 +1493,63 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
         return {"tao_duoc": False, "ly_do": "Chưa có sản phẩm nào trong đơn."}
 
     # --- Chốt 3: giá và tồn kho lấy từ DANH MỤC, không lấy từ model ---
+    la_erp_ngoai = thao_tac_don.dung_erp_ngoai()
     lines, tong = [], 0
     for it in items_in:
-        q = _norm(it.get("ten_san_pham", ""))
-        ranked = sorted(
-            ((_score(q, sp), sp) for sp in products), key=lambda x: x[0], reverse=True
-        )
-        if not ranked or ranked[0][0] < 0.5:
+        sp, ung_vien = chon_san_pham(it.get("ten_san_pham", ""), products)
+        if ung_vien:
+            # Tên mơ hồ thì KHÔNG lên đơn — kể cả khi các dòng khác đều rõ:
+            # nửa đơn là đơn sai. Không đặt `can_chuyen_nhan_vien`: đây là
+            # việc model tự làm được bằng một câu hỏi lại, không cần người.
+            return {
+                "tao_duoc": False,
+                "ten_mo_ho": it.get("ten_san_pham"),
+                **_ung_vien_cho_model(ung_vien),
+                "ly_do": (
+                    f"Tên '{it.get('ten_san_pham')}' khớp {len(ung_vien)} sản phẩm khác "
+                    "nhau. Đơn CHƯA được tạo. Hỏi lại khách muốn loại nào — nêu "
+                    "tên và giá từng loại trong `ung_vien` — rồi gọi lại bằng tên "
+                    "đầy đủ hoặc mã. Tuyệt đối không tự chọn."
+                ),
+            }
+        if sp is None:
             return {
                 "tao_duoc": False,
                 "ly_do": f"Không có sản phẩm '{it.get('ten_san_pham')}' trong danh mục.",
             }
-        sp = ranked[0][1]
-        sl = max(1, int(it.get("so_luong") or 1))
+        sl = _so_luong_dat(it.get("so_luong"))
+        if sl is None:
+            return {
+                "tao_duoc": False,
+                "ly_do": (
+                    f"Số lượng của {sp['ten']} không hợp lệ ({it.get('so_luong')!r}): "
+                    "phải là số nguyên lớn hơn 0. Đơn CHƯA được tạo. Hỏi lại "
+                    "khách số lượng, không tự điền."
+                ),
+            }
 
-        # --- Chốt 4: tồn kho đọc SỐNG, bỏ qua cache ---
+        # --- Chốt 4: tồn kho đọc SỐNG, bỏ qua cache — CHỈ khi có ERP ngoài ---
         # Con số trong `products` đến từ danh mục đã cache tối đa ERP_TTL_TON
         # giây. Ở mọi chỗ khác thì đủ tốt; ở đúng khoảnh khắc chốt thì không,
         # vì giữa lúc tư vấn và lúc khách gật, món cuối có thể đã bán mất.
-        from agent.erp import nha_may
+        #
+        # Chế độ `tep` BỎ QUA chốt này, như lối tạo đơn thủ công
+        # (`thao_tac_don._tinh_gia_va_kiem_ton_thu_cong`): cổng `tep` đáp bằng
+        # `ton_kho` TĨNH trong tệp danh mục, còn số thật nằm ở bảng `ton_kho`
+        # (nhập kho trên dashboard chỉ ghi CSDL) và phần tư vấn đọc số ấy. Hỏi
+        # cổng ở đây là AI vừa nói "còn hàng" thì công cụ báo "hết hàng", và
+        # món ghi 0 trong tệp không bao giờ lên đơn được dù kho vừa nhập thêm.
+        # Bán quá tồn vẫn bị chặn ở chốt 7: `kho.giu_hang` khoá dòng, trừ được
+        # hết hoặc không trừ gì, và trả đúng câu "chỉ còn N, không đủ M".
+        if la_erp_ngoai:
+            from agent.erp import nha_may
 
-        loi_ton, ton = await thao_tac_don.kiem_tra_ton_song_erp(
-            nha_may.cong(), sp["ma"], sl
-        )
-        som = _tu_choi_vi_ton_kho(loi_ton, sp, ton, sl)
-        if som is not None:
-            return som
+            loi_ton, ton = await thao_tac_don.kiem_tra_ton_song_erp(
+                nha_may.cong(), sp["ma"], sl
+            )
+            som = _tu_choi_vi_ton_kho(loi_ton, sp, ton, sl)
+            if som is not None:
+                return som
 
         thanh_tien = int(sp["gia"]) * sl          # giá LUÔN từ danh mục
         tong += thanh_tien
@@ -1523,7 +1568,8 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
         }
 
     # --- Chốt 5: ủy quyền + ngưỡng giá trị ---
-    # Chế độ Gợi ý: đã kiểm đủ (xác nhận, thông tin, giá, tồn sống) nhưng
+    # Chế độ Gợi ý: đã kiểm đủ (xác nhận, thông tin, giá, và tồn sống nếu có
+    # ERP ngoài — chế độ tệp để kho quyết lúc thi hành) nhưng
     # KHÔNG ghi đơn, KHÔNG giữ hàng — chỉ đề xuất. Ở Tự động: ngưỡng (nay
     # sửa được trên dashboard, mặc định `.env`) và mức "Có phê duyệt" đều
     # đưa đơn vào `cho_duyet` như trước, kèm thẻ đề xuất trong hội thoại.
@@ -1537,7 +1583,10 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
     )
 
     if quyet is not None and quyet.che_do == "goi_y":
-        return await _de_xuat_tao_don(args, lines, tong, (ten, sdt, dia_chi), conversation_id, quyet)
+        return await _de_xuat_tao_don(
+            args, lines, tong, (ten, sdt, dia_chi), conversation_id, quyet,
+            kiem_ton="erp_song" if la_erp_ngoai else "chua_kiem",
+        )
     nguong = await uy_quyen.nguong_tao_don()
     phai_duyet = quyet is not None and quyet.muc == "co_phe_duyet"
     tu_chot = ep_da_chot or (tong < nguong and not phai_duyet)
@@ -1632,12 +1681,32 @@ def _ruiro_tao_don() -> list[str]:
     ]
 
 
-def _nguon_tao_don(lines: list[dict]) -> list[dict]:
+def _nguon_tao_don(lines: list[dict], *, kiem_ton: str = "erp_song") -> list[dict]:
+    """
+    Căn cứ hiện trên thẻ đề xuất. `kiem_ton` nói ĐÚNG việc đã làm với tồn kho:
+
+      erp_song   đã đọc tồn sống từ ERP ngoài (chốt 4);
+      da_giu     chế độ tệp, đơn đã ghi: `kho.giu_hang` đã trừ kho cho đơn;
+      chua_kiem  chế độ tệp, mới đề xuất: chưa đọc, chưa giữ gì.
+
+    Tách ba ca vì chế độ tệp bỏ chốt 4: giữ nguyên dòng "Tồn kho đọc sống —
+    đủ hàng" ở đó là thẻ khoe một phép kiểm không hề chạy, ngay trước mắt
+    người sắp bấm Duyệt. Giá trị lạ thì `KeyError` — nổ còn hơn ghi bừa.
+    """
+    hang = ", ".join(f"{ln['so_luong']} × {ln['ten']}" for ln in lines)
+    ton = {
+        "erp_song": {"ten": "Tồn kho đọc sống (bỏ qua bộ đệm)", "chi_tiet": "đủ hàng cho " + hang},
+        "da_giu": {"ten": "Giữ hàng trong kho nội bộ", "chi_tiet": "đã giữ " + hang + " cho đơn này"},
+        "chua_kiem": {
+            "ten": "Tồn kho",
+            "chi_tiet": "CHƯA kiểm ở bước đề xuất (" + hang + ") — kho nội bộ kiểm và giữ "
+                        "hàng lúc thi hành; thiếu hàng thì không thi hành",
+        },
+    }[kiem_ton]
     return [
         *({"ten": "Danh mục sản phẩm", "chi_tiet": f"{ln['ten']}: {ln['don_gia']:,}đ".replace(",", ".")}
           for ln in lines),
-        {"ten": "Tồn kho đọc sống (bỏ qua bộ đệm)",
-         "chi_tiet": "đủ hàng cho " + ", ".join(f"{ln['so_luong']} × {ln['ten']}" for ln in lines)},
+        ton,
         {"ten": "Kiểm địa giới hành chính", "chi_tiet": "không phát hiện mâu thuẫn phường/tỉnh"},
         {"ten": "Thông tin giao hàng", "chi_tiet": "đủ họ tên, số điện thoại hợp lệ, địa chỉ đầy đủ"},
     ]
@@ -1645,10 +1714,12 @@ def _nguon_tao_don(lines: list[dict]) -> list[dict]:
 
 async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int,
                            khach: tuple[str, str, str],
-                           conversation_id, quyet) -> dict:
+                           conversation_id, quyet, *, kiem_ton: str = "erp_song") -> dict:
     """
     Chế độ Gợi ý: mọi điều kiện đã kiểm, nhưng đơn CHƯA ghi và hàng CHƯA giữ.
     Thi hành lúc duyệt chạy lại toàn bộ `_tao_don_hang` từ đầu.
+
+    `kiem_ton` — xem `_nguon_tao_don`: chế độ tệp chưa kiểm tồn ở bước này.
     """
     from agent.ai_agent import agent_bat, uy_quyen
 
@@ -1676,7 +1747,8 @@ async def _de_xuat_tao_don(args: dict, lines: list[dict], tong: int,
                         "sdt": sdt, "dia_chi": dia_chi,
                         "ghi_chu": tham_so["ghi_chu"], "trang_thai": "Đã chốt (sau khi duyệt)"},
             },
-            can_cu={"nguon": _nguon_tao_don(lines), "rui_ro": _ruiro_tao_don(), "thieu": []},
+            can_cu={"nguon": _nguon_tao_don(lines, kiem_ton=kiem_ton),
+                    "rui_ro": _ruiro_tao_don(), "thieu": []},
             khoa_trung=f"tao_don:{conversation_id}:{_khoa_van_tay(lines, sdt, dia_chi)}",
         )
     except agent_bat.DungLuotAI:
@@ -1706,6 +1778,7 @@ async def _de_xuat_duyet_don_cho(row: dict, lines: list[dict], tong: int, nguong
                                  conversation_id, quyet, *, khach: tuple) -> UUID | None:
     """Thẻ đề xuất cho đơn đã ghi ở `cho_duyet`. None = không tạo được."""
     from agent.ai_agent import uy_quyen
+    from agent.commerce import thao_tac_don
 
     oid = row.get("id")
     if conversation_id is None or not isinstance(oid, UUID):
@@ -1726,7 +1799,8 @@ async def _de_xuat_duyet_don_cho(row: dict, lines: list[dict], tong: int, nguong
                 "sau": {"trang_thai": "Đã chốt (đẩy sang ERP nếu bật)", "items": lines,
                         "tong_tien": tong, "nguoi_nhan": ten, "sdt": sdt, "dia_chi": dia_chi},
             },
-            can_cu={"nguon": _nguon_tao_don(lines),
+            can_cu={"nguon": _nguon_tao_don(
+                        lines, kiem_ton="erp_song" if thao_tac_don.dung_erp_ngoai() else "da_giu"),
                     "rui_ro": _ruiro_tao_don()[:1]
                     + ["Hàng đã được giữ cho đơn này. Từ chối = huỷ đơn chờ duyệt và trả hàng về kho."],
                     "thieu": []},

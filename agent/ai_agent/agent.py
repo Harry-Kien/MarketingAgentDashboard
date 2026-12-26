@@ -1158,7 +1158,7 @@ async def _vong_lap_mo_hinh(
                 if customer_ref:
                     await _ghi_ho_so(
                         ho_so_khach.tu_tool(
-                            customer_ref, channel, call["name"], tham_so or {}
+                            customer_ref, channel, call["name"], tham_so or {}, ket_qua=out,
                         ),
                         conversation_id, "tu_tool",
                     )

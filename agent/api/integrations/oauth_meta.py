@@ -796,8 +796,9 @@ async def meta_chon(
             "nếu muốn chọn.</p>",
         )
 
+    vuot: list[tuple[str, str]] = []
     da_noi, chua_dang_ky, da_noi_ig = await _tao_tai_khoan_tu_danh_sach(
-        chon, nguoi_bam, app_id=app_id, app_secret=app_secret)
+        chon, nguoi_bam, app_id=app_id, app_secret=app_secret, vuot_han_muc=vuot)
     dong = "".join("<li>" + _thoat(t) + "</li>" for t in da_noi)
 
     # Nói riêng số Instagram. Gộp vào "đã nối N Trang" thì người dùng không
@@ -833,9 +834,25 @@ async def meta_chon(
 
     return _trang_ket_qua(
         "Đã nối " + str(len(da_noi)) + " Trang",
-        "<ul>" + dong + "</ul>" + khoi_ig + canh_bao
+        "<ul>" + dong + "</ul>" + khoi_ig + canh_bao + _khoi_vuot_han_muc(vuot)
         + "<p>Quay lại dashboard, mục <b>Kết nối</b> để xem.</p>",
     )
+
+
+def _khoi_vuot_han_muc(vuot: list[tuple[str, str]]) -> str:
+    """
+    Khối HTML cho những tài khoản KHÔNG nối được vì gói đã đầy kênh.
+
+    Lý do nằm trong nhật ký sự kiện là chưa đủ: người bấm nút không đọc nhật
+    ký. "Đã nối 0 Trang" trơ trọi thì họ bấm lại mãi, trong khi việc phải làm
+    (tắt một kênh cũ, nâng gói) nằm sẵn trong câu báo của gói.
+    """
+    if not vuot:
+        return ""
+    ly_do = list(dict.fromkeys(cau for _, cau in vuot))     # cùng một lý do thì nói một lần
+    return ("<p><b>" + str(len(vuot)) + " tài khoản CHƯA nối vì gói đã đầy kênh:</b> "
+            + _thoat(", ".join(ten for ten, _ in vuot)) + "</p>"
+            + "".join("<p>" + _thoat(cau) + "</p>" for cau in ly_do))
 
 
 async def _noi_lai_tai_khoan_cu(
@@ -861,7 +878,6 @@ async def _noi_lai_tai_khoan_cu(
     cu = await repository.find_by_external(kenh, ma_ngoai)
     if cu is None:
         return False
-    await service.rotate_credentials(cu.id, credentials, actor=actor)
     mo_lai = {
         AccountStatus.REAUTH_REQUIRED,
         AccountStatus.DEGRADED,
@@ -872,6 +888,18 @@ async def _noi_lai_tai_khoan_cu(
     # không ai tick riêng, nên quyết định tắt nó được giữ.
     if kenh is Channel.FACEBOOK:
         mo_lai.add(AccountStatus.DISABLED)
+    if cu.status == AccountStatus.DISABLED and cu.status in mo_lai:
+        # Tài khoản ĐÃ TẮT không tính vào hạn mức kênh (`goi_cuoc.dang_dung`),
+        # nên bật nó lại là thêm một kênh đang dùng — hỏi hạn mức như lúc tạo
+        # mới. Thiếu chốt này thì tắt Trang → nối Trang khác cho đầy gói →
+        # tick lại Trang đã tắt là vượt gói. Hỏi TRƯỚC khi đổi credential: bị
+        # chặn thì không được để lại token mới trên một tài khoản vẫn tắt.
+        # Các trạng thái còn lại vốn đã nằm trong số đang dùng: nối lại chúng
+        # không thêm kênh nào, không hỏi.
+        from agent import goi_cuoc
+
+        await goi_cuoc.kiem_them_kenh()
+    await service.rotate_credentials(cu.id, credentials, actor=actor)
     if cu.status in mo_lai:
         await repository.update_status(cu.id, AccountStatus.ACTIVE, actor_id=actor.user_id)
     await ket_noi_tich_hop.ghi_lich_su(
@@ -902,16 +930,25 @@ async def _noi_instagram_cua_trang(
     *, trang: dict, service: ChannelAccountService, app_id: str | None,
     fb_creds: dict[str, str], actor: AccountActor, ten_nguoi: str,
     repository: PostgresAccountRepository, da_noi_ig: list[str],
+    vuot_han_muc: list[tuple[str, str]] | None = None,
 ) -> None:
-    """Instagram Business của Trang; lỗi ở đây chỉ ghi nhật ký, không chặn Trang kế tiếp."""
+    """
+    Instagram Business của Trang; lỗi ở đây chỉ ghi nhật ký, không chặn Trang kế tiếp.
+
+    Trừ MỘT lỗi: gói đã đầy kênh. Lỗi ấy người dùng tự sửa được (tắt kênh cũ,
+    nâng gói) nên còn được đưa vào `vuot_han_muc` để trang kết quả nói ra.
+    """
+    from agent.goi_cuoc import VuotHanMuc
     from agent.omnichannel.accounts.account_service import CreateAccountCommand
     from agent.omnichannel.accounts.accounts import Channel
     from agent.omnichannel.accounts.account_service import AccountAlreadyExists
     from agent import ket_noi_tich_hop
 
+    # Ngoài `try`: nhánh lỗi bên dưới cần tên này. `trang["name"]` đã được nơi
+    # gọi đọc khi tạo Trang, nên ở đây không còn gì để ném.
+    ten_ig = (trang.get("instagram_username")
+              or trang["name"]) + " (Instagram)"
     try:
-        ten_ig = (trang.get("instagram_username")
-                  or trang["name"]) + " (Instagram)"
         try:
             moi_ig = await service.create_account(
                 CreateAccountCommand(
@@ -947,6 +984,8 @@ async def _noi_instagram_cua_trang(
             trang=str(trang.get("name", ""))[:80],
             error=_mo_ta_loi(exc),
         )
+        if isinstance(exc, VuotHanMuc) and vuot_han_muc is not None:
+            vuot_han_muc.append((ten_ig, str(exc)))
 
 
 async def _bat_nhan_tin(trang: dict, *, repository: PostgresAccountRepository,
@@ -973,6 +1012,7 @@ async def _tao_tai_khoan_tu_danh_sach(
     *,
     app_id: str | None = None,
     app_secret: str | None = None,
+    vuot_han_muc: list[tuple[str, str]] | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
     """
     Tạo channel_account cho từng Trang, credential đi thẳng vào vault.
@@ -983,10 +1023,15 @@ async def _tao_tai_khoan_tu_danh_sach(
     Trả `(Trang đã nối, chưa đăng ký webhook, Instagram đã nối)`. Hai con số PHẢI tách rời: có token
     là gửi được tin đi, nhưng NHẬN tin còn cần đăng ký Trang vào webhook —
     một bước hoàn toàn khác, và hỏng thì không có dấu hiệu nào.
+
+    `vuot_han_muc`: nơi gọi đưa một danh sách rỗng vào để nhận `(tên, lý do)`
+    của từng tài khoản bị HẠN MỨC GÓI chặn. Là tham số chứ không phải phần tử
+    thứ tư của kết quả để mọi nơi đang nhận bộ ba không phải đổi theo.
     """
     from uuid import UUID
 
     from agent import ket_noi_tich_hop
+    from agent.goi_cuoc import VuotHanMuc
     from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
     from agent.omnichannel.accounts.account_service import AccountActor, AccountAlreadyExists, ChannelAccountService, CreateAccountCommand
     from agent.omnichannel.accounts.accounts import Channel
@@ -1066,6 +1111,7 @@ async def _tao_tai_khoan_tu_danh_sach(
                 await _noi_instagram_cua_trang(
                     trang=trang, service=service, app_id=app_id, fb_creds=fb_creds, actor=actor,
                     ten_nguoi=ten_nguoi, repository=repository, da_noi_ig=da_noi_ig,
+                    vuot_han_muc=vuot_han_muc,
                 )
 
             # Có tài khoản CHƯA phải là nhận được tin. Trang còn phải được
@@ -1089,4 +1135,8 @@ async def _tao_tai_khoan_tu_danh_sach(
                 trang=str(trang.get("name", ""))[:80],
                 error=_mo_ta_loi(exc),
             )
+            # Gói đã đầy kênh là lỗi người dùng TỰ SỬA được, nên phải tới
+            # được trang kết quả — không chỉ nằm trong nhật ký sự kiện.
+            if isinstance(exc, VuotHanMuc) and vuot_han_muc is not None:
+                vuot_han_muc.append((str(trang.get("name", "")), str(exc)))
     return ra, chua_dang_ky, da_noi_ig

@@ -136,8 +136,117 @@ def test_thieu_id_nguoi_gui_thi_bo_qua():
 
 
 def test_su_kien_rong_that_thi_bo_qua():
-    """Không chữ, không đính kèm — khác hẳn với 'chỉ có ảnh'."""
-    assert _ad().parse(_tin(text="")) is None
+    """
+    "Rỗng thật" là payload không nói nó là sự kiện gì và của ai — không có
+    hội thoại nào để đặt nó vào.
+
+    PHẠM VI CA NÀY ĐÃ THU HẸP CÓ CHỦ Ý. Trước đây nó ghim `parse()` trả None
+    cho `user_send_text` có người gửi mà không chữ, không đính kèm — và chính
+    nhánh ấy nuốt tin "Gửi vị trí" và nhãn dán chỉ có `id`. Phần đó nay do
+    `test_tin_khach_khong_doc_duoc_noi_dung_van_ra_mot_dong_chu` ngay dưới
+    canh, theo chiều NGƯỢC LẠI.
+    """
+    assert _ad().parse({}) is None
+    assert _ad().parse({"timestamp": "1735689600000", "message": {}}) is None
+
+
+def test_tin_khach_khong_doc_duoc_noi_dung_van_ra_mot_dong_chu():
+    """
+    Sự kiện đã thuộc nhóm tin của khách và có người gửi thì không có "rỗng
+    thật": hoặc khách gửi thứ ta chưa đọc được, hoặc tên trường trong payload
+    thật khác tên ta đoán (kênh này chưa đối chiếu với webhook thật). Cả hai
+    đều là tin CÓ khách đang chờ — bỏ là mất tin trong im lặng.
+    """
+    m = _ad().parse(_tin(text=""))
+    assert m is not None, "tin khách không đọc được nội dung bị đánh rơi"
+    assert m.text == "[Khách gửi một loại tin chưa đọc được]"
+    assert m.attachments == []
+
+
+def test_GUI_VI_TRI_khong_bi_danh_roi():
+    """
+    Khách bấm "Gửi vị trí": đính kèm chỉ có toạ độ, không có `url`. Bộ đọc
+    cũ chỉ giữ đính kèm có `url` nên tin này rơi — khách tưởng shop đã biết
+    địa chỉ giao hàng, shop không thấy gì.
+    """
+    p = _tin(su_kien="user_send_location", text="",
+             dinh_kem=[{"type": "location",
+                        "payload": {"coordinates": {"latitude": "10.7769",
+                                                    "longitude": "106.7009"}}}])
+    m = _ad().parse(p)
+    assert m is not None, "tin gửi vị trí bị đánh rơi"
+    assert m.text == "[Khách gửi vị trí: 10.7769, 106.7009]"
+    assert m.customer_ref == "u123"
+    assert m.meta["su_kien"] == "user_send_location"
+
+
+@pytest.mark.parametrize("tin_la", [
+    {},                                                    # không có gì
+    {"attachments": []},
+    {"attachments": [{"type": "location"}]},               # thiếu payload
+    {"attachments": [{"type": "location", "payload": None}]},
+    {"attachments": [{"type": "location", "payload": {"coordinates": None}}]},
+    {"attachments": [{"type": "location", "payload": {"coordinates": "10,106"}}]},
+    {"attachments": [{"type": "location",
+                      "payload": {"coordinates": {"latitude": "10.7"}}}]},
+    {"attachments": [{"type": "location",
+                      "payload": {"coordinates": {"latitude": {"x": 1},
+                                                  "longitude": [106.7]}}}]},
+    {"attachments": "khong-phai-danh-sach"},
+    {"attachments": ["khong-phai-dict", 7, None]},
+    {"attachments": {"type": "location"}},
+    "khong-phai-dict",
+    None,
+])
+def test_vi_tri_thieu_truong_van_ra_tin_chu_khong_nem(tin_la):
+    """
+    Hình dạng payload vị trí CHƯA đối chiếu với webhook thật của Zalo. Đoán
+    sai thì phải mất TOẠ ĐỘ chứ không được mất TIN, và không được ném: ném
+    ở đây là webhook trả 500, Zalo gửi lại mãi một tin không bao giờ vào.
+    """
+    p = _tin(su_kien="user_send_location", text="")
+    p["message"] = tin_la
+    m = _ad().parse(p)
+    assert m is not None, "thiếu trường mà đánh rơi luôn cả tin"
+    assert m.text.startswith("[Khách gửi vị trí") and m.text.endswith("]")
+    assert "None" not in m.text, "in chữ None ra cho người trực đọc"
+    assert "{" not in m.text and "[106" not in m.text, "in cả cấu trúc lạ ra thành toạ độ"
+
+
+def test_nhan_dan_chi_co_id_khong_bi_danh_roi():
+    p = _tin(su_kien="user_send_sticker", text="",
+             dinh_kem=[{"type": "sticker", "payload": {"id": "stk-1"}}])
+    m = _ad().parse(p)
+    assert m is not None, "nhãn dán chỉ có id bị đánh rơi"
+    assert m.text == "[Khách gửi nhãn dán]"
+    assert m.attachments == []
+
+
+def test_moi_su_kien_tin_khach_deu_ra_tin_du_khong_co_gi_doc_duoc():
+    """
+    Thêm một loại sự kiện vào `SU_KIEN_KHACH` mà quên chỗ đọc nội dung thì
+    ít nhất nó vẫn hiện trong hộp thư, và dòng chữ nói được đó là loại gì.
+    """
+    from agent.channels.zalo_oa import (CHU_THAY_THE, SU_KIEN_DINH_KEM,
+                                        SU_KIEN_KHACH)
+
+    for su_kien in sorted(SU_KIEN_KHACH):
+        m = _ad().parse(_tin(su_kien=su_kien, text=""))
+        assert m is not None, f"{su_kien}: tin khách bị đánh rơi"
+        assert m.text.startswith("[Khách gửi") and m.text.endswith("]"), su_kien
+    assert set(CHU_THAY_THE) >= SU_KIEN_DINH_KEM, (
+        "sự kiện đính kèm chưa có dòng chữ gọi tên loại tin: "
+        f"{sorted(SU_KIEN_DINH_KEM - set(CHU_THAY_THE))}")
+
+
+def test_co_chu_hay_co_dinh_kem_thi_KHONG_chen_chu_thay_the():
+    """Dòng thay thế chỉ dành cho tin không đọc được gì — không đè chữ thật."""
+    assert _ad().parse(_tin()).text == "cho em hỏi giá"
+    p = _tin(su_kien="user_send_sticker", text="",
+             dinh_kem=[{"type": "sticker",
+                        "payload": {"id": "s", "url": "https://cdn.zalo/s.png"}}])
+    m = _ad().parse(p)
+    assert m.text == "" and len(m.attachments) == 1
 
 
 def test_thoi_diem_doc_dung_mili_giay():

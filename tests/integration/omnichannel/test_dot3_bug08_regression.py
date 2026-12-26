@@ -111,6 +111,12 @@ def zalo_webhook_san(monkeypatch):
             })
             return state["account"]
 
+        async def update_status_tru_khi_da_tat(self, aid, status, *, actor_id):
+            # Như câu UPDATE thật: xét trạng thái HIỆN TẠI của kho lúc ghi.
+            if state["account"].status == AccountStatus.DISABLED:
+                return None
+            return await self.update_status(aid, status, actor_id=actor_id)
+
     class _Loader:
         async def load(self, _aid):
             return {"sidecar_secret": secret, "sidecar_url": "http://127.0.0.1:3210"}

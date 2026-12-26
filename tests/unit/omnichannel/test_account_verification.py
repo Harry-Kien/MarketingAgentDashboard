@@ -30,6 +30,13 @@ class _Repository:
         self.account = replace(self.account, status=status)
         return self.account
 
+    async def update_status_tru_khi_da_tat(self, account_id, status, *, actor_id):
+        # Như câu UPDATE thật: điều kiện xét trên trạng thái HIỆN TẠI của kho,
+        # không phải bản người gọi đã đọc từ trước.
+        if self.account.status == AccountStatus.DISABLED:
+            return None
+        return await self.update_status(account_id, status, actor_id=actor_id)
+
 
 class _Adapter:
     def __init__(self, result):
@@ -127,3 +134,110 @@ def test_goi_y_cua_chuong_dung_theo_kenh():
     assert "QR" in zalo
     assert tb.huong_dan_thong_bao("viec_qua_han", "whatsapp") == tb._HUONG_DAN["viec_qua_han"]
     assert tb.huong_dan_thong_bao("kenh_can_xac_thuc", None)      # không rõ kênh vẫn có lời
+
+
+# ------------------------------------------------ kênh ĐÃ TẮT thì vẫn tắt
+
+def _da_tat():
+    return replace(_account(), status=AccountStatus.DISABLED, external_account_id="page-123")
+
+
+def test_kiem_tra_ket_noi_KHONG_bat_lai_kenh_da_tat():
+    """
+    "Kiểm tra kết nối" là phép ĐO, không phải lệnh bật. Trước đây đo xong là
+    ghi luôn trạng thái mới: kênh quản trị đã tắt chạy lại sau một cú bấm, và
+    hạn mức gói vượt được bằng tắt A → tạo C → kiểm tra A (đường Bật thì có
+    hỏi hạn mức, đường này thì không).
+    """
+    account = _da_tat()
+    repository = _Repository(account)
+    verifier = NativeConnectionVerifier(
+        repository, lambda _a: _Adapter(ConnectionCheck(True, "provider.ok", "page-123", {})))
+
+    result = asyncio.run(verifier.verify(account.id, actor_id=uuid4()))
+
+    assert result.ok is True
+    assert repository.statuses == [], "kênh đã tắt bị bật lại bằng phép kiểm tra"
+    # Kết quả đo vẫn được ghi: lúc quản trị bấm Bật, `enable_account` đọc nó.
+    assert repository.health[-1][1]["status"] == AccountStatus.ACTIVE
+
+
+def test_kiem_tra_ket_noi_hong_cung_khong_doi_trang_thai_kenh_da_tat():
+    """`degraded`/`reauth_required` cũng là "không tắt" — vẫn tính vào hạn mức."""
+    account = _da_tat()
+    repository = _Repository(account)
+    verifier = NativeConnectionVerifier(
+        repository, lambda _a: _Adapter(ConnectionCheck(False, "provider.unauthorized", None, {})))
+
+    asyncio.run(verifier.verify(account.id, actor_id=uuid4()))
+
+    assert repository.statuses == []
+    assert repository.health[-1][1]["status"] == AccountStatus.REAUTH_REQUIRED
+
+
+def test_sidecar_bao_song_KHONG_bat_lai_tai_khoan_zalo_da_tat(monkeypatch):
+    """Nhịp `health` của sidecar chạy mỗi phút: nó không được là công tắc bật kênh."""
+    import json
+    from types import SimpleNamespace
+
+    from agent.api.integrations import zalo_personal_webhook as zw
+
+    account = replace(_da_tat(), channel=Channel.ZALO_PERSONAL)
+    repository = _Repository(account)
+
+    class _Loader:
+        async def load(self, account_id):
+            return {"sidecar_secret": "s" * 32}
+
+    class _Req:
+        url = SimpleNamespace(path="/webhook/native/zalo-personal/x")
+        headers: dict = {}
+
+        async def body(self):
+            return json.dumps({"event": "health",
+                               "data": {"status": "connected", "own_id": "page-123"}}).encode()
+
+    da_ghi_ket_noi_lai: list = []
+
+    async def _khong_ghi(*a, **k):
+        da_ghi_ket_noi_lai.append(k)
+        return True
+
+    monkeypatch.setattr(zw, "PostgresAccountRepository", lambda: repository)
+    monkeypatch.setattr(zw, "_vault_loader", lambda _r: _Loader())
+    monkeypatch.setattr(zw, "bo_sung_bi_mat_may_chu", lambda _kenh, c: c)
+    monkeypatch.setattr(zw, "verify_sidecar_callback", lambda *a: True)
+    monkeypatch.setattr(zw, "_ghi_su_kien_ket_noi_lai", _khong_ghi)
+    monkeypatch.setattr(zw.db, "_pool", None, raising=False)
+
+    kq = asyncio.run(zw.zalo_personal_callback(account.id, _Req(), SimpleNamespace()))
+
+    assert kq["ok"] is True
+    assert repository.statuses == [], "tài khoản Zalo đã tắt bị nhịp sức khoẻ bật lại"
+    # Nhật ký không được nói "đã kết nối lại, trạng thái active" cho một tài
+    # khoản vẫn đang tắt — người rà sự cố đọc nhật ký sẽ tin kênh đang chạy.
+    assert da_ghi_ket_noi_lai == [] and kq["reconnected_logged"] is False
+    assert repository.health[-1][1]["status"] == AccountStatus.ACTIVE
+
+
+def test_quan_tri_tat_kenh_GIUA_luc_dang_kiem_tra_thi_kenh_van_tat():
+    """
+    Phép kiểm gọi ra nhà cung cấp mất vài giây. Quản trị bấm Tắt trong lúc ấy:
+    bản tài khoản phép kiểm đang cầm vẫn ghi `pending`, và ghi kết quả theo
+    bản ấy là bật lại kênh vừa tắt. Chốt phải xét trạng thái lúc GHI.
+    """
+    account = _account()
+    repository = _Repository(account)
+
+    class _AdapterCham(_Adapter):
+        async def verify_connection(self):
+            repository.account = replace(repository.account, status=AccountStatus.DISABLED)
+            return self.result
+
+    adapter = _AdapterCham(ConnectionCheck(True, "provider.ok", "page-123", {}))
+    verifier = NativeConnectionVerifier(repository, lambda _a: adapter)
+
+    asyncio.run(verifier.verify(account.id, actor_id=uuid4()))
+
+    assert repository.account.status == AccountStatus.DISABLED
+    assert repository.statuses == []

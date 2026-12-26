@@ -150,12 +150,15 @@ async def bao_phien_hong(
             return False
         da_bao_lech.add(account_id)
     else:
-        if tk is None or tk.status == AccountStatus.REAUTH_REQUIRED:
+        # `DISABLED`: quản trị đã tắt tài khoản này. Ghi `reauth_required`
+        # đè lên là nó hết "tắt" — quay lại bảng kênh đang dùng và tính vào
+        # hạn mức gói mà không ai bấm Bật (đường Bật mới hỏi hạn mức).
+        if tk is None or tk.status in {AccountStatus.REAUTH_REQUIRED, AccountStatus.DISABLED}:
             return False
         await repository.record_health(
             account_id, status=AccountStatus.REAUTH_REQUIRED,
             code="zalo_personal.can_quet_lai", detail={"ly_do": str(ly_do)[:200]})
-        await repository.update_status(
+        await repository.update_status_tru_khi_da_tat(
             account_id, AccountStatus.REAUTH_REQUIRED, actor_id=SYSTEM_ACTOR_ID)
         from agent import db as _db
         if getattr(_db, "_pool", None) is not None:

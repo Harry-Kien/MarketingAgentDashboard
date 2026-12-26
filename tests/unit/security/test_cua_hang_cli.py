@@ -19,17 +19,22 @@ from scripts.deployment import cua_hang as ch
 
 
 class _Runner:
-    def __init__(self, danh_sach=None, pg_dump=b"PGDMP-gia", health="healthy"):
+    def __init__(self, danh_sach=None, pg_dump=b"PGDMP-gia", health="healthy",
+                 tar=b"TAR-gia", tar_ma=0):
         self.lenh: list[tuple[list[str], str | None]] = []
         self.danh_sach = danh_sach or []
         self.pg_dump = pg_dump
         self.health = health
+        self.tar, self.tar_ma = tar, tar_ma
 
     def __call__(self, lenh, *, dau_vao=None, cwd=None, nhi_phan=False):
         self.lenh.append((list(lenh), dau_vao))
         out: object = ""
         if "pg_dump" in lenh:
             out = self.pg_dump
+        elif "tar" in lenh and "run" in lenh:
+            # Volume dữ liệu: `docker run … tar -cf -` (xem `_sao_luu_du_lieu`).
+            return subprocess.CompletedProcess(lenh, self.tar_ma, self.tar, b"tar: loi doc volume")
         elif "inspect" in lenh:
             out = self.health + "\n"
         elif dau_vao and "json_agg" in dau_vao:
@@ -116,10 +121,27 @@ def test_trung_ma_hoac_ten_mien_bi_chan(tmp_path, monkeypatch):
     assert not any("CREATE ROLE" in (dv or "") for _, dv in r.lenh)
 
 
+def _co_cua_hang(goc, ma="shopa"):
+    """Thư mục cấu hình như `tao` để lại: `xoa` đọc image trong compose.yml để tar volume."""
+    noi = goc / "cua_hang" / ma
+    noi.mkdir(parents=True)
+    (noi / "compose.yml").write_text("services:\n  app:\n    image: cskh-app:latest\n",
+                                     encoding="utf-8")
+    return noi
+
+
+def _lenh_pha(r: _Runner) -> list[str]:
+    """Mọi lệnh KHÔNG hoàn tác được mà runner đã thấy: gỡ volume, xoá CSDL/role, đánh dấu đã xoá."""
+    ra = [" ".join(lenh) for lenh, _ in r.lenh if "down" in lenh]
+    ra += [dv for _, dv in r.lenh
+           if isinstance(dv, str) and ("DROP" in dv or "da_xoa'" in dv and "UPDATE" in dv)]
+    return ra
+
+
 def test_xoa_sao_luu_truoc_va_doi_xac_nhan(tmp_path):
     r = _Runner()
     m = ch.MatPhang(chay=r, goc=tmp_path)
-    (tmp_path / "cua_hang" / "shopa").mkdir(parents=True)
+    _co_cua_hang(tmp_path)
     with pytest.raises(ch.LoiCuaHang):
         m.xoa("shopa", "shopb")
     assert r.lenh == []
@@ -146,6 +168,45 @@ def test_sao_luu_rong_thi_khong_xoa(tmp_path):
     with pytest.raises(ch.LoiCuaHang):
         m.xoa("shopa", "shopa")
     assert not any(dv and "DROP" in dv for _, dv in r.lenh)
+
+
+@pytest.mark.parametrize("hong", ["tar_ma_khac_0", "tar_rong", "thieu_compose"])
+def test_xoa_dung_khi_sao_luu_volume_hong(tmp_path, hong):
+    """
+    Volume là nơi DUY NHẤT giữ ảnh khách gửi, tri thức, danh mục, phiên Zalo.
+    `sao_luu_day_du` cố ý không ném khi tar volume hỏng (bản CSDL vẫn đáng
+    giữ) — nhưng `xoa` chạy `down -v` ngay sau đó, nên ở đây "hỏng một nửa"
+    là mất vĩnh viễn nửa còn lại.
+    """
+    r = _Runner(tar_ma=1) if hong == "tar_ma_khac_0" else \
+        _Runner(tar=b"") if hong == "tar_rong" else _Runner()
+    m = ch.MatPhang(chay=r, goc=tmp_path)
+    noi = _co_cua_hang(tmp_path)
+    if hong == "thieu_compose":
+        (noi / "compose.yml").unlink()
+        (noi / ".env").write_text("WEBHOOK_SECRET=x\n", encoding="utf-8")
+
+    with pytest.raises(ch.LoiCuaHang, match="volume"):
+        m.xoa("shopa", "shopa")
+
+    assert any("pg_dump" in lenh for lenh, _ in r.lenh), "phải thử sao lưu trước đã"
+    assert _lenh_pha(r) == [], "sao lưu volume hỏng mà vẫn phát lệnh xoá"
+    assert noi.is_dir() and any(noi.iterdir()), "thư mục cấu hình phải còn nguyên"
+
+
+def test_xoa_tron_thi_van_xoa_du_ba_thu(tmp_path):
+    """Chiều ngược lại của ca trên: chốt mới không được biến `xoa` thành lệnh không bao giờ xoá."""
+    r = _Runner()
+    m = ch.MatPhang(chay=r, goc=tmp_path)
+    noi = _co_cua_hang(tmp_path)
+
+    m.xoa("shopa", "shopa")
+
+    pha = " | ".join(_lenh_pha(r))
+    assert "down -v" in pha and "DROP DATABASE IF EXISTS ch_shopa" in pha and "da_xoa" in pha
+    assert not noi.exists()
+    assert list((tmp_path / "sao_luu" / "shopa").glob("*-du-lieu.tar.cskh")), \
+        "bản volume phải nằm lại sau khi xoá"
 
 
 def test_caddy_co_header_bao_mat_va_gioi_han_body():

@@ -299,6 +299,53 @@ class PostgresAccountRepository:
                 )
         return _account_from_row(row)
 
+    async def update_status_tru_khi_da_tat(
+        self,
+        account_id: UUID,
+        status: AccountStatus,
+        *,
+        actor_id: UUID,
+    ) -> ChannelAccount | None:
+        """
+        Đổi trạng thái — TRỪ KHI tài khoản đang `disabled`. Trả None nếu không
+        đổi gì (đang tắt, hoặc không còn tài khoản ấy).
+
+        Dành cho mọi nơi KHÔNG phải người bấm Bật/Tắt: phép kiểm tra kết nối,
+        nhịp sức khoẻ của sidecar, vòng nhận tin, bộ giữ phiên. Tắt là quyết
+        định của quản trị; các nơi ấy chỉ đo, và `disabled` → trạng thái khác
+        là thêm một kênh đang dùng mà không qua chốt hạn mức gói của
+        `enable_account`.
+
+        Chốt nằm TRONG câu UPDATE chứ không phải một phép so ở nơi gọi: nơi
+        gọi đọc trạng thái rồi mới ghi, và "Kiểm tra kết nối" mất vài giây
+        gọi ra nhà cung cấp ở giữa — quản trị bấm Tắt trong lúc ấy là phép
+        kiểm ghi `active` đè lên, kênh vừa tắt chạy lại mà không lỗi nào.
+        """
+        async with self._pool_provider().acquire() as conn:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    """
+                    UPDATE channel_accounts
+                    SET status = $2, updated_at = now()
+                    WHERE id = $1 AND status <> 'disabled'
+                    RETURNING *
+                    """,
+                    account_id,
+                    status.value,
+                )
+                if row is None:
+                    return None
+                await conn.execute(
+                    """
+                    INSERT INTO events (kind, actor, ref_id, detail)
+                    VALUES ('channel_account.status_changed', $1, $2, $3)
+                    """,
+                    str(actor_id),
+                    account_id,
+                    {"status": status.value},
+                )
+        return _account_from_row(row)
+
     async def bind_external_identity(
         self,
         account_id: UUID,

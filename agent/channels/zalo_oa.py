@@ -77,8 +77,27 @@ SU_KIEN_KHACH = {
 # Sự kiện chỉ có tệp đính kèm, không có chữ. TÁCH RIÊNG CÓ CHỦ Ý: lỗi nghiêm
 # trọng nhất từng tìm ra trong repo này là bộ đọc webhook lặng lẽ bỏ tin chỉ
 # có ảnh — khách gửi ảnh vùng da rồi không ai trả lời, và không có gì báo.
-# Danh sách này để `parse()` không bao giờ trả None chỉ vì `text` rỗng.
+#
+# Hằng này từng được khai ra rồi KHÔNG AI DÙNG: `parse()` vẫn trả None khi
+# không có chữ lẫn đính kèm có `url`, nên "Gửi vị trí" (chỉ có toạ độ) và
+# nhãn dán chỉ có `id` rơi trong im lặng. Lời hứa nay nằm ở `CHU_THAY_THE`
+# bên dưới, và test canh mọi sự kiện ở đây đều có dòng chữ gọi tên nó.
 SU_KIEN_DINH_KEM = SU_KIEN_KHACH - {"user_send_text", "user_send_link"}
+
+# Dòng chữ đứng thay cho nội dung KHÔNG ĐỌC ĐƯỢC, cùng khuôn ngoặc vuông với
+# `agent/channels/telegram.py`. Bỏ lặng lẽ là khách chờ câu trả lời cho thứ
+# không ai nhìn thấy; có một dòng chữ thì người trực còn biết mà hỏi lại.
+# Gọi tên theo loại sự kiện để người trực biết phải hỏi lại cái gì.
+CHU_THAY_THE = {
+    "user_send_image": "[Khách gửi ảnh chưa đọc được]",
+    "user_send_gif": "[Khách gửi ảnh động chưa đọc được]",
+    "user_send_file": "[Khách gửi tệp chưa đọc được]",
+    "user_send_audio": "[Khách gửi tin thoại chưa đọc được]",
+    "user_send_video": "[Khách gửi video chưa đọc được]",
+    "user_send_sticker": "[Khách gửi nhãn dán]",
+    "user_send_location": "[Khách gửi vị trí — chưa đọc được toạ độ]",
+}
+CHU_THAY_THE_CHUNG = "[Khách gửi một loại tin chưa đọc được]"
 
 # Đổi token sớm hơn hạn một quãng. Làm mới đúng lúc hết hạn là canh một cuộc
 # đua mà mình chắc chắn thua: token chết giữa đường bay của request.
@@ -94,10 +113,8 @@ def _doc_dinh_kem(payload: dict) -> list[dict]:
     nên kênh nào trả khác là ảnh vỡ trên màn hình người trực.
     """
     ra = []
-    for a in ((payload.get("message") or {}).get("attachments") or []):
-        if not isinstance(a, dict):
-            continue
-        tep = a.get("payload") or {}
+    for a in _ds_dinh_kem(payload):
+        tep = _tu_dien(a.get("payload"))
         url = str(tep.get("url") or tep.get("thumbnail") or "")
         if not url:
             continue
@@ -109,6 +126,58 @@ def _doc_dinh_kem(payload: dict) -> list[dict]:
             "goc": url,
         })
     return ra
+
+
+def _tu_dien(gia_tri: Any) -> dict:
+    """
+    Giá trị nếu nó là dict, không thì dict rỗng.
+
+    Payload đến từ bên ngoài và tên trường của kênh này chưa đối chiếu với
+    webhook thật: một trường lẽ ra là object mà lại là chuỗi sẽ làm `.get`
+    ném, webhook trả 500, và Zalo gửi lại mãi một tin không bao giờ vào.
+    """
+    return gia_tri if isinstance(gia_tri, dict) else {}
+
+
+def _ds_dinh_kem(payload: dict) -> list[dict]:
+    """Các đính kèm có hình dạng đọc được; hình dạng lạ thì coi như không có."""
+    ds = _tu_dien(payload.get("message")).get("attachments")
+    if not isinstance(ds, list):
+        return []
+    return [a for a in ds if isinstance(a, dict)]
+
+
+def _la_toa_do(gia_tri: Any) -> bool:
+    if isinstance(gia_tri, bool):
+        return False
+    return isinstance(gia_tri, (int, float)) or (
+        isinstance(gia_tri, str) and bool(gia_tri.strip()))
+
+
+def _chu_thay_the(su_kien: str, payload: dict) -> str:
+    """
+    Dòng chữ cho một tin của khách mà không có chữ lẫn tệp đọc được.
+
+    TOẠ ĐỘ: HÌNH DẠNG ĐANG GIẢ ĐỊNH, CHƯA ĐỐI CHIẾU VỚI WEBHOOK THẬT. Mã
+    này coi sự kiện `user_send_location` mang
+    `message.attachments[].payload.coordinates` với `latitude`/`longitude`;
+    chưa có tin vị trí thật nào đi qua kênh này để xác nhận, và phải kiểm
+    lại khi có OA thật. Vì thế đọc theo kiểu chịu được thiếu trường: đoán
+    sai tên trường thì mất TOẠ ĐỘ (người trực hỏi lại được), không mất TIN.
+    """
+    if su_kien == "user_send_location":
+        for a in _ds_dinh_kem(payload):
+            tep = _tu_dien(a.get("payload"))
+            # Lui về chính `payload` khi không có `coordinates`: rẻ, và đỡ
+            # một cách đoán sai độ lồng của trường.
+            toa_do = _tu_dien(tep.get("coordinates")) or tep
+            vi_do, kinh_do = toa_do.get("latitude"), toa_do.get("longitude")
+            # Đủ CẢ HAI, và đều là số hoặc chuỗi, mới in: "10.7, None" hay
+            # một object lồng in thẳng ra trông như một toạ độ thật, và
+            # người trực sẽ chép nó cho bên giao hàng.
+            if _la_toa_do(vi_do) and _la_toa_do(kinh_do):
+                return f"[Khách gửi vị trí: {vi_do}, {kinh_do}]"
+    return CHU_THAY_THE.get(su_kien, CHU_THAY_THE_CHUNG)
 
 
 class ZaloOAAdapter(ChannelAdapter):
@@ -339,21 +408,31 @@ class ZaloOAAdapter(ChannelAdapter):
 
         KHÔNG lọc theo `text` rỗng. Tin chỉ có ảnh vẫn là tin — xem
         `SU_KIEN_DINH_KEM` ở đầu file để biết vì sao câu này quan trọng.
+
+        Chỉ còn HAI đường trả None: sự kiện không phải tin của khách (đã
+        xem, theo dõi, tin do chính OA gửi…) và thiếu `sender.id` — không
+        biết của ai thì không có hội thoại nào để đặt tin vào. Đường thứ
+        hai được webhook ghi nhật ký WARNING, vì nó là tin khách bị bỏ.
         """
         su_kien = str(payload.get("event_name") or "")
         if su_kien not in SU_KIEN_KHACH:
             return None
 
-        nguoi = payload.get("sender") or {}
+        nguoi = _tu_dien(payload.get("sender"))
         khach = str(nguoi.get("id") or "")
         if not khach:
             return None
 
-        tin = payload.get("message") or {}
+        tin = _tu_dien(payload.get("message"))
         text = str(tin.get("text") or "").strip()
         dinh_kem = _doc_dinh_kem(payload)
         if not text and not dinh_kem:
-            return None      # sự kiện rỗng thật, không phải tin
+            # Trước đây chỗ này `return None` với chú thích "sự kiện rỗng
+            # thật". Không có rỗng thật ở đây: sự kiện đã thuộc nhóm tin
+            # của khách và có người gửi, tức là có một người đang chờ. Vị
+            # trí (chỉ có toạ độ) và nhãn dán chỉ có `id` rơi đúng vào nhánh
+            # này và biến mất không một dòng nhật ký.
+            text = _chu_thay_the(su_kien, payload)
 
         # OA không có khái niệm "hội thoại" tách khỏi người gửi: mỗi khách là
         # một luồng. Dùng luôn id khách làm conversation_ref.
@@ -362,7 +441,7 @@ class ZaloOAAdapter(ChannelAdapter):
             channel=self.name,
             conversation_ref=khach,
             customer_ref=khach,
-            customer_name=str((payload.get("sender") or {}).get("name") or "") or "Khách",
+            customer_name=str(nguoi.get("name") or "") or "Khách",
             text=text,
             dedupe_key=f"{self.name}:{tin.get('msg_id') or payload.get('timestamp')}",
             received_at=_thoi_diem(payload.get("timestamp")),

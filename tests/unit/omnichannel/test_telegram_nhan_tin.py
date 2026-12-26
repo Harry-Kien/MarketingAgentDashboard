@@ -66,6 +66,13 @@ class _Kho:
     async def update_status(self, account_id, status, *, actor_id):
         self.trang_thai = status
 
+    async def update_status_tru_khi_da_tat(self, account_id, status, *, actor_id):
+        # Như câu UPDATE thật: xét trạng thái HIỆN TẠI của kho lúc ghi.
+        if self.trang_thai == AccountStatus.DISABLED:
+            return None
+        self.trang_thai = status
+        return await self.get(account_id)
+
 
 def _chay(adapter, kho=None, nhan=None, ghi_bo_tin=None):
     kho = kho or _Kho()
@@ -498,3 +505,31 @@ def test_vong_con_vo_ba_lan_lien_thi_tai_khoan_khong_con_xanh():
     asyncio.run(_chinh())
     assert len(da_bao) == 1 and da_bao[0][0] == a, "báo đúng một lần mỗi chuỗi vỡ"
     assert "RuntimeError" in da_bao[0][1]
+
+
+def test_token_hong_cua_tai_khoan_DA_TAT_khong_keo_no_ra_khoi_trang_thai_tat():
+    """
+    Vòng kéo còn chạy dở lúc quản trị bấm Tắt: token hỏng không được ghi
+    `reauth_required` đè lên `disabled` — đó là "không tắt", kênh quay lại
+    bảng đang dùng và tính vào hạn mức gói mà không ai bấm Bật.
+    """
+    ad = _Adapter([LoiTelegram(401, "Unauthorized")])
+    kho = _Kho(AccountStatus.DISABLED)
+    da_bao: list = []
+
+    async def _ghi(kind, **kw):
+        pass
+
+    async def _tao(account_id):
+        return ad
+
+    async def _bao(account_id, **kw):
+        da_bao.append(kw)
+
+    async def _chinh():
+        return await tg.nhan_mai(ACC, tao_adapter=_tao, kho=kho, nhan=None, ghi_nhat_ky=_ghi,
+                                 ngu=None, bao_can_xac_thuc=_bao)
+
+    assert asyncio.run(_chinh()) == "token_hong"
+    assert kho.trang_thai == AccountStatus.DISABLED
+    assert da_bao == [], "kênh đã tắt thì không rung chuông đòi xác thực lại"

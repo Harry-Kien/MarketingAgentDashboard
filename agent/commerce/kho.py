@@ -151,6 +151,28 @@ LY_DO_HOAN = frozenset({"huy_don", "hoan_hang", "erp_tu_choi"})
 LY_DO_GIU = frozenset({"ban", "sua_don"})
 
 
+async def _da_giu_rong(nguon: Any, ma_don: str, ma: str) -> int:
+    """
+    Số RÒNG một đơn đang giữ của một mã: `ban` cộng mọi dòng `sua_don`.
+
+    Đây là trần của mọi lần hoàn — cùng con số `tra_hang` trả về kho khi huỷ.
+    Ba chỗ nhập hàng hoàn từng tính riêng bằng tổng |`ban`| và bỏ qua
+    `sua_don`: đơn 3 chai sửa còn 1 (2 chai đã về kho lúc sửa) vẫn cho nhập
+    hoàn 3 — kho thừa 2 chai không có trên kệ; đơn 1 sửa lên 3 chỉ cho nhập
+    hoàn 1 — 2 chai có thật không vào lại được kho.
+
+    `nguon` là kết nối đang mở giao dịch hoặc chính module `db`: cả hai có
+    `fetchrow` cùng chữ ký, và chỗ gọi mới biết mình đang ở trong khoá nào.
+    Không bao giờ âm: sổ lệch tay cũng không được biến thành "còn được hoàn".
+    """
+    row = await nguon.fetchrow(
+        "SELECT COALESCE(-SUM(thay_doi), 0)::int AS n FROM kho_bien_dong "
+        "WHERE ma_don = $1 AND ma = $2 AND ly_do = ANY($3::text[])",
+        ma_don, ma, sorted(LY_DO_GIU),
+    )
+    return max(0, int((row or {}).get("n") or 0))
+
+
 async def dieu_chinh_theo_sua_don(ma_don: str, thay_doi: dict[str, int]) -> tuple[bool, str]:
     """
     Giữ thêm / trả bớt hàng khi một đơn ĐÃ GIỮ HÀNG được sửa số lượng.
@@ -335,17 +357,12 @@ async def _ket_qua_lan_nhap_truoc(
             "Khoá chống trùng đã được dùng cho sản phẩm hoặc đơn hàng khác.",
         )
     ton_cu = await conn.fetchrow("SELECT so_luong FROM ton_kho WHERE ma = $1", ma)
-    da_ban_cu = await conn.fetchrow(
-        "SELECT COALESCE(SUM(ABS(thay_doi)), 0) AS n FROM kho_bien_dong "
-        "WHERE ma_don = $1 AND ma = $2 AND ly_do = 'ban'",
-        ma_don_sach, ma,
-    )
+    ban_n = await _da_giu_rong(conn, ma_don_sach, ma)
     da_hoan_cu = await conn.fetchrow(
         "SELECT COALESCE(SUM(thay_doi), 0) AS n FROM kho_bien_dong "
         "WHERE ma_don = $1 AND ma = $2 AND ly_do = ANY($3::text[])",
         ma_don_sach, ma, ly_do_tinh,
     )
-    ban_n = int((da_ban_cu or {}).get("n") or 0)
     hoan_n = int((da_hoan_cu or {}).get("n") or 0)
     return {
         "ma": ma,
@@ -363,13 +380,14 @@ async def _ket_qua_lan_nhap_truoc(
 async def _con_duoc_hoan(
     *, conn: Any, ma_don_sach: str, ma: str, ly_do_tinh: list[str], so_luong: int,
 ) -> tuple[int, int]:
-    """Tổng hoàn không bao giờ vượt tổng đã bán của đơn; trả (đã bán, đã hoàn)."""
-    ban_row = await conn.fetchrow(
-        "SELECT COALESCE(SUM(ABS(thay_doi)), 0) AS n FROM kho_bien_dong "
-        "WHERE ma_don = $1 AND ma = $2 AND ly_do = 'ban'",
-        ma_don_sach, ma,
-    )
-    da_ban = int((ban_row or {}).get("n") or 0)
+    """
+    Tổng hoàn không bao giờ vượt số RÒNG đơn đang giữ; trả (đang giữ, đã hoàn).
+
+    "Đang giữ" chứ không phải "đã bán lúc lên đơn": đơn sửa số lượng rồi thì
+    con số lúc lên đơn không còn nói hàng nào đang ở ngoài kho — xem
+    `_da_giu_rong`.
+    """
+    da_ban = await _da_giu_rong(conn, ma_don_sach, ma)
     if da_ban <= 0:
         raise LoiNhapHangHoan(
             409,
@@ -459,7 +477,8 @@ async def nhap_hang_hoan(
         `tra_hang()` để tuần tự hoá mọi thao tác hoàn tồn đồng thời.
       - Chống nhập lặp khi retry theo `khoa_chong_trung` (cả hoàn một phần).
       - Chỉ cho nhập từ đơn đủ điều kiện hoàn hàng và sản phẩm có xuất bán trên đơn.
-      - Tổng hoàn (`huy_don` + `hoan_hang` + `erp_tu_choi`) không vượt quá tổng đã bán.
+      - Tổng hoàn (`huy_don` + `hoan_hang` + `erp_tu_choi`) không vượt quá số RÒNG
+        đơn đang giữ (`ban` + `sua_don`, xem `_da_giu_rong`).
       - Ghi nhận tiến độ kèm `bien_dong_id` vào công việc kiểm tra hàng hoàn nếu có.
     """
     # pyrefly: ignore[unnecessary-type-conversion]
@@ -635,17 +654,14 @@ async def thong_tin_nhap_hoan(ma: str, ma_don: str) -> dict:
         }
 
     hop_le, ly_do_tu_choi = _don_du_dieu_kien_nhap_hoan(dict(don))
-    ban_row = await db.fetchrow(
-        "SELECT COALESCE(SUM(ABS(thay_doi)), 0) AS n FROM kho_bien_dong "
-        "WHERE ma_don = $1 AND ma = $2 AND ly_do = 'ban'",
-        ma_don_sach, ma_sach,
-    )
+    # Cùng một hàm với lúc ghi (`_con_duoc_hoan`): màn hình báo "còn 3" mà
+    # bấm nhập thì bị 409 "còn 1" là người kho không biết tin con số nào.
+    da_ban = await _da_giu_rong(db, ma_don_sach, ma_sach)
     hoan_row = await db.fetchrow(
         "SELECT COALESCE(SUM(thay_doi), 0) AS n FROM kho_bien_dong "
         "WHERE ma_don = $1 AND ma = $2 AND ly_do = ANY($3::text[])",
         ma_don_sach, ma_sach, sorted(LY_DO_HOAN),
     )
-    da_ban = int((ban_row or {}).get("n") or 0)
     da_hoan = int((hoan_row or {}).get("n") or 0)
     con_lai = max(0, da_ban - da_hoan)
 

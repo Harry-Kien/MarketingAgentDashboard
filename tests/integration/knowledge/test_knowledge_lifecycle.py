@@ -532,3 +532,158 @@ def test_api_rbac_draft_publish_history_and_probe(
         assert hit["version_id"] == body["version_id"]
         assert hit["chunk_id"]
 
+
+# =====================================================================
+#  Tài liệu đã lưu trữ: dashboard không được mở lại
+# =====================================================================
+#
+# Bản không cần Postgres (kết nối giả, kể cả ca "lưu trữ chen vào sau bước kiểm
+# phạm vi") nằm ở tests/unit/knowledge/test_tai_lieu_luu_tru.py. Ở đây là cùng
+# kịch bản trên CSDL thật, đo bằng đúng thứ khách chịu hậu quả: `probe`.
+
+def test_dashboard_khong_mo_lai_duoc_tai_lieu_da_luu_tru(
+    csdl_kiem_thu: str, monkeypatch: pytest.MonkeyPatch
+):
+    """
+    A đang mở "Sửa nháp" tài liệu X; B lưu trữ X vì chính sách đã sai; A bấm
+    "Lưu nháp". Trước đây X quay về `published` và bản đã xuất bản CŨ lại làm
+    căn cứ trả lời khách, trong khi giao diện báo "chưa dùng cho tới khi
+    Publish". Xuất bản và rollback cũng mở lại y như vậy.
+    """
+    account_id = uuid4()
+    user_id = uuid4()
+    app = FastAPI()
+    app.include_router(tri_thuc_api.router)
+    app.dependency_overrides[nguoi_da_dang_nhap] = lambda: nguoi_thu(
+        "cau_hinh.doc", "cau_hinh.sua", id=user_id, ten="nhan-vien-a"
+    )
+    monkeypatch.setattr(rag, "embed", _fake_vectors)
+
+    @app.on_event("startup")
+    async def startup():
+        db._pool = await asyncpg.create_pool(
+            csdl_kiem_thu, min_size=1, max_size=4, init=_codec
+        )
+        async with db._pool.acquire() as conn:
+            await conn.execute(SCHEMA.read_text(encoding="utf-8"))
+            await apply_all(conn)
+            await conn.execute(
+                """
+                INSERT INTO nguoi_dung (
+                    id, ten_dang_nhap, mat_khau_bam, ho_ten, vai_tro
+                ) VALUES ($1,'kb-luu-tru','x','KB Luu Tru','nhan_vien')
+                """,
+                user_id,
+            )
+            await conn.execute(
+                """
+                INSERT INTO channel_accounts (
+                    id, channel, display_name, external_account_id, status
+                ) VALUES ($1,'webchat','KB Luu Tru',$2,'active')
+                """,
+                account_id,
+                f"kb-luu-tru-{uuid4()}",
+            )
+            await conn.execute(
+                """
+                INSERT INTO account_memberships (account_id,user_id,role)
+                VALUES ($1,$2,'manager')
+                """,
+                account_id,
+                user_id,
+            )
+
+    @app.on_event("shutdown")
+    async def shutdown():
+        if db._pool is not None:
+            await db._pool.close()
+            db._pool = None
+
+    tk = {"account_id": str(account_id)}
+    with TestClient(app) as client:
+        tao = client.post("/api/knowledge", json={
+            **tk, "title": "Doi tra",
+            "text": "luu_tru_ban_cu Doi tra trong ba muoi ngay ke tu khi nhan hang.",
+        })
+        assert tao.status_code == 201, tao.text
+        ma = tao.json()["document_id"]
+        v1 = tao.json()["version_id"]
+        assert client.post(
+            f"/api/knowledge/{ma}/publish", json={**tk, "version_id": v1}
+        ).status_code == 200
+        nhap = client.put(f"/api/knowledge/{ma}/draft", json={
+            **tk, "title": "Doi tra",
+            "text": "luu_tru_ban_nhap Doi tra trong bay ngay ke tu khi nhan hang.",
+        })
+        assert nhap.status_code == 200, nhap.text
+        v2 = nhap.json()["version_id"]
+
+        def hoi() -> list:
+            r = client.post("/api/knowledge/probe", json={**tk, "question": "luu_tru_ban_cu"})
+            assert r.status_code == 200, r.text
+            return r.json()["hits"]
+
+        assert hoi(), "bản đã xuất bản phải đang được dùng trước khi lưu trữ"
+        assert client.delete(f"/api/knowledge/{ma}", params=tk).status_code == 200
+        assert hoi() == []
+
+        luu = client.put(f"/api/knowledge/{ma}/draft", json={
+            **tk, "title": "Doi tra",
+            "text": "luu_tru_ban_muon A bam Luu nhap sau khi B da luu tru tai lieu.",
+        })
+        xuat = client.post(f"/api/knowledge/{ma}/publish", json={**tk, "version_id": v2})
+        lui = client.post(f"/api/knowledge/{ma}/rollback", json={**tk, "version_id": v1})
+
+        for tra in (luu, xuat, lui):
+            assert tra.status_code == 409, tra.text
+            assert "lưu trữ" in tra.json()["detail"]
+        chi_tiet = client.get(f"/api/knowledge/{ma}", params=tk).json()
+        assert chi_tiet["lifecycle_status"] == "archived"
+        assert chi_tiet["published_version_id"] == v1
+        assert "luu_tru_ban_nhap" in chi_tiet["draft_content"], "bản nháp bị ghi đè dù đã từ chối"
+        phien_ban = client.get(f"/api/knowledge/{ma}/versions", params=tk).json()
+        assert [(p["version"], p["status"]) for p in phien_ban] == [(2, "draft"), (1, "published")]
+        assert hoi() == [], "bản cũ quay lại làm căn cứ trả lời khách"
+
+
+def test_goi_ky_nang_nap_lai_van_mo_lai_tai_lieu_da_luu_tru(
+    csdl_kiem_thu: str, monkeypatch: pytest.MonkeyPatch
+):
+    """
+    Đường mở lại CÓ CHỦ Ý: `goi._nap_tai_lieu` lưu trữ bản cũ theo tiền tố rồi
+    `ingest` lại cùng `source`. Chốt của dashboard mà lan sang đây là cài lại
+    gói xong agent không có tài liệu, còn dashboard vẫn hiện gói "đang bật".
+    """
+    async def run():
+        pool, _, _ = await _prepare(csdl_kiem_thu)
+        previous = db._pool
+        db._pool = pool
+        monkeypatch.setattr(rag, "embed", _fake_vectors)
+        try:
+            await rag.ingest(
+                "[goi] Huong dan", "goi:mo-lai:00",
+                "goi_mo_lai_v1 Huong dan tu van da nhay cam ban dau tien.",
+            )
+            da_go = await rag.xoa_nguon("goi:mo-lai:")
+            khi_go = await rag.retrieve("goi_mo_lai_v1", min_score=0)
+            await rag.ingest(
+                "[goi] Huong dan", "goi:mo-lai:00",
+                "goi_mo_lai_v2 Huong dan tu van da nhay cam ban cap nhat.",
+            )
+            doc = await _row(
+                pool,
+                "SELECT lifecycle_status, count(*) OVER () AS so_tai_lieu "
+                "FROM documents WHERE source='goi:mo-lai:00'",
+            )
+            sau = await rag.retrieve("goi_mo_lai_v2", min_score=0)
+            return da_go, khi_go, doc, sau
+        finally:
+            db._pool = previous
+            await pool.close()
+
+    da_go, khi_go, doc, sau = asyncio.run(run())
+    assert da_go == 1
+    assert khi_go == []
+    assert doc["lifecycle_status"] == "published"
+    assert doc["so_tai_lieu"] == 1, "nạp lại sinh tài liệu trùng thay vì mở lại bản cũ"
+    assert sau and sau[0].version == 2

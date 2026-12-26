@@ -72,9 +72,30 @@ async def xet_tin_nhan_vien(conversation_id: UUID, loai: str = "chu") -> QuyetDi
             return QuyetDinhGui(False, ly_do=(
                 "Trả lời riêng một bình luận chỉ gửi được chữ. Nhắn chữ trước; "
                 "khách trả lời lại thì thành tin nhắn thường, gửi ảnh được."))
+        # CHỈ ĐẾM TIN ĐÃ HOẶC ĐANG CÓ THỂ TỚI KHÁCH.
+        #
+        # Bản trước đếm mọi tin chiều ra, kể cả tin `dead`. Token của Trang
+        # hết hạn làm tin trả lời riêng đầu tiên chết trong outbox; nối lại
+        # Trang rồi gõ lại thì nhận 409 "đã được trả lời riêng" — cho một
+        # bình luận khách chưa nhận được chữ nào, trong khi lượt trả lời
+        # riêng duy nhất Meta cho vẫn còn nguyên.
+        #
+        # Loại theo danh sách ĐEN chứ không liệt kê trạng thái được tính:
+        # `queued` (đang chờ / chờ thử lại — outbox ánh xạ `retry` về đây),
+        # `sending`, `sent`, `delivered`, `read` đều PHẢI chặn, và một trạng
+        # thái thêm sau này mà chưa ai xét cũng chặn theo. Sai về phía chặn
+        # là một lỗi 409 người trực thấy ngay; sai về phía cho qua là hai
+        # tin vào outbox, Meta nhận tin đầu rồi giết tin sau.
+        #
+        #   dead / cancelled / failed   chưa bao giờ tới khách
+        #   draft                       bản nháp chưa ai duyệt — đếm nó là
+        #                               chặn luôn chính việc duyệt bản nháp
+        #                               ấy (đường duyệt cũng hỏi hàm này)
         da = await db.fetchrow(
             "SELECT count(*) AS da_gui FROM messages WHERE conversation_id = $1 "
-            "AND direction = 'outbound'", conversation_id)
+            "AND direction = 'outbound' "
+            "AND delivery_status NOT IN ('draft', 'failed', 'dead', 'cancelled')",
+            conversation_id)
         if da and da["da_gui"]:
             return QuyetDinhGui(False, ly_do=(
                 "Bình luận này đã được trả lời riêng — Facebook chỉ cho một lần. "

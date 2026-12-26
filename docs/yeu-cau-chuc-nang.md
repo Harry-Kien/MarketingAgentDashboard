@@ -196,7 +196,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 5.7 | Phòng thử mô phỏng công cụ ghi (không gọi thật); công cụ ghi đã cho phép chỉ gọi thật ở chế độ Tự động | Đạt | `test_thu_nghiem_mcp::test_ghi_trong_sandbox_khong_goi_that`<br>`test_thu_nghiem_mcp::test_ghi_da_cho_phep_thi_goi_that` |
 | 5.8 | Tải tệp Word, PDF, Excel, .txt, .md lên kho tri thức: tách chữ cho người soát rồi mới lưu nháp và xuất bản; đọc thiếu thì nói rõ, không đọc được thì từ chối *PDF quét ảnh chưa đọc được (chưa có nhận dạng chữ); bảng trong PDF có thể bị tách rời, vì vậy nên dùng Word hoặc Excel.* | Đạt | `test_tach_tep_api::test_tra_noi_dung_de_xem_truoc_ma_khong_luu_khong_embedding`<br>`test_tach_tep::test_pdf_co_trang_khong_chu_thi_neu_dich_danh_trang`<br>`test_tach_tep::test_xlsx_bo_cot_gia_ton_va_liet_ke_da_bo`<br>`test_tai_tep_trinh_duyet::test_tai_tep_soat_luu_nhap_roi_xuat_ban` |
 
-Test canh nêu tên: **19**; các tệp test ấy (9 tệp) có tổng **133** hàm test.
+Test canh nêu tên: **19**; các tệp test ấy (9 tệp) có tổng **137** hàm test.
 
 **Nơi hiện thực**
 
@@ -833,7 +833,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **470+** tệp test, **5000+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **480+** tệp test, **5200+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -841,7 +841,7 @@ Toàn repo: **470+** tệp test, **5000+** hàm test (đếm `def test_` bằng 
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 102 |
-| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 133 |
+| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 137 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 141 |
@@ -857,7 +857,7 @@ Toàn repo: **470+** tệp test, **5000+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 61 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 685 |
+| Phi chức năng (Phần B) | 40 | 696 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

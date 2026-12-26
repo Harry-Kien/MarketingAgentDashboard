@@ -484,8 +484,13 @@ def test_khong_con_duong_tu_sinh_viec_khi_chuyen_giao():
     nhanh = inspect.getsource(tu_dong.chay_tin_khach)
     nhanh = nhanh[nhanh.index('loai == "chuyen_nguoi"'):]
     assert "bao_ai_chuyen_giao(" in nhanh and "_tao_viec(" not in nhanh
-    # Năm chỗ chuyển giao của handle_inbound + tin nhóm.
-    assert inspect.getsource(xu_ly_tin_vao).count("bao_ai_chuyen_giao(") == 5
+    # Các chỗ chuyển giao của handle_inbound: AI tắt/bị chặn, khách đòi gặp
+    # người, ảnh không kèm chữ, cuối lượt AI, tin nhóm — và từ 26.12.2026 thêm
+    # BÌNH LUẬN và tin `standby`. Hai đường sau trước đó chỉ đổi cờ mà không
+    # báo ai (và không ghi `conversation.escalated`, nên SLA chuyển giao không
+    # mở lượt). Con số chỉ được TĂNG khi thêm đường chuyển giao mới; giảm là
+    # có một đường thôi báo nhân viên.
+    assert inspect.getsource(xu_ly_tin_vao).count("bao_ai_chuyen_giao(") == 7
 
 
 def test_ban_nhap_cho_duyet_thi_bao():

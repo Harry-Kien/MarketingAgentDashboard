@@ -46,8 +46,10 @@ TRANG_PDF_TOI_DA = 300
 KY_TU_TOI_DA = 200_000
 # Khớp TOI_THIEU của form nạp tài liệu (`DocBody.text`).
 KY_TU_TOI_THIEU = 20
-# Bằng `size` của `rag.chunk_text`: hàm ấy chỉ cắt ở dòng trống, nên một đoạn
-# dài hơn thế thành MỘT chunk và model embedding lặng lẽ bỏ phần quá hạn token.
+# Bằng `size` của `rag.chunk_text`. Hàm ấy nay tự cắt đoạn dài bằng cùng phép
+# cắt (để đường dán tay và đồng bộ Google cũng được bảo vệ); cắt trước ở đây
+# để bản xem trước trên form cho thấy đúng các đoạn sẽ vào kho. Hai nơi phải
+# cùng ngưỡng — có test canh (`test_chia_doan.py`).
 DOAN_TOI_DA = 900
 # Trần của `DocBody.item_codes` và của ô nhập trên form.
 MA_HANG_TOI_DA = 200

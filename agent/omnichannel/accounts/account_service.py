@@ -128,8 +128,6 @@ class ChannelAccountService:
         display_name = command.display_name.strip()
         if not display_name:
             raise ValueError("tên hiển thị tài khoản không được để trống")
-        from agent import goi_cuoc
-        await goi_cuoc.kiem_them_kenh()
         account_id = uuid4()
         external_id = (command.external_account_id or "").strip()
         if external_id:
@@ -143,6 +141,13 @@ class ChannelAccountService:
             # Provider ID thường chỉ có sau OAuth/QR. Placeholder theo UUID
             # cho phép tạo nhiều connection session mà vẫn giữ unique index.
             external_id = f"pending:{account_id}"
+        # Hạn mức gói kiểm SAU khi biết đây là tài khoản MỚI. Luồng đăng nhập
+        # Meta bắt `AccountAlreadyExists` để rẽ sang nối lại tài khoản cũ —
+        # việc không thêm kênh nào. Kiểm trước thì cửa hàng đã đầy kênh nhận
+        # `VuotHanMuc` thay cho lỗi trùng, và không nối lại được chính Trang
+        # của mình (trang kết quả báo "Đã nối 0 Trang" không lý do).
+        from agent import goi_cuoc
+        await goi_cuoc.kiem_them_kenh()
         account = ChannelAccount(
             id=account_id,
             channel=command.channel,
@@ -196,6 +201,14 @@ class ChannelAccountService:
         # BUG-TB-04: không đánh đồng thao tác bật tài khoản với xác thực kết nối thành công.
         if account.status in {AccountStatus.REAUTH_REQUIRED, AccountStatus.DEGRADED}:
             return account
+        # Kênh đã tắt KHÔNG tính vào hạn mức gói (`goi_cuoc.dang_dung`), nên
+        # bật lại nó là thêm một kênh — phải hỏi hạn mức như lúc tạo mới.
+        # Không hỏi là có đường vượt gói: tắt A, tạo C, bật lại A. Kênh đang
+        # chờ kích hoạt thì đã được đếm lúc tạo, không hỏi lần nữa; kênh cũ
+        # (`is_legacy`) không nằm trong phép đếm nên cũng không hỏi.
+        if account.status == AccountStatus.DISABLED and not account.is_legacy:
+            from agent import goi_cuoc
+            await goi_cuoc.kiem_them_kenh()
         target_status = AccountStatus.ACTIVE
         latest_health = getattr(self._repository, "latest_health", None)
         if account.status == AccountStatus.DISABLED and latest_health is not None:

@@ -426,3 +426,31 @@ def test_chi_dung_gia_tri_thuoc_bo_trang_thai_noi_bo():
             f"{tu_cu} là từ vựng CŨ trước migration 0007. Bộ hiện tại là "
             f"{[s.value for s in InternalShippingStatus]}"
         )
+
+
+def test_don_co_van_don_cua_hang_van_chuyen_khong_bi_vong_erp_ghi_de(monkeypatch):
+    """
+    Đơn đã có mã vận đơn thì HÃNG VẬN CHUYỂN là nguồn sự thật về giao hàng.
+
+    Phiếu giao bên ERP chuyển "To Bill" ngay lúc kho bàn giao cho hãng, và
+    vòng nền ghi `delivered` bằng một câu UPDATE trơn — không đổi trạng thái
+    đơn, không gửi tin cảm ơn. Tới khi webhook `delivered` THẬT của hãng về,
+    chốt chống lặp ở `shipping/service.py` thấy trạng thái đã là `delivered`
+    nên bỏ qua: đơn kẹt `da_chot` mãi, AI báo "đã giao" khi hàng còn trên
+    đường, đổi/trả không nhập hoàn được.
+    """
+    import asyncio
+
+    from agent import db
+    from agent.erp.vong_dong_bo import PostgresKhoDon
+
+    cau = {}
+
+    async def fetch_gia(sql, *tham_so):
+        cau["sql"] = " ".join(sql.split())
+        return []
+
+    monkeypatch.setattr(db, "fetch", fetch_gia)
+    asyncio.run(PostgresKhoDon().don_da_day())
+    assert "ma_van_don IS NULL" in cau["sql"], (
+        "vòng ERP đang kéo trạng thái giao cho cả đơn đã có vận đơn của hãng")

@@ -163,6 +163,24 @@ def _muc_khach_cho(kq: dict) -> dict | None:
     return None
 
 
+def _khach_dang_cho(muc: dict | None) -> bool | None:
+    """
+    Có khách bị bỏ quên không — hoặc `None` khi lượt này KHÔNG ĐẾM ĐƯỢC.
+
+    Ba đáp án chứ không phải hai, và đó là cả vấn đề: gộp "không biết" vào
+    "không có" là đường dẫn tới câu "Đã xử lý hết khách chờ" lúc hết giờ
+    làm. Xem ghi chú "KHÔNG ĐẾM KHÁC ĐẾM ĐƯỢC 0" trong `kiem_mot_lan()`.
+    """
+    if muc is None or muc.get("ngoai_gio"):
+        return None
+    trang_thai = muc.get("trang_thai")
+    if trang_thai == suc_khoe.CANH_BAO:
+        return True
+    if trang_thai == suc_khoe.TOT:
+        return False
+    return None      # `hong`: câu truy vấn đếm không chạy được
+
+
 async def bao_dong(chi_tiet: str, *, tieu_de: str = "Cảnh báo hệ thống",
                    muc_do: str = "canh_bao") -> None:
     """
@@ -302,8 +320,24 @@ async def kiem_mot_lan() -> dict:
     #
     # Nên nó có đường riêng, với trạng thái riêng — và vẫn giữ đúng luật
     # của cả module này: CHỈ BÁO KHI ĐỔI, không báo mỗi lượt kiểm.
+    #
+    # "KHÔNG ĐẾM" KHÁC "ĐẾM ĐƯỢC 0"
+    # -----------------------------
+    # Bản trước coi mọi thứ không phải `canh_bao` là "hết khách chờ". Ngoài
+    # giờ trực phép kiểm cố ý không đếm (trả `tot`, cờ `ngoai_gio`), nên cứ
+    # tới giờ đóng cửa là canh gác gửi "Đã xử lý hết khách chờ" trong khi
+    # khách vẫn ngồi đó — rồi sáng hôm sau báo lại chính nhóm khách ấy như
+    # thể mới. Xanh giả gửi thẳng vào điện thoại người trực.
+    #
+    # Lượt không đếm được thì KHÔNG kết luận gì và GIỮ NGUYÊN trạng thái đã
+    # nhớ: sáng ra còn khách thì im (đã báo rồi), hết khách thật thì báo
+    # xong đúng một lần, khách mới chờ từ trong đêm thì báo như thường.
+    # Cùng lý do cho lượt phép kiểm hỏng (CSDL lỗi) hay vắng mặt: không
+    # biết còn bao nhiêu khách không phải là không còn khách.
     muc = _muc_khach_cho(kq)
-    cho_nay = bool(muc and muc.get("trang_thai") == suc_khoe.CANH_BAO)
+    cho_nay = _khach_dang_cho(muc)
+    if cho_nay is None:
+        return kq
     if cho_nay and not _cho_truoc:
         await _bao("khach_cho", "Có khách đang chờ người",
                    (muc or {}).get("ghi_chu", ""), kq)

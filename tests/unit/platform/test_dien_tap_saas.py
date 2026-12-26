@@ -56,3 +56,19 @@ def test_dien_tap_chi_nghe_127_0_0_1(monkeypatch):
     monkeypatch.setattr(dt, "dien_tap", lambda: thay.update(dt.os.environ))
     assert dt.main() == 0
     assert _cong_caddy(thay) == ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+
+
+def test_dien_tap_du_moi_kenh_khach_nhan_tin():
+    """Thêm một kênh mới mà quên diễn tập thì CI vẫn xanh trong khi kênh ấy chưa từng chạy thật."""
+    from agent.omnichannel.accounts.accounts import Channel
+    from scripts.development.dien_tap_kenh import KENH
+
+    # Zalo cá nhân: cần điện thoại quét QR, không máy nào giả được.
+    ngoai_le = {"zalo_personal", "webchat"}
+    can = {c.value for c in Channel if not c.name.startswith("LEGACY_")} - ngoai_le
+    assert {k.ten for k in KENH} == can
+
+
+def test_ci_chay_bo_cai_vps():
+    ci = (GOC / ".github" / "workflows" / "kiem-thu.yml").read_text(encoding="utf-8")
+    assert "bash /srv/cskh/trien_khai/cai_vps.sh" in ci

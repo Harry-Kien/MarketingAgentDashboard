@@ -472,7 +472,7 @@ Test canh nêu tên: **15**; các tệp test ấy (3 tệp) có tổng **55** h�
 
 **Trạng thái: Đạt**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 14 — Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông (**đạt**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 14 — Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông (**đạt**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|
@@ -665,7 +665,7 @@ Test canh nêu tên: **22**; các tệp test ấy (3 tệp) có tổng **36** h�
 
 **Trạng thái: Đạt**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, tiến độ, kết quả, lịch sử, chuông (**đạt**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân task, quản lý task và thông báo nội bộ (**đạt**); kịch bản 21 — Hệ thống giao việc: phân công theo ca trực, chuyển việc, kết quả, lịch sử, chuông (**đạt**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|

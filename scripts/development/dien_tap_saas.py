@@ -141,6 +141,29 @@ def dang_nhap(t: Trinh, mat_khau: str) -> int:
                  {"ten_dang_nhap": "quantri", "mat_khau": mat_khau})[0]
 
 
+def dung_lop_nen() -> None:
+    """
+    Dựng Postgres + Caddy; CHỈ thử lại khi cổng của máy đang bận.
+
+    Máy CI thỉnh thoảng có chương trình khác giữ cổng 443 vài giây — không phải
+    lỗi của hệ thống này. In ra ai giữ cổng để lần sau còn biết đường tìm.
+    """
+    lan_cuoi = 6
+    for lan in range(1, lan_cuoi + 1):
+        kq = subprocess.run(["docker", "compose", "-f", "trien_khai/docker-compose.nen.yml",
+                             "--env-file", "trien_khai/.env.nen", "up", "-d"], cwd=ch.GOC,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if not kq.returncode:
+            return
+        if "address already in use" not in kq.stderr or lan == lan_cuoi:
+            raise SystemExit(f"HỎNG: dựng lớp nền\n{kq.stderr[-3000:]}")
+        if shutil.which("ss"):
+            giu = subprocess.run(["ss", "-Hanp", "( sport = :80 or sport = :443 )"],
+                                 capture_output=True, text=True).stdout
+            print(f"cổng 80/443 đang bận (lần {lan}), thử lại:\n{giu}", flush=True)
+        time.sleep(5)
+
+
 def dien_tap() -> None:
     a, b = CUA_HANG
     cli = (sys.executable, "-m", "scripts.deployment.cua_hang")
@@ -150,8 +173,7 @@ def dien_tap() -> None:
     dat("dựng image app và sidecar từ Dockerfile", True)
 
     lenh(*cli, "khoi_tao")
-    lenh("docker", "compose", "-f", "trien_khai/docker-compose.nen.yml",
-         "--env-file", "trien_khai/.env.nen", "up", "-d")
+    dung_lop_nen()
     dat("lớp nền Postgres + Caddy", bool(cho(lambda: suc_khoe(ch.PG) == "healthy")),
         suc_khoe(ch.PG))
     lenh(*cli, "cong", "bat", "--ten-mien", CONG)

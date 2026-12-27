@@ -71,3 +71,27 @@ async def execute_retention_dry_run(
     repository: PostgresRetentionRepository = Depends(get_retention_repository),
 ):
     return await _call(repository.execute_dry_run(job_id, actor_id=_actor(user)))
+
+
+@router.post("/jobs/{job_id}/continue-pending")
+async def continue_pending_retention_job(
+    job_id: UUID,
+    user: dict = Depends(can_quyen("khach.xoa")),
+):
+    """Tiếp tục xử lý và hoàn tất phiếu xóa `status = 'running'` còn chờ từ Phase 1 hoặc sau khi ERPNext phục hồi (`PDPL`)."""
+    from agent.security import du_lieu_ca_nhan
+
+    try:
+        return await du_lieu_ca_nhan.tiep_tuc_hoan_tat_phieu_xoa_treo(
+            job_id,
+            actor=str(user.get("ten_dang_nhap") or user.get("id") or "system"),
+            actor_user=user,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except du_lieu_ca_nhan.ConNghiaVuChuaHoanTat as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc

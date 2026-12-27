@@ -708,11 +708,19 @@ async def _ghep_ho_so_khach(
     """Trí nhớ về khách vào khối BIẾN ĐỘNG của ngữ cảnh; che trước khi ghép."""
     # Quét lời khách TRƯỚC khi dựng ngữ cảnh, để điều vừa nói có mặt
     # ngay trong lượt này chứ không phải chờ tới lượt sau.
+    # `conversation_id` đi kèm để hồ sơ gắn đúng khách của HỘI THOẠI này
+    # (Customer 360): cùng một `customer_ref` có thể đã được gộp/tách liên hệ.
     await _ghi_ho_so(
-        ho_so_khach.tu_tin_nhan(customer_ref, channel, question),
+        ho_so_khach.tu_tin_nhan(
+            customer_ref, channel, question, conversation_id=conversation_id
+        ),
         conversation_id, "tu_tin_nhan",
     )
-    if (ngu_canh_khach := await ho_so_khach.lam_ngu_canh(customer_ref, channel)):
+    if (
+        ngu_canh_khach := await ho_so_khach.lam_ngu_canh(
+            customer_ref, channel, conversation_id=conversation_id
+        )
+    ):
         # Hồ sơ khách là dữ liệu CỦA KHÁCH: che. Tài liệu cửa hàng thì
         # KHÔNG — hotline, số tài khoản của shop mà thành [SĐT_1] là model
         # có thể lấy số của shop điền vào khach_sdt.
@@ -1156,12 +1164,10 @@ async def _vong_lap_mo_hinh(
                 # đồng nào và quan trọng hơn: không bịa nổi, vì agent chỉ gọi
                 # goi_y_san_pham(loai_da="da dầu") khi khách đã nói điều đó.
                 if customer_ref:
-                    await _ghi_ho_so(
-                        ho_so_khach.tu_tool(
-                            customer_ref, channel, call["name"], tham_so or {}, ket_qua=out,
-                        ),
-                        conversation_id, "tu_tool",
-                    )
+                    await _ghi_ho_so(ho_so_khach.tu_tool(
+                        customer_ref, channel, call["name"], tham_so or {}, ket_qua=out,
+                        conversation_id=conversation_id,
+                    ), conversation_id, "tu_tool")
 
                 # Đoạn agent TỰ tra được phải nhập vào cùng một rổ căn cứ với
                 # đoạn tra sẵn đầu lượt. Không nhập thì `sources` thiếu trích

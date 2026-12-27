@@ -170,12 +170,9 @@ def test_khong_cho_nao_quyet_dinh_quyen_bang_cot_vai_tro():
 #   - WP-CM-06 (M6): doi_tra.doc, doi_tra.tao, doi_tra.duyet
 # Khi từng WP gắn xong route tương ứng, gỡ mã quyền khỏi tập này để chốt bắt quyền chết.
 QUYEN_CHUA_DUNG: set[str] = {
-    "kho.mo_khoa",
-    "don.duyet",
     "van_chuyen.doc",
     "van_chuyen.tao",
     "van_chuyen.huy",
-    "van_chuyen.ban_giao",
     "doi_tra.doc",
     "doi_tra.tao",
     "doi_tra.duyet",

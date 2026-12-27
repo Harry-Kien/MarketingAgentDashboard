@@ -14,6 +14,14 @@ from agent.shipping.mock import MockShippingProvider
 
 _PROVIDERS: dict[str, BaseShippingProvider] = {}
 
+# Tên hãng hiện cho người. Nằm ở đây (không ở `service`) để các mô-đun lá —
+# `sau_cap_nhat`, `doi_soat` — dùng được mà không nhập ngược `service`.
+NHAN_HANG_VAN_CHUYEN: dict[str, str] = {
+    "ghn": "Giao Hàng Nhanh (GHN)",
+    "ghtk": "Giao Hàng Tiết Kiệm (GHTK)",
+    "none": "Không sử dụng dịch vụ vận chuyển",
+}
+
 
 def get_provider(name: str | None = None) -> BaseShippingProvider:
     global _PROVIDERS

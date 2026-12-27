@@ -35,6 +35,9 @@ DAI = {"ma": "K2", "ten": "Kem tẩy lông vùng kín", "gia": 220000, "ton_kho"
 HAI_MON_HOA = [TOAN_THAN, NHAY_CAM]
 TEN_NGAN_LA_CHUOI_CON = [DAI, NGAN]          # món khớp chính xác KHÔNG đứng đầu
 
+# Mã chặn công cụ lên đơn của AI khi ERPNext là nguồn duy nhất (mục 4).
+MA_CHAN_SINGLE_SOR = "AI_ORDER_TOOL_AWAITING_WP_CM_10"
+
 
 def chay(coro):
     return asyncio.run(coro)
@@ -266,7 +269,10 @@ def test_tep_kho_bao_thieu_thi_don_bi_xoa_va_ly_do_toi_tay_model(len_don):
     assert any("DELETE FROM orders" in s for s in len_don["xoa"])
 
 
-@pytest.mark.parametrize("loai", ["erpnext", "odoo", " ERPNext "])
+# Từ lượt gộp KN05.2: ERPNext KHÔNG còn đi đường này (xem mục 4 bên dưới) —
+# công cụ lên đơn của AI đóng trước khi hỏi tồn. Đường "ERP ngoài đọc tồn sống"
+# của main vì thế chỉ còn chạy ở `odoo`; viết hoa/khoảng trắng vẫn phải nhận ra.
+@pytest.mark.parametrize("loai", ["odoo", " Odoo "])
 def test_erp_ngoai_van_doc_ton_song_truoc_khi_ghi(len_don, monkeypatch, loai):
     monkeypatch.setattr(settings, "erp_loai", loai)
     len_don["ban_duoc"] = 0
@@ -277,10 +283,15 @@ def test_erp_ngoai_van_doc_ton_song_truoc_khi_ghi(len_don, monkeypatch, loai):
 
 
 def test_erp_ngoai_khong_tra_duoc_ton_van_chuyen_nguoi(len_don, monkeypatch):
-    monkeypatch.setattr(settings, "erp_loai", "erpnext")
+    # `odoo` chứ không `erpnext`: ở ERPNext công cụ bị chặn TRƯỚC khi hỏi tồn và
+    # cũng trả `can_chuyen_nhan_vien`, nên test này sẽ xanh mà không hề chạm
+    # nhánh "cổng không trả được tồn" nó mang tên. `hoi_erp` chứng minh đã chạm.
+    monkeypatch.setattr(settings, "erp_loai", "odoo")
     len_don["ban_duoc"] = None
     kq = chay(tools._tao_don_hang(_don(TOAN_THAN["ten"]), HAI_MON_HOA, uuid.uuid4()))
+    assert len_don["hoi_erp"] == ["KTL01"]
     assert kq["tao_duoc"] is False and kq["can_chuyen_nhan_vien"] is True
+    assert kq.get("ma_loi") != MA_CHAN_SINGLE_SOR
     assert len_don["luu"] == []
 
 
@@ -331,7 +342,7 @@ def test_goi_y_o_che_do_tep_de_xuat_noi_that_la_chua_kiem_ton(len_don, monkeypat
     monkeypatch.setattr(uy_quyen, "tao_de_xuat", tao_de_xuat)
     monkeypatch.setattr(agent_bat, "bao_dam_ai_con_bat", con_bat)
     quyet = uy_quyen.QuyetDinh("tao_don", "goi_y", "tu_dong", "Chế độ AI đang là Gợi ý")
-    for loai, mong in (("tep", "chưa kiểm"), ("erpnext", "đọc sống")):
+    for loai, mong in (("tep", "chưa kiểm"), ("odoo", "đọc sống")):
         de_xuat.clear()
         monkeypatch.setattr(settings, "erp_loai", loai)
         kq = chay(tools._tao_don_hang(_don(NHAY_CAM["ten"]), HAI_MON_HOA, uuid.uuid4(), quyet))
@@ -339,3 +350,81 @@ def test_goi_y_o_che_do_tep_de_xuat_noi_that_la_chua_kiem_ton(len_don, monkeypat
         nguon = " | ".join(f"{n['ten']} {n['chi_tiet']}" for n in de_xuat[0]["can_cu"]["nguon"])
         assert mong in nguon.lower(), (loai, nguon)
     assert len_don["luu"] == [] and len_don["giu"] == []
+
+
+# ══ 4 · ERPNext là nguồn duy nhất: công cụ lên đơn của AI ĐÓNG ═══════════
+#
+# Quyết định của chủ dự án ở lượt gộp KN05.2: kho PostgreSQL là mặc định; khi
+# cửa hàng dùng ERPNext thì đơn phải đi qua báo giá + lệnh bền mà AI chưa được
+# nối vào. Đường cũ (giữ hàng ở bảng `ton_kho`, chốt bằng một cờ xác nhận) vì
+# thế phải đóng TRƯỚC mọi chốt khác — và đóng thì phải có người nhận việc.
+
+
+def _khong_cham_gi(hop: dict) -> None:
+    assert hop["hoi_erp"] == [], "đã bị chặn mà vẫn gọi ERP hỏi tồn"
+    assert hop["luu"] == [], "đã bị chặn mà vẫn ghi đơn"
+    assert hop["giu"] == [], "đã bị chặn mà vẫn trừ kho PostgreSQL"
+    assert hop["xoa"] == [], "đã bị chặn mà vẫn chạy SQL trên bảng đơn"
+
+
+@pytest.mark.parametrize("loai", ["erpnext", " ERPNext "])
+def test_erpnext_ai_khong_len_don_va_phai_chuyen_nguoi(len_don, monkeypatch, loai):
+    monkeypatch.setattr(settings, "erp_loai", loai)
+    kq = chay(tools._tao_don_hang(_don(NHAY_CAM["ten"]), HAI_MON_HOA, uuid.uuid4()))
+    assert kq["tao_duoc"] is False and kq["bi_chan"] is True
+    assert kq["ma_loi"] == MA_CHAN_SINGLE_SOR
+    _khong_cham_gi(len_don)
+    # Chặn mà không ai nhận là hỏng im lặng: khách vừa gật chốt, đơn không có,
+    # hội thoại không tới tay ai. Cờ này là thứ vòng công cụ trong `agent.py`
+    # đọc để chuyển người THẬT (lưới `cong_cu_yeu_cau`) — không trông vào việc
+    # model nghe lời `ghi_chu_cho_agent`.
+    assert kq["can_chuyen_nhan_vien"] is True
+    assert "KHÔNG nói đã chốt" in kq["ghi_chu_cho_agent"]
+    # Và lý do chặn không được tính là "đã tra ra số liệu" để nâng độ tin cậy.
+    assert _co_du_lieu_that(kq) is False
+
+
+def test_erpnext_chan_ca_khi_khach_chua_xac_nhan_va_ca_duong_thi_hanh(len_don, monkeypatch):
+    """
+    Chốt đứng ĐẦU hàm: không được có lối nào lọt xuống giữ hàng PostgreSQL —
+    kể cả đường thi hành đề xuất đã duyệt (`ep_da_chot`), thứ bỏ qua ngưỡng.
+    """
+    monkeypatch.setattr(settings, "erp_loai", "erpnext")
+    chua_gat = _don(NHAY_CAM["ten"])
+    chua_gat["khach_da_xac_nhan"] = False
+    for kq in (
+        chay(tools._tao_don_hang(chua_gat, HAI_MON_HOA, uuid.uuid4())),
+        chay(tools._tao_don_hang(_don(NHAY_CAM["ten"]), HAI_MON_HOA, uuid.uuid4(),
+                                 ep_da_chot=True, nguon_thuc_thi="phe_duyet_de_xuat_ai")),
+    ):
+        assert kq["ma_loi"] == MA_CHAN_SINGLE_SOR and kq["can_chuyen_nhan_vien"] is True, kq
+    _khong_cham_gi(len_don)
+
+
+def test_erpnext_che_do_goi_y_khong_tao_de_xuat_len_don(len_don, monkeypatch):
+    """
+    Đề xuất "lên đơn" ở ERPNext là thẻ không ai thi hành được (đường thi hành
+    cũng bị khoá): tạo ra nó là hứa với người duyệt một nút Duyệt chết.
+    """
+    de_xuat: list[dict] = []
+
+    async def tao_de_xuat(**kw):
+        de_xuat.append(kw)
+        return uuid.uuid4(), True
+
+    monkeypatch.setattr(uy_quyen, "tao_de_xuat", tao_de_xuat)
+    monkeypatch.setattr(settings, "erp_loai", "erpnext")
+    quyet = uy_quyen.QuyetDinh("tao_don", "goi_y", "tu_dong", "Chế độ AI đang là Gợi ý")
+    kq = chay(tools._tao_don_hang(_don(NHAY_CAM["ten"]), HAI_MON_HOA, uuid.uuid4(), quyet))
+    assert kq["ma_loi"] == MA_CHAN_SINGLE_SOR and kq["can_chuyen_nhan_vien"] is True
+    assert not kq.get("da_de_xuat") and de_xuat == []
+    _khong_cham_gi(len_don)
+
+
+def test_chot_single_sor_khong_lan_sang_che_do_mac_dinh(len_don, monkeypatch):
+    """Chiều ngược: `tep`/`odoo` không được dính chốt của ERPNext."""
+    for loai in ("tep", "odoo", "", None):
+        monkeypatch.setattr(settings, "erp_loai", loai)
+        assert tools._chan_tao_don_single_sor() is None, loai
+        kq = chay(tools._tao_don_hang(_don(NHAY_CAM["ten"]), HAI_MON_HOA, uuid.uuid4()))
+        assert kq["tao_duoc"] is True and "ma_loi" not in kq, (loai, kq)

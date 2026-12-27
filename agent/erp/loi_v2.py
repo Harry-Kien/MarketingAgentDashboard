@@ -126,6 +126,22 @@ _ANH_XA_MA_LOI_CU_THE: dict[str, PhanLoaiLoiERP] = {
     "STOCK_HOLD_NOT_ACTIVE": PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
     "NO_ACTIVE_HOLD": PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
     "HOLD_RELEASE_INVARIANT_NOT_RESTORED": PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+    "STALE_STOCKTAKE_EVIDENCE": PhanLoaiLoiERP.REVISION_HOAC_TRANG_THAI_XUNG_DOT,
+    # Dữ liệu đầu vào / định giá kho / phí vận chuyển không hợp lệ (WP-CM-08)
+    "VALUATION_RATE_REQUIRED": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "ZERO_VALUATION_REQUIRES_REASON": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_VALUATION_RATE": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_STOCK_QTY": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_COUNTED_QTY": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "NEGATIVE_COUNTED_QTY": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_VERIFIED_COUNTED_QTY": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_RETURN_QTY": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_ITEM_QTY": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_SHIPPING_FEE": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "SHIPPING_DISCOUNT_EXCEEDS_FEE": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "INVALID_PREPAID_AMOUNT": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "RETURN_GOODS_VIA_STOCK_ENTRY_FORBIDDEN": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
+    "STOCKTAKE_EVIDENCE_REQUIRED": PhanLoaiLoiERP.DU_LIEU_KHONG_HOP_LE,
     # Idempotency / request hash mismatch
     "IDEMPOTENCY_PAYLOAD_MISMATCH": PhanLoaiLoiERP.IDEMPOTENCY_XUNG_DOT,
     "CLIENT_REQUEST_HASH_MISMATCH": PhanLoaiLoiERP.IDEMPOTENCY_XUNG_DOT,
@@ -547,18 +563,24 @@ def kiem_va_boc_phan_hoi_erp(
     ma_loi, thong_diep = _boc_thong_diep_frappe(goi, status)
     exc_type = str(goi.get("exc_type") or "").strip()
 
-    # ĐẶC BIỆT (Mục 3.6 / TI-F06): Phân biệt tường minh HTTP 409 ĐÃ COMMIT Stock Hold với 409 rollback!
-    tx_committed = bool(inner_dict.get("tx_committed", False))
-    tx_rolled_back = bool(inner_dict.get("tx_rolled_back", not tx_committed and status < 500))
-
-    if (
-        status == 409
-        and tx_committed
-        and (
-            ma_loi == "STOCKTAKE_BELOW_RESERVED_HOLD_APPLIED"
-            or inner_dict.get("hold_active") is True
-        )
-    ):
+    # ĐẶC BIỆT (Mục 3.6 / TI-F06 / V05):
+    # - Tuyệt đối KHÔNG kết luận rollback hay commit chỉ dựa trên HTTP status code (vd: 409).
+    # - Lưu ý thực tế từ `cskh_commerce.inventory_rpc._fail(..., do_rollback=False)`: các lỗi
+    #   validate đầu vào TRƯỚC khi mở giao dịch ghi cũng trả `"tx_committed": not do_rollback == True`
+    #   dù chưa hề ghi bất kỳ side effect nào vào MariaDB.
+    # - Vì vậy, lỗi nghiệp vụ có side effect đã commit thật sự phải đồng thời có `tx_committed = True`
+    #   VÀ bằng chứng side effect tường minh (`STOCKTAKE_BELOW_RESERVED_HOLD_APPLIED`, `hold_active=True`,
+    #   `side_effect_committed=True`, `event_name` hoặc `committed_doc_name`), bất kể mã HTTP là 409 hay mã khác.
+    raw_tx_committed = bool(inner_dict.get("tx_committed", False))
+    co_bang_chung_side_effect = (
+        ma_loi == "STOCKTAKE_BELOW_RESERVED_HOLD_APPLIED"
+        or inner_dict.get("hold_active") is True
+        or inner_dict.get("side_effect_committed") is True
+        or bool(inner_dict.get("event_name"))
+        or bool(inner_dict.get("committed_doc_name"))
+    )
+    tx_committed = raw_tx_committed and co_bang_chung_side_effect
+    if tx_committed:
         raise LoiStockHoldDaCommitERP(
             thong_diep,
             ma_loi=ma_loi or "STOCKTAKE_BELOW_RESERVED_HOLD_APPLIED",
@@ -570,6 +592,32 @@ def kiem_va_boc_phan_hoi_erp(
     phan_loai = _suy_phan_loai_tu_ma_va_http(
         ma_loi, exc_type, status, la_thao_tac_ghi=la_thao_tac_ghi
     )
+
+    if "tx_rolled_back" in inner_dict and raw_tx_committed and not co_bang_chung_side_effect:
+        # Phản hồi `_fail(..., do_rollback=False)` ở bước kiểm tra đầu vào trước TX:
+        # chưa ghi dữ liệu nào lên ERPNext nên an toàn tương đương rollback xác định.
+        tx_rolled_back = (
+            phan_loai
+            not in (
+                PhanLoaiLoiERP.CHUA_XAC_DINH_TIMEOUT,
+                PhanLoaiLoiERP.LOI_KET_NOI_HOAC_HE_THONG,
+            )
+            and 400 <= status < 500
+            and status not in (408, 429)
+        )
+    elif "tx_rolled_back" in inner_dict:
+        tx_rolled_back = bool(inner_dict.get("tx_rolled_back")) and not tx_committed
+    else:
+        tx_rolled_back = (
+            not tx_committed
+            and phan_loai
+            not in (
+                PhanLoaiLoiERP.CHUA_XAC_DINH_TIMEOUT,
+                PhanLoaiLoiERP.LOI_KET_NOI_HOAC_HE_THONG,
+            )
+            and 400 <= status < 500
+            and status not in (408, 429)
+        )
 
     if phan_loai == PhanLoaiLoiERP.CHUA_XAC_DINH_TIMEOUT:
         raise LoiChuaXacDinhKetQuaERP(

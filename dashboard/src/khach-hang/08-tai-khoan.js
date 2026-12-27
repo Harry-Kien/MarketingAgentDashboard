@@ -171,7 +171,10 @@ function _xoaDuLieuNhayCam() {
   if (state.stream) { state.stream.close(); state.stream = null; }
   if (typeof dhState !== "undefined") { dhState.openId = null; dhState.detail = null; }
   if (typeof cvx !== "undefined") { cvx.moId = null; cvx.chiTiet = null; }
-  ["#convlist", "#convdetail", "#contactlist", "#contactdetail", "#orders", "#orderDetail",
+  if (typeof window.khoXoaPhienUi === "function") window.khoXoaPhienUi();
+  if (typeof window.dhXoaPhienUi === "function") window.dhXoaPhienUi();
+  ["#convlist", "#convdetail", "#contactlist", "#contactdetail", "#orders", "#orderDetail", "#dhBannerDoiSoat",
+    "#khoCards", "#khoRows", "#khoSo", "#khoBannerDoiSoat",
     "#cvxDs", "#cvxCt", "#docs", "#events", "#chuongDs"].forEach((sel) => {
       const el = $(sel);
       if (el) el.innerHTML = "";
@@ -182,6 +185,69 @@ function _xoaDuLieuNhayCam() {
 
 // Dashboard đọc PII khách hàng và gửi tin nhân danh doanh nghiệp. Không
 // vẽ gì cho tới khi biết chắc có phiên hợp lệ.
+const _ACC_SVG = (d, s = 15, c = "") =>
+  `<svg${c ? ` class="${c}"` : ""} width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+function _nhanVaiTroTaiKhoan(nguoi) {
+  // Lấy tên vai trò thực tế từ bảng RBAC (`vai_tro_ten`), không tin cột di sản `vai_tro`.
+  if (Array.isArray(nguoi?.vai_tro_ten)) {
+    return nguoi.vai_tro_ten.length ? nguoi.vai_tro_ten.join(", ") : "Chưa phân quyền";
+  }
+  if (nguoi?.vai_tro === "quan_tri") return "Quản trị";
+  if (nguoi?.vai_tro === "nhan_vien") return "Nhân viên";
+  return String(nguoi?.vai_tro || "—");
+}
+
+let _daGanMenuTaiKhoan = false;
+function _ganSuKienTaiKhoan() {
+  if (_daGanMenuTaiKhoan) return;
+  _daGanMenuTaiKhoan = true;
+  document.addEventListener("click", async (e) => {
+    if (e.target.closest("#railTaiKhoanNut")) {
+      if ($("#railTaiKhoanMenu")?.hidden) _moMenuTaiKhoan(e.detail === 0 ? "first" : null);
+      else _dongMenuTaiKhoan(e.detail === 0);
+      return;
+    }
+    if (e.target.closest("#doimk")) {
+      e.preventDefault(); _dongMenuTaiKhoan();
+      $("#mkerr").textContent = ""; $("#congMk").classList.remove("is-off");
+      $("#mkform").mat_khau_cu.focus(); return;
+    }
+    if (e.target.closest("#logout")) {
+      e.preventDefault(); _dongMenuTaiKhoan();
+      try { await api("/dang-xuat", { method: "POST" }); } catch { /* vẫn dọn phiên client */ }
+      _xoaDuLieuNhayCam();
+      if (typeof _tatLichSuKhiDangXuat === "function") _tatLichSuKhiDangXuat();
+      location.replace(location.pathname + location.search); return;
+    }
+    if (e.target.closest("#haibuoc") || !e.target.closest("#rail-nguoi")) _dongMenuTaiKhoan();
+  });
+}
+
+function _capNhatChanTaiKhoan(nguoi) {
+  const nhan = $("#rail-nguoi");
+  if (!nhan || !nguoi) return;
+  if (!$("#railTaiKhoanNut")) {
+    nhan.innerHTML =
+      `<div class="rail-acc__menu" id="railTaiKhoanMenu" role="menu" aria-label="Tài khoản" tabindex="-1" hidden>`
+      + `<button type="button" class="rail-acc__item" id="doimk" role="menuitem">${_ACC_SVG('<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>')}<span>Đổi mật khẩu</span></button>`
+      + `<button type="button" class="rail-acc__item" id="haibuoc" role="menuitem">${_ACC_SVG('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>')}<span>Bảo mật 2 bước</span></button>`
+      + `<div class="rail-acc__sep" role="separator"></div>`
+      + `<button type="button" class="rail-acc__item rail-acc__item--danger" id="logout" role="menuitem">${_ACC_SVG('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>')}<span>Đăng xuất</span></button>`
+      + `</div><button type="button" class="rail-acc__trigger" id="railTaiKhoanNut" aria-haspopup="menu" aria-expanded="false" aria-controls="railTaiKhoanMenu">`
+      + `<span class="rail-acc__avatar" aria-hidden="true">${_ACC_SVG('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>', 16)}</span>`
+      + `<span class="rail-acc__info"><span class="rail-acc__name" id="railTaiKhoanTen"></span><span class="rail-acc__role" id="railTaiKhoanVai"></span></span>`
+      + `${_ACC_SVG('<path d="m18 15-6-6-6 6"/>', 15, "rail-acc__chev")}</button>`;
+    _ganSuKienTaiKhoan();
+  }
+  const ten = nguoi.ten_dang_nhap || nguoi.ho_ten || "Tài khoản";
+  const hoTen = nguoi.ho_ten || "", vai = _nhanVaiTroTaiKhoan(nguoi);
+  const elTen = $("#railTaiKhoanTen"), elVai = $("#railTaiKhoanVai"), nut = $("#railTaiKhoanNut");
+  if (elTen && elTen.textContent !== ten) elTen.textContent = ten;
+  if (elVai && elVai.textContent !== vai) elVai.textContent = vai;
+  if (nut) nut.title = hoTen && hoTen !== ten ? `${ten} (${hoTen}) · ${vai}` : `${ten} · ${vai}`;
+}
+
 async function kiemPhien() {
   try {
     const nguoi = await api("/toi");
@@ -194,29 +260,10 @@ async function kiemPhien() {
     // Không dựng dashboard — chỉ hộp đặt mật khẩu mới (24c-nhan-su-vai-tro.js).
     if (nguoi.phai_doi_mat_khau) { nsvBatDoiMatKhau(); return false; }
     $("#cong").classList.add("is-off");
-    const nhan = $("#rail-nguoi");
-    if (nhan) nhan.innerHTML =
-      `${esc(nguoi.ho_ten || nguoi.ten_dang_nhap)}`
-      + ` · <a href="#" id="doimk" style="color:inherit">đổi mật khẩu</a>`
-      + ` · <a href="#" id="haibuoc" style="color:inherit">bảo mật 2 bước</a>`
-      + ` · <a href="#" id="logout" style="color:inherit">thoát</a>`;
-    const doi = $("#doimk");
-    if (doi) doi.addEventListener("click", (e) => {
-      e.preventDefault();
-      $("#mkerr").textContent = "";
-      $("#congMk").classList.remove("is-off");
-      $("#mkform").mat_khau_cu.focus();
-    });
-    const out = $("#logout");
-    if (out) out.addEventListener("click", async (e) => {
-      e.preventDefault();
-      try { await api("/dang-xuat", { method: "POST" }); } catch { /* vẫn dọn phiên client */ }
-      _xoaDuLieuNhayCam();
-      if (typeof _tatLichSuKhiDangXuat === "function") _tatLichSuKhiDangXuat();
-      location.replace(location.pathname + location.search);
-    });
+    _capNhatChanTaiKhoan(nguoi);
     return true;
   } catch {
+    _dongMenuTaiKhoan();
     _xoaDuLieuNhayCam();
     $("#cong").classList.remove("is-off");
     return false;
@@ -293,37 +340,6 @@ $("#loginform").addEventListener("submit", async (e) => {
     }
     btn.disabled = false;
   }
-});
-
-/* ---------------- tầm nhìn khách của người khác ---------------- */
-
-async function loadTamNhin() {
-  const d = await api("/tam-nhin-khach");
-  /* Mỗi mức hiện kèm HỆ QUẢ, không chỉ tên.
-   *
-   * Một ô chọn bốn giá trị mà không giải thích thì người ta chọn bừa rồi
-   * không hiểu vì sao nhân viên kêu mất khách — và người bị gọi đầu tiên
-   * là người vừa triển khai. */
-  $("#tamnhin").innerHTML = d.cac_muc.map((m) => `
-    <label class="row tamnhin__o">
-      <span class="row__flag row__flag--${m.ma === d.muc ? "auto" : "assist"}"></span>
-      <span class="row__main">
-        <b><input type="radio" name="tamnhin" value="${esc(m.ma)}"${m.ma === d.muc ? " checked" : ""}> ${esc(m.nhan)}${m.ma === d.mac_dinh ? ' <span class="pill">mặc định</span>' : ""}</b>
-        <span class="row__sub">${esc(m.he_qua)}</span>
-      </span>
-    </label>`).join("");
-}
-
-$("#tamnhin")?.addEventListener("change", async (e) => {
-  const o = e.target.closest('input[name="tamnhin"]');
-  if (!o) return;
-  try {
-    await api("/tam-nhin-khach", {
-      method: "PUT", body: JSON.stringify({ muc: o.value }),
-    });
-    toast("Đã đổi. Áp dụng từ lần tải màn Khách hàng kế tiếp.");
-    await loadTamNhin();
-  } catch (err) { toast(err.message, true); await loadTamNhin(); }
 });
 
 /* ---------------- công việc ---------------- */

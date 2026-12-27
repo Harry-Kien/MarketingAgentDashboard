@@ -86,7 +86,7 @@ DICH_VU_LICH_SU_KET_NOI: frozenset[str] = (
 
 def dich_vu_ket_noi_cua_khoa(khoa: str) -> str | None:
     """Khoá thuộc dịch vụ Kết nối & Tích hợp nào; khoá nghiệp vụ (SLA, CSAT...) trả None."""
-    if khoa == "SHIPPING_PROVIDER":
+    if khoa in ("SHIPPING_PROVIDER", "SHIPPING_WEBHOOK_SECRET"):
         return "van_chuyen"
     for d in DICH_VU.values():
         if khoa in d.khoa:

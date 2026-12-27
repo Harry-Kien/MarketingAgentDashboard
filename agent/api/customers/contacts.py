@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
 import asyncpg
@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 from agent import db
 from agent.customers.identity import ContactConflict, ContactNotFound, IdentityError, IdentityService, InvalidMerge, PostgresIdentityRepository
 
+from agent.commerce.service import nguoi_co_quyen_xem_tat_ca_don
+from agent.customers import ho_so_khach, khach_hang_360, lien_ket_erp_khach, truong_khach
 from agent.operations import nhan as nhan_loi
 from agent.security import pham_vi
-from agent.customers import truong_khach
 from agent.omnichannel.inbox.lien_he_nhom import sql_khong_phai_nhom
 from agent.security.xac_thuc import duoc_phep
 from agent.core.nen_tang import (
@@ -25,7 +26,7 @@ from agent.core.nen_tang import (
 from agent.api.phu_thuoc import can_quyen
 from agent.customers.kho_khach import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
     PostgresContactRepository,
-    _SQL_NEN_TANG_KH,
+    _co_quyen_xem_erp,
     _danh_sach_truong,
     _ghi_chu_so_huu,
     _mask_email,
@@ -39,6 +40,12 @@ from agent.customers.lich_su_khach import (  # noqa: F401 -- tên cũ, nơi gọ
 
 
 router = APIRouter(prefix="/api/contacts", tags=["customer-360"])
+
+
+def _raise_khach_hang(exc: khach_hang_360.LoiNghiepVuKhachHang) -> NoReturn:
+    # `NoReturn` chứ không `None`: route gọi hàm này trong `except` rồi hết thân
+    # hàm, khai `None` thì bộ kiểm kiểu coi như route có nhánh trả về rỗng.
+    raise HTTPException(status_code=exc.http_status, detail=exc.thong_bao) from exc
 
 
 class MergeContactsIn(BaseModel):
@@ -62,6 +69,41 @@ class ContactNoteIn(BaseModel):
     visibility: str = Field(default="team", pattern="^(team|manager)$")
 
 
+class ContactNoteUpdateIn(BaseModel):
+    body: str | None = Field(default=None, min_length=1, max_length=5000)
+    visibility: str | None = Field(default=None, pattern="^(team|manager)$")
+
+
+class ContactProfileUpdateIn(BaseModel):
+    display_name: str = Field(min_length=1, max_length=160)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+    expected_version: int = Field(ge=1)
+
+
+class ContactAddressIn(BaseModel):
+    label: str = Field(default="Nhà riêng", min_length=1, max_length=80)
+    receiver_name: str = Field(min_length=1, max_length=160)
+    receiver_phone: str = Field(min_length=3, max_length=40)
+    province_name: str = Field(min_length=1, max_length=120)
+    ward_name: str = Field(min_length=1, max_length=120)
+    district_name: str | None = Field(default=None, max_length=120)
+    street_address: str = Field(min_length=1, max_length=300)
+    is_default: bool = False
+
+
+class ContactAddressUpdateIn(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=80)
+    receiver_name: str | None = Field(default=None, min_length=1, max_length=160)
+    receiver_phone: str | None = Field(default=None, min_length=3, max_length=40)
+    province_name: str | None = Field(default=None, min_length=1, max_length=120)
+    ward_name: str | None = Field(default=None, min_length=1, max_length=120)
+    district_name: str | None = Field(default=None, max_length=120)
+    street_address: str | None = Field(default=None, min_length=1, max_length=300)
+    is_default: bool | None = None
+    expected_version: int | None = Field(default=None, ge=1)
+
+
 class ContactConsentIn(BaseModel):
     status: str = Field(pattern="^(granted|denied|withdrawn)$")
     source: str = Field(min_length=2, max_length=300)
@@ -73,6 +115,10 @@ class RetentionRequestIn(BaseModel):
     kind: str = Field(pattern="^(export|delete|retention)$")
     reason: str = Field(min_length=3, max_length=500)
     dry_run: bool = True
+
+
+class ContactAiMemoryUpdateIn(BaseModel):
+    noi_dung: str = Field(min_length=1, max_length=500)
 
 
 def get_contact_repository() -> PostgresContactRepository:
@@ -129,13 +175,18 @@ async def _chan_neu_khong_thay(
     """
     user_id, is_admin = _scope(user)
     if is_admin:
-        if hasattr(repository, "_pool_provider"):
-            async with repository._pool_provider().acquire() as conn:
+        if hasattr(repository, "ket_noi"):
+            async with repository.ket_noi() as conn:
                 await _khach_ton_tai(conn, contact_id)
         return {"id": contact_id, "can_view_pii": True, "owner_user_id": None}
-    contact = await repository.get_visible(
-        contact_id=contact_id, user_id=user_id, is_admin=False
-    )
+    if isinstance(repository, PostgresContactRepository):
+        contact = await repository.get_access_context(
+            contact_id=contact_id, user_id=user_id, is_admin=False
+        )
+    else:
+        contact = await repository.get_visible(
+            contact_id=contact_id, user_id=user_id, is_admin=False
+        )
     if contact is None:
         raise HTTPException(404, "Không tìm thấy contact")
     if (
@@ -162,11 +213,46 @@ def _raise_identity(exc: IdentityError) -> None:
     raise exc
 
 
+def _chuan_hoa_dong_danh_sach_cong_khai(
+    row: Mapping[str, Any],
+    *,
+    user: dict[str, Any],
+    muc: str,
+) -> dict[str, Any]:
+    # Hai cờ đi KÈM từng khách, không phải một cờ chung cho cả danh sách:
+    # cùng một màn hình có thể vừa có khách của mình (trả lời được) vừa
+    # có khách của người khác (không). Một cờ chung thì hoặc khoá nhầm,
+    # hoặc mở nhầm.
+    cong_khai = mask_contact_pii(row)
+    cong_khai["duoc_tra_loi"] = pham_vi.duoc_tra_loi(user, dict(row), muc=muc)
+    if not _co_quyen_xem_erp(user):
+        cong_khai["primary_erp_customer_id"] = None
+        cong_khai["erp_link_count"] = 0
+        if isinstance(cong_khai.get("profile"), dict) and "erp_customer_id" in cong_khai["profile"]:
+            cong_khai["profile"] = {
+                k: v for k, v in cong_khai["profile"].items() if k != "erp_customer_id"
+            }
+    if not pham_vi.duoc_xem_noi_dung(user, dict(row), muc=muc):
+        cong_khai["phone"] = _mask_phone(cong_khai.get("phone"))
+        cong_khai["email"] = _mask_email(cong_khai.get("email"))
+        cong_khai["profile"] = {}
+        cong_khai["primary_erp_customer_id"] = None
+        cong_khai["erp_link_count"] = 0
+        cong_khai["pii_masked"] = True
+        cong_khai["an_noi_dung"] = True
+    return cong_khai
+
+
 @router.get("")
 async def list_contacts(
     q: str = Query("", max_length=120),
     account_id: UUID | None = None,
-    limit: int = Query(50, ge=1, le=100),
+    account_ids: list[UUID] = Query(default=[]),
+    channels: list[str] = Query(default=[]),
+    owners: list[str] = Query(default=[]),
+    chi_da_kenh: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     nhan_id: UUID | None = None,
     nhan_ids: list[UUID] = Query(default=[]),
     user: dict = Depends(can_quyen("khach.doc")),
@@ -174,33 +260,82 @@ async def list_contacts(
     muc: str = Depends(get_muc_tam_nhin),
 ) -> list[dict[str, Any]]:
     user_id, is_admin = _scope(user)
-    rows = await repository.list_visible(
-        user_id=user_id,
-        is_admin=is_admin,
-        query=q.strip(),
-        account_id=account_id,
-        limit=limit,
-        nguoi=user,
-        muc=muc,
-        nhan_id=nhan_id,
-        nhan_ids=nhan_ids or None,
-    )
-    ra = []
-    for row in rows:
-        # Hai cờ đi KÈM từng khách, không phải một cờ chung cho cả danh sách:
-        # cùng một màn hình có thể vừa có khách của mình (trả lời được) vừa
-        # có khách của người khác (không). Một cờ chung thì hoặc khoá nhầm,
-        # hoặc mở nhầm.
-        cong_khai = mask_contact_pii(row)
-        cong_khai["duoc_tra_loi"] = pham_vi.duoc_tra_loi(user, row, muc=muc)
-        if not pham_vi.duoc_xem_noi_dung(user, row, muc=muc):
-            cong_khai["phone"] = _mask_phone(cong_khai.get("phone"))
-            cong_khai["email"] = _mask_email(cong_khai.get("email"))
-            cong_khai["profile"] = {}
-            cong_khai["pii_masked"] = True
-            cong_khai["an_noi_dung"] = True
-        ra.append(cong_khai)
-    return ra
+    extra_kw: dict[str, Any] = {}
+    if offset:
+        extra_kw["offset"] = offset
+    if account_ids:
+        extra_kw["account_ids"] = account_ids
+    if channels:
+        extra_kw["channels"] = channels
+    if owners:
+        extra_kw["owners"] = owners
+    if chi_da_kenh:
+        extra_kw["chi_da_kenh"] = chi_da_kenh
+    try:
+        rows = await repository.list_visible(
+            user_id=user_id,
+            is_admin=is_admin,
+            query=q.strip(),
+            account_id=account_id,
+            limit=limit,
+            nguoi=user,
+            muc=muc,
+            nhan_id=nhan_id,
+            nhan_ids=nhan_ids or None,
+            **extra_kw,
+        )
+    except khach_hang_360.LoiNghiepVuKhachHang as exc:
+        _raise_khach_hang(exc)
+    return [_chuan_hoa_dong_danh_sach_cong_khai(row, user=user, muc=muc) for row in rows]
+
+
+@router.get("/bang")
+async def list_contacts_bang(
+    q: str = Query("", max_length=120),
+    account_id: UUID | None = None,
+    account_ids: list[UUID] = Query(default=[]),
+    channels: list[str] = Query(default=[]),
+    owners: list[str] = Query(default=[]),
+    chi_da_kenh: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    nhan_id: UUID | None = None,
+    nhan_ids: list[UUID] = Query(default=[]),
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Danh sách khách hàng phân trang server-side kèm tổng số bản ghi và 4 thẻ KPI (`KH-01`, `KH-02`)."""
+    user_id, is_admin = _scope(user)
+    try:
+        kq = await repository.list_paginated(
+            user_id=user_id,
+            is_admin=is_admin,
+            query=q.strip(),
+            account_id=account_id,
+            account_ids=account_ids or None,
+            channels=channels or None,
+            owners=owners or None,
+            chi_da_kenh=chi_da_kenh,
+            limit=limit,
+            offset=offset,
+            nguoi=user,
+            muc=muc,
+            nhan_id=nhan_id,
+            nhan_ids=nhan_ids or None,
+            tinh_kpi=True,
+        )
+    except khach_hang_360.LoiNghiepVuKhachHang as exc:
+        _raise_khach_hang(exc)
+    return {
+        "items": [_chuan_hoa_dong_danh_sach_cong_khai(row, user=user, muc=muc) for row in kq["items"]],
+        "total": int(kq["total"]),
+        "limit": int(kq["limit"]),
+        "offset": int(kq["offset"]),
+        "has_more": bool(kq["has_more"]),
+        "kpi": dict(kq["kpi"]),
+        "kenh_co": list(kq.get("kenh_co") or []),
+    }
 
 
 @router.get("/merge/preview")
@@ -230,6 +365,7 @@ async def contact_detail(
     muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
     user_id, is_admin = _scope(user)
+    co_erp = _co_quyen_xem_erp(user)
     kw: dict[str, Any] = {
         "contact_id": contact_id,
         "user_id": user_id,
@@ -237,24 +373,296 @@ async def contact_detail(
     }
     if isinstance(repository, PostgresContactRepository):
         kw["include_orders"] = duoc_phep(user, "don.doc")
+        kw["include_all_orders"] = nguoi_co_quyen_xem_tat_ca_don(user)
+        kw["include_erp_links"] = co_erp
         kw["include_retention"] = duoc_phep(user, "khach.xoa") or duoc_phep(user, "khach.pii")
+        kw["muc"] = muc
+        kw["nguoi"] = user
     contact = await repository.get_visible(**kw)
     if contact is None:
         raise HTTPException(404, "Không tìm thấy contact")
     if muc == "an" and not is_admin and contact.get("owner_user_id") and str(contact["owner_user_id"]) != str(user_id):
         raise HTTPException(404, "Không tìm thấy contact")
     cong_khai = mask_contact_pii(contact)
+    if not co_erp:
+        cong_khai["erp_links"] = []
+        cong_khai["primary_erp_customer_id"] = None
+        if isinstance(cong_khai.get("profile"), dict) and "erp_customer_id" in cong_khai["profile"]:
+            cong_khai["profile"] = {
+                k: v for k, v in cong_khai["profile"].items() if k != "erp_customer_id"
+            }
     if not pham_vi.duoc_xem_noi_dung(user, contact, muc=muc):
         cong_khai["phone"] = _mask_phone(cong_khai.get("phone"))
         cong_khai["email"] = _mask_email(cong_khai.get("email"))
         cong_khai["profile"] = {}
         cong_khai["pii_masked"] = True
         cong_khai["an_noi_dung"] = True
+        cong_khai["conversations"] = []
+        cong_khai["consents"] = []
+        cong_khai["retention_jobs"] = []
         cong_khai["ai_memory"] = []
         cong_khai["orders"] = []
+        cong_khai["orders_total"] = 0
         cong_khai["can_view_orders"] = False
         cong_khai["notes"] = []
+        cong_khai["addresses"] = []
+        cong_khai["erp_links"] = []
+        cong_khai["primary_erp_customer_id"] = None
     return cong_khai
+
+
+@router.patch("/{contact_id}")
+async def update_contact_profile(
+    contact_id: UUID,
+    body: ContactProfileUpdateIn,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Chỉnh sửa thông tin hồ sơ cơ bản (`display_name`, `phone`, `email`) theo `KH-06`, `QD-01`, `QD-02`."""
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, is_admin = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    fields_set = set(body.model_fields_set)
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.cap_nhat_ho_so_co_ban_khach(
+                conn,
+                contact_id=contact_id,
+                display_name=body.display_name,
+                co_gui_phone="phone" in fields_set,
+                phone_raw=body.phone,
+                co_gui_email="email" in fields_set,
+                email_raw=body.email,
+                expected_version=body.expected_version,
+                can_view_pii=can_view_pii,
+                user_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                is_admin=is_admin,
+                nguoi=user,
+                muc=muc,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.get("/{contact_id}/addresses")
+async def list_contact_addresses(
+    contact_id: UUID,
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
+    xem_nd = pham_vi.duoc_xem_noi_dung(user, contact_vis, muc=muc)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and xem_nd
+    async with repository.ket_noi() as conn:
+        items = await khach_hang_360.liet_ke_dia_chi_khach(
+            conn,
+            contact_id=contact_id,
+            can_view_pii=can_view_pii,
+            duoc_xem_noi_dung=xem_nd,
+        )
+    return {"items": items}
+
+
+@router.post("/{contact_id}/addresses", status_code=201)
+async def create_contact_address(
+    contact_id: UUID,
+    body: ContactAddressIn,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.them_dia_chi_khach(
+                conn,
+                contact_id=contact_id,
+                label=body.label,
+                receiver_name=body.receiver_name,
+                receiver_phone=body.receiver_phone,
+                province_name=body.province_name,
+                ward_name=body.ward_name,
+                district_name=body.district_name,
+                street_address=body.street_address,
+                is_default=body.is_default,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.patch("/{contact_id}/addresses/{address_id}")
+async def update_contact_address(
+    contact_id: UUID,
+    address_id: UUID,
+    body: ContactAddressUpdateIn,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    updates = {
+        k: getattr(body, k)
+        for k in body.model_fields_set
+        if k != "expected_version"
+    }
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.cap_nhat_dia_chi_khach(
+                conn,
+                contact_id=contact_id,
+                address_id=address_id,
+                updates=updates,
+                expected_version=body.expected_version,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.post("/{contact_id}/addresses/{address_id}/default")
+async def set_default_contact_address(
+    contact_id: UUID,
+    address_id: UUID,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.dat_dia_chi_mac_dinh_khach(
+                conn,
+                contact_id=contact_id,
+                address_id=address_id,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.delete("/{contact_id}/addresses/{address_id}")
+async def delete_contact_address(
+    contact_id: UUID,
+    address_id: UUID,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.xoa_dia_chi_khach(
+                conn,
+                contact_id=contact_id,
+                address_id=address_id,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.get("/{contact_id}/erp-links")
+async def list_contact_erp_links(
+    contact_id: UUID,
+    include_inactive: bool = False,
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
+    if not _co_quyen_xem_erp(user):
+        raise HTTPException(
+            403,
+            "Cần quyền xem đơn hàng (don.doc) hoặc chỉnh sửa khách hàng (khach.sua) để tra cứu liên kết ERPNext.",
+        )
+    if not pham_vi.duoc_xem_noi_dung(user, contact_vis, muc=muc):
+        return {"items": [], "primary_erp_customer_id": None}
+    user_id, _ = _scope(user)
+    async with repository.ket_noi() as conn:
+        items = await lien_ket_erp_khach.danh_sach_lien_ket_erp_cua_contact(
+            conn,
+            contact_id,
+            chi_active=not include_inactive,
+            user_id_xem_don=user_id,
+            co_quyen_don_doc=duoc_phep(user, "don.doc"),
+            xem_tat_ca_don=nguoi_co_quyen_xem_tat_ca_don(user),
+        )
+    primary_id = next(
+        (lk["erp_customer_id"] for lk in items if lk.get("is_primary") and lk.get("status") == "active"),
+        None,
+    )
+    return {"items": items, "primary_erp_customer_id": primary_id}
+
+
+@router.get("/{contact_id}/orders")
+async def list_contact_orders(
+    contact_id: UUID,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    # Chốt anti-oracle 404 trước khi kiểm tra `don.doc` (`F-14`).
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
+    if not duoc_phep(user, "don.doc"):
+        raise HTTPException(403, "Cần quyền xem đơn hàng (don.doc).")
+    if not pham_vi.duoc_xem_noi_dung(user, contact_vis, muc=muc):
+        return {"items": [], "total": 0, "limit": limit, "offset": offset, "has_more": False}
+    user_id, _ = _scope(user)
+    xem_tat_ca_don = nguoi_co_quyen_xem_tat_ca_don(user)
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.truy_van_lich_su_don_khach(
+                conn,
+                contact_id=contact_id,
+                user_id=user_id,
+                xem_tat_ca_don=xem_tat_ca_don,
+                limit=limit,
+                offset=offset,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
 
 
 @router.post("/merge")
@@ -408,20 +816,212 @@ async def go_nhan_khach(
                                     actor=str(user.get("ten_dang_nhap") or "?"))
 
 
+@router.get("/{contact_id}/notes")
+async def list_contact_notes(
+    contact_id: UUID,
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
+    _, is_admin = _scope(user)
+    xem_nd = pham_vi.duoc_xem_noi_dung(user, contact_vis, muc=muc)
+    la_quan_ly = (is_admin or bool(contact_vis.get("can_view_pii"))) and xem_nd
+    async with repository.ket_noi() as conn:
+        items = await khach_hang_360.liet_ke_ghi_chu_khach(
+            conn,
+            contact_id=contact_id,
+            la_quan_ly_ghi_chu=la_quan_ly,
+            duoc_xem_noi_dung=xem_nd,
+            can_view_pii=la_quan_ly,
+        )
+    return {"items": items}
+
+
 @router.post("/{contact_id}/notes", status_code=201)
 async def add_contact_note(
     contact_id: UUID,
     body: ContactNoteIn,
     user: dict = Depends(can_quyen("khach.sua")),
     repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
 ) -> dict[str, Any]:
-    actor_id = await _require_contact_manager(contact_id, user, repository)
-    return await repository.add_note(
-        contact_id=contact_id,
-        body=body.body.strip(),
-        visibility=body.visibility,
-        actor_id=actor_id,
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
     )
+    user_id, is_admin = _scope(user)
+    la_quan_ly = (is_admin or bool(contact_vis.get("can_view_pii"))) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.them_ghi_chu_khach(
+                conn,
+                contact_id=contact_id,
+                body=body.body,
+                visibility=body.visibility,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                la_quan_ly_ghi_chu=la_quan_ly,
+                can_view_pii=la_quan_ly,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.patch("/{contact_id}/notes/{note_id}")
+async def update_contact_note(
+    contact_id: UUID,
+    note_id: UUID,
+    body: ContactNoteUpdateIn,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, is_admin = _scope(user)
+    la_quan_ly = (is_admin or bool(contact_vis.get("can_view_pii"))) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    if not body.model_fields_set:
+        raise HTTPException(422, "Cần truyền ít nhất một trường cần cập nhật (body hoặc visibility).")
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.cap_nhat_ghi_chu_khach(
+                conn,
+                contact_id=contact_id,
+                note_id=note_id,
+                body=body.body if "body" in body.model_fields_set else None,
+                visibility=body.visibility if "visibility" in body.model_fields_set else None,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                la_quan_ly_ghi_chu=la_quan_ly,
+                can_view_pii=la_quan_ly,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.delete("/{contact_id}/notes/{note_id}")
+async def delete_contact_note(
+    contact_id: UUID,
+    note_id: UUID,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, is_admin = _scope(user)
+    la_quan_ly = (is_admin or bool(contact_vis.get("can_view_pii"))) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await khach_hang_360.xoa_ghi_chu_khach(
+                conn,
+                contact_id=contact_id,
+                note_id=note_id,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                la_quan_ly_ghi_chu=la_quan_ly,
+                can_view_pii=la_quan_ly,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.get("/{contact_id}/ai-memory")
+async def list_contact_ai_memory(
+    contact_id: UUID,
+    user: dict = Depends(can_quyen("khach.doc")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Liệt kê trí nhớ AI đã hợp nhất theo `contact_id` (`KH-26`, `CR-KN05.2-12c`)."""
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
+    xem_nd = pham_vi.duoc_xem_noi_dung(user, contact_vis, muc=muc)
+    if not xem_nd:
+        return {
+            "items": [],
+            "ai_memory_enabled": False,
+            "processing_basis": "scope_restricted",
+        }
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and xem_nd
+    async with repository.ket_noi() as conn:
+        items = await ho_so_khach.liet_ke_ghi_nho_cua_contact(
+            conn,
+            contact_id=contact_id,
+            can_view_pii=can_view_pii,
+        )
+        enabled = await ho_so_khach.khach_cho_phep_ghi_nho_ai(conn, contact_id=contact_id)
+        basis = await ho_so_khach.xac_dinh_can_cu_xu_ly_ghi_nho_ai(conn, contact_id=contact_id)
+    return {"items": items, "ai_memory_enabled": enabled, "processing_basis": basis}
+
+
+@router.patch("/{contact_id}/ai-memory/{memory_id}")
+async def update_contact_ai_memory(
+    contact_id: UUID,
+    memory_id: str,
+    body: ContactAiMemoryUpdateIn,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Nhân viên chỉnh sửa và xác nhận mẩu trí nhớ AI (`KH-26`)."""
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await ho_so_khach.cap_nhat_mau_ghi_nho_khach(
+                conn,
+                contact_id=contact_id,
+                memory_id=memory_id,
+                noi_dung_moi=body.noi_dung,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
+
+
+@router.delete("/{contact_id}/ai-memory/{memory_id}")
+async def delete_contact_ai_memory(
+    contact_id: UUID,
+    memory_id: str,
+    user: dict = Depends(can_quyen("khach.sua")),
+    repository: PostgresContactRepository = Depends(get_contact_repository),
+    muc: str = Depends(get_muc_tam_nhin),
+) -> dict[str, Any]:
+    """Nhân viên xóa một mẩu trí nhớ AI và chặn tự khôi phục từ lịch sử hội thoại cũ (`KH-26`)."""
+    contact_vis = await _chan_neu_khong_thay(
+        repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    user_id, _ = _scope(user)
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
+    )
+    async with repository.ket_noi() as conn:
+        try:
+            return await ho_so_khach.xoa_mau_ghi_nho_khach(
+                conn,
+                contact_id=contact_id,
+                memory_id=memory_id,
+                actor_id=user_id,
+                actor_username=str(user.get("ten_dang_nhap") or str(user_id)),
+                can_view_pii=can_view_pii,
+            )
+        except khach_hang_360.LoiNghiepVuKhachHang as exc:
+            _raise_khach_hang(exc)
 
 
 @router.put("/{contact_id}/consents/{purpose}")
@@ -455,6 +1055,23 @@ async def request_contact_retention(
     repository: PostgresContactRepository = Depends(get_contact_repository),
 ) -> dict[str, Any]:
     actor_id = await _require_contact_manager(contact_id, user, repository)
+    if (
+        isinstance(repository, PostgresContactRepository)
+        and body.kind == "delete"
+        and not body.dry_run
+    ):
+        from agent.security import du_lieu_ca_nhan
+
+        nghia_vu = await du_lieu_ca_nhan.kiem_tra_nghia_vu_chua_hoan_tat_theo_contacts(
+            [contact_id]
+        )
+        if nghia_vu:
+            ma_ds = ", ".join(str(x["ma_don"]) for x in nghia_vu[:5])
+            raise HTTPException(
+                409,
+                f"Khách hàng đang còn đơn hàng hoặc nghĩa vụ chưa hoàn tất ({ma_ds}); "
+                "không thể tạo lệnh xóa thực tế cho tới khi hoàn tất hoặc hủy đơn.",
+            )
     return await repository.request_retention(
         contact_id=contact_id,
         kind=body.kind,
@@ -669,7 +1286,8 @@ async def lich_su_chu_so_huu(
     # Cùng chốt kênh & tầm nhìn với `contact_detail`: lịch sử giao khách nói ai
     # phụ trách khách nào, kèm lý do — không thấy khách thì không thấy lịch sử.
     # 404, không 403: 403 xác nhận khách tồn tại.
-    await _chan_neu_khong_thay(repository, contact_id, _q, muc=muc)
+    contact_vis = await _chan_neu_khong_thay(repository, contact_id, _q, muc=muc)
+    xem_noi_dung = pham_vi.duoc_xem_noi_dung(_q, contact_vis, muc=muc)
     ds = await db.fetch(
         "SELECT ls.id, ls.owner_user_id, ls.ly_do, ls.luc, "
         "       chu.ho_ten AS owner_ho_ten, "
@@ -682,6 +1300,8 @@ async def lich_su_chu_so_huu(
     for d in ds:
         d["owner_user_id"] = (str(d["owner_user_id"])
                               if d["owner_user_id"] else None)
+        if not xem_noi_dung:
+            d["ly_do"] = ""
         d["luc"] = d["luc"].isoformat()
     return {"lich_su": ds}
 
@@ -697,7 +1317,7 @@ async def lich_su_khach_tong_hop(
     contact = await _chan_neu_khong_thay(repository, contact_id, user, muc=muc)
     user_id, is_admin = _scope(user)
     xem_noi_dung = pham_vi.duoc_xem_noi_dung(user, contact, muc=muc)
-    xem_pii = bool(contact.get("can_view_pii")) or is_admin
+    xem_pii = (bool(contact.get("can_view_pii")) or is_admin) and xem_noi_dung
     co_gop = duoc_phep(user, "khach.gop")
     return await lich_su_khach(
         contact_id=contact_id, xem_noi_dung=xem_noi_dung, co_gop=co_gop, repository=repository,
@@ -727,6 +1347,7 @@ class TruongIn(BaseModel):
     lua_chon: list[str] = Field(default_factory=list)
     hien_danh_sach: bool = False
     thu_tu: int = 100
+    la_du_lieu_ca_nhan: bool = False
 
 
 class TruongSuaIn(BaseModel):
@@ -747,10 +1368,12 @@ class TruongSuaIn(BaseModel):
     lua_chon: list[str] = Field(default_factory=list)
     hien_danh_sach: bool = False
     thu_tu: int = 100
+    la_du_lieu_ca_nhan: bool = False
 
 
 class HoSoIn(BaseModel):
     gia_tri: dict[str, Any]
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 @router_vo_chu.get("/truong-khach")
@@ -789,21 +1412,22 @@ async def them_truong(
                     f"Đã đủ {truong_khach.SO_TRUONG_TOI_DA} trường. Một hồ sơ "
                     "khách dài hơn thế thì không ai điền hết, và ô trống thì "
                     "không phân biệt được với 'chưa hỏi'."))
+            da_pl = ("la_du_lieu_ca_nhan" in body.model_fields_set) or bool(body.la_du_lieu_ca_nhan)
             try:
                 await conn.execute(
                     "INSERT INTO truong_khach (ma, nhan, kieu, goi_y, "
-                    "bat_buoc, lua_chon, hien_danh_sach, thu_tu) "
-                    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+                    "bat_buoc, lua_chon, hien_danh_sach, thu_tu, la_du_lieu_ca_nhan, da_phan_loai_pii) "
+                    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
                     ma, body.nhan.strip(), body.kieu, body.goi_y.strip(),
                     body.bat_buoc, body.lua_chon, body.hien_danh_sach,
-                    body.thu_tu)
+                    body.thu_tu, body.la_du_lieu_ca_nhan, da_pl)
             except asyncpg.UniqueViolationError as exc:
                 raise HTTPException(
                     409, f"Đã có trường mã “{ma}”.") from exc
 
     await db.log_event("truong_khach.them", actor=nguoi.get("ten_dang_nhap", "?"),
                        ma=ma, kieu=body.kieu)
-    return {"ma": ma, **body.model_dump(exclude={"ma"})}
+    return {"ma": ma, **body.model_dump(exclude={"ma"}), "da_phan_loai_pii": da_pl}
 
 
 @router_vo_chu.put("/truong-khach/{ma}")
@@ -815,22 +1439,37 @@ async def sua_truong(
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             cu = await conn.fetchrow(
-                "SELECT kieu, lua_chon FROM truong_khach WHERE ma = $1 "
-                "FOR UPDATE", ma)
+                "SELECT kieu, lua_chon, "
+                "       COALESCE(la_du_lieu_ca_nhan, FALSE) AS la_du_lieu_ca_nhan, "
+                "       COALESCE(da_phan_loai_pii, FALSE) AS da_phan_loai_pii "
+                "FROM truong_khach WHERE ma = $1 FOR UPDATE", ma)
             if cu is None:
                 raise HTTPException(404, "Không tìm thấy trường")
             if cu["kieu"] in ("chon", "nhieu_chon") and not body.lua_chon:
                 raise HTTPException(422, "Kiểu chọn phải có ít nhất một lựa chọn.")
+            if "la_du_lieu_ca_nhan" in body.model_fields_set:
+                la_pii_moi = bool(body.la_du_lieu_ca_nhan)
+                da_pl_moi = True
+            else:
+                la_pii_moi = bool(cu["la_du_lieu_ca_nhan"])
+                da_pl_moi = bool(cu["da_phan_loai_pii"])
             await conn.execute(
                 "UPDATE truong_khach SET nhan=$2, goi_y=$3, bat_buoc=$4, "
-                "lua_chon=$5, hien_danh_sach=$6, thu_tu=$7, sua_luc=now() "
+                "lua_chon=$5, hien_danh_sach=$6, thu_tu=$7, "
+                "la_du_lieu_ca_nhan=$8, da_phan_loai_pii=$9, sua_luc=now() "
                 "WHERE ma = $1",
                 ma, body.nhan.strip(), body.goi_y.strip(), body.bat_buoc,
-                body.lua_chon, body.hien_danh_sach, body.thu_tu)
+                body.lua_chon, body.hien_danh_sach, body.thu_tu,
+                la_pii_moi, da_pl_moi)
 
     await db.log_event("truong_khach.sua", actor=nguoi.get("ten_dang_nhap", "?"),
                        ma=ma)
-    return {"ma": ma, **body.model_dump()}
+    return {
+        "ma": ma,
+        **body.model_dump(),
+        "la_du_lieu_ca_nhan": la_pii_moi,
+        "da_phan_loai_pii": da_pl_moi,
+    }
 
 
 @router_vo_chu.delete("/truong-khach/{ma}")
@@ -868,6 +1507,7 @@ async def xoa_truong(
             if so_ho_so:
                 await conn.execute(
                     "UPDATE contacts SET profile = profile - $1, "
+                    "profile_field_versions = COALESCE(profile_field_versions, '{}'::jsonb) - $1, "
                     "updated_at = now() WHERE profile ? $1", ma)
             await conn.execute("DELETE FROM truong_khach WHERE ma = $1", ma)
 
@@ -895,8 +1535,11 @@ async def dat_truong_khach(
     A sửa được hồ sơ khách kênh B chỉ bằng id — và đọc lại toàn bộ `profile`
     trong câu trả lời.
     """
-    await _chan_neu_khong_thay(
+    contact_vis = await _chan_neu_khong_thay(
         repository, contact_id, user, muc=muc, doi_quyen_sua=True
+    )
+    can_view_pii = bool(contact_vis.get("can_view_pii")) and pham_vi.duoc_xem_noi_dung(
+        user, contact_vis, muc=muc
     )
     dinh_nghia = await _danh_sach_truong()
     try:
@@ -904,22 +1547,90 @@ async def dat_truong_khach(
     except truong_khach.TruongHong as exc:
         raise HTTPException(422, str(exc)) from exc
 
+    tap_pii_explicit = {str(d["ma"]) for d in dinh_nghia if d.get("la_du_lieu_ca_nhan")}
+    tap_chua_phan_loai = {
+        str(d["ma"])
+        for d in dinh_nghia
+        if not d.get("la_du_lieu_ca_nhan") and not d.get("da_phan_loai_pii")
+    }
+    tap_an_toan = {
+        str(d["ma"])
+        for d in dinh_nghia
+        if not d.get("la_du_lieu_ca_nhan") and d.get("da_phan_loai_pii")
+    }
+    tap_can_che = tap_pii_explicit | tap_chua_phan_loai
     # Khoá gửi lên với giá trị rỗng nghĩa là XOÁ ô ấy — `kiem_ho_so` đã bỏ
     # chúng khỏi `sach`, nên phải trừ riêng, không thì ô rỗng không xoá được.
     xoa = [k for k in body.gia_tri if k not in sach]
 
+    import json
     async with db.pool().acquire() as conn:
         async with conn.transaction():
-            await _khach_ton_tai(conn, contact_id)
+            hien_tai = await conn.fetchrow(
+                f"SELECT id, status, version, profile FROM contacts "
+                f"WHERE id = $1 AND status <> 'deleted' "
+                f"AND {sql_khong_phai_nhom('contacts')} "
+                f"AND {sql_khong_phai_khach_phong_thu('contacts')} FOR UPDATE",
+                contact_id,
+            )
+            if hien_tai is None:
+                raise HTTPException(404, "Không tìm thấy khách hàng")
+            if hien_tai["status"] != "active":
+                raise HTTPException(409, "Hồ sơ khách hàng không ở trạng thái hoạt động để cập nhật.")
+            if body.expected_version is not None and int(hien_tai["version"]) != int(body.expected_version):
+                raise HTTPException(
+                    409,
+                    f"Hồ sơ vừa được cập nhật bởi phiên khác (version hiện tại: {hien_tai['version']}, "
+                    f"gửi lên: {body.expected_version}).",
+                )
+            if not can_view_pii:
+                prof_cu = hien_tai["profile"]
+                if isinstance(prof_cu, str):
+                    prof_cu = json.loads(prof_cu)
+                prof_cu = dict(prof_cu or {})
+                for k_gui, v_gui in body.gia_tri.items():
+                    if k_gui in tap_pii_explicit:
+                        raise HTTPException(
+                            403,
+                            "Bạn không có quyền xem dữ liệu định danh (PII) trên kênh này nên không thể thêm, sửa hoặc xóa trường thông tin cá nhân.",
+                        )
+                    v_cu = prof_cu.get(k_gui)
+                    if isinstance(v_cu, str) and v_cu.strip() and khach_hang_360.co_kha_nang_chua_pii_van_ban(v_cu):
+                        raise HTTPException(
+                            403,
+                            "Trường này đang chứa dữ liệu định danh (PII); cần quyền PII trên kênh để chỉnh sửa hoặc xóa.",
+                        )
+                    if isinstance(v_gui, str) and v_gui.strip() and khach_hang_360.co_kha_nang_chua_pii_van_ban(v_gui):
+                        raise HTTPException(
+                            403,
+                            "Bạn không có quyền PII trên kênh này nên không thể lưu dữ liệu định danh vào trường tùy chỉnh.",
+                        )
+            ver_moi = int(hien_tai["version"]) + 1
+            cap_nhat_ver = {str(k): ver_moi for k in body.gia_tri}
             moi = await conn.fetchval(
                 "UPDATE contacts SET profile = (profile - $2::text[]) || $3, "
-                "updated_at = now() WHERE id = $1 RETURNING profile",
-                contact_id, xoa, sach)
+                "profile_field_versions = COALESCE(profile_field_versions, '{}'::jsonb) || $4::jsonb, "
+                "version = version + 1, updated_at = now() WHERE id = $1 RETURNING profile",
+                contact_id, xoa, sach, cap_nhat_ver)
+            await db.log_event(
+                "khach.truong",
+                actor=user.get("ten_dang_nhap", "?"),
+                ref_id=contact_id,
+                conn=conn,
+                truong=sorted(body.gia_tri),
+            )
 
-    await db.log_event("khach.truong", actor=user.get("ten_dang_nhap", "?"),
-                       ref_id=contact_id, truong=sorted(body.gia_tri))
-    import json
-    return {"profile": json.loads(moi) if isinstance(moi, str) else moi}
+    prof_out = json.loads(moi) if isinstance(moi, str) else moi
+    return {
+        "profile": khach_hang_360.loc_profile_cong_khai(
+            prof_out,
+            can_view_pii=can_view_pii,
+            duoc_xem_noi_dung=True,
+            co_quyen_xem_erp=_co_quyen_xem_erp(user),
+            ma_truong_pii=tap_can_che,
+            ma_truong_an_toan=tap_an_toan,
+        )
+    }
 
 
 class TamNhinIn(BaseModel):

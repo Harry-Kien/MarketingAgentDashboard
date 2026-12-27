@@ -507,6 +507,9 @@
         if (btnSangKho) {
           const sku = btnSangKho.dataset.spSangKho;
           dongModal(false);
+          if (typeof khoChuyenTab === "function") {
+            khoChuyenTab("ton_kho", { lichSu: "none", khongTai: true });
+          }
           if (typeof khoState !== "undefined") {
             khoState.q = sku;
             khoState.page = 1;
@@ -514,6 +517,9 @@
             if (oKho) oKho.value = sku;
           }
           doiMan("kho");
+          if (typeof window.khoMoChiTietSku === "function") {
+            window.khoMoChiTietSku(sku);
+          }
           return;
         }
         const btnDoiSoat = e.target.closest("[data-sp-doi-soat]");

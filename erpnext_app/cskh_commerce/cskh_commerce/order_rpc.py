@@ -36,6 +36,7 @@ from cskh_commerce.inventory_rpc import (
     _as_list,
     _extract_payload,
     _fail,
+    _parse_strict_int_qty,
     _verify_client_hash_if_present,
 )
 from cskh_commerce.locks import (
@@ -351,9 +352,9 @@ def quote_order(payload: Any = None, **kwargs: Any) -> dict[str, Any]:
             company=company,
             customer=str(data.get("customer") or "").strip() or None,
             voucher_code=data.get("voucher_code"),
-            shipping_fee_vnd=int(data.get("shipping_fee_vnd") or 0),
-            shipping_discount_vnd=int(data.get("shipping_discount_vnd") or 0),
-            prepaid_vnd=int(data.get("prepaid_vnd") or 0),
+            shipping_fee_vnd=data.get("shipping_fee_vnd", 0),
+            shipping_discount_vnd=data.get("shipping_discount_vnd", 0),
+            prepaid_vnd=data.get("prepaid_vnd", 0),
             exclude_sales_order=data.get("exclude_sales_order"),
             exclude_cskh_order_id=data.get("exclude_cskh_order_id"),
             check_live_stock=bool(data.get("check_live_stock", True)),
@@ -497,9 +498,9 @@ def confirm_sales_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, 
                 company=company,
                 customer=customer,
                 voucher_code=voucher_code,
-                shipping_fee_vnd=int(data.get("shipping_fee_vnd") or 0),
-                shipping_discount_vnd=int(data.get("shipping_discount_vnd") or 0),
-                prepaid_vnd=int(data.get("prepaid_vnd") or 0),
+                shipping_fee_vnd=data.get("shipping_fee_vnd", 0),
+                shipping_discount_vnd=data.get("shipping_discount_vnd", 0),
+                prepaid_vnd=data.get("prepaid_vnd", 0),
                 locked_policies=locked_pols,
                 check_live_stock=False,
                 verify_in_memory_so=False,
@@ -770,12 +771,17 @@ def amend_sales_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, An
             old_qty_map[k] = old_qty_map.get(k, 0.0) + float(r.qty)
         new_qty_map: dict[tuple[str, str], float] = {}
         for it in new_items:
-            try:
-                q_val = float(it["qty"])
-            except (TypeError, ValueError):
-                return _fail(422, "INVALID_ITEM_QTY", f"Số lượng không hợp lệ cho '{it['item_code']}'.")
+            q_int, q_err = _parse_strict_int_qty(
+                it["qty"],
+                allow_zero=False,
+                error_code="INVALID_ITEM_QTY",
+                label=f"qty của '{it['item_code']}'",
+                do_rollback=True,
+            )
+            if q_err is not None or q_int is None:
+                return q_err  # type: ignore[return-value]
             k = (str(it["item_code"]), str(it["warehouse"]))
-            new_qty_map[k] = new_qty_map.get(k, 0.0) + q_val
+            new_qty_map[k] = new_qty_map.get(k, 0.0) + float(q_int)
 
         for pair, nq in sorted(new_qty_map.items()):
             if nq > old_qty_map.get(pair, 0.0) + 1e-6:
@@ -798,6 +804,18 @@ def amend_sales_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, An
             cand_policies.append(old_policy_code)
         locked_pols = lock_policies(cand_policies)
 
+        raw_ship_fee = (
+            data["shipping_fee_vnd"]
+            if "shipping_fee_vnd" in data and data["shipping_fee_vnd"] is not None
+            else (old_so.custom_shipping_fee_original or 0)
+        )
+        raw_ship_disc = (
+            data["shipping_discount_vnd"]
+            if "shipping_discount_vnd" in data and data["shipping_discount_vnd"] is not None
+            else (old_so.custom_shipping_fee_discount or 0)
+        )
+        raw_prepaid = data.get("prepaid_vnd", 0)
+
         # Tái tính khuyến mãi loại trừ chính đơn hiện tại khỏi bộ đếm sử dụng (INV-05)
         try:
             quote = compute_canonical_quote(
@@ -807,11 +825,9 @@ def amend_sales_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, An
                 company=old_so.company,
                 customer=old_so.customer,
                 voucher_code=new_voucher_code,
-                shipping_fee_vnd=int(data.get("shipping_fee_vnd", old_so.custom_shipping_fee_original or 0) or 0),
-                shipping_discount_vnd=int(
-                    data.get("shipping_discount_vnd", old_so.custom_shipping_fee_discount or 0) or 0
-                ),
-                prepaid_vnd=int(data.get("prepaid_vnd") or 0),
+                shipping_fee_vnd=raw_ship_fee,
+                shipping_discount_vnd=raw_ship_disc,
+                prepaid_vnd=raw_prepaid,
                 exclude_sales_order=old_so.name,
                 exclude_cskh_order_id=cskh_order_id,
                 locked_policies=locked_pols,
@@ -860,6 +876,12 @@ def amend_sales_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, An
 
         if use_in_place:
             old_row_by_key = {(str(r.item_code), str(r.warehouse)): r for r in old_so.items}
+            items_unchanged = len(old_so.items) == len(quote["items"]) and all(
+                (it["item_code"], it["warehouse"]) in old_row_by_key
+                and abs(float(old_row_by_key[(it["item_code"], it["warehouse"])].qty) - float(it["qty"])) <= 1e-6
+                and abs(float(old_row_by_key[(it["item_code"], it["warehouse"])].rate) - float(it["erp_rate_6dp"])) <= 1e-6
+                for it in quote["items"]
+            )
             trans_items = []
             for it in quote["items"]:
                 k = (it["item_code"], it["warehouse"])
@@ -875,15 +897,31 @@ def amend_sales_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, An
                     row_payload["name"] = old_row_by_key[k].name
                 trans_items.append(row_payload)
 
+            so_header_updates: dict[str, Any] = {
+                "custom_quote_hash": quote["quote_hash"],
+                "custom_shipping_fee_original": int(quote.get("shipping_fee_vnd") or 0),
+                "custom_shipping_fee_discount": int(quote.get("shipping_discount_vnd") or 0),
+            }
+            if data.get("receiver_info"):
+                rec_in = _as_dict(data.get("receiver_info"))
+                if "receiver_name" in rec_in:
+                    so_header_updates["custom_receiver_name"] = str(rec_in.get("receiver_name") or "")
+                if "receiver_phone" in rec_in:
+                    so_header_updates["custom_receiver_phone"] = str(rec_in.get("receiver_phone") or "")
+                if "shipping_address" in rec_in:
+                    so_header_updates["custom_shipping_address"] = str(rec_in.get("shipping_address") or "")
+                if "shipping_note" in rec_in:
+                    so_header_updates["custom_shipping_note"] = str(rec_in.get("shipping_note") or "")
+
             try:
                 with authorized_rpc_context("amend_in_place", locked_bins=set(bins_state.keys())):
                     with elevated_internal_erp_call():
-                        _core_update_child_qty_rate("Sales Order", json.dumps(trans_items), old_so.name)
+                        if not items_unchanged:
+                            _core_update_child_qty_rate("Sales Order", json.dumps(trans_items), old_so.name)
                         frappe.db.set_value(
                             "Sales Order",
                             old_so.name,
-                            "custom_quote_hash",
-                            quote["quote_hash"],
+                            so_header_updates,
                             update_modified=False,
                         )
                 updated_so = frappe.get_doc("Sales Order", old_so.name)

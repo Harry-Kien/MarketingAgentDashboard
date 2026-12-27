@@ -25,8 +25,12 @@ Các nguyên tắc & bất biến bắt buộc được cưỡng chế trong mã
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
+from decimal import Decimal, InvalidOperation
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import frappe
 from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note as _core_make_delivery_note
@@ -41,6 +45,7 @@ from cskh_commerce.locks import (
     TABLE_STOCK_HOLD,
     acquire_idempotency_slot,
     begin_fresh_tx,
+    canonical_json,
     compute_request_hash,
     finalize_idempotency_slot,
     lock_bins_and_holds,
@@ -54,6 +59,7 @@ from cskh_commerce.locks import (
 )
 from cskh_commerce.pricing import compute_partial_return_refund_vnd
 
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 SUPPORTED_STOCK_ENTRY_TYPES = frozenset({"Material Receipt", "Material Issue", "Material Transfer"})
 
 
@@ -95,21 +101,139 @@ def _fail(
     *,
     extra: dict[str, Any] | None = None,
     do_rollback: bool = True,
+    side_effect_committed: bool = False,
 ) -> dict[str, Any]:
-    """Chuẩn hóa phản hồi từ chối/lỗi kèm cờ tường minh phân biệt 409 rollback vs 409 đã commit (TI-F06)."""
+    """Chuẩn hóa phản hồi từ chối/lỗi kèm cờ tường minh phân biệt 409 rollback vs 409 đã commit (TI-F06, TD-PE07A-04)."""
     if do_rollback:
         frappe.db.rollback()
     frappe.local.response["http_status_code"] = http_status
+    committed = bool(side_effect_committed)
     body: dict[str, Any] = {
         "ok": False,
         "error_code": error_code,
         "message": message,
-        "tx_committed": not do_rollback,
-        "tx_rolled_back": bool(do_rollback),
+        "tx_committed": committed,
+        "tx_rolled_back": not committed,
     }
     if extra:
         body.update(extra)
     return body
+
+
+def _parse_strict_int_qty(
+    val: Any,
+    *,
+    allow_zero: bool,
+    error_code: str,
+    negative_error_code: str | None = None,
+    label: str = "qty",
+    do_rollback: bool = False,
+) -> tuple[int | None, dict[str, Any] | None]:
+    """Ràng buộc số lượng kho/đơn là số nguyên chặt chẽ; cấm bool, số âm và số lẻ thập phân (D-INV-02)."""
+    if isinstance(val, bool) or val is None or str(val).strip() == "":
+        return None, _fail(422, error_code, f"Giá trị {label} không hợp lệ ({val!r}).", do_rollback=do_rollback)
+    try:
+        dec = Decimal(str(val).strip())
+    except InvalidOperation:
+        return None, _fail(422, error_code, f"Giá trị {label} không phải số hợp lệ ({val!r}).", do_rollback=do_rollback)
+    if not dec.is_finite():
+        return None, _fail(422, error_code, f"Giá trị {label} không hữu hạn ({val!r}).", do_rollback=do_rollback)
+    if dec < 0:
+        neg_code = negative_error_code or error_code
+        return None, _fail(422, neg_code, f"Giá trị {label} không được âm ({val!r}).", do_rollback=do_rollback)
+    if dec != dec.to_integral_value():
+        return None, _fail(
+            422,
+            error_code,
+            f"Giá trị {label} bắt buộc là số nguyên trong phạm vi bán lẻ hiện tại (nhận {val!r}).",
+            do_rollback=do_rollback,
+        )
+    ival = int(dec)
+    if not allow_zero and ival <= 0:
+        return None, _fail(422, error_code, f"Giá trị {label} phải lớn hơn 0 (nhận {val!r}).", do_rollback=do_rollback)
+    return ival, None
+
+
+def _capture_locked_stock_snapshot(item_code: str, warehouse: str) -> dict[str, Any]:
+    """Đọc ảnh chụp tức thời SLE cuối + Bin + SRE + Stock Hold ngay dưới khóa giao dịch để làm bằng chứng kiểm kê."""
+    sle_rows = frappe.db.sql(
+        """
+        SELECT name, posting_datetime, qty_after_transaction, voucher_type, voucher_no
+        FROM `tabStock Ledger Entry`
+        WHERE item_code = %s AND warehouse = %s AND is_cancelled = 0
+        ORDER BY posting_datetime DESC, creation DESC, name DESC
+        LIMIT 1
+        LOCK IN SHARE MODE
+        """,
+        (item_code, warehouse),
+        as_dict=True,
+    )
+    latest_sle = sle_rows[0] if sle_rows else None
+    latest_sle_name = str(latest_sle["name"]) if latest_sle and latest_sle.get("name") else None
+
+    bin_row = frappe.db.get_value(
+        "Bin",
+        {"item_code": item_code, "warehouse": warehouse},
+        ["actual_qty", "reserved_stock", "valuation_rate"],
+        as_dict=True,
+    ) or {"actual_qty": 0.0, "reserved_stock": 0.0, "valuation_rate": 0.0}
+    actual_qty = float(bin_row.get("actual_qty") or 0.0)
+
+    active_sre = float(
+        frappe.db.sql(
+            """
+            SELECT COALESCE(SUM(reserved_qty - delivered_qty), 0)
+            FROM `tabStock Reservation Entry`
+            WHERE item_code = %s AND warehouse = %s
+              AND docstatus = 1 AND status NOT IN ('Delivered', 'Cancelled')
+            LOCK IN SHARE MODE
+            """,
+            (item_code, warehouse),
+        )[0][0]
+        or 0.0
+    )
+
+    hold_rows = frappe.db.sql(
+        f"""
+        SELECT status, latest_event_name, counted_qty
+        FROM `{TABLE_STOCK_HOLD}`
+        WHERE item_code = %s AND warehouse = %s
+        LIMIT 1
+        """,
+        (item_code, warehouse),
+        as_dict=True,
+    )
+    hold_row = hold_rows[0] if hold_rows else None
+    hold_status = str(hold_row.get("status") or "NONE") if hold_row else "NONE"
+    hold_event_name = (
+        str(hold_row.get("latest_event_name") or "")
+        if (hold_row and hold_status == "ACTIVE" and hold_row.get("latest_event_name"))
+        else None
+    )
+
+    fp_basis = {
+        "item_code": item_code,
+        "warehouse": warehouse,
+        "actual_qty": round(actual_qty, 6),
+        "reserved_stock": round(active_sre, 6),
+        "latest_sle_name": latest_sle_name,
+        "hold_status": hold_status,
+        "hold_event_name": hold_event_name,
+    }
+    fingerprint = hashlib.sha256(canonical_json(fp_basis).encode("utf-8")).hexdigest()
+    return {
+        "item_code": item_code,
+        "warehouse": warehouse,
+        "actual_qty": actual_qty,
+        "reserved_stock": active_sre,
+        "available_for_sale": 0.0 if hold_status == "ACTIVE" else max(0.0, actual_qty - active_sre),
+        "valuation_rate": float(bin_row.get("valuation_rate") or 0.0),
+        "latest_sle_name": latest_sle_name,
+        "hold_active": hold_status == "ACTIVE",
+        "hold_status": hold_status,
+        "hold_event_name": hold_event_name,
+        "erp_state_fingerprint": fingerprint,
+    }
 
 
 def _verify_client_hash_if_present(payload: dict[str, Any], server_hash: str) -> dict[str, Any] | None:
@@ -200,35 +324,154 @@ def _is_damaged_warehouse(wh_row: dict[str, Any], configured_whs: dict[str, str]
     )
 
 
-def _resolve_default_valuation_rate(item_code: str, warehouse: str, explicit_rate: Any = None) -> float:
-    """Lấy đơn giá vốn hợp lệ (> 0) cho Stock Reconciliation / Material Receipt kiểm kê."""
+def _resolve_grounded_valuation_rate(
+    item_code: str,
+    warehouse: str,
+    *,
+    explicit_rate: Any = None,
+    allow_zero_valuation: bool = False,
+    zero_valuation_reason: str = "",
+    allow_zero_when_unvalued: bool = False,
+    do_rollback: bool = True,
+) -> tuple[float | None, str | None, dict[str, Any] | None]:
+    """Phân giải đơn giá vốn có căn cứ (D-INV-05 — cấm fallback 50.000đ giả định và cấm lấy nhầm giá bán lẻ).
+
+    Thứ tự ưu tiên duy nhất được phép:
+    1. Đơn giá nhập tường minh do người dùng truyền (`explicit_rate > 0`).
+    2. Giá vốn `Bin.valuation_rate > 0` tại đúng `(item_code, warehouse)`.
+    3. Giá vốn `Item.valuation_rate > 0` của sản phẩm.
+    4. Bảng giá mua `Item Price` hợp lệ (`buying = 1 AND IFNULL(selling, 0) = 0 AND price_list_rate > 0`).
+    5. Chỉ cho phép `valuation_rate = 0` khi truyền tường minh `allow_zero_valuation=True` kèm lý do `>= 5` ký tự.
+    """
+    from datetime import datetime
+
+    reason_clean = str(zero_valuation_reason or "").strip()
+    if isinstance(explicit_rate, bool):
+        return (
+            None,
+            None,
+            _fail(
+                422,
+                "INVALID_VALUATION_RATE",
+                f"Đơn giá vốn không hợp lệ cho '{item_code}'.",
+                extra={"item_code": item_code, "warehouse": warehouse},
+                do_rollback=do_rollback,
+            ),
+        )
+
     if explicit_rate is not None and str(explicit_rate).strip() != "":
-        val = float(explicit_rate)
-        if val <= 0:
-            frappe.throw("INVALID_VALUATION_RATE: valuation_rate phải lớn hơn 0.", frappe.ValidationError)
-        return val
+        try:
+            val = float(explicit_rate)
+        except (TypeError, ValueError):
+            return (
+                None,
+                None,
+                _fail(
+                    422,
+                    "INVALID_VALUATION_RATE",
+                    f"Đơn giá vốn không hợp lệ cho '{item_code}'.",
+                    extra={"item_code": item_code, "warehouse": warehouse},
+                    do_rollback=do_rollback,
+                ),
+            )
+        if not math.isfinite(val) or val < 0:
+            return (
+                None,
+                None,
+                _fail(
+                    422,
+                    "INVALID_VALUATION_RATE",
+                    f"Đơn giá vốn không được âm cho '{item_code}'.",
+                    extra={"item_code": item_code, "warehouse": warehouse},
+                    do_rollback=do_rollback,
+                ),
+            )
+        if val == 0.0:
+            if allow_zero_valuation is True:
+                if len(reason_clean) < 5:
+                    return (
+                        None,
+                        None,
+                        _fail(
+                            422,
+                            "ZERO_VALUATION_REQUIRES_REASON",
+                            f"Nhập/kiểm kê đơn giá vốn 0đ cho '{item_code}' bắt buộc có lý do tối thiểu 5 ký tự.",
+                            extra={"item_code": item_code, "warehouse": warehouse},
+                            do_rollback=do_rollback,
+                        ),
+                    )
+                return 0.0, "explicit_zero_valuation", None
+            return (
+                None,
+                None,
+                _fail(
+                    422,
+                    "INVALID_VALUATION_RATE",
+                    f"Đơn giá vốn phải > 0 cho '{item_code}' (hoặc xác nhận allow_zero_valuation kèm lý do).",
+                    extra={"item_code": item_code, "warehouse": warehouse},
+                    do_rollback=do_rollback,
+                ),
+            )
+        return val, "explicit_unit_cost", None
+
+    if allow_zero_valuation is True:
+        if len(reason_clean) < 5:
+            return (
+                None,
+                None,
+                _fail(
+                    422,
+                    "ZERO_VALUATION_REQUIRES_REASON",
+                    f"Xác nhận giá vốn 0đ cho '{item_code}' bắt buộc có lý do tối thiểu 5 ký tự.",
+                    extra={"item_code": item_code, "warehouse": warehouse},
+                    do_rollback=do_rollback,
+                ),
+            )
+        return 0.0, "explicit_zero_valuation", None
 
     bin_val = frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "valuation_rate")
-    if bin_val and float(bin_val) > 0:
-        return float(bin_val)
+    if bin_val is not None and float(bin_val) > 0:
+        return float(bin_val), "bin_valuation_rate", None
 
     item_val = frappe.db.get_value("Item", item_code, "valuation_rate")
-    if item_val and float(item_val) > 0:
-        return float(item_val)
+    if item_val is not None and float(item_val) > 0:
+        return float(item_val), "item_valuation_rate", None
 
-    price_rows = frappe.db.sql(
+    today_vn = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    buying_rows = frappe.db.sql(
         """
-        SELECT price_list_rate FROM `tabItem Price`
-        WHERE item_code = %s AND price_list_rate > 0
-        ORDER BY buying DESC, modified DESC
+        SELECT price_list_rate
+        FROM `tabItem Price`
+        WHERE item_code = %s
+          AND buying = 1
+          AND IFNULL(selling, 0) = 0
+          AND (batch_no IS NULL OR batch_no = '')
+          AND (valid_from IS NULL OR valid_from <= %s)
+          AND (valid_upto IS NULL OR valid_upto >= %s)
+          AND price_list_rate > 0
+        ORDER BY COALESCE(valid_from, '1900-01-01') DESC, modified DESC
         LIMIT 1
         """,
-        (item_code,),
+        (item_code, today_vn, today_vn),
     )
-    if price_rows and float(price_rows[0][0] or 0) > 0:
-        return float(price_rows[0][0])
+    if buying_rows and float(buying_rows[0][0] or 0) > 0:
+        return float(buying_rows[0][0]), "buying_item_price", None
 
-    return 50000.0
+    if allow_zero_when_unvalued:
+        return 0.0, "preserve_zero_valued_bin_on_decrease", None
+
+    return (
+        None,
+        None,
+        _fail(
+            422,
+            "VALUATION_RATE_REQUIRED",
+            f"SKU '{item_code}' tại kho '{warehouse}' chưa có giá vốn có căn cứ trên ERPNext "
+            "(Bin / Item / Bảng giá mua); bắt buộc truyền đơn giá nhập > 0 hoặc xác nhận giá vốn 0đ kèm lý do.",
+            extra={"item_code": item_code, "warehouse": warehouse},
+            do_rollback=do_rollback,
+        ),
+    )
 
 
 # ==============================================================================
@@ -394,6 +637,18 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
             do_rollback=False,
         )
 
+    if (
+        data.get("is_return_goods") is True
+        or data.get("return_request_id")
+        or data.get("original_delivery_note")
+    ):
+        return _fail(
+            422,
+            "RETURN_GOODS_VIA_STOCK_ENTRY_FORBIDDEN",
+            "Không dùng phiếu kho thông thường để nhập hàng hoàn của đơn đã giao; bắt buộc đi qua return_goods_atomic.",
+            do_rollback=False,
+        )
+
     try:
         items = _as_list(data.get("items"))
     except Exception as exc:  # noqa: BLE001
@@ -412,6 +667,9 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
     wh_damaged = configured_whs.get("WH_DAMAGED")
     wh_main = configured_whs.get("WH_MAIN")
 
+    top_allow_zero_val = bool(data.get("allow_zero_valuation") is True)
+    top_zero_val_reason = str(data.get("zero_valuation_reason") or "").strip()
+
     # Kiểm tra đầu vào chặt trước khi mở khóa giao dịch
     normalized_items: list[dict[str, Any]] = []
     bin_pairs: list[tuple[str, str]] = []
@@ -423,12 +681,16 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
         if item_err is not None:
             return item_err
 
-        try:
-            qty = float(raw_it.get("qty") or 0)
-        except (TypeError, ValueError):
-            return _fail(422, "INVALID_STOCK_QTY", f"Số lượng không hợp lệ cho '{ic}'.", do_rollback=False)
-        if qty <= 0:
-            return _fail(422, "INVALID_STOCK_QTY", f"Số lượng phiếu kho phải > 0 cho '{ic}'.", do_rollback=False)
+        qty_int, qty_err = _parse_strict_int_qty(
+            raw_it.get("qty"),
+            allow_zero=False,
+            error_code="INVALID_STOCK_QTY",
+            label=f"qty của '{ic}'",
+            do_rollback=False,
+        )
+        if qty_err is not None or qty_int is None:
+            return qty_err  # type: ignore[return-value]
+        qty = float(qty_int)
 
         s_wh = str(raw_it.get("s_warehouse") or "").strip()
         t_wh = str(raw_it.get("t_warehouse") or "").strip()
@@ -485,22 +747,38 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
                 do_rollback=False,
             )
 
-        basic_rate: float | None = None
-        if raw_it.get("basic_rate") is not None and str(raw_it.get("basic_rate")).strip() != "":
+        line_allow_zero = bool(raw_it.get("allow_zero_valuation") is True or top_allow_zero_val)
+        line_zero_reason = str(raw_it.get("zero_valuation_reason") or top_zero_val_reason or "").strip()
+        raw_basic_rate = raw_it.get("basic_rate")
+        if raw_basic_rate is not None and str(raw_basic_rate).strip() != "":
+            if isinstance(raw_basic_rate, bool):
+                return _fail(422, "INVALID_VALUATION_RATE", f"basic_rate không hợp lệ cho '{ic}'.", do_rollback=False)
             try:
-                basic_rate = float(raw_it["basic_rate"])
+                parsed_rate = float(raw_basic_rate)
             except (TypeError, ValueError):
                 return _fail(422, "INVALID_VALUATION_RATE", f"basic_rate không hợp lệ cho '{ic}'.", do_rollback=False)
-            if basic_rate < 0:
+            if not math.isfinite(parsed_rate) or parsed_rate < 0:
                 return _fail(422, "INVALID_VALUATION_RATE", f"basic_rate không được âm cho '{ic}'.", do_rollback=False)
+            if parsed_rate == 0.0 and not line_allow_zero:
+                return _fail(
+                    422,
+                    "ZERO_VALUATION_REQUIRES_REASON",
+                    f"basic_rate=0 cho '{ic}' chỉ hợp lệ khi bật allow_zero_valuation=True kèm lý do tối thiểu 5 ký tự.",
+                    do_rollback=False,
+                )
+        else:
+            parsed_rate = None
 
         normalized_items.append(
             {
                 "item_code": ic,
                 "qty": qty,
+                "qty_int": qty_int,
                 "s_warehouse": s_wh or None,
                 "t_warehouse": t_wh or None,
-                "basic_rate": basic_rate,
+                "basic_rate": parsed_rate,
+                "allow_zero_valuation": line_allow_zero,
+                "zero_valuation_reason": line_zero_reason,
             }
         )
 
@@ -563,22 +841,60 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
                     },
                 )
 
+        # D-INV-05: Với Material Receipt, xác thực đơn giá vốn có căn cứ cho TẤT CẢ dòng dưới khóa Bin;
+        # nếu bất kỳ dòng nào thiếu giá vốn có căn cứ -> rollback nguyên tử toàn bộ phiếu nhập kho.
+        resolved_receipt_rates: list[dict[str, Any]] = []
+        zero_val_notes: list[str] = []
+        if purpose == "Material Receipt":
+            for it in normalized_items:
+                rate_val, rate_src, rate_err = _resolve_grounded_valuation_rate(
+                    str(it["item_code"]),
+                    str(it["t_warehouse"]),
+                    explicit_rate=it["basic_rate"],
+                    allow_zero_valuation=bool(it["allow_zero_valuation"]),
+                    zero_valuation_reason=str(it["zero_valuation_reason"] or ""),
+                    do_rollback=True,
+                )
+                if rate_err is not None or rate_val is None or rate_src is None:
+                    return rate_err  # type: ignore[return-value]
+                resolved_receipt_rates.append(
+                    {
+                        "item_code": it["item_code"],
+                        "warehouse": it["t_warehouse"],
+                        "qty": it["qty_int"],
+                        "valuation_rate": rate_val,
+                        "valuation_source": rate_src,
+                        "zero_valuation_reason": it["zero_valuation_reason"] if rate_val == 0.0 else None,
+                    }
+                )
+                if rate_val == 0.0 and it["zero_valuation_reason"]:
+                    zero_val_notes.append(f"{it['item_code']}:0đ({it['zero_valuation_reason']})")
+
+        final_remarks = remarks
+        if zero_val_notes:
+            final_remarks = f"{remarks} [ZERO_VALUATION_AUDIT: {'; '.join(zero_val_notes)}]"[:500]
+
         try:
             with authorized_rpc_context("post_stock_entry", locked_bins=set(bins_state.keys())):
                 with elevated_internal_erp_call():
                     se = frappe.new_doc("Stock Entry")
                     se.stock_entry_type = purpose
                     se.company = company
-                    se.remarks = remarks
-                    for it in normalized_items:
+                    se.remarks = final_remarks
+                    for idx_it, it in enumerate(normalized_items):
                         row: dict[str, Any] = {"item_code": it["item_code"], "qty": it["qty"]}
                         if it["s_warehouse"]:
                             row["s_warehouse"] = it["s_warehouse"]
                         if it["t_warehouse"]:
                             row["t_warehouse"] = it["t_warehouse"]
-                        if it["basic_rate"] is not None:
-                            row["basic_rate"] = it["basic_rate"]
-                            if it["basic_rate"] == 0:
+                        eff_rate = (
+                            resolved_receipt_rates[idx_it]["valuation_rate"]
+                            if purpose == "Material Receipt"
+                            else it["basic_rate"]
+                        )
+                        if eff_rate is not None:
+                            row["basic_rate"] = eff_rate
+                            if eff_rate == 0:
                                 row["allow_zero_valuation_rate"] = 1
                         se.append("items", row)
                     se.flags.ignore_permissions = True
@@ -587,23 +903,32 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
         except frappe.ValidationError as exc:
             return _fail(422, "STOCK_ENTRY_VALIDATION_FAILED", str(exc))
 
+        sync_locked_bins_reserved_stock(bins_state.keys())
         updated_bins: list[dict[str, Any]] = []
         for ic, wh in sorted(set(bin_pairs)):
-            b_after = frappe.db.get_value(
-                "Bin",
-                {"item_code": ic, "warehouse": wh},
-                ["actual_qty", "reserved_stock"],
+            b_rows = frappe.db.sql(
+                """
+                SELECT actual_qty, reserved_stock, valuation_rate
+                FROM `tabBin`
+                WHERE item_code = %s AND warehouse = %s
+                FOR UPDATE
+                """,
+                (ic, wh),
                 as_dict=True,
-            ) or {"actual_qty": 0.0, "reserved_stock": 0.0}
+            )
+            b_after = b_rows[0] if b_rows else {"actual_qty": 0.0, "reserved_stock": 0.0, "valuation_rate": 0.0}
             act = float(b_after["actual_qty"] or 0.0)
             res_st = float(b_after["reserved_stock"] or 0.0)
+            hold_still_active = bool((holds_state.get((ic, wh)) or {}).get("status") == "ACTIVE")
             updated_bins.append(
                 {
                     "item_code": ic,
                     "warehouse": wh,
                     "actual_qty": act,
                     "reserved_stock": res_st,
-                    "available_for_sale": max(0.0, act - res_st),
+                    "available_for_sale": 0.0 if hold_still_active else max(0.0, act - res_st),
+                    "valuation_rate": float(b_after.get("valuation_rate") or 0.0),
+                    "hold_active": hold_still_active,
                 }
             )
 
@@ -613,6 +938,7 @@ def post_stock_entry_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any
             "stock_entry_type": purpose,
             "company": company,
             "bins": updated_bins,
+            "valuation_details": resolved_receipt_rates,
             "idempotent_replay": False,
         }
         finalize_idempotency_slot(idem_key, "Stock Entry", se.name, resp)
@@ -766,7 +1092,39 @@ def deliver_order_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any]:
 
         so = frappe.get_doc("Sales Order", so_name)
         bin_pairs = [(str(r.item_code), str(r.warehouse)) for r in so.items]
-        bins_state, _ = lock_bins_and_holds(bin_pairs)
+        bins_state, holds_state = lock_bins_and_holds(bin_pairs)
+
+        # D-INV-01: Chặn tạo mới Delivery Note nếu bất kỳ SKU nào của đơn đang bị khóa kiểm kê (Stock Hold).
+        # Replay hợp lệ cùng idempotency_key đã trả về ở acquire_idempotency_slot phía trên.
+        held_skus: list[dict[str, Any]] = []
+        for pair in sorted(set(bin_pairs)):
+            h = holds_state.get(pair)
+            if h and h.get("status") == "ACTIVE":
+                held_skus.append(
+                    {
+                        "item_code": pair[0],
+                        "warehouse": pair[1],
+                        "hold_event_name": h.get("latest_event_name"),
+                        "counted_qty": float(h.get("counted_qty") or 0.0),
+                        "reserved_at_detection": float(h.get("reserved_at_detection") or 0.0),
+                    }
+                )
+        if held_skus:
+            first_held = held_skus[0]
+            return _fail(
+                409,
+                "SKU_ON_STOCK_DISCREPANCY_HOLD",
+                f"Đơn '{cskh_order_id}' chứa SKU '{first_held['item_code']}' tại kho '{first_held['warehouse']}' "
+                "đang bị khóa kiểm kê (Stock Hold), cấm tạo mới chứng từ xuất kho Delivery Note (D-INV-01).",
+                extra={
+                    "cskh_order_id": cskh_order_id,
+                    "sales_order": so.name,
+                    "item_code": first_held["item_code"],
+                    "warehouse": first_held["warehouse"],
+                    "hold_event_name": first_held["hold_event_name"],
+                    "held_skus": held_skus,
+                },
+            )
 
         # Xác minh đơn có bật reserve_stock thì phải đang giữ đủ 100% SRE trước khi xuất bàn giao (INV-04)
         expected_so_items = [
@@ -996,13 +1354,15 @@ def return_goods_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any]:
                 )
 
             inferred_quality = q_status or ("good" if target_wh == wh_main else "damaged")
-            try:
-                raw_qty = float(rl.get("qty") or 0)
-            except (TypeError, ValueError):
-                return _fail(422, "INVALID_RETURN_QTY", f"Số lượng hoàn không hợp lệ cho '{ic}'.")
-            if raw_qty <= 0 or abs(raw_qty - round(raw_qty)) > 1e-6:
-                return _fail(422, "INVALID_RETURN_QTY", f"Số lượng hoàn phải là số nguyên dương cho '{ic}'.")
-            qty_int = int(round(raw_qty))
+            qty_int, qty_err = _parse_strict_int_qty(
+                rl.get("qty"),
+                allow_zero=False,
+                error_code="INVALID_RETURN_QTY",
+                label=f"qty hoàn của '{ic}'",
+                do_rollback=True,
+            )
+            if qty_err is not None or qty_int is None:
+                return qty_err  # type: ignore[return-value]
 
             validated_lines.append(
                 {
@@ -1139,6 +1499,7 @@ def return_goods_atomic(payload: Any = None, **kwargs: Any) -> dict[str, Any]:
                 rdn.insert(ignore_permissions=True)
                 rdn.submit()
 
+        sync_locked_bins_reserved_stock(bins_state.keys())
         resp = {
             "ok": True,
             "cskh_order_id": cskh_order_id,
@@ -1203,17 +1564,40 @@ def reconcile_stock_controlled(payload: Any = None, **kwargs: Any) -> dict[str, 
 
     if data.get("counted_qty") is None or str(data.get("counted_qty")).strip() == "":
         return _fail(422, "MISSING_COUNTED_QTY", "Thiếu số lượng kiểm kê thực tế (counted_qty).", do_rollback=False)
-    try:
-        counted_qty = float(data["counted_qty"])
-    except (TypeError, ValueError):
-        return _fail(422, "INVALID_COUNTED_QTY", "counted_qty không hợp lệ.", do_rollback=False)
-    if counted_qty < 0:
-        return _fail(422, "NEGATIVE_COUNTED_QTY", "Số lượng kiểm kê không được âm.", do_rollback=False)
+    counted_int, counted_err = _parse_strict_int_qty(
+        data.get("counted_qty"),
+        allow_zero=True,
+        error_code="INVALID_COUNTED_QTY",
+        negative_error_code="NEGATIVE_COUNTED_QTY",
+        label="counted_qty",
+        do_rollback=False,
+    )
+    if counted_err is not None or counted_int is None:
+        return counted_err  # type: ignore[return-value]
+    counted_qty = float(counted_int)
 
-    try:
-        valuation_rate = _resolve_default_valuation_rate(item_code, warehouse, data.get("valuation_rate"))
-    except (frappe.ValidationError, TypeError, ValueError) as exc:
-        return _fail(422, "INVALID_VALUATION_RATE", str(exc), do_rollback=False)
+    allow_zero_val = bool(data.get("allow_zero_valuation") is True)
+    zero_val_reason = str(data.get("zero_valuation_reason") or "").strip()
+    raw_val_rate = data.get("valuation_rate")
+    if raw_val_rate is not None and str(raw_val_rate).strip() != "":
+        _, _, pre_val_err = _resolve_grounded_valuation_rate(
+            item_code,
+            warehouse,
+            explicit_rate=raw_val_rate,
+            allow_zero_valuation=allow_zero_val,
+            zero_valuation_reason=zero_val_reason,
+            do_rollback=False,
+        )
+        if pre_val_err is not None:
+            return pre_val_err
+    elif allow_zero_val and len(zero_val_reason) < 5:
+        return _fail(
+            422,
+            "ZERO_VALUATION_REQUIRES_REASON",
+            "Xác nhận giá vốn 0đ khi kiểm kê bắt buộc kèm lý do tối thiểu 5 ký tự.",
+            do_rollback=False,
+        )
+    stocktake_reason = str(data.get("reason") or data.get("remarks") or "").strip()
 
     server_hash = compute_request_hash(data)
     mismatch_client = _verify_client_hash_if_present(data, server_hash)
@@ -1323,29 +1707,56 @@ def reconcile_stock_controlled(payload: Any = None, **kwargs: Any) -> dict[str, 
             frappe.local.response["http_status_code"] = 409
             return resp_hold
 
-        # Nhánh A: Không có SRE (active_sre == 0) -> dùng Stock Reconciliation chuẩn ERPNext
+        # Nhánh A: Không có SRE (active_sre == 0) -> dùng Stock Reconciliation chuẩn ERPNext (0 tạo voucher nếu delta == 0)
         if active_sre == 0:
             doc_name = None
+            val_source = "unchanged_no_movement"
+            resolved_val_rate: float | None = None
             if abs(counted_qty - actual_qty) > 1e-6:
+                resolved_val_rate, val_source_tmp, val_err = _resolve_grounded_valuation_rate(
+                    item_code,
+                    warehouse,
+                    explicit_rate=raw_val_rate,
+                    allow_zero_valuation=allow_zero_val,
+                    zero_valuation_reason=zero_val_reason,
+                    allow_zero_when_unvalued=bool(counted_qty <= actual_qty and raw_val_rate is None),
+                    do_rollback=True,
+                )
+                if val_err is not None or resolved_val_rate is None:
+                    if isinstance(val_err, dict) and val_err.get("error_code") == "VALUATION_RATE_REQUIRED":
+                        val_err.update(
+                            {
+                                "requires_valuation_input": True,
+                                "valuation_field": "valuation_rate",
+                                "current_actual_qty": int(round(actual_qty)),
+                                "counted_qty": counted_int,
+                                "positive_delta_qty": max(0, counted_int - int(round(actual_qty))),
+                                "cho_phep_tao_khoa_moi": True,
+                            }
+                        )
+                    return val_err  # type: ignore[return-value]
+                val_source = str(val_source_tmp)
                 with authorized_rpc_context("reconcile_stock_sr", locked_bins={(item_code, warehouse)}):
                     with elevated_internal_erp_call():
                         sr = frappe.new_doc("Stock Reconciliation")
                         sr.company = company
                         sr.purpose = "Stock Reconciliation"
-                        sr.append(
-                            "items",
-                            {
-                                "item_code": item_code,
-                                "warehouse": warehouse,
-                                "qty": counted_qty,
-                                "valuation_rate": valuation_rate,
-                            },
-                        )
+                        sr_row: dict[str, Any] = {
+                            "item_code": item_code,
+                            "warehouse": warehouse,
+                            "qty": counted_qty,
+                            "valuation_rate": resolved_val_rate,
+                        }
+                        if resolved_val_rate == 0.0:
+                            sr_row["allow_zero_valuation_rate"] = 1
+                        sr.append("items", sr_row)
                         sr.flags.ignore_permissions = True
                         sr.insert(ignore_permissions=True)
                         sr.submit()
                         doc_name = sr.name
 
+            sync_locked_bins_reserved_stock([(item_code, warehouse)])
+            snap = _capture_locked_stock_snapshot(item_code, warehouse)
             resp = {
                 "ok": True,
                 "branch": "stock_reconciliation_native",
@@ -1354,30 +1765,68 @@ def reconcile_stock_controlled(payload: Any = None, **kwargs: Any) -> dict[str, 
                 "previous_actual_qty": actual_qty,
                 "new_actual_qty": counted_qty,
                 "reserved_stock": 0.0,
-                "available_for_sale": counted_qty,
+                "available_for_sale": 0.0 if snap["hold_active"] else counted_qty,
+                "delta": counted_qty - actual_qty,
                 "erp_doc_type": "Stock Reconciliation" if doc_name else None,
                 "erp_doc_name": doc_name,
+                "valuation_rate": resolved_val_rate,
+                "valuation_source": val_source,
+                "stocktake_snapshot": {
+                    **snap,
+                    "verified_counted_qty": counted_int,
+                    "movement_voucher_created": bool(doc_name),
+                },
                 "idempotent_replay": False,
             }
             finalize_idempotency_slot(idem_key, "Stock Reconciliation" if doc_name else None, doc_name, resp)
             frappe.db.commit()
             return resp
 
-        # Nhánh B: Đang có SRE và counted_qty >= active_sre -> dùng Stock Entry bù phần lệch (lách lỗi native SR chặn SRE)
+        # Nhánh B: Đang có SRE và counted_qty >= active_sre -> dùng Stock Entry bù phần lệch (0 tạo voucher nếu delta == 0)
         delta = counted_qty - actual_qty
         doc_name = None
+        val_source_b = "unchanged_no_movement"
+        resolved_val_b: float | None = None
         if abs(delta) > 1e-6:
             se_type = "Material Receipt" if delta > 0 else "Material Issue"
+            if delta > 0:
+                resolved_val_b, val_src_tmp, val_err_b = _resolve_grounded_valuation_rate(
+                    item_code,
+                    warehouse,
+                    explicit_rate=raw_val_rate,
+                    allow_zero_valuation=allow_zero_val,
+                    zero_valuation_reason=zero_val_reason,
+                    do_rollback=True,
+                )
+                if val_err_b is not None or resolved_val_b is None:
+                    if isinstance(val_err_b, dict) and val_err_b.get("error_code") == "VALUATION_RATE_REQUIRED":
+                        val_err_b.update(
+                            {
+                                "requires_valuation_input": True,
+                                "valuation_field": "valuation_rate",
+                                "current_actual_qty": int(round(actual_qty)),
+                                "counted_qty": counted_int,
+                                "positive_delta_qty": max(0, counted_int - int(round(actual_qty))),
+                                "cho_phep_tao_khoa_moi": True,
+                            }
+                        )
+                    return val_err_b  # type: ignore[return-value]
+                val_source_b = str(val_src_tmp)
+            else:
+                val_source_b = "material_issue_fifo"
+            remark_suffix = f" — {stocktake_reason}" if stocktake_reason else ""
             with authorized_rpc_context("reconcile_stock_se_delta", locked_bins={(item_code, warehouse)}):
                 with elevated_internal_erp_call():
                     se = frappe.new_doc("Stock Entry")
                     se.stock_entry_type = se_type
                     se.company = company
-                    se.remarks = f"Kiểm kê kho CSKH (counted={counted_qty}, reserved={active_sre})"
+                    se.remarks = f"Kiểm kê kho CSKH (counted={counted_int}, reserved={active_sre}){remark_suffix}"[:500]
                     row: dict[str, Any] = {"item_code": item_code, "qty": abs(delta)}
                     if delta > 0:
                         row["t_warehouse"] = warehouse
-                        row["basic_rate"] = valuation_rate
+                        row["basic_rate"] = resolved_val_b
+                        if resolved_val_b == 0.0:
+                            row["allow_zero_valuation_rate"] = 1
                     else:
                         row["s_warehouse"] = warehouse
                     se.append("items", row)
@@ -1386,6 +1835,8 @@ def reconcile_stock_controlled(payload: Any = None, **kwargs: Any) -> dict[str, 
                     se.submit()
                     doc_name = se.name
 
+        sync_locked_bins_reserved_stock([(item_code, warehouse)])
+        snap_b = _capture_locked_stock_snapshot(item_code, warehouse)
         resp = {
             "ok": True,
             "branch": "stock_entry_compensating_delta",
@@ -1394,10 +1845,17 @@ def reconcile_stock_controlled(payload: Any = None, **kwargs: Any) -> dict[str, 
             "previous_actual_qty": actual_qty,
             "new_actual_qty": counted_qty,
             "reserved_stock": active_sre,
-            "available_for_sale": max(0.0, counted_qty - active_sre),
+            "available_for_sale": 0.0 if snap_b["hold_active"] else max(0.0, counted_qty - active_sre),
             "delta": delta,
             "erp_doc_type": "Stock Entry" if doc_name else None,
             "erp_doc_name": doc_name,
+            "valuation_rate": resolved_val_b,
+            "valuation_source": val_source_b,
+            "stocktake_snapshot": {
+                **snap_b,
+                "verified_counted_qty": counted_int,
+                "movement_voucher_created": bool(doc_name),
+            },
             "idempotent_replay": False,
         }
         finalize_idempotency_slot(idem_key, "Stock Entry" if doc_name else None, doc_name, resp)
@@ -1420,6 +1878,8 @@ def release_stock_hold_controlled(payload: Any = None, **kwargs: Any) -> dict[st
     audit_actor = f"{cskh_actor} ({api_caller})" if cskh_actor else api_caller
     idem_key = str(data.get("idempotency_key") or "").strip()
     verified_counted_qty = data.get("verified_counted_qty")
+    require_evidence_snapshot = bool(data.get("require_evidence_snapshot") is True)
+    stocktake_evidence_ref = str(data.get("stocktake_evidence_ref") or "").strip() or None
 
     if not item_code or not warehouse:
         return _fail(422, "MISSING_ITEM_OR_WAREHOUSE", "Thiếu item_code hoặc warehouse.", do_rollback=False)
@@ -1430,6 +1890,29 @@ def release_stock_hold_controlled(payload: Any = None, **kwargs: Any) -> dict[st
             "Bắt buộc cung cấp lý do/ghi chú kiểm toán (release_note tối thiểu 5 ký tự) khi gỡ Stock Hold.",
             do_rollback=False,
         )
+    if require_evidence_snapshot and (
+        not stocktake_evidence_ref
+        or verified_counted_qty is None
+        or str(verified_counted_qty).strip() == ""
+    ):
+        return _fail(
+            422,
+            "STOCKTAKE_EVIDENCE_REQUIRED",
+            "Mở khóa tồn kho bắt buộc gắn mã bằng chứng kiểm kê hợp lệ (stocktake_evidence_ref & verified_counted_qty).",
+            do_rollback=False,
+        )
+
+    parsed_verified_int: int | None = None
+    if verified_counted_qty is not None and str(verified_counted_qty).strip() != "":
+        parsed_verified_int, ver_err = _parse_strict_int_qty(
+            verified_counted_qty,
+            allow_zero=True,
+            error_code="INVALID_VERIFIED_COUNTED_QTY",
+            label="verified_counted_qty",
+            do_rollback=False,
+        )
+        if ver_err is not None:
+            return ver_err
 
     server_hash = compute_request_hash(data) if idem_key else ""
     if idem_key:
@@ -1456,16 +1939,55 @@ def release_stock_hold_controlled(payload: Any = None, **kwargs: Any) -> dict[st
         if not h or h.get("status") != "ACTIVE":
             return _fail(409, "NO_ACTIVE_HOLD", f"Không có Stock Hold đang hoạt động cho ({item_code}, {warehouse}).")
 
+        live_snap = _capture_locked_stock_snapshot(item_code, warehouse)
+        if require_evidence_snapshot or "expected_hold_event_name" in data:
+            exp_ev = str(data.get("expected_hold_event_name") or "").strip() or None
+            live_ev = str(h.get("latest_event_name") or "").strip() or None
+            if exp_ev != live_ev:
+                return _fail(
+                    409,
+                    "STALE_STOCKTAKE_EVIDENCE",
+                    "Bằng chứng kiểm kê không khớp sự kiện khóa tồn (Stock Hold) hiện hành; vui lòng kiểm kê lại.",
+                    extra={
+                        "stocktake_evidence_ref": stocktake_evidence_ref,
+                        "expected_hold_event_name": exp_ev,
+                        "live_hold_event_name": live_ev,
+                        "live_snapshot": live_snap,
+                    },
+                )
+        if require_evidence_snapshot or "expected_latest_sle_name" in data:
+            exp_sle = str(data.get("expected_latest_sle_name") or "").strip() or None
+            live_sle = live_snap["latest_sle_name"]
+            if exp_sle != live_sle:
+                return _fail(
+                    409,
+                    "STALE_STOCKTAKE_EVIDENCE",
+                    "Đã phát sinh biến động kho mới (SLE) sau thời điểm kiểm kê; bắt buộc kiểm kê xác nhận lại trước khi mở khóa.",
+                    extra={
+                        "stocktake_evidence_ref": stocktake_evidence_ref,
+                        "expected_latest_sle_name": exp_sle,
+                        "live_latest_sle_name": live_sle,
+                        "live_snapshot": live_snap,
+                    },
+                )
+        if data.get("expected_erp_fingerprint"):
+            exp_fp = str(data["expected_erp_fingerprint"]).strip()
+            if exp_fp != live_snap["erp_state_fingerprint"]:
+                return _fail(
+                    409,
+                    "STALE_STOCKTAKE_EVIDENCE",
+                    "Trạng thái tồn kho / giữ hàng / khóa bán trên ERPNext đã thay đổi so với bằng chứng kiểm kê; vui lòng kiểm kê lại.",
+                    extra={
+                        "stocktake_evidence_ref": stocktake_evidence_ref,
+                        "expected_erp_fingerprint": exp_fp,
+                        "live_erp_fingerprint": live_snap["erp_state_fingerprint"],
+                        "live_snapshot": live_snap,
+                    },
+                )
+
         actual_qty = float(b["actual_qty"] or 0.0)
         active_sre = float(b["active_sre_qty"] or 0.0)
-        try:
-            target_counted = (
-                float(verified_counted_qty)
-                if verified_counted_qty is not None and str(verified_counted_qty).strip() != ""
-                else float(h["counted_qty"])
-            )
-        except (TypeError, ValueError):
-            return _fail(422, "INVALID_VERIFIED_COUNTED_QTY", "verified_counted_qty không hợp lệ.")
+        target_counted = float(parsed_verified_int) if parsed_verified_int is not None else float(h["counted_qty"])
 
         if (
             actual_qty + 1e-6 < active_sre
@@ -1480,6 +2002,11 @@ def release_stock_hold_controlled(payload: Any = None, **kwargs: Any) -> dict[st
             )
 
         released_dt = now_datetime()
+        note_stored = (
+            f"[{stocktake_evidence_ref}] {release_note}"[:500]
+            if stocktake_evidence_ref
+            else release_note[:500]
+        )
         frappe.db.sql(
             f"""
             UPDATE `{TABLE_STOCK_HOLD}`
@@ -1491,7 +2018,7 @@ def release_stock_hold_controlled(payload: Any = None, **kwargs: Any) -> dict[st
                 updated_at = NOW()
             WHERE item_code = %s AND warehouse = %s
             """,
-            (target_counted, audit_actor[:140], released_dt, release_note[:500], item_code, warehouse),
+            (target_counted, audit_actor[:140], released_dt, note_stored, item_code, warehouse),
         )
         resp = {
             "ok": True,
@@ -1501,9 +2028,11 @@ def release_stock_hold_controlled(payload: Any = None, **kwargs: Any) -> dict[st
             "actual_qty": actual_qty,
             "reserved_stock": active_sre,
             "available_for_sale": max(0.0, actual_qty - active_sre),
+            "verified_counted_qty": int(round(target_counted)),
+            "stocktake_evidence_ref": stocktake_evidence_ref,
             "released_by": audit_actor[:140],
             "released_at": released_dt.isoformat(),
-            "release_note": release_note[:500],
+            "release_note": note_stored,
             "idempotent_replay": False,
         }
         if idem_key:

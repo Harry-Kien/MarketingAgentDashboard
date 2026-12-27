@@ -98,6 +98,50 @@ class ClientCodeLookupResult:
 
 
 @dataclass(slots=True)
+class ShippingFeeRequest:
+    """Đầu vào chuẩn để hỏi giá cước trực tiếp từ API hãng vận chuyển."""
+
+    khach_dia_chi: str
+    tong_khoi_luong_gram: int = 500
+    gia_tri_don_vnd: int = 0
+    thu_ho_cod_vnd: int = 0
+    service_id: int | None = None
+    service_type_id: int = 2
+    coupon: str = ""
+    transport: str = "road"
+    deliver_option: str = ""
+
+
+@dataclass(slots=True)
+class ShippingFeeResult:
+    """Kết quả tính phí vận chuyển từ API hãng (tuyệt đối không tự tính công thức tay)."""
+
+    ok: bool
+    don_vi: str = ""
+    phi_van_chuyen_vnd: int = 0
+    phi_dich_vu_vnd: int = 0
+    phi_bao_hiem_vnd: int = 0
+    phi_cod_vnd: int = 0
+    dich_vu_ap_dung: str = ""
+    du_lieu_goc: dict[str, Any] = field(default_factory=dict)
+    loi: str = ""
+    can_nguoi_xac_nhan: bool = False
+    khong_ro_ket_qua: bool = False
+
+
+@dataclass(slots=True)
+class CancelWaybillResult:
+    """Kết quả hủy vận đơn phân biệt 3 nhánh: đã hủy / từ chối rõ / chưa rõ kết quả."""
+
+    trang_thai: Literal["cancelled", "rejected", "indeterminate"]
+    ok: bool = False
+    ma_van_don: str = ""
+    don_vi: str = ""
+    loi: str = ""
+    du_lieu_goc: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
 class TrackingTimelineItem:
     thoi_gian: datetime
     trang_thai_hang: str

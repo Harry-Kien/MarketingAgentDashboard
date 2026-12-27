@@ -30,6 +30,13 @@ ROOT = Path(__file__).resolve().parents[3]
 JS_NAV = (ROOT / "dashboard" / "src" / "nen/01b-dieu-huong.js").read_text(encoding="utf-8")
 
 
+def _ham_dh_tab_tu_hash() -> str:
+    """Nguyên văn `dhTabTuHash` của gói ERPNext — chạy mã thật, không chép lại ở đây."""
+    ma = (ROOT / "dashboard" / "src" / "thuong-mai-erpnext" / "05a-don-chi-tiet.js").read_text(encoding="utf-8")
+    dau = ma.index("function dhTabTuHash(")
+    return ma[dau:ma.index("\n}\n", dau) + 2]
+
+
 def test_node_hash_routing_parser_va_chong_trung():
     """Unit test Node: _giaiMaHash, MAN_CU, _dongBoUrl không push trùng, chặn popstate đẩy thêm."""
     node = shutil.which("node")
@@ -87,6 +94,7 @@ def test_node_hash_routing_parser_va_chong_trung():
         function moNhomCaiDat() {}
         function dongMenuDiDong() {}
         function khoChuyenTab(t) { khoState.tab = t; }
+        var dhTabTuHash;   // gói mặc định không khai hàm này; phần ERPNext gán ở cuối
         """
         + JS_NAV.split('$$(".rail__item").forEach((btn)')[0]
         + "\n"
@@ -97,7 +105,9 @@ def test_node_hash_routing_parser_va_chong_trung():
         const rTabCu = _giaiMaHash("#/nhatky");
         const rSai = _giaiMaHash("#/khong-ton-tai/abc");
         const rRongId = _giaiMaHash("#/donhang?order=");
+        // Gói mặc định (kho Postgres): chi tiết đơn có tab tong_quan / van_chuyen / erp.
         const rHopLe = _giaiMaHash("#/donhang?order=12345&otab=van_chuyen");
+        const rTabLa = _giaiMaHash("#/donhang?order=12345&otab=lich_su");
 
         // TC-NAV-12: gọi doiMan cùng màn 2 lần chỉ push 1 lần
         const pTruoc = pushed.length;
@@ -110,7 +120,14 @@ def test_node_hash_routing_parser_va_chong_trung():
         listeners.hashchange();
         const hcSau = replaced.length - hcTruoc;
 
-        console.log(JSON.stringify({ rCu, rTabCu, rSai, rRongId, rHopLe, pSau, hcSau, hash: location.hash }));
+        const hashCuoi = location.hash;
+        // Gói ERPNext tự khai bộ tab của nó (tong_quan / lich_su) qua dhTabTuHash.
+        dhTabTuHash = (function () { """ + _ham_dh_tab_tu_hash() + """; return dhTabTuHash; })();
+        const rErp = _giaiMaHash("#/donhang?order=12345&otab=lich_su");
+        const rErpTabCu = _giaiMaHash("#/donhang?order=12345&otab=van_chuyen");
+        const rErpTabErp = _giaiMaHash("#/donhang?order=12345&otab=erp");
+
+        console.log(JSON.stringify({ rCu, rTabCu, rSai, rRongId, rHopLe, rTabLa, rErp, rErpTabCu, rErpTabErp, pSau, hcSau, hash: hashCuoi }));
         """
     )
     r = chay_node(node, script, capture_output=True, text=True, encoding="utf-8", timeout=20)
@@ -121,6 +138,10 @@ def test_node_hash_routing_parser_va_chong_trung():
     assert out["rSai"] == {"invalid": True}
     assert out["rRongId"] == {"invalid": True}
     assert out["rHopLe"]["order"] == "12345" and out["rHopLe"]["otab"] == "van_chuyen"
+    assert out["rTabLa"]["otab"] == "tong_quan", "tab của gói ERPNext không được lọt vào gói mặc định"
+    assert out["rErp"]["order"] == "12345" and out["rErp"]["otab"] == "lich_su"
+    assert out["rErpTabCu"]["otab"] == "tong_quan"
+    assert out["rErpTabErp"]["otab"] == "lich_su", "liên kết cũ otab=erp phải về Lịch sử ở gói ERPNext"
     assert out["pSau"] == 1
     assert out["hcSau"] == 0
     assert out["hash"] == "#/donhang"
@@ -432,7 +453,8 @@ def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
 
             # TC-NAV-08: Filters, search, dropdown, modal do NOT push history
             h_before_filter = page.evaluate("_NAV.idx")
-            page.click('#contactloc [data-chuloc="cua_toi"]')
+            page.click("#btn-loc-khach")
+            page.click("#khachLocKhung [data-sp-loc-apply]")
             page.fill('#contactsearch [name="q"]', "Test")
             page.click("#gopMo")
             page.click("#gopDong")
@@ -548,6 +570,7 @@ def test_ba_ux_02_playwright_desktop_mobile(monkeypatch):
             page.locator(f'#convlist [data-conv="{conv_a}"]').click()
             page.wait_for_function(f"() => location.hash === '#/hoithoai?conv={conv_a}'")
             with page.expect_navigation(wait_until="load"):
+                page.click("#railTaiKhoanNut")
                 page.click("#logout")
             page.wait_for_function("() => !document.getElementById('cong').classList.contains('is-off')")
             assert page.evaluate("location.hash") == ""

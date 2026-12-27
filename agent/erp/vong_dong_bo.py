@@ -149,6 +149,10 @@ class PostgresKhoDon:
                    EXTRACT(EPOCH FROM (now() - updated_at)) AS _giay_tu_lan_thu_cuoi
             FROM orders
             WHERE trang_thai = 'cho_dong_bo'
+              AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
+              AND NOT EXISTS (
+                  SELECT 1 FROM commerce_commands cc WHERE cc.order_id = orders.id
+              )
             ORDER BY created_at
             LIMIT $1
             """,
@@ -170,7 +174,9 @@ class PostgresKhoDon:
         dong = await db.fetchrow(
             "UPDATE orders SET trang_thai='da_chot', erp_ma_don=$2, "
             "erp_dong_bo_luc=now(), erp_loi=$3, updated_at=now() "
-            "WHERE id=$1 AND trang_thai='cho_dong_bo' RETURNING ma_don, conversation_id",
+            "WHERE id=$1 AND trang_thai='cho_dong_bo' "
+            "AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
+            "RETURNING ma_don, conversation_id",
             id_don, erp_ma_don, (ly_do or None),
         )
         if dong is not None:
@@ -182,7 +188,8 @@ class PostgresKhoDon:
         # nào, rồi sinh việc — im lặng là kho ERP xuất hàng cho đơn đã huỷ.
         hien = await db.fetchrow(
             "UPDATE orders SET erp_ma_don=$2, erp_dong_bo_luc=now() "
-            "WHERE id=$1 RETURNING ma_don, trang_thai, conversation_id",
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
+            "RETURNING ma_don, trang_thai, conversation_id",
             id_don, erp_ma_don,
         )
         if hien is not None:
@@ -195,7 +202,8 @@ class PostgresKhoDon:
 
         await db.execute(
             "UPDATE orders SET erp_so_lan_thu = erp_so_lan_thu + 1, "
-            "erp_loi=$2, updated_at=now() WHERE id=$1",
+            "erp_loi=$2, updated_at=now() "
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy'",
             id_don, ly_do[:500],
         )
 
@@ -211,6 +219,7 @@ class PostgresKhoDon:
         don = await db.fetchrow(
             "UPDATE orders SET trang_thai='cho_duyet', erp_loi=$2, "
             "updated_at=now() WHERE id=$1 AND trang_thai='cho_dong_bo' "
+            "AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
             "RETURNING id, ma_don, conversation_id",
             id_don, ly_do[:500],
         )
@@ -252,6 +261,8 @@ class PostgresKhoDon:
             FROM orders
             WHERE erp_ma_don IS NOT NULL
               AND ma_van_don IS NULL
+              AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
+              AND NULLIF(TRIM(don_vi_van_chuyen), '') IS NULL
               AND (trang_thai_giao_hang IS NULL
                    OR trang_thai_giao_hang NOT IN ('delivered', 'returned', 'cancelled'))
               AND trang_thai <> 'da_huy'
@@ -267,7 +278,10 @@ class PostgresKhoDon:
 
         await db.execute(
             "UPDATE orders SET trang_thai_giao_hang=$2, "
-            "cap_nhat_van_chuyen_luc=now(), updated_at=now() WHERE id=$1",
+            "cap_nhat_van_chuyen_luc=now(), updated_at=now() "
+            "WHERE id=$1 AND COALESCE(che_do_giao_dich, 'legacy')='legacy' "
+            "AND NULLIF(TRIM(ma_van_don), '') IS NULL "
+            "AND NULLIF(TRIM(don_vi_van_chuyen), '') IS NULL",
             id_don, trang_thai,
         )
 
@@ -427,6 +441,7 @@ async def vong_dong_bo_loop() -> None:
     """Chạy mãi. Chỉ làm gì khi `ERP_GHI_DON` bật."""
     from agent import db
     from agent.config import settings
+    from agent.commerce import kho as _kho_che_do
     from agent.erp import day_don as _day_don
 
     kho_don = PostgresKhoDon()
@@ -445,6 +460,14 @@ async def vong_dong_bo_loop() -> None:
     lan = 0
     while True:
         lan += 1
+        # WP-B-01 / INV-20 / TB-M02: Ở chế độ Single SoR ERPNext B1-Lean, mọi lệnh
+        # đơn hàng & kho đi qua durable commands (`vong_doi_soat_thuong_mai_loop`),
+        # bảng `ton_kho` PostgreSQL chỉ đọc bảo toàn lịch sử (không đối soát ngầm)
+        # và tuyệt đối không kéo trạng thái Delivery Note đè lên vận đơn hãng giao nhận.
+        if _kho_che_do.la_che_do_single_sor_erpnext():
+            await asyncio.sleep(MOI_GIAY)
+            continue
+
         can_erp = bool(settings.erp_ghi_don) or (
             settings.erp_loai != "tep" and lan % DOI_SOAT_MOI_LAN == 1
         )

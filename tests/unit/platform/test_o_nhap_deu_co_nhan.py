@@ -85,19 +85,20 @@ def test_moi_o_nhap_trong_index_deu_co_ten_doc_duoc():
 
 def test_hai_select_trong_customer360_co_nhan():
     """
-    Hai ô này nằm trong panel Customer 360 do `app.js` dựng, nên bộ soi
-    HTML ở trên không thấy. Chốt riêng vì chúng là ô người trực dùng hằng
-    ngày: ghi consent và chọn ai đọc được ghi chú bàn giao.
+    Hai ô chọn `status` (consent) và `visibility` (ghi chú) ở Customer 360
+    hiện đi qua hộp hỏi `hoiHop`. Chốt rằng cả hai đều khai báo `label` và
+    `hoiHop` bọc mọi `<select>` trong `<label class="field"><span>…</span>`
+    nên trình đọc màn hình luôn đọc được nhãn đầy đủ.
     """
     js = APP_JS.read_text(encoding="utf-8")
-    for ten in ('name="status"', 'name="visibility"'):
-        i = js.find(f"<select {ten}")
-        assert i != -1, f"không còn <select {ten}> — đọc lại test này"
-        the = js[i: js.find(">", i)]
-        assert "aria-label" in the, (
-            f"<select {ten}> thiếu aria-label; trình đọc màn hình chỉ đọc "
-            f"được các lựa chọn chứ không biết ô này hỏi gì"
-        )
+    for ten in ('name:"status"', 'name:"visibility"'):
+        i = js.find(ten)
+        assert i != -1, f"không còn trường {ten} trong Customer 360 — kiểm lại test này"
+        doan = js[i: js.find("}", i)]
+        assert "label:" in doan, f"trường {ten} thiếu `label:` truyền cho hoiHop"
+    hoi_hop = js[js.index("function hoiHop"): js.index("function hoiHop") + 2500]
+    assert '<select ${chung}>' in hoi_hop
+    assert '<label class="field"${t.hidden ? " hidden" : ""}><span>${esc(t.label)}' in hoi_hop
 
 
 def test_vung_bam_cam_ung_du_to_va_dat_dung_cho():

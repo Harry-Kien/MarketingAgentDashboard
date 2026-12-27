@@ -219,6 +219,20 @@ THI_HANH: dict[str, Callable[[dict, dict], Awaitable[KetQuaThiHanh]]] = {
 
 async def _thi_hanh(dx: dict, nguoi: dict) -> KetQuaThiHanh:
     """(ok, kết quả, lỗi, order_id mới). Kiểm lại điều kiện nghiệp vụ TỪ ĐẦU."""
+    from agent.commerce import kho
+
+    hanh_dong = dx["hanh_dong"]
+    if kho.la_che_do_single_sor_erpnext() and hanh_dong in ("tao_don", "huy_don"):
+        return (
+            False,
+            {"ma_loi": "B1_LEAN_LEGACY_AI_PROPOSAL_BLOCKED"},
+            (
+                f"Luồng thi hành đề xuất AI legacy ({hanh_dong}) đã khóa trên chế độ Single SoR ERPNext B1-Lean "
+                "(chờ đấu nối Business Service tại WP-CM-10, cấm ghi ton_kho PostgreSQL). "
+                "Vui lòng xử lý trực tiếp trên màn hình Đơn hàng B1-Lean."
+            ),
+            None,
+        )
     hd = uy_quyen.DANH_MUC.get(dx["hanh_dong"])
     if hd is None or not hd.ho_tro:
         # Đề xuất cũ của một hành động nay khai `ho_tro=False` (hoặc đã gỡ):
@@ -288,11 +302,20 @@ async def tu_choi_de_xuat(de_xuat_id: str, body: TuChoiIn | None = None,
         raise HTTPException(exc.ma, exc.thong_diep) from exc
     kq: dict = {"ok": True, "trang_thai": "tu_choi"}
     if dx["hanh_dong"] == "tao_don" and dx.get("order_id"):
+        from agent.commerce import kho, thao_tac_don
+
+        # Chỉ khi cửa hàng dùng ERPNext (Single SoR): đơn chờ duyệt không giữ
+        # tồn ở PostgreSQL nên không có gì để trả kho ở đây.
+        if kho.la_che_do_single_sor_erpnext():
+            kq["canh_bao"] = (
+                "Đơn chờ duyệt trên chế độ Single SoR ERPNext B1-Lean không giữ tồn kho PostgreSQL; "
+                "nếu cần hủy yêu cầu đặt hàng, vui lòng hủy trên màn hình Đơn hàng B1-Lean."
+            )
+            return kq
+
         # Từ chối duyệt một đơn ĐÃ giữ hàng = huỷ đơn ấy và trả kho. Để nó
         # nằm `cho_duyet` là hàng bị giữ cho một đơn không ai duyệt nữa.
-        from agent.commerce import thao_tac_don
-
-        hien = await db.fetchrow("SELECT trang_thai FROM orders WHERE id = $1", dx["order_id"])
+        hien =await db.fetchrow("SELECT trang_thai FROM orders WHERE id = $1", dx["order_id"])
         if hien and hien["trang_thai"] == "cho_duyet":
             try:
                 kq["huy_don"] = await thao_tac_don.huy_don(dx["order_id"], actor=_ten(nguoi))

@@ -14,12 +14,58 @@ from agent.customers.kho_khach import PostgresContactRepository
 
 
 _NHAN_SU_KIEN_KHACH = {
+    "khach.cap_nhat_ho_so": "Cập nhật thông tin hồ sơ",
+    "khach.dia_chi_them": "Thêm địa chỉ giao hàng",
+    "khach.dia_chi_sua": "Cập nhật địa chỉ giao hàng",
+    "khach.dia_chi_mac_dinh": "Đặt địa chỉ mặc định",
+    "khach.dia_chi_xoa": "Xóa địa chỉ giao hàng",
     "khach.truong": "Cập nhật trường thông tin",
     "contact.note_added": "Thêm ghi chú nội bộ",
+    "contact.note_updated": "Chỉnh sửa ghi chú nội bộ",
+    "contact.note_deleted": "Xóa ghi chú nội bộ",
+    "contact.ai_memory_updated": "Cập nhật trí nhớ AI",
+    "contact.ai_memory_deleted": "Xóa thông tin trí nhớ AI",
     "contact.consent_changed": "Cập nhật sự đồng ý dữ liệu",
     "nhan.gan_khach": "Gắn nhãn khách hàng",
     "nhan.go_khach": "Gỡ nhãn khách hàng",
 }
+
+_SU_KIEN_GHI_CHU = ("contact.note_added", "contact.note_updated", "contact.note_deleted")
+_SU_KIEN_DIA_CHI = (
+    "khach.dia_chi_them", "khach.dia_chi_sua", "khach.dia_chi_mac_dinh", "khach.dia_chi_xoa",
+)
+
+
+def _mo_ta_su_kien(kind: str, detail: dict[str, Any]) -> str:
+    """Một dòng mô tả cho sự kiện cập nhật hồ sơ; không bao giờ chép chữ tự do vào dòng thời gian."""
+    if kind == "khach.cap_nhat_ho_so":
+        ds_cf = detail.get("changed_fields") or []
+        return (
+            f"Cập nhật: {', '.join(str(x) for x in ds_cf)}"
+            if ds_cf
+            else "Cập nhật thông tin cơ bản"
+        )
+    if kind in _SU_KIEN_DIA_CHI:
+        # F-11: Không bao giờ phản hồi nhãn tự do vào timeline bất biến.
+        loai_nhan = str(detail.get("label_type") or "").strip()
+        return {"preset": "Nhãn chuẩn", "custom": "Nhãn tùy chỉnh"}.get(loai_nhan, "")
+    if kind == "khach.truong":
+        ds_tr = detail.get("truong") or []
+        return f"Cập nhật các trường: {', '.join(str(x) for x in ds_tr)}" if ds_tr else "Cập nhật trường thông tin"
+    if kind in _SU_KIEN_GHI_CHU:
+        vis = "Quản lý" if detail.get("visibility") == "manager" else "Cả đội"
+        return f"Phạm vi xem: {vis}"
+    if kind == "contact.ai_memory_updated":
+        return "Nhân viên xác nhận thông tin trí nhớ AI"
+    if kind == "contact.ai_memory_deleted":
+        return "Đã xóa và chặn tự khôi phục mẩu trí nhớ AI"
+    if kind == "contact.consent_changed":
+        tt_map = {"granted": "Đồng ý", "denied": "Từ chối", "withdrawn": "Rút lại"}
+        tt = tt_map.get(str(detail.get("status") or ""), str(detail.get("status") or ""))
+        return f"Mục đích «{detail.get('purpose') or '?'}» → {tt}"
+    if kind in ("nhan.gan_khach", "nhan.go_khach"):
+        return f"Nhãn «{detail.get('ten') or detail.get('nhan_id') or '?'}»"
+    return ""
 
 
 async def lich_su_khach(
@@ -122,26 +168,13 @@ async def lich_su_khach(
                     except ValueError:
                         detail = {}
                 kind = ev["kind"]
-                if kind == "contact.note_added" and detail.get("visibility") == "manager" and not xem_pii:
+                if kind in _SU_KIEN_GHI_CHU and detail.get("visibility") == "manager" and not xem_pii:
                     continue
-                mo_ta = ""
-                if kind == "khach.truong":
-                    ds_tr = detail.get("truong") or []
-                    mo_ta = f"Cập nhật các trường: {', '.join(str(x) for x in ds_tr)}" if ds_tr else "Cập nhật trường thông tin"
-                elif kind == "contact.note_added":
-                    vis = "Quản lý" if detail.get("visibility") == "manager" else "Cả đội"
-                    mo_ta = f"Phạm vi xem: {vis}"
-                elif kind == "contact.consent_changed":
-                    tt_map = {"granted": "Đồng ý", "denied": "Từ chối", "withdrawn": "Rút lại"}
-                    tt = tt_map.get(str(detail.get("status") or ""), str(detail.get("status") or ""))
-                    mo_ta = f"Mục đích «{detail.get('purpose') or '?'}» → {tt}"
-                elif kind in ("nhan.gan_khach", "nhan.go_khach"):
-                    mo_ta = f"Nhãn «{detail.get('ten') or detail.get('nhan_id') or '?'}»"
                 su_kien.append({
                     "id": f"ev:{ev['id']}",
                     "loai": "cap_nhat",
                     "tieu_de": _NHAN_SU_KIEN_KHACH[kind],
-                    "mo_ta": mo_ta,
+                    "mo_ta": _mo_ta_su_kien(kind, detail),
                     "nguoi_thuc_hien": ev["actor"] or "Hệ thống",
                     "luc": ev["created_at"].isoformat(),
                 })

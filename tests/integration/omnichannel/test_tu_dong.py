@@ -768,4 +768,3 @@ def test_ai_nhuong_dat_sau_cac_nhanh_chuyen_nguoi():
         assert i < src.index(sau), sau
     # Quy tắc tự động không còn làm AI nhường (không gửi tin nữa).
     assert "tu_dong_kq.ai_nhuong" not in src
-

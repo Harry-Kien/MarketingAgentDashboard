@@ -21,6 +21,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Cô lập ERP_LOAI mặc định sang `"tep"` khi chạy pytest để không bị `.env` máy
+# dev (ví dụ đặt `ERP_LOAI=erpnext` + `ERPNEXT_URL` tuỳ biến) kéo các test
+# nền sang gọi ERPNext HTTP; vẫn giữ nguyên nếu shell/test đặt tường minh.
+# `_bo_env_cua_may()` bên dưới đã đưa `settings` về mặc định; dòng này lo nốt
+# những chỗ dựng `Settings()` MỚI (đọc lại `.env`) — biến môi trường thắng tệp.
+os.environ.setdefault("ERP_LOAI", "tep")
+
 
 def _bo_env_cua_may() -> None:
     """

@@ -53,6 +53,7 @@ const QUYEN_MAN = {
   hoithoai: ["hoi_thoai.doc"],
   khachhang: ["khach.doc"],
   donhang: ["don.doc"],
+  vanchuyen: ["van_chuyen.doc"],
   kho: ["kho.doc"],        // quyền riêng từ 0058 (trước dùng don.doc)
   nhansu: ["nguoi_dung.doc"],
   sohieu: ["bao_cao.doc"],
@@ -317,8 +318,45 @@ function moNhomCaiDat(mo) {
 $("#railCaiDatNut")?.addEventListener("click", () =>
   moNhomCaiDat($("#railCaiDatCon").hidden));
 
+/* ---- menu tài khoản ở chân thanh bên ---- */
+function _dongMenuTaiKhoan(traFocus = false) {
+  const menu = $("#railTaiKhoanMenu"), nut = $("#railTaiKhoanNut");
+  if (menu && !menu.hidden) menu.hidden = true;
+  if (nut) {
+    nut.setAttribute("aria-expanded", "false");
+    if (traFocus) nut.focus();
+  }
+}
+
+function _moMenuTaiKhoan(focusMuc) {
+  const menu = $("#railTaiKhoanMenu"), nut = $("#railTaiKhoanNut");
+  if (!menu || !nut) return;
+  menu.hidden = false;
+  nut.setAttribute("aria-expanded", "true");
+  const muc = $$('[role="menuitem"]', menu);
+  if (focusMuc === "first" && muc[0]) muc[0].focus();
+  else if (focusMuc === "last" && muc[muc.length - 1]) muc[muc.length - 1].focus();
+  else menu.focus();
+}
+
+document.addEventListener("keydown", (e) => {
+  const menu = $("#railTaiKhoanMenu");
+  if (!menu) return;
+  if (e.target.closest("#railTaiKhoanNut") && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault(); _moMenuTaiKhoan(e.key === "ArrowUp" ? "last" : "first"); return;
+  }
+  if (menu.hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); _dongMenuTaiKhoan(true); return; }
+  if (e.key === "Tab") { _dongMenuTaiKhoan(); return; }
+  if (!e.target.closest("#railTaiKhoanMenu")) return;
+  const muc = $$('[role="menuitem"]', menu), i = muc.indexOf(document.activeElement);
+  const buoc = { ArrowDown: (i + 1) % muc.length, ArrowUp: (i - 1 + muc.length) % muc.length, Home: 0, End: muc.length - 1 };
+  if (e.key in buoc) { e.preventDefault(); muc[buoc[e.key]]?.focus(); }
+});
+
 /* ---- thanh bên ở khổ hẹp: ẩn hẳn, mở bằng nút ☰ ở thanh trên ---- */
 function dongMenuDiDong() {
+  _dongMenuTaiKhoan();
   $("#rail")?.classList.remove("is-mo");
   $("#railMo")?.setAttribute("aria-expanded", "false");
 }
@@ -409,6 +447,9 @@ function urlHashHienTai() {
     p.set("order", String(dhState.openId));
     if (dhState.tab && dhState.tab !== "tong_quan") p.set("otab", String(dhState.tab));
   }
+  if (ten === "vanchuyen" && typeof vcState !== "undefined" && vcState.openOrderId) {
+    p.set("order", String(vcState.openOrderId));
+  }
   if (ten === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && typeof cvx !== "undefined" && cvx.moId) {
     p.set("task", String(cvx.moId));
   }
@@ -453,7 +494,14 @@ function _giaiMaHash(rawHash) {
   const contact = _idHopLe(p.get("contact"));
   const order = _idHopLe(p.get("order"));
   const otabRaw = p.get("otab") || "";
-  const otab = ["tong_quan", "van_chuyen", "erp"].includes(otabRaw) ? otabRaw : "tong_quan";
+  /* Bộ tab của chi tiết đơn KHÁC nhau giữa hai gói: gói mặc định (kho
+     Postgres) có tong_quan / van_chuyen / erp; gói ERPNext có tong_quan /
+     lich_su và tự khai `dhTabTuHash` (thuong-mai-erpnext/05a-don-chi-tiet.js).
+     Ép chung một danh sách thì gói kia mất liên kết sâu tới tab, hoặc tệ hơn
+     là nhận một tên tab nó không vẽ được. */
+  const otab = typeof dhTabTuHash === "function"
+    ? dhTabTuHash(otabRaw)
+    : (["tong_quan", "van_chuyen", "erp"].includes(otabRaw) ? otabRaw : "tong_quan");
   const task = _idHopLe(p.get("task"));
   if ((p.has("conv") && !conv) || (p.has("contact") && !contact)
     || (p.has("order") && !order) || (p.has("task") && !task)) {
@@ -506,6 +554,9 @@ function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
   if (truView !== "donhang" || !giuIds.order) {
     if (typeof dhDongNgan === "function") dhDongNgan({ lichSu: "none" });
   }
+  if (truView !== "vanchuyen" || !giuIds.order) {
+    if (typeof window.vcDongChiTietVanDon === "function") window.vcDongChiTietVanDon({ lichSu: "none" });
+  }
   if (truView !== "sanpham") {
     if (typeof window.spDongNganSanPham === "function") window.spDongNganSanPham();
     if (typeof window.kmDongNganKhuyenMai === "function") window.kmDongNganKhuyenMai();
@@ -522,6 +573,7 @@ function _xoaChiTietKhongLichSu(truView, giuIds = {}) {
     if (cd) cd.innerHTML = '<p class="empty">Chọn một hội thoại ở cột bên trái để xem chi tiết.</p>';
   }
   if (truView !== "khachhang" || !giuIds.contact) {
+    if (typeof khDongChiTiet === "function") khDongChiTiet();
     state.openContact = null;
     $$("#contactlist .row.is-on").forEach((r) => r.classList.remove("is-on"));
     const kd = $("#contactdetail");
@@ -599,6 +651,8 @@ function _apDungHash(rawHash, tuSuKien = false) {
           if (typeof dhVeChiTiet === "function") dhVeChiTiet();
         }
       });
+    } else if (r.view === "vanchuyen" && r.order && typeof window.vcMoChiTietVanDon === "function") {
+      window.vcMoChiTietVanDon(r.order, { lichSu: "none" });
     } else if (r.view === "congviec" && tabCuaMan("congviec") === "cv-danh-sach" && r.task) {
       if (typeof cvxTaiChiTiet === "function") {
         cvxTaiChiTiet(r.task, true, { lichSu: "none" });

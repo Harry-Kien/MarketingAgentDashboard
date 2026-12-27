@@ -22,7 +22,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from agent import cau_hinh_dong, db
-from agent.shipping import hau_ky, nha_cung_cap
+from agent.shipping import hau_ky, nha_cung_cap, sau_cap_nhat
+from agent.shipping.su_kien import ghi_su_kien_van_chuyen  # noqa: F401 -- tên cũ, nơi gọi vẫn viết `doi_soat.ghi_su_kien_van_chuyen`
 from agent.shipping.models import ClientCodeLookupResult, CreateWaybillResult, InternalShippingStatus, TRANG_THAI_DA_LAY_HANG
 
 
@@ -42,7 +43,19 @@ TRANG_THAI_CHAN_TAO_LAI = frozenset({
     "manual_required",
     "confirmed",
     "reconciled",
+    "cancel_pending",
+    "cancelled",
 })
+
+_VAN_CHUYEN_THEO_NOI_BO: dict[InternalShippingStatus, str] = {
+    InternalShippingStatus.READY_TO_PICK: "cho_lay_hang",
+    InternalShippingStatus.DELIVERING: "dang_giao",
+    InternalShippingStatus.DELIVERED: "giao_thanh_cong",
+    InternalShippingStatus.DELIVERY_FAILED: "giao_that_bai",
+    InternalShippingStatus.RETURNING: "dang_hoan",
+    InternalShippingStatus.RETURNED: "da_hoan",
+    InternalShippingStatus.CANCELLED: "da_huy_van_don",
+}
 
 
 def _tinh_doi_soat_tiep(so_lan_doi_soat: int, *, base: datetime | None = None) -> datetime:
@@ -58,7 +71,7 @@ def _chuan_hoa_trang_thai_row(row: dict[str, Any] | None) -> dict[str, Any] | No
     for key in ("id", "order_id"):
         if ra.get(key) is not None:
             ra[key] = str(ra[key])
-    for key in ("doi_soat_tiep_luc", "khoa_luc", "gui_luc", "xac_nhan_luc", "created_at", "updated_at"):
+    for key in ("doi_soat_tiep_luc", "khoa_luc", "gui_luc", "xac_nhan_luc", "huy_luc", "ngay_du_kien_giao", "created_at", "updated_at"):
         if ra.get(key) is not None and hasattr(ra[key], "isoformat"):
             ra[key] = ra[key].isoformat()
     st = str(ra.get("trang_thai") or "not_sent")
@@ -96,6 +109,9 @@ async def chot_luu_van_don_thanh_cong(
     trang_thai_yeu_cau: Literal["confirmed", "reconciled"] = "confirmed",
     xac_nhan_boi: str = "ghn_create",
     bang_chung_thu_cong: dict[str, Any] | None = None,
+    tien_thu_ho_vnd: int | None = None,
+    khoi_luong_gram: int | None = None,
+    mo_ta_su_kien: str | None = None,
 ) -> dict[str, Any]:
     """
     Ghi nhận `ma_van_don` vào `orders` và cập nhật `shipping_waybill_requests`
@@ -103,9 +119,21 @@ async def chot_luu_van_don_thanh_cong(
     """
     st_enum = trang_thai_noi_bo or InternalShippingStatus.READY_TO_PICK
     st_giao = st_enum.value
+    st_van_chuyen = _VAN_CHUYEN_THEO_NOI_BO.get(st_enum, "cho_lay_hang")
     da_lay_hang = st_enum in TRANG_THAI_DA_LAY_HANG
     now = datetime.now(timezone.utc)
     payload_json = hau_ky._jsonb(du_lieu_phan_hoi or {})
+    su_kien_item = hau_ky._jsonb(
+        [
+            {
+                "time": now.isoformat(),
+                "status": st_giao,
+                "description": mo_ta_su_kien
+                or f"Đã tạo vận đơn {ma_van_don} qua {provider_code.upper()}",
+                "carrier": provider_code,
+            }
+        ]
+    )
 
     async with db.pool().acquire() as conn:
         async with conn.transaction():
@@ -115,12 +143,22 @@ async def chot_luu_van_don_thanh_cong(
                 SET ma_van_don = COALESCE(NULLIF(TRIM(ma_van_don), ''), $1),
                     don_vi_van_chuyen = COALESCE(NULLIF(TRIM(don_vi_van_chuyen), ''), $2),
                     trang_thai_giao_hang = COALESCE(NULLIF(TRIM(trang_thai_giao_hang), ''), $3),
+                    trang_thai_van_chuyen = CASE
+                        WHEN che_do_giao_dich = 'b1_lean' THEN $9
+                        ELSE trang_thai_van_chuyen END,
                     van_don_da_lay_hang = CASE
                         WHEN van_don_da_lay_hang IS TRUE THEN TRUE
                         ELSE $8 END,
-                    phi_van_chuyen = COALESCE(NULLIF(phi_van_chuyen, 0), $4),
+                    phi_van_chuyen = CASE
+                        WHEN che_do_giao_dich = 'b1_lean' THEN phi_van_chuyen
+                        ELSE COALESCE(NULLIF(phi_van_chuyen, 0), $4) END,
                     ngay_du_kien_giao = COALESCE(ngay_du_kien_giao, $5),
                     cap_nhat_van_chuyen_luc = COALESCE(cap_nhat_van_chuyen_luc, $6),
+                    lich_su_giao_hang = CASE
+                        WHEN che_do_giao_dich = 'b1_lean'
+                         AND (lich_su_giao_hang IS NULL OR jsonb_array_length(lich_su_giao_hang) = 0)
+                            THEN $10::jsonb
+                        ELSE lich_su_giao_hang END,
                     erp_van_chuyen_trang_thai = CASE
                         WHEN erp_ma_don IS NOT NULL
                          AND erp_van_chuyen_trang_thai NOT IN ('synced', 'skipped_cancelled')
@@ -144,6 +182,7 @@ async def chot_luu_van_don_thanh_cong(
                   -- lên đơn đã huỷ là màn hình hiện "đang giao" và khách
                   -- được nhắn "đã bàn giao" cho một kiện lẽ ra không đi.
                   AND trang_thai = 'da_chot'
+                  AND COALESCE(trang_thai_thuong_mai, 'nhap') <> 'da_huy'
                 RETURNING *
                 """,
                 ma_van_don,
@@ -154,12 +193,17 @@ async def chot_luu_van_don_thanh_cong(
                 now,
                 order_id,
                 da_lay_hang,
+                st_van_chuyen,
+                su_kien_item,
             )
             if order is None:
                 hien = await conn.fetchrow(
-                    "SELECT ma_van_don, trang_thai FROM orders WHERE id = $1", order_id
+                    "SELECT ma_van_don, trang_thai, trang_thai_thuong_mai FROM orders WHERE id = $1",
+                    order_id,
                 )
-                if hien is not None and hien["trang_thai"] != "da_chot":
+                if hien is not None and (
+                    hien["trang_thai"] != "da_chot" or hien.get("trang_thai_thuong_mai") == "da_huy"
+                ):
                     raise DonKhongConChot(
                         f"Đơn {ma_don} không còn ở trạng thái đã chốt "
                         f"({hien['trang_thai']}); không ghi mã vận đơn {ma_van_don}."
@@ -172,12 +216,15 @@ async def chot_luu_van_don_thanh_cong(
 
             if bang_chung_thu_cong is not None:
                 evidence_json = hau_ky._jsonb(bang_chung_thu_cong)
-                await conn.execute(
+                req_saved = await conn.fetchrow(
                     """
                     UPDATE shipping_waybill_requests
                     SET trang_thai = $2,
                         ma_van_don = $3,
                         phi_van_chuyen = COALESCE(NULLIF($4::bigint, 0), phi_van_chuyen),
+                        ngay_du_kien_giao = COALESCE($8, ngay_du_kien_giao),
+                        tien_thu_ho_vnd = COALESCE($9::bigint, tien_thu_ho_vnd),
+                        khoi_luong_gram = COALESCE($10::int, khoi_luong_gram),
                         khoa_luc = NULL,
                         khoa_boi = NULL,
                         doi_soat_tiep_luc = NULL,
@@ -189,6 +236,7 @@ async def chot_luu_van_don_thanh_cong(
                         bang_chung_thu_cong = $7::jsonb,
                         updated_at = now()
                     WHERE order_id = $1
+                    RETURNING id, client_order_code
                     """,
                     order_id,
                     trang_thai_yeu_cau,
@@ -197,14 +245,20 @@ async def chot_luu_van_don_thanh_cong(
                     xac_nhan_boi,
                     payload_json,
                     evidence_json,
+                    ngay_du_kien_giao,
+                    tien_thu_ho_vnd,
+                    khoi_luong_gram,
                 )
             else:
-                await conn.execute(
+                req_saved = await conn.fetchrow(
                     """
                     UPDATE shipping_waybill_requests
                     SET trang_thai = $2,
                         ma_van_don = $3,
                         phi_van_chuyen = COALESCE(NULLIF($4::bigint, 0), phi_van_chuyen),
+                        ngay_du_kien_giao = COALESCE($7, ngay_du_kien_giao),
+                        tien_thu_ho_vnd = COALESCE($8::bigint, tien_thu_ho_vnd),
+                        khoi_luong_gram = COALESCE($9::int, khoi_luong_gram),
                         khoa_luc = NULL,
                         khoa_boi = NULL,
                         doi_soat_tiep_luc = NULL,
@@ -215,6 +269,7 @@ async def chot_luu_van_don_thanh_cong(
                         du_lieu_phan_hoi = $6::jsonb,
                         updated_at = now()
                     WHERE order_id = $1
+                    RETURNING id, client_order_code
                     """,
                     order_id,
                     trang_thai_yeu_cau,
@@ -222,8 +277,115 @@ async def chot_luu_van_don_thanh_cong(
                     int(phi_van_chuyen or 0),
                     xac_nhan_boi,
                     payload_json,
+                    ngay_du_kien_giao,
+                    tien_thu_ho_vnd,
+                    khoi_luong_gram,
                 )
+            await ghi_su_kien_van_chuyen(
+                conn,
+                order_id=order_id,
+                waybill_request_id=(req_saved["id"] if req_saved else None),
+                ma_don=ma_don,
+                provider=provider_code,
+                event_type="waybill_created"
+                if trang_thai_yeu_cau == "confirmed"
+                else "waybill_reconciled",
+                ma_van_don=ma_van_don,
+                client_order_code=(req_saved["client_order_code"] if req_saved else ma_don),
+                carrier_status=st_giao,
+                internal_status=st_giao,
+                description=mo_ta_su_kien
+                or f"Đã xác nhận mã vận đơn {ma_van_don} ({provider_code.upper()})",
+                actor=xac_nhan_boi,
+                payload=du_lieu_phan_hoi or {},
+                occurred_at=now,
+            )
     return dict(order)
+
+
+async def cap_nhat_ket_qua_huy_van_don(
+    *,
+    order_id: uuid.UUID,
+    ma_don: str,
+    ma_van_don: str,
+    provider_code: str,
+    waybill_request_id: uuid.UUID | None,
+    che_do: Literal["nha_khoa_loi", "da_lay_hang", "tu_choi", "khong_ro"],
+    mo_ta: str,
+    actor: str = "system",
+    claim_token: str | None = None,
+    trang_thai_truoc_huy: str = "",
+    trang_thai_giao_hang: str | None = None,
+    trang_thai_van_chuyen: str | None = None,
+    payload: dict[str, Any] | None = None,
+) -> None:
+    """Ghi kết quả thất bại/chưa rõ của bước hủy vận đơn phía hãng trong một TX ngắn duy nhất."""
+    loi_sach = (mo_ta or "")[:500]
+    async with db.pool().acquire() as conn:
+        async with conn.transaction():
+            if che_do == "nha_khoa_loi":
+                await conn.execute(
+                    "UPDATE shipping_waybill_requests SET khoa_luc = NULL, khoa_boi = NULL, "
+                    "huy_loi_cuoi = $2, updated_at = now() WHERE order_id = $1 AND khoa_boi = $3",
+                    order_id, loi_sach, claim_token,
+                )
+            elif che_do == "da_lay_hang":
+                await conn.execute(
+                    "UPDATE shipping_waybill_requests "
+                    "SET trang_thai = COALESCE(NULLIF(trang_thai_truoc_huy, ''), 'confirmed'), "
+                    "trang_thai_truoc_huy = NULL, khoa_luc = NULL, khoa_boi = NULL, "
+                    "huy_loi_cuoi = $2, updated_at = now() WHERE order_id = $1",
+                    order_id, loi_sach,
+                )
+                await conn.execute(
+                    "UPDATE orders SET trang_thai_giao_hang = $2, trang_thai_van_chuyen = $3, "
+                    "van_don_da_lay_hang = TRUE, cap_nhat_van_chuyen_luc = now(), updated_at = now() "
+                    "WHERE id = $1",
+                    order_id, trang_thai_giao_hang, trang_thai_van_chuyen,
+                )
+            else:
+                la_tu_choi = che_do == "tu_choi"
+                await conn.execute(
+                    """
+                    UPDATE shipping_waybill_requests
+                    SET trang_thai = CASE
+                            WHEN $2 THEN COALESCE(NULLIF($3, ''), NULLIF(trang_thai_truoc_huy, ''), 'confirmed')
+                            ELSE 'cancel_pending' END,
+                        trang_thai_truoc_huy = CASE WHEN $2 THEN NULL ELSE trang_thai_truoc_huy END,
+                        khoa_luc = NULL,
+                        khoa_boi = NULL,
+                        huy_loi_cuoi = $4,
+                        du_lieu_phan_hoi = $5::jsonb,
+                        updated_at = now()
+                    WHERE order_id = $1 AND (khoa_boi = $6 OR khoa_boi IS NULL)
+                    """,
+                    order_id, la_tu_choi, trang_thai_truoc_huy, loi_sach, hau_ky._jsonb(payload or {}), claim_token,
+                )
+                if la_tu_choi:
+                    await conn.execute(
+                        "UPDATE orders SET trang_thai_van_chuyen = 'cho_lay_hang', updated_at = now() "
+                        "WHERE id = $1 AND trang_thai_van_chuyen = 'cho_doi_soat_van_don'",
+                        order_id,
+                    )
+                await ghi_su_kien_van_chuyen(
+                    conn,
+                    order_id=order_id,
+                    waybill_request_id=waybill_request_id,
+                    ma_don=ma_don,
+                    provider=provider_code,
+                    event_type="waybill_cancel_rejected" if la_tu_choi else "waybill_cancel_indeterminate",
+                    ma_van_don=ma_van_don,
+                    description=loi_sach,
+                    actor=actor,
+                    payload=payload or {},
+                )
+
+    if che_do in ("tu_choi", "khong_ro"):
+        await db.log_event(
+            "shipping.waybill_cancel_rejected" if che_do == "tu_choi" else "shipping.waybill_cancel_indeterminate",
+            ref_id=order_id, actor=actor, ma_don=ma_don, ma_van_don=ma_van_don,
+            carrier=provider_code, loi=loi_sach[:300],
+        )
 
 
 async def _nhan_viec_doi_soat(
@@ -388,6 +550,26 @@ async def _chot_khi_tim_thay(
     await hau_ky._dong_bo_erp_sau_luu(order_saved, sync_res)
     await hau_ky.bao_ma_van_don(
         order_saved.get("conversation_id"), ma_don, prov.name, lookup.ma_van_don)
+    # Đối soát có thể tìm thấy vận đơn khi kiện ĐÃ đi tiếp (đã lấy, đã giao...).
+    # Bước chốt ở trên ghi thẳng trạng thái ấy vào đơn, không đi qua lõi cập
+    # nhật trạng thái — nên các việc sau mốc của đơn thương mại (xuất kho bàn
+    # giao, COD, việc cho người) phải gọi ở đây, kẻo đơn nhảy mốc mà chúng
+    # không bao giờ chạy.
+    if (
+        str(order_saved.get("che_do_giao_dich") or "legacy") == "b1_lean"
+        and lookup.trang_thai_noi_bo is not None
+        and lookup.trang_thai_noi_bo != InternalShippingStatus.READY_TO_PICK
+    ):
+        await sau_cap_nhat._xu_ly_nghiep_vu_sau_cap_nhat_van_chuyen(
+            order_saved,
+            lookup.trang_thai_noi_bo,
+            carrier_code=provider_code,
+            provider_name_hien=prov.name,
+            ma_van_don=lookup.ma_van_don,
+            trang_thai_goc=lookup.trang_thai_goc,
+            payload=lookup.du_lieu_goc,
+            actor=actor,
+        )
     await db.log_event(
         "shipping.reconcile_found",
         ref_id=order_id,
@@ -728,15 +910,12 @@ async def xac_nhan_thu_cong(
 
     async with db.pool().acquire() as conn:
         async with conn.transaction():
-            don = await conn.fetchrow(
-                "SELECT * FROM orders WHERE id = $1 FOR UPDATE", order_id
-            )
+            don = await conn.fetchrow("SELECT * FROM orders WHERE id = $1 FOR UPDATE", order_id)
             if don is None:
                 return {"ok": False, "status_code": 404, "loi": "Không có đơn này"}
 
             req_row = await conn.fetchrow(
-                "SELECT * FROM shipping_waybill_requests WHERE order_id = $1 FOR UPDATE",
-                order_id,
+                "SELECT * FROM shipping_waybill_requests WHERE order_id = $1 FOR UPDATE", order_id
             )
             if req_row is None:
                 return {
@@ -771,7 +950,11 @@ async def xac_nhan_thu_cong(
                         "status_code": 409,
                         "loi": f"Đơn đã có mã vận đơn '{ma_hien_co}', không thể đánh dấu chưa tạo trên GHN.",
                     }
-                if req_row["trang_thai"] not in ("unknown_timeout", "reconciling", "manual_required"):
+                if req_row["trang_thai"] not in (
+                    "unknown_timeout",
+                    "reconciling",
+                    "manual_required",
+                ):
                     return {
                         "ok": False,
                         "status_code": 409,
@@ -803,6 +986,17 @@ async def xac_nhan_thu_cong(
                     f"Nhân viên xác nhận GHN chưa tạo đơn: {ghi_chu_sach}"[:500],
                     actor,
                     hau_ky._jsonb(evidence),
+                )
+                await conn.execute(
+                    """
+                    UPDATE orders
+                    SET trang_thai_van_chuyen = 'chua_tao_van_don',
+                        updated_at = now()
+                    WHERE id = $1
+                      AND che_do_giao_dich = 'b1_lean'
+                      AND trang_thai_van_chuyen = 'cho_doi_soat_van_don'
+                    """,
+                    order_id,
                 )
 
     if ket_qua == "chua_tao_tren_ghn":
@@ -840,14 +1034,12 @@ async def xac_nhan_thu_cong(
         bang_chung_thu_cong=evidence,
     )
     sync_res = CreateWaybillResult(
-        ok=True,
-        ma_van_don=ma_moi,
-        don_vi=provider_code,
-        client_order_code=client_code,
+        ok=True, ma_van_don=ma_moi, don_vi=provider_code, client_order_code=client_code
     )
     await hau_ky._dong_bo_erp_sau_luu(order_saved, sync_res)
     await hau_ky.bao_ma_van_don(
-        order_saved.get("conversation_id"), ma_don, provider_code.upper(), ma_moi)
+        order_saved.get("conversation_id"), ma_don, provider_code.upper(), ma_moi
+    )
     await db.log_event(
         "shipping.manual_confirm_found",
         ref_id=order_id,

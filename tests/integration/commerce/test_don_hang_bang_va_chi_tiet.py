@@ -243,3 +243,69 @@ def test_ba_kenh_01_1_loc_don_hang_legacy_va_chua_xac_dinh(app_that):
     html = (Path(__file__).resolve().parents[3] / "dashboard" / "index.html").read_text(encoding="utf-8")
     sel = html[html.index('id="orderChannel"'):html.index("</select>", html.index('id="orderChannel"'))]
     assert 'value="zalocrm"' not in sel and "Zalo cá nhân" not in sel and ">Zalo<" in sel
+
+
+def test_ba_kenh_01_1_bo_loc_kenh_bien_the_erpnext():
+    """
+    Cùng ràng buộc BA-KENH-01.1 với câu cuối của test trên, cho biến thể ERPNext.
+
+    Biến thể mặc định lọc kênh bằng `<select id="orderChannel">` viết sẵn trong
+    HTML; biến thể ERPNext dựng danh sách kênh bằng JS trong popover
+    `#dhPopLoc`. Hai chỗ khác nhau nên phải canh riêng: kênh cũ `zalocrm` /
+    `chatwoot` không được thành một lựa chọn lọc, và Zalo cá nhân hiện là "Zalo".
+    """
+    from pathlib import Path
+
+    dash = Path(__file__).resolve().parents[3] / "dashboard"
+    html = (dash / "index-erpnext.html").read_text(encoding="utf-8")
+    src_don = (dash / "src" / "thuong-mai-erpnext" / "05-don-kho.js").read_text(encoding="utf-8")
+    assert 'id="dhPopLoc"' in html and 'value="zalocrm"' not in html
+    assert 'id="orderChannel"' not in html, "biến thể ERPNext có lại ô chọn kênh tĩnh — canh nó như bản mặc định"
+    assert 'k !== "zalocrm"' in src_don and 'k !== "chatwoot"' in src_don
+    assert "Zalo cá nhân" not in src_don and 'zalo_personal: "Zalo"' in src_don
+
+
+def test_don_khong_gan_hoi_thoai_chi_nguoi_xem_tat_ca_thay(app_that):
+    """
+    Ba route đọc cũ (`/api/orders`, `/api/orders/bang`, `/api/orders/{id}`) lọc
+    theo KÊNH: đơn nối kênh qua hội thoại sinh ra nó. Đơn không gắn hội thoại
+    (hội thoại đã xoá theo thời hạn lưu, hoặc đơn tạo trực tiếp) không thuộc
+    kênh nào, nên chỉ người có quyền xem-tất-cả thấy.
+
+    Vì sao phải ghim: đơn mang SĐT và địa chỉ giao hàng. Bộ route đơn hàng của
+    chế độ ERPNext (`/api/don-hang-thuong-mai/*`) coi đơn không hội thoại là
+    "đơn nội bộ dùng chung" cho mọi người có `don.doc`. Chính sách ấy mà lan
+    sang ba route cũ thì nhân viên chỉ được giao kênh A đọc được danh bạ của
+    mọi đơn mồ côi qua màn Đơn hàng mặc định — không lỗi nào báo.
+    """
+    from agent.api.routes import nguoi_da_dang_nhap
+    from agent.main import app
+    from tests.conftest import _quan_tri, nguoi_thu
+
+    qt = _quan_tri_vao(app_that)
+    ma = "DH-MOCOI-" + uuid.uuid4().hex[:8]
+
+    async def seed():
+        uid, _ = await _quan_tri("order-mo-coi")
+        oid = await db.fetchrow(
+            "INSERT INTO orders (ma_don, conversation_id, khach_ten, khach_sdt, "
+            "khach_dia_chi, items, tong_tien) VALUES ($1,NULL,'Mồ Côi','0900000001','Test','[]',100) RETURNING id",
+            ma,
+        )
+        return uid, str(oid["id"])
+
+    uid, oid = _chay(app_that, seed())
+
+    # Quản trị (xem mọi kênh) thấy đơn ở cả ba route — không thì phép "không thấy" dưới đây xanh giả.
+    assert any(x["ma_don"] == ma for x in qt.get("/api/orders").json())
+    assert any(x["ma_don"] == ma for x in qt.get("/api/orders/bang?q=" + ma).json()["items"])
+    assert qt.get(f"/api/orders/{oid}").status_code == 200
+
+    app.dependency_overrides[nguoi_da_dang_nhap] = lambda: nguoi_thu("don.doc", id=str(uid))
+    try:
+        assert all(x["ma_don"] != ma for x in qt.get("/api/orders").json())
+        bang = qt.get("/api/orders/bang?q=" + ma).json()
+        assert bang["total"] == 0 and bang["items"] == []
+        assert qt.get(f"/api/orders/{oid}").status_code == 404
+    finally:
+        app.dependency_overrides.pop(nguoi_da_dang_nhap, None)

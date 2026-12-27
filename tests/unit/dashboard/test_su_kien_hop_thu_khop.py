@@ -63,4 +63,10 @@ def test_noi_luong_xong_thi_tai_lai_mot_luot():
 def test_so_khach_o_thanh_ben_khong_theo_o_tim():
     """Tìm "nguyen" ra 1 khách mà thanh bên đổi từ 3 thành 1 là nói sai tổng số."""
     ma = (ROOT / "dashboard/src/khach-hang/04-khach-hang.js").read_text(encoding="utf-8")
-    assert re.search(r'if \(!state\.contactQuery && !idsNhan\.length\) \$\("#c-khachhang"\)', ma)
+    # Màn khách Customer 360 gom "đang tìm hay đang lọc" vào `khCoLoc()` (bộ lọc
+    # nay nhiều nhóm, không chỉ nhãn). Ràng buộc giữ nguyên: số ở thanh bên chỉ
+    # được ghi khi KHÔNG tìm và KHÔNG lọc — nên canh cả hai nửa: chỗ ghi phải
+    # đứng sau `khCoLoc()`, và `khCoLoc()` phải tính cả ô tìm.
+    assert re.search(r'if \(!khCoLoc\(\)\) \$\("#c-khachhang"\)', ma)
+    co_loc = re.search(r"function khCoLoc\(\) \{([^}]*)\}", ma)
+    assert co_loc and "state.contactQuery" in co_loc.group(1) and "khachBang.loc" in co_loc.group(1)

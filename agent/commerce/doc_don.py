@@ -79,6 +79,21 @@ async def _doc_don_theo_id_cho_api(order_id: uuid.UUID) -> dict | None:
     return _dong_don_api(dict(r)) if r is not None else None
 
 
+async def ma_don_neu_la_b1_lean(order_id: uuid.UUID) -> str | None:
+    """
+    Mã đơn nếu đơn thuộc chế độ giao dịch B1-Lean (ERPNext giữ chứng từ), còn lại None.
+
+    Đặt ở đây chứ không trong route: tầng API có trần số câu truy vấn chỉ
+    được giảm (`test_sql_trong_tang_api_chi_duoc_giam`), và mọi endpoint cũ
+    cần cùng một câu hỏi này trước khi ghi lên đơn.
+    """
+    dong = await db.fetchrow(
+        "SELECT ma_don, che_do_giao_dich FROM orders WHERE id = $1", order_id)
+    if dong is not None and str(dong.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return str(dong["ma_don"])
+    return None
+
+
 def _iso(v):
     return v.isoformat() if hasattr(v, "isoformat") else v
 

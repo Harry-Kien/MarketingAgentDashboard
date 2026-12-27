@@ -349,8 +349,23 @@ async def _kiem_kho_anh() -> dict:
     # "có ảnh" trong khi công cụ gửi ảnh không thấy tấm nào.
     from agent.commerce import danh_muc
     from agent.commerce.anh_san_pham import _anh_san_pham
+    from agent.erp import nha_may
 
-    sp = danh_muc.doc_tu_tep().get("san_pham", [])
+    # Cửa hàng dùng ERPNext thì ERPNext là nguồn DUY NHẤT của danh mục: đếm
+    # theo `catalog.json` lúc ấy là đếm một danh sách hàng không ai bán nữa.
+    # Mọi chế độ khác (tệp, Odoo) giữ nguyên đường đọc tệp của trước giờ.
+    if (settings.erp_loai or "tep").strip().lower() == "erpnext":
+        try:
+            await nha_may.dong_bo_neu_can()
+            sp = (await nha_may.cong().danh_muc()).get("san_pham", [])
+        except Exception as exc:  # noqa: BLE001
+            return _muc(
+                "Kho ảnh sản phẩm",
+                CANH_BAO,
+                f"chưa kiểm tra được do không đọc được danh mục ERPNext ({type(exc).__name__})",
+            )
+    else:
+        sp = danh_muc.doc_tu_tep().get("san_pham", [])
     if not sp:
         return _muc("Kho ảnh sản phẩm", CANH_BAO, "danh mục trống")
     co = sum(1 for p in sp if _anh_san_pham(str(p.get("ma", ""))))

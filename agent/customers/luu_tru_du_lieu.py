@@ -143,7 +143,19 @@ class PostgresRetentionRepository:
                       (SELECT count(*) FROM contact_notes
                        WHERE contact_id=$1) AS notes,
                       (SELECT count(*) FROM contact_consents
-                       WHERE contact_id=$1) AS consents
+                       WHERE contact_id=$1) AS consents,
+                      CASE WHEN to_regclass('public.contact_addresses') IS NULL THEN 0 ELSE (
+                          SELECT count(*) FROM contact_addresses WHERE contact_id=$1
+                      ) END AS addresses,
+                      CASE WHEN to_regclass('public.contact_erp_links') IS NULL THEN 0 ELSE (
+                          SELECT count(*) FROM contact_erp_links WHERE contact_id=$1 AND status='active'
+                      ) END AS erp_links,
+                      CASE WHEN EXISTS (
+                          SELECT 1 FROM information_schema.columns
+                          WHERE table_name='ho_so_khach' AND column_name='contact_id'
+                      ) THEN (
+                          SELECT count(*) FROM ho_so_khach WHERE contact_id=$1
+                      ) ELSE 0 END AS ai_memory_rows
                     """,
                     current["contact_id"],
                 )

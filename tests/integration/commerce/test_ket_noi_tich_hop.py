@@ -1271,3 +1271,282 @@ def test_kn02_1_bao_mat_url_ssrf_va_chan_chuoi_che_bi_mat(kho, so_kiem, monkeypa
         "LLM_PROVIDER": "openai", "OPENAI_BASE_URL": "http://169.254.169.254/v1"}})
     assert r1.json()["ok"] is False and r2.json()["ok"] is False and r3.json()["ok"] is False
     assert da_goi_mang == [], "tuyệt đối không được gửi credential sang URL bị chặn"
+
+
+# ------------------------------------------------------------------ bí mật đã lưu: không đường nào đọc lại
+
+def test_webhook_van_chuyen_url_day_du_chi_hien_mot_lan_luc_sinh(kho, so_kiem, monkeypatch):
+    """
+    Luật 1 đầu `agent/api/integrations/ket_noi_tich_hop.py`: token webhook vận
+    chuyển chỉ đi ra ĐÚNG lượt `PUT /van-chuyen/webhook` với `sinh_moi`, một lần.
+
+    Nhánh KN-05.2 từng có `POST .../webhook/sao-chep-url` đọc lại token từ kho
+    để "sao chép URL" — phiên quản trị bị chiếm là kẻ ấy giả được webhook của
+    hãng (đánh dấu "hoàn về", cộng hàng vào kho) mà không để lại dấu. Test này
+    giữ cho đường ấy không quay lại dưới một cái tên khác.
+    """
+    from agent.shipping import service as shipping_service
+
+    ghi: list = []
+
+    async def log_event(kind, **kw):
+        ghi.append((kind, kw))
+
+    _mock_tong_quan_deps(monkeypatch)
+    monkeypatch.setattr(api_kn.db, "log_event", log_event)
+    monkeypatch.setattr(kn.settings, "shipping_webhook_secret", "")
+    monkeypatch.setattr(kn.settings, "public_base_url", "")
+    c = _app("cau_hinh.sua")
+
+    # Chưa có địa chỉ công khai: 422 và KHÔNG sinh token mồ côi (token không ai
+    # từng thấy = webhook của hãng 401 mãi, chỉ gỡ được bằng cách sinh lại).
+    r0 = c.put("/api/ket-noi/van-chuyen/webhook", json={"sinh_moi": True})
+    assert r0.status_code == 422, r0.text
+    assert "url_day_du_mot_lan" not in r0.text
+    assert "SHIPPING_WEBHOOK_SECRET" not in kho.dong
+    assert shipping_service.kiem_bi_mat_webhook({}, "bat-ky")[0] is False
+    assert not [k for k, _ in ghi if k == "van_chuyen.cap_nhat_webhook"]
+
+    r = c.put("/api/ket-noi/van-chuyen/webhook",
+              json={"public_base_url": "https://cskh.vi-du.vn", "sinh_moi": True})
+    assert r.status_code == 200, r.text
+    assert r.headers.get("cache-control") == "no-store", "câu trả lời có token không được nằm trong cache"
+    d = r.json()
+    hang_co_bi_mat_url = {ma for ma, dv in kn.DICH_VU.items() if dv.webhook and dv.webhook.bi_mat_url}
+    assert set(d["url_day_du_mot_lan"]) == hang_co_bi_mat_url == {"ghn", "ghtk"}
+    url = d["url_day_du_mot_lan"]["ghn"]
+    assert url.startswith("https://cskh.vi-du.vn/webhook/shipping/ghn?token=")
+    token = url.split("?token=", 1)[1]
+    assert len(token) >= 32
+    assert d["url_day_du_mot_lan"]["ghtk"] == "https://cskh.vi-du.vn/webhook/shipping/ghtk?token=" + token
+    # Token trong URL là token VỪA LƯU — kiểm bằng chính cổng canh webhook,
+    # không đọc kho bí mật ra so.
+    assert shipping_service.kiem_bi_mat_webhook({}, token) == (True, "")
+    assert shipping_service.kiem_bi_mat_webhook({}, token[:-1] + ("A" if token[-1] != "A" else "B"))[0] is False
+    assert all(token not in repr(x) for x in ghi), "token lọt vào sự kiện"
+    assert all(token not in repr(x) for x in kho.lich_su), "token lọt vào lịch sử cấu hình"
+
+    # Đọc lại: không đường nào. Tổng quan chỉ còn bốn ký tự cuối.
+    g = c.get("/api/ket-noi")
+    assert g.status_code == 200 and token not in g.text
+    assert "url_day_du_mot_lan" not in g.text
+    wh = next(x for x in g.json()["dich_vu"] if x["ma"] == "ghn")["webhook"]
+    assert "co_the_sao_chep_url" not in wh
+    assert wh["url"] == "https://cskh.vi-du.vn/webhook/shipping/ghn?token=···" + token[-4:]
+    assert c.post("/api/ket-noi/van-chuyen/webhook/sao-chep-url",
+                  json={"hang": "ghn"}).status_code in (404, 405)
+    duong_doc_lai = [r_.path for r_ in api_kn.router.routes if "sao-chep" in r_.path or "url-day-du" in r_.path]
+    assert duong_doc_lai == []
+
+    # Chỉ lưu địa chỉ (không sinh mới): không trả token, không có khoá hiện-một-lần.
+    r3 = c.put("/api/ket-noi/van-chuyen/webhook", json={"public_base_url": "https://khac.vi-du.vn"})
+    assert r3.status_code == 200, r3.text
+    assert "url_day_du_mot_lan" not in r3.json() and token not in r3.text
+    assert shipping_service.kiem_bi_mat_webhook({}, token)[0] is True, "lưu địa chỉ không được đổi token"
+
+    # Token người dùng TỰ GÕ: họ đã có trong tay, máy chủ không đọc lại cho họ.
+    tu_go = "tu-go-" + "x" * 30
+    r2 = c.put("/api/ket-noi/van-chuyen/webhook", json={"webhook_secret": tu_go})
+    assert r2.status_code == 200, r2.text
+    assert "url_day_du_mot_lan" not in r2.json() and tu_go not in r2.text
+    assert r2.headers.get("cache-control") != "no-store"
+    assert shipping_service.kiem_bi_mat_webhook({}, token)[0] is False, "token cũ phải chết khi đặt token mới"
+
+    # Sinh lại: token MỚI, khác token trước — lối ra duy nhất khi lỡ mất URL.
+    r4 = c.put("/api/ket-noi/van-chuyen/webhook", json={"sinh_moi": True})
+    assert r4.status_code == 200, r4.text
+    token_moi = r4.json()["url_day_du_mot_lan"]["ghn"].split("?token=", 1)[1]
+    assert token_moi not in (token, tu_go) and tu_go not in r4.text
+    assert r4.json()["url_day_du_mot_lan"]["ghn"].startswith("https://khac.vi-du.vn/webhook/shipping/ghn?token=")
+
+    # Người chỉ có quyền đọc cấu hình: 403, không sinh gì.
+    assert _app("cau_hinh.doc").put("/api/ket-noi/van-chuyen/webhook",
+                                    json={"sinh_moi": True}).status_code == 403
+    assert shipping_service.kiem_bi_mat_webhook({}, token_moi)[0] is True
+
+
+def _gia_tri_bi_mat_mau(khoa: str) -> str:
+    """Một giá trị bí mật hợp lệ, DÀI và không trùng ai, để tìm lại trong câu trả lời."""
+    duoi = uuid4().hex
+    if khoa == "GOOGLE_SERVICE_ACCOUNT_JSON":
+        import json
+
+        return json.dumps({"type": "service_account", "project_id": "kt",
+                           "client_email": "kt@kt.iam.gserviceaccount.com",
+                           "private_key": f"-----BEGIN PRIVATE KEY-----\nQUET{duoi}\n-----END PRIVATE KEY-----\n"})
+    return f"QUET{khoa.replace('_', '')}{duoi}"[:120]
+
+
+def test_khong_route_nao_duoi_ket_noi_tra_lai_bi_mat_da_luu(kho, so_kiem, monkeypatch):
+    """
+    Quét MỌI route của router `/api/ket-noi`: không câu trả lời nào (thân lẫn
+    header) chứa giá trị một bí mật đang lưu. Ngoại lệ duy nhất của luật 1 —
+    lượt `sinh_moi` — cũng chỉ mang token VỪA sinh, không mang bí mật nào đã
+    lưu trước đó; sau lượt ấy token mới cũng thành "đã lưu" và bị quét tiếp.
+
+    Bảng `goi` phải có một dòng cho TỪNG route. Thêm route mới dưới
+    `/api/ket-noi` mà quên khai ở đây thì test đỏ — để route mới không lọt
+    khỏi phép quét một cách im lặng (đó là cách `sao-chep-url` từng lọt).
+    """
+    import httpx
+
+    _mock_tong_quan_deps(monkeypatch)
+
+    async def log_event(kind, **kw):
+        pass
+
+    async def khong_don(_ma):
+        return (0, 0)
+
+    monkeypatch.setattr(api_kn.db, "log_event", log_event)
+    monkeypatch.setattr(api_kn, "_dem_don_van_chuyen_csdl", khong_don)
+    monkeypatch.setattr(kn.settings, "shipping_provider", "mock")
+
+    # Bí mật đang lưu: mọi khoá bí mật của danh mục, thêm một bí mật chỉ nằm ở `.env`.
+    bi_mat: dict[str, str] = {}
+    for khoa, mo_ta in cd.DANH_MUC.items():
+        if mo_ta.bi_mat:
+            bi_mat[khoa] = _gia_tri_bi_mat_mau(khoa)
+            asyncio.run(cd.dat(khoa, bi_mat[khoa], sua_boi="qt"))
+    assert {"GHN_TOKEN", "GHTK_TOKEN", "ERPNEXT_API_SECRET", "SHIPPING_WEBHOOK_SECRET",
+            "META_APP_SECRET", "OPENAI_API_KEY"} <= set(bi_mat)
+    for khoa, v in (("ERPNEXT_URL", "https://erp.vi-du.vn"), ("GHN_SHOP_ID", "4242"),
+                    ("PUBLIC_BASE_URL", "https://cskh.vi-du.vn"), ("LLM_PROVIDER", "openai")):
+        asyncio.run(cd.dat(khoa, v, sua_boi="qt"))
+    monkeypatch.setattr(kn.settings, "zalo_oa_secret_key", "")
+    can_tim: list[str] = [v for v in bi_mat.values()]
+    # Khoá riêng của tài khoản dịch vụ Google nằm TRONG chuỗi JSON: tìm cả mảnh ấy.
+    can_tim += [x for x in bi_mat["GOOGLE_SERVICE_ACCOUNT_JSON"].split("\\n") if x.startswith("QUET")]
+
+    # Dịch vụ ngoài "vọng lại" khoá trong thông báo lỗi — chuyện có thật với
+    # thư viện HTTP và vài nhà cung cấp; câu trả lời vẫn không được mang khoá.
+    async def ghn_kiem(*, token, shop_id, **kw):
+        return False, f"401 token {token} sai", 9
+
+    async def ghtk_kiem(*, token, ma_doi_tac="", **kw):
+        return False, f"GHTK từ chối {token}", 7
+
+    async def kiem_khoa(*, api_key="", **kw):
+        return False, f"Incorrect API key provided: {api_key}", 5
+
+    def erp_tu_choi(req):
+        return httpx.Response(401, text="sai " + req.headers.get("authorization", ""))
+
+    goc_client = httpx.AsyncClient
+
+    class _Client(goc_client):
+        def __init__(self, **kw):
+            super().__init__(transport=httpx.MockTransport(erp_tu_choi), **kw)
+
+    monkeypatch.setattr(api_kn.ghn, "kiem_ket_noi", ghn_kiem)
+    monkeypatch.setattr(api_kn.ghtk, "kiem_ket_noi", ghtk_kiem)
+    monkeypatch.setattr(api_kn.llm, "kiem_khoa", kiem_khoa)
+    monkeypatch.setattr(api_kn.httpx, "AsyncClient", _Client)
+
+    # Ba đường đọc sổ cần CSDL: thay bằng chính những gì các lượt ghi ở trên
+    # vừa đưa vào sổ giả, để phép quét soi đúng thứ một người sẽ đọc lại.
+    async def doc_lich_su(**kw):
+        return [dict(x, account_id=None) for x in kho.lich_su]
+
+    async def lich_su_webhook(**kw):
+        return {"goi_vao": [{"dich_vu": "ghn", "duong": "/webhook/shipping/ghn", "ma_http": 401,
+                             "loi": "Bí mật webhook không đúng"}], "tin_da_nhan": []}
+
+    async def dong_thoi_gian(account_id, **kw):
+        return [dict(x, loai="cau_hinh") for x in kho.lich_su]
+
+    monkeypatch.setattr(kn, "doc_lich_su", doc_lich_su)
+    monkeypatch.setattr(kn, "lich_su_webhook", lich_su_webhook)
+    monkeypatch.setattr(kn, "dong_thoi_gian", dong_thoi_gian)
+
+    tk_id = uuid4()
+
+    class _TaiKhoan:
+        id = tk_id
+        display_name = "Trang BLANICA"
+        channel = api_kn.Channel.FACEBOOK
+
+    class _KhoTaiKhoan:
+        async def list_for_user(self, _uid, *, is_admin):
+            return [_TaiKhoan()]
+
+    async def fetchrow(_sql, *_a):
+        return {"channel": "facebook", "display_name": "Trang BLANICA"}
+
+    async def execute(_sql, *_a):
+        return "UPDATE 1"
+
+    monkeypatch.setattr(api_kn.db, "fetchrow", fetchrow)
+    monkeypatch.setattr(api_kn.db, "execute", execute)
+
+    app = FastAPI()
+    app.include_router(api_kn.router)
+    app.dependency_overrides[nguoi_da_dang_nhap] = lambda: nguoi_thu(
+        "cau_hinh.sua", "kenh.doc", "kenh.sua", ten="qt", id=uuid4())
+    app.dependency_overrides[api_kn.get_account_repository] = lambda: _KhoTaiKhoan()
+    c = TestClient(app)
+
+    P = "/api/ket-noi"
+    # (phương thức, mẫu đường của router) -> [(đường thật, thân JSON hoặc None), ...]
+    doc: dict[tuple[str, str], list[tuple[str, dict | None]]] = {
+        ("GET", P): [(P, None)],
+        ("GET", f"{P}/ai"): [(f"{P}/ai", None)],
+        ("GET", f"{P}/webhook"): [(f"{P}/webhook?dich_vu=ghn", None)],
+        ("GET", f"{P}/lich-su/dich-vu"): [(f"{P}/lich-su/dich-vu", None)],
+        ("GET", f"{P}/lich-su"): [(f"{P}/lich-su", None)],
+        ("GET", f"{P}/kenh/{{account_id}}/dong-thoi-gian"): [(f"{P}/kenh/{tk_id}/dong-thoi-gian", None)],
+        ("POST", f"{P}/dich-vu/{{ma}}/kiem-tra"): [
+            (f"{P}/dich-vu/{ma}/kiem-tra", {"gia_tri": {}}) for ma in ("ghn", "ghtk", "erpnext", "ai")
+        ],
+    }
+    ghi: dict[tuple[str, str], list[tuple[str, dict | None]]] = {
+        ("PUT", f"{P}/dich-vu/{{ma}}"): [
+            (f"{P}/dich-vu/ghn", {"gia_tri": {"GHN_SHOP_ID": "5151"}, "xac_nhan_anh_huong": True}),
+            # Gõ lại chính bí mật đang lưu: câu trả lời cũng không được vọng nó ra.
+            (f"{P}/dich-vu/erpnext", {"gia_tri": {"ERPNEXT_API_SECRET": bi_mat["ERPNEXT_API_SECRET"]}}),
+        ],
+        ("DELETE", f"{P}/dich-vu/{{ma}}/{{khoa}}"): [(f"{P}/dich-vu/ghtk/GHTK_KHO_ID", None)],
+        ("PUT", f"{P}/van-chuyen/su-dung"): [(f"{P}/van-chuyen/su-dung", {"hang": "none", "xac_nhan": True})],
+        ("PUT", f"{P}/kenh/{{account_id}}/tuy-chon"): [
+            (f"{P}/kenh/{tk_id}/tuy-chon", {"an_binh_luan_co_sdt": "bat"})],
+        ("PUT", f"{P}/van-chuyen/webhook"): [
+            (f"{P}/van-chuyen/webhook", {"public_base_url": "https://cskh2.vi-du.vn"}),
+            (f"{P}/van-chuyen/webhook", {"sinh_moi": True}),
+        ],
+    }
+    route_that = {(m, r.path) for r in api_kn.router.routes for m in r.methods}
+    assert set(doc) | set(ghi) == route_that, (
+        "route dưới /api/ket-noi chưa được quét (hoặc đã bỏ mà bảng còn giữ): "
+        f"{sorted(route_that ^ (set(doc) | set(ghi)))} — khai nó vào bảng `doc`/`ghi` của test này"
+    )
+
+    da_quet: list[str] = []
+
+    def quet(bang) -> list:
+        ra = []
+        for (phuong_thuc, _mau), ds in bang.items():
+            for duong, than in ds:
+                r = c.request(phuong_thuc, duong, json=than)
+                # 4xx/5xx thì handler chưa chạy tới chỗ trả dữ liệu — quét nó là xanh giả.
+                assert r.status_code == 200, (phuong_thuc, duong, r.status_code, r.text[:300])
+                dau = r.text + " " + " ".join(r.headers.values())
+                for v in can_tim:
+                    assert v not in dau, f"{phuong_thuc} {duong} trả lại một bí mật đã lưu (…{v[-4:]})"
+                da_quet.append(f"{phuong_thuc} {duong}")
+                ra.append(r)
+        return ra
+
+    quet(doc)
+    tra_loi_ghi = quet(ghi)
+    # Lượt `sinh_moi` (lời gọi cuối của bảng `ghi`) là chỗ DUY NHẤT một token đi ra,
+    # và nó phải là token MỚI: từ đây nó cũng là bí mật đã lưu.
+    co_url = [r for r in tra_loi_ghi if "url_day_du_mot_lan" in r.text]
+    assert len(co_url) == 1 and co_url[0] is tra_loi_ghi[-1]
+    token_moi = co_url[0].json()["url_day_du_mot_lan"]["ghn"].split("?token=", 1)[1]
+    assert token_moi != bi_mat["SHIPPING_WEBHOOK_SECRET"]
+    can_tim.append(token_moi)
+    can_tim.remove(bi_mat["SHIPPING_WEBHOOK_SECRET"])      # đã bị thay, không còn là bí mật đang lưu
+
+    quet(doc)
+    quet({k: [x for x in v if (x[1] or {}).get("sinh_moi") is not True] for k, v in ghi.items()})
+    assert len(da_quet) >= 2 * len(route_that)

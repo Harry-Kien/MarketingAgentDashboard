@@ -196,7 +196,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 5.7 | Phòng thử mô phỏng công cụ ghi (không gọi thật); công cụ ghi đã cho phép chỉ gọi thật ở chế độ Tự động | Đạt | `test_thu_nghiem_mcp::test_ghi_trong_sandbox_khong_goi_that`<br>`test_thu_nghiem_mcp::test_ghi_da_cho_phep_thi_goi_that` |
 | 5.8 | Tải tệp Word, PDF, Excel, .txt, .md lên kho tri thức: tách chữ cho người soát rồi mới lưu nháp và xuất bản; đọc thiếu thì nói rõ, không đọc được thì từ chối *PDF quét ảnh chưa đọc được (chưa có nhận dạng chữ); bảng trong PDF có thể bị tách rời, vì vậy nên dùng Word hoặc Excel.* | Đạt | `test_tach_tep_api::test_tra_noi_dung_de_xem_truoc_ma_khong_luu_khong_embedding`<br>`test_tach_tep::test_pdf_co_trang_khong_chu_thi_neu_dich_danh_trang`<br>`test_tach_tep::test_xlsx_bo_cot_gia_ton_va_liet_ke_da_bo`<br>`test_tai_tep_trinh_duyet::test_tai_tep_soat_luu_nhap_roi_xuat_ban` |
 
-Test canh nêu tên: **19**; các tệp test ấy (9 tệp) có tổng **137** hàm test.
+Test canh nêu tên: **19**; các tệp test ấy (9 tệp) có tổng **139** hàm test.
 
 **Nơi hiện thực**
 
@@ -300,7 +300,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 4 — Kênh 
 | 8.13 (bảng 8.10–8.11) | Cấu hình VietQR không hiện trên giao diện (mã giữ nguyên) | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con` |
 | 8.14 (bảng 8.10–8.11) | CSAT tạm hoãn, mặc định tắt | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **141** hàm test.
+Test canh nêu tên: **33**; các tệp test ấy (5 tệp) có tổng **143** hàm test.
 
 **Nơi hiện thực**
 
@@ -558,7 +558,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 | 16.4 | Không có căn cứ thì lưới tin cậy thấp chuyển người; tin chuyển người không bao giờ tự gửi | Đạt | `test_can_cu_ban_nhap::test_khong_tai_lieu_khong_du_lieu_thi_luoi_tin_cay_thap_chuyen_nguoi`<br>`test_can_cu_ban_nhap::test_tin_chuyen_nguoi_khong_bao_gio_tu_gui` |
 | 16.5 | Phân loại hỏng không làm mất dấu vết, và nói là hỏng | Đạt | `test_can_cu_ban_nhap::test_dau_vet_mang_phan_loai_va_khong_lam_vo_dau_vet_khi_hong` |
 
-Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **61** hàm test.
+Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **62** hàm test.
 
 **Nơi hiện thực**
 
@@ -589,7 +589,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba m�
 | 17.10 (bảng 17.5) | AI tạo công việc theo ba mức; Có phê duyệt / Gợi ý thì duyệt mới tạo, từ chối thì không có việc; duyệt đi qua bảng thi hành CHUNG | Đạt | `test_ai_tao_viec_van_don_csdl::test_muc_khong_su_dung_khong_tao_viec`<br>`test_ai_tao_viec_van_don_csdl::test_co_phe_duyet_de_xuat_roi_duyet_moi_tao_viec`<br>`test_ai_tao_viec_van_don_csdl::test_goi_y_de_xuat_tu_choi_thi_khong_co_viec`<br>`test_ai_tao_viec_van_don::test_moi_hanh_dong_duyet_duoc_deu_co_duong_thi_hanh`<br>`test_ai_tao_viec_van_don::test_khung_thi_hanh_la_bang_khong_phai_chuoi_if` |
 | 17.11 | Mọi hành động trong danh mục áp được ba mức *Hành động chưa có đường thi hành hiện "Chưa hỗ trợ — chuyển nhân viên", không đặt mức được — xem bảng bên dưới.* | Đạt một phần | `test_uy_quyen_ai::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong` |
 
-Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **75** hàm test.
+Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **76** hàm test.
 
 **Danh mục hành động AI đọc từ `agent/ai_agent/uy_quyen.py`:** 11 hành động, 6 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
 
@@ -764,9 +764,9 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **341** — **325** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **389** — **373** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
-- Migration SQL đã chốt checksum: **74** tệp.
+- Migration SQL đã chốt checksum: **80** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
 
 ## Bảo mật
@@ -833,7 +833,7 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **480+** tệp test, **5200+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **510+** tệp test, **5400+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
@@ -841,23 +841,23 @@ Toàn repo: **480+** tệp test, **5200+** hàm test (đếm `def test_` bằng 
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
 | 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 102 |
-| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 137 |
+| 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 139 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
 | 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 92 |
-| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 141 |
+| 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 143 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 61 |
 | 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
 | 14. Phân công công việc | 5 | 106 |
 | 15. SLA | 3 | 71 |
-| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 61 |
-| 17. Ba cấp ủy quyền hành động của AI | 4 | 75 |
+| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 62 |
+| 17. Ba cấp ủy quyền hành động của AI | 4 | 76 |
 | 18. Trách nhiệm giải trình của AI | 3 | 36 |
 | 19. Thông báo nội bộ (chuông) | 2 | 61 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 696 |
+| Phi chức năng (Phần B) | 40 | 705 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

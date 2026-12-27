@@ -628,7 +628,10 @@ def test_dau_hoi_thoai_chi_co_nhan_hoi_thoai():
     ht = _src("hoi-thoai/03-hoi-thoai.js") + _src("hoi-thoai/03b-thanh-hoi-thoai.js")
     assert "${nhanHoiThoaiHtml(c)}" in _src("hoi-thoai/03b-thanh-hoi-thoai.js")
     assert "nhanKhachHtml" not in ht
-    assert "${nhanKhachHtml(contact)}" in (_src("khach-hang/04-khach-hang.js") + _src("khach-hang/04b-khach-chi-tiet.js"))
+    # Customer 360 dựng lại thành modal bốn tab: nhãn khách vẫn nằm ở tab Tổng
+    # quan, chỉ đổi tên biến truyền vào — canh lời gọi, không canh tên biến.
+    assert re.search(r"\$\{nhanKhachHtml\(\w+\)\}",
+                     _src("khach-hang/04-khach-hang.js") + _src("khach-hang/04b-khach-chi-tiet.js"))
     nhan = _src("cai-dat/21-nhan.js")
     dau = nhan[nhan.index("function nhanHoiThoaiHtml"):nhan.index("function nhanKhachHtml")]
     # Đầu hội thoại mở ô "Phân loại" (kiểu Zalo), không còn hộp chọn một nhãn.

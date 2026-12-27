@@ -15,9 +15,20 @@ Chúng khai ở `models.InternalShippingStatus`.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
 from typing import Any, ClassVar
 
-from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, WebhookEventResult
+from agent.shipping.models import (
+    CancelWaybillResult,
+    ClientCodeLookupResult,
+    CreateWaybillRequest,
+    CreateWaybillResult,
+    InternalShippingStatus,
+    ShippingFeeRequest,
+    ShippingFeeResult,
+    TrackingResult,
+    WebhookEventResult,
+)
 
 # Bảng mã của các hãng -> trạng thái nội bộ. KHỚP CHÍNH XÁC, không khớp
 # chuỗi con.
@@ -70,6 +81,19 @@ _nap(InternalShippingStatus.CANCELLED,
 _nap(InternalShippingStatus.DELIVERY_FAILED,
      "delivery_fail", "delivery_failed", "failed", "fail", "exception",
      "damage", "lost", "khach_hen_lai", "that_bai", "khong_giao_duoc")
+
+
+def doc_thoi_gian_webhook(raw_time: Any) -> datetime:
+    """Đọc mốc thời gian từ payload webhook hãng (fallback UTC hiện tại nếu thiếu/sai định dạng)."""
+    if raw_time:
+        try:
+            parsed = datetime.fromisoformat(str(raw_time).strip().replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed
+        except (TypeError, ValueError):
+            pass
+    return datetime.now(timezone.utc)
 
 
 def anh_xa_trang_thai(ma_hang: str) -> tuple[InternalShippingStatus | None, str]:
@@ -166,9 +190,28 @@ class BaseShippingProvider(ABC):
     def chi_thong_tin(self, carrier_status: str) -> bool:
         return str(carrier_status or "").strip().lower() in self.MA_CHI_THONG_TIN
 
+    async def tinh_phi(self, req: ShippingFeeRequest) -> ShippingFeeResult:
+        """Tính phí vận chuyển dự kiến trực tiếp từ API hãng (chỉ ghi đè nếu hãng hỗ trợ)."""
+        return ShippingFeeResult(
+            ok=False,
+            don_vi=self.code,
+            loi="Hãng này chưa hỗ trợ tính phí vận chuyển qua API",
+        )
+
     async def huy_van_don(self, ma_van_don: str) -> tuple[bool, str]:
         """Mặc định: hãng không cho huỷ qua API. Ghi đè nếu hãng hỗ trợ."""
         return False, "Hãng này không cho huỷ vận đơn qua API"
+
+    async def huy_van_don_chi_tiet(self, ma_van_don: str) -> CancelWaybillResult:
+        """Hủy vận đơn có phân biệt rõ đã hủy / từ chối rõ / chưa rõ kết quả."""
+        ok, loi = await self.huy_van_don(ma_van_don)
+        return CancelWaybillResult(
+            trang_thai="cancelled" if ok else "rejected",
+            ok=ok,
+            ma_van_don=str(ma_van_don or "").strip(),
+            don_vi=self.code,
+            loi=loi,
+        )
 
     async def san_sang(self) -> tuple[bool, str]:
         """Dùng được chưa? Trả (được/không, lý do) — dashboard hiện lý do."""

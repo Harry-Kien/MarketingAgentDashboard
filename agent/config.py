@@ -481,6 +481,9 @@ class Settings(BaseSettings):
     # tep = đọc data/catalog.json (MẶC ĐỊNH — giữ clone sạch chạy được).
     # Đổi giá trị này là đổi nguồn dữ liệu sản phẩm, không đụng agent.
     erp_loai: str = "tep"
+    # Chốt khóa một chiều sau production cutover (WP-PE-08): khi bật `True`, hệ thống
+    # cấm hạ cấp `ERP_LOAI` về `tep`/`odoo` và giữ khóa cứng toàn bộ đường ghi kho PG.
+    single_sor_cutover_locked: bool = False
     # Tuổi thọ của số liệu. Quá hạn mà gọi ERP hỏng thì cổng trả None chứ
     # KHÔNG trả số cũ — xem agent/erp/cong.py.
     erp_ttl_gia: float = 900.0
@@ -546,6 +549,18 @@ class Settings(BaseSettings):
     odoo_db: str = ""
     odoo_dang_nhap: str = ""
     odoo_api_key: str = ""
+
+    # --- Thương mại B1-Lean: Quote TTL (DA-03), Lease/Retry/Reconcile (DA-04) & Cổng gửi DH-29 ---
+    commerce_quote_ttl_seconds: int = 1800
+    commerce_command_lease_seconds: float = 60.0
+    commerce_command_max_attempts: int = 5
+    commerce_reconcile_base_backoff_seconds: float = 2.0
+    commerce_reconcile_max_backoff_seconds: float = 300.0
+    commerce_reconcile_poll_seconds: float = 15.0
+    commerce_voucher_reconcile_interval_seconds: float = 600.0
+    # Giữ TẮT mặc định cho tới khi WP-CM-01a hoàn tất gia cố D-02 trên outbox_loop:
+    # ý định thông báo DH-29 vẫn được ghi bền vững vào outbox_jobs nhưng worker chưa tự đẩy ra kênh ngoài.
+    commerce_dh29_dispatch_enabled: bool = False
 
 
 @lru_cache

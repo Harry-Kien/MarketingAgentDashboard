@@ -175,9 +175,24 @@ async def ton_kho_realtime(ma_san_pham: str) -> dict:
     hiểu đó là hết hàng, và đừng nói với ai một con số nào.
     """
     from agent.erp import nha_may as _nha_may
+    from agent.erp.thuong_mai_v2 import TapPhuongThucErpNextV2
 
-    cong = _nha_may.cong()
-    t = await cong.ton_kho(ma_san_pham, bo_qua_cache=True)
+    try:
+        await _nha_may.dong_bo_neu_can()
+        cong = _nha_may.cong()
+        if isinstance(cong.nguon, TapPhuongThucErpNextV2):
+            song = await cong.ton_kho_song(ma_san_pham)
+            ban_duoc = 0 if song.get("hold_active") else max(0, int(float(song.get("available_for_sale") or 0)))
+            return {
+                "tra_duoc": True,
+                "ma": ma_san_pham,
+                "ban_duoc": ban_duoc,
+                "ma_kho": str(song.get("warehouse") or ""),
+                "hold_active": bool(song.get("hold_active")),
+            }
+        t = await cong.ton_kho(ma_san_pham, bo_qua_cache=True)
+    except Exception:  # noqa: BLE001 — fail-closed: không biết thì trả tra_duoc=False, không trả 0 giả
+        t = None
     if t is None:
         # Trả 0 ở đây nghĩa là HẾT HÀNG — một câu trả lời sai khác hẳn
         # "chưa tra được", mà client không có cách nào phân biệt.
@@ -241,8 +256,18 @@ async def kiem_tra_tuan_thu_quang_cao(noi_dung: str) -> dict:
 # =====================================================================
 
 @mcp.resource("cskh://danh-muc")
-def danh_muc() -> str:
+async def danh_muc() -> str:
     """Toàn bộ danh mục sản phẩm của cửa hàng dưới dạng JSON."""
+    from agent.commerce import kho
+    from agent.erp import nha_may
+
+    # Chỉ khi cửa hàng dùng ERPNext (Single SoR): danh mục đọc sống từ ERPNext,
+    # không lui về tệp — tệp khi ấy là ảnh chụp cũ, không phải sổ cái. Mọi chế
+    # độ khác giữ đường mặc định: `catalog.json`, thiếu thì bản `.example`.
+    if kho.la_che_do_single_sor_erpnext():
+        await nha_may.dong_bo_neu_can()
+        data = await nha_may.cong().danh_muc()
+        return json.dumps(data, ensure_ascii=False, indent=2)
     return json.dumps(doc_tu_tep(), ensure_ascii=False, indent=2)
 
 

@@ -38,7 +38,12 @@ os.environ.setdefault("GCP_PROJECT_ID", "test")
 from agent.security.quyen import moi_route  # noqa: E402
 from agent.main import app  # noqa: E402
 
-JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
+# Hai gói: `app.js` (mặc định) và `app-erpnext.js` (cửa hàng dùng ERPNext, có
+# bộ mã Đơn/Kho/Vận chuyển riêng gọi bộ route riêng). Quét cả hai — chỉ quét
+# `app.js` thì một đường gõ sai ở màn ERPNext là nút chết không ai canh.
+JS = "\n".join(
+    (ROOT / "dashboard" / ten).read_text(encoding="utf-8")
+    for ten in ("app.js", "app-erpnext.js"))
 
 # Dấu cho "đoạn này do JS tính lúc chạy, không biết trước".
 DONG = "<js>"

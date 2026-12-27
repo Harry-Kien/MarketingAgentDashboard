@@ -32,7 +32,17 @@ import httpx
 from agent.core.tls import ngu_canh_tls
 from agent.shipping.base import BaseShippingProvider
 from agent.core.tim_chu import bo_dau
-from agent.shipping.models import ClientCodeLookupResult, CreateWaybillRequest, CreateWaybillResult, InternalShippingStatus, TrackingResult, WebhookEventResult
+from agent.shipping.models import (
+    CancelWaybillResult,
+    ClientCodeLookupResult,
+    CreateWaybillRequest,
+    CreateWaybillResult,
+    InternalShippingStatus,
+    ShippingFeeRequest,
+    ShippingFeeResult,
+    TrackingResult,
+    WebhookEventResult,
+)
 
 _D = InternalShippingStatus
 _VN = timezone(timedelta(hours=7))
@@ -224,6 +234,126 @@ class GHTKShippingProvider(BaseShippingProvider):
     async def san_sang(self) -> tuple[bool, str]:
         loi = self._thieu_cau_hinh()
         return (not loi), loi
+
+    async def tinh_phi(self, req: ShippingFeeRequest) -> ShippingFeeResult:
+        """Tính phí vận chuyển dự kiến trực tiếp từ API GHTK (`GET /services/shipment/fee`)."""
+        loi = self._thieu_cau_hinh()
+        if loi:
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                can_nguoi_xac_nhan=True,
+                loi=loi,
+            )
+        dc = tach_dia_chi(req.khach_dia_chi)
+        if dc is None:
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                can_nguoi_xac_nhan=True,
+                loi=(
+                    "Không tách được địa chỉ thành số nhà/đường, phường/xã, quận/huyện, tỉnh/thành: "
+                    f"'{req.khach_dia_chi}'. Cần địa chỉ chuẩn để tính phí GHTK."
+                ),
+            )
+
+        api_url = self._api_url
+        headers = self._headers()
+        lay_hang = self._lay_hang()
+        params: dict[str, Any] = {
+            "province": dc["province"],
+            "district": dc["district"],
+            "ward": dc["ward"],
+            "address": dc["address"],
+            "weight": max(1, int(req.tong_khoi_luong_gram or 500)),
+            "value": max(0, int(req.gia_tri_don_vnd or 0)),
+            "transport": str(req.transport or "road"),
+        }
+        for khoa in ("pick_address_id", "pick_province", "pick_district", "pick_ward", "pick_address"):
+            if lay_hang.get(khoa):
+                params[khoa] = lay_hang[khoa]
+        if str(req.deliver_option or "").strip():
+            params["deliver_option"] = str(req.deliver_option).strip()
+
+        try:
+            async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
+                resp = await client.get(
+                    f"{api_url}/services/shipment/fee",
+                    headers=headers,
+                    params=params,
+                )
+        except Exception as exc:  # noqa: BLE001
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                khong_ro_ket_qua=True,
+                loi=f"Lỗi mạng/timeout khi tính phí GHTK: {type(exc).__name__}: {exc}",
+            )
+
+        try:
+            data = resp.json()
+        except Exception as exc:  # noqa: BLE001
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                khong_ro_ket_qua=True,
+                loi=f"GHTK tính phí trả HTTP {resp.status_code} JSON không hợp lệ: {exc}",
+            )
+
+        if not isinstance(data, dict):
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                khong_ro_ket_qua=True,
+                loi=f"GHTK tính phí phản hồi cấu trúc không hợp lệ (HTTP {resp.status_code}).",
+            )
+        if resp.status_code in (408, 429) or resp.status_code >= 500:
+            msg = data.get("message") or resp.text[:160]
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                khong_ro_ket_qua=True,
+                loi=f"GHTK tạm gián đoạn khi tính phí (HTTP {resp.status_code}): {msg}",
+                du_lieu_goc=data,
+            )
+        if not data.get("success"):
+            msg = data.get("message") or resp.text[:160]
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                loi=f"GHTK từ chối tính phí: {msg}",
+                du_lieu_goc=data,
+            )
+
+        fee_obj = data.get("fee") or {}
+        if not isinstance(fee_obj, dict):
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                khong_ro_ket_qua=True,
+                loi="GHTK trả success nhưng thiếu thông tin fee.",
+                du_lieu_goc=data,
+            )
+        if fee_obj.get("delivery") is False:
+            return ShippingFeeResult(
+                ok=False,
+                don_vi="ghtk",
+                loi="GHTK hiện chưa hỗ trợ giao tới khu vực của địa chỉ này.",
+                du_lieu_goc=data,
+            )
+        ship_only = max(0, _so(fee_obj.get("ship_fee_only")))
+        total_fee = max(0, _so(fee_obj.get("fee")) or ship_only)
+        insurance_fee = max(0, _so(fee_obj.get("insurance_fee")))
+        return ShippingFeeResult(
+            ok=True,
+            don_vi="ghtk",
+            phi_van_chuyen_vnd=total_fee,
+            phi_dich_vu_vnd=ship_only or total_fee,
+            phi_bao_hiem_vnd=insurance_fee,
+            phi_cod_vnd=0,
+            dich_vu_ap_dung=str(fee_obj.get("name") or params["transport"]),
+            du_lieu_goc=fee_obj,
+        )
 
     def _doc_phan_hoi_tao_don(
         self, data: Any, client_code: str, resp: httpx.Response,
@@ -581,21 +711,93 @@ class GHTKShippingProvider(BaseShippingProvider):
                               vi_tri_hien_tai=mo_ta,
                               ngay_du_kien_giao=_ngay_du_kien(o.get("deliver_date")))
 
-    async def huy_van_don(self, ma_van_don: str) -> tuple[bool, str]:
+    async def huy_van_don_chi_tiet(self, ma_van_don: str) -> CancelWaybillResult:
+        """Hủy vận đơn GHTK, phân biệt rõ lỗi mạng/timeout (chưa rõ) vs hãng từ chối."""
+        ma_sach = str(ma_van_don or "").strip()
+        if not ma_sach:
+            return CancelWaybillResult(
+                trang_thai="rejected",
+                ok=False,
+                ma_van_don="",
+                don_vi="ghtk",
+                loi="Thiếu mã vận đơn GHTK để huỷ.",
+            )
         if not self._k("GHTK_TOKEN"):
-            return False, "Chưa cấu hình GHTK_TOKEN"
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghtk",
+                loi="Chưa cấu hình GHTK_TOKEN",
+            )
         try:
             async with httpx.AsyncClient(verify=ngu_canh_tls(), timeout=20.0) as client:
-                resp = await client.post(f"{self._api_url}/services/shipment/cancel/{ma_van_don}",
-                                         headers=self._headers())
+                resp = await client.post(
+                    f"{self._api_url}/services/shipment/cancel/{ma_sach}",
+                    headers=self._headers(),
+                )
+        except Exception as exc:  # noqa: BLE001
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghtk",
+                loi=f"Lỗi mạng khi huỷ trên GHTK: {type(exc).__name__}",
+            )
+
+        try:
             data = resp.json()
         except Exception as exc:  # noqa: BLE001
-            return False, f"Lỗi mạng khi huỷ trên GHTK: {type(exc).__name__}"
-        if isinstance(data, dict) and data.get("success"):
-            return True, ""
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghtk",
+                loi=f"GHTK trả HTTP {resp.status_code} không phải JSON khi huỷ: {type(exc).__name__}",
+            )
+
+        if not isinstance(data, dict):
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghtk",
+                loi=f"GHTK phản hồi không hợp lệ khi huỷ (HTTP {resp.status_code}).",
+            )
+
+        if resp.status_code in (408, 429) or resp.status_code >= 500:
+            msg = data.get("message") or resp.text[:120]
+            return CancelWaybillResult(
+                trang_thai="indeterminate",
+                ok=False,
+                ma_van_don=ma_sach,
+                don_vi="ghtk",
+                loi=f"GHTK trả HTTP {resp.status_code} khi huỷ (chưa rõ kết quả): {msg}",
+                du_lieu_goc=data,
+            )
+
+        if data.get("success"):
+            return CancelWaybillResult(
+                trang_thai="cancelled",
+                ok=True,
+                ma_van_don=ma_sach,
+                don_vi="ghtk",
+                du_lieu_goc=data,
+            )
         # GHTK chỉ cho huỷ khi đơn ở trạng thái 1, 2, 12 (chưa lấy hàng).
-        msg = data.get("message") if isinstance(data, dict) else resp.text[:120]
-        return False, f"GHTK không huỷ được: {msg}"
+        msg = data.get("message") or resp.text[:120]
+        return CancelWaybillResult(
+            trang_thai="rejected",
+            ok=False,
+            ma_van_don=ma_sach,
+            don_vi="ghtk",
+            loi=f"GHTK không huỷ được: {msg}",
+            du_lieu_goc=data,
+        )
+
+    async def huy_van_don(self, ma_van_don: str) -> tuple[bool, str]:
+        kq = await self.huy_van_don_chi_tiet(ma_van_don)
+        return kq.ok, kq.loi
 
     def parse_webhook(self, body: dict[str, Any], headers: dict[str, Any]) -> WebhookEventResult:
         # Xác thực ở lớp HTTP (service.kiem_bi_mat_webhook) — GHTK không ký
@@ -613,7 +815,10 @@ class GHTKShippingProvider(BaseShippingProvider):
             trang_thai_noi_bo=None if self.chi_thong_tin(goc) else self.map_status(goc),
             chi_thong_tin=self.chi_thong_tin(goc),
             mo_ta=str(body.get("reason") or ""),
-            thoi_gian=_gio_su_kien(body.get("action_time")), du_lieu_goc=body,
+            # `time`: một số bản webhook GHTK cũ không có `action_time`. Vẫn qua
+            # `_gio_su_kien` để mốc thiếu múi giờ hay ở tương lai lui về giờ nhận.
+            thoi_gian=_gio_su_kien(body.get("action_time") or body.get("time")),
+            du_lieu_goc=body,
         )
 
 

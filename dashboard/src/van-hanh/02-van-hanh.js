@@ -296,7 +296,11 @@ async function loadRetention() {
        được — kèm nút Chạy đếm và Huỷ, cả hai đều vô nghĩa với một phiếu đã
        hết hiệu lực. */
     const da_dung = !!j.xoa_thuc_hien_luc;
-    if (da_dung) {
+    if (j.status === "running" && da_dung && !j.dry_run) {
+      nhan = "chưa hoàn tất xóa · cần xử lý tiếp";
+      co = "assist";
+      nut.push(`<button type="button" class="btn btn--sm" data-rttiep="${esc(j.id)}">Chạy tiếp phiếu xóa</button>`);
+    } else if (da_dung) {
       nhan = "đã dùng để xoá · không dùng lại được";
       co = "halt";
     } else if (j.status === "pending_approval") {
@@ -335,14 +339,17 @@ $("#dsRetention")?.addEventListener("click", async (e) => {
   const duyet = e.target.closest("[data-rtduyet]");
   const dem = e.target.closest("[data-rtdem]");
   const huy = e.target.closest("[data-rthuy]");
-  const nut = duyet || dem || huy;
+  const tiep = e.target.closest("[data-rttiep]");
+  const nut = duyet || dem || huy || tiep;
   if (!nut) return;
-  const id = duyet?.dataset.rtduyet || dem?.dataset.rtdem || huy?.dataset.rthuy;
-  const duong = duyet ? "approve" : dem ? "execute-dry-run" : "cancel";
+  const id = duyet?.dataset.rtduyet || dem?.dataset.rtdem || huy?.dataset.rthuy || tiep?.dataset.rttiep;
+  const duong = duyet ? "approve" : dem ? "execute-dry-run" : tiep ? "continue-pending" : "cancel";
+  if (tiep && !await hoiHop({ tieu_de: "Chạy tiếp phiếu xóa?", phu: "Backend kiểm tra lại phê duyệt bốn mắt, phạm vi kênh và nghĩa vụ đơn hàng.", nut: "Chạy tiếp", nguy_hiem: true })) return;
   nut.disabled = true;
   try {
     const r = await api(`/data-retention/jobs/${id}/${duong}`, { method: "POST" });
-    toast(duyet ? "Đã duyệt. Giờ bấm Chạy đếm."
+    toast(tiep ? (r.da_xoa ? "Đã hoàn tất phiếu xóa." : "Đã xử lý lượt tiếp theo. Xem trạng thái phiếu.")
+      : duyet ? "Đã duyệt. Giờ bấm Chạy đếm."
       : dem ? `Đã đếm: ${rtKetQua(r.result)}.` : "Đã huỷ yêu cầu.");
     await loadRetention();
   } catch (err) { toast(err.message, true); nut.disabled = false; }
@@ -366,6 +373,8 @@ async function rtYeuCauDem(contactId) {
       body: JSON.stringify({ kind: "delete", reason: d.ly_do, dry_run: true }),
     });
     toast("Đã tạo yêu cầu. Một người khác cần duyệt ở Hệ thống & Nhật ký → Sao lưu & Bảo trì.");
+    // Modal Customer 360 đang mở phải thấy phiếu mới ngay, không đợi vòng làm mới 6 giây.
+    if (state.openContact === contactId && typeof khSauGhi === "function") await khSauGhi(contactId);
   } catch (e) { toast(e.message, true); }
 }
 

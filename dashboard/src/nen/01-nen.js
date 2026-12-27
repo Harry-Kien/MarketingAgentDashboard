@@ -58,7 +58,12 @@ async function api(path, options = {}) {
 
   if (!res.ok) {
     let detail = res.statusText;
-    try { detail = (await res.json()).detail || detail; } catch { /* giữ nguyên */ }
+    try {
+      const body = await res.json();
+      detail = (body && body.detail)
+        ? body.detail
+        : (body && typeof body === "object" && !("detail" in body) ? body : detail);
+    } catch { /* giữ nguyên */ }
     // 429 của Phòng thử trả detail là object ({ly_do, ...}), không phải chuỗi.
     // Error() ép mọi message thành chuỗi bằng String() — không xử lý riêng thì
     // toast hiện "[object Object]", người dùng không biết vì sao bị chặn.
@@ -140,6 +145,16 @@ function clock(iso) {
 
 const hhmm = (iso) =>
   new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+/* Trình duyệt đang chạy gói nào: `app.js` (mặc định, kho Postgres) hay
+ * `app-erpnext.js` (cửa hàng dùng ERPNext). Máy chủ chọn theo ERP_LOAI ở từng
+ * lượt tải trang (agent/giao_dien.py).
+ *
+ * Tệp dùng chung nên hỏi theo NĂNG LỰC trước — `typeof hamCanGoi ===
+ * "function"` — vì câu hỏi thật thường là "gói này có màn ấy không". Hàm này
+ * dành cho thứ không quy được về một hàm: chữ hiển thị nhắc tới ERPNext, vốn
+ * chỉ được hiện ở cửa hàng dùng ERPNext. */
+function dangChayGoiErpnext() { return typeof laGoiThuongMaiErpnext === "function"; }
 
 // Thoát cả `'` dù mọi thuộc tính trong file này đều dùng nháy kép. Lý do là
 // người sửa sau: đổi một chỗ sang nháy đơn là chuyện vô hại ở mọi dự án

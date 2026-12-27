@@ -189,6 +189,7 @@ function knttThongKeNgan(tk) {
  * Lưu/Kiểm tra — đóng sập ngay sau khi bấm Lưu là mất chỗ đang làm. */
 let knttDvMo = null;
 let knttNtMo = null;
+let knttWhMo = null;
 
 function knttCotTaiKhoanNenTang(tk) {
   if (!tk) return "";
@@ -285,18 +286,63 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       <span class="knh-tt knh-tt--canh-bao">${esc(mt.nhan)}</span>
     </span>` : "",
   ].filter(Boolean).join("");
-  const webhook = wh ? `
-    <details class="knh-nangcao kntt-webhook">
+  const canhBaoWh = Array.isArray(wh?.canh_bao) ? wh.canh_bao : [];
+  const coSuaCauHinh = typeof coQuyen === "function" ? coQuyen("cau_hinh.sua") : true;
+  const whMo = knttWhMo === dv.ma;
+  const webhook = wh ? (laVanChuyen ? `
+    <details class="knh-nangcao kntt-webhook" data-kntt-wh-acc="${esc(dv.ma)}"${whMo ? " open" : ""}>
       <summary>Chi tiết nâng cao: webhook nhận vào ${knttThongKeNgan(wh.thong_ke)}</summary>
-      <p><code>${esc(wh.url)}</code></p>
+      <div class="kntt-wh-than">
+        ${canhBaoWh.length ? `<div class="kntt-wh-canhbao" role="alert">${canhBaoWh.map((cb) => `<p>⚠ ${esc(cb)}</p>`).join("")}</div>` : ""}
+        ${coSuaCauHinh ? `
+          <label class="field">
+            <span>Địa chỉ máy chủ công khai (HTTPS)</span>
+            <input type="url" autocomplete="off" data-kntt-wh-base="${esc(dv.ma)}" value="${esc(wh.dia_chi_cong_khai || "")}" placeholder="https://cskh.tenmien.vn"${vaultSanSang ? "" : " disabled"}>
+          </label>` : `
+          <div class="kntt-wh-muc">
+            <span class="kntt-wh-muc__nhan">Địa chỉ máy chủ công khai</span>
+            <code>${esc(wh.dia_chi_cong_khai || "Chưa cấu hình")}</code>
+          </div>`}
+        <div class="field">
+          <span class="kntt-wh-nhan-hang">
+            <span>Token bảo mật webhook</span>
+            <span class="knh-tt ${wh.bi_mat?.da_dat ? "knh-tt--hoat_dong" : "knh-tt--canh-bao"}">${wh.bi_mat?.da_dat ? `Đã đặt (${esc(wh.bi_mat.hien)})` : "Chưa đặt"}</span>
+          </span>
+          ${coSuaCauHinh ? `
+            <div class="kntt-wh-token-row">
+              <input type="password" autocomplete="new-password" data-kntt-wh-secret="${esc(dv.ma)}" placeholder="${wh.bi_mat?.da_dat ? "Để trống để giữ token hiện tại" : "Nhập tối thiểu 16 ký tự hoặc bấm Sinh token mới"}"${vaultSanSang ? "" : " disabled"}>
+              <button type="button" class="btn btn--sm" data-kntt-wh-sinh="${esc(dv.ma)}"${vaultSanSang ? "" : " disabled"}>Sinh token mới</button>
+            </div>` : ""}
+        </div>
+        ${coSuaCauHinh && !vaultSanSang ? '<p class="row__sub">Máy chủ chưa bật mã hóa bí mật — cấu hình qua biến môi trường trên máy chủ.</p>' : ""}
+        <div class="kntt-wh-muc">
+          <span class="kntt-wh-muc__nhan">Webhook URL (token đã che)</span>
+          <div class="kntt-wh-url"><code>${esc(wh.url)}</code></div>
+          ${coSuaCauHinh ? '<p class="row__sub">URL đầy đủ kèm token chỉ hiện một lần, ngay sau khi bấm «Sinh token mới». Lỡ mất thì sinh token mới rồi đăng ký lại với hãng — hệ thống không hiện lại token đã lưu.</p>' : ""}
+        </div>
+        ${coSuaCauHinh ? `
+          <div class="rowbtns">
+            <button type="button" class="btn btn--sm btn--primary" data-kntt-wh-luu="${esc(dv.ma)}"${vaultSanSang ? "" : " disabled"}>Lưu cấu hình</button>
+          </div>` : ""}
+        <div class="kntt-wh-lichsu">
+          <div class="kntt-wh-lichsu__dau">
+            <span class="kntt-wh-muc__nhan">Trạng thái và lịch sử nhận</span>
+            <button type="button" class="btn btn--sm" data-kntt-lswh="${esc(dv.ma)}">Lịch sử nhận</button>
+          </div>
+          ${knttThongKe(wh.thong_ke)}
+          <div data-kntt-lswh-o="${esc(dv.ma)}"></div>
+        </div>
+      </div>
+    </details>` : `
+    <details class="knh-nangcao kntt-webhook" data-kntt-wh-acc="${esc(dv.ma)}"${whMo ? " open" : ""}>
+      <summary>Chi tiết nâng cao: webhook nhận vào ${knttThongKeNgan(wh.thong_ke)}</summary>
+      <div class="kntt-wh-url"><code>${esc(wh.url)}</code></div>
       <p class="row__sub">${esc(wh.xac_minh)}</p>
-      ${wh.bi_mat ? `<p class="row__sub">Bí mật URL: ${wh.bi_mat.da_dat ? "đã đặt " + esc(wh.bi_mat.hien)
-        : "<b>CHƯA ĐẶT — mọi webhook đang bị từ chối</b>"}. ${esc(wh.lay_bi_mat || "")}</p>` : ""}
       <p class="row__sub">Sự kiện: ${wh.su_kien.map(esc).join(", ")}</p>
       ${knttThongKe(wh.thong_ke)}
       <div class="rowbtns"><button type="button" class="btn btn--sm" data-kntt-lswh="${esc(dv.ma)}">Lịch sử nhận</button></div>
       <div data-kntt-lswh-o="${esc(dv.ma)}"></div>
-    </details>` : "";
+    </details>`) : "";
   /* Giữ hiển thị trực tiếp các cảnh báo vận hành / nguy cơ tạo vận đơn thật;
    * bỏ câu ghi chú lặp lại "có hiệu lực ngay" vì đã đưa vào dấu hỏi (?). */
   const canhBao = (dv.ghi_chu || []).filter((g) => !/hiệu lực ngay/i.test(g));
@@ -347,6 +393,41 @@ function knttTheDichVu(dv, vaultSanSang = true, nhom = "tich_hop") {
       ${webhook}
     </div>
   </section>`;
+}
+
+/* URL webhook ĐẦY ĐỦ (kèm token) của các hãng vận chuyển — HIỆN MỘT LẦN.
+ *
+ * Máy chủ chỉ trả `url_day_du_mot_lan` trong đúng câu trả lời của lượt
+ * «Sinh token mới» và không có đường nào đọc lại (luật 1 đầu
+ * agent/api/integrations/ket_noi_tich_hop.py). Nhánh KN-05.2 từng có nút
+ * «Sao chép URL» gọi máy chủ đọc token từ kho ra mỗi lần bấm: một phiên quản
+ * trị bị chiếm là kẻ ấy lấy được token và giả webhook của hãng (đánh dấu
+ * "hoàn về", cộng hàng vào kho).
+ *
+ * Vì thế khối này chỉ sống trong DOM của thẻ: KHÔNG cất URL vào biến mô-đun,
+ * `state` hay bộ nhớ trình duyệt. Lần dựng lại kế tiếp (`napLai` gán lại
+ * innerHTML) là nó mất — đúng ý, và câu chữ trong khối nói trước điều đó.
+ * Hai hãng dùng CHUNG một token, nên sinh ở thẻ GHN cũng làm URL đang đăng ký
+ * bên GHTK chết: hiện đủ URL của mọi hãng, hãng đang mở đứng đầu. */
+function knttKhoiUrlMotLan(hang, urls) {
+  const thuTu = Object.keys(urls).sort((a, b) => (a === hang ? -1 : (b === hang ? 1 : a.localeCompare(b))));
+  return `<div class="kntt-wh-canhbao" role="status" data-kntt-wh-mot-lan="${esc(hang)}">
+    <p><b>URL webhook đầy đủ — chỉ hiện lần này.</b> Sao chép ngay và dán vào trang quản trị của hãng.
+      Hệ thống không lưu bản rõ và không hiện lại: bấm Lưu, Kiểm tra, Tải lại hoặc tải lại trang là ô dưới đây biến mất.
+      Lỡ mất thì bấm «Sinh token mới» rồi đăng ký lại với hãng.</p>
+    ${thuTu.length > 1 ? "<p>Các hãng dùng chung một token: URL cũ đã đăng ký ở <b>mọi</b> hãng dưới đây đều hết hiệu lực, cần dán lại từng nơi.</p>" : ""}
+    ${thuTu.map((ma) => `<div class="field">
+      <span class="kntt-wh-muc__nhan">URL đăng ký với ${esc(ma.toUpperCase())}</span>
+      <div class="kntt-wh-token-row">
+        <input type="text" readonly autocomplete="off" spellcheck="false" data-kntt-wh-mot-lan-url="${esc(ma)}"
+          value="${esc(urls[ma])}" aria-label="URL webhook đầy đủ cho ${esc(ma.toUpperCase())} — chỉ hiện lần này">
+        <button type="button" class="btn btn--sm" data-kntt-wh-mot-lan-chep="${esc(ma)}">Sao chép</button>
+      </div>
+    </div>`).join("")}
+    <div class="rowbtns">
+      <button type="button" class="btn btn--sm btn--ghost" data-kntt-wh-mot-lan-an="${esc(hang)}">Đã dán xong — ẩn URL</button>
+    </div>
+  </div>`;
 }
 
 /* Kênh CŨ (kế thừa, khoá trong .env): còn tài khoản thì vẫn phải
@@ -572,6 +653,12 @@ async function knttKiem(the, ma, napLai) {
 function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
   if (goc._knttDaGan) return;
   goc._knttDaGan = true;
+  goc.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (d && d.matches && d.matches("[data-kntt-wh-acc]")) {
+      knttWhMo = d.open ? String(d.dataset.knttWhAcc || "") : (knttWhMo === d.dataset.knttWhAcc ? null : knttWhMo);
+    }
+  }, true);
   goc.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b || !goc.contains(b)) return;
@@ -683,6 +770,116 @@ function knttGanSuKien(goc, napLai, nhom = "tich_hop") {
           await xoaTruong(false);
         } catch (err) {
           if (!(await knttXuLyLoiTacDong(err, () => xoaTruong(true)))) throw err;
+        }
+        return;
+      }
+      if (b.dataset.knttWhMotLanChep) {
+        /* Chép từ chính ô đang hiện — KHÔNG gọi máy chủ: không có đường nào
+         * đọc lại token đã lưu, và không được có. */
+        const hang = b.dataset.knttWhMotLanChep;
+        const o = goc.querySelector(`[data-kntt-wh-mot-lan-url="${CSS.escape(hang)}"]`);
+        if (!o) return;
+        try {
+          await navigator.clipboard.writeText(o.value);
+          toast(`Đã sao chép URL webhook đầy đủ cho ${hang.toUpperCase()}. Dán vào trang quản trị của hãng.`);
+        } catch {
+          // Trình duyệt chặn clipboard (trang không HTTPS, thiếu quyền): bôi sẵn để Ctrl+C.
+          o.focus();
+          o.select();
+          toast("Trình duyệt chặn sao chép — URL đã được bôi đen, bấm Ctrl+C.", true);
+        }
+        return;
+      }
+      if (b.dataset.knttWhMotLanAn) {
+        b.closest("[data-kntt-wh-mot-lan]")?.remove();
+        return;
+      }
+      if (b.dataset.knttWhLuu) {
+        const hang = b.dataset.knttWhLuu;
+        const baseInp = goc.querySelector(`[data-kntt-wh-base="${CSS.escape(hang)}"]`);
+        const secInp = goc.querySelector(`[data-kntt-wh-secret="${CSS.escape(hang)}"]`);
+        const payload = {};
+        if (baseInp && baseInp.value.trim()) payload.public_base_url = baseInp.value.trim();
+        if (secInp && secInp.value.trim()) payload.webhook_secret = secInp.value.trim();
+        if (!Object.keys(payload).length) {
+          toast("Nhập địa chỉ công khai hoặc token bảo mật mới rồi bấm Lưu.", true);
+          return;
+        }
+        b.disabled = true;
+        try {
+          knttWhMo = hang;
+          await api("/ket-noi/van-chuyen/webhook", {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+          if (secInp) secInp.value = "";
+          toast(payload.webhook_secret
+            ? "Đã lưu và mã hóa token bạn nhập. Hệ thống không hiện lại token: URL đăng ký với hãng là địa chỉ ở mục Webhook URL, thay phần đã che bằng token bạn vừa nhập."
+            : "Đã lưu địa chỉ công khai cho webhook vận chuyển. Token bảo mật giữ nguyên.");
+          await napLai();
+        } finally {
+          b.disabled = false;
+        }
+        return;
+      }
+      if (b.dataset.knttWhSinh) {
+        const hang = b.dataset.knttWhSinh;
+        const baseInp = goc.querySelector(`[data-kntt-wh-base="${CSS.escape(hang)}"]`);
+        const diaChi = baseInp ? baseInp.value.trim() : "";
+        /* Thiếu địa chỉ công khai thì máy chủ không ghép được URL để trả, và nó
+         * từ chối (422) thay vì sinh một token không ai từng thấy. Báo ngay tại
+         * ô cần điền, trước khi hỏi xác nhận một việc chắc chắn không thành. */
+        const baoThieuDiaChi = () => {
+          toast("Chưa sinh token: cần địa chỉ máy chủ công khai (HTTPS) để ghép URL webhook. Nhập ô «Địa chỉ máy chủ công khai» rồi bấm «Sinh token mới» lại. Token đang dùng chưa bị thay.", true);
+          baseInp?.focus();
+        };
+        if (baseInp && !diaChi) { baoThieuDiaChi(); return; }
+        /* Địa chỉ vừa gõ mà chưa Lưu: gửi KÈM lượt sinh. Không gửi thì người
+         * dùng nhìn thấy địa chỉ trong ô mà máy chủ vẫn báo "chưa có địa chỉ",
+         * hoặc tệ hơn là ghép URL một-lần từ địa chỉ CŨ. */
+        const doiDiaChi = Boolean(baseInp && diaChi && diaChi !== baseInp.defaultValue.trim());
+        const ok = await hoiHop({
+          tieu_de: "Sinh token bảo mật webhook mới?",
+          phu: "Token mới thay thế token cũ ngay lập tức: URL webhook đã đăng ký trên trang quản trị GHN/GHTK hết hiệu lực cho tới khi bạn dán URL mới. URL đầy đủ chỉ hiện MỘT lần ngay sau khi sinh — hãy sẵn sàng sao chép."
+            + (doiDiaChi ? ` Địa chỉ công khai mới (${diaChi}) sẽ được lưu cùng lúc.` : ""),
+          nut: "Sinh token mới",
+          nguy_hiem: true,
+        });
+        if (!ok) return;
+        b.disabled = true;
+        try {
+          knttWhMo = hang;
+          const than = { sinh_moi: true };
+          if (doiDiaChi) than.public_base_url = diaChi;
+          let r;
+          try {
+            r = await api("/ket-noi/van-chuyen/webhook", { method: "PUT", body: JSON.stringify(than) });
+          } catch (err) {
+            if (!err || err.ma !== 422) throw err;
+            // 422 = chưa sinh gì. Ô địa chỉ trống → thiếu địa chỉ; có chữ → địa chỉ không hợp lệ.
+            if (!diaChi) baoThieuDiaChi();
+            else {
+              toast(`Chưa sinh token (token đang dùng chưa bị thay). ${err.message}`, true);
+              baseInp?.focus();
+            }
+            return;
+          }
+          const urls = r && r.url_day_du_mot_lan;
+          await napLai();
+          if (!urls || !Object.keys(urls).length) {
+            toast("Token mới đã được lưu nhưng máy chủ không trả URL đầy đủ. Bấm «Sinh token mới» lần nữa để lấy URL.", true);
+            return;
+          }
+          /* Chèn SAU khi dựng lại: `napLai` gán lại innerHTML nên chèn trước là mất
+           * ngay. Không tìm thấy thân thẻ (danh sách không tải lại được) thì đặt ở
+           * đầu khu vực — token đã đổi rồi, mất URL lúc này là phải sinh lại. */
+          const cho = goc.querySelector(`[data-kntt-wh-acc="${CSS.escape(hang)}"] .kntt-wh-than`) || goc;
+          cho.insertAdjacentHTML("afterbegin", knttKhoiUrlMotLan(hang, urls));
+          const o = goc.querySelector(`[data-kntt-wh-mot-lan-url="${CSS.escape(hang)}"]`);
+          if (o) { o.scrollIntoView({ block: "nearest" }); o.focus(); o.select(); }
+          toast("Đã sinh và mã hóa token mới. URL webhook đầy đủ đang hiện trong thẻ — sao chép ngay, chỉ hiện lần này.");
+        } finally {
+          b.disabled = false;
         }
         return;
       }

@@ -32,8 +32,19 @@ async def lay_song(*, doc_du_phong=doc_tu_tep) -> dict:
     Hỏng đường CSDL thì rơi về số trong file — thà cũ còn hơn không có gì,
     và chốt tồn kho lúc chốt đơn vẫn chặn được bán quá.
     """
+    from agent.commerce import kho
     from agent.erp import nha_may
     from agent.erp.hop_dong import LoiERP
+
+    # CHỈ khi cửa hàng dùng ERPNext làm nguồn duy nhất (Single SoR): đọc
+    # thẳng qua cổng và ĐỂ LỖI NỔI LÊN. Không lui về tệp, không chồng bảng
+    # `ton_kho` — ở chế độ ấy tệp là ảnh chụp cũ, đem ra tư vấn là báo giá và
+    # tồn của một ngày khác. Chỗ gọi (công cụ của AI) tự đổi lỗi thành "chưa
+    # tra được, chuyển nhân viên". Mọi chế độ còn lại đi tiếp đường mặc định
+    # ở dưới: kho PostgreSQL + `catalog.json`, thiếu thì bản `.example`.
+    if kho.la_che_do_single_sor_erpnext():
+        await nha_may.dong_bo_neu_can()
+        return await nha_may.cong().danh_muc()
 
     try:
         data = await nha_may.cong().danh_muc()
@@ -55,7 +66,6 @@ async def lay_song(*, doc_du_phong=doc_tu_tep) -> dict:
         return data
 
     try:
-        from agent.commerce import kho
         song = await kho.lay_tat_ca()
     except Exception:  # noqa: BLE001
         return data

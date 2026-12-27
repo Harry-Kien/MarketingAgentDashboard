@@ -245,8 +245,48 @@ async def _chot_so_don(
     }, None
 
 
+async def _la_don_b1_lean(dx: dict) -> bool:
+    """Chặn thực thi đề xuất sửa đơn legacy lên đơn B1-Lean trước WP-CM-10."""
+    if getattr(db, "_pool", None) is None:
+        return False
+    ts = dx.get("tham_so") or {}
+    oid_raw = dx.get("order_id") or ts.get("order_id")
+    ma_don = str(ts.get("ma_don") or "").strip()
+    if not oid_raw and not ma_don:
+        return False
+    oid: UUID | None = None
+    if oid_raw:
+        try:
+            oid = oid_raw if isinstance(oid_raw, UUID) else UUID(str(oid_raw))
+        except ValueError:
+            return False
+    async with db.pool().acquire() as conn:
+        co_cot = await conn.fetchval(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = 'orders' "
+            "AND column_name = 'che_do_giao_dich'"
+        )
+        if not co_cot:
+            return False
+        if oid is not None:
+            che_do = await conn.fetchval("SELECT che_do_giao_dich FROM orders WHERE id = $1", oid)
+        else:
+            che_do = await conn.fetchval("SELECT che_do_giao_dich FROM orders WHERE ma_don = $1", ma_don)
+    return str(che_do or "legacy") == "b1_lean"
+
+
 async def thuc_hien(dx: dict, *, actor: str) -> KetQua:
     """Kiểm lại TỪ ĐẦU rồi sửa. Không tin `tham_so`/`de_xuat` là còn đúng."""
+    if await _la_don_b1_lean(dx):
+        return (
+            False,
+            {"ma_loi": "B1_LEAN_LEGACY_AI_PROPOSAL_BLOCKED", "da_sua": False},
+            (
+                "Luồng thi hành đề xuất sửa đơn AI legacy (sua_don) đã khóa trên đơn B1-Lean "
+                "(chờ đấu nối Business Service tại WP-CM-10, cấm ghi ton_kho PostgreSQL). "
+                "Vui lòng xử lý trực tiếp trên màn hình Đơn hàng B1-Lean."
+            ),
+        )
     ts = dx.get("tham_so") or {}
     if ts.get("phien_ban") != PHIEN_BAN_DE_XUAT_SUA or not ts.get("van_tay"):
         return _thu_cong("Đề xuất này tạo trước khi có đường sửa tự động — nhân viên sửa "

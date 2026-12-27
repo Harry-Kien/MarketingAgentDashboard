@@ -23,16 +23,19 @@ import asyncio
 import json
 import shutil
 import subprocess
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from agent import cau_hinh_dong as cd, ket_noi_tich_hop as kn
+from agent import cau_hinh_dong as cd, db, ket_noi_tich_hop as kn
 from agent.api.administration import cai_dat_api
 from agent.api.commerce import don_kho
 from agent.api.integrations import ket_noi_tich_hop as api_kn
@@ -40,7 +43,12 @@ from agent.api import routes
 from agent.config import settings
 from agent.security.credential_vault import CredentialVault
 from agent.shipping import service as shipping_service
-from agent.shipping.models import CreateWaybillResult, InternalShippingStatus, TrackingResult
+from agent.shipping.models import (
+    CreateWaybillResult,
+    InternalShippingStatus,
+    TrackingResult,
+    TrackingTimelineItem,
+)
 from tests.node_tam import chay_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -358,12 +366,94 @@ def test_03_chan_tao_van_don_sai_hang_ngung_su_dung_va_doi_cau_hinh_dong_thoi(en
     assert res_ai_ok.ok is True and res_ai_ok.ma_van_don == "GHN-001"
 
 
+# ------------------------------------------------------------------ Postgres thật cho phần cập nhật trạng thái giao
+#
+# `tra_cuu_van_don` (và webhook) nay ghi trạng thái qua
+# `_cap_nhat_trang_thai_van_chuyen_don`: giao dịch qua pool, khoá dòng đơn
+# (`FOR UPDATE`), chặn lùi mốc. Giả `db.fetchrow`/`db.execute` như bản trước
+# không tới được đường ấy — và cũng không thấy được thứ đáng canh nhất: dòng
+# đơn trong CSDL sau cùng mang trạng thái gì.
+
+
+@asynccontextmanager
+async def _pool_that(csdl_url: str):
+    """Lược đồ đầy đủ (schema.sql + mọi migration) trên CSDL tạm của `csdl_kiem_thu`."""
+    from scripts.setup.dung_csdl_kiem_thu import dung
+
+    await dung(csdl_url)
+
+    async def _codec(conn: asyncpg.Connection) -> None:
+        await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
+
+    pool = await asyncpg.create_pool(csdl_url, min_size=1, max_size=4, init=_codec)
+    cu = db._pool
+    db._pool = pool
+    try:
+        yield pool
+    finally:
+        db._pool = cu
+        await pool.close()
+
+
+async def _don_co_van_don(
+    pool: asyncpg.Pool, ma_don: str, ma_van_don: str, *, hang: str = "ghn",
+    trang_thai_giao: str | None = "ready_to_pick", da_lay_hang: bool | None = False,
+    che_do: str = "legacy",
+):
+    """Một đơn đã chốt, đã có vận đơn ở `hang`. Trả id."""
+    items = [{"ma": "SP1", "ten": "Kem", "so_luong": 1, "don_gia": 150000, "thanh_tien": 150000}]
+    if che_do == "legacy":
+        return await pool.fetchval(
+            "INSERT INTO orders (ma_don, khach_ten, khach_sdt, khach_dia_chi, items, tong_tien, "
+            "trang_thai, ma_van_don, don_vi_van_chuyen, trang_thai_giao_hang, van_don_da_lay_hang) "
+            "VALUES ($1, 'Chị Lan', '0912345678', '12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh', "
+            "$2, 150000, 'da_chot', $3, $4, $5, $6) RETURNING id",
+            ma_don, items, ma_van_don, hang, trang_thai_giao, da_lay_hang)
+    return await pool.fetchval(
+        """
+        INSERT INTO orders (
+            ma_don, che_do_giao_dich, khach_ten, khach_sdt, khach_dia_chi, items,
+            tong_tien, goods_subtotal_vnd, goods_net_total_vnd, phi_van_chuyen, payable_total_vnd,
+            so_tien_da_thu, cod_yeu_cau_thu_ho_vnd,
+            trang_thai, trang_thai_phe_duyet, trang_thai_thuong_mai, trang_thai_giu_hang,
+            trang_thai_van_chuyen, trang_thai_thanh_toan, trang_thai_doi_tra, trang_thai_hoan_tien,
+            trang_thai_dong_bo, trang_thai_giao_hang, ma_van_don, don_vi_van_chuyen,
+            van_don_da_lay_hang, erp_ma_don, erp_order_revision
+        ) VALUES (
+            $1, 'b1_lean', 'Chị Lan', '0912345678', '12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh', $2,
+            150000, 150000, 150000, 0, 150000, 0, 150000,
+            'da_chot', 'khong_can', 'da_xac_nhan', 'da_giu_du',
+            $3, 'chua_thanh_toan', 'khong_co', 'khong_can',
+            'da_dong_bo', $4, $5, $6, $7, $8, 1
+        ) RETURNING id
+        """,
+        ma_don, items, _VAN_CHUYEN_B1.get(trang_thai_giao or "", "cho_lay_hang"), trang_thai_giao,
+        ma_van_don, hang, da_lay_hang, "SAL-ORD-" + ma_don)
+
+
+# Trục `trang_thai_van_chuyen` của đơn B1-Lean ứng với từng mốc nội bộ (để dòng
+# dựng tay tự nhất quán như dòng thật).
+_VAN_CHUYEN_B1 = {
+    "ready_to_pick": "cho_lay_hang", "delivering": "dang_giao", "delivered": "giao_thanh_cong",
+    "delivery_failed": "giao_that_bai", "returning": "dang_hoan", "returned": "da_hoan",
+    "cancelled": "da_huy_van_don",
+}
+
+
+def _hang_tra(monkeypatch, hang: str, tra):
+    """Thay `tra_cuu` của adapter hãng bằng `tra` (một AsyncMock); trả chính nó."""
+    monkeypatch.setattr(shipping_service.get_provider(hang), "tra_cuu", tra)
+    return tra
+
+
 # ------------------------------------------------------------------ 4. Bảo toàn vận đơn lịch sử, webhook & đối soát
 
 
-def test_04_bao_toan_van_don_lich_su_webhook_va_chan_doi_khong_an_toan(env_vc, monkeypatch):
-    """Chuyển sang GHTK hoặc none vẫn tra cứu & nhận webhook GHN cũ; chặn đổi URL/Shop ID/xóa khi có đơn đang giao/đối soát."""
-    c = _client()
+def test_04_bao_toan_van_don_lich_su_webhook_va_chan_doi_khong_an_toan(env_vc, monkeypatch, csdl_kiem_thu):
+    """Chuyển sang GHTK hoặc none vẫn tra cứu & nhận webhook GHN cũ — trên Postgres thật.
+
+    (Phần "chặn đổi URL/Shop ID/xóa khi có đơn đang giao/đối soát" của ca này nằm ở `test_04a`.)
+    """
     asyncio.run(cd.dat_nhom({
         "SHIPPING_PROVIDER": "ghtk",
         "GHN_API_URL": cd.GHN_API_URL_PRODUCTION,
@@ -374,36 +464,68 @@ def test_04_bao_toan_van_don_lich_su_webhook_va_chan_doi_khong_an_toan(env_vc, m
         "GHTK_KHO_ID": "KHO-01",
     }, sua_boi="qt"))
 
-    # 1) Tra cứu vận đơn GHN cũ khi hệ thống đã chuyển sang GHTK -> vẫn gọi GHN provider
-    don_ghn = {
-        "id": uuid4(),
-        "ma_don": "DH-GHN-CU",
-        "ma_van_don": "GHN-OLD-999",
-        "don_vi_van_chuyen": "ghn",
-        "trang_thai": "da_chot",
-    }
-    monkeypatch.setattr(shipping_service.db, "fetchrow", AsyncMock(return_value=don_ghn))
-    monkeypatch.setattr(shipping_service.db, "execute", AsyncMock())
-    tra_cuu_ghn = AsyncMock(return_value=TrackingResult(
+    tra_cuu_ghn = _hang_tra(monkeypatch, "ghn", AsyncMock(return_value=TrackingResult(
         ok=True, ma_van_don="GHN-OLD-999", don_vi="ghn",
         trang_thai_noi_bo=InternalShippingStatus.DELIVERING, trang_thai_goc="delivering",
-    ))
-    monkeypatch.setattr(shipping_service.get_provider("ghn"), "tra_cuu", tra_cuu_ghn)
+    )))
+    # Hãng ĐANG dùng (GHTK) không được hỏi thay cho vận đơn của hãng cũ.
+    tra_cuu_ghtk = _hang_tra(monkeypatch, "ghtk", AsyncMock(
+        side_effect=AssertionError("vận đơn GHN cũ mà lại đi hỏi GHTK")))
 
-    kq_tra = asyncio.run(shipping_service.tra_cuu_van_don("GHN-OLD-999"))
-    assert kq_tra.ok is True and kq_tra.don_vi == "ghn" and tra_cuu_ghn.await_count == 1
+    async def tren_csdl_that():
+        async with _pool_that(csdl_kiem_thu) as pool:
+            oid = await _don_co_van_don(pool, "DH-GHN-CU", "GHN-OLD-999")
+            oid2 = await _don_co_van_don(pool, "DH-GHN-CU2", "GHN-OLD-998")
 
-    # 2) Webhook GHN cũ khi hệ thống đã NGỪNG SỬ DỤNG ('none') -> vẫn cập nhật được đơn GHN cũ
-    asyncio.run(cd.dat("SHIPPING_PROVIDER", "none", sua_boi="qt"))
-    monkeypatch.setattr(shipping_service.db, "log_event", AsyncMock())
-    monkeypatch.setattr(shipping_service.db, "fetchrow", AsyncMock(side_effect=[don_ghn, {**don_ghn, "trang_thai_giao_hang": "delivering"}]))
-    wh_res = asyncio.run(shipping_service.xu_ly_webhook_van_chuyen(
-        "ghn",
-        {"OrderCode": "GHN-OLD-999", "ClientOrderCode": "DH-GHN-CU", "Status": "delivering"},
-        {},
-        query_token="wh_sec_kn051_test_999999",
-    ))
-    assert wh_res["ok"] is True and wh_res["trang_thai_noi_bo"] == "delivering"
+            # 1) Tra cứu vận đơn GHN cũ khi hệ thống đã chuyển sang GHTK -> vẫn gọi GHN provider
+            #    và trạng thái hãng trả về được ghi xuống ĐÚNG đơn ấy, giữ nguyên hãng của đơn.
+            assert shipping_service.hang_van_chuyen_dang_su_dung() == "ghtk"
+            kq_tra = await shipping_service.tra_cuu_van_don("GHN-OLD-999")
+            assert kq_tra.ok is True and kq_tra.don_vi == "ghn" and tra_cuu_ghn.await_count == 1
+            tra_cuu_ghn.assert_awaited_with("GHN-OLD-999")
+            tra_cuu_ghtk.assert_not_awaited()
+            don = await pool.fetchrow("SELECT * FROM orders WHERE id = $1", oid)
+            assert don["trang_thai_giao_hang"] == "delivering" and don["van_don_da_lay_hang"] is True
+            assert don["ma_van_don"] == "GHN-OLD-999" and don["don_vi_van_chuyen"] == "ghn"
+            assert don["trang_thai"] == "da_chot" and don["cap_nhat_van_chuyen_luc"] is not None
+            # Đơn bên cạnh không bị chạm.
+            ke = await pool.fetchrow("SELECT * FROM orders WHERE id = $1", oid2)
+            assert ke["trang_thai_giao_hang"] == "ready_to_pick" and ke["cap_nhat_van_chuyen_luc"] is None
+
+            # 2) Webhook GHN cũ khi hệ thống đã NGỪNG SỬ DỤNG ('none') -> vẫn cập nhật được đơn GHN cũ
+            await cd.dat("SHIPPING_PROVIDER", "none", sua_boi="qt")
+            assert shipping_service.hang_van_chuyen_dang_su_dung() is None
+            wh_res = await shipping_service.xu_ly_webhook_van_chuyen(
+                "ghn",
+                {"OrderCode": "GHN-OLD-998", "ClientOrderCode": "DH-GHN-CU2", "Status": "delivering"},
+                {},
+                query_token="wh_sec_kn051_test_999999",
+            )
+            assert wh_res["ok"] is True and wh_res["trang_thai_noi_bo"] == "delivering"
+            assert wh_res["ma_don"] == "DH-GHN-CU2" and wh_res["ma_van_don"] == "GHN-OLD-998"
+            ke = await pool.fetchrow("SELECT * FROM orders WHERE id = $1", oid2)
+            assert ke["trang_thai_giao_hang"] == "delivering" and ke["van_don_da_lay_hang"] is True
+            assert ke["don_vi_van_chuyen"] == "ghn"
+
+    asyncio.run(tren_csdl_that())
+
+
+def test_04a_chan_doi_cau_hinh_khi_con_don_doi_soat_hoac_dang_giao(env_vc, monkeypatch):
+    """
+    Nửa sau của ca 4 (mục 3–5), tách riêng vì nó KHÔNG cần Postgres: nửa đầu
+    nay chạy trên CSDL thật nên bị bỏ qua ở máy không có Postgres, và gộp
+    chung là kéo cả phần chặn đổi cấu hình này bỏ qua theo — im lặng.
+    """
+    c = _client()
+    asyncio.run(cd.dat_nhom({
+        "SHIPPING_PROVIDER": "none",
+        "GHN_API_URL": cd.GHN_API_URL_PRODUCTION,
+        "GHN_TOKEN": "ghn_lich_su_tok_1234",
+        "GHN_SHOP_ID": "777888",
+        "GHTK_API_URL": cd.GHTK_API_URL_PRODUCTION,
+        "GHTK_TOKEN": "ghtk_tok_9999",
+        "GHTK_KHO_ID": "KHO-01",
+    }, sua_boi="qt"))
 
     # 3) Đang có yêu cầu chờ đối soát trên GHN (dang_doi_soat=1) -> CHẶN CỨNG 409 đổi URL/Token/Shop ID
     monkeypatch.setattr(api_kn, "_dem_don_van_chuyen_csdl", AsyncMock(return_value=(1, 0)))
@@ -442,6 +564,99 @@ def test_04_bao_toan_van_don_lich_su_webhook_va_chan_doi_khong_an_toan(env_vc, m
     monkeypatch.setattr(api_kn, "_dem_don_van_chuyen_csdl", AsyncMock(return_value=(0, 0)))
     r_xoa_active = c.delete("/api/ket-noi/dich-vu/ghn/GHN_TOKEN?xac_nhan_anh_huong=true")
     assert r_xoa_active.status_code == 409 and r_xoa_active.json()["detail"]["ma_loi"] == "chan_xoa_khi_dang_su_dung"
+
+
+# ------------------------------------------------------------------ 4b. Tra cứu trả mốc LÙI không kéo lùi đơn
+
+
+# (trạng thái đang có trong CSDL, đã lấy hàng?, mốc hãng trả khi tra cứu)
+_CA_LUI = [
+    ("delivered", True, InternalShippingStatus.READY_TO_PICK),     # đã giao mà hãng trả "chờ lấy"
+    ("delivered", True, InternalShippingStatus.DELIVERING),
+    ("delivered", True, InternalShippingStatus.RETURNING),
+    ("returned", True, InternalShippingStatus.DELIVERING),
+    ("cancelled", False, InternalShippingStatus.DELIVERING),
+    ("delivering", True, InternalShippingStatus.READY_TO_PICK),    # hàng đã rời kho, không quay về "chờ lấy"
+    ("delivery_failed", True, InternalShippingStatus.READY_TO_PICK),
+    ("returning", True, InternalShippingStatus.DELIVERING),
+    ("returning", True, InternalShippingStatus.READY_TO_PICK),
+]
+# Đối chứng: mốc TIẾN thì phải ghi — không có nó, một bản "không bao giờ ghi gì" cũng xanh.
+_CA_TIEN = [
+    ("ready_to_pick", False, InternalShippingStatus.DELIVERING),
+    ("delivering", True, InternalShippingStatus.DELIVERED),
+    ("delivery_failed", True, InternalShippingStatus.DELIVERING),  # hãng giao lại sau lần hụt
+]
+
+
+@pytest.mark.parametrize("che_do", ["legacy", "b1_lean"])
+def test_04b_tra_cuu_tra_moc_lui_khong_keo_lui_trang_thai_trong_csdl(
+    env_vc, monkeypatch, csdl_kiem_thu, che_do,
+):
+    """
+    API tra cứu của hãng không bảo đảm trả mốc MỚI NHẤT (bộ đệm phía hãng, bản
+    ghi vận đơn bị tạo lại, nhân viên hãng sửa tay). Bản trước ghi đè trơn bằng
+    một câu UPDATE: đơn đã `delivered` mà hãng trả `ready_to_pick` là sổ nói
+    "chờ lấy hàng" cho một kiện khách đã cầm, cờ đồng bộ ERP bật lại `pending`,
+    và huỷ đơn lúc ấy sẽ tự trả kho một món không còn trên kệ.
+
+    Chốt áp cho MỌI đơn, không riêng đơn B1-Lean: đơn luồng cũ là số đông ở
+    chế độ kho PostgreSQL mặc định.
+    """
+    asyncio.run(cd.dat_nhom({
+        "SHIPPING_PROVIDER": "ghn",
+        "GHN_API_URL": cd.GHN_API_URL_PRODUCTION,
+        "GHN_TOKEN": "ghn_tok_lui_moc_1234",
+        "GHN_SHOP_ID": "777888",
+    }, sua_boi="qt"))
+    hang = _hang_tra(monkeypatch, "ghn", AsyncMock())
+
+    def _hang_se_tra(ma_vd: str, moc: InternalShippingStatus) -> None:
+        hang.return_value = TrackingResult(
+            ok=True, ma_van_don=ma_vd, don_vi="ghn", trang_thai_noi_bo=moc,
+            trang_thai_goc=moc.value, vi_tri_hien_tai="Kho Tân Bình",
+            lich_su=[TrackingTimelineItem(
+                thoi_gian=datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc),
+                trang_thai_hang=moc.value, trang_thai_noi_bo=moc)],
+        )
+
+    async def tren_csdl_that():
+        async with _pool_that(csdl_kiem_thu) as pool:
+            for i, (cu, da_lay, moc) in enumerate(_CA_LUI):
+                ma_vd = f"VD-LUI-{i}"
+                oid = await _don_co_van_don(
+                    pool, f"DH-LUI-{i}", ma_vd, trang_thai_giao=cu, da_lay_hang=da_lay, che_do=che_do)
+                await pool.execute(
+                    "UPDATE orders SET cap_nhat_van_chuyen_luc = now() - interval '2 days', "
+                    "lich_su_giao_hang = $2, erp_ma_don = COALESCE(erp_ma_don, 'SAL-ORD-CU-' || ma_don), "
+                    "erp_van_chuyen_trang_thai = 'synced' WHERE id = $1",
+                    oid, [{"status": cu, "time": "2026-11-30T08:00:00+00:00"}])
+                truoc = dict(await pool.fetchrow("SELECT * FROM orders WHERE id = $1", oid))
+                _hang_se_tra(ma_vd, moc)
+
+                kq = await shipping_service.tra_cuu_van_don(ma_vd)
+
+                assert kq.ok is True, (cu, moc)
+                sau = dict(await pool.fetchrow("SELECT * FROM orders WHERE id = $1", oid))
+                khac = {k: (truoc[k], sau[k]) for k in truoc if truoc[k] != sau[k]}
+                # So CẢ DÒNG: lùi mốc không chỉ là cột trạng thái — còn cờ đã-lấy-hàng,
+                # dòng thời gian, mốc cập nhật và cờ đồng bộ ERP (`pending` = đẩy mốc sai sang ERP).
+                assert khac == {}, f"{che_do}: {cu} -> {moc.value} đã đổi dòng đơn: {khac}"
+            assert hang.await_count == len(_CA_LUI)
+
+            for i, (cu, da_lay, moc) in enumerate(_CA_TIEN):
+                ma_vd = f"VD-TIEN-{i}"
+                oid = await _don_co_van_don(
+                    pool, f"DH-TIEN-{i}", ma_vd, trang_thai_giao=cu, da_lay_hang=da_lay, che_do=che_do)
+                _hang_se_tra(ma_vd, moc)
+                await shipping_service.tra_cuu_van_don(ma_vd)
+                sau = await pool.fetchrow("SELECT * FROM orders WHERE id = $1", oid)
+                assert sau["trang_thai_giao_hang"] == moc.value, (che_do, cu, moc)
+                assert sau["van_don_da_lay_hang"] is True
+                assert sau["cap_nhat_van_chuyen_luc"] is not None
+                assert [m["internal_status"] for m in sau["lich_su_giao_hang"]] == [moc.value]
+
+    asyncio.run(tren_csdl_that())
 
 
 # ------------------------------------------------------------------ 5. Phân quyền RBAC & Giao diện JS (Node)

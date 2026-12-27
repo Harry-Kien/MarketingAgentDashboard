@@ -645,6 +645,18 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
       `tao_van_don_cho_don` để chống race condition và deadlock.
     """
 
+    # Chỉ khi cửa hàng dùng ERPNext (Single SoR): huỷ ở đây sẽ hoàn tồn vào
+    # `ton_kho` PostgreSQL trong khi tồn thật do ERPNext giữ — nên đường này
+    # bị khoá và việc huỷ đi qua dịch vụ thương mại có kiểm soát. Chế độ kho
+    # PostgreSQL mặc định không chạm nhánh này.
+    if kho.la_che_do_single_sor_erpnext():
+        raise LoiThaoTacDon(
+            409,
+            "Hệ thống đang vận hành Single SoR trên ERPNext B1-Lean — bắt buộc hủy đơn qua dịch vụ "
+            "thương mại có kiểm soát (Durable Command / cancel_sales_order_atomic), cấm hoàn tồn vào bảng ton_kho PostgreSQL.",
+            ma_loi="B1_LEAN_LEGACY_CANCEL_BLOCKED",
+        )
+
     don: Any = None
     don_da_huy: dict[str, Any] | None = None
     async with db.pool().acquire() as conn:
@@ -653,7 +665,7 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
                 f"""
                 SELECT trang_thai, conversation_id, ma_don, erp_ma_don,
                        ma_van_don, don_vi_van_chuyen, trang_thai_giao_hang,
-                       van_don_da_lay_hang, so_tien_da_thu
+                       van_don_da_lay_hang, so_tien_da_thu, che_do_giao_dich
                 FROM orders
                 WHERE id = $1
                   AND {sql_khong_phai_don_phong_thu("orders")}
@@ -663,6 +675,13 @@ async def huy_don(oid: UUID, *, actor: str, conversation_id: Any = None) -> dict
             )
             if hien is None:
                 raise LoiThaoTacDon(404, "Không có đơn này")
+            if str(hien.get("che_do_giao_dich") or "legacy") == "b1_lean":
+                raise LoiThaoTacDon(
+                    409,
+                    "Đơn hàng thuộc chế độ giao dịch B1-Lean — bắt buộc hủy qua dịch vụ thương mại "
+                    "có kiểm soát (Durable Command), không hủy qua đường legacy hay hoàn tồn PostgreSQL.",
+                    ma_loi="B1_LEAN_LEGACY_CANCEL_BLOCKED",
+                )
             if conversation_id is not None and str(hien["conversation_id"]) != str(conversation_id):
                 raise LoiThaoTacDon(409, "Đơn không thuộc hội thoại của đề xuất.")
             cu = str(hien["trang_thai"] or "")
@@ -1359,6 +1378,16 @@ async def tao_don_thu_cong(
       rollback sạch không để lại đơn rác hay lệch kho.
     - Sau commit tái sử dụng `agent.erp.day_don.day_don_da_luu`.
     """
+
+    # Chỉ khi cửa hàng dùng ERPNext (Single SoR) — xem `huy_don`. Chế độ kho
+    # PostgreSQL mặc định đi tiếp như cũ.
+    if kho.la_che_do_single_sor_erpnext():
+        raise LoiThaoTacDon(
+            409,
+            "Hệ thống đang vận hành Single SoR trên ERPNext B1-Lean — bắt buộc tạo đơn qua Quote Snapshot "
+            "& Durable Command (/api/don-hang-thuong-mai/*), cấm tạo đơn 1 chiều hoặc trừ bảng ton_kho PostgreSQL.",
+            ma_loi="B1_LEAN_LEGACY_ORDER_CREATE_BLOCKED",
+        )
 
     # 1. Xác thực yêu cầu, hội thoại và quyền xử lý.
     if khach_da_xac_nhan is not True:

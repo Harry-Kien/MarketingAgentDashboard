@@ -52,7 +52,15 @@ NHOM = {
                   "hoi_thoai_nhan", "hoi_thoai_ghi_chu", "tra_loi_nhanh", "csat",
                   "quy_tac_tu_dong", "quy_tac_lan_chay", "tin_tu_dong",
                   "tin_tu_dong_lan_gui"],
-    "Bán hàng": ["orders", "ton_kho", "kho_bien_dong", "shipping_waybill_requests"],
+    "Bán hàng": ["orders", "ton_kho", "kho_bien_dong", "shipping_waybill_requests", "shipping_events"],
+    # Đơn hàng bền vững và kho B1-Lean (0079–0080). Tách khỏi "Bán hàng" vì
+    # đây là sổ LỆNH và bằng chứng đối soát với ERPNext, không phải số liệu
+    # bán hàng: gộp chung thì ERD nhóm ấy có 13 hộp và không ai đọc nổi.
+    "Lệnh thương mại và đối soát": [
+        "quote_snapshots", "commerce_commands", "order_items", "order_erp_revisions",
+        "payment_transactions", "voucher_reconciliation_alerts",
+        "inventory_commands", "stocktake_evidences",
+    ],
     "Tri thức (RAG)": ["documents", "document_versions", "chunks", "nguon_tri_thuc"],
     # Video và đăng bài đã gỡ khỏi mã ngày 19.11.2026. Bảng còn trong CSDL
     # (có dữ liệu cũ, migration đã chốt checksum) nên vẫn phải có nhóm —
@@ -98,6 +106,7 @@ NHOM = {
     "Customer 360": [
         "contacts", "contact_points", "contact_tags", "contact_notes",
         "contact_consents", "contact_merges", "data_retention_jobs",
+        "contact_addresses", "contact_erp_links",
         "contact_owner_history", "truong_khach",
     ],
     "Routing và SLA": [

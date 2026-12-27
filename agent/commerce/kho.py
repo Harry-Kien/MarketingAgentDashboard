@@ -30,11 +30,139 @@ from __future__ import annotations
 from typing import Any
 
 from agent import db
+from agent.config import settings
 from agent.core.tim_chu import bo_dau, mau_tim, sql_chua
 
 # Dưới mức này thì cảnh báo trên dashboard. Không phải con số khoa học —
 # nó là "đủ để kịp nhập thêm trước khi hết", và mỗi ngành một khác.
 NGUONG_SAP_HET = 10
+
+# Role PostgreSQL chuyên biệt dành riêng cho cửa sổ di chuyển / đối chiếu cutover `WP-PE-08` (NOLOGIN, NOSUPERUSER).
+# Tài khoản database runtime thông thường KHÔNG được cấp role này nên không thể dùng `SET LOCAL` để lách trigger.
+ROLE_BAO_TRI_KHO_PE08 = "cskh_pe08_migrator"
+
+
+class LoiViPhamSingleSoRKhoLegacy(ValueError):
+    """Từ chối mọi thao tác ghi vào bảng kho PostgreSQL legacy (`ton_kho`, `kho_bien_dong`)
+    khi hệ thống đang vận hành theo chế độ Single Source of Truth trên ERPNext (`INV-20`, `DO-01`)."""
+
+    def __init__(
+        self,
+        thao_tac: str,
+        thong_diep: str | None = None,
+        *,
+        ma_loi: str = "SINGLE_SOR_LEGACY_PG_STOCK_WRITE_FORBIDDEN",
+    ) -> None:
+        msg = thong_diep or (
+            f"Vi phạm bất biến Single SoR (INV-20): cấm thực thi '{thao_tac}' ghi vào bảng "
+            "ton_kho / kho_bien_dong trên PostgreSQL khi hệ thống đang nối ERPNext B1-Lean."
+        )
+        super().__init__(msg)
+        self.ma = 409
+        self.ma_loi = ma_loi
+        self.thao_tac = thao_tac
+        self.thong_diep = msg
+
+
+def la_che_do_single_sor_erpnext() -> bool:
+    """Trả `True` khi runtime thương mại đang đặt ERPNext làm Single Source of Truth (`ERP_LOAI=erpnext`)
+    hoặc khi chốt một chiều sau cutover (`SINGLE_SOR_CUTOVER_LOCKED=true`) đã kích hoạt (`WP-PE-08`)."""
+    if bool(getattr(settings, "single_sor_cutover_locked", False)):
+        return True
+    return (settings.erp_loai or "tep").strip().lower() == "erpnext"
+
+
+def kiem_tra_khong_ha_cap_single_sor_sau_cutover() -> None:
+    """Chốt một chiều sau cutover `WP-PE-08`: cấm chuyển `ERP_LOAI` ngược về `tep`/`odoo` khi đã khóa cutover."""
+    if bool(getattr(settings, "single_sor_cutover_locked", False)):
+        loai = (settings.erp_loai or "tep").strip().lower()
+        if loai != "erpnext":
+            raise LoiViPhamSingleSoRKhoLegacy(
+                "erp_loai_downgrade",
+                f"Hệ thống đã khóa Single SoR sau cutover (SINGLE_SOR_CUTOVER_LOCKED=true): "
+                f"cấm chuyển ERP_LOAI về {loai!r} để khôi phục đường đọc/ghi kho legacy.",
+                ma_loi="SINGLE_SOR_CUTOVER_DOWNGRADE_FORBIDDEN",
+            )
+
+
+def chan_ghi_kho_legacy_single_sor(thao_tac: str) -> None:
+    """Chốt chặn tập trung ở tầng lõi: không cho bất kỳ caller nào ghi vào `ton_kho` / `kho_bien_dong` ở chế độ B1-Lean."""
+    kiem_tra_khong_ha_cap_single_sor_sau_cutover()
+    if la_che_do_single_sor_erpnext():
+        raise LoiViPhamSingleSoRKhoLegacy(thao_tac)
+
+
+async def cai_dat_trigger_khoa_ghi_kho_legacy(conn: Any) -> None:
+    """Cài đặt chốt chặn mức PostgreSQL (`BEFORE INSERT/UPDATE/DELETE` + `BEFORE TRUNCATE`)
+    trên hai bảng legacy `ton_kho` và `kho_bien_dong` (`INV-20`, `PG0-08`).
+
+    Thiết kế chủ động KHÔNG tự kích hoạt ngầm khi khởi động ứng dụng trước cutover `WP-PE-08`:
+    chỉ được bật tường minh bởi script cutover `WP-PE-08` (chạy bằng tài khoản DDL owner) hoặc bộ kiểm thử Single SoR.
+
+    Phân tách quyền bảo trì chống tài khoản DB runtime tự bypass bằng `SET LOCAL`:
+    - PostgreSQL cho phép mọi session thường tự đặt custom GUC `SET LOCAL cskh.allow_legacy_stock_migration = ...`.
+    - Do đó hàm trigger BẮT BUỘC kiểm tra đồng thời `current_user = 'cskh_pe08_migrator'` VÀ cờ GUC cục bộ
+      `cskh.allow_legacy_stock_migration = 'pe08_maintenance'`.
+    - Tài khoản DB runtime (`NOSUPERUSER`, không được `GRANT cskh_pe08_migrator` và không phải table owner)
+      sẽ bị chặn cả khi tự gõ `SET LOCAL`, không thể `SET ROLE cskh_pe08_migrator`, và không thể `DROP TRIGGER`.
+    """
+    await conn.execute(
+        f"""
+        CREATE OR REPLACE FUNCTION cskh_chan_ghi_kho_legacy_inv20()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            IF current_user = '{ROLE_BAO_TRI_KHO_PE08}'
+               AND COALESCE(current_setting('cskh.allow_legacy_stock_migration', true), '') = 'pe08_maintenance' THEN
+                IF TG_LEVEL = 'STATEMENT' THEN
+                    RETURN NULL;
+                END IF;
+                IF TG_OP = 'DELETE' THEN
+                    RETURN OLD;
+                END IF;
+                RETURN NEW;
+            END IF;
+            RAISE EXCEPTION 'SINGLE_SOR_INV20_VIOLATION: Cấm thao tác % trên bảng kho legacy % bởi role % (Single SoR = ERPNext)',
+                TG_OP, TG_TABLE_NAME, current_user
+                USING ERRCODE = '55000';
+        END;
+        $$;
+
+        DROP TRIGGER IF EXISTS trg_chan_ghi_ton_kho_inv20 ON ton_kho;
+        CREATE TRIGGER trg_chan_ghi_ton_kho_inv20
+            BEFORE INSERT OR UPDATE OR DELETE ON ton_kho
+            FOR EACH ROW EXECUTE FUNCTION cskh_chan_ghi_kho_legacy_inv20();
+
+        DROP TRIGGER IF EXISTS trg_chan_truncate_ton_kho_inv20 ON ton_kho;
+        CREATE TRIGGER trg_chan_truncate_ton_kho_inv20
+            BEFORE TRUNCATE ON ton_kho
+            FOR EACH STATEMENT EXECUTE FUNCTION cskh_chan_ghi_kho_legacy_inv20();
+
+        DROP TRIGGER IF EXISTS trg_chan_ghi_kho_bien_dong_inv20 ON kho_bien_dong;
+        CREATE TRIGGER trg_chan_ghi_kho_bien_dong_inv20
+            BEFORE INSERT OR UPDATE OR DELETE ON kho_bien_dong
+            FOR EACH ROW EXECUTE FUNCTION cskh_chan_ghi_kho_legacy_inv20();
+
+        DROP TRIGGER IF EXISTS trg_chan_truncate_kho_bien_dong_inv20 ON kho_bien_dong;
+        CREATE TRIGGER trg_chan_truncate_kho_bien_dong_inv20
+            BEFORE TRUNCATE ON kho_bien_dong
+            FOR EACH STATEMENT EXECUTE FUNCTION cskh_chan_ghi_kho_legacy_inv20();
+        """
+    )
+
+
+async def go_trigger_khoa_ghi_kho_legacy(conn: Any) -> None:
+    """Gỡ trigger khóa ghi kho legacy (phục vụ dọn dẹp môi trường kiểm thử hoặc rollback cutover có kiểm soát)."""
+    await conn.execute(
+        """
+        DROP TRIGGER IF EXISTS trg_chan_ghi_ton_kho_inv20 ON ton_kho;
+        DROP TRIGGER IF EXISTS trg_chan_truncate_ton_kho_inv20 ON ton_kho;
+        DROP TRIGGER IF EXISTS trg_chan_ghi_kho_bien_dong_inv20 ON kho_bien_dong;
+        DROP TRIGGER IF EXISTS trg_chan_truncate_kho_bien_dong_inv20 ON kho_bien_dong;
+        DROP FUNCTION IF EXISTS cskh_chan_ghi_kho_legacy_inv20();
+        """
+    )
 
 
 async def dong_bo_tu_danh_muc(san_pham: list[dict]) -> int:
@@ -43,7 +171,11 @@ async def dong_bo_tu_danh_muc(san_pham: list[dict]) -> int:
 
     KHÔNG ghi đè số đang có: file danh mục là ảnh chụp lúc viết ra, còn
     bảng này là số sống. Ghi đè là xoá sạch lịch sử bán hàng.
+
+    Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
+    bị `chan_ghi_kho_legacy_single_sor` khoá — tồn kho do ERPNext giữ.
     """
+    chan_ghi_kho_legacy_single_sor("dong_bo_tu_danh_muc")
     them = 0
     for sp in san_pham:
         ma = sp.get("ma")
@@ -83,7 +215,11 @@ async def giu_hang(items: list[dict], ma_don: str, *, conn=None) -> tuple[bool, 
 
     Khi caller truyền `conn` (đang mở transaction), việc khoá và trừ tồn kho
     chạy ngay trong chính transaction ấy để giữ đơn + trừ kho nguyên tử.
+
+    Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
+    bị `chan_ghi_kho_legacy_single_sor` khoá — tồn kho do ERPNext giữ.
     """
+    chan_ghi_kho_legacy_single_sor("giu_hang")
     if not items:
         return True, ""
 
@@ -185,6 +321,9 @@ async def dieu_chinh_theo_sua_don(ma_don: str, thay_doi: dict[str, int]) -> tupl
     hoàn kho (huỷ/hoàn hàng) thì từ chối: giữ thêm cho một đơn đã trả kho là
     trừ hàng của một đơn không còn sống.
     """
+    # Hàm này đến từ nhánh GAP-17-01 (sửa đơn) viết trước WP-B-01: thiếu chốt
+    # thì ở chế độ Single SoR ERPNext sửa đơn vẫn ghi `ton_kho` PostgreSQL.
+    chan_ghi_kho_legacy_single_sor("dieu_chinh_theo_sua_don")
     gop = {str(ma): int(sl) for ma, sl in thay_doi.items() if ma and int(sl) != 0}
     if not gop:
         return True, ""
@@ -230,7 +369,11 @@ async def tra_hang(ma_don: str, ly_do: str = "huy_don") -> int:
     cộng kho HAI lần, kho báo có hàng trong khi kệ trống (rà soát 28.10.2026).
     Kiểm trong giao dịch, có khoá theo mã đơn: hai webhook tới cùng lúc không
     được cùng thấy "chưa hoàn".
+
+    Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
+    bị `chan_ghi_kho_legacy_single_sor` khoá — tồn kho do ERPNext giữ.
     """
+    chan_ghi_kho_legacy_single_sor("tra_hang")
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             await conn.execute("SELECT pg_advisory_xact_lock(hashtext('tra_hang:' || $1))", ma_don)
@@ -275,7 +418,13 @@ class LoiNhapHangHoan(ValueError):
 
 
 async def nhap_hang(ma: str, so_luong: int, ghi_chu: str = "", *, khoa_chong_trung: str = "") -> dict:
-    """Nhập thêm hàng thông thường (từ nhà cung cấp). Người vận hành bấm trên dashboard."""
+    """
+    Nhập thêm hàng thông thường (từ nhà cung cấp). Người vận hành bấm trên dashboard.
+
+    Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
+    bị `chan_ghi_kho_legacy_single_sor` khoá — tồn kho do ERPNext giữ.
+    """
+    chan_ghi_kho_legacy_single_sor("nhap_hang")
     # pyrefly: ignore[unnecessary-type-conversion]
     so_luong = int(so_luong)
     if so_luong <= 0:
@@ -329,6 +478,12 @@ def _don_du_dieu_kien_nhap_hoan(don: dict) -> tuple[bool, str]:
          đang chờ kiểm tra hàng thực tế tại kho.
       3. Đơn đã giao (`da_giao`) có ghi nhận yêu cầu đổi/trả (`yeu_cau_doi_tra_luc IS NOT NULL`).
     """
+    if str(don.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return (
+            False,
+            f"Đơn {don.get('ma_don')} thuộc chế độ giao dịch B1-Lean — hàng hoàn bắt buộc xử lý "
+            "qua dịch vụ đổi trả / return_goods_atomic trên ERPNext, không ghi vào bảng ton_kho PostgreSQL.",
+        )
     tt_don = str(don.get("trang_thai") or "")
     tt_giao = str(don.get("trang_thai_giao_hang") or "")
     da_lay = don.get("van_don_da_lay_hang")
@@ -480,7 +635,11 @@ async def nhap_hang_hoan(
       - Tổng hoàn (`huy_don` + `hoan_hang` + `erp_tu_choi`) không vượt quá số RÒNG
         đơn đang giữ (`ban` + `sua_don`, xem `_da_giu_rong`).
       - Ghi nhận tiến độ kèm `bien_dong_id` vào công việc kiểm tra hàng hoàn nếu có.
+
+    Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
+    bị `chan_ghi_kho_legacy_single_sor` khoá — hàng hoàn đi qua ERPNext.
     """
+    chan_ghi_kho_legacy_single_sor("nhap_hang_hoan")
     # pyrefly: ignore[unnecessary-type-conversion]
     so_luong = int(so_luong)
     if so_luong <= 0:
@@ -515,7 +674,7 @@ async def nhap_hang_hoan(
             don = await conn.fetchrow(
                 """
                 SELECT id, ma_don, trang_thai, trang_thai_giao_hang,
-                       van_don_da_lay_hang, yeu_cau_doi_tra_luc
+                       van_don_da_lay_hang, yeu_cau_doi_tra_luc, che_do_giao_dich
                 FROM orders WHERE ma_don = $1 FOR UPDATE
                 """,
                 ma_don_sach,
@@ -577,7 +736,11 @@ async def dieu_chinh(ma: str, so_luong_moi: int, ly_do: str) -> dict:
 
     Kho LUÔN lệch — vỡ, mất, đếm sai. Cần một đường sửa hợp lệ, và đường
     đó phải ghi sổ như mọi thay đổi khác, kèm lý do bắt buộc.
+
+    Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
+    bị `chan_ghi_kho_legacy_single_sor` khoá — tồn kho do ERPNext giữ.
     """
+    chan_ghi_kho_legacy_single_sor("dieu_chinh")
     if not ly_do.strip():
         raise ValueError("Điều chỉnh kho bắt buộc phải có lý do")
 
@@ -623,6 +786,20 @@ async def thong_tin_nhap_hoan(ma: str, ma_don: str) -> dict:
     ma_sach = str(ma or "").strip()
     # pyrefly: ignore[unnecessary-type-conversion]
     ma_don_sach = str(ma_don or "").strip()
+    if la_che_do_single_sor_erpnext():
+        return {
+            "ma": ma_sach,
+            "ma_don": ma_don_sach,
+            "du_dieu_kien": False,
+            "da_ban": 0,
+            "da_hoan": 0,
+            "con_lai": 0,
+            "ma_loi": "SINGLE_SOR_LEGACY_RETURN_BLOCKED",
+            "thong_bao": (
+                "Hệ thống đang vận hành Single SoR trên ERPNext B1-Lean — hàng hoàn bắt buộc xử lý "
+                "qua dịch vụ đổi trả / return_goods_atomic trên ERPNext, không nhập vào bảng ton_kho PostgreSQL."
+            ),
+        }
     if not ma_don_sach:
         return {
             "ma": ma_sach,
@@ -637,7 +814,7 @@ async def thong_tin_nhap_hoan(ma: str, ma_don: str) -> dict:
     don = await db.fetchrow(
         """
         SELECT id, ma_don, trang_thai, trang_thai_giao_hang,
-               van_don_da_lay_hang, yeu_cau_doi_tra_luc
+               van_don_da_lay_hang, yeu_cau_doi_tra_luc, che_do_giao_dich
         FROM orders WHERE ma_don = $1
         """,
         ma_don_sach,

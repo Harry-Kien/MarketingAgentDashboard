@@ -1612,11 +1612,21 @@ def test_ba_kenh_01_2_cach_ly_phong_thu_toan_dien(csdl_kiem_thu, monkeypatch):
         assert any(x["kind"] == "cong_cu.goi" and (x.get("chi_tiet") or {}).get("thu_nghiem") is True for x in nk["items"])
         assert {str(x["id"]) for x in k.get("/api/contacts").json()} == {d["ct_real"], d["ct_mix"], d["ct_no_conv"]}
 
-    # 8. RBAC: nhân viên thường chỉ thấy dữ liệu trên kênh được phân quyền (tk_zl), không thấy c_unlinked_acc hay dh_ngoai_ht
+    # 8. RBAC: nhân viên thường chỉ thấy dữ liệu trên kênh được phân quyền (tk_zl), không thấy c_unlinked_acc, dh_mix_real hay dh_ngoai_ht.
+    # Lượt gộp KN05.2: nhánh thương mại coi đơn trực tiếp (conversation_id IS NULL) là "đơn nội bộ dùng chung" (F-02) và
+    # mở nó cho mọi người có don.doc. Chủ dự án chốt: luật ấy CHỈ áp cho route mới `/api/don-hang-thuong-mai/*` và
+    # Customer 360; route cũ `/api/orders*` giữ phạm vi của main — đơn không gắn hội thoại không thuộc kênh nào, nên
+    # chỉ người xem được mọi kênh mới thấy. Nới ở đây là nhân viên một kênh đọc được SĐT, địa chỉ của khách kênh khác.
     with TestClient(_app_cach_ly(csdl_kiem_thu, nv1)) as k_nv:
         assert {str(x["id"]) for x in k_nv.get("/api/contacts").json()} == {d["ct_real"], d["ct_no_conv"]}
         assert {str(x["id"]) for x in k_nv.get("/api/inbox/conversations").json()["items"]} == {d["c_real"]}
         assert {x["ma"] for x in k_nv.get("/api/inbox/bo-loc").json()["nen_tang"]} == {"zalo_personal"}
         assert {str(x["id"]) for x in k_nv.get("/api/orders").json()} == {d["dh_real"]}
+        assert {str(x["id"]) for x in k_nv.get("/api/orders/bang").json()["items"]} == {d["dh_real"]}
+        assert k_nv.get(f"/api/orders/{d['dh_real']}").status_code == 200
+        assert k_nv.get(f"/api/orders/{d['dh_ngoai_ht']}").status_code == 404
+        assert k_nv.get(f"/api/orders/{d['dh_mix_real']}").status_code == 404
+        assert k_nv.get(f"/api/orders/{d['dh_pt_leak']}").status_code == 404
+        assert k_nv.get(f"/api/orders/{d['dh_mix_pt']}").status_code == 404
         ov_nv = k_nv.get("/api/overview").json()
         assert ov_nv["conversations"]["total"] == 1 and ov_nv["cost"]["total_usd"] == 0.05

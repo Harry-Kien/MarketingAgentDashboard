@@ -89,6 +89,17 @@ async def day_don(
     Ném ra ngoài là để một lỗi ERP làm hỏng luồng chốt đơn vốn đã chạy đúng.
     Đơn đã nằm trong Postgres rồi; việc còn lại chỉ là ERP có biết hay không.
     """
+    from agent.commerce import kho as _kho
+
+    if _kho.la_che_do_single_sor_erpnext():
+        return KetQuaDay(
+            ket_cuc="tu_choi",
+            ly_do=(
+                "Chế độ Single SoR ERPNext B1-Lean chỉ xác nhận đơn qua "
+                "commerce_commands & confirm_sales_order_atomic, không đẩy qua day_don legacy."
+            ),
+        )
+
     if not settings.erp_ghi_don:
         return KetQuaDay(ket_cuc="tat")
 
@@ -191,6 +202,27 @@ async def day_don_da_luu(
     """
     from agent import db
     from agent.commerce import kho
+
+    if kho.la_che_do_single_sor_erpnext():
+        return KetQuaDay(
+            ket_cuc="tu_choi",
+            ly_do=(
+                "Chế độ Single SoR ERPNext B1-Lean chỉ đồng bộ đơn qua "
+                "commerce_commands & confirm_sales_order_atomic, không đẩy qua day_don_da_luu legacy."
+            ),
+        )
+
+    # D-07: Đơn thuộc giao thức B1-Lean chỉ đồng bộ qua `commerce_commands`,
+    # tuyệt đối không cho luồng legacy đẩy trùng hoặc đụng vào bảng `ton_kho` nội bộ.
+    che_do = await db.fetchrow(
+        "SELECT che_do_giao_dich FROM orders WHERE id = $1",
+        id_don,
+    )
+    if che_do is not None and str(che_do.get("che_do_giao_dich") or "legacy") == "b1_lean":
+        return KetQuaDay(
+            ket_cuc="tu_choi",
+            ly_do="Đơn B1-Lean chỉ đồng bộ qua dịch vụ commerce_commands, không đẩy qua luồng legacy.",
+        )
 
     kq = await day_don(
         ma_don=ma_don, khach_ten=khach_ten, khach_sdt=khach_sdt,

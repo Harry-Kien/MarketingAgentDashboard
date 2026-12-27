@@ -634,23 +634,51 @@ def test_tra_cuu_van_chuyen_chi_don_cua_hoi_thoai(app_that):
 # ================================================================ 7. lọc trạng thái giao từ ERP
 
 def test_erpnext_loc_phieu_giao_theo_sales_order():
-    """Test cũ dùng ERP giả trả kết quả cho MỌI bộ lọc — xanh giả. Đây soi bộ lọc."""
+    """
+    (Giữ tên cũ vì `docs/architecture/v21/contracts.json` canh tên test không
+    được mất; nội dung nay ghim hành vi NGƯỢC lại — ERPNext không đọc phiếu giao.)
+
+    Từ lượt gộp KN05.2, `NguonErpNext.trang_thai_giao` LUÔN trả `None`, có chủ ý:
+    Delivery Note là chứng từ XUẤT KHO, không phải mốc vận trình — `Completed`
+    hay `To Bill` xuất hiện ngay lúc hàng vừa rời kho. Bản trước đọc
+    `Completed` thành `delivered`, tức báo khách "đã giao" khi hãng còn đang
+    lấy hàng. Nguồn duy nhất của trục giao nhận là sự kiện hãng vận chuyển.
+
+    Ghim HAI điều: (1) kể cả khi ERPNext CÓ phiếu giao `Completed` cho đúng
+    Sales Order thì vẫn `None`; (2) không tốn một lời gọi HTTP nào để đi tới
+    câu trả lời đã biết trước — mỗi lời gọi là một lượt trong hạn mức của ERP.
+    (Bộ lọc `against_sales_order` mà test cũ soi không còn chỗ nào dùng.)
+    """
+    from agent.erp import vong_dong_bo
     from agent.erp.erpnext import NguonErpNext
     from tests.erp_gia import chay
 
+    da_goi: list[str] = []
+
     def xu_ly(req: httpx.Request) -> httpx.Response:
-        if req.url.path.endswith("/Delivery Note"):
-            loc = json.loads(req.url.params["filters"])
-            khop = ["Delivery Note Item", "against_sales_order", "=", "SAL-ORD-0007"] in loc
-            return httpx.Response(200, json={"data": [
-                {"name": "DN-1", "status": "Completed"}] if khop else []})
-        return httpx.Response(200, json={"data": []})
+        da_goi.append(f"{req.method} {req.url.path}")
+        # ERP "sẵn lòng" trả một phiếu giao đã hoàn tất cho MỌI câu hỏi.
+        return httpx.Response(200, json={"data": [{"name": "DN-1", "status": "Completed"}]})
 
     n = NguonErpNext(goc="https://erp.thu", api_key="k", api_secret="s", ma_kho="K",
                      pricelist="P", client=httpx.AsyncClient(
                          transport=httpx.MockTransport(xu_ly), base_url="https://erp.thu"))
-    assert chay(n.trang_thai_giao("SAL-ORD-0007")) == "delivered"
+    assert chay(n.trang_thai_giao("SAL-ORD-0007")) is None
     assert chay(n.trang_thai_giao("SAL-ORD-0008")) is None
+    assert da_goi == [], f"trang_thai_giao của ERPNext không được gọi ERP: {da_goi}"
+
+    # Nơi gọi duy nhất (`keo_trang_thai_giao`) coi `None` là CHƯA BIẾT: không
+    # ghi đè trạng thái giao đang có của đơn (ở đây: hãng đã báo `delivering`).
+    da_ghi: list[tuple] = []
+
+    async def ghi(id_don, tt):
+        da_ghi.append((id_don, tt))
+
+    tk = chay(vong_dong_bo.keo_trang_thai_giao(
+        [{"id": 1, "ma_don": "DH-1", "erp_ma_don": "SAL-ORD-0007", "trang_thai_giao": "delivering"}],
+        n.trang_thai_giao, ghi))
+    assert tk == {"da_xet": 1, "cap_nhat": 0, "chua_biet": 1, "hong": 0}
+    assert da_ghi == [] and da_goi == []
 
 
 def test_odoo_loc_picking_theo_ten_sale_order():

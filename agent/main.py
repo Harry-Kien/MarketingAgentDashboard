@@ -10,8 +10,9 @@ import json
 import re
 import secrets
 import uuid
+from collections.abc import Coroutine
 from contextlib import asynccontextmanager, suppress
-from typing import cast
+from typing import Any, cast
 
 from fastapi import BackgroundTasks, FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -53,6 +54,8 @@ from agent.api.ai.ho_so_agent import router as ho_so_agent_router
 from agent.api.administration.nhat_ky_api import router as nhat_ky_router
 from agent.api.integrations.erp import router as erp_router
 from agent.api.commerce.san_pham_gia_km import router as san_pham_gia_km_router
+from agent.api.commerce.kho_quan_tri import router as kho_quan_tri_router
+from agent.api.commerce.don_hang_thuong_mai import router as don_hang_thuong_mai_router
 from agent.api.omnichannel.routing_admin import router as routing_admin_router
 from agent.api.administration.retention import router as retention_router
 from agent.api.omnichannel.inbox import router as inbox_router
@@ -416,6 +419,31 @@ async def don_du_lieu_loop() -> None:
         await asyncio.sleep(24 * 3600)
 
 
+def _vong_nen_thuong_mai() -> list[Coroutine[Any, Any, None]]:
+    """
+    Ba vòng nền của miền thương mại, dựng VÔ ĐIỀU KIỆN.
+
+    Cả ba tự bỏ qua khi chưa tới lượt mình: `vong_dong_bo_loop` khi
+    ERP_GHI_DON tắt, `vong_doi_soat_thuong_mai_loop` khi `ERP_LOAI` không phải
+    `erpnext` (nó hỏi lại mỗi nhịp, không gọi mạng, không đụng CSDL). Chặn ở
+    đây theo cấu hình LÚC KHỞI ĐỘNG thì ngày đổi `ERP_LOAI` trên dashboard
+    vòng đối soát không bao giờ lên — lệnh kẹt `pending_reconcile` nằm đó mà
+    không ai báo.
+
+    Tách khỏi `lifespan` vì hàm ấy đã sát trần độ dài (xem
+    `tests/unit/architecture/test_ranh_gioi_phu_thuoc.py`).
+    """
+    from agent.commerce.reconcile_worker import vong_doi_soat_thuong_mai_loop
+    from agent.erp.vong_dong_bo import vong_dong_bo_loop
+    from agent.shipping.doi_soat import vong_doi_soat_loop
+
+    return [
+        vong_dong_bo_loop(),
+        vong_doi_soat_loop(),
+        vong_doi_soat_thuong_mai_loop(worker_id=f"commerce-{uuid.uuid4()}"),
+    ]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # DÒNG ĐẦU TIÊN, trước cả khi nối cơ sở dữ liệu.
@@ -462,13 +490,20 @@ async def lifespan(app: FastAPI):
     # lúc viết ra, bảng này là số sống. Nhờ vậy chạy mỗi lần khởi động là an
     # toàn, và sản phẩm thêm vào danh mục sau cũng được nạp ở lần khởi động
     # kế tiếp.
+    #
+    # Cửa hàng dùng ERPNext thì ERPNext là nguồn DUY NHẤT của tồn kho (Single
+    # SoR, `INV-20`, `DS-08`): nạp `catalog.json` vào `ton_kho` lúc ấy là dựng
+    # lại đúng cuốn sổ thứ hai mà chế độ đó đã khoá. Mọi chế độ khác vẫn nạp
+    # như trước giờ.
     try:
         from agent.commerce import kho as _kho
-        from agent.ai_agent import tools as _tools
 
-        _them = await _kho.dong_bo_tu_danh_muc(_tools._catalog().get("san_pham", []))
-        if _them:
-            await db.log_event("kho.nap_tu_danh_muc", so_ma_moi=_them)
+        if not _kho.la_che_do_single_sor_erpnext():
+            from agent.ai_agent import tools as _tools
+
+            _them = await _kho.dong_bo_tu_danh_muc(_tools._catalog().get("san_pham", []))
+            if _them:
+                await db.log_event("kho.nap_tu_danh_muc", so_ma_moi=_them)
     except Exception as _exc:  # noqa: BLE001 — danh mục hỏng không được chết app
         # Nhưng KHÔNG nuốt im: không có dòng này thì ta quay lại đúng lỗi
         # vừa sửa, chỉ khác nguyên nhân.
@@ -604,14 +639,10 @@ async def lifespan(app: FastAPI):
     from agent.omnichannel.accounts.cong_nen_tang import vong_khai_tuyen
 
     _nen(vong_khai_tuyen())
-    # Thử lại đơn kẹt `cho_dong_bo`. Vòng này tự bỏ qua khi ERP_GHI_DON tắt,
-    # nên dựng nó vô điều kiện là an toàn — và có nó ngay từ đầu nghĩa là
-    # ngày bật ghi đơn không phải nhớ bật thêm thứ gì.
-    from agent.erp.vong_dong_bo import vong_dong_bo_loop
-    from agent.shipping.doi_soat import vong_doi_soat_loop
-
-    _nen(vong_dong_bo_loop())
-    _nen(vong_doi_soat_loop())
+    # Thử lại đơn kẹt `cho_dong_bo`, đối soát vận đơn, đối soát lệnh thương
+    # mại với ERPNext — xem `_vong_nen_thuong_mai`.
+    for _vong in _vong_nen_thuong_mai():
+        _nen(_vong)
 
     # Việc quá hạn -> chuông người đang làm (chưa ai làm thì người điều
     # phối). Không có vòng này thì "quá hạn" chỉ là một con số trên Tổng
@@ -939,6 +970,8 @@ app.include_router(thong_bao_noi_bo_router)
 app.include_router(ho_so_agent_router)
 app.include_router(erp_router)
 app.include_router(san_pham_gia_km_router)
+app.include_router(kho_quan_tri_router)
+app.include_router(don_hang_thuong_mai_router)
 app.include_router(routing_admin_router)
 app.include_router(retention_router)
 app.include_router(inbox_router)
@@ -1245,6 +1278,17 @@ class _GiaoDienLuonHoiLai(StaticFiles):
         res = super().file_response(*args, **kwargs)
         res.headers["Cache-Control"] = "no-cache"
         return res
+
+    async def get_response(self, path, scope):  # noqa: D102
+        # Trang gốc có hai biến thể (kho Postgres / ERPNext); chọn theo TỪNG
+        # yêu cầu vì ERP_LOAI đổi được lúc đang chạy. Dùng đúng cái chốt mà
+        # tầng API dùng để mở/khoá bộ route ERPNext — lý do đầy đủ ở
+        # agent/giao_dien.py.
+        from agent.commerce.kho import la_che_do_single_sor_erpnext
+        from agent.giao_dien import chon_tep
+
+        return await super().get_response(
+            chon_tep(path, la_che_do_single_sor_erpnext()), scope)
 
 
 if DASHBOARD_DIR.exists():

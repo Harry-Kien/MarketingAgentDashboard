@@ -3,6 +3,7 @@
 async function dongBoQuyen() {
   try {
     const nguoi = await api("/toi");
+    if (typeof _capNhatChanTaiKhoan === "function") _capNhatChanTaiKhoan(nguoi);
     const moi = new Set(nguoi.quyen || []);
     const cu = state.toiQuyen;
     const khac = !cu || cu.size !== moi.size || [...moi].some((q) => !cu.has(q));
@@ -32,8 +33,9 @@ async function refresh() {
     ganTabDangHien();
     if (state.view === "hoithoai") await loadConversations();
     if (state.view === "khachhang") { await loadTruongKhach(); await loadContacts(); }
-    if (state.view === "donhang") await loadOrders();
-    if (state.view === "kho") await loadKho();
+    if (state.view === "donhang") await loadOrders({ imLang: true });
+    if (state.view === "vanchuyen" && typeof loadVanChuyen === "function") await loadVanChuyen({ imLang: true });
+    if (state.view === "kho") await loadKho({ imLang: true });
     if (state.view === "sohieu") {    // nhãn hiển thị: "Phân tích"
       if (!state.ptDaTai) await loadPhanTich();
     }
@@ -70,7 +72,6 @@ async function refresh() {
     if (dangMo("ai-phong-thu") && !state.phongThuDaTai) await loadPhongThu();
     if (dangMo("ns-nhan-vien") || dangMo("ns-vai-tro")) await loadNhanSu();
     if (tabDangHien("ns-lich-ca")) await loadLichCa();
-    if (tabDangHien("ns-vai-tro")) await loadTamNhin();
     if (dangMo("ht-suc-khoe")) await loadHeThong();
     if (dangMo("ht-sao-luu")) {
       await loadYeuCauChuThe();

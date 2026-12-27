@@ -76,6 +76,7 @@ data/uvicorn.log.err
 
 # Ban sao luu: chua du lieu that, KHONG len repo cong khai
 data/backup/
+/backups/
 
 # Trạng thái và nhật ký người canh bên ngoài — dữ liệu chạy, không phải mã.
 data/.canh_gac_ngoai
@@ -93,6 +94,7 @@ node_modules/
 .playwright-cli/
 output/
 .ruff_cache/
+# File do do phu pytest-cov sinh tu dong, khong dua vao Git
 .pytest_cache/
 .mypy_cache/
 .coverage

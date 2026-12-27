@@ -27,12 +27,16 @@ sys.path.insert(0, str(ROOT))
 
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 JS = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
+# Gói thứ hai, cho cửa hàng dùng ERPNext: màn Đơn/Kho là bộ mã KHÁC
+# (dashboard/src/thuong-mai-erpnext/), nên ràng buộc về hộp thoại phải canh
+# riêng cho nó chứ không suy từ `app.js`.
+JS_ERPNEXT = (ROOT / "dashboard" / "app-erpnext.js").read_text(encoding="utf-8")
 CSS = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
 
 
-def _khoi(dau: str, dai: int = 1400) -> str:
-    i = JS.index(dau)
-    return JS[i:i + dai]
+def _khoi(dau: str, dai: int = 1400, js: str = JS) -> str:
+    i = js.index(dau)
+    return js[i:i + dai]
 
 
 # ---------------- không còn hộp của trình duyệt ----------------
@@ -48,11 +52,12 @@ def _bo_chu_thich(js: str) -> str:
 
 
 def test_khong_con_prompt_hay_alert_nao():
-    """Chốt tổng: thêm một prompt() mới ở bất kỳ đâu là đỏ ngay."""
-    ma = _bo_chu_thich(JS)
-    con = [m.start() for m in re.finditer(r"(?<![\w.])(prompt|alert)\(", ma)]
-    dong = sorted({ma.count("\n", 0, i) + 1 for i in con})
-    assert not dong, f"còn prompt()/alert() ở dòng: {dong}"
+    """Chốt tổng: thêm một prompt() mới ở bất kỳ đâu là đỏ ngay — ở CẢ hai gói."""
+    for ten, js in (("app.js", JS), ("app-erpnext.js", JS_ERPNEXT)):
+        ma = _bo_chu_thich(js)
+        con = [m.start() for m in re.finditer(r"(?<![\w.])(prompt|alert)\(", ma)]
+        dong = sorted({ma.count("\n", 0, i) + 1 for i in con})
+        assert not dong, f"{ten}: còn prompt()/alert() ở dòng: {dong}"
 
 
 def test_bo_chu_thich_van_bat_duoc_prompt_that():
@@ -76,11 +81,19 @@ def test_hop_thoai_chung_ton_tai_va_dong_duoc_bang_esc():
 
 
 def test_tam_cho_hoi_deu_di_qua_hop_chung():
+    # Phần dùng chung + màn Kho của gói mặc định (kho Postgres).
     for dau in ('$("#cv-them")', '$$("[data-knhap]")', '$$("[data-kkiemke]")',
-                '$("#gopLam")', "async function rtYeuCauDem",
+                "async function rtYeuCauDem",
                 # 18a của nhánh gộp bắt nút Tắt AI bằng uỷ quyền sự kiện, không gắn từng nút.
                 'const agentBat = e.target.closest("[data-agentbat]")'):
         assert "hoiHop(" in _khoi(dau), f"{dau} chưa dùng hoiHop"
+    # Gộp khách (Customer 360) không còn nút `#gopLam` hỏi lý do qua hoiHop:
+    # nay là một hộp riêng có bước xem trước, mở bằng lớp phủ chung
+    # `spMoModalLop` — vẫn không có prompt() nào (chốt tổng ở trên canh).
+    assert "window.spMoModalLop(modal" in _khoi("async function khMoGop", dai=2600)
+    # Gói ERPNext: nhập kho / kiểm kê là hộp riêng trên cùng lớp phủ chung.
+    for dau in ("window.khoMoModalNhapKho = async function", "window.khoMoModalKiemKe = async function"):
+        assert "window.spMoModalLop" in _khoi(dau, js=JS_ERPNEXT), f"{dau} (ERPNext) không dùng lớp phủ chung"
 
 
 def test_tao_viec_co_o_ngay_that():
@@ -92,9 +105,15 @@ def test_tao_viec_co_o_ngay_that():
 
 
 def test_nhap_kho_kiem_ke_co_o_so():
+    # Gói mặc định: hỏi qua hộp chung, ô số do `hoiHop` dựng.
     assert 'type: "number"' in _khoi('$$("[data-knhap]")')
     khoi = _khoi('$$("[data-kkiemke]")')
     assert 'type: "number"' in khoi and "required: true" in khoi
+    # Gói ERPNext: hộp riêng, ô số viết thẳng trong khung.
+    khoi_nhap = _khoi("function veBangVaTongHop()", dai=2600, js=JS_ERPNEXT)
+    assert 'type="number"' in khoi_nhap and "required" in khoi_nhap
+    khoi_kk = _khoi("function veModalKiemKe()", dai=3200, js=JS_ERPNEXT)
+    assert 'type="number" name="counted_qty" min="0" step="1" required' in khoi_kk
 
 
 # ---------------- lỗi giao diện đo được ----------------

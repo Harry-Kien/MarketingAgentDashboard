@@ -123,13 +123,14 @@ flowchart LR
 
 ## 4. Cơ sở dữ liệu
 
-86 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
+97 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
 thay đổi mới đi qua migration có version và checksum:
 
 | Nhóm | Bảng |
 |---|---|
 | **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` · `tin_tu_dong` · `tin_tu_dong_lan_gui` |
-| **Bán hàng** | `orders` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` |
+| **Bán hàng** | `orders` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` · `shipping_events` |
+| **Lệnh thương mại và đối soát** | `quote_snapshots` · `commerce_commands` · `order_items` · `order_erp_revisions` · `payment_transactions` · `voucher_reconciliation_alerts` · `inventory_commands` · `stocktake_evidences` |
 | **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` · `nguon_tri_thuc` |
 | **Không còn dùng (video, bài đăng — gỡ 19.11.2026)** | `videos` · `video_assets` · `posts` · `post_metrics` |
 | **Quyền và vai trò** | `vai_tro` · `vai_tro_quyen` · `nguoi_dung_vai_tro` |
@@ -141,7 +142,7 @@ thay đổi mới đi qua migration có version và checksum:
 | **Vận hành** | `nguoi_dung` · `phien` · `events` · `zalo_oa_token` · `ky_nang_cai_dat` · `goi_ky_nang` · `goi_ky_nang_lich_su` · `ky_nang_lich_su` · `tich_hop_ung_dung` · `cau_hinh_agent` · `cau_hinh_bi_mat` · `mcp_may_chu` · `ket_noi_kiem_tra` · `lich_su_ket_noi` |
 | **Tài khoản kênh** | `channel_accounts` · `credential_secrets` · `account_memberships` · `account_health_events` |
 | **Inbox native** | `webhook_deliveries` · `webhook_nhan` · `tin_vao` · `attachments` · `media_tep` · `media_lan_don` · `outbox_jobs` · `inbox_events` · `conversation_reads` · `worker_heartbeats` |
-| **Customer 360** | `contacts` · `contact_points` · `contact_tags` · `contact_notes` · `contact_consents` · `contact_merges` · `data_retention_jobs` · `contact_owner_history` · `truong_khach` |
+| **Customer 360** | `contacts` · `contact_points` · `contact_tags` · `contact_notes` · `contact_consents` · `contact_merges` · `data_retention_jobs` · `contact_addresses` · `contact_erp_links` · `contact_owner_history` · `truong_khach` |
 | **Routing và SLA** | `teams` · `team_members` · `routing_rules` · `routing_cursors` · `conversation_assignments` · `sla_policies` · `sla_events` · `sla_muc_tieu` · `sla_chuyen_giao` · `lich_lam_viec` |
 
 Invariant định tuyến quan trọng nhất là `(account_id, external_id)`, không
@@ -229,7 +230,7 @@ erDiagram
         TEXT khach_sdt
         TEXT khach_dia_chi
         JSONB items
-        _ con_35_cot_nua
+        _ con_37_cot_nua
     }
     posts {
         UUID id
@@ -262,6 +263,7 @@ erDiagram
         JSONB ghi_nho
         TIMESTAMPTZ lan_dau
         TIMESTAMPTZ lan_cuoi
+        _ con_1_cot_nua
     }
     ton_kho {
         TEXT ma
@@ -412,7 +414,7 @@ erDiagram
         TEXT status
         UUID merged_into
         INT version
-        _ con_3_cot_nua
+        _ con_5_cot_nua
     }
     contact_points {
         UUID id
@@ -437,6 +439,7 @@ erDiagram
         TEXT body
         TEXT visibility
         UUID created_by
+        UUID updated_by
     }
     contact_consents {
         UUID id
@@ -458,7 +461,7 @@ erDiagram
         INT expected_source_version
         INT expected_target_version
         JSONB snapshot
-        _ con_4_cot_nua
+        _ con_5_cot_nua
     }
     data_retention_jobs {
         UUID id
@@ -616,7 +619,7 @@ erDiagram
         JSONB lua_chon
         BOOLEAN hien_danh_sach
         INT thu_tu
-        _ con_2_cot_nua
+        _ con_4_cot_nua
     }
     cong_viec {
         UUID id
@@ -748,7 +751,7 @@ erDiagram
         TEXT trang_thai
         TEXT ma_van_don
         BIGINT phi_van_chuyen
-        _ con_13_cot_nua
+        _ con_21_cot_nua
     }
     thong_bao {
         UUID id
@@ -924,6 +927,127 @@ erDiagram
         TEXT khoa
         _ con_2_cot_nua
     }
+    quote_snapshots {
+        TEXT quote_token
+        UUID conversation_id
+        UUID contact_id
+        UUID account_id
+        TEXT channel
+        UUID target_order_id
+        TEXT price_list
+        TEXT company
+        _ con_36_cot_nua
+    }
+    commerce_commands {
+        UUID id
+        TEXT command_type
+        UUID order_id
+        TEXT cskh_order_id
+        UUID contact_id
+        UUID conversation_id
+        TEXT quote_token
+        TEXT idempotency_key
+        _ con_32_cot_nua
+    }
+    order_items {
+        UUID id
+        UUID order_id
+        INT line_no
+        TEXT item_code
+        TEXT item_name
+        TEXT warehouse
+        NUMERIC qty
+        BIGINT price_list_rate_vnd
+        _ con_6_cot_nua
+    }
+    order_erp_revisions {
+        UUID id
+        UUID order_id
+        TEXT cskh_order_id
+        INT revision_no
+        TEXT sales_order_name
+        TEXT previous_sales_order_name
+        TEXT delivery_note_name
+        TEXT action_type
+        _ con_15_cot_nua
+    }
+    payment_transactions {
+        UUID id
+        UUID order_id
+        TEXT idempotency_key
+        BIGINT amount_vnd
+        TEXT payment_method
+        TEXT reference_code
+        TEXT note
+        TEXT recorded_by
+        _ con_3_cot_nua
+    }
+    voucher_reconciliation_alerts {
+        UUID id
+        TEXT alert_key
+        TEXT anomaly_type
+        TEXT scope_classification
+        TEXT policy_code
+        TEXT sales_order
+        UUID order_id
+        JSONB evidence_json
+        _ con_6_cot_nua
+    }
+    inventory_commands {
+        UUID id
+        TEXT command_type
+        TEXT idempotency_key
+        TEXT warehouse
+        TEXT item_code
+        JSONB items_payload
+        JSONB canonical_payload
+        TEXT request_hash
+        _ con_16_cot_nua
+    }
+    stocktake_evidences {
+        TEXT evidence_ref
+        UUID inventory_command_id
+        TEXT idempotency_key
+        TEXT item_code
+        TEXT warehouse
+        BIGINT verified_counted_qty
+        BIGINT system_actual_before
+        BIGINT system_actual_after
+        _ con_19_cot_nua
+    }
+    contact_addresses {
+        UUID id
+        UUID contact_id
+        TEXT label
+        TEXT receiver_name
+        TEXT receiver_phone
+        TEXT receiver_phone_normalized
+        TEXT province_name
+        TEXT ward_name
+        _ con_7_cot_nua
+    }
+    contact_erp_links {
+        UUID id
+        UUID contact_id
+        TEXT erp_customer_id
+        BOOLEAN is_primary
+        TEXT status
+        UUID origin_contact_id
+        TEXT link_source
+        UUID source_merge_id
+        _ con_2_cot_nua
+    }
+    shipping_events {
+        UUID id
+        UUID order_id
+        UUID waybill_request_id
+        TEXT ma_don
+        TEXT provider
+        TEXT ma_van_don
+        TEXT client_order_code
+        TEXT event_type
+        _ con_7_cot_nua
+    }
     channel_accounts ||--o{ account_health_events : ""
     channel_accounts ||--o{ account_memberships : ""
     nguoi_dung ||--o{ account_memberships : ""
@@ -938,15 +1062,25 @@ erDiagram
     agent_ho_so ||--o{ channel_accounts : ""
     document_versions ||--o{ chunks : ""
     documents ||--o{ chunks : ""
+    contacts ||--o{ commerce_commands : ""
+    conversations ||--o{ commerce_commands : ""
+    orders ||--o{ commerce_commands : ""
+    outbox_jobs ||--o{ commerce_commands : ""
+    quote_snapshots ||--o{ commerce_commands : ""
     contacts ||--o{ cong_viec : ""
     conversations ||--o{ cong_viec : ""
     nguoi_dung ||--o{ cong_viec : ""
     orders ||--o{ cong_viec : ""
     cong_viec ||--o{ cong_viec_lich_su : ""
     nguoi_dung ||--o{ cong_viec_lich_su : ""
+    contacts ||--o{ contact_addresses : ""
+    nguoi_dung ||--o{ contact_addresses : ""
     channel_accounts ||--o{ contact_consents : ""
     contacts ||--o{ contact_consents : ""
     nguoi_dung ||--o{ contact_consents : ""
+    contact_merges ||--o{ contact_erp_links : ""
+    contacts ||--o{ contact_erp_links : ""
+    orders ||--o{ contact_erp_links : ""
     contacts ||--o{ contact_merges : ""
     nguoi_dung ||--o{ contact_merges : ""
     contacts ||--o{ contact_notes : ""
@@ -979,6 +1113,7 @@ erDiagram
     channel_accounts ||--o{ documents : ""
     document_versions ||--o{ documents : ""
     nguon_tri_thuc ||--o{ documents : ""
+    contacts ||--o{ ho_so_khach : ""
     conversations ||--o{ hoi_thoai_gan_nhan : ""
     nguoi_dung ||--o{ hoi_thoai_gan_nhan : ""
     nhan ||--o{ hoi_thoai_gan_nhan : ""
@@ -987,6 +1122,7 @@ erDiagram
     conversations ||--o{ hoi_thoai_nhan : ""
     nguoi_dung ||--o{ hoi_thoai_nhan : ""
     channel_accounts ||--o{ inbox_events : ""
+    nguoi_dung ||--o{ inventory_commands : ""
     contacts ||--o{ khach_gan_nhan : ""
     nguoi_dung ||--o{ khach_gan_nhan : ""
     nhan ||--o{ khach_gan_nhan : ""
@@ -997,14 +1133,27 @@ erDiagram
     vai_tro ||--o{ nguoi_dung_vai_tro : ""
     channel_accounts ||--o{ nguon_tri_thuc : ""
     nguoi_dung ||--o{ nhan : ""
+    commerce_commands ||--o{ order_erp_revisions : ""
+    orders ||--o{ order_erp_revisions : ""
+    quote_snapshots ||--o{ order_erp_revisions : ""
+    orders ||--o{ order_items : ""
+    contacts ||--o{ orders : ""
     conversations ||--o{ orders : ""
     nguoi_dung ||--o{ orders : ""
     channel_accounts ||--o{ outbox_jobs : ""
     conversations ||--o{ outbox_jobs : ""
     messages ||--o{ outbox_jobs : ""
+    nguoi_dung ||--o{ payment_transactions : ""
+    orders ||--o{ payment_transactions : ""
     nguoi_dung ||--o{ phien : ""
     posts ||--o{ post_metrics : ""
     videos ||--o{ posts : ""
+    channel_accounts ||--o{ quote_snapshots : ""
+    commerce_commands ||--o{ quote_snapshots : ""
+    contacts ||--o{ quote_snapshots : ""
+    conversations ||--o{ quote_snapshots : ""
+    messages ||--o{ quote_snapshots : ""
+    orders ||--o{ quote_snapshots : ""
     conversations ||--o{ quy_tac_lan_chay : ""
     quy_tac_tu_dong ||--o{ quy_tac_lan_chay : ""
     nguoi_dung ||--o{ quy_tac_tu_dong : ""
@@ -1012,12 +1161,16 @@ erDiagram
     routing_rules ||--o{ routing_cursors : ""
     channel_accounts ||--o{ routing_rules : ""
     teams ||--o{ routing_rules : ""
+    orders ||--o{ shipping_events : ""
+    shipping_waybill_requests ||--o{ shipping_events : ""
     orders ||--o{ shipping_waybill_requests : ""
     conversations ||--o{ sla_chuyen_giao : ""
     messages ||--o{ sla_chuyen_giao : ""
     nguoi_dung ||--o{ sla_chuyen_giao : ""
     conversations ||--o{ sla_events : ""
     channel_accounts ||--o{ sla_policies : ""
+    inventory_commands ||--o{ stocktake_evidences : ""
+    nguoi_dung ||--o{ stocktake_evidences : ""
     nguoi_dung ||--o{ team_members : ""
     teams ||--o{ team_members : ""
     ai_de_xuat ||--o{ thong_bao : ""
@@ -1035,6 +1188,7 @@ erDiagram
     vai_tro ||--o{ vai_tro_quyen : ""
     videos ||--o{ video_assets : ""
     conversations ||--o{ videos : ""
+    orders ||--o{ voucher_reconciliation_alerts : ""
     channel_accounts ||--o{ webhook_deliveries : ""
     nguoi_dung ||--o{ yeu_cau_chu_the : ""
 ```

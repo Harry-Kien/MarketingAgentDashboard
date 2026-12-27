@@ -27,7 +27,47 @@ TRAN_DONG_MA = 120
 # Vòng lặp mô hình ↔ công cụ là MỘT máy trạng thái: lý do chuyển người, mã
 # lưới và cờ dữ liệu đều phải giữ nguyên nhân ĐẦU TIÊN qua các vòng. Cắt nó ra
 # là rải trạng thái ấy qua nhiều hàm, đúng chỗ ít được phép sai nhất.
-HAM_DAI_CO_LY_DO = {"agent/ai_agent/agent.py:_vong_lap_mo_hinh": 154}
+HAM_DAI_CO_LY_DO = {
+    "agent/ai_agent/agent.py:_vong_lap_mo_hinh": 154,
+    # NỢ MANG VỀ CÙNG LƯỢT GỘP NHÁNH feat/kn052-commerce (27.12.2026) — 22 hàm.
+    #
+    # Đây là các hàm GIAO DỊCH nhiều bước của tầng thương mại B1-Lean: mở giao
+    # dịch PostgreSQL ngắn, đóng lại, gọi ERPNext, rồi mở giao dịch thứ hai để
+    # ghi kết quả — thứ tự các bước và chỗ đóng/mở giao dịch chính là phần đúng
+    # sai của chúng (giữ chỗ kho, lệnh bền vững, hoàn voucher, gộp/tách hồ sơ,
+    # xoá dữ liệu cá nhân). Tách theo bước mà KHÔNG có ERPNext kiểm thử để chạy
+    # lại là tách mù: test hiện có giả ERPNext bằng adapter tay, không bắt được
+    # một bước bị đổi chỗ so với lời gọi thật. Hai hàm chỉ ĐỌC của cùng lượt
+    # (`danh_sach_don_hang_thuong_mai`, `lay_chi_tiet_ton_kho_sku`) đã tách
+    # được và không nằm ở đây.
+    #
+    # Trần mỗi hàm = đúng số dòng lúc gộp. Chốt MỘT CHIỀU: không hàm nào được
+    # dài thêm, hàm nào ngắn xuống dưới 120 thì phải xoá khỏi bảng (dòng assert
+    # cuối `test_khong_ham_nao_dai_qua_tran` bắt việc đó). Trả nợ khi có môi
+    # trường ERPNext kiểm thử; ĐỪNG nâng số nào ở đây để qua test.
+    "agent/commerce/don_hang_truy_van.py:chi_tiet_don_hang_thuong_mai": 278,
+    "agent/commerce/kho_hoan_tat.py:_hoan_tat_ket_qua_kiem_ke_trong_pg": 180,
+    "agent/commerce/kho_kiem_ke.py:kiem_ke_kho_co_bang_chung": 202,
+    "agent/commerce/kho_kiem_ke.py:mo_khoa_ton_kho_co_kiem_soat": 212,
+    "agent/commerce/kho_nhap.py:nhap_kho_nguyen_tu": 227,
+    "agent/commerce/reconcile_worker.py:thuc_thi_doi_soat_lenh_da_claim": 251,
+    "agent/commerce/service.py:ap_dung_ket_qua_lenh_da_xac_thuc": 369,
+    "agent/commerce/service.py:ban_giao_xuat_kho": 267,
+    "agent/commerce/service.py:duyet_va_xac_nhan_don": 524,
+    "agent/commerce/service.py:gan_bang_chung_xac_nhan_khach": 178,
+    "agent/commerce/service.py:huy_don_truoc_ban_giao": 408,
+    "agent/commerce/service.py:sua_don_truoc_ban_giao": 366,
+    "agent/commerce/service.py:tao_bao_gia_song": 196,
+    "agent/commerce/service.py:tao_order_request_cho_duyet": 134,
+    "agent/commerce/thanh_toan.py:ghi_nhan_thanh_toan_don_hang": 176,
+    "agent/customers/identity.py:apply_merge": 372,
+    "agent/customers/identity.py:apply_unmerge": 420,
+    "agent/erp/thuong_mai_v2.py:an_danh_khach_v2": 131,
+    "agent/erp/thuong_mai_v2.py:bao_dam_khach_v2": 161,
+    "agent/erp/thuong_mai_v2.py:doc_tong_quan_ton_kho_v2": 270,
+    "agent/security/du_lieu_ca_nhan.py:tiep_tuc_hoan_tat_phieu_xoa_treo": 168,
+    "agent/security/du_lieu_ca_nhan.py:xoa": 257,
+}
 
 TRAN_SQL_TRONG_API = 308
 GOI_CSDL = {"fetch", "fetchrow", "fetchval", "execute", "executemany", "acquire"}
@@ -195,3 +235,55 @@ def test_moi_chu_bo_dem_da_dang_ky():
     }
     assert len(cau_hinh_dong._CACHE_DI_THEO) == len(dung_dang_ky)
     assert "cau_hinh_dong" in nhat_ky._NGUON_BI_MAT
+
+
+def test_cong_huy_van_don_da_dang_ky_va_thieu_thi_no(monkeypatch):
+    """
+    Thương mại gọi "huỷ vận đơn ở hãng" qua điểm đăng ký thay vì nhập
+    `agent.shipping.service` (vòng phụ thuộc). Đảo chiều kiểu này có một cách
+    hỏng im lặng: không ai đăng ký, bước huỷ vận đơn bị bỏ qua, đơn huỷ trên
+    ERPNext trong khi hãng vẫn tới lấy hàng. Hai nửa phải cùng đúng.
+    """
+    import pytest
+
+    import agent.main  # noqa: F401 — điểm vào thật của máy chủ phải tự kéo theo phía đăng ký
+    from agent.commerce import cong_van_chuyen
+    from agent.shipping import service as shipping_service
+
+    assert (cong_van_chuyen.lay_ham_huy_van_don_o_hang()
+            is shipping_service._huy_van_don_o_hang_cho_thuong_mai)
+
+    # Thiếu đăng ký là NỔ, không phải một hàm rỗng trả "đã huỷ".
+    monkeypatch.setattr(cong_van_chuyen, "_HAM_HUY_VAN_DON_O_HANG", None)
+    with pytest.raises(RuntimeError, match="THIEU_DANG_KY_CONG_VAN_CHUYEN"):
+        cong_van_chuyen.lay_ham_huy_van_don_o_hang()
+
+
+def test_huy_don_lay_cong_van_chuyen_truoc_khi_roi_giao_dich_khoa_don():
+    """
+    `huy_don_truoc_ban_giao` phải hỏi điểm đăng ký NGAY TRONG giao dịch khoá đơn.
+    Hỏi sau khi giao dịch ấy đã đóng thì thiếu đăng ký để lại đơn kẹt ở
+    `cancel_pending` — và không được nhập thẳng `agent.shipping.service` nữa.
+    """
+    nguon = (AGENT / "commerce" / "service.py").read_text(encoding="utf-8")
+    ham = next(n for n in ast.walk(ast.parse(nguon))
+               if isinstance(n, ast.AsyncFunctionDef) and n.name == "huy_don_truoc_ban_giao")
+    than = ast.get_source_segment(nguon, ham) or ""
+    vt_lay = than.index("cong_van_chuyen.lay_ham_huy_van_don_o_hang()")
+    assert vt_lay < than.index("# PG TX 1 ĐÃ ĐÓNG!") < than.index("await huy_van_don_o_hang(")
+    assert "agent.shipping.service" not in _do_thi()["agent.commerce.service"]
+
+
+def test_patch_ham_huy_van_don_o_shipping_van_toi_thuong_mai(monkeypatch):
+    """Đăng ký thẳng đối tượng hàm là giữ bản cũ mãi: test thay hàm ở `shipping.service` sẽ không tới nơi gọi."""
+    import asyncio
+
+    from agent.commerce import cong_van_chuyen
+    from agent.shipping import service as shipping_service
+
+    async def gia(**tham_so):
+        return {"cancelled": True, "du_lieu_goc": tham_so}
+
+    monkeypatch.setattr(shipping_service, "goi_hang_huy_van_don_truoc_huy_don", gia)
+    kq = asyncio.run(cong_van_chuyen.lay_ham_huy_van_don_o_hang()(ma_van_don="VD1"))
+    assert kq == {"cancelled": True, "du_lieu_goc": {"ma_van_don": "VD1"}}

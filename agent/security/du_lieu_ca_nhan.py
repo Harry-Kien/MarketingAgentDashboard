@@ -320,6 +320,27 @@ async def _dem_ho_so_ghi_nho(
     return int((row or {}).get("n") or 0)
 
 
+# Người thực thi phải là chủ/quản lý trên MỌI kênh mà hồ sơ trong phiếu có điểm
+# liên lạc. $1 = danh sách contact_id của phiếu, $2 = người thực thi.
+#
+# `COALESCE(…, FALSE)` là phần mang nghĩa: kênh mình KHÔNG thuộc cho `am.role`
+# là NULL qua LEFT JOIN, và `bool_and` bỏ qua NULL. Thiếu nó thì quản lý một
+# kênh thực thi được phiếu xoá của khách trên kênh người khác — chốt mở mà
+# trông như đóng. Cùng mẫu ở `kho_khach.can_manage_contact` / `can_manage_merge`;
+# test canh: tests/integration/customers/test_quan_ly_moi_kenh_khong_tinh_kenh_ngoai.py
+SQL_DU_QUYEN_QUAN_LY_MOI_KENH = """
+    SELECT count(cp.id) > 0
+       AND bool_and(COALESCE(am.role IN ('owner', 'manager'), FALSE))
+    FROM contact_points cp
+    JOIN channel_accounts ca ON ca.id = cp.channel_account_id
+    LEFT JOIN account_memberships am
+      ON am.account_id = cp.channel_account_id
+     AND am.user_id = $2
+    WHERE cp.contact_id = ANY($1::uuid[])
+      AND lower(btrim(COALESCE(ca.channel, ''))) <> 'phong_thu'
+"""
+
+
 # VÌ SAO TÁCH HAI NHÁNH THEO `che_do_giao_dich`
 # -------------------------------------------
 # Tám "trục" trạng thái (thương mại, vận chuyển, hoàn tiền, đổi trả, đồng bộ…)
@@ -1546,21 +1567,7 @@ async def tiep_tuc_hoan_tat_phieu_xoa_treo(
                     "Phiếu xóa toàn cục không gắn hồ sơ kênh cụ thể yêu cầu quyền quản trị khách hàng toàn cục (khach.xem_tat_ca)."
                 )
             actor_uid = UUID(str(actor_user["id"]))
-            du_quyen_kenh = await tx_lock.fetchval(
-                """
-                SELECT count(cp.id) > 0
-                   AND bool_and(am.role IN ('owner', 'manager'))
-                FROM contact_points cp
-                JOIN channel_accounts ca ON ca.id = cp.channel_account_id
-                LEFT JOIN account_memberships am
-                  ON am.account_id = cp.channel_account_id
-                 AND am.user_id = $2
-                WHERE cp.contact_id = ANY($1::uuid[])
-                  AND lower(btrim(COALESCE(ca.channel, ''))) <> 'phong_thu'
-                """,
-                cids_list,
-                actor_uid,
-            )
+            du_quyen_kenh = await tx_lock.fetchval(SQL_DU_QUYEN_QUAN_LY_MOI_KENH, cids_list, actor_uid)
             if not du_quyen_kenh:
                 raise PermissionError(
                     "Tài khoản không có quyền quản lý trên toàn bộ kênh liên kết của hồ sơ khách hàng trong phiếu xóa này."

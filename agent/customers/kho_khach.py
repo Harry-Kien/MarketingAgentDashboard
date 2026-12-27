@@ -697,12 +697,15 @@ class PostgresContactRepository:
     ) -> bool:
         if is_admin:
             return True
+        # `COALESCE(…, FALSE)` trong hai câu dưới đây không phải trang trí: kênh mình
+        # không thuộc cho `membership.role` là NULL và `bool_and` bỏ qua NULL — xem
+        # `du_lieu_ca_nhan.SQL_DU_QUYEN_QUAN_LY_MOI_KENH`.
         async with self._pool_provider().acquire() as connection:
             return bool(
                 await connection.fetchval(
                     f"""
                     SELECT count(point.id) > 0
-                       AND bool_and(membership.role IN ('owner', 'manager'))
+                       AND bool_and(COALESCE(membership.role IN ('owner', 'manager'), FALSE))
                     FROM contact_merges merge_row
                     JOIN contact_points point
                       ON point.contact_id = merge_row.target_contact_id
@@ -742,7 +745,7 @@ class PostgresContactRepository:
                 await connection.fetchval(
                     f"""
                     SELECT count(point.id) > 0
-                       AND bool_and(membership.role IN ('owner', 'manager'))
+                       AND bool_and(COALESCE(membership.role IN ('owner', 'manager'), FALSE))
                     FROM contacts contact
                     JOIN contact_points point
                       ON point.contact_id = contact.id

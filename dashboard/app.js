@@ -28143,6 +28143,7 @@ document.addEventListener("click", async (e) => {
         for (const k of ["ten", "bat_dau", "ket_thuc", "bac", "san_pham"]) baoO(k, loi[k]);
         if (Object.keys(loi).length) return;
         than.bac = bac;
+        if (ct) than.sua_luc = ct.sua_luc; // ai đó vừa sửa thì máy chủ từ chối, không ghi đè
         dangLuu = true;
         f.inert = true;
         try {
@@ -28175,9 +28176,9 @@ document.addEventListener("click", async (e) => {
           anh_huong: ["AI thôi báo chương trình này ngay.", "Đơn đã lên vẫn giữ giá đã giảm."] }))) return;
         nut.disabled = true;
         try {
-          const { ten, bat_dau, ket_thuc, bac, san_pham } = x;
+          const { ten, bat_dau, ket_thuc, bac, san_pham, sua_luc } = x;
           await (d.knXoa ? api(`/khuyen-mai-nha/${x.id}`, { method: "DELETE" })
-            : api(`/khuyen-mai-nha/${x.id}`, { method: "PUT", body: JSON.stringify({ ten, bat_dau, ket_thuc, bac, san_pham, bat: !x.bat }) }));
+            : api(`/khuyen-mai-nha/${x.id}`, { method: "PUT", body: JSON.stringify({ ten, bat_dau, ket_thuc, bac, san_pham, sua_luc, bat: !x.bat }) }));
           toast(d.knXoa ? `Đã xoá: ${ten}` : `${x.bat ? "Đã tắt" : "Đã bật"}: ${ten}`);
         } catch (err) { toast(err.message, true); }
         await tai();

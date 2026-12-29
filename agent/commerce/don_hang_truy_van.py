@@ -195,6 +195,8 @@ def _chuan_hoa_dong_san_pham_don(
                 "allocated_order_discount_vnd": int(it.get("allocated_order_discount_vnd") or 0),
                 "line_discount_vnd": giam_dong,
                 "net_line_total_vnd": net,
+                # Khuyến mãi của shop: lý do đơn giá thấp hơn niêm yết.
+                **{k: it[k] for k in ("gia_goc", "giam_phan_tram", "khuyen_mai") if k in it},
             }
         )
     return out

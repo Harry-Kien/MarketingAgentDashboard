@@ -31,6 +31,8 @@ class KhuyenMaiIn(BaseModel):
     bac: list[BacIn] = Field(min_length=1, max_length=10)
     san_pham: list[str] = Field(default=[], max_length=500)
     bat: bool = True
+    # Mốc sửa của bản đang xem. Khác bản trong CSDL thì từ chối, không ghi đè.
+    sua_luc: AwareDatetime | None = None
 
 
 def _nem(exc: ValueError) -> NoReturn:

@@ -1103,7 +1103,12 @@ async def _tinh_gia_va_kiem_ton_thu_cong(
 
     # Cùng phép trừ với đơn do AI lên. So giá SAU khuyến mãi: form tạo đơn điền giá
     # niêm yết, nên lần gửi đầu nhân viên thấy giá đã giảm rồi mới xác nhận với khách.
-    lines = khuyen_mai_nha.ap_dung(lines, await khuyen_mai_nha.dang_chay())
+    try:
+        lines = khuyen_mai_nha.ap_dung(lines, await khuyen_mai_nha.dang_chay())
+    except Exception as exc:
+        await db.log_event("khuyen_mai.doc_loi", loi=f"{type(exc).__name__}: {exc}"[:200])
+        raise LoiThaoTacDon(503, "Chưa đọc được khuyến mãi nên chưa tính được đúng tổng tiền. "
+                                 "Đơn chưa được tạo, hãy thử lại.", ma_loi="KHUYEN_MAI_DOC_LOI") from exc
     tong = sum(ln["thanh_tien"] for ln in lines)
     for d, ln in zip(dong_chuan, lines, strict=True):
         ma, ten_sp, don_gia, sl = ln["ma"], ln["ten"], ln["don_gia"], ln["so_luong"]

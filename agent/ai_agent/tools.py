@@ -324,6 +324,11 @@ TOOLS: list[dict] = [
                     "type": "boolean",
                     "description": "Đặt true CHỈ KHI khách đã nói rõ là xác nhận đặt đơn",
                 },
+                "tong_da_bao": {
+                    "type": "integer",
+                    "description": "Tổng tiền hàng (đồng, sau giảm giá, chưa gồm phí giao) đã báo cho "
+                                   "khách và khách đồng ý",
+                },
                 "ghi_chu": {"type": "string"},
             },
             "required": [
@@ -1459,6 +1464,18 @@ def _tu_choi_vi_ton_kho(loi_ton: str | None, sp: dict, ton: int | None, sl: int)
     return None
 
 
+def _khach_dong_y_so_thap_hon(args: dict, tong: int) -> dict | None:
+    """Khuyến mãi hết hạn hay giá đổi giữa lúc báo và lúc chốt: hỏi lại, không lặng lẽ thu thêm."""
+    da_bao = args.get("tong_da_bao")
+    if type(da_bao) is not int or not 0 < da_bao < tong:
+        return None
+    return {
+        "tao_duoc": False, "tong_tien_dung": tong,
+        "ly_do": f"Khách đồng ý {da_bao:,}đ nhưng tổng hiện là {tong:,}đ. Đơn CHƯA được tạo. "
+                 "Báo khách tổng mới và hỏi xác nhận lại.".replace(",", "."),
+    }
+
+
 async def _tru_khuyen_mai(lines: list[dict]) -> tuple[list[dict], dict | None]:
     """Đọc hỏng thì dừng: vừa báo giảm 10% mà chốt nguyên giá là thu quá tiền của khách."""
     try:
@@ -1713,6 +1730,9 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
     if som is not None:
         return som
     tong = sum(ln["thanh_tien"] for ln in lines)
+
+    if (som := _khach_dong_y_so_thap_hon(args, tong)) is not None:
+        return som
 
     # pyrefly: ignore[unnecessary-type-conversion]
     if tong_phai_bang is not None and tong != int(tong_phai_bang):

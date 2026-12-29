@@ -91,22 +91,23 @@ def cho_san_pham(sp: Mapping[str, Any], ds: Iterable[Mapping[str, Any]]) -> dict
     if not gia or not hop:
         return None
     bac: list[dict[str, Any]] = []
-    dung: dict[str, Mapping[str, Any]] = {}
+    dung: list[Mapping[str, Any]] = []
     for tu in sorted({int(b["mua_tu"]) for ct in hop for b in ct["bac"]}):
         ct = max(hop, key=lambda c: _muc(c, tu))
         giam = _muc(ct, tu)
         if bac and giam <= bac[-1]["giam_phan_tram"]:
             continue
         sau = gia_sau_giam(gia, giam)
-        dung[ct["ten"]] = ct
+        dung.append(ct)
         bac.append({"mua_tu": tu, "giam_phan_tram": giam, "gia_moi_mon_sau_giam": sau,
-                    "tiet_kiem_moi_mon": gia - sau})
+                    "tiet_kiem_moi_mon": gia - sau,
+                    # Theo TỪNG mức: chương trình toàn shop đếm cả đơn, chương trình riêng thì không.
+                    "cach_dem": "chỉ đếm các món thuộc chương trình" if ct["san_pham"]
+                                else "tổng số món trong đơn"})
     return {
-        "ten": ", ".join(dung),
+        "ten": ", ".join(dict.fromkeys(ct["ten"] for ct in dung)),
         "bac": bac,
-        "ket_thuc": _gio(min(ct["ket_thuc"] for ct in dung.values())),
-        "cach_dem": "tổng số món trong đơn" if all(not ct["san_pham"] for ct in dung.values())
-                    else "chỉ đếm các món thuộc chương trình",
+        "ket_thuc": _gio(min(ct["ket_thuc"] for ct in dung)),
         "ghi_chu": "Báo khách ngắn gọn mức giảm và hạn. Chỉ nói đúng các số ở đây, không cộng dồn, "
                    "không hứa thêm. Hệ thống tự trừ khi lên đơn.",
     }
@@ -157,12 +158,20 @@ async def doan_cho_cau_hoi(cau: str) -> list[dict[str, Any]]:
     """
     if not _HOI_KHUYEN_MAI.search(bo_dau(cau or "")):
         return []
-    ds = await dang_chay_de_tu_van()
-    if not ds:
+    if danh_muc.dung_erp_ngoai():
         return []
-    ten = {}
-    if any(ct["san_pham"] for ct in ds):
-        ten = {sp.get("ma"): sp.get("ten") for sp in (await danh_muc.lay_song()).get("san_pham", [])}
+    try:
+        ds = await dang_chay()
+    except Exception as exc:  # noqa: BLE001 — không biết thì im, không được nói là "không có"
+        await db.log_event("khuyen_mai.doc_loi", loi=f"{type(exc).__name__}: {exc}"[:200])
+        return []
+    if not ds:
+        # Phải nói rõ. Để trống thì tài liệu khuyến mãi cũ trong kho tri thức
+        # được đọc cho khách như còn hạn.
+        return [{"tai_lieu": "Khuyến mãi đang chạy", "diem": 0.95, "nguon": NGUON,
+                 "noi_dung": "Hiện không có chương trình giảm giá nào đang chạy. Tài liệu nào nói về "
+                             "đợt giảm giá theo thời gian thì đợt đó đã hết."}]
+    ten = {sp.get("ma"): sp.get("ten") for sp in await _hang_de_tu_van()} if any(ct["san_pham"] for ct in ds) else {}
     dong = []
     for ct in ds:
         mon = ", ".join(str(ten.get(m) or m) for m in ct["san_pham"]) or "tất cả sản phẩm"
@@ -185,9 +194,18 @@ def muc_theo_mon(san_pham: Iterable[Mapping[str, Any]], ds: Sequence[Mapping[str
     return ra
 
 
+async def _hang_de_tu_van() -> list[dict[str, Any]]:
+    """Danh mục hỏng thì trả rỗng: khách vẫn được trả lời, lưới lời hứa thì chặn hết."""
+    try:
+        return (await danh_muc.lay_song()).get("san_pham", [])
+    except Exception as exc:  # noqa: BLE001
+        await db.log_event("khuyen_mai.doc_loi", loi=f"danh mục: {type(exc).__name__}: {exc}"[:200])
+        return []
+
+
 async def muc_dang_chay() -> dict[str, list[Muc]]:
     ds = await dang_chay_de_tu_van()
-    return muc_theo_mon((await danh_muc.lay_song()).get("san_pham", []), ds) if ds else {}
+    return muc_theo_mon(await _hang_de_tu_van(), ds) if ds else {}
 
 
 def chi_hoi_khuyen_mai(cau: str) -> bool:
@@ -205,7 +223,7 @@ def chi_hoi_khuyen_mai(cau: str) -> bool:
 def _hien(r: Mapping[str, Any]) -> dict[str, Any]:
     return {"id": str(r["id"]), "ten": r["ten"], "bat_dau": r["bat_dau"].isoformat(),
             "ket_thuc": r["ket_thuc"].isoformat(), "bac": r["bac"], "san_pham": list(r["san_pham"]),
-            "bat": r["bat"], "trang_thai": r["trang_thai"]}
+            "bat": r["bat"], "sua_luc": r["sua_luc"].isoformat(), "trang_thai": r["trang_thai"]}
 
 
 async def danh_sach() -> list[dict[str, Any]]:
@@ -213,7 +231,7 @@ async def danh_sach() -> list[dict[str, Any]]:
     return [_hien(r) for r in await db.fetch(
         "SELECT *, CASE WHEN now() >= ket_thuc THEN 'da_het' WHEN NOT bat THEN 'dang_tat' "
         "WHEN now() < bat_dau THEN 'chua_bat_dau' ELSE 'dang_chay' END AS trang_thai "
-        "FROM khuyen_mai_nha ORDER BY (now() >= ket_thuc), bat_dau DESC, id LIMIT 200")]
+        "FROM khuyen_mai_nha ORDER BY (now() >= ket_thuc), bat_dau DESC, id")]
 
 
 async def luu(d: Mapping[str, Any], ma: UUID | None = None) -> UUID:
@@ -233,7 +251,10 @@ async def luu(d: Mapping[str, Any], ma: UUID | None = None) -> UUID:
     else:
         r = await db.fetchrow(
             "UPDATE khuyen_mai_nha SET ten=$1, bat_dau=$2, ket_thuc=$3, bac=$4, san_pham=$5, bat=$6, "
-            "sua_luc=now() WHERE id=$7 RETURNING id", *gia_tri, ma)
+            "sua_luc=clock_timestamp() WHERE id=$7 AND ($8::timestamptz IS NULL OR sua_luc=$8) RETURNING id",
+            *gia_tri, ma, d.get("sua_luc"))
+        if r is None and await db.fetchrow("SELECT 1 FROM khuyen_mai_nha WHERE id=$1", ma):
+            raise LoiKhuyenMai(409, "Chương trình này vừa được sửa bởi người khác. Hãy tải lại rồi sửa.")
     if r is None:
         raise LoiKhuyenMai(404, "Không tìm thấy chương trình này.")
     return r["id"]

@@ -47,7 +47,7 @@ def _tra(app, ten="Son dưỡng Mật Ong"):
     return _sql(app, tools._tra_cuu_san_pham, {"ten_san_pham": ten}, _hang(app))
 
 
-def _dat(app, *mon):
+def _dat(app, *mon, **them):
     """Lên đơn bằng đúng công cụ của AI."""
     from agent.ai_agent import tools
 
@@ -55,7 +55,7 @@ def _dat(app, *mon):
     return _sql(app, tools._tao_don_hang, {
         "khach_da_xac_nhan": True, "khach_ten": "Nguyễn An", "khach_sdt": "0901234567",
         "khach_dia_chi": "12 Lê Lợi, phường Bến Nghé, Thành phố Hồ Chí Minh",
-        "items": [{"ten_san_pham": t, "so_luong": n} for t, n in mon]}, _hang(app), cid)
+        "items": [{"ten_san_pham": t, "so_luong": n} for t, n in mon], **them}, _hang(app), cid)
 
 
 def test_ai_thay_khuyen_mai_khi_tra_san_pham(app_that, qt):
@@ -119,7 +119,9 @@ def test_hai_chuong_trinh_thi_lay_muc_cao_hon_khong_cong_don(app_that, qt):
 def test_khach_hoi_thang_co_khuyen_mai_khong(app_that, qt):
     from agent.commerce import khuyen_mai_nha as km
 
-    assert _sql(app_that, km.doan_cho_cau_hoi, "shop có khuyến mãi gì không") == []
+    # Nói rõ là KHÔNG có, để tài liệu khuyến mãi cũ trong kho không bị đọc như còn hạn.
+    [khong] = _sql(app_that, km.doan_cho_cau_hoi, "shop có khuyến mãi gì không")
+    assert "không có chương trình giảm giá nào đang chạy" in khong["noi_dung"].lower()
     qt.post(URL, json=_than(san_pham=["SON"]))
     doan = _sql(app_that, km.doan_cho_cau_hoi, "shop co giam gia khong a")
     assert len(doan) == 1
@@ -200,3 +202,77 @@ def test_luoi_chi_mo_dung_muc_shop_da_cai(cau, chan):
     from agent.commerce import kiem_soat_giao_dich as ks
 
     assert (ks.kiem_tra_hua_giam_gia(cau, CC) is not None) is chan
+
+
+def _hong(loi="CSDL rớt"):
+    async def f(*_a, **_k):
+        raise RuntimeError(loi)
+    return f
+
+
+def test_het_khuyen_mai_giua_luc_bao_va_luc_chot_thi_hoi_lai_khach(app_that, qt):
+    """Khách đồng ý 232.200đ thì không được lặng lẽ lên đơn 258.000đ."""
+    from agent import db
+
+    kq = _dat(app_that, ("Son dưỡng Mật Ong", 2), tong_da_bao=232200)
+    assert kq["tao_duoc"] is False and kq["tong_tien_dung"] == 258000
+    assert _sql(app_that, db.fetch, "SELECT id FROM orders") == []
+    # Khách được lợi hơn lúc báo thì cứ lên đơn.
+    qt.post(URL, json=_than())
+    assert _dat(app_that, ("Son dưỡng Mật Ong", 2), tong_da_bao=258000)["tong_tien"] == 232200
+
+
+def test_doc_hong_thi_khong_noi_la_het_khuyen_mai(app_that, qt, monkeypatch):
+    from agent.commerce import khuyen_mai_nha as km
+
+    monkeypatch.setattr(km, "dang_chay", _hong())
+    assert _sql(app_that, km.doan_cho_cau_hoi, "có khuyến mãi không") == []
+
+
+def test_danh_muc_hong_thi_van_tra_loi_khuyen_mai(app_that, qt, monkeypatch):
+    from agent.commerce import danh_muc, khuyen_mai_nha as km
+
+    qt.post(URL, json=_than(san_pham=["SON"]))
+    monkeypatch.setattr(danh_muc, "lay_song", _hong())
+    assert "SON" in _sql(app_that, km.doan_cho_cau_hoi, "có khuyến mãi không")[0]["noi_dung"]
+    assert _sql(app_that, km.muc_dang_chay) == {}
+
+
+def test_don_tay_khi_khong_doc_duoc_khuyen_mai_thi_bao_ro(app_that, qt, monkeypatch):
+    from agent.commerce import khuyen_mai_nha as km, thao_tac_don
+
+    monkeypatch.setattr(km, "dang_chay", _hong())
+    with pytest.raises(thao_tac_don.LoiThaoTacDon) as e:
+        _sql(app_that, thao_tac_don._tinh_gia_va_kiem_ton_thu_cong,
+             [{"ma": "SON", "so_luong": 1, "don_gia_xac_nhan": None}], None)
+    assert e.value.ma == 503 and "khuyến mãi" in str(e.value)
+
+
+def test_hai_nguoi_cung_sua_thi_nguoi_sau_khong_ghi_de(app_that, qt):
+    qt.post(URL, json=_than())
+    [ct] = qt.get(URL).json()["chuong_trinh"]
+    duong = f"{URL}/{ct['id']}"
+    assert qt.put(duong, json=_than(ten="Người một", sua_luc=ct["sua_luc"])).status_code == 200
+    r = qt.put(duong, json=_than(ten="Người hai", sua_luc=ct["sua_luc"]))
+    assert r.status_code == 409 and "vừa được sửa" in r.json()["detail"]
+    assert qt.get(URL).json()["chuong_trinh"][0]["ten"] == "Người một"
+
+
+def test_han_va_cach_dem_dung_cho_tung_muc():
+    """Hai chương trình trùng tên, khác hạn: lấy hạn gần hơn. Mỗi mức giữ cách đếm của nó."""
+    from agent.commerce import khuyen_mai_nha as km
+
+    som, muon = (datetime(2099, 1, d, tzinfo=timezone.utc) for d in (1, 9))
+    kq = km.cho_san_pham({"ma": "SON", "gia": 100000}, [
+        {"id": 1, "ten": "Sale", "san_pham": [], "bac": [{"mua_tu": 1, "giam": 5}], "ket_thuc": som},
+        {"id": 2, "ten": "Sale", "san_pham": ["SON"], "bac": [{"mua_tu": 2, "giam": 20}], "ket_thuc": muon}])
+    assert "01/01/2099" in kq["ket_thuc"] and kq["ten"] == "Sale"
+    assert [b["cach_dem"] for b in kq["bac"]] == ["tổng số món trong đơn", "chỉ đếm các món thuộc chương trình"]
+
+
+def test_chi_tiet_don_chuan_hoa_giu_ly_do_giam():
+    from agent.commerce import don_hang_truy_van as dh
+
+    [d] = dh._chuan_hoa_dong_san_pham_don([{"ma": "SON", "so_luong": 1, "don_gia": 95, "thanh_tien": 95,
+                                          "gia_goc": 100, "giam_phan_tram": 5, "khuyen_mai": "Sale"}])
+    assert (d["gia_goc"], d["giam_phan_tram"], d["khuyen_mai"]) == (100, 5, "Sale")

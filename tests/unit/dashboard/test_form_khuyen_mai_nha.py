@@ -55,9 +55,14 @@ def test_don_hien_ly_do_gia_thap_hon_niem_yet():
 def test_dien_thoai_thay_du_ngay_ket_thuc():
     """`.dh-sub` cắt chữ ở 175px: ngày kết thúc biến mất đúng trên màn hẹp."""
     css = (ROOT / "dashboard/app.css").read_text(encoding="utf-8")
-    assert "kn-ds" in _src() and ".kn-ds .dh-sub" in css
+    assert "kn-ds" in _src()
+    assert "white-space: normal" in css.split(".kn-ds .dh-sub {", 1)[1].split("}", 1)[0]
 
 
 def test_go_lai_so_thi_bo_cau_bao_cu():
     """Đã sửa 60 thành 10 mà câu "Có mức giảm 60%" còn đó là báo sai."""
     assert 'f.addEventListener("input"' in _src()
+
+
+def test_gui_kem_moc_sua_de_khong_ghi_de_nguoi_khac():
+    assert _src().count("sua_luc") >= 2

@@ -178,6 +178,7 @@ xanh không thay thế cho sandbox provider hoặc nghiệm thu production.
 
 ## Tài liệu vận hành
 
+- `docs/huong-dan-su-dung.md`: hướng dẫn dùng hằng ngày cho nhân viên, quản lý và chủ cửa hàng.
 - `docs/deployment/dua-vao-doanh-nghiep.md`: checklist triển khai.
 - `docs/kien-truc.md`: schema và luồng dữ liệu.
 - `docs/superpowers/plans/2026-08-25-omnichannel-native-roadmap.md`: roadmap/gate.

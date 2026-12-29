@@ -54,6 +54,7 @@ from agent.api.ai.ho_so_agent import router as ho_so_agent_router
 from agent.api.administration.nhat_ky_api import router as nhat_ky_router
 from agent.api.integrations.erp import router as erp_router
 from agent.api.commerce.san_pham_gia_km import router as san_pham_gia_km_router
+from agent.api.commerce.san_pham_nha import router as san_pham_nha_router
 from agent.api.commerce.kho_quan_tri import router as kho_quan_tri_router
 from agent.api.commerce.don_hang_thuong_mai import router as don_hang_thuong_mai_router
 from agent.api.omnichannel.routing_admin import router as routing_admin_router
@@ -970,6 +971,7 @@ app.include_router(thong_bao_noi_bo_router)
 app.include_router(ho_so_agent_router)
 app.include_router(erp_router)
 app.include_router(san_pham_gia_km_router)
+app.include_router(san_pham_nha_router)
 app.include_router(kho_quan_tri_router)
 app.include_router(don_hang_thuong_mai_router)
 app.include_router(routing_admin_router)

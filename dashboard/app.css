@@ -13984,6 +13984,24 @@ body.is-ngan-mo {
   align-items: start;
 }
 
+.sn-loi {
+  color: hsl(var(--destructive));
+  font-size: 12.5px;
+}
+
+.sn-loi:empty {
+  display: none;
+}
+
+.sn-them>summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.sn-them>*+* {
+  margin-top: 12px;
+}
+
 .sp-nhan-hang {
   display: flex;
   align-items: center;

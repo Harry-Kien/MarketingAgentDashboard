@@ -13,7 +13,10 @@ async def so_lieu_kho() -> dict:
     """Tồn kho từng mã, kèm tên, giá và ảnh từ danh mục."""
     from agent.ai_agent.tools import _anh_san_pham, _catalog
 
-    danh_muc = {p["ma"]: p for p in _catalog().get("san_pham", [])}
+    # Hàng ngừng bán vẫn có thể còn trong kho: không đọc tên của nó thì màn Kho
+    # hiện "(không có trong danh mục)" cho một món cửa hàng biết rõ.
+    _dm = _catalog()
+    danh_muc = {p["ma"]: p for p in [*_dm.get("ngung_ban", []), *_dm.get("san_pham", [])]}
     ton = await db.fetch("SELECT ma, so_luong, cap_nhat_luc FROM ton_kho ORDER BY ma")
 
     # Giá của mã KHÔNG nằm trong danh mục thì hỏi ERP.

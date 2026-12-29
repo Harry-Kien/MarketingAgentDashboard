@@ -291,7 +291,7 @@ THU_MUC_TEP = ("products", "uploads", "media")
 
 def sao_luu_tep(dich: Path) -> tuple[bool, str]:
     """
-    Gói `data/products` + `data/uploads` + `data/media`. Có `SAO_LUU_MAT_KHAU`
+    Gói `data/products` + `data/uploads` + `data/media` + `data/catalog.json`. Có `SAO_LUU_MAT_KHAU`
     thì mã hoá (`dich` + `.cskh`).
 
     GHI RA ĐĨA THEO LUỒNG, không dựng trong RAM. Bản trước gói vào `BytesIO`
@@ -305,8 +305,13 @@ def sao_luu_tep(dich: Path) -> tuple[bool, str]:
     """
     co = [ROOT / "data" / t for t in THU_MUC_TEP
           if (ROOT / "data" / t).is_dir() and any((ROOT / "data" / t).iterdir())]
+    # Danh mục do chủ shop tự nhập trên dashboard: tên, giá, thành phần chỉ nằm ở
+    # tệp này, CSDL không giữ bản nào.
+    danh_muc = ROOT / "data" / "catalog.json"
+    if danh_muc.is_file():
+        co.append(danh_muc)
     if not co:
-        return False, "chưa có tệp nào trong data/products, data/uploads, data/media"
+        return False, "chưa có danh mục, ảnh sản phẩm hay tệp khách nào để gói"
     dich.parent.mkdir(parents=True, exist_ok=True)
 
     def _bo_tam(ti: tarfile.TarInfo) -> tarfile.TarInfo | None:

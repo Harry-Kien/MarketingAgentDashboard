@@ -27,7 +27,7 @@ from tests.integration.ai.test_nghiem_thu_saas import _nhan_vien_moi, _quan_tri_
 pytestmark = pytest.mark.usefixtures("chot_duoc")
 
 DON = {
-    "khach_da_xac_nhan": True, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
+    "khach_da_xac_nhan": True, "tong_da_bao": SP["gia"], "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
     "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",
     "items": [{"ten_san_pham": SP["ten"], "so_luong": 1}],
 }
@@ -188,7 +188,7 @@ def test_tu_choi_don_cho_duyet_tra_kho_va_het_han_khong_thi_hanh(app_that, monke
 
     # Đơn thứ hai (khác số lượng), cho quá hạn rồi bấm Duyệt.
     kq2 = _cong_cu(app_that, "tao_don_hang",
-                   {**DON, "items": [{"ten_san_pham": SP["ten"], "so_luong": 2}]}, conv)
+                   {**DON, "tong_da_bao": SP["gia"] * 2, "items": [{"ten_san_pham": SP["ten"], "so_luong": 2}]}, conv)
     dx2 = [x for x in _de_xuat(app_that, conv) if x["trang_thai"] == "cho_duyet"][0]
     _dong(app_that, "UPDATE ai_de_xuat SET het_han_luc = now() - interval '1 minute' "
           "WHERE id=$1 RETURNING 1", dx2["id"])

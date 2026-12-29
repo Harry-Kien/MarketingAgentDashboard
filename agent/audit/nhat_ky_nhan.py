@@ -246,6 +246,8 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "gia_ban.cap_nhat_loi": ("Cập nhật giá bán sản phẩm gặp lỗi", _N),
     "khuyen_mai.tao": ("Tạo chương trình khuyến mãi", _N),
     "khuyen_mai.cap_nhat": ("Cập nhật chương trình khuyến mãi", _N),
+    "khuyen_mai.xoa": ("Xoá chương trình khuyến mãi", _N),
+    "khuyen_mai.doc_loi": ("Không đọc được khuyến mãi, AI tạm báo giá thường", _V),
     "khuyen_mai.doi_trang_thai": ("Đổi trạng thái chương trình khuyến mãi", _N),
 
     # ---------------------------------------- giao dịch thương mại B1-Lean (WP-PE-07a)

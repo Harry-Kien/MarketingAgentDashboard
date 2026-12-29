@@ -447,7 +447,7 @@ def test_nhom_b_tc11_ai_dang_cho_llm_nhan_vien_tiep_quan_chan_giua_luot(
                             "id": "call-1",
                             "name": "tao_don_hang",
                             "input": {
-                                "khach_da_xac_nhan": True,
+                                "khach_da_xac_nhan": True, "tong_da_bao": 10_000_000,
                                 "khach_ten": "Chị Lan",
                                 "khach_sdt": "0912345678",
                                 "khach_dia_chi": DIA_CHI_HOP_LE,
@@ -547,7 +547,7 @@ def test_nhom_b_tc12_tc13_trung_don_ai_va_de_xuat_ai(app_that, monkeypatch):
         app_that,
         lambda: tools._tao_don_hang(
             {
-                "khach_da_xac_nhan": True,
+                "khach_da_xac_nhan": True, "tong_da_bao": 10_000_000,
                 "khach_ten": "Chị Lan",
                 "khach_sdt": "0912345678",
                 "khach_dia_chi": DIA_CHI_HOP_LE,
@@ -579,7 +579,7 @@ def test_nhom_b_tc12_tc13_trung_don_ai_va_de_xuat_ai(app_that, monkeypatch):
         app_that,
         lambda: tools._tao_don_hang(
             {
-                "khach_da_xac_nhan": True,
+                "khach_da_xac_nhan": True, "tong_da_bao": 10_000_000,
                 "khach_ten": "Chị Lan",
                 "khach_sdt": "0912345678",
                 "khach_dia_chi": DIA_CHI_HOP_LE,

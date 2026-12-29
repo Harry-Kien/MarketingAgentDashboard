@@ -78,6 +78,23 @@ Chỉ có tên và giá thì AI trả lời giá và còn hàng, chưa chủ đ�
 
 Lần đầu mở, màn này hiện hàng mẫu. Lưu món thật đầu tiên thì hàng mẫu tự biến mất.
 
+### Tạo khuyến mãi
+
+1. Mở **Sản phẩm** → **Khuyến mãi** → **+ Tạo khuyến mãi**.
+2. Ghi tên, chọn giờ bắt đầu và giờ kết thúc.
+3. Ghi mức giảm, ví dụ mua từ 1 món giảm 5%, mua từ 2 món giảm 10%.
+4. Chọn tất cả sản phẩm hoặc chỉ vài món, rồi **Lưu**.
+
+| Lúc nào | Hệ thống làm gì |
+|---|---|
+| Khách hỏi một sản phẩm, hoặc hỏi có khuyến mãi không | AI báo mức giảm và ngày hết hạn |
+| Khách chốt đơn | Đơn tự trừ đúng mức đó, kể cả đơn nhân viên lên tay |
+| Hết giờ kết thúc | AI thôi báo, đơn về giá thường |
+
+Hệ thống đếm tổng số món được giảm trong một đơn. Hai chương trình trùng nhau thì lấy mức cao hơn, không cộng dồn.
+
+Khách chỉ gửi ảnh mà không nhắn chữ thì AI chuyển cho nhân viên. Khách gửi ảnh kèm câu hỏi thì AI tự trả lời.
+
 ### Xử lý một đơn
 
 1. Mở **Đơn hàng**, chọn **Chờ duyệt**.
@@ -97,7 +114,7 @@ Tồn kho tự trừ khi chốt đơn và tự cộng lại khi huỷ đơn trư
 | Đếm thực tế khác số trên máy | **Kho** → **Kiểm kê**, ghi lý do |
 | Muốn biết vì sao số thay đổi | **Kho** → **Sổ biến động kho** |
 
-Cửa hàng dùng ERPNext thì các bước thêm sản phẩm ở trên không áp dụng: giá và tồn kho do ERPNext giữ. Tạo khuyến mãi hiện cũng cần ERPNext.
+Cửa hàng dùng ERPNext thì các bước thêm sản phẩm ở trên không áp dụng: giá và tồn kho do ERPNext giữ. Khuyến mãi khi đó cũng tạo bằng biểu mẫu của ERPNext.
 
 ## 4. Trưởng ca và quản lý
 

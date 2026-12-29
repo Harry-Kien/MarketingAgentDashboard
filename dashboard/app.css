@@ -15796,3 +15796,46 @@ body.is-ngan-mo {
   .dh-orders-wrap { overflow-x: auto; }
   .dh-orders-table { min-width: 960px; }
 }
+
+/* Khuyến mãi theo số lượng: "Mua từ [1] món, giảm [5] %" đọc thành một câu. */
+.kn-bac {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.kn-bac input {
+  width: 64px;
+  flex: none;
+  text-align: center;
+}
+
+.kn-chon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.kn-chon input {
+  width: auto;
+  flex: none;
+}
+
+.kn-mon {
+  max-height: 180px;
+  overflow: auto;
+}
+
+/* Ngày kết thúc, tên sản phẩm và lý do giảm giá phải đọc được hết, nên không cắt ở 175px. */
+.kn-ly-do,
+.kn-ds .dh-sub {
+  max-width: 320px;
+  white-space: normal;
+}
+
+.kn-ds .bang th,
+.kn-ds .bang td {
+  text-align: left;
+}

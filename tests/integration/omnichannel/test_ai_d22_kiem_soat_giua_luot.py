@@ -41,7 +41,7 @@ def _khoi_phuc_runtime_state():
     runtime.STATE.update(goc)
 
 DON_HOP_LE = {
-    "khach_da_xac_nhan": True,
+    "khach_da_xac_nhan": True, "tong_da_bao": SP["gia"] * 2,
     "khach_ten": "Chị Lan",
     "khach_sdt": "0912345678",
     "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",
@@ -1075,7 +1075,7 @@ _MA_CON_GIUA_LUOT = textwrap.dedent(
                     "id": "c-mp",
                     "name": "tao_don_hang",
                     "input": {
-                        "khach_da_xac_nhan": True,
+                        "khach_da_xac_nhan": True, "tong_da_bao": SP["gia"] * 2,
                         "khach_ten": "Chị Lan",
                         "khach_sdt": "0912345678",
                         "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",

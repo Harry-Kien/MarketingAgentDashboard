@@ -4,7 +4,7 @@
     {
       "name": "xem-truoc",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "scripts.xem_truoc"],
+      "runtimeArgs": ["-m", "scripts.development.xem_truoc"],
       "port": 8010
     }
   ]

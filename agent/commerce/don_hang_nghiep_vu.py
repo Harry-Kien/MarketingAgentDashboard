@@ -89,8 +89,13 @@ async def bao_gia_don_hang_dashboard(
     nguoi_thuc_hien: Mapping[str, Any],
     raw_args: Mapping[str, Any] | None = None,
     adapter: Any = None,
+    khach_dia_chi: str | None = None,
 ) -> dict[str, Any]:
-    """Tạo báo giá sống trực tiếp từ ERPNext cho form tạo đơn hoặc sửa đơn (`0` giữ hàng, `0` tiêu thụ voucher)."""
+    """Tạo báo giá sống trực tiếp từ ERPNext cho form tạo đơn hoặc sửa đơn (`0` giữ hàng, `0` tiêu thụ voucher).
+
+    `khach_dia_chi` chỉ để máy chủ hỏi lại hãng khi kiểm phí ship người gọi gửi lên
+    (`agent/commerce/chot_phi_van_chuyen.py`); báo giá không lưu địa chỉ.
+    """
     if target_order_id is not None:
         _kiem_quyen_nhan_vien(nguoi_thuc_hien, ("don.sua",), hanh_dong_mo_ta="báo giá sửa đơn hàng hiện có")
     else:
@@ -123,6 +128,7 @@ async def bao_gia_don_hang_dashboard(
         nguoi_thuc_hien=nguoi_thuc_hien,
         raw_args=raw_args,
         adapter=adapter,
+        khach_dia_chi=khach_dia_chi,
     )
 
 

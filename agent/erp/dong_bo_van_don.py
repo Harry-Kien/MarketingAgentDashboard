@@ -197,9 +197,20 @@ async def _xu_ly(viec: dict[str, Any], nguon) -> dict[str, Any]:
 
 
 def _nguon_mac_dinh():
+    """
+    NGUỒN GHI: ở chế độ adapter (`ERP_LOAI=tep` + `ERP_DICH_DAY_DON=erpnext`)
+    Sales Order nằm bên ERPNext dù nguồn đọc là tệp; ngoài adapter là đúng
+    nguồn `ERP_LOAI` như trước.
+
+    ERPNext phải có sẵn năm trường tuỳ biến trên Sales Order
+    (`custom_shipping_tracking_number`, `_carrier`, `_status`, `_synced_at`,
+    `_reference`) — tạo bằng `python -m scripts.integrations.cau_hinh_erpnext_van_don`.
+    Thiếu trường thì ERPNext nuốt im giá trị; `NguonErpNext.dong_bo_van_don`
+    đọc lại và ném `TuChoiERP` → việc này thành `dead` kèm việc cho người.
+    """
     from agent.erp import nha_may
 
-    nguon = nha_may.tao_nguon()
+    nguon = nha_may.tao_nguon_ghi()
     if not hasattr(nguon, "dong_bo_van_don"):
         raise TuChoiERP("Nguồn ERP hiện tại không hỗ trợ đồng bộ vận đơn")
     return nguon
@@ -245,9 +256,9 @@ async def _thuc_thi_dong_bo_viec(
             from agent.erp import nha_may
 
             if not _da_dong_bo:
-                await nha_may.dong_bo_neu_can()
+                await nha_may.dong_bo_ghi_neu_can()
             else:
-                nha_may.kiem_loi_neu_can()
+                nha_may.kiem_loi_ghi_neu_can()
             tu_tao = _nguon_mac_dinh()
             nguon = tu_tao
     except Exception as exc:  # cấu hình sai cũng phải trả việc về hàng đợi
@@ -332,10 +343,10 @@ async def quet_dong_bo_van_don(
                     from agent.erp import nha_may
 
                     if not da_dong_bo_luot:
-                        await nha_may.dong_bo_neu_can()
+                        await nha_may.dong_bo_ghi_neu_can()
                         da_dong_bo_luot = True
                     else:
-                        nha_may.kiem_loi_neu_can()
+                        nha_may.kiem_loi_ghi_neu_can()
                     tu_tao = _nguon_mac_dinh()
                 n = nguon or tu_tao
             except Exception as exc:

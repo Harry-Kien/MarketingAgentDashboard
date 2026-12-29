@@ -19,6 +19,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
+from agent.commerce import chot_phi_van_chuyen
 from agent.commerce.don_hang_nghiep_vu import (
     bao_gia_don_hang_dashboard,
     doi_soat_lenh_don_hang_dashboard,
@@ -40,7 +41,6 @@ from agent.commerce.don_hang_truy_van import (
 )
 from agent.commerce.thanh_toan import ghi_nhan_thanh_toan_don_hang, lay_so_thanh_toan_don
 from agent.commerce.service import _giao_dich_pg_ngan, _kiem_pham_vi_don_hien_hanh, _ten_nguoi_thuc_hien
-from agent.security import xac_thuc
 from agent.shipping import doi_soat as shipping_doi_soat
 from agent.shipping.service import (
     cau_hinh_van_chuyen_hien_tai,
@@ -81,6 +81,8 @@ class TaoBaoGiaBody(BaseModel):
     shipping_discount_vnd: StrictInt | None = None
     prepaid_vnd: StrictInt | None = None
     ttl_seconds: StrictInt | None = None
+    # Địa chỉ giao hàng của form, để máy chủ tự hỏi lại hãng khi kiểm phí ship gửi lên.
+    khach_dia_chi: str | None = Field(default=None, max_length=500)
 
 
 class XacNhanBaoGiaBody(BaseModel):
@@ -268,12 +270,11 @@ async def api_cau_hinh_van_chuyen_hien_tai(
     """Thông tin chỉ đọc hãng vận chuyển đang kích hoạt và quyền ngoại lệ nhập phí thủ công cho form tạo đơn."""
     try:
         kq = await cau_hinh_van_chuyen_hien_tai()
-        co_ngoai_le = bool(
-            xac_thuc.duoc_phep(nguoi, "cau_hinh.sua")
-            or xac_thuc.duoc_phep(nguoi, "don.duyet")
+        # Hai cờ này chỉ để giao diện ẩn/hiện ô nhập; chốt thật nằm ở `tao_bao_gia_song`, đọc cùng điều kiện.
+        kq["co_ngoai_le_phi_thu_cong"] = chot_phi_van_chuyen.co_ngoai_le_phi_thu_cong(nguoi)
+        kq["cho_phep_nhap_phi_thu_cong"] = chot_phi_van_chuyen.cho_phep_nhap_phi_thu_cong(
+            nguoi, san_sang_tinh_phi=bool(kq.get("san_sang_tinh_phi"))
         )
-        kq["co_ngoai_le_phi_thu_cong"] = co_ngoai_le
-        kq["cho_phep_nhap_phi_thu_cong"] = bool((not kq.get("san_sang_tinh_phi")) or co_ngoai_le)
         return kq
     except Exception as exc:  # noqa: BLE001
         raise _chuyen_loi_thuong_mai_sang_http(exc) from exc
@@ -329,6 +330,7 @@ async def api_tao_bao_gia_don_hang(
             ttl_seconds=body.ttl_seconds,
             nguoi_thuc_hien=nguoi,
             raw_args=raw,
+            khach_dia_chi=body.khach_dia_chi,
         )
     except Exception as exc:  # noqa: BLE001
         raise _chuyen_loi_thuong_mai_sang_http(exc) from exc

@@ -23,8 +23,8 @@ Bốn, không phải một, vì hậu quả là khách bị tính tiền hai l�
   4. UNIQUE index trên `orders.erp_ma_don` — lưới cuối, ở tầng CSDL. Ba lưới
      trên đều là mã, và mã thì trượt được.
 
-BA KẾT CỤC, KHÔNG PHẢI HAI
---------------------------
+BA KẾT CỤC CỦA MỘT LẦN ĐẨY, KHÔNG PHẢI HAI
+------------------------------------------
   xong      ERP nhận → `da_chot` + `erp_ma_don`. Báo khách đã chốt.
   tu_choi   ERP hiểu và không đồng ý → `da_huy`. Đây là CÂU TRẢ LỜI, thử lại
             bao nhiêu lần cũng thế. Báo khách và chuyển người.
@@ -34,10 +34,27 @@ BA KẾT CỤC, KHÔNG PHẢI HAI
 
 Gộp `tu_choi` với `cho_lai` là hoặc thử lại vô ích một đơn sẽ luôn bị từ
 chối, hoặc bỏ mất một đơn chỉ vì mạng chớp.
+
+Cột «→ trạng thái đơn» ở trên là của chế độ ERP-LÀ-SỔ-CÁI (`ERP_LOAI=odoo`,
+và `erpnext` luồng cũ): ERP không nhận thì đơn không được coi là có.
+
+KẾT CỤC THỨ TƯ — CHỈ Ở ADAPTER
+------------------------------
+  xep_hang  `ERP_LOAI=tep` + `ERP_DICH_DAY_DON=erpnext`: kho của hệ thống là
+            chính, đơn ĐÃ chốt ở đây. `day_don_da_luu` không gọi ERPNext mà
+            chỉ ghi `orders.erp_day_trang_thai='cho_day'`; bộ đẩy nền
+            (`agent/erp/bo_day_don.py`) mới gọi. Báo khách đã chốt.
+
+Ở adapter ba kết cục trên vẫn là ba kết cục của MỘT LẦN ĐẨY, nhưng chúng chỉ
+đổi cột hàng chờ (`cho_day` / `da_day` / `khong_nhan`) — KHÔNG BAO GIỜ đổi
+`trang_thai`, không huỷ đơn, không trả hàng. ERPNext ốm hay khó tính không
+được quyền huỷ đơn của một cửa hàng đang bán bằng kho của mình.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from typing import Any
 
 from agent.config import settings
 from agent.erp.hop_dong import DongDon, LoiERP, NguonGhiERP, TuChoiERP
@@ -47,7 +64,7 @@ from agent.erp.hop_dong import DongDon, LoiERP, NguonGhiERP, TuChoiERP
 class KetQuaDay:
     """Kết cục của một lần đẩy. `ket_cuc` quyết định ta nói gì với khách."""
 
-    ket_cuc: str            # "tat" | "xong" | "tu_choi" | "cho_lai"
+    ket_cuc: str            # "tat" | "xong" | "tu_choi" | "cho_lai" | "xep_hang"
     erp_ma_don: str = ""
     ly_do: str = ""
 
@@ -58,8 +75,28 @@ class KetQuaDay:
         Đây là ranh giới quan trọng nhất của cả module. `cho_lai` nghĩa là ta
         không biết ERP có đơn hay không — nói 'đã chốt' lúc đó là hứa một
         thứ có thể không tồn tại.
+
+        `xep_hang` (adapter) cũng được nói: đơn đã chốt ở kho của hệ thống,
+        thứ quyết định có hàng cho khách hay không. ERPNext ở đó chỉ là bản
+        sao hạ nguồn — nó chưa nhận thì lời hứa với khách vẫn đứng.
         """
-        return self.ket_cuc in ("xong", "tat")
+        return self.ket_cuc in ("xong", "tat", "xep_hang")
+
+
+def items_cua_don(items: Any) -> list[dict]:
+    """
+    `orders.items` như nó nằm trong CSDL → danh sách dòng hàng.
+
+    Kết nối của ứng dụng giải mã JSONB sẵn, nhưng script và công cụ đọc thẳng
+    thì nhận chuỗi. Dòng không phải dict bị bỏ: thà đẩy thiếu rồi ERP từ chối
+    có lý do, còn hơn ném `AttributeError` giữa vòng nền.
+    """
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except ValueError:
+            return []
+    return [it for it in (items or []) if isinstance(it, dict)]
 
 
 def _dong_tu_items(items: list[dict]) -> list[DongDon]:
@@ -107,15 +144,19 @@ async def day_don(
         from agent import cau_hinh_dong
         from agent.erp import nha_may
 
+        # Bản «ghi»: ở adapter cấu hình ERPNext phải được đồng bộ dù nguồn đọc
+        # là tệp; ngoài adapter chúng gọi lại đúng hai hàm cũ.
         try:
             if not _da_dong_bo:
-                await nha_may.dong_bo_neu_can()
+                await nha_may.dong_bo_ghi_neu_can()
             else:
-                nha_may.kiem_loi_neu_can()
+                nha_may.kiem_loi_ghi_neu_can()
         except cau_hinh_dong.LoiDocCauHinhCSDL as exc:
             return KetQuaDay(ket_cuc="cho_lai", ly_do=str(exc))
 
-        nguon = nha_may.tao_nguon()  # type: ignore[assignment]
+        # NGUỒN GHI, không phải nguồn đọc: ở adapter nguồn đọc là tệp, đẩy
+        # qua nó là «đẩy xong» vào hư không.
+        nguon = nha_may.tao_nguon_ghi()  # type: ignore[assignment]
 
     if not isinstance(nguon, NguonGhiERP):
         # Cấu hình mâu thuẫn: bật ghi đơn nhưng nguồn đang là `tep`. Nói ra
@@ -123,7 +164,9 @@ async def day_don(
         return KetQuaDay(
             ket_cuc="tu_choi",
             ly_do=f"ERP_GHI_DON đang bật nhưng nguồn {getattr(nguon, 'ten', '?')!r} "
-                  "không ghi được. Đặt ERP_LOAI=erpnext hoặc odoo.",
+                  "không ghi được. Đặt ERP_LOAI=erpnext hoặc odoo; hoặc giữ "
+                  "ERP_LOAI=tep và đặt ERP_DICH_DAY_DON=erpnext để kho của hệ "
+                  "thống là chính, ERPNext chỉ nhận đơn.",
         )
 
     try:
@@ -199,9 +242,14 @@ async def day_don_da_luu(
       tu_choi  trả hàng về kho, đơn `da_huy`, ghi lý do
       cho_lai  đơn `cho_dong_bo` để vòng nền thử lại (lưới 1 chặn đơn đôi)
       xong     ghi `erp_ma_don`
+
+    Ở ADAPTER hàm này KHÔNG gọi ERPNext: nó xếp đơn vào hàng chờ đẩy và trả
+    `xep_hang` ngay (xem đầu tệp). Người đang chờ nút Duyệt hay khách đang
+    chờ câu «đã chốt» không phải chờ một hệ thống hạ nguồn.
     """
     from agent import db
     from agent.commerce import kho
+    from agent.erp import nha_may
 
     if kho.la_che_do_single_sor_erpnext():
         return KetQuaDay(
@@ -211,6 +259,9 @@ async def day_don_da_luu(
                 "commerce_commands & confirm_sales_order_atomic, không đẩy qua day_don_da_luu legacy."
             ),
         )
+
+    if nha_may.la_adapter_erpnext():
+        return await _xep_hang_cho_adapter(id_don, ma_don)
 
     # D-07: Đơn thuộc giao thức B1-Lean chỉ đồng bộ qua `commerce_commands`,
     # tuyệt đối không cho luồng legacy đẩy trùng hoặc đụng vào bảng `ton_kho` nội bộ.
@@ -264,6 +315,29 @@ async def day_don_da_luu(
                 ma_don, kq.erp_ma_don, kq.ly_do,
                 dong.get("conversation_id") if dong else None)
     return kq
+
+
+async def _xep_hang_cho_adapter(id_don, ma_don: str) -> KetQuaDay:
+    """Adapter: ghi đơn vào hàng chờ đẩy. Không gọi mạng, không đổi `trang_thai`."""
+    from agent.erp import hang_cho_day
+
+    if not settings.erp_ghi_don:
+        # Công tắc là nút TẠM DỪNG của adapter: đơn chốt trong lúc tạm dừng
+        # KHÔNG tự vào hàng chờ khi bật lại (bật lại mà hệ thống tự tạo một
+        # loạt Sales Order cũ là điều người bấm không hề yêu cầu).
+        return KetQuaDay(ket_cuc="tat")
+    hien, vua_xep = await hang_cho_day.xep_hang(id_don)
+    if hien == "cho_day":
+        if vua_xep:
+            await _ghi_nhat_ky("erp.don_xep_hang_day", ma_don=ma_don)
+        return KetQuaDay(ket_cuc="xep_hang")
+    if hien == "da_day":
+        dong = await hang_cho_day.doc(id_don)
+        return KetQuaDay(ket_cuc="xong", erp_ma_don=str((dong or {}).get("erp_ma_don") or ""))
+    # Đơn chưa chốt, đơn Phòng thử, đơn B1-Lean, đơn ERPNext đã từ chối…:
+    # không thuộc hàng chờ. `tat` = «không đẩy, và không sao» — lối gọi nào
+    # cũng đã hiểu kết cục này là đơn giữ nguyên.
+    return KetQuaDay(ket_cuc="tat", ly_do="đơn không thuộc diện đẩy sang ERPNext")
 
 
 async def bao_don_huy_con_song_ben_erp(ma_don: str, erp_ma_don: str,

@@ -625,6 +625,160 @@ def kiem_ghi_don() -> dict:
     )
 
 
+def doc_che_do_erp(
+    che_do: str, *, loi_cau_hinh: str = "", ghi_don: bool = False,
+    hang_cho: dict | None = None,
+) -> dict:
+    """
+    Phần thuần: cửa hàng đang chạy CHẾ ĐỘ ERP nào, nói bằng một dòng.
+
+    Hai biến quyết định chế độ (`ERP_LOAI` đọc ở đâu, `ERP_DICH_DAY_DON` đẩy
+    đi đâu) cộng công tắc `ERP_GHI_DON` cho ra vài tổ hợp NỬA VỜI mà không
+    lỗi nào báo — mục này sinh ra để gọi tên chúng:
+
+      * tổ hợp vô nghĩa → CHẶN (máy chủ cũng không lên; câu lỗi đã kèm cách sửa);
+      * `tep` thuần mà bật ghi đơn → CHẶN. Không có đích nào để đẩy, nên mỗi
+        đơn chốt bị coi là «ERP từ chối» rồi HUỶ và trả hàng — đúng cái bẫy
+        của người định bật adapter mà quên `ERP_DICH_DAY_DON`;
+      * adapter mà tắt ghi đơn → cảnh báo: không đơn nào sang ERPNext;
+      * adapter có đơn ERPNext KHÔNG NHẬN → cảnh báo kèm mã đơn.
+
+    Ở adapter mọi cảnh báo đều là «sổ bên ERPNext thiếu», không phải «đơn
+    hỏng»: kho của hệ thống là chính, đơn vẫn nguyên.
+    """
+    from agent.erp.nha_may import NHAN_CHE_DO
+
+    ten = "Chế độ ERP"
+    if loi_cau_hinh:
+        return _muc(ten, CHAN, loi_cau_hinh,
+                    "Sửa ERP_LOAI / ERP_DICH_DAY_DON trong .env theo câu trên rồi khởi động lại")
+    nhan = NHAN_CHE_DO.get(che_do, che_do)
+    if che_do == "khong_erp" and ghi_don:
+        return _muc(
+            ten, CHAN,
+            f"{nhan} — nhưng ERP_GHI_DON đang BẬT mà không có đích nào để đẩy: "
+            "mỗi đơn chốt sẽ bị coi là «ERP từ chối», bị HUỶ và trả hàng về kho",
+            "Muốn ERPNext nhận đơn (kho của hệ thống vẫn là chính): đặt "
+            "ERP_DICH_DAY_DON=erpnext. Không dùng ERP: đặt ERP_GHI_DON=false. "
+            "Rồi khởi động lại",
+        )
+    if che_do != "adapter_erpnext":
+        return _muc(ten, DU, nhan)
+
+    if not ghi_don:
+        return _muc(
+            ten, CANH_BAO,
+            f"{nhan} — nhưng ERP_GHI_DON đang TẮT: đơn chốt xong không được xếp hàng đẩy",
+            "Đặt ERP_GHI_DON=true rồi mở ERPNext xem tận mắt Sales Order ĐẦU TIÊN. "
+            "Đơn chốt trong lúc tắt không tự vào hàng chờ khi bật lại",
+        )
+    if hang_cho is None:
+        return _muc(ten, CANH_BAO, f"{nhan} — không đếm được hàng chờ đẩy (CSDL không hỏi được)",
+                    "Khởi động PostgreSQL rồi chạy lại")
+    khong_nhan = int(hang_cho.get("khong_nhan") or 0)
+    cho_day = int(hang_cho.get("cho_day") or 0)
+    if khong_nhan:
+        ma = ", ".join(hang_cho.get("ma_khong_nhan") or [])
+        return _muc(
+            ten, CANH_BAO,
+            f"{nhan} — {khong_nhan} đơn ERPNext KHÔNG NHẬN ({ma}"
+            f"{'…' if khong_nhan > len(hang_cho.get('ma_khong_nhan') or []) else ''}); "
+            f"{cho_day} đơn đang chờ đẩy",
+            "Đơn bên này vẫn nguyên, chỉ thiếu Sales Order bên ERPNext. Mở từng đơn → tab "
+            "«Đồng bộ ERP» đọc lý do; hay gặp nhất là mã hàng chưa có Item bên ERPNext "
+            "(item_code phải TRÙNG mã hàng — hệ thống không tự đẩy sản phẩm). Sửa bên "
+            "ERPNext rồi bấm «Đẩy lại sang ERPNext»",
+        )
+    lau = int(hang_cho.get("cho_lau_nhat_phut") or 0)
+    from agent.erp.hang_cho_day import NGUONG_CHO_LAU_PHUT
+
+    if cho_day and lau >= NGUONG_CHO_LAU_PHUT:
+        return _muc(
+            ten, CANH_BAO,
+            f"{nhan} — {cho_day} đơn chờ đẩy, lâu nhất {lau} phút",
+            "ERPNext không nhận kịp: kiểm ERPNext có đang chạy, mục «Kho / ERP» ở màn "
+            "Sức khoẻ, và tiến trình nền của ứng dụng (bộ đẩy chạy mỗi phút)",
+        )
+    return _muc(ten, DU, f"{nhan} · {cho_day} đơn đang chờ đẩy, không đơn nào bị từ chối")
+
+
+async def kiem_che_do_erp() -> dict:
+    from agent.erp import nha_may
+
+    try:
+        che_do = nha_may.che_do_erp()
+    except ValueError as exc:
+        return doc_che_do_erp("", loi_cau_hinh=str(exc))
+    ghi_don = bool(settings.erp_ghi_don)
+    if che_do != "adapter_erpnext":
+        # Không mở CSDL: ngoài adapter không có hàng chờ nào để đếm.
+        return doc_che_do_erp(che_do, ghi_don=ghi_don)
+
+    from agent import db
+    from agent.erp import hang_cho_day
+
+    try:
+        await db.init_db()
+        hang_cho: dict | None = await hang_cho_day.dem()
+    except Exception:  # noqa: BLE001 — không đếm được thì KHÔNG báo «đủ»
+        hang_cho = None
+    return doc_che_do_erp(che_do, ghi_don=ghi_don, hang_cho=hang_cho)
+
+
+def doc_don_cu_ket(la_single_sor: bool, ket: dict | None) -> dict:
+    """
+    Phần thuần: còn đơn luồng cũ nào kẹt «chờ đồng bộ» mà KHÔNG AI đẩy nữa.
+
+    Cửa hàng chạy ERPNext thì vòng đồng bộ cũ đứng yên có chủ ý (một nguồn sự
+    thật, đơn đi qua lệnh bền vững). Đơn luồng cũ đang chờ đúng lúc chuyển
+    chế độ rơi giữa hai vòng: không lỗi, không nhật ký, khách đã được báo
+    «đã ghi nhận» và chờ mãi. Mục này chỉ để chuyện ấy LỘ RA — nó không đẩy
+    lại hộ, vì tự đẩy là dựng lại đúng đường ghi ERP thứ hai đã bỏ.
+
+    Chế độ kho PostgreSQL mặc định: ĐỦ mà không đếm. Ở đó đơn «chờ đồng bộ»
+    là việc vòng cũ vẫn đang tự thử lại; báo vàng là vàng oan, và bảng vàng
+    oan là bảng người ta thôi đọc.
+    """
+    ten = "Đơn cũ chờ đồng bộ"
+    if not la_single_sor:
+        return _muc(ten, DU, "không áp dụng — cửa hàng không chạy ERPNext Single SoR")
+    so = int((ket or {}).get("so_don") or 0)
+    if so == 0:
+        return _muc(ten, DU, "không đơn luồng cũ nào kẹt chờ đồng bộ")
+    from agent.erp.vong_dong_bo import mo_ta_don_cu_ket
+
+    return _muc(
+        ten, CANH_BAO,
+        f"{mo_ta_don_cu_ket(ket or {})} — chế độ ERPNext KHÔNG còn vòng nào đẩy sang ERP",
+        "Khách của các đơn này đã được báo «đã ghi nhận» và đang chờ. "
+        "Hệ thống KHÔNG tự đẩy lại (ERPNext là nguồn duy nhất, đơn mới đi qua lệnh bền vững). "
+        "Tra từng mã đơn trên ERPNext: chưa có Sales Order thì lập tay và báo khách. "
+        "Nút Huỷ và đường đẩy đơn của luồng cũ đều bị khoá ở chế độ này — màn Đơn hàng "
+        "không chốt được trạng thái đơn thì cần kỹ thuật hỗ trợ",
+    )
+
+
+async def kiem_don_cu_ket() -> dict:
+    from agent.commerce import kho
+
+    if not kho.la_che_do_single_sor_erpnext():
+        # Không mở CSDL: mục không áp dụng thì không được vàng vì CSDL tắt.
+        return doc_don_cu_ket(False, None)
+
+    from agent import db
+    from agent.erp import vong_dong_bo
+
+    try:
+        await db.init_db()
+        ket = await vong_dong_bo.don_cu_ket_cho_dong_bo()
+    except Exception as exc:  # noqa: BLE001
+        # KHÔNG trả «đủ»: không đếm được thì không biết có đơn mồ côi hay không.
+        return _muc("Đơn cũ chờ đồng bộ", CANH_BAO,
+                    f"không hỏi được CSDL ({type(exc).__name__})",
+                    "Khởi động PostgreSQL rồi chạy lại")
+    return doc_don_cu_ket(True, ket)
+
+
 def doc_van_chuyen(provider: str, co_token: bool, co_shop_id: bool,
                    url: str, ten_token: str = "GHN_TOKEN",
                    ten_shop: str = "GHN_SHOP_ID") -> dict:
@@ -1547,7 +1701,51 @@ def doc_erp_song(loai: str, loi: str | None) -> dict:
                 "nếu thôi dùng ERP")
 
 
+def doc_erp_song_adapter(loi: str | None) -> dict:
+    """
+    Phần thuần: ở chế độ ADAPTER, ERPNext (đích nhận đơn) có trả lời không.
+
+    CẢNH BÁO chứ không chặn — khác `doc_erp_song`: ở đó ERP chết là giá/tồn
+    thành số cũ; ở đây giá/tồn nằm ở kho của hệ thống, ERPNext chết chỉ làm
+    đơn nằm lại trong hàng chờ đẩy. Cửa hàng vẫn bán được.
+    """
+    ten = "ERP trả lời"
+    if loi is None:
+        return _muc(ten, DU, "ERPNext (đích nhận đơn) trả lời")
+    return _muc(
+        ten, CANH_BAO,
+        f"ERPNext (đích nhận đơn) KHÔNG trả lời ({loi}) — đơn vẫn chốt bình thường, "
+        "đang nằm trong hàng chờ đẩy",
+        "Bật lại ERPNext / kiểm ERPNEXT_URL. Hệ thống tự đẩy lại khi nối được; đơn "
+        "thử quá 8 lần sẽ thành việc «ERPNext không nhận đơn» cho người xử lý",
+    )
+
+
+async def _erpnext_dich_day_tra_loi() -> str | None:
+    """`None` khi ERPNext trả lời; ngược lại là lý do ngắn (không chứa bí mật)."""
+    import httpx
+
+    from agent import cau_hinh_dong
+
+    url = (cau_hinh_dong.lay("ERPNEXT_URL") or "").rstrip("/")
+    if not url:
+        return "ERPNEXT_URL trống"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as c:
+            r = await c.get(f"{url}/api/method/ping")
+    except httpx.HTTPError as exc:
+        return type(exc).__name__
+    return None if r.status_code == 200 else f"HTTP {r.status_code}"
+
+
 async def kiem_erp_song() -> dict:
+    from agent.erp import nha_may
+
+    try:
+        if nha_may.la_adapter_erpnext():
+            return doc_erp_song_adapter(await _erpnext_dich_day_tra_loi())
+    except ValueError:
+        pass  # mục «Chế độ ERP» đã CHẶN và nói cách sửa; ở đây đi đường cũ
     loai = (settings.erp_loai or "tep").strip().lower()
     if loai == "tep":
         return doc_erp_song(loai, None)
@@ -1643,7 +1841,9 @@ async def chay() -> int:
         await kiem_tai_khoan(), await kiem_kho_bi_mat_tai_khoan(),
         await kiem_bi_mat_sidecar(), await kiem_phien_zalo(),
         await kiem_outbox(), await kiem_ton_kho(),
-        await kiem_erp_song(), kiem_ghi_don(), kiem_van_chuyen(),
+        await kiem_che_do_erp(),
+        await kiem_erp_song(), kiem_ghi_don(), await kiem_don_cu_ket(),
+        kiem_van_chuyen(),
         await kiem_nguon_google(),
         await kiem_yeu_cau_chu_the(), kiem_thong_bao_ai(),
         kiem_sao_luu(), kiem_ma_hoa_sao_luu(),

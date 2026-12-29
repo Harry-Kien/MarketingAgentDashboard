@@ -48,6 +48,7 @@ function dhVeCanhBaoChung(o, st, curTab) {
   else if (o.trang_thai_giao_hang === "returning") items.push({ halt: false, text: "Đơn đang hoàn về kho", tab: "van_chuyen" });
   else if (o.trang_thai_giao_hang === "returned") items.push({ halt: false, text: "Đã hoàn về — cần kiểm tra nhập kho", tab: "van_chuyen" });
   if (o.erp_van_chuyen_trang_thai === "dead") items.push({ halt: true, text: "Lỗi đồng bộ vận đơn sang ERPNext", tab: "erp" });
+  if (st.erp_khong_nhan) items.push({ halt: false, text: "ERPNext không nhận đơn — đơn bên này vẫn giữ nguyên", tab: "erp" });
   if (!items.length) return "";
   const anyHalt = items.some((x) => x.halt);
   return `<div class="dh-alert-bar${anyHalt ? " is-halt" : ""}">${items.map((x) =>
@@ -100,6 +101,16 @@ function dhVeCanhBaoTab(o, st, tab) {
         + `Hệ thống KHÔNG tự động cộng tồn kho. Kiểm tra số lượng &amp; nguyên seal rồi nhập lại qua <b>Kho → Nhập (Nhập hàng hoàn)</b>.</div>`);
     }
   } else if (tab === "erp") {
+    if (st.erp_khong_nhan) {
+      /* Nói đủ để người làm được ngay: đơn không sao, ERPNext nói gì, ca hay
+         gặp nhất là gì, bấm gì. Không có dòng «đơn vẫn nguyên» thì người đọc
+         sẽ tưởng phải huỷ đơn. */
+      list.push(`<div class="dh-alert"><b>ERPNext không nhận đơn này</b>`
+        + `${esc(o.erp_loi || "ERPNext không nêu lý do.")}`
+        + `${o.erp_so_lan_thu ? ` (đã thử ${Number(o.erp_so_lan_thu)} lần)` : ""}<br>`
+        + `Đơn vẫn giữ nguyên ở hệ thống — không huỷ, không trả kho. Hay gặp nhất: mã hàng chưa có bên ERPNext `
+        + `(mỗi mã phải có sẵn một Item với item_code trùng mã hàng). Sửa bên ERPNext rồi bấm <b>Đẩy lại sang ERPNext</b> bên dưới.</div>`);
+    }
     if (o.erp_van_chuyen_trang_thai === "dead") {
       list.push(`<div class="dh-alert dh-alert--halt"><b>Lỗi đồng bộ vận đơn sang ERPNext</b>`
         + `${esc(o.erp_van_chuyen_loi || "Đồng bộ thất bại sau nhiều lần thử.")} Kiểm tra Sales Order và bấm <b>Thử lại đồng bộ vận đơn ERP</b> bên dưới.</div>`);
@@ -233,8 +244,13 @@ function dhVeTabVanChuyen(ct, st) {
 
 function dhVeTabErp(ct, st) {
   const ttShip = ct.erp_van_chuyen_trang_thai || "not_required";
+  const ttDay = ct.erp_day_trang_thai || "";
   const erpOrderState = ct.erp_ma_don
     ? "Đã tạo Sales Order"
+    : ttDay === "khong_nhan"
+    ? "ERPNext không nhận"
+    : ttDay === "cho_day"
+    ? "Đang chờ đẩy sang ERPNext"
     : ct.trang_thai === "cho_dong_bo"
     ? "Đang chờ đồng bộ đơn"
     : "Chưa đẩy sang ERPNext";
@@ -245,7 +261,11 @@ function dhVeTabErp(ct, st) {
         <div><dt>Trạng thái đơn ERP</dt><dd>${esc(erpOrderState)}</dd></div>
         <div><dt>Số lần thử đơn</dt><dd>${Number(ct.erp_so_lan_thu || 0)}</dd></div>
         <div><dt>Lỗi tạo đơn ERP</dt><dd>${esc(ct.erp_loi || "Không có")}</dd></div>
+        ${ttDay ? `<div><dt>Hàng chờ đẩy</dt><dd><span class="tag tag--${ERP_DAY_TONE[ttDay] || "plain"}">${esc(ERP_DAY_LABEL[ttDay] || ttDay)}</span></dd></div>` : ""}
       </dl>
+      ${st.erp_khong_nhan && dhCoDuyet() ? `<div class="cvx-muc__nut">
+        <button type="button" class="btn btn--sm btn--primary" data-oerpdaylai="${ct.id}">Đẩy lại sang ERPNext</button>
+      </div>` : ""}
     </section>
     <section class="cvx-muc">
       <h4 class="cvx-muc__tieu">Đồng bộ vận đơn sang ERPNext</h4>

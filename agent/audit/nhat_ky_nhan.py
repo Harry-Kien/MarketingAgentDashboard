@@ -224,6 +224,12 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "erp.keo_trang_thai_loi": ("Không kéo được trạng thái đơn từ ERP", _K),
     "erp.vong_dong_bo_loi": ("Lỗi vòng đồng bộ ERP", _K),
     "erp.dong_bo_cau_hinh_loi": ("Lỗi đồng bộ cấu hình ERP từ cơ sở dữ liệu", _V),
+    # Chế độ adapter: kho của hệ thống là chính, ERPNext chỉ nhận đơn.
+    "erp.don_xep_hang_day": ("Xếp đơn vào hàng chờ đẩy sang ERPNext", _V),
+    "erp.don_khong_nhan": ("ERPNext không nhận đơn — đơn vẫn giữ nguyên", _N),
+    "erp.don_day_lai_thu_cong": ("Đẩy lại đơn sang ERPNext", _N),
+    "erp.don_go_khoi_hang_cho": ("Gỡ đơn đã huỷ khỏi hàng chờ đẩy ERPNext", _V),
+    "erp.hang_cho_day_loi": ("Bộ đẩy đơn sang ERPNext không chạy được", _K),
     "van_chuyen.doi_su_dung": ("Đổi trạng thái sử dụng hãng vận chuyển", _N),
     "van_chuyen.cap_nhat_webhook": ("Cập nhật cấu hình webhook vận chuyển", _N),
     "oauth.meta.cau_hinh_doi_giua_phien": ("Cấu hình Meta thay đổi giữa phiên kết nối OAuth", _V),
@@ -505,6 +511,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "poll.error": ("Lỗi kéo tin", _K),
     "legacy.polling.bat": ("Bật chế độ kéo tin kiểu cũ", _K),
     "demo.seed": ("Nạp dữ liệu mẫu", _K),
+    "demo.clear": ("Gỡ dữ liệu mẫu", _K),
 }
 
 # Nhãn theo TIỀN TỐ cho kind lạ — "Sự kiện khác · Vận chuyển" đọc được,

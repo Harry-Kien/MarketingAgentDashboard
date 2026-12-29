@@ -19,12 +19,23 @@ BỎ CUỘC CÓ TIẾNG, KHÔNG BỎ CUỘC IM LẶNG
 Quá `SO_LAN_TOI_DA` thì dừng thử và KÊU. Thử mãi mãi là giấu một đơn hỏng
 sau một vòng lặp bận rộn — nhìn từ ngoài không phân biệt được với đang chạy
 bình thường.
+
+Ở CHẾ ĐỘ ERPNEXT: ĐỨNG YÊN, NHƯNG KHÔNG IM
+------------------------------------------
+Cửa hàng chạy ERPNext Single SoR thì vòng này không đẩy gì nữa (đơn đi qua
+lệnh bền vững). Đơn luồng cũ còn `cho_dong_bo` đúng lúc chuyển chế độ vì thế
+thành đơn mồ côi — cũng là một ngõ cụt, chỉ khác là do đổi chế độ chứ không
+do ERP ốm. Vòng không tự đẩy lại; nó ĐẾM và KÊU (`don_cu_ket_cho_dong_bo`),
+và `scripts/maintenance/san_sang.py` hiện cùng con số ấy thành một mục.
 """
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
+
+log = logging.getLogger("agent.erp.vong_dong_bo")
 
 MOI_GIAY = 60.0
 
@@ -38,6 +49,23 @@ TRE_TOI_DA_GIAY = 1800
 # lệch là chuyện của giờ chứ không phải của phút — quét nó mỗi phút là đốt
 # hạn mức gọi ERP cho một câu hỏi đổi rất chậm.
 DOI_SOAT_MOI_LAN = 15
+
+# Ở chế độ ERPNext Single SoR vòng này đứng yên; cứ bấy nhiêu nhịp (≈ 1 giờ)
+# nó đếm lại đơn luồng cũ còn kẹt. Thưa vì con số ấy chỉ đổi khi người xử lý
+# tay, và chỉ KÊU khi con số đổi — xem `_bao_don_cu_ket`.
+DEM_DON_CU_KET_MOI_LAN = 60
+
+# Đơn mà vòng này CHỊU TRÁCH NHIỆM đẩy sang ERP: luồng cũ, đang chờ, và không
+# có lệnh bền vững nào lo. Một chỗ khai cho cả câu «lấy để đẩy» lẫn câu «đếm
+# đơn mồ côi»: hai bản chép tay sớm muộn lệch nhau, và lúc ấy bộ đếm báo sạch
+# cho đúng những đơn không còn ai đẩy.
+_DON_CHO_VONG_CU = """
+    trang_thai = 'cho_dong_bo'
+    AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
+    AND NOT EXISTS (
+        SELECT 1 FROM commerce_commands cc WHERE cc.order_id = orders.id
+    )
+"""
 
 
 def tre_lan_sau(so_lan_da_thu: int) -> float:
@@ -143,16 +171,12 @@ class PostgresKhoDon:
         from agent import db
 
         rows = await db.fetch(
-            """
+            f"""
             SELECT id, ma_don, khach_ten, khach_sdt, khach_dia_chi, items,
                    ghi_chu, erp_so_lan_thu,
                    EXTRACT(EPOCH FROM (now() - updated_at)) AS _giay_tu_lan_thu_cuoi
             FROM orders
-            WHERE trang_thai = 'cho_dong_bo'
-              AND COALESCE(che_do_giao_dich, 'legacy') = 'legacy'
-              AND NOT EXISTS (
-                  SELECT 1 FROM commerce_commands cc WHERE cc.order_id = orders.id
-              )
+            WHERE {_DON_CHO_VONG_CU}
             ORDER BY created_at
             LIMIT $1
             """,
@@ -437,6 +461,124 @@ async def keo_trang_thai_giao(
     return tk
 
 
+async def don_cu_ket_cho_dong_bo(gioi_han: int = 20) -> dict:
+    """
+    Đơn luồng cũ còn `cho_dong_bo` — ở chế độ ERPNext là đơn MỒ CÔI.
+
+    VÌ SAO CẦN
+    ----------
+    Ở chế độ ERPNext Single SoR `vong_dong_bo_loop` đứng yên có chủ ý: đơn đi
+    qua lệnh bền vững, không qua `day_don` cũ. Nhưng đơn luồng cũ đang chờ
+    đúng lúc chuyển chế độ thì rơi giữa hai vòng — vòng cũ đã nghỉ, vòng mới
+    không biết tới chúng (không có dòng `commerce_commands`). Không lỗi,
+    không nhật ký; khách đã được báo «đã ghi nhận» và chờ mãi.
+
+    Hàm này KHÔNG đẩy và không sửa gì — chỉ đếm cho người thấy. Tự đẩy lại là
+    dựng lại đường ghi ERP thứ hai mà chế độ ấy đã bỏ.
+
+    `so_don` là tổng THẬT; `ma_don` chỉ liệt kê tối đa `gioi_han` đơn, lâu
+    nhất trước — con số không được nhỏ đi vì danh sách bị cắt.
+    """
+    from agent import db
+
+    rows = await db.fetch(
+        f"""
+        SELECT ma_don,
+               EXTRACT(EPOCH FROM (now() - created_at)) AS giay,
+               count(*) OVER () AS tong
+        FROM orders
+        WHERE {_DON_CHO_VONG_CU}
+        ORDER BY created_at
+        LIMIT $1
+        """,
+        gioi_han,
+    )
+    if not rows:
+        return {"so_don": 0, "ma_don": [], "lau_nhat_phut": 0}
+    return {
+        "so_don": int(rows[0]["tong"]),
+        "ma_don": [str(r["ma_don"]) for r in rows],
+        "lau_nhat_phut": int(float(rows[0]["giay"] or 0) // 60),
+    }
+
+
+def mo_ta_don_cu_ket(ket: dict, toi_da_ma: int = 5) -> str:
+    """Một câu cho người đọc: bao nhiêu đơn, đơn nào, kẹt bao lâu."""
+    ma = [str(m) for m in (ket.get("ma_don") or [])]
+    ds = ", ".join(ma[:toi_da_ma]) + ("…" if int(ket.get("so_don") or 0) > min(len(ma), toi_da_ma) else "")
+    phut = int(ket.get("lau_nhat_phut") or 0)
+    lau = f"{phut // 60} giờ" if phut >= 120 else f"{phut} phút"
+    return f"{int(ket.get('so_don') or 0)} đơn luồng cũ kẹt «chờ đồng bộ» ({ds}), lâu nhất {lau}"
+
+
+def _bao_don_cu_ket(ket: dict, da_bao: int | None) -> int:
+    """
+    KÊU khi số đơn mồ côi KHÁC lần báo trước; trả con số vừa xét.
+
+    `da_bao=None` là nhịp đầu sau khởi động: còn đơn kẹt thì kêu ngay. Sau đó
+    chỉ kêu khi con số đổi — một dòng WARNING lặp y nguyên mỗi giờ là dòng
+    người ta lọc bỏ, và lúc con số thật sự tăng thì không ai còn đọc. Chỗ
+    nhìn thấy THƯỜNG TRỰC là `python -m scripts.maintenance.san_sang`.
+    """
+    so = int(ket.get("so_don") or 0)
+    if so == (da_bao or 0):
+        return so
+    if so == 0:
+        log.info("Không còn đơn luồng cũ nào kẹt «chờ đồng bộ» (lần trước: %s).", da_bao)
+        return so
+    log.warning(
+        "%s — cửa hàng đang chạy ERPNext Single SoR nên KHÔNG vòng nền nào đẩy các đơn này "
+        "sang ERP nữa; cần người xử lý tay (xem: python -m scripts.maintenance.san_sang).",
+        mo_ta_don_cu_ket(ket))
+    return so
+
+
+async def _nhip_adapter_erpnext() -> bool:
+    """
+    Một nhịp của chế độ ADAPTER (`ERP_LOAI=tep` + `ERP_DICH_DAY_DON=erpnext`).
+    Trả `False` khi cửa hàng KHÔNG chạy adapter — vòng đi tiếp đường cũ.
+
+    Adapter chỉ làm hai việc, đều là ĐẨY: đơn đã chốt và mã vận đơn. Nó cố ý
+    KHÔNG chạy ba thứ còn lại của vòng cũ:
+      * `quet_mot_luot` — máy trạng thái `cho_dong_bo → cho_duyet`, thứ đổi
+        trạng thái đơn theo ý ERP; ở adapter ERPNext không có quyền ấy;
+      * kéo trạng thái giao từ ERP về — trạng thái giao do hãng vận chuyển báo;
+      * đối soát tồn — kho của hệ thống là chính, lệch với ERPNext không phải
+        là sai để mà báo.
+    """
+    from agent import db
+    from agent.config import settings
+    from agent.erp import nha_may
+
+    try:
+        if not nha_may.la_adapter_erpnext():
+            return False
+    except ValueError as exc:
+        # Chốt khởi động đã chặn cấu hình vô nghĩa; tới được đây là cấu hình
+        # đổi trong lúc chạy. Đứng yên chứ không rơi về máy trạng thái cũ dưới
+        # một cấu hình không ai hiểu — và nói ra.
+        await db.log_event("erp.vong_dong_bo_loi", error=f"ValueError: {exc}"[:200])
+        return True
+    if not settings.erp_ghi_don:
+        # Nút TẠM DỪNG: không gọi ERPNext. Đơn ở nguyên trong hàng chờ.
+        return True
+    try:
+        from agent.erp import bo_day_don
+
+        await bo_day_don.quet_hang_cho()
+    except Exception as exc:  # noqa: BLE001 — vòng nền không được chết
+        await db.log_event(
+            "erp.vong_dong_bo_loi", error=f"{type(exc).__name__}: {exc}"[:200])
+    try:
+        from agent.erp import dong_bo_van_don
+
+        await dong_bo_van_don.quet_dong_bo_van_don()
+    except Exception as exc:  # noqa: BLE001
+        await db.log_event(
+            "shipping.erp_sync_loop_failed", error=f"{type(exc).__name__}: {exc}"[:200])
+    return True
+
+
 async def vong_dong_bo_loop() -> None:
     """Chạy mãi. Chỉ làm gì khi `ERP_GHI_DON` bật."""
     from agent import db
@@ -458,6 +600,7 @@ async def vong_dong_bo_loop() -> None:
         )
 
     lan = 0
+    so_ket_da_bao: int | None = None
     while True:
         lan += 1
         # WP-B-01 / INV-20 / TB-M02: Ở chế độ Single SoR ERPNext B1-Lean, mọi lệnh
@@ -465,6 +608,21 @@ async def vong_dong_bo_loop() -> None:
         # bảng `ton_kho` PostgreSQL chỉ đọc bảo toàn lịch sử (không đối soát ngầm)
         # và tuyệt đối không kéo trạng thái Delivery Note đè lên vận đơn hãng giao nhận.
         if _kho_che_do.la_che_do_single_sor_erpnext():
+            # Đứng yên là chủ ý; IM LẶNG thì không. Đơn luồng cũ còn chờ lúc
+            # chuyển chế độ không còn vòng nào đẩy — đếm ngay nhịp đầu (và
+            # thưa dần về sau) để chuyện ấy vào nhật ký thay vì nằm im.
+            if lan % DEM_DON_CU_KET_MOI_LAN == 1:
+                try:
+                    so_ket_da_bao = _bao_don_cu_ket(await don_cu_ket_cho_dong_bo(), so_ket_da_bao)
+                except Exception as exc:  # noqa: BLE001 — vòng nền không được chết
+                    log.warning("Không đếm được đơn luồng cũ kẹt «chờ đồng bộ»: %s",
+                                type(exc).__name__)
+            await asyncio.sleep(MOI_GIAY)
+            continue
+
+        # Chế độ adapter có nhịp riêng và KHÔNG đi tiếp xuống máy trạng thái
+        # cũ bên dưới (xem `_nhip_adapter_erpnext`).
+        if await _nhip_adapter_erpnext():
             await asyncio.sleep(MOI_GIAY)
             continue
 

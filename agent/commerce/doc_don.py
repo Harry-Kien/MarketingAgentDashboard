@@ -34,6 +34,9 @@ _TRUONG_PHU_DON = (
     "yeu_cau_huy_luc", "yeu_cau_huy_ly_do",
     "yeu_cau_doi_tra_luc", "yeu_cau_doi_tra_loai", "yeu_cau_doi_tra_ly_do",
     "erp_ma_don", "erp_loi", "erp_so_lan_thu",
+    # Hàng chờ đẩy sang ERPNext (chế độ adapter): NULL / cho_day / da_day /
+    # khong_nhan. Màn chi tiết đơn đọc nó để vẽ nút «Đẩy lại sang ERPNext».
+    "erp_day_trang_thai",
     "ma_van_don", "don_vi_van_chuyen", "trang_thai_giao_hang",
     "van_don_da_lay_hang",
     # Tiền khách đã trả trước (VietQR). Màn hình hiện "Đã thu Xđ" — thiếu ở

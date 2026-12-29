@@ -52,10 +52,13 @@ _bo_env_cua_may()
 # Đếm số test integration bị bỏ qua, để in một dòng TO ở cuối lượt chạy.
 _DEM_BO_QUA = {"n": 0}
 
-# Đếm riêng test cần ERPNext kiểm thử (container `erpnext-kiemthu-*`, chỉ
-# có trên máy người làm KN-05.2). Đếm riêng vì lý do bỏ qua khác hẳn: không
-# phải "quên bật Postgres" mà là "máy này không có môi trường ấy".
-_DEM_BO_QUA_ERP = {"n": 0}
+# Test cần ERPNext kiểm thử (container `erpnext-kiemthu-*`, chỉ có trên máy
+# người làm KN-05.2) được báo riêng vì lý do bỏ qua khác hẳn: không phải "quên
+# bật Postgres" mà là "máy này không có môi trường ấy".
+#
+# Lý do bỏ qua là MỘT hằng dùng ở hai đầu: chỗ `pytest.skip` và chỗ đếm cuối
+# lượt (`dem_bo_qua_vi_thieu_erpnext`). KHÔNG đếm ở chỗ gọi — xem hàm đếm.
+LY_DO_THIEU_ERPNEXT = "máy này không có container erpnext-kiemthu-backend"
 _CO_ERPNEXT_KIEMTHU: dict[str, bool] = {}
 
 
@@ -89,8 +92,43 @@ def bo_qua_neu_khong_co_erpnext_kiemthu() -> None:
                 co = False
         _CO_ERPNEXT_KIEMTHU["co"] = co
     if not _CO_ERPNEXT_KIEMTHU["co"]:
-        _DEM_BO_QUA_ERP["n"] += 1
-        pytest.skip("máy này không có container erpnext-kiemthu-backend")
+        pytest.skip(LY_DO_THIEU_ERPNEXT)
+
+
+def _ly_do_bo_qua(bao_cao) -> str:
+    """Lý do bỏ qua trong một báo cáo của pytest, "" nếu không đọc được."""
+    longrepr = getattr(bao_cao, "longrepr", None)
+    # Test bị bỏ qua: bộ ba (tệp, dòng, "Skipped: <lý do>"). Nhận cả danh sách
+    # (báo cáo đi qua JSON giữa các tiến trình) và chuỗi trần.
+    if isinstance(longrepr, (tuple, list)) and len(longrepr) == 3:
+        return str(longrepr[2])
+    return str(longrepr) if longrepr else ""
+
+
+def dem_bo_qua_vi_thieu_erpnext(cac_bao_cao) -> int:
+    """
+    Số test THẬT SỰ bị bỏ qua vì máy không có ERPNext kiểm thử.
+
+    VÌ SAO ĐẾM TỪ BÁO CÁO, KHÔNG ĐẾM Ở CHỖ GỌI
+    ------------------------------------------
+    Bản trước tăng một bộ đếm trong `bo_qua_neu_khong_co_erpnext_kiemthu()`.
+    Phần lớn bộ test ERPNext gọi hàm ấy từ fixture phạm vi module/lớp, mà
+    pytest chạy thân fixture MỘT lần rồi phát lại đúng ngoại lệ `skip` cho mọi
+    test còn lại của nhóm: chỗ gọi chạy 1 lần, bộ đếm tăng 1, cả chục test bị
+    bỏ qua. Khối cảnh báo cuối lượt vì thế nói nhỏ hơn sự thật nhiều lần —
+    đúng kiểu "con số đọc lướt" mà nó sinh ra để chống.
+
+    pytest thì phát MỘT báo cáo cho mỗi test bị bỏ qua, kèm lý do. Đếm ở đó
+    đúng với mọi phạm vi fixture, và không dựa vào biến đếm trong tiến trình —
+    thứ sẽ mất nếu sau này lượt chạy được chia cho nhiều tiến trình con.
+
+    Canh: tests/unit/platform/test_dem_bo_qua_erpnext.py.
+    """
+    return len({
+        getattr(bc, "nodeid", id(bc))
+        for bc in cac_bao_cao
+        if LY_DO_THIEU_ERPNEXT in _ly_do_bo_qua(bc)
+    })
 
 # Postgres của `docker compose up -d` trong repo này.
 #
@@ -232,7 +270,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     Mà nhóm bị bỏ chính là nhóm canh phân quyền và phạm vi dữ liệu — bỏ qua
     nó rồi báo "xanh hết" là đúng định nghĩa xanh giả.
     """
-    n_erp = _DEM_BO_QUA_ERP["n"]
+    n_erp = dem_bo_qua_vi_thieu_erpnext(terminalreporter.stats.get("skipped", []))
     if n_erp:
         terminalreporter.write_sep(
             "=", "CẢNH BÁO: TEST ERPNext KIỂM THỬ KHÔNG CHẠY", red=True, bold=True)

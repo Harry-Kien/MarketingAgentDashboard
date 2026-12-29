@@ -535,6 +535,15 @@ async def _kiem_erp() -> dict:
     """
     from agent.erp import nha_may
 
+    try:
+        la_adapter = nha_may.la_adapter_erpnext()
+    except ValueError as exc:
+        # Cấu hình đích đẩy vô nghĩa. Chốt khởi động đã chặn, nhưng nếu tới
+        # được đây thì câu lỗi (kèm cách sửa) phải hiện nguyên, không nuốt.
+        return _muc("Kho / ERP", HONG, str(exc)[:300])
+    if la_adapter:
+        return await _kiem_erp_adapter()
+
     if (settings.erp_loai or "tep").strip().lower() == "tep":
         # Hợp lệ, nhưng KHÔNG được hiện ra như "Tốt" trống trơn: người vận
         # hành sẽ tưởng đã nối ERP trong khi đang đọc một file trên đĩa.
@@ -573,12 +582,114 @@ async def _kiem_erp() -> dict:
                 f"nguồn {nguon} · phản hồi {ms}ms", latency_ms=ms)
 
 
+async def _kiem_erp_adapter() -> dict:
+    """
+    Mục «Kho / ERP» ở chế độ ADAPTER: kho của hệ thống là chính, ERPNext nhận đơn.
+
+    BA MÀU, BA NGHĨA KHÁC NHAU
+    --------------------------
+    Ở adapter ERPNext không quyết định cửa hàng có bán được hay không — giá,
+    tồn và đơn đều ở kho của hệ thống. Nên:
+
+      Hỏng      chỉ khi PHẢI có người sửa cấu hình thì mới chạy được (thiếu
+                URL/khoá, khoá giải mã hỏng): không tự hồi, hàng chờ chỉ dài ra.
+      Cảnh báo  ERPNext không gọi được, mạch đang mở, hoặc đang tạm dừng:
+                đơn vẫn chốt bình thường và nằm trong hàng chờ đẩy.
+      Tốt       ERPNext trả lời.
+
+    Gắn «Hỏng» cho chuyện ERPNext chết tạm là đỏ oan cho một cửa hàng vẫn
+    đang phục vụ khách — cùng lý do mục «Khách chờ người» không bao giờ đỏ.
+    Hỏi sức khoẻ qua CỔNG GHI: cổng đọc ở chế độ này là tệp, lúc nào cũng sống.
+    """
+    from agent import cau_hinh_dong
+    from agent.erp import nha_may
+
+    nen = nha_may.NHAN_CHE_DO["adapter_erpnext"]
+    loi_csdl = cau_hinh_dong.loi_nhom("erp")
+    if loi_csdl:
+        return _muc("Kho / ERP", HONG,
+                    f"{nen} — nhưng cấu hình ERPNext đọc lỗi: {loi_csdl}"[:300])
+    t0 = time.perf_counter()
+    try:
+        cong = nha_may.cong_ghi()
+    except Exception as exc:  # noqa: BLE001
+        return _muc("Kho / ERP", HONG,
+                    f"{nen} — nhưng KHÔNG đẩy được đơn nào: {type(exc).__name__}: {exc}"[:300])
+    try:
+        song = await cong.suc_khoe()
+        tt = cong.trang_thai()
+    except Exception as exc:  # noqa: BLE001
+        song, tt = False, {"loi": f"{type(exc).__name__}: {exc}"[:120]}
+    ms = int((time.perf_counter() - t0) * 1000)
+
+    if not settings.erp_ghi_don:
+        return _muc("Kho / ERP", CANH_BAO,
+                    f"{nen} — nhưng ERP_GHI_DON đang TẮT (tạm dừng): đơn chốt xong "
+                    "KHÔNG được xếp hàng đẩy sang ERPNext. Bật ERP_GHI_DON=true để đẩy.",
+                    latency_ms=ms)
+    if tt.get("mach_mo") or not song:
+        vi = (f"ngắt mạch đang mở sau {tt.get('hong_lien_tiep')} lần hỏng"
+              if tt.get("mach_mo") else tt.get("loi") or f"không gọi được ({ms}ms)")
+        return _muc("Kho / ERP", CANH_BAO,
+                    f"{nen} — ERPNext hiện {vi}. Đơn vẫn chốt bình thường và nằm "
+                    "trong hàng chờ; hệ thống tự đẩy lại khi ERPNext trở lại.",
+                    latency_ms=ms)
+    return _muc("Kho / ERP", TOT, f"{nen} · ERPNext phản hồi {ms}ms", latency_ms=ms)
+
+
+async def _kiem_hang_cho_day_erp() -> dict:
+    """
+    Mục «Đơn chờ đồng bộ ERP» ở chế độ ADAPTER: đơn ERPNext KHÔNG NHẬN, và
+    đơn chờ đẩy quá lâu.
+
+    Cả hai đều CẢNH BÁO chứ không Hỏng: đơn vẫn nguyên, khách không bị ảnh
+    hưởng — thứ lệch là sổ bên ERPNext. Đếm cả khi ERP_GHI_DON tắt: tạm dừng
+    không làm những đơn đã không-nhận biến mất.
+    """
+    from agent.erp import hang_cho_day
+
+    ten = "Đơn chờ đồng bộ ERP"
+    try:
+        d = await hang_cho_day.dem()
+    except Exception as exc:  # noqa: BLE001
+        return _muc(ten, HONG, f"{type(exc).__name__}: {exc}"[:150])
+
+    y: list[str] = []
+    if d["khong_nhan"]:
+        y.append(f"{d['khong_nhan']} đơn ERPNext không nhận"
+                 f" ({', '.join(d['ma_khong_nhan'])}{'…' if d['khong_nhan'] > len(d['ma_khong_nhan']) else ''})"
+                 " — mở đơn, tab «Đồng bộ ERP» đọc lý do rồi «Đẩy lại sang ERPNext»")
+    if d["cho_day"] and d["cho_lau_nhat_phut"] >= hang_cho_day.NGUONG_CHO_LAU_PHUT:
+        y.append(f"{d['cho_day']} đơn chờ đẩy sang ERPNext, lâu nhất "
+                 f"{d['cho_lau_nhat_phut']} phút"
+                 + ("" if settings.erp_ghi_don else " (ERP_GHI_DON đang tắt)"))
+    if y:
+        return _muc(ten, CANH_BAO, "; ".join(y) + ". Đơn bên này vẫn nguyên.",
+                    so_don=d["khong_nhan"] + d["cho_day"], khong_nhan=d["khong_nhan"])
+    if d["cho_day"]:
+        return _muc(ten, TOT, f"{d['cho_day']} đơn đang chờ đẩy sang ERPNext",
+                    so_don=d["cho_day"])
+    return _muc(ten, TOT, "không đơn nào kẹt — ERPNext đã nhận hết đơn trong hàng chờ")
+
+
+async def _la_adapter_erpnext() -> bool:
+    from agent.erp import nha_may
+
+    try:
+        return nha_may.la_adapter_erpnext()
+    except ValueError:
+        # Mục «Kho / ERP» đã hiện câu lỗi cấu hình; mục này không lặp lại.
+        return False
+
+
 async def _kiem_don_ket_erp() -> dict:
     """Đơn kẹt `cho_dong_bo` quá lâu.
 
     `cho_dong_bo` nghĩa là khách đã được báo "đã ghi nhận, sẽ có người gọi".
     Nếu không ai gọi vì đơn kẹt thì đó là một lời hứa bị bỏ.
     """
+    if await _la_adapter_erpnext():
+        return await _kiem_hang_cho_day_erp()
     if not settings.erp_ghi_don:
         return _muc("Đơn chờ đồng bộ ERP", TOT,
                     "ERP_GHI_DON đang tắt — đơn không đi sang ERP")

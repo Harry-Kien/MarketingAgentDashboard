@@ -26,6 +26,19 @@ ROOT = Path(__file__).resolve().parents[3]
 TESTS = ROOT / "tests"
 
 
+def _moi_tep_test() -> list[Path]:
+    """Mọi tệp Python dưới `tests/`, ĐỆ QUY.
+
+    Hai phép canh bên dưới từng quét `TESTS.glob("*.py")` — chỉ gốc `tests/`. Từ khi
+    test dời vào `tests/unit/**` và `tests/integration/**` chúng soi đúng vài tệp
+    còn sót ở gốc và xanh mãi: phép canh không soi gì là xanh giả. Khẳng định số
+    lượng để lần dời thư mục sau không lặng lẽ làm rỗng nó lần nữa.
+    """
+    tep = sorted(TESTS.rglob("*.py"))
+    assert len(tep) > 100, f"chỉ thấy {len(tep)} tệp dưới tests/ — phép canh đang soi nhầm chỗ"
+    return tep
+
+
 def test_bien_moi_truong_luon_thang(monkeypatch):
     """
     Tự dò chỉ là lưới đỡ. Ai đã trỏ tay một CSDL thì phải được tôn trọng,
@@ -84,13 +97,13 @@ def test_khong_con_file_nao_tu_doc_bien_moi_truong():
     """
     cho_phep = {"conftest.py", "test_ci_co_postgres.py", "test_postgres_chay_o_may_local.py"}
     pham = []
-    for p in sorted(TESTS.glob("*.py")):
+    for p in _moi_tep_test():
         if p.name in cho_phep:
             continue
         s = p.read_text(encoding="utf-8")
         s = re.sub(r'""".*?"""', " ", s, flags=re.S)   # bỏ docstring
         if re.search(r'os\.getenv\(\s*"TEST_DATABASE_URL"', s):
-            pham.append(p.name)
+            pham.append(p.relative_to(ROOT).as_posix())
 
     assert not pham, (
         "còn file tự đọc TEST_DATABASE_URL: " + ", ".join(pham)
@@ -102,10 +115,10 @@ def test_khong_con_file_nao_tu_doc_bien_moi_truong():
 def test_cac_file_da_chuyen_deu_dem_vao_canh_bao():
     """Gọi `dia_chi_csdl_kiem_thu()` mà quên đếm thì cảnh báo báo thiếu."""
     thieu = []
-    for p in sorted(TESTS.glob("*.py")):
+    for p in _moi_tep_test():
         if p.name in {"conftest.py", "test_postgres_chay_o_may_local.py"}:
             continue
         s = p.read_text(encoding="utf-8")
         if "dia_chi_csdl_kiem_thu()" in s and "dem_bo_qua_integration()" not in s:
-            thieu.append(p.name)
+            thieu.append(p.relative_to(ROOT).as_posix())
     assert not thieu, "gọi dia_chi_csdl_kiem_thu nhưng không đếm: " + ", ".join(thieu)

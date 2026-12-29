@@ -1,6 +1,7 @@
 [
   "nen/00-gan-tab.js",
   "nen/01-nen.js",
+  "nen/01a-goi-lech.js",
   "nen/01b-dieu-huong.js",
   "van-hanh/02-van-hanh.js",
   "hoi-thoai/03-hoi-thoai.js",

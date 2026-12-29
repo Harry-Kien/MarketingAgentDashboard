@@ -4,6 +4,7 @@ Bộ điều phối nghiệp vụ vận chuyển: 4 chốt kiểm duyệt, xử 
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from contextvars import ContextVar
@@ -16,7 +17,7 @@ from agent.security.so_bi_mat import bang_nhau
 from agent import db
 from agent.config import settings
 from agent.operations import cong_viec
-from agent.commerce import cong_van_chuyen, kho
+from agent.commerce import chot_phi_van_chuyen, cong_van_chuyen, kho
 from agent.commerce.noi_dung_don import _items_tu_json
 from agent.shipping import doi_soat, hau_ky
 from agent.shipping.base import BaseShippingProvider
@@ -54,6 +55,8 @@ from agent.shipping.thu_ho import (  # noqa: F401
     tien_thu_ho,
 )
 
+
+logger = logging.getLogger(__name__)
 
 YEU_CAU_GIAO_HOP_LE = frozenset({"KHONGCHOXEMHANG", "CHOXEMHANGKHONGTHU", "CHOTHUHANG"})
 HANG_THAT = ("ghn", "ghtk")
@@ -2629,60 +2632,193 @@ async def _xu_ly_ma_trang_thai_la(
     }
 
 
+def _ly_do_khong_ap_su_kien_giao(
+    hien_tai: Mapping[str, Any], st_noi_bo: InternalShippingStatus, event_time: datetime,
+    *, ma_van_don_su_kien: str,
+) -> str:
+    """
+    Vì sao sự kiện của hãng KHÔNG được áp lên đơn luồng cũ; chuỗi rỗng = áp được.
+
+    HAI chốt, thiếu chốt nào cũng lùi mốc:
+
+      so giờ      bắt sự kiện cũ giữa hai trạng thái mà chiều nào cũng hợp lệ
+                  (giao hỏng -> giao lại): luật chuyển trạng thái không phân
+                  biệt được "giao lại" thật với một `delivering` phát lại.
+      luật chuyển bắt đúng ca so giờ MÙ: webhook không mang giờ đọc được thì
+                  giờ lui về lúc nhận — luôn mới nhất — và hãng phát lại có
+                  khi đóng dấu giờ mới. Bản trước chỉ so giờ, nên `delivering`
+                  tới trễ ghi đè `delivered`, vận đơn đã huỷ/đã hoàn bị mở lại.
+
+    Luật là `_cho_phep_chuyen_trang_thai_giao` — CÙNG hàm với đơn thương mại và
+    với đường tra cứu/đối soát của chính đơn luồng cũ. Một bảng thứ hai ở đây
+    là hai đường của cùng một đơn trả lời khác nhau cho cùng một sự kiện.
+    """
+    # Trước mọi phép xét khác: sự kiện mang mã vận đơn KHÁC mã đang gắn trên
+    # đơn là sự kiện của một kiện hàng khác (vận đơn cũ đã huỷ rồi tạo lại) —
+    # webhook tìm ra đơn này chỉ vì lui về mã đơn. Xét giờ hay luật chuyển cho
+    # nó là vô nghĩa: «đã giao» của kiện cũ là một bước chuyển hợp lệ.
+    ma_tren_don = str(hien_tai.get("ma_van_don") or "").strip()
+    ma_su_kien = str(ma_van_don_su_kien or "").strip()
+    if ma_tren_don and ma_su_kien and ma_tren_don != ma_su_kien:
+        return "waybill_mismatch"
+    moc_cu = hien_tai.get("cap_nhat_van_chuyen_luc")
+    if moc_cu is not None and event_time < moc_cu:
+        return "stale_timestamp"
+    hop_le, ly_do = _cho_phep_chuyen_trang_thai_giao(
+        hien_tai.get("trang_thai_giao_hang"), st_noi_bo,
+        da_lay_hang_hien_tai=bool(hien_tai.get("van_don_da_lay_hang")),
+    )
+    # Trùng trạng thái nhưng đơn CHƯA có mã vận đơn (tìm ra theo mã đơn): vẫn
+    # ghi để gắn mã — không có mã thì webhook sau của hãng không tìm ra đơn.
+    # Đòi sự kiện phải MANG mã: không thì lần phát lại nào cũng "áp được" mãi.
+    # `is None` khớp đúng `COALESCE(ma_van_don, $4)` của câu UPDATE bên dưới.
+    chua_co_ma = hien_tai.get("ma_van_don") is None
+    if hop_le or (ly_do == "duplicate" and chua_co_ma and bool(ma_su_kien)):
+        return ""
+    return ly_do
+
+
+async def _khi_su_kien_giao_bi_chan(
+    order: Mapping[str, Any], hien_tai: Mapping[str, Any] | None, ly_do: str, *,
+    st_noi_bo: InternalShippingStatus, event_time: datetime, provider_name: str,
+    ma_van_don: str,
+) -> None:
+    """Sự kiện không được áp: để lại nhật ký, và vẫn gọi người ở ca hàng thật đã tới tay khách."""
+    ma_don = str(order.get("ma_don") or "")
+    hien = hien_tai or {}
+    # Trùng / cũ / lùi mốc là chuyện thường ngày của webhook: INFO. Đơn biến
+    # mất hoặc câu ghi không trúng dòng nào thì KHÔNG thường: phải nổi lên.
+    muc = logging.WARNING if ly_do in ("missing_order", "khong_ghi_duoc") else logging.INFO
+    # Chỉ mã đơn, mã vận đơn, trạng thái và giờ. KHÔNG ghi mô tả của hãng: nó
+    # hay kèm tên, số điện thoại người nhận.
+    logger.log(
+        muc,
+        "Bỏ qua webhook vận chuyển đơn %s (vận đơn %s, hãng %s): %s — hãng báo %s lúc %s, "
+        "đơn đang %s (mốc %s)",
+        ma_don, ma_van_don or "chưa có", provider_name, ly_do, st_noi_bo.value,
+        event_time.isoformat(), hien.get("trang_thai_giao_hang") or "chưa có",
+        hien.get("cap_nhat_van_chuyen_luc"),
+    )
+    # Vận đơn đã huỷ/đã hoàn (đơn đã huỷ, tồn có thể đã cộng lại) mà hãng báo
+    # ĐÃ GIAO: mốc giữ nguyên, nhưng hàng thật đang ở nhà khách — người phải
+    # biết để thu tiền hoặc thu hồi. Chặn lùi mốc không được nuốt luôn lưới
+    # này; `_khi_da_giao` chống trùng việc theo mã vận đơn nên phát lại vô hại.
+    if (
+        st_noi_bo == InternalShippingStatus.DELIVERED
+        and ly_do in ("terminal_cancelled", "terminal_returned")
+        and str(hien.get("trang_thai") or "") == "da_huy"
+    ):
+        await _khi_da_giao({**order, "trang_thai": "da_huy"}, ma_don, ma_van_don, provider_name)
+
+
+# Số lượt đọc-xét-ghi trước khi coi là hỏng. Mỗi lượt trượt cần một tiến trình
+# KHÁC vừa đổi mốc giao của đúng đơn này trong vài mili-giây; ba lượt liên tiếp
+# là dấu hiệu có thứ ghi đè nhau, không phải webhook tới sát nhau.
+_SO_LUOT_GHI_MOC_GIAO = 3
+
+
 async def _cap_nhat_trang_thai_giao(
     *, st_noi_bo: InternalShippingStatus, order: dict[str, Any], event_time: datetime,
     event: WebhookEventResult, provider_name: str, da_lay_hang: bool,
 ) -> dict[str, Any] | None:
-    """Đổi trạng thái giao, CHỈ khi sự kiện mới hơn và khác. None = webhook lặp hoặc cũ."""
-    # Chỉ sự kiện mới hơn mới được đổi trạng thái. UPDATE nguyên tử cũng là
-    # chốt chống webhook lặp: không có dòng RETURNING thì không chạy các tác
-    # dụng phụ (nhắn khách, hoàn kho, tạo công việc) lần nữa.
-    updated = await db.fetchrow(
-        """
-        UPDATE orders
-        SET trang_thai_giao_hang = $1,
-            van_don_da_lay_hang = CASE
-                WHEN van_don_da_lay_hang IS TRUE OR $8 THEN TRUE
-                ELSE van_don_da_lay_hang END,
-            ma_van_don = COALESCE(ma_van_don, $4),
-            don_vi_van_chuyen = COALESCE(don_vi_van_chuyen, $7),
-            cap_nhat_van_chuyen_luc = $3,
-            lich_su_giao_hang = COALESCE(lich_su_giao_hang, '[]'::jsonb)
-                || jsonb_build_array(jsonb_build_object(
-                    'time', $3, 'status', $5::text, 'description', $6::text,
-                    'carrier', $7::text)),
-            erp_van_chuyen_trang_thai = CASE
-                WHEN erp_ma_don IS NOT NULL
-                 AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
-                    THEN 'pending'
-                ELSE erp_van_chuyen_trang_thai END,
-            erp_van_chuyen_thu_lai_luc = CASE
-                WHEN erp_ma_don IS NOT NULL
-                 AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
-                    THEN now()
-                ELSE erp_van_chuyen_thu_lai_luc END,
-            erp_van_chuyen_loi = CASE
-                WHEN erp_ma_don IS NOT NULL
-                 AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
-                    THEN NULL
-                ELSE erp_van_chuyen_loi END,
-            updated_at = now()
-        WHERE id = $2
-          AND $3 >= COALESCE(cap_nhat_van_chuyen_luc, '-infinity'::timestamptz)
-          AND (trang_thai_giao_hang IS DISTINCT FROM $1
-               OR ma_van_don IS NULL)
-        RETURNING *
-        """,
-        st_noi_bo.value,
-        order["id"],
-        event_time,
-        event.ma_van_don or None,
-        event.trang_thai_goc,
-        event.mo_ta[:300],
-        provider_name,
-        da_lay_hang,
+    """
+    Đổi trạng thái giao của đơn luồng cũ. None = không áp: trùng, cũ, hoặc lùi mốc.
+
+    Đọc mốc hiện tại -> xét bằng luật chung -> ghi KÈM điều kiện "mốc vẫn như
+    lúc đọc". Luật nằm ở Python nên không gói được vào một câu UPDATE; điều
+    kiện ấy giữ lại tính nguyên tử mà câu UPDATE cũ có: hai webhook của một
+    kiện tới cùng lúc thì chỉ một cái ghi được, cái kia đọc lại và thấy mình
+    trùng — nơi gọi không chạy tác dụng phụ (nhắn khách, hoàn kho, tạo công
+    việc) hai lần.
+    """
+    hien: dict[str, Any] | None = None
+    ly_do = "missing_order"
+    for _ in range(_SO_LUOT_GHI_MOC_GIAO):
+        truoc = hien
+        hien = await db.fetchrow(
+            "SELECT trang_thai, trang_thai_giao_hang, van_don_da_lay_hang, ma_van_don, "
+            "cap_nhat_van_chuyen_luc FROM orders WHERE id = $1",
+            order["id"],
+        )
+        if hien is None:
+            ly_do = "missing_order"
+            break
+        if truoc is not None and hien == truoc:
+            # Không ai chen vào mà câu ghi vẫn không trúng dòng nào.
+            ly_do = "khong_ghi_duoc"
+            break
+        ly_do = _ly_do_khong_ap_su_kien_giao(
+            hien, st_noi_bo, event_time,
+            ma_van_don_su_kien=str(event.ma_van_don or ""),
+        )
+        if ly_do:
+            break
+        updated = await db.fetchrow(
+            """
+            UPDATE orders
+            SET trang_thai_giao_hang = $1,
+                van_don_da_lay_hang = CASE
+                    WHEN van_don_da_lay_hang IS TRUE OR $8 THEN TRUE
+                    ELSE van_don_da_lay_hang END,
+                ma_van_don = COALESCE(ma_van_don, $4),
+                don_vi_van_chuyen = COALESCE(don_vi_van_chuyen, $7),
+                cap_nhat_van_chuyen_luc = $3::timestamptz,
+                lich_su_giao_hang = COALESCE(lich_su_giao_hang, '[]'::jsonb)
+                    || jsonb_build_array(jsonb_build_object(
+                        'time', $3::timestamptz, 'status', $5::text,
+                        'description', $6::text,
+                        'carrier', $7::text)),
+                erp_van_chuyen_trang_thai = CASE
+                    WHEN erp_ma_don IS NOT NULL
+                     AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
+                        THEN 'pending'
+                    ELSE erp_van_chuyen_trang_thai END,
+                erp_van_chuyen_thu_lai_luc = CASE
+                    WHEN erp_ma_don IS NOT NULL
+                     AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
+                        THEN now()
+                    ELSE erp_van_chuyen_thu_lai_luc END,
+                erp_van_chuyen_loi = CASE
+                    WHEN erp_ma_don IS NOT NULL
+                     AND erp_van_chuyen_trang_thai <> 'skipped_cancelled'
+                        THEN NULL
+                    ELSE erp_van_chuyen_loi END,
+                updated_at = now()
+            WHERE id = $2
+              AND trang_thai_giao_hang IS NOT DISTINCT FROM $9
+              AND cap_nhat_van_chuyen_luc IS NOT DISTINCT FROM $10
+              AND van_don_da_lay_hang IS NOT DISTINCT FROM $11
+              AND ma_van_don IS NOT DISTINCT FROM $12
+            RETURNING *
+            """,
+            st_noi_bo.value,
+            order["id"],
+            event_time,
+            event.ma_van_don or None,
+            event.trang_thai_goc,
+            event.mo_ta[:300],
+            provider_name,
+            da_lay_hang,
+            hien.get("trang_thai_giao_hang"),
+            hien.get("cap_nhat_van_chuyen_luc"),
+            hien.get("van_don_da_lay_hang"),
+            hien.get("ma_van_don"),
+        )
+        if updated is not None:
+            return updated
+    else:
+        # Nuốt ở đây là mất một mốc giao THẬT mà không ai biết. Nổ để hãng nhận
+        # mã lỗi và phát lại; sổ webhook ghi lần hỏng này.
+        raise RuntimeError(
+            f"Không ghi được mốc giao {st_noi_bo.value} cho đơn {order.get('ma_don')}: "
+            f"mốc bị tiến trình khác đổi {_SO_LUOT_GHI_MOC_GIAO} lượt liên tiếp"
+        )
+    await _khi_su_kien_giao_bi_chan(
+        order, hien, ly_do, st_noi_bo=st_noi_bo, event_time=event_time,
+        provider_name=provider_name,
+        ma_van_don=str(order.get("ma_van_don") or event.ma_van_don or "").strip(),
     )
-    return updated
+    return None
 
 
 async def _dong_yeu_cau_tao_van_don(ma_van_don: str, order: dict[str, Any]) -> None:
@@ -3174,6 +3310,22 @@ async def xu_ly_webhook_van_chuyen(
 
     da_lay_hang = st_noi_bo in TRANG_THAI_DA_LAY_HANG
 
+    # Cùng chốt với đơn thương mại (`_xu_ly_webhook_don_thuong_mai`): đơn được
+    # tìm ra theo MÃ ĐƠN mà sự kiện mang mã vận đơn khác mã đang gắn thì đó là
+    # kiện khác. Trả lời riêng ở đây để nhật ký nói đúng lý do; phép xét trong
+    # `_cap_nhat_trang_thai_giao` vẫn lặp lại trên dòng đọc mới nhất.
+    ma_vd_su_kien = str(event.ma_van_don or "").strip()
+    ma_vd_tren_don = str(order.get("ma_van_don") or "").strip()
+    if ma_vd_tren_don and ma_vd_su_kien and ma_vd_tren_don != ma_vd_su_kien:
+        await db.log_event(
+            "shipping.webhook_ignored", ref_id=order["id"],
+            ma_don=ma_don, ma_van_don=ma_vd_su_kien, ly_do="waybill_mismatch",
+        )
+        return {
+            "ok": True, "ignored": True, "ly_do": "waybill_mismatch",
+            "note": "Mã vận đơn trong webhook không khớp vận đơn gắn trên đơn hàng",
+        }
+
     updated = await _cap_nhat_trang_thai_giao(
         st_noi_bo=st_noi_bo, order=order, event_time=event_time, event=event,
         provider_name=provider_name, da_lay_hang=da_lay_hang,
@@ -3256,3 +3408,32 @@ async def _huy_van_don_o_hang_cho_thuong_mai(**tham_so: Any) -> dict[str, Any]:
 # Vận chuyển đứng trên thương mại; thương mại gọi ngược lên qua điểm đăng ký này
 # thay vì nhập mô-đun này (vòng phụ thuộc). Xem `agent/commerce/cong_van_chuyen.py`.
 cong_van_chuyen.dang_ky_huy_van_don_o_hang(_huy_van_don_o_hang_cho_thuong_mai)
+
+
+async def _doc_cau_hinh_cho_chot_phi() -> dict[str, Any]:
+    """
+    Đọc `cau_hinh_van_chuyen_hien_tai` qua tên mô-đun lúc GỌI, cùng lý do với hàm huỷ vận đơn ở trên.
+
+    Thêm một bước mà bản cho form không có: NÉM khi cấu hình vận chuyển trong
+    CSDL đọc/giải mã hỏng. Bản cho form đồng bộ với `nem_loi=False` (form không
+    được nổ), nên lúc cấu hình hỏng nó trả «chưa kích hoạt hãng» — với chốt phí
+    câu đó nghĩa là «không có gì để đối chiếu», tức phí tự khai đi qua đúng
+    lúc cấu hình hỏng. Ném ở đây thì chốt trả 503 (hỏng-đóng).
+    """
+    from agent import cau_hinh_dong
+
+    cau_hinh = await cau_hinh_van_chuyen_hien_tai()
+    cau_hinh_dong.kiem_loi(nhom="van_chuyen")
+    return cau_hinh
+
+
+async def _tinh_phi_cho_chot_phi(**tham_so: Any) -> dict[str, Any]:
+    return await tinh_phi_van_chuyen(**tham_so)
+
+
+# Báo giá (thương mại) phải hỏi lại hãng để kiểm phí ship người gọi gửi lên; cũng đi qua điểm đăng ký
+# vì cùng vòng phụ thuộc. Xem `agent/commerce/chot_phi_van_chuyen.py`.
+chot_phi_van_chuyen.dang_ky_cong_phi_van_chuyen(
+    doc_cau_hinh=_doc_cau_hinh_cho_chot_phi,
+    tinh_phi=_tinh_phi_cho_chot_phi,
+)

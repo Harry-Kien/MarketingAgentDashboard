@@ -232,9 +232,11 @@ async def bang_chung_sua_don(ma_don: str, conversation_id: Any) -> dict:
     if don.get("erp_ma_don"):
         from agent.erp import nha_may
 
+        # Cổng GHI: ở chế độ adapter Sales Order nằm bên ERPNext trong khi
+        # cổng đọc là tệp (không có `doc_don`). Ngoài adapter hai cổng là một.
         try:
-            await nha_may.dong_bo_neu_can()
-            erp = await nha_may.cong().doc_don(don["erp_ma_don"])
+            await nha_may.dong_bo_ghi_neu_can()
+            erp = await nha_may.cong_ghi().doc_don(don["erp_ma_don"])
         except Exception as exc:
             raise LoiThaoTacDon(503, "Chưa xác minh được ERP; chưa sửa đơn, cần đối soát.") from exc
         if (not erp or erp.get("name") != don["erp_ma_don"]
@@ -406,8 +408,8 @@ async def kiem_tra_bang_chung_thu_cong(dx: dict, *, ma_tham_chieu: str = "") -> 
         from agent.erp import nha_may
 
         try:
-            await nha_may.dong_bo_neu_can()
-            erp_hien = await nha_may.cong().doc_don(don["erp_ma_don"])
+            await nha_may.dong_bo_ghi_neu_can()
+            erp_hien = await nha_may.cong_ghi().doc_don(don["erp_ma_don"])
         except Exception as exc:
             raise LoiThaoTacDon(
                 503,
@@ -553,6 +555,27 @@ async def _tra_kho_hoac_giao_viec_kiem(
     return so_dong, can_kiem_kho
 
 
+async def _go_hang_cho_day_erp(oid: UUID) -> bool:
+    """
+    Chế độ adapter: gỡ đơn vừa huỷ khỏi hàng chờ đẩy sang ERPNext. Trả `True`
+    khi ERPNext CÓ THỂ đã có Sales Order — khi ấy người phải tra theo `po_no`,
+    đúng như đơn bị huỷ lúc `cho_dong_bo` ở luồng cũ. Luật «có thể» nằm ở
+    `hang_cho_day.co_the_da_sang`. Ngoài adapter: không làm gì, không một
+    truy vấn.
+
+    Không bao giờ ném: huỷ đơn là việc của khách và của kho, một cấu hình ERP
+    vô nghĩa (đã bị chặn lúc khởi động) không được biến nó thành lỗi 500.
+    """
+    from agent.erp import hang_cho_day, nha_may
+
+    try:
+        if not nha_may.la_adapter_erpnext():
+            return False
+    except ValueError:
+        return False
+    return hang_cho_day.co_the_da_sang(await hang_cho_day.go_khi_huy(oid))
+
+
 async def _nhac_huy_tay_ben_erp(
     *, don: dict[str, Any], ma_don: str, cu: str, kq: dict, actor: str, oid: UUID,
     ma_vd_sau: str, ghi_nhat_ky: bool = True,
@@ -568,6 +591,7 @@ async def _nhac_huy_tay_ben_erp(
 
     # Huỷ ở đây KHÔNG huỷ bên ERP. Nói thẳng lúc bấm và tạo việc chống trùng
     # để nhân viên xử lý chứng từ bên ERPNext.
+    cho_day_co_the_da_sang = await _go_hang_cho_day_erp(oid)
     ben = []
     if don.get("erp_ma_don"):
         ben.append(f"ERP (đơn {don['erp_ma_don']})")
@@ -582,7 +606,7 @@ async def _nhac_huy_tay_ben_erp(
             conversation_id=don.get("conversation_id"),
             uu_tien="cao",
         )
-    elif cu == "cho_dong_bo":
+    elif cu == "cho_dong_bo" or cho_day_co_the_da_sang:
         ben.append(
             f"ERP (đơn đang chờ đồng bộ — tra ERP theo mã {ma_don}, có thì huỷ)"
         )

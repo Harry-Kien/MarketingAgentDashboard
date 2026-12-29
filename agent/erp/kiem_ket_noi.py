@@ -147,8 +147,18 @@ async def kiem_tat_ca() -> dict:
     Ném ra ngoài thì endpoint trả 500 và người vận hành nhận một trang lỗi
     thay vì biết mình cấu hình thiếu chỗ nào.
     """
+    from agent.erp import nha_may
+
     loai = (settings.erp_loai or "tep").strip().lower()
     muc: list[dict] = []
+
+    try:
+        la_adapter = nha_may.la_adapter_erpnext()
+    except ValueError as exc:
+        muc.append(_muc("Cấu hình", CHAN, str(exc)))
+        return _bao_cao(loai, muc)
+    if la_adapter:
+        return await _kiem_adapter_erpnext(loai)
 
     if loai == "tep":
         muc.append(_muc(
@@ -157,8 +167,6 @@ async def kiem_tat_ca() -> dict:
             "Đặt ERP_LOAI=erpnext hoặc odoo trong .env rồi khởi động lại",
         ))
         return _bao_cao(loai, muc)
-
-    from agent.erp import nha_may
 
     try:
         await nha_may.dong_bo_neu_can()
@@ -287,12 +295,110 @@ async def kiem_tat_ca() -> dict:
     return _bao_cao(loai, muc)
 
 
-def _bao_cao(loai: str, muc: list[dict]) -> dict:
+async def _kiem_adapter_erpnext(loai: str) -> dict:
+    """
+    Bộ kiểm của chế độ ADAPTER: kho của hệ thống là chính, ERPNext nhận đơn.
+
+    Khác hẳn bộ kiểm «nguồn duy nhất»: ở đây ERPNext không cấp giá hay tồn,
+    nên không kiểm bảng giá, kho hay độ trễ đọc. Thứ đáng kiểm là: có GHI tới
+    được không, công tắc có bật không, và mã hàng của hệ thống đã có Item bên
+    ERPNext chưa — vì hệ thống KHÔNG tự đẩy sản phẩm sang, thiếu Item là lý
+    do số một khiến ERPNext từ chối đơn.
+
+    Vẫn CHỈ ĐỌC như cả mô-đun: xác thực và liệt kê Item, không tạo gì.
+    """
+    from agent import cau_hinh_dong
+    from agent.erp import nha_may
+
+    nhan = nha_may.NHAN_CHE_DO["adapter_erpnext"]
+    muc: list[dict] = [_muc(
+        "Chế độ", TOT,
+        f"{nhan} — giá, tồn và danh mục đọc từ kho của hệ thống, KHÔNG từ ERPNext",
+    )]
+    try:
+        await nha_may.dong_bo_ghi_neu_can()
+        # Soi đúng CỔNG GHI đang phục vụ, không dựng nguồn mới — cùng lý do
+        # `kiem_tat_ca` soi `nha_may.cong()` (xem chú thích dài ở đó).
+        nguon = nha_may.cong_ghi().nguon
+    except Exception as exc:  # noqa: BLE001 — thiếu URL/khoá thì nói thiếu gì, không 500
+        muc.append(_muc("Cấu hình", CHAN, f"{exc}"[:300],
+                        "Điền ERPNEXT_URL / API_KEY / API_SECRET, ERP_MA_KHO và "
+                        "ERP_PRICELIST ở màn Kết nối"))
+        return _bao_cao(loai, muc, che_do="adapter_erpnext")
+    muc.append(_muc("Nguồn", TOT,
+                    f"{nguon.ten} → {cau_hinh_dong.lay('ERPNEXT_URL') or '(chưa đặt URL)'}"))
+
+    try:
+        song, tre = await _do(nguon.suc_khoe)
+    except Exception as exc:  # noqa: BLE001
+        song, tre = False, 0.0
+        muc.append(_muc("Kết nối", CHAN, f"{type(exc).__name__}: {exc}"[:150]))
+    else:
+        if song:
+            muc.append(_muc("Kết nối", TOT, f"xác thực OK, {tre:.0f}ms", latency_ms=int(tre)))
+        else:
+            muc.append(_muc(
+                "Kết nối", CHAN, f"không xác thực được ({tre:.0f}ms)",
+                "Kiểm ERPNEXT_URL / API_KEY / API_SECRET. Đơn vẫn chốt bình thường ở "
+                "hệ thống và nằm trong hàng chờ đẩy cho tới khi nối được",
+            ))
+
+    if settings.erp_ghi_don:
+        muc.append(_muc("Đẩy đơn", TOT, "ERP_GHI_DON đang bật — đơn chốt xong được xếp hàng đẩy"))
+    else:
+        muc.append(_muc(
+            "Đẩy đơn", CANH_BAO,
+            "ERP_GHI_DON đang TẮT (tạm dừng) — đơn chốt xong KHÔNG sang ERPNext",
+            "Đặt ERP_GHI_DON=true. Đơn chốt trong lúc tạm dừng không tự vào hàng chờ",
+        ))
+    if song:
+        await _kiem_ma_hang_ben_erpnext(nguon, muc)
+    return _bao_cao(loai, muc, che_do="adapter_erpnext")
+
+
+async def _kiem_ma_hang_ben_erpnext(nguon: Any, muc: list[dict]) -> None:
+    """Mã hàng của hệ thống đã có Item bên ERPNext chưa (item_code phải TRÙNG mã)."""
+    from agent.erp.tep import NguonTep
+
+    ten = "Mã hàng bên ERPNext"
+    try:
+        noi_bo = [sp.ma for sp in await NguonTep().danh_sach_san_pham()]
+        ben_erp = {sp.ma for sp in await nguon.danh_sach_san_pham()}
+    except Exception as exc:  # noqa: BLE001
+        muc.append(_muc(ten, CANH_BAO,
+                        f"chưa đối chiếu được: {type(exc).__name__}: {exc}"[:150],
+                        "Tài khoản API cần quyền đọc Item"))
+        return
+    thieu = [m for m in noi_bo if m not in ben_erp]
+    if not noi_bo:
+        muc.append(_muc(ten, CANH_BAO, "danh mục của hệ thống rỗng, chưa đối chiếu được"))
+    elif not thieu:
+        muc.append(_muc(ten, TOT, f"{len(noi_bo)}/{len(noi_bo)} mã hàng đã có Item bên ERPNext"))
+    else:
+        muc.append(_muc(
+            ten, CANH_BAO,
+            f"{len(thieu)}/{len(noi_bo)} mã hàng CHƯA có Item bán được bên ERPNext: "
+            + ", ".join(thieu[:8]) + ("…" if len(thieu) > 8 else ""),
+            "Đơn có mã này sẽ bị ERPNext từ chối (đơn bên này vẫn nguyên, chờ «Đẩy "
+            "lại»). Tạo Item bên ERPNext với item_code TRÙNG mã hàng — hệ thống "
+            "không tự đẩy sản phẩm sang",
+        ))
+
+
+def _bao_cao(loai: str, muc: list[dict], *, che_do: str = "") -> dict:
     from agent import cau_hinh_dong
 
     co_chan = any(m["trang_thai"] == CHAN for m in muc)
     co_canh = any(m["trang_thai"] == CANH_BAO for m in muc)
+    them: dict = {}
+    if che_do:
+        # Chỉ có ở chế độ adapter: giao diện dựa vào đây để KHÔNG gọi báo cáo
+        # này là «sẵn sàng ĐỌC» — ở adapter ERPNext không được đọc giá/tồn.
+        from agent.erp import nha_may
+
+        them = {"che_do": che_do, "che_do_nhan": nha_may.NHAN_CHE_DO.get(che_do, che_do)}
     return {
+        **them,
         "erp_loai": loai,
         "ghi_don": bool(settings.erp_ghi_don),
         "ma_kho": cau_hinh_dong.lay("ERP_MA_KHO") or "",

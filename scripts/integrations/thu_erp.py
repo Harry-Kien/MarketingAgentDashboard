@@ -50,8 +50,12 @@ async def chay() -> int:
     bc = await kiem_ket_noi.kiem_tat_ca()
 
     print("─" * 66)
+    la_adapter = bc.get("che_do") == "adapter_erpnext"
     print(f"Thử kết nối kho/ERP — ERP_LOAI={bc['erp_loai']} · "
           f"ghi đơn {'BẬT' if bc['ghi_don'] else 'tắt'}")
+    if la_adapter:
+        # Không có dòng này thì «ERP_LOAI=tep» ở trên đọc như «chưa nối gì».
+        print(f"Chế độ: {bc.get('che_do_nhan')} (ERP_DICH_DAY_DON=erpnext)")
     print("─" * 66)
 
     for m in bc["muc"]:
@@ -62,6 +66,12 @@ async def chay() -> int:
             print(f"             └─ {m['goi_y']}")
 
     print("─" * 66)
+    if bc["san_sang"] and la_adapter:
+        # Ở adapter ERPNext không cấp giá/tồn: «sẵn sàng ĐỌC» là nói sai việc.
+        print("SẴN SÀNG nhận đơn. Còn dòng cảnh báo «Mã hàng bên ERPNext» thì tạo")
+        print("Item cho đủ trước; rồi đặt ERP_GHI_DON=true và mở ERPNext xem tận")
+        print("mắt Sales Order ĐẦU TIÊN.")
+        return 0
     if bc["san_sang"]:
         print("SẴN SÀNG đọc. Muốn đẩy đơn sang ERP thì đặt ERP_GHI_DON=true,")
         print("và mở ERP xem tận mắt đơn ĐẦU TIÊN trước khi để nó chạy.")

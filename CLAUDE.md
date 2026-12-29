@@ -188,10 +188,30 @@ test tự động và đã chạy trong Docker sau Caddy trên máy phát triể
 nhưng CHƯA nhận webhook thật của Meta / Zalo và CHƯA chạy với TLS thật.
 
 JavaScript của dashboard viết ở `dashboard/src/`, chia nhóm chức năng theo
-`docs/cau-truc-thu-muc.md`. Thứ tự nối khai trong `dashboard/nguon.json`.
-`dashboard/app.js` là tệp **sinh ra** — nối nguyên văn, trình
-duyệt nhận đúng byte đó. Sửa ở `src/` rồi đóng gói; sửa thẳng `app.js` là
-lần đóng gói sau xoá mất (có test canh cả hai chiều):
+`docs/cau-truc-thu-muc.md`, và đóng thành **hai gói** — mỗi gói một danh sách
+thứ tự nối, một trang gốc riêng:
+
+| Gói (tệp **sinh ra**) | Thứ tự nối | Trang gốc nạp nó | Dùng khi |
+|---|---|---|---|
+| `dashboard/app.js` | `dashboard/nguon.json` | `index.html` | mặc định — kho Postgres |
+| `dashboard/app-erpnext.js` | `dashboard/nguon-erpnext.json` | `index-erpnext.html` | cửa hàng dùng ERPNext |
+
+Hai gói chỉ khác bộ mã Đơn / Kho: `src/thuong-mai/05*.js` cho gói mặc định,
+`src/thuong-mai-erpnext/` (thêm màn Vận chuyển) cho gói ERPNext. Hai bộ khai
+trùng tên hàm toàn cục nên không nối chung được; mọi tệp còn lại phải có mặt
+ở CẢ HAI danh sách, cùng thứ tự — lệch là bộ đóng gói từ chối. Hai trang gốc
+cũng vậy: ngoài các cặp mốc `@thuong-mai:mo` … `@thuong-mai:dong` chúng phải
+giống nhau từng byte, sửa phần chung ở trang này thì sửa y hệt ở trang kia.
+
+Máy chủ chọn trang gốc ở **từng yêu cầu** theo chế độ kho (`ERP_LOAI=erpnext`
+— `agent/giao_dien.py`, cùng cái chốt mở/khoá bộ route ERPNext); mỗi trang tự
+nạp đúng gói của nó. Tab mở sẵn từ trước khi chế độ đổi thì không ai chọn lại
+hộ: `/api/toi` báo gói đúng, tab so rồi hiện dải «Tải lại»
+(`dashboard/src/nen/01a-goi-lech.js`).
+
+Cả hai gói đều nối nguyên văn, trình duyệt nhận đúng byte đó. Sửa ở `src/` rồi
+đóng gói — một lệnh ghi lại cả hai; sửa thẳng `app.js` hay `app-erpnext.js` là
+lần đóng gói sau xoá mất (có test canh cả hai chiều, cho cả hai gói):
 
 ```bash
 python -m scripts.development.dong_goi_dashboard

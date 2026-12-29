@@ -639,6 +639,38 @@ function _donKiemTraHopLePhiShip() {
   return "";
 }
 
+/* Máy chủ từ chối báo giá vì phí gửi lên lệch phí nó tự hỏi lại hãng (phí từ đề xuất AI, hoặc
+ * giá trên form đã cũ so với ERPNext nên hãng tính bảo hiểm khác). Bấm «Tính lại phí» ở đây vô
+ * ích: form gửi lại đúng tham số cũ và nhận lại đúng số cũ — người dùng kẹt trong vòng lặp. Nên
+ * nhận luôn số hãng vừa tính, HIỆN cả hai số, và để người dùng tự bấm tính tổng tiền lại.
+ * Rẽ theo MÃ lỗi, không theo câu chữ. Trả chuỗi rỗng nếu không phải lỗi này. */
+function _donNhanPhiHangTuLoiBaoGia(err) {
+  const ct = (err && typeof err.chi_tiet === "object" && err.chi_tiet) ? err.chi_tiet : {};
+  if (String(ct.ma_loi || "") !== "SHIPPING_FEE_NOT_CARRIER_CALCULATED") return "";
+  const them = (ct.chi_tiet && typeof ct.chi_tiet === "object") ? ct.chi_tiet : {};
+  const phiHang = them.phi_hang_tinh_vnd;
+  if (!Number.isInteger(phiHang) || phiHang < 0) return "";
+  const phiCu = donForm.shippingFeeVnd;
+  donForm.shippingFeeVnd = phiHang;
+  donForm.nhapPhiThuCong = false;
+  donForm.phiShipNguon = "api";
+  donForm.phiShipCanTinhLai = false;
+  donForm.phiShipLoi = "";
+  donForm.phiShipKetQua = {
+    hang: them.don_vi || "",
+    ten_hang: them.don_vi ? String(them.don_vi).toUpperCase() : "",
+    phi_van_chuyen_vnd: phiHang,
+    khoi_luong_gram: 0,
+    ngay_du_kien_giao: null,
+    van_tay: _donVanTayPhiShip(),
+  };
+  // Báo giá cũ (nếu còn) được tính với phí cũ: không được dùng nó để lưu đơn với phí vừa đổi.
+  _donHuyHieuLucQuote(true);
+  const cu = phiCu == null ? "chưa có" : vnd0(phiCu);
+  return `Phí vận chuyển trên form (${cu}) không khớp phí hãng tính cho địa chỉ và sản phẩm này. `
+    + `Đã cập nhật theo hãng: ${vnd0(phiHang)}. Vui lòng kiểm tra rồi bấm «Tính tổng tiền & ưu đãi» lại.`;
+}
+
 async function _donTinhBaoGia() {
   if (donForm.dangTinhQuote || donForm.dangGui) return;
   donForm.loi = "";
@@ -684,6 +716,10 @@ async function _donTinhBaoGia() {
       if (donForm.conversationId) body.conversation_id = donForm.conversationId;
       if (donForm.contactId) body.contact_id = donForm.contactId;
     }
+    // Máy chủ tự hỏi lại hãng bằng địa chỉ này để kiểm phí vận chuyển gửi lên; thiếu thì người
+    // không có ngoại lệ nhập phí tay bị từ chối báo giá.
+    const dcBaoGia = String(donForm.khachDiaChi || "").trim();
+    if (dcBaoGia) body.khach_dia_chi = dcBaoGia;
 
     const kq = await api("/don-hang-thuong-mai/bao-gia", {
       method: "POST",
@@ -700,7 +736,7 @@ async function _donTinhBaoGia() {
     toast("Đã kiểm tra giá, ưu đãi và tồn kho thành công.");
   } catch (err) {
     const pt = window.spPhanTichLoiERP ? window.spPhanTichLoiERP(err) : { thongDiep: err?.message || "Không tính được tổng tiền đơn hàng." };
-    donForm.loi = pt.thongDiep;
+    donForm.loi = _donNhanPhiHangTuLoiBaoGia(err) || pt.thongDiep;
   } finally {
     donForm.dangTinhQuote = false;
     _donVeGiaoDienHienHanh();

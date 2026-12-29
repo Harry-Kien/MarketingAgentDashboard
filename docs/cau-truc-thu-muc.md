@@ -45,15 +45,19 @@ MarketingAgentDashboard/
 │   │   ├── hoi-thoai/          # Inbox, trả lời nhanh, trách nhiệm, căn cứ AI
 │   │   ├── khach-hang/         # Customer 360 và quyền dữ liệu cá nhân
 │   │   ├── thuong-mai/         # Đơn, kho, sản phẩm, giá, khuyến mãi
+│   │   ├── thuong-mai-erpnext/ # Đơn, kho, vận chuyển — chỉ vào gói ERPNext
 │   │   ├── ai/                 # Cấu hình AI, tri thức, kỹ năng, ủy quyền
 │   │   ├── ket-noi/            # Tài khoản kênh và tích hợp ngoài
 │   │   ├── van-hanh/           # Ca trực, công việc, phân tích, thông báo
 │   │   ├── quan-tri/           # Nhân sự, quyền, lịch ca, media, nhật ký
 │   │   └── cai-dat/            # Thẻ phân loại, tự động hóa, SLA
-│   ├── nguon.json              # Danh sách nguồn theo đúng thứ tự nối
-│   ├── app.js                  # Bundle sinh tự động
-│   ├── app.css                 # Design system và kiểu giao diện hiện có
-│   └── index.html              # Khung dashboard, gọi handler toàn cục
+│   ├── nguon.json              # Thứ tự nối của gói mặc định (kho Postgres)
+│   ├── nguon-erpnext.json      # Thứ tự nối của gói ERPNext
+│   ├── app.js                  # Bundle sinh tự động từ nguon.json
+│   ├── app-erpnext.js          # Bundle sinh tự động từ nguon-erpnext.json
+│   ├── app.css                 # Design system và kiểu giao diện, chung hai gói
+│   ├── index.html              # Khung dashboard mặc định, nạp app.js
+│   └── index-erpnext.html      # Khung dashboard ERPNext, nạp app-erpnext.js
 ├── connectors/zalo-personal-sidecar/
 │   ├── src/                    # Tiến trình Node, phiên Zalo và callback
 │   └── test/                   # Kiểm thử Node độc lập
@@ -101,7 +105,32 @@ MarketingAgentDashboard/
 
 Giữ các tên tệp nguồn cũ khi di chuyển để tra lịch sử Git và đối chiếu hồ sơ
 audit dễ hơn. Các số đầu tên tệp là dấu vết thứ tự cũ; **thứ tự hiện tại lấy
-từ `dashboard/nguon.json`**, không lấy từ tên thư mục.
+từ `dashboard/nguon.json` và `dashboard/nguon-erpnext.json`**, không lấy từ
+tên thư mục.
+
+## Hai gói giao diện
+
+Dashboard đóng thành hai gói, mỗi gói đi với một trang gốc:
+
+| Gói | Thứ tự nối | Trang gốc | Dùng khi |
+|---|---|---|---|
+| `dashboard/app.js` | `dashboard/nguon.json` | `dashboard/index.html` | mặc định, kho Postgres |
+| `dashboard/app-erpnext.js` | `dashboard/nguon-erpnext.json` | `dashboard/index-erpnext.html` | cửa hàng dùng ERPNext |
+
+- Tệp riêng của gói mặc định: `dashboard/src/thuong-mai/05*.js`. Tệp riêng của
+  gói ERPNext: mọi tệp trong `dashboard/src/thuong-mai-erpnext/`. Hai bộ khai
+  trùng tên hàm toàn cục nên không bao giờ nằm chung một danh sách.
+- Mọi tệp khác thuộc cả hai gói và phải đứng cùng thứ tự ở hai danh sách.
+- Hai trang gốc giống nhau từng byte ngoài các cặp mốc
+  `<!-- @thuong-mai:mo <tên> -->` … `<!-- @thuong-mai:dong <tên> -->`; sửa phần
+  chung ở trang này thì sửa y hệt ở trang kia
+  (`tests/unit/dashboard/test_hai_bien_the_giao_dien.py`).
+- Máy chủ chọn trang gốc theo chế độ kho ở từng yêu cầu (`agent/giao_dien.py`,
+  gọi từ `_GiaoDienLuonHoiLai` trong `agent/main.py`); mỗi trang tự nạp gói của
+  nó bằng tên riêng. `/api/toi` trả `goi_giao_dien` để tab mở từ trước khi chế
+  độ đổi tự nhắc tải lại (`dashboard/src/nen/01a-goi-lech.js`).
+- Mã dùng chung cần biết mình ở gói nào thì hỏi theo năng lực
+  (`typeof hamCanGoi === "function"`) hoặc `dangChayGoiErpnext()`.
 
 ## Ranh giới giữa các tầng
 
@@ -131,8 +160,9 @@ canh từng điều dưới đây:
 ## Thêm hoặc di chuyển mã dashboard
 
 1. Chọn nhóm chức năng, đặt tệp trong nhóm đó.
-2. Thêm hoặc đổi đường dẫn tương đối với `dashboard/src/` trong `nguon.json`;
-   đặt đúng vị trí phụ thuộc. Sổ `GAN_TAB` phải được nối đầu tiên.
+2. Thêm hoặc đổi đường dẫn tương đối với `dashboard/src/` trong `nguon.json`
+   **và** `nguon-erpnext.json` (tệp riêng của một gói thì chỉ danh sách của gói
+   ấy); đặt đúng vị trí phụ thuộc. Sổ `GAN_TAB` phải được nối đầu tiên.
 3. Dùng `rg` tìm tham chiếu đang dùng trong test và bộ sinh tài liệu.
 4. Chạy bằng Python của môi trường ảo:
 
@@ -142,8 +172,11 @@ canh từng điều dưới đây:
 .\.venv\Scripts\python.exe -m pytest tests/unit/dashboard/test_dong_goi_dashboard.py tests/unit/dashboard/test_javascript_chay_duoc.py tests/unit/dashboard/test_nut_chet.py -q
 ```
 
-Bộ đóng gói báo lỗi khi tệp thiếu, bị khai trùng, nằm ngoài thư mục nguồn
-hoặc chưa có trong danh sách. Tệp `.js` mới không được âm thầm bỏ khỏi bundle.
+Một lệnh ghi lại cả `app.js` lẫn `app-erpnext.js`; sửa tay tệp nào cũng bị lần
+đóng gói sau ghi đè. Bộ đóng gói báo lỗi khi tệp thiếu, bị khai trùng, nằm
+ngoài thư mục nguồn, chưa có trong danh sách, nằm nhầm gói, hoặc khi phần dùng
+chung của hai danh sách lệch nhau. Tệp `.js` mới không được âm thầm bỏ khỏi
+bundle.
 Dashboard tiếp tục dùng handler toàn cục: chuyển sang ES module cần một
 thay đổi riêng vì HTML đang gọi hàm qua `onclick`.
 
@@ -151,7 +184,8 @@ Các tài liệu `kien-truc.md`, `thuc-nghiem.md`, `nghiem-thu.md` và
 `yeu-cau-chuc-nang.md` được sinh tự động; sửa bộ sinh rồi sinh lại. Hồ sơ
 trong `docs/requirements-audit/` và `docs/superpowers/` phản ánh đường dẫn tại
 thời điểm khảo sát. Khi gặp đường dẫn phẳng cũ `dashboard/src/<ten>.js`, tra
-`<ten>.js` trong `dashboard/nguon.json` để tìm vị trí hiện hành.
+`<ten>.js` trong `dashboard/nguon.json` (hoặc `dashboard/nguon-erpnext.json`
+với màn Đơn / Kho / Vận chuyển của ERPNext) để tìm vị trí hiện hành.
 
 ## Môi trường và kiểm chứng
 

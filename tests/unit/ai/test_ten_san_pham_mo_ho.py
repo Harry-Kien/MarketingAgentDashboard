@@ -45,7 +45,7 @@ def chay(coro):
 
 def _don(ten: str, so_luong=1) -> dict:
     return {
-        "khach_da_xac_nhan": True, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
+        "khach_da_xac_nhan": True, "tong_da_bao": 10_000_000, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
         "khach_dia_chi": "giao ở cổng chợ Bến Thành",
         "items": [{"ten_san_pham": ten, "so_luong": so_luong}],
     }

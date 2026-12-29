@@ -558,7 +558,7 @@ Ngưỡng cảnh báo mặc định (`Settings.sla_nguong_canh_bao`): **80%** th
 | 16.4 | Không có căn cứ thì lưới tin cậy thấp chuyển người; tin chuyển người không bao giờ tự gửi | Đạt | `test_can_cu_ban_nhap::test_khong_tai_lieu_khong_du_lieu_thi_luoi_tin_cay_thap_chuyen_nguoi`<br>`test_can_cu_ban_nhap::test_tin_chuyen_nguoi_khong_bao_gio_tu_gui` |
 | 16.5 | Phân loại hỏng không làm mất dấu vết, và nói là hỏng | Đạt | `test_can_cu_ban_nhap::test_dau_vet_mang_phan_loai_va_khong_lam_vo_dau_vet_khi_hong` |
 
-Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **62** hàm test.
+Test canh nêu tên: **15**; các tệp test ấy (4 tệp) có tổng **63** hàm test.
 
 **Nơi hiện thực**
 
@@ -589,7 +589,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 22 — Ba m�
 | 17.10 (bảng 17.5) | AI tạo công việc theo ba mức; Có phê duyệt / Gợi ý thì duyệt mới tạo, từ chối thì không có việc; duyệt đi qua bảng thi hành CHUNG | Đạt | `test_ai_tao_viec_van_don_csdl::test_muc_khong_su_dung_khong_tao_viec`<br>`test_ai_tao_viec_van_don_csdl::test_co_phe_duyet_de_xuat_roi_duyet_moi_tao_viec`<br>`test_ai_tao_viec_van_don_csdl::test_goi_y_de_xuat_tu_choi_thi_khong_co_viec`<br>`test_ai_tao_viec_van_don::test_moi_hanh_dong_duyet_duoc_deu_co_duong_thi_hanh`<br>`test_ai_tao_viec_van_don::test_khung_thi_hanh_la_bang_khong_phai_chuoi_if` |
 | 17.11 | Mọi hành động trong danh mục áp được ba mức *Hành động chưa có đường thi hành hiện "Chưa hỗ trợ — chuyển nhân viên", không đặt mức được — xem bảng bên dưới.* | Đạt một phần | `test_uy_quyen_ai::test_hanh_dong_chua_ho_tro_khong_bao_gio_tu_dong` |
 
-Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **76** hàm test.
+Test canh nêu tên: **39**; các tệp test ấy (4 tệp) có tổng **77** hàm test.
 
 **Danh mục hành động AI đọc từ `agent/ai_agent/uy_quyen.py`:** 11 hành động, 6 có đường thi hành; còn lại hiện "Chưa hỗ trợ — chuyển nhân viên".
 
@@ -851,8 +851,8 @@ Toàn repo: **510+** tệp test, **5500+** hàm test (đếm `def test_` bằng 
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
 | 14. Phân công công việc | 5 | 106 |
 | 15. SLA | 3 | 71 |
-| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 62 |
-| 17. Ba cấp ủy quyền hành động của AI | 4 | 76 |
+| 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 63 |
+| 17. Ba cấp ủy quyền hành động của AI | 4 | 77 |
 | 18. Trách nhiệm giải trình của AI | 3 | 36 |
 | 19. Thông báo nội bộ (chuông) | 2 | 61 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |

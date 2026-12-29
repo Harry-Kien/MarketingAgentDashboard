@@ -614,7 +614,7 @@ def test_quy_tac_tao_don_moi_va_vong_doi_pdpd(app_that, monkeypatch):
         "khach_ten": "Chị Mai",
         "khach_sdt": "0912345678",
         "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",
-        "khach_da_xac_nhan": True,
+        "khach_da_xac_nhan": True, "tong_da_bao": 10_000_000,
     }
     kq_zl = app_that.portal.call(lambda: tools.run_tool("tao_don_hang", dict(args_zl), ctx["cv_zl"]))
     assert kq_zl["tao_duoc"] is True, kq_zl
@@ -627,7 +627,7 @@ def test_quy_tac_tao_don_moi_va_vong_doi_pdpd(app_that, monkeypatch):
         "khach_ten": "Bạn Linh",
         "khach_sdt": "0987654321",
         "khach_dia_chi": "5 Nguyễn Huệ, Phường Sài Gòn, TP.HCM",
-        "khach_da_xac_nhan": True,
+        "khach_da_xac_nhan": True, "tong_da_bao": 10_000_000,
     }
     kq_dx = app_that.portal.call(lambda: tools.run_tool("tao_don_hang", dict(args_ig), ctx["cv_ig"]))
     assert kq_dx["da_de_xuat"] is True and kq_dx["tao_duoc"] is False

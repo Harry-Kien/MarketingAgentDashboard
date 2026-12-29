@@ -975,6 +975,7 @@ def test_12b_hoi_quy_uy_quyen_tao_huy_don_va_do_so_truy_van_luot_ai(
     _sql(app_that, _set_db_mode, "assist")
     don_args = {
         "khach_da_xac_nhan": True,
+        "tong_da_bao": SP["gia"],
         "khach_ten": "Chị Lan",
         "khach_sdt": "0912345678",
         "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",

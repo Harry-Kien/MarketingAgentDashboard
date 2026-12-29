@@ -333,6 +333,7 @@ TOOLS: list[dict] = [
             },
             "required": [
                 "items", "khach_ten", "khach_sdt", "khach_dia_chi", "khach_da_xac_nhan",
+                "tong_da_bao",
             ],
         },
     },
@@ -1464,15 +1465,22 @@ def _tu_choi_vi_ton_kho(loi_ton: str | None, sp: dict, ton: int | None, sl: int)
     return None
 
 
-def _khach_dong_y_so_thap_hon(args: dict, tong: int) -> dict | None:
-    """Khuyến mãi hết hạn hay giá đổi giữa lúc báo và lúc chốt: hỏi lại, không lặng lẽ thu thêm."""
-    da_bao = args.get("tong_da_bao")
-    if type(da_bao) is not int or not 0 < da_bao < tong:
+def _chua_dong_y_tong(args: dict, tong: int, *, bat_buoc: bool) -> dict | None:
+    """
+    Khuyến mãi hết hạn hay giá đổi giữa lúc báo và lúc chốt: hỏi lại, không lặng lẽ thu thêm.
+
+    `bat_buoc` (AI tự lên đơn): thiếu số đã báo cũng dừng. Bỏ qua thì chỉ cần
+    mô hình quên một trường là chốt này không còn.
+    """
+    tho = args.get("tong_da_bao")
+    da_bao = tho if type(tho) is int and tho > 0 else 0
+    if (da_bao >= tong) if da_bao else not bat_buoc:
         return None
+    dau = f"Khách đồng ý {da_bao:,}đ nhưng tổng hiện là {tong:,}đ." if da_bao else (
+        f"Thiếu tổng tiền đã báo khách (`tong_da_bao`). Tổng hiện là {tong:,}đ.")
     return {
         "tao_duoc": False, "tong_tien_dung": tong,
-        "ly_do": f"Khách đồng ý {da_bao:,}đ nhưng tổng hiện là {tong:,}đ. Đơn CHƯA được tạo. "
-                 "Báo khách tổng mới và hỏi xác nhận lại.".replace(",", "."),
+        "ly_do": f"{dau} Đơn CHƯA được tạo. Báo khách tổng này và hỏi xác nhận lại.".replace(",", "."),
     }
 
 
@@ -1731,7 +1739,7 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
         return som
     tong = sum(ln["thanh_tien"] for ln in lines)
 
-    if (som := _khach_dong_y_so_thap_hon(args, tong)) is not None:
+    if (som := _chua_dong_y_tong(args, tong, bat_buoc=quyet is not None and not ep_da_chot)) is not None:
         return som
 
     # pyrefly: ignore[unnecessary-type-conversion]

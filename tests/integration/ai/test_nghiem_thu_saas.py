@@ -1130,7 +1130,7 @@ def test_22_uy_quyen_ai_de_xuat_va_phe_duyet(app_that, monkeypatch):
     monkeypatch.setattr(_agent_bat, "bao_dam_ai_con_bat", _khong_chan)
     async def cong_cu(ten, args):
         return await tools.run_tool(ten, args, cid)
-    don = {"khach_da_xac_nhan": True, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
+    don = {"khach_da_xac_nhan": True, "tong_da_bao": sp["gia"], "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
            "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",
            "items": [{"ten_san_pham": sp["ten"], "so_luong": 1}]}
     monkeypatch.setitem(runtime.STATE, "mode", "assist")

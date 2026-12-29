@@ -501,7 +501,7 @@ def _promises_handoff(text: str) -> bool:
     return bool(_HANDOFF_RE.search(text or ""))
 
 
-def _confidence(passages: list[rag.Passage], co_du_lieu: bool) -> float:
+def _confidence(passages: list[rag.Passage], co_du_lieu: bool, cau_hoi: str = "") -> float:
     """
     Ước lượng độ tin cậy thô: điểm khớp RAG cao nhất, cộng thưởng nếu câu
     trả lời dựa trên dữ liệu hệ thống (tool) thay vì tài liệu.
@@ -514,7 +514,10 @@ def _confidence(passages: list[rag.Passage], co_du_lieu: bool) -> float:
 
     Đó đúng là xanh giả: thưởng cho hành vi mình muốn ngăn.
     """
-    base = max((p.score for p in passages), default=0.0)
+    # Đoạn khuyến mãi chỉ là căn cứ khi khách CHỈ hỏi khuyến mãi. Không thì chen
+    # chữ "sale" vào câu hỏi da liễu là lưới độ tin cậy không bao giờ nổ.
+    tinh_km = khuyen_mai_nha.chi_hoi_khuyen_mai(cau_hoi)
+    base = max((p.score for p in passages if tinh_km or p.source != khuyen_mai_nha.NGUON), default=0.0)
     if co_du_lieu:
         base = max(base, 0.8)
     return round(min(base, 0.99), 3)
@@ -953,7 +956,9 @@ async def respond(
         dang_thu=dang_thu,
     )
     return await _chot_dau_ra(
-        v=v, question=question, passages=passages, hs=hs, mat_na=mat_na,
+        v=v, question=question,
+        ngu_canh=[t for h in history if isinstance(t := h.get("content"), str)],
+        passages=passages, hs=hs, mat_na=mat_na,
         so_doan_dau_luot=so_doan_dau_luot, conversation_id=conversation_id,
         dang_thu=dang_thu, goi_kich_hoat=goi_kich_hoat,
     )
@@ -1267,7 +1272,7 @@ async def _vong_lap_mo_hinh(
 async def _rao_thuong_mai(
     *, final_text: str, v: _KetQuaVongLap, passages: list[rag.Passage], escalate_reason: str,
     luoi_bat: str | None, dang_thu: bool, conversation_id: uuid.UUID, kiem_soat: list[dict],
-    escalate: bool,
+    escalate: bool, ngu_canh: list[str],
 ) -> tuple[bool, str, bool, str, str | None]:
     """Chặn tự hứa giảm giá và báo giao dịch thành công giả; câu vi phạm bị thay hẳn."""
     from agent.commerce import kiem_soat_giao_dich
@@ -1279,7 +1284,7 @@ async def _rao_thuong_mai(
         # trả lời theo lượt trước mà không tra lại, nên đối chiếu thêm mức đang chạy.
         vp_giam = kiem_soat_giao_dich.kiem_tra_hua_giam_gia(
             final_text, v.cong_cu_da_goi, passages,
-            phan_tram_dang_chay=await khuyen_mai_nha.phan_tram_dang_chay())
+            dang_chay=await khuyen_mai_nha.muc_dang_chay(), ngu_canh=ngu_canh)
     if vp_giam is not None:
         bi_chan_thuong_mai = True
         final_text = vp_giam.cau_thay_the
@@ -1323,7 +1328,8 @@ async def _rao_thuong_mai(
 
 
 async def _chot_dau_ra(
-    *, v: _KetQuaVongLap, question: str, passages: list[rag.Passage], hs: agent_ho_so.HoSo,
+    *, v: _KetQuaVongLap, question: str, ngu_canh: list[str],
+    passages: list[rag.Passage], hs: agent_ho_so.HoSo,
     mat_na: che_du_lieu.MatNa | None, so_doan_dau_luot: int, conversation_id: uuid.UUID,
     dang_thu: bool, goi_kich_hoat: list[tuple[str, str]],
 ) -> Reply:
@@ -1358,7 +1364,7 @@ async def _chot_dau_ra(
     )
 
     co_ket_qua_giao_dich = dau_vet_ai._co_ket_qua_giao_dich_hop_le(v.cong_cu_da_goi)
-    confidence = _confidence(passages, v.co_du_lieu)
+    confidence = _confidence(passages, v.co_du_lieu, question)
     thieu_can_cu_tra_loi = (not la_giao_tiep) and (not co_ket_qua_giao_dich) and (
         (confidence < hs.nguong_tu_tin and not v.co_du_lieu)
         or (not v.co_du_lieu and not ho_tro_du)
@@ -1463,7 +1469,7 @@ async def _chot_dau_ra(
     bi_chan_thuong_mai, final_text, escalate, escalate_reason, luoi_bat = await _rao_thuong_mai(
         final_text=final_text, v=v, passages=passages, escalate_reason=escalate_reason,
         luoi_bat=luoi_bat, dang_thu=dang_thu, conversation_id=conversation_id,
-        kiem_soat=kiem_soat, escalate=escalate,
+        kiem_soat=kiem_soat, escalate=escalate, ngu_canh=[*ngu_canh, question],
     )
 
     # `messages.sources` đang là danh sách tên tài liệu và là contract cũ

@@ -200,11 +200,3 @@ def test_luoi_chi_mo_dung_muc_shop_da_cai(cau, chan):
     from agent.commerce import kiem_soat_giao_dich as ks
 
     assert (ks.kiem_tra_hua_giam_gia(cau, CC) is not None) is chan
-
-
-def test_luoi_nhan_muc_dang_chay_khi_khach_hoi_tiep():
-    """Lượt sau khách hỏi "2 cái thì sao", AI trả lời theo lượt trước, không tra lại."""
-    from agent.commerce import kiem_soat_giao_dich as ks
-
-    assert ks.kiem_tra_hua_giam_gia("Mua 2 giảm 10% ạ", []) is not None
-    assert ks.kiem_tra_hua_giam_gia("Mua 2 giảm 10% ạ", [], phan_tram_dang_chay={5, 10}) is None

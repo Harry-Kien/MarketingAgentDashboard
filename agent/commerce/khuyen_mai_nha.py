@@ -24,11 +24,16 @@ from uuid import UUID
 
 from agent import db
 from agent.commerce import danh_muc
+from agent.commerce.luoi_khuyen_mai import Muc, chuan
 from agent.core.tim_chu import bo_dau
 
 GIAM_TOI_DA = 90
 _HOI_KHUYEN_MAI = re.compile(
-    r"\b(khuyen mai|giam gia|uu dai|sale|voucher|ma giam|chiet khau|km)\b")
+    r"\b(khuyen mai|giam gia|uu dai|sale|voucher|ma giam|chiet khau|(?:co|dang|chuong trinh) km)\b")
+
+
+# Nhãn nguồn của đoạn khuyến mãi, để độ tin cậy biết nó không phải tài liệu.
+NGUON = "khuyen_mai_nha"
 
 
 class LoiKhuyenMai(ValueError):
@@ -163,12 +168,38 @@ async def doan_cho_cau_hoi(cau: str) -> list[dict[str, Any]]:
         mon = ", ".join(str(ten.get(m) or m) for m in ct["san_pham"]) or "tất cả sản phẩm"
         muc = "; ".join(f"mua từ {b['mua_tu']} món giảm {b['giam']}%" for b in ct["bac"])
         dong.append(f"Khuyến mãi «{ct['ten']}», áp dụng cho {mon}: {muc}. Hết hạn lúc {_gio(ct['ket_thuc'])}.")
-    return [{"tai_lieu": "Khuyến mãi đang chạy", "diem": 0.95,
+    return [{"tai_lieu": "Khuyến mãi đang chạy", "diem": 0.95, "nguon": NGUON,
              "noi_dung": "\n".join(dong) + "\nCác chương trình không cộng dồn, mỗi món lấy mức cao nhất."}]
 
 
-async def phan_tram_dang_chay() -> set[int]:
-    return {int(b["giam"]) for ct in await dang_chay_de_tu_van() for b in ct["bac"]}
+def muc_theo_mon(san_pham: Iterable[Mapping[str, Any]], ds: Sequence[Mapping[str, Any]]) -> dict[str, list[Muc]]:
+    """Mức giảm của TỪNG món, kể cả món không giảm (danh sách rỗng)."""
+    ra: dict[str, list[Muc]] = {}
+    for sp in san_pham:
+        gia = int(sp.get("gia") or 0)
+        if gia:
+            ra[chuan(sp.get("ten"))] = [
+                Muc(int(b["mua_tu"]), int(b["giam"]), sau, gia - sau)
+                for ct in ds if _gom(ct, str(sp.get("ma"))) for b in ct["bac"]
+                for sau in (gia_sau_giam(gia, b["giam"]),)]
+    return ra
+
+
+async def muc_dang_chay() -> dict[str, list[Muc]]:
+    ds = await dang_chay_de_tu_van()
+    return muc_theo_mon((await danh_muc.lay_song()).get("san_pham", []), ds) if ds else {}
+
+
+def chi_hoi_khuyen_mai(cau: str) -> bool:
+    """
+    Cả câu chỉ hỏi khuyến mãi, không kèm chuyện khác.
+
+    Đoạn khuyến mãi khớp chắc chắn, nhưng nó chỉ là căn cứ cho phần khuyến mãi.
+    "Có sale không, da em viêm dùng được không" thì vế sau vẫn chưa có căn cứ.
+    """
+    ve = [v for v in re.split(r"[,.;!?\n]+|\bva\b|\bvoi lai\b|\bcon\b", bo_dau(cau or "")) if v.strip()]
+    hoi = [v for v in ve if _HOI_KHUYEN_MAI.search(v)]
+    return bool(hoi) and all(len(v.split()) <= (12 if v in hoi else 3) for v in ve)
 
 
 def _hien(r: Mapping[str, Any]) -> dict[str, Any]:

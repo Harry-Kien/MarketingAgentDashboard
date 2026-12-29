@@ -764,7 +764,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **389** — **373** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **394** — **378** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **80** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -857,7 +857,7 @@ Toàn repo: **510+** tệp test, **5400+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 61 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 705 |
+| Phi chức năng (Phần B) | 40 | 706 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

@@ -137,6 +137,7 @@ _RE_SQL_GHI_KHO_LEGACY = re.compile(
 # Bảng phân loại tường minh mọi tệp trong `agent/` còn tham chiếu chuỗi thực thi tới
 # `catalog.json`, `catalog.example.json`, `_catalog(` hoặc `ho_so_tu_van.doc(`.
 PHAN_LOAI_THAM_CHIEU_CATALOG_HOP_LE: dict[str, str] = {
+    "agent/commerce/san_pham_nha.py": "Shop không dùng ERP tự thêm, sửa sản phẩm; khoá khi ERP_LOAI khác tep",
     "agent/erp/tep.py": "adapter_tep_pre_cutover",
     "agent/erp/ho_so.py": "adapter_tep_pre_cutover",
     "agent/erp/kiem_ket_noi.py": "cong_cu_chan_doan_truoc_cutover",
@@ -292,6 +293,8 @@ def test_s01_khong_con_sql_ghi_kho_pg_ngoai_kho_py_va_moi_ham_ghi_deu_co_chot_si
 
     assert ham_ghi_tim_thay == {
         "dong_bo_tu_danh_muc",
+        # Dọn tồn của hàng mẫu khi shop tự nhập món thật đầu tiên.
+        "don_hang_mau",
         "giu_hang",
         "tra_hang",
         "nhap_hang",

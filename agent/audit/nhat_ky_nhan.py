@@ -236,7 +236,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "cong_nen_tang.khai_loi": ("Chưa khai được tuyến nhận tin với cổng nền tảng", _V),
 
     # ---------------------------------------- sản phẩm, giá bán & khuyến mãi
-    "san_pham.tao": ("Tạo sản phẩm mới trên ERP", _N),
+    "san_pham.tao": ("Tạo sản phẩm mới", _N),
     "san_pham.cap_nhat": ("Cập nhật thông tin sản phẩm", _N),
     "san_pham.doi_trang_thai": ("Đổi trạng thái kinh doanh sản phẩm", _N),
     "san_pham.tai_anh": ("Tải ảnh đại diện sản phẩm", _N),

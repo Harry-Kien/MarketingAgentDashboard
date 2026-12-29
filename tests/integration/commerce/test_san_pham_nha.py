@@ -1,0 +1,181 @@
+"""
+Chủ cửa hàng tự thêm sản phẩm trên dashboard khi KHÔNG dùng ERPNext.
+
+Trước bản này nút "+ Thêm sản phẩm" chỉ gọi API của ERPNext: ở chế độ mặc định
+nó trả 503, và cách duy nhất để có hàng là sửa `data/catalog.json` bằng tay trên
+máy chủ. Các test đi qua API thật, CSDL thật, tệp danh mục tạm.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from tests.integration.ai.test_nghiem_thu_saas import _nhan_vien_moi, _quan_tri_vao, _sql
+
+URL = "/api/san-pham-nha"
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
+
+
+@pytest.fixture
+def tep_danh_muc(tmp_path, monkeypatch):
+    """Danh mục và kho ảnh TẠM: test không được đụng dữ liệu của người đang chạy máy này."""
+    from agent.ai_agent import tools
+    from agent.commerce import anh_san_pham, danh_muc
+    from agent.erp import ho_so, nha_may
+
+    tep = tmp_path / "catalog.json"
+    for mod, ten in ((danh_muc, "CATALOG_PATH"), (tools, "CATALOG_PATH"), (ho_so, "CATALOG")):
+        monkeypatch.setattr(mod, ten, tep)
+    monkeypatch.setattr(anh_san_pham, "ANH_DIR", tmp_path / "products")
+    nha_may.cong().xoa_cache()
+    yield tep
+    nha_may.cong().xoa_cache()
+
+
+def _them(qt, **doi):
+    than = {"ten": "Son dưỡng Mật Ong", "gia": 120000, "so_luong": 15, **doi}
+    return qt.post(URL, json=than)
+
+
+def test_them_mot_san_pham_chi_can_ten_va_gia(app_that, tep_danh_muc):
+    from agent.commerce import danh_muc, kho
+
+    qt = _quan_tri_vao(app_that)
+    r = _them(qt)
+    assert r.status_code == 201, r.text
+    sp = r.json()["san_pham"]
+    assert sp["ma"] and sp["ma"].isascii(), "mã phải tự sinh, không bắt người nhập nghĩ"
+    # AI đọc được ngay: đúng đường công cụ của AI dùng để tra hàng.
+    song = _sql(app_that, danh_muc.lay_song)["san_pham"]
+    assert [(x["ten"], x["gia"], x["ton_kho"]) for x in song] == [("Son dưỡng Mật Ong", 120000, 15)]
+    # Kho có tồn và sổ biến động có dòng nhập.
+    assert _sql(app_that, kho.lay, sp["ma"]) == 15
+    assert _sql(app_that, kho.so_bien_dong, sp["ma"], 10)[0]["thay_doi"] == 15
+
+
+def test_hang_mau_bien_mat_khi_co_hang_that(app_that, tep_danh_muc):
+    from agent import db
+
+    qt = _quan_tri_vao(app_that)
+    truoc = qt.get(URL).json()
+    assert truoc["la_hang_mau"] and truoc["san_pham"]
+    mau = truoc["san_pham"][0]["ma"]
+    _sql(app_that, db.execute,
+         "INSERT INTO ton_kho (ma, so_luong) VALUES ($1, 9) ON CONFLICT (ma) DO NOTHING", mau)
+    assert _them(qt, ten_cua_hang="Tiệm Mây").status_code == 201
+    sau = qt.get(URL).json()
+    assert not sau["la_hang_mau"] and sau["ten_cua_hang"] == "Tiệm Mây"
+    assert [x["ten"] for x in sau["san_pham"]] == ["Son dưỡng Mật Ong"]
+    assert _sql(app_that, db.fetchrow, "SELECT 1 FROM ton_kho WHERE ma = $1", mau) is None
+
+
+def test_trung_ten_bi_chan_nen_bam_hai_lan_khong_ra_hai_mon(app_that, tep_danh_muc):
+    qt = _quan_tri_vao(app_that)
+    assert _them(qt).status_code == 201
+    r = _them(qt, ten="son duong mat ong")
+    assert r.status_code == 409 and "đã có" in r.json()["detail"]
+    assert _them(qt, dung_tich="10g").status_code == 201, "khác quy cách là món khác"
+    ma = [x["ma"] for x in qt.get(URL).json()["san_pham"]]
+    assert len(set(ma)) == 2
+
+
+@pytest.mark.parametrize("doi", [{"ten": "  "}, {"gia": 0}, {"gia": -5}, {"so_luong": -1}, {"ma": "../x"}])
+def test_nhap_sai_bi_tu_choi(app_that, tep_danh_muc, doi):
+    qt = _quan_tri_vao(app_that)
+    assert _them(qt, **doi).status_code == 422
+    assert not tep_danh_muc.exists()
+
+
+def test_sua_giu_nguyen_truong_la_va_chan_de_len_nhau(app_that, tep_danh_muc):
+    qt = _quan_tri_vao(app_that)
+    ma = _them(qt).json()["san_pham"]["ma"]
+    d = json.loads(tep_danh_muc.read_text(encoding="utf-8"))
+    d["san_pham"][0]["so_cong_bo"] = "123/25/CBMP"
+    tep_danh_muc.write_text(json.dumps(d), encoding="utf-8")
+    sp = qt.get(URL).json()["san_pham"][0]
+    than = {"ten": sp["ten"], "gia": 135000, "phien_ban": sp["phien_ban"], "thanh_phan_chinh": ["Mật ong"]}
+    assert qt.put(f"{URL}/{ma}", json=than).status_code == 200
+    con = json.loads(tep_danh_muc.read_text(encoding="utf-8"))["san_pham"][0]
+    assert con["gia"] == 135000 and con["so_cong_bo"] == "123/25/CBMP"
+    assert con["thanh_phan_chinh"] == ["Mật ong"]
+    # Người thứ hai còn mở bản cũ: không được lặng lẽ ghi đè.
+    assert qt.put(f"{URL}/{ma}", json={**than, "gia": 1000}).status_code == 409
+
+
+def test_gia_moi_toi_ai_ngay_khong_cho_het_bo_dem(app_that, tep_danh_muc):
+    from agent.commerce import danh_muc
+
+    qt = _quan_tri_vao(app_that)
+    sp = _them(qt).json()["san_pham"]
+    assert _sql(app_that, danh_muc.lay_song)["san_pham"][0]["gia"] == 120000
+    qt.put(f"{URL}/{sp['ma']}", json={"ten": sp["ten"], "gia": 99000, "phien_ban": sp["phien_ban"]})
+    assert _sql(app_that, danh_muc.lay_song)["san_pham"][0]["gia"] == 99000
+
+
+def test_ngung_ban_thi_ai_khong_thay_ma_kho_van_biet_ten(app_that, tep_danh_muc):
+    from agent.commerce import danh_muc
+
+    qt = _quan_tri_vao(app_that)
+    ma = _them(qt).json()["san_pham"]["ma"]
+    assert qt.post(f"{URL}/{ma}/trang-thai", json={"ngung_ban": True}).status_code == 200
+    assert _sql(app_that, danh_muc.lay_song)["san_pham"] == []
+    assert next(x for x in qt.get("/api/kho").json()["san_pham"] if x["ma"] == ma)["ten"] == "Son dưỡng Mật Ong"
+    assert qt.get(URL).json()["san_pham"][0]["ngung_ban"] is True
+    assert qt.post(f"{URL}/{ma}/trang-thai", json={"ngung_ban": False}).status_code == 200
+    assert _sql(app_that, danh_muc.lay_song)["san_pham"][0]["ma"] == ma
+
+
+@pytest.mark.parametrize("that, gui_duoc", [("true", True), ("false", False)])
+def test_anh_chi_gui_khach_khi_nguoi_tai_noi_la_anh_that(app_that, tep_danh_muc, that, gui_duoc):
+    from agent.commerce import anh_san_pham as a
+
+    qt = _quan_tri_vao(app_that)
+    ma = _them(qt).json()["san_pham"]["ma"]
+    r = app_that.post(f"{URL}/{ma}/anh", files={"file": ("a.jpg", JPEG, "image/jpeg")},
+                      data={"la_anh_that": that}, cookies=_cookie(qt))
+    assert r.status_code == 200, r.text
+    assert a._anh_san_pham(ma).read_bytes() == JPEG
+    assert a._duoc_gui_anh(a._nguon_anh(ma), False)[0] is gui_duoc
+    assert qt.get(f"/api/san-pham/{ma}/anh").status_code == 200
+
+
+def test_tep_khong_phai_jpeg_bi_tu_choi(app_that, tep_danh_muc):
+    qt = _quan_tri_vao(app_that)
+    ma = _them(qt).json()["san_pham"]["ma"]
+    for noi_dung in (b"<html>", b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024)):
+        r = app_that.post(f"{URL}/{ma}/anh", files={"file": ("a.jpg", noi_dung, "image/jpeg")},
+                          data={"la_anh_that": "true"}, cookies=_cookie(qt))
+        assert r.status_code in (413, 422)
+
+
+def test_nhan_vien_thuong_xem_duoc_khong_them_duoc(app_that, tep_danh_muc):
+    qt = _quan_tri_vao(app_that)
+    _, nv = _nhan_vien_moi(qt, "lan")
+    assert nv.get(URL).status_code == 200
+    assert _them(nv).status_code == 403
+
+
+def test_danh_muc_hong_thi_bao_loi_khong_ghi_de(app_that, tep_danh_muc):
+    qt = _quan_tri_vao(app_that)
+    tep_danh_muc.write_text("{hỏng", encoding="utf-8")
+    assert _them(qt).status_code == 503
+    assert tep_danh_muc.read_text(encoding="utf-8") == "{hỏng"
+
+
+@pytest.mark.parametrize("nguon", ["erpnext", "odoo"])
+def test_cua_hang_lay_gia_tu_erp_thi_khoa(app_that, tep_danh_muc, monkeypatch, nguon):
+    """Giá do ERP giữ: nhận sản phẩm vào tệp là nhận một mức giá không ai dùng."""
+    from agent.config import settings
+
+    qt = _quan_tri_vao(app_that)
+    monkeypatch.setattr(settings, "erp_loai", nguon)
+    assert _them(qt).status_code == 409
+    assert qt.get(URL).status_code == 409
+    assert not tep_danh_muc.exists()
+
+
+def _cookie(ng) -> dict:
+    from agent.api.routes import TEN_COOKIE
+
+    return {TEN_COOKIE: ng.token}

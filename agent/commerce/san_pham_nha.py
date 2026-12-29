@@ -27,6 +27,7 @@ from typing import Any
 from agent.config import settings
 from agent.commerce import anh_san_pham, danh_muc, kho
 from agent.core.tim_chu import bo_dau
+from agent.erp import ho_so
 
 # Mã thành tên thư mục ảnh và một đoạn URL, nên chỉ nhận ký tự an toàn.
 MAU_MA = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,59}")
@@ -53,7 +54,6 @@ def _chan_nguon_ngoai() -> None:
 
 def _doc() -> tuple[dict, bool]:
     """Trả (danh mục, có phải hàng mẫu đi kèm phần mềm không)."""
-    la_mau = not danh_muc.CATALOG_PATH.exists()
     try:
         d = danh_muc.doc_tu_tep(danh_muc.CATALOG_PATH, danh_muc.CATALOG_MAU)
         if not isinstance(d, dict) or not isinstance(d.get("san_pham"), list):
@@ -62,7 +62,8 @@ def _doc() -> tuple[dict, bool]:
         # Không coi là danh mục rỗng: lần lưu kế tiếp sẽ xoá sạch hàng cũ.
         raise LoiSanPham(503, "Tệp danh mục đang hỏng nên chưa lưu được. "
                               "Báo người kỹ thuật phục hồi data/catalog.json.") from exc
-    return d, la_mau
+    # Tệp có thật vẫn là hàng mẫu nếu người dựng đã khai cờ `du_lieu_mau`.
+    return d, d.get("du_lieu_mau") is True or not danh_muc.CATALOG_PATH.exists()
 
 
 def _ghi(d: dict) -> None:
@@ -107,7 +108,7 @@ def _hien(sp: dict, ton: dict[str, int], ngung: bool) -> dict:
     ma = str(sp.get("ma") or "")
     ra = {k: sp.get(k) or ([] if k in ("da_phu_hop", "van_de_ho_tro", "thanh_phan_chinh") else "")
           for k in TRUONG_SUA}
-    return {**ra, "ma": ma, "gia": sp.get("gia"), "ton": ton.get(ma), "ngung_ban": ngung,
+    return {**ra, "ma": ma, "du_tu_van": ho_so.du_tu_van(sp), "gia": sp.get("gia"), "ton": ton.get(ma), "ngung_ban": ngung,
             "co_anh": anh_san_pham._anh_san_pham(ma) is not None,
             "anh_gui_duoc": anh_san_pham._nguon_anh(ma) == "chup", "phien_ban": _phien_ban(sp)}
 
@@ -117,7 +118,7 @@ async def danh_sach() -> dict:
     d, la_mau = _doc()
     ton = await kho.lay_tat_ca()
     sp = [_hien(x, ton, False) for x in d["san_pham"]] + [_hien(x, ton, True) for x in d.get("ngung_ban", [])]
-    return {"la_hang_mau": la_mau or d.get("du_lieu_mau") is True,
+    return {"la_hang_mau": la_mau,
             "ten_cua_hang": "" if la_mau else str(d.get("thuong_hieu") or ""),
             "nhom": sorted({x["loai"] for x in sp if x["loai"]} if not la_mau else set()),
             "san_pham": sp}
@@ -152,20 +153,37 @@ async def tao(du_lieu: dict, *, ma: str, so_luong: int, ten_cua_hang: str) -> di
             d = {"san_pham": [], "don_hang": []}
         if ten_cua_hang:
             d["thuong_hieu"] = ten_cua_hang
-        trong_kho = set(await kho.lay_tat_ca()) - set(ma_mau)
-        da_dung = {str(x.get("ma")) for x in [*d["san_pham"], *d.get("ngung_ban", [])]} | trong_kho
+        # Tính cả mã mẫu và mã còn dòng tồn: dùng lại là món mới thừa hưởng số tồn
+        # không phải của nó.
+        da_dung = {str(x.get("ma")) for x in [*d["san_pham"], *d.get("ngung_ban", [])]}
+        da_dung |= set(ma_mau) | set(await kho.lay_tat_ca())
         if ma and ma in da_dung:
             raise LoiSanPham(409, f"Mã {ma} đã dùng rồi. Để trống ô mã, hệ thống tự đặt.")
         sp = {"ma": ma or _sinh_ma(du_lieu["ten"], da_dung), **du_lieu, "ton_kho": 0}
         _chan_trung_ten(d, sp)
         d["san_pham"].append(sp)
+        tep = danh_muc.CATALOG_PATH
+        cu = tep.read_bytes() if tep.exists() else None
+        if la_mau and cu is not None:
+            # Cất riêng, không dùng `.bak`: bản ấy bị ghi đè ngay ở lần lưu sau.
+            tep.with_name("catalog.hang-mau.json").write_bytes(cu)
         _ghi(d)
-    _xoa_bo_dem(sp["ma"])
-    if ma_mau:
-        await kho.don_hang_mau([m for m in ma_mau if m != sp["ma"]])
-    await kho.dong_bo_tu_danh_muc([sp])
-    if so_luong:
-        await kho.nhap_hang(sp["ma"], so_luong, "Tồn ban đầu khi thêm sản phẩm")
+        try:
+            await kho.dong_bo_tu_danh_muc([sp])
+            if so_luong:
+                await kho.nhap_hang(sp["ma"], so_luong, "Tồn ban đầu khi thêm sản phẩm")
+        except Exception as exc:
+            # Trả tệp về như cũ. Để lại món nửa vời thì người nhập thấy báo lỗi,
+            # bấm lại bị báo trùng tên, và số lượng vừa gõ mất không dấu vết.
+            if cu is None:
+                tep.unlink(missing_ok=True)
+            else:
+                tep.write_bytes(cu)
+            raise LoiSanPham(503, "Chưa lưu được sản phẩm vì kho đang lỗi. Hãy bấm Lưu lại sau ít phút.") from exc
+        finally:
+            _xoa_bo_dem(sp["ma"])
+        if ma_mau:
+            await kho.don_hang_mau(ma_mau)
     return _hien(sp, await kho.lay_tat_ca(), False)
 
 
@@ -222,13 +240,14 @@ async def luu_anh(ma: str, noi_dung: bytes, la_anh_that: bool) -> None:
         thu_muc.mkdir(parents=True, exist_ok=True)
         # Bỏ nguồn cũ TRƯỚC khi đổi ảnh: đứt giữa chừng thì thành "không rõ
         # nguồn" và không gửi, thay vì ảnh mới mang nhãn "ảnh thật" của ảnh cũ.
-        manifest = thu_muc / "manifest.json"
-        manifest.unlink(missing_ok=True)
-        for cu in thu_muc.glob("img_*.jpg"):
-            cu.unlink()
         tam = thu_muc / "anh.tam"
         tam.write_bytes(noi_dung)
+        manifest = thu_muc / "manifest.json"
+        manifest.unlink(missing_ok=True)
         os.replace(tam, thu_muc / "img_00.jpg")
+        for cu in thu_muc.glob("img_*.jpg"):
+            if cu.name != "img_00.jpg":
+                cu.unlink()
         manifest.write_text(json.dumps(
             {"ma": ma, "nguon": "chup" if la_anh_that else "minh_hoa", "anh": ["img_00.jpg"]},
             ensure_ascii=False), encoding="utf-8")

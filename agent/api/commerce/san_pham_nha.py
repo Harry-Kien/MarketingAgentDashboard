@@ -77,7 +77,7 @@ async def tao(body: TaoIn, nguoi: dict = Depends(can_quyen("san_pham.sua", "gia_
 async def sua(ma: str, body: SuaIn, nguoi: dict = Depends(can_quyen("san_pham.sua"))) -> dict[str, Any]:
     try:
         sp, doi_gia = await san_pham_nha.sua(
-            ma, body.model_dump(exclude={"phien_ban"}), body.phien_ban,
+            ma, body.model_dump(exclude={"phien_ban"}, exclude_unset=True), body.phien_ban,
             duoc_doi_gia=xac_thuc.duoc_phep(nguoi, "gia_ban.sua"))
     except ValueError as exc:
         _nem(exc)
@@ -95,7 +95,7 @@ async def trang_thai(ma: str, body: TrangThaiIn,
         sp = await san_pham_nha.doi_trang_thai(ma, body.ngung_ban)
     except ValueError as exc:
         _nem(exc)
-    await db.log_event("san_pham.cap_nhat", actor=nguoi.get("ten_dang_nhap", "nguoi"),
+    await db.log_event("san_pham.doi_trang_thai", actor=nguoi.get("ten_dang_nhap", "nguoi"),
                        ma=ma, ngung_ban=body.ngung_ban)
     return {"san_pham": sp}
 

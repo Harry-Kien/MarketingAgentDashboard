@@ -175,6 +175,98 @@ def test_cua_hang_lay_gia_tu_erp_thi_khoa(app_that, tep_danh_muc, monkeypatch, n
     assert not tep_danh_muc.exists()
 
 
+def test_danh_muc_mang_co_du_lieu_mau_cung_la_hang_mau(app_that, tep_danh_muc):
+    """Tệp catalog.json có thật nhưng mang cờ mẫu: thêm món thật mà giữ lại thì
+    AI chào khách những món cửa hàng không có. Bản cũ được cất riêng."""
+    mau = {"du_lieu_mau": True, "thuong_hieu": "Mẫu", "san_pham": [{"ma": "M-1", "ten": "Món mẫu", "gia": 1000}]}
+    tep_danh_muc.write_text(json.dumps(mau), encoding="utf-8")
+    qt = _quan_tri_vao(app_that)
+    assert _them(qt).status_code == 201
+    assert _them(qt, ten="Món hai").status_code == 201
+    d = qt.get(URL).json()
+    assert not d["la_hang_mau"] and [x["ten"] for x in d["san_pham"]] == ["Son dưỡng Mật Ong", "Món hai"]
+    cat = tep_danh_muc.with_name("catalog.hang-mau.json")
+    assert json.loads(cat.read_text(encoding="utf-8"))["san_pham"][0]["ma"] == "M-1"
+
+
+def test_khong_dung_lai_ma_hang_mau(app_that, tep_danh_muc):
+    """Trùng mã mẫu là món mới thừa hưởng số tồn bịa của hàng mẫu."""
+    qt = _quan_tri_vao(app_that)
+    mau = qt.get(URL).json()["san_pham"][0]["ma"]
+    assert _them(qt, ma=mau).status_code == 409
+
+
+@pytest.mark.parametrize("da_co", [False, True])
+def test_loi_kho_thi_khong_de_lai_san_pham_nua_voi(app_that, tep_danh_muc, monkeypatch, da_co):
+    """Lưu tên mà hỏng tồn kho: người nhập thấy lỗi, bấm lại thì bị báo trùng."""
+    from agent.commerce import kho
+
+    qt = _quan_tri_vao(app_that)
+    if da_co:
+        assert _them(qt, ten="Món cũ").status_code == 201
+    truoc = tep_danh_muc.read_bytes() if da_co else None
+
+    async def hong(*a, **k):
+        raise RuntimeError("CSDL rớt")
+
+    with monkeypatch.context() as m:
+        m.setattr(kho, "nhap_hang", hong)
+        r = _them(qt)
+        assert r.status_code == 503 and "chưa lưu" in r.json()["detail"].lower()
+    assert (tep_danh_muc.read_bytes() if tep_danh_muc.exists() else None) == truoc
+    r = _them(qt)
+    assert r.status_code == 201 and r.json()["san_pham"]["ton"] == 15
+
+
+def test_sua_thieu_truong_khong_xoa_chi_tiet_cu(app_that, tep_danh_muc):
+    qt = _quan_tri_vao(app_that)
+    sp = _them(qt, cach_dung="Thoa mỏng").json()["san_pham"]
+    r = qt.put(f"{URL}/{sp['ma']}", json={"ten": sp["ten"], "gia": 1000, "phien_ban": sp["phien_ban"]})
+    assert r.json()["san_pham"]["cach_dung"] == "Thoa mỏng"
+
+
+def test_doi_anh_hong_giua_chung_thi_con_anh_cu(app_that, tep_danh_muc, monkeypatch):
+    from agent.commerce import anh_san_pham as a, san_pham_nha
+
+    qt = _quan_tri_vao(app_that)
+    ma = _them(qt).json()["san_pham"]["ma"]
+    _sql(app_that, san_pham_nha.luu_anh, ma, JPEG, True)
+
+    def hong(*_a):
+        raise OSError("đĩa đầy")
+
+    monkeypatch.setattr(san_pham_nha.os, "replace", hong)
+    with pytest.raises(OSError):
+        _sql(app_that, san_pham_nha.luu_anh, ma, JPEG + b"moi", True)
+    assert a._anh_san_pham(ma).read_bytes() == JPEG
+
+
+def test_chi_co_ten_va_gia_thi_ai_bao_gia_nhung_khong_tu_goi_y(app_that, tep_danh_muc):
+    """Biết tên và giá mà đem khuyên khách là khuyên không có căn cứ."""
+    from agent.ai_agent import tools
+    from agent.commerce import danh_muc
+
+    qt = _quan_tri_vao(app_that)
+    sp = _them(qt).json()["san_pham"]
+    assert sp["du_tu_van"] is False
+    ds = _sql(app_that, danh_muc.lay_song)["san_pham"]
+    assert _sql(app_that, tools._goi_y_san_pham, {"nhu_cau": "son dưỡng"}, ds)["so_luong"] == 0
+    r = qt.put(f"{URL}/{sp['ma']}", json={"ten": sp["ten"], "gia": sp["gia"], "phien_ban": sp["phien_ban"],
+                                          "van_de_ho_tro": ["khô môi"]})
+    assert r.json()["san_pham"]["du_tu_van"] is True
+    ds = _sql(app_that, danh_muc.lay_song)["san_pham"]
+    assert _sql(app_that, tools._goi_y_san_pham, {"nhu_cau": "son dưỡng"}, ds)["so_luong"] == 1
+
+
+def test_ngung_ban_co_dong_nhat_ky_rieng(app_that, tep_danh_muc):
+    from agent import db
+
+    qt = _quan_tri_vao(app_that)
+    ma = _them(qt).json()["san_pham"]["ma"]
+    qt.post(f"{URL}/{ma}/trang-thai", json={"ngung_ban": True})
+    assert _sql(app_that, db.fetchrow, "SELECT 1 FROM events WHERE kind='san_pham.doi_trang_thai'")
+
+
 def _cookie(ng) -> dict:
     from agent.api.routes import TEN_COOKIE
 

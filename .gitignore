@@ -52,6 +52,7 @@ data/catalog.json
 # lần ghi đè danh mục — nó chứa ĐÚNG những con số mà dòng trên đang chặn.
 # Chặn danh mục mà để lọt bản sao của chính nó là chặn một nửa.
 data/catalog.json.bak
+data/catalog.hang-mau.json
 # Ánh xạ mã là cấu hình của TỪNG cửa hàng. Bản `.example` đi theo repo để
 # người cài biết định dạng; bản thật thì không, để mã của cửa hàng này không
 # theo clone sang cửa hàng khác.

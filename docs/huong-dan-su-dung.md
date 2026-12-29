@@ -68,7 +68,7 @@ Không thấy một màn hay một nút nghĩa là tài khoản chưa được c
 
 Lưu xong là AI báo giá được ngay, không phải làm gì thêm. Mã sản phẩm do hệ thống tự đặt.
 
-Muốn AI tư vấn kỹ hơn thì mở **Thêm chi tiết để AI tư vấn tốt hơn**, ghi thành phần, cách dùng, hợp với ai. Có thể bổ sung sau bằng nút **Sửa**.
+Chỉ có tên và giá thì AI trả lời giá và còn hàng, chưa chủ động giới thiệu món đó. Muốn AI giới thiệu thì mở **Thêm chi tiết để AI tư vấn tốt hơn**, ghi ít nhất một trong ba: hợp với ai, giúp cải thiện gì, thành phần chính. Có thể bổ sung sau bằng nút **Sửa**.
 
 | Muốn | Bấm |
 |---|---|

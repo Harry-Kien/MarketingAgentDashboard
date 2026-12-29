@@ -27755,7 +27755,9 @@ document.addEventListener("click", async (e) => {
         <button type="button" class="btn btn--sm btn--ghost" data-sn-sua="${esc(x.ma)}">Sửa</button>
         <button type="button" class="btn btn--sm btn--ghost" data-sn-doi="${esc(x.ma)}">${x.ngung_ban ? "Bán lại" : "Ngừng bán"}</button>`);
       const ton = (x) => (x.ton == null ? "—" : x.ton > 0 ? num(x.ton) : '<span class="tag tag--huy">Hết hàng</span>');
-      const tt = (x) => (x.ngung_ban ? '<span class="tag tag--plain">Ngừng bán</span>' : '<span class="tag tag--auto">Đang bán</span>');
+      // Nói rõ vì sao AI không gợi ý món này, kẻo chủ shop tưởng AI hỏng.
+      const tt = (x) => (x.ngung_ban ? '<span class="tag tag--plain">Ngừng bán</span>'
+        : `<span class="dh-stack"><span class="tag tag--auto">Đang bán</span>${x.du_tu_van ? "" : '<span class="dh-sub">AI chỉ báo giá, cần thêm chi tiết</span>'}</span>`);
       const anh = (x) => (x.co_anh
         ? `<img class="kho__anh" src="/api/san-pham/${encodeURIComponent(x.ma)}/anh?v=${lanAnh}" alt="" loading="lazy">`
         : '<span class="kho__anh kho__anh--trong" aria-hidden="true">—</span>');

@@ -43,6 +43,15 @@ def duong_dan(uu_tien: pathlib.Path | None = None) -> pathlib.Path:
     return CATALOG if CATALOG.exists() else CATALOG_MAU
 
 
+def du_tu_van(sp: dict) -> bool:
+    """Có căn cứ để AI CHỦ ĐỘNG khuyên khách dùng hay chưa.
+
+    Chỉ có tên và giá thì trả lời giá được, nhưng đem khuyên là đoán công dụng
+    từ cái tên.
+    """
+    return any(sp.get(k) for k in ("da_phu_hop", "van_de_ho_tro", "thanh_phan_chinh"))
+
+
 def doc(uu_tien: pathlib.Path | None = None) -> tuple[dict[str, dict], list]:
     """Trả `({mã: hồ sơ tư vấn}, đơn hàng mẫu)`.
 

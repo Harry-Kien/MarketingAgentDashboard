@@ -361,13 +361,16 @@ async def _luu_tai_khoan(*, oa_id: str, ten: str, refresh_token: str,
 
     cu = await repo.find_by_external(Channel.ZALO_OA, oa_id)
     if cu is not None:
-        await service.rotate_credentials(cu.id, khoa, actor=actor)
-        if cu.status in {
+        # Một giao dịch: quản trị vừa tắt kênh và gói đã đầy thì không bật lại
+        # được, và khi ấy credential cũ cũng phải còn nguyên.
+        mo_lai = cu.status in {
             AccountStatus.REAUTH_REQUIRED,
             AccountStatus.DEGRADED,
             AccountStatus.PENDING,
-        }:
-            await repo.update_status(cu.id, AccountStatus.ACTIVE, actor_id=actor.user_id)
+        }
+        await service.rotate_credentials(
+            cu.id, khoa, actor=actor,
+            trang_thai_moi=AccountStatus.ACTIVE if mo_lai else None)
         await ket_noi_tich_hop.ghi_lich_su(
             dich_vu="zalo_oa", truong="credentials", hanh_dong="doi_credential",
             bi_mat=True, sua_boi=ten_nguoi, account_id=cu.id, doi_tuong=ten,

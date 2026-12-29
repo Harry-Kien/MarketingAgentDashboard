@@ -129,3 +129,34 @@ def test_goi_da_day_thi_tick_lai_trang_da_tat_khong_bat_len(noi, app_that, monke
     chay()
 
     assert trang_thai() == {"facebook": "disabled", "instagram": "active"}
+
+
+def test_het_cho_dung_luc_ghi_thi_khong_de_lai_credential_moi(noi, app_that, monkeypatch):
+    """
+    Lượt hỏi trước còn thấy chỗ, tới lúc ghi thì kênh khác đã chiếm mất: Trang
+    vẫn tắt thì credential cũng phải còn nguyên. Đổi khoá và bật lại là MỘT
+    giao dịch, không phải hai.
+    """
+    from agent import db
+
+    chay, trang_thai, _, _ = noi
+    chay()
+    _dat_trang_thai(app_that, "pg-1", "disabled")
+    _goi_vua_day(app_that, monkeypatch)
+
+    async def _hoi_truoc_con_cho(conn=None):
+        if conn is not None:
+            await _KIEM_THEM_KENH_THAT(conn)
+
+    monkeypatch.setattr("agent.goi_cuoc.kiem_them_kenh", _hoi_truoc_con_cho)
+
+    def khoa() -> bytes:
+        return _sql(app_that, lambda: db.fetchrow(
+            "SELECT s.ciphertext FROM credential_secrets s JOIN channel_accounts a "
+            "ON a.id = s.account_id WHERE a.external_account_id = 'pg-1'"))["ciphertext"]
+
+    truoc = khoa()
+    chay()
+
+    assert trang_thai()["facebook"] == "disabled"
+    assert khoa() == truoc

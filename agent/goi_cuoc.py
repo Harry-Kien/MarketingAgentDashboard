@@ -80,9 +80,36 @@ async def dang_dung() -> dict[str, int]:
         {"kenh": 0, "nhan_vien": 0, "hoi_thoai_ai_thang": 0}
 
 
-async def kiem_them_kenh() -> None:
+# Khoá tư vấn chung cho MỌI đường thêm một kênh đang dùng (tạo mới, bật lại
+# kênh đã tắt, đăng nhập lại Meta). Tên cố định: các đường phải xếp hàng sau
+# cùng một cái khoá. Khác khoá của nhân viên — nối kênh không phải chờ một lượt
+# mở khoá tài khoản.
+KHOA_HAN_MUC_KENH = "han_muc:kenh"
+
+
+async def kiem_them_kenh(conn: Any = None) -> None:
+    """
+    Còn chỗ cho thêm một kênh đang dùng không; hết thì `VuotHanMuc`.
+
+    `conn` là kết nối ĐANG MỞ GIAO DỊCH của chính thao tác sắp ghi: hàm cầm
+    khoá tư vấn tới hết giao dịch rồi mới đếm, trên chính kết nối ấy. Kho
+    Postgres (`PostgresAccountRepository.create`, `.update_status`) tự gọi
+    dạng này — đó là chốt quyết định. Gọi không tham số là hỏi trước cho
+    nhanh và cho đúng thứ tự lỗi (đếm qua pool): hai lượt tới cùng lúc đều
+    thấy "còn một chỗ", nên nó KHÔNG đủ để chặn.
+    """
     hm = han_muc()
-    if hm.kenh and (await dang_dung())["kenh"] >= hm.kenh:
+    if not hm.kenh:
+        return      # không giới hạn: không xếp hàng ai sau một cái khoá vô ích
+    if conn is None:
+        dang = (await dang_dung())["kenh"]
+    else:
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", KHOA_HAN_MUC_KENH)
+        # Cùng điều kiện với `dang_dung()` — kênh cũ và kênh đã tắt không tính.
+        dang = int(await conn.fetchval(
+            "SELECT count(*) FROM channel_accounts "
+            "WHERE NOT is_legacy AND status <> 'disabled'") or 0)
+    if dang >= hm.kenh:
         raise VuotHanMuc(f"Gói {hm.goi} cho tối đa {hm.kenh} tài khoản kênh. "
                          "Tắt một kênh cũ hoặc nâng gói.")
 

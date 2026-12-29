@@ -57,7 +57,10 @@ class _AccountsInMemory:
         sealed: SealedCredential,
         *,
         actor_id: UUID,
+        trang_thai_moi: AccountStatus | None = None,
     ):
+        if trang_thai_moi is not None:
+            await self.update_status(account_id, trang_thai_moi, actor_id=actor_id)
         self.secrets[account_id] = sealed
         self.audits.append(
             {"kind": "channel_account.credentials_rotated", "account_id": account_id}

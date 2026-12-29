@@ -97,6 +97,7 @@ class AccountRepository(Protocol):
         sealed: SealedCredential,
         *,
         actor_id: UUID,
+        trang_thai_moi: AccountStatus | None = None,
     ) -> None: ...
 
     async def update_status(
@@ -173,7 +174,9 @@ class ChannelAccountService:
         credentials: Mapping[str, Any],
         *,
         actor: AccountActor,
+        trang_thai_moi: AccountStatus | None = None,
     ) -> None:
+        """Thay credential; có `trang_thai_moi` thì cả hai cùng xong hoặc cùng không."""
         self._require_admin(actor)
         if await self._repository.get(account_id) is None:
             raise AccountNotFound("không tìm thấy tài khoản kênh")
@@ -182,6 +185,7 @@ class ChannelAccountService:
             account_id,
             sealed,
             actor_id=actor.user_id,
+            trang_thai_moi=trang_thai_moi,
         )
         for bao in _SAU_DOI_KHOA:
             bao(account_id)

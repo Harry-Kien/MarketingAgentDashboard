@@ -899,9 +899,11 @@ async def _noi_lai_tai_khoan_cu(
         from agent import goi_cuoc
 
         await goi_cuoc.kiem_them_kenh()
-    await service.rotate_credentials(cu.id, credentials, actor=actor)
-    if cu.status in mo_lai:
-        await repository.update_status(cu.id, AccountStatus.ACTIVE, actor_id=actor.user_id)
+    # Lượt hỏi trên chỉ là hỏi trước: chỗ cuối có thể mất ngay sau đó. Đổi khoá
+    # và bật lại nằm trong một giao dịch nên bị chặn lúc ghi cũng không nửa vời.
+    await service.rotate_credentials(
+        cu.id, credentials, actor=actor,
+        trang_thai_moi=AccountStatus.ACTIVE if cu.status in mo_lai else None)
     await ket_noi_tich_hop.ghi_lich_su(
         dich_vu=kenh.value, truong="credentials", hanh_dong="doi_credential",
         bi_mat=True, sua_boi=ten_nguoi, account_id=cu.id, doi_tuong=cu.display_name,

@@ -47,7 +47,9 @@ class _Repository:
     async def has_credentials(self, account_id):
         return account_id in self.secrets
 
-    async def store_credentials(self, account_id, sealed, *, actor_id):
+    async def store_credentials(self, account_id, sealed, *, actor_id, trang_thai_moi=None):
+        if trang_thai_moi is not None:
+            await self.update_status(account_id, trang_thai_moi, actor_id=actor_id)
         self.secrets[account_id] = sealed
 
     async def update_status(self, account_id, status, *, actor_id):

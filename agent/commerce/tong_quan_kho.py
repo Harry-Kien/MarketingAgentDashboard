@@ -15,13 +15,13 @@ async def so_lieu_kho() -> dict:
 
     # Hàng ngừng bán vẫn có thể còn trong kho: không đọc tên của nó thì màn Kho
     # hiện "(không có trong danh mục)" cho một món cửa hàng biết rõ.
-    _dm = _catalog()
+    _dm = await _catalog()
     danh_muc = {p["ma"]: p for p in [*_dm.get("ngung_ban", []), *_dm.get("san_pham", [])]}
     ton = await db.fetch("SELECT ma, so_luong, cap_nhat_luc FROM ton_kho ORDER BY ma")
 
     # Giá của mã KHÔNG nằm trong danh mục thì hỏi ERP.
     #
-    # `catalog.json` cố ý chỉ chứa hàng ĐANG BÁN — đó là thứ agent được phép
+    # `san_pham` cố ý chỉ chứa hàng ĐANG BÁN — đó là thứ agent được phép
     # tư vấn, và nhồi hàng ngừng bán vào đó là agent bắt đầu chào bán chúng.
     # Nhưng màn Kho trả lời một câu hỏi KHÁC: "trong kho còn gì, đáng bao
     # nhiêu". Đo được 14.09.2026: 22 trong 35 dòng tồn kho là hàng thật đã

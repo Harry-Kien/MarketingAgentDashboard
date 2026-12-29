@@ -24,6 +24,7 @@ lặp lại mỗi khi cache tồn kho hết hạn (60 giây).
 """
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
 import asyncio
 import time
 
@@ -90,8 +91,8 @@ def test_khi_noi_ERP_thi_ton_kho_noi_bo_KHONG_duoc_ghi_de(monkeypatch, tmp_path)
 
 def test_khi_dung_tep_thi_van_chong_ton_kho_song_len(monkeypatch, tmp_path):
     """
-    Với nguồn `tep`, bảng nội bộ CHÍNH LÀ tồn kho sống — file JSON chỉ giữ
-    con số của ngày ai đó sửa nó. Giữ nguyên hành vi cũ ở nhánh này.
+    Với nguồn `tep`, bảng `ton_kho` CHÍNH LÀ tồn kho sống — danh mục chỉ giữ
+    con số của ngày món được nhập. Giữ nguyên hành vi cũ ở nhánh này.
 
     DÙNG DANH MỤC DỰNG SẴN, KHÔNG ĐỌC HÀNG THẬT CỦA CỬA HÀNG
     --------------------------------------------------------
@@ -105,7 +106,8 @@ def test_khi_dung_tep_thi_van_chong_ton_kho_song_len(monkeypatch, tmp_path):
     import json
 
     from agent.ai_agent import tools
-    from agent.erp import ho_so, nha_may
+    from agent.commerce import bang_san_pham
+    from agent.erp import nha_may
 
     ho_so_gia = tmp_path / "catalog.json"
     ho_so_gia.write_text(
@@ -115,7 +117,7 @@ def test_khi_dung_tep_thi_van_chong_ton_kho_song_len(monkeypatch, tmp_path):
         ]}, ensure_ascii=False),
         encoding="utf-8",
     )
-    monkeypatch.setattr(ho_so, "CATALOG", ho_so_gia)
+    monkeypatch.setattr(bang_san_pham, "_doc_bang", AsyncMock(return_value=json.loads(ho_so_gia.read_text(encoding="utf-8"))))
     monkeypatch.setattr(settings, "erp_loai", "tep")
     nha_may.dat_lai()
 

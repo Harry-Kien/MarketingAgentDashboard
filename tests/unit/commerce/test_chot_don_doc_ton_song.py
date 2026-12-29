@@ -3,10 +3,11 @@
 Đọc cache ở đúng khoảnh khắc chốt là để khách xác nhận xong mới bị báo hết
 hàng — bắt được, nhưng bắt muộn và mất khách.
 """
+from unittest.mock import AsyncMock
 import pytest
 
 from agent.ai_agent import tools
-from agent.commerce import danh_muc
+from agent.commerce import bang_san_pham
 from agent.erp import nha_may
 from agent.erp.cong import Cong
 from agent.erp.hop_dong import Gia, SanPhamERP, TonKho
@@ -24,8 +25,8 @@ def nguon(monkeypatch):
     monkeypatch.setattr(nha_may, "tao_nguon", lambda: n)
     # Danh mục MẪU, không phải `data/catalog.json` của máy: cửa hàng không bán
     # "sữa rửa mặt" thì test dừng ở bước tìm hàng, chưa tới bước tra tồn.
-    mau = danh_muc.doc_tu_tep(tools.CATALOG_MAU, tools.CATALOG_MAU)
-    monkeypatch.setattr(tools, "_catalog", lambda: mau)
+    mau = bang_san_pham.doc_tep()
+    monkeypatch.setattr(tools, "_catalog", AsyncMock(return_value=mau))
     # Chốt đọc tồn SỐNG chỉ tồn tại khi có ERP ngoài. Ở chế độ `tep` cổng đáp
     # bằng số tĩnh trong tệp nên lối lên đơn không hỏi nó, để `kho.giu_hang`
     # quyết (xem tests/unit/ai/test_ten_san_pham_mo_ho.py). Không ghim chế độ

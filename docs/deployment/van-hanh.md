@@ -206,7 +206,7 @@ diễn tập đầu tiên trong dự án này cho 41/42 bảng — thiếu đún
 tức toàn bộ kho tri thức RAG. Không đếm thì không ai biết.
 
 Bản tệp (`tep-*.tar.gz`, mã hoá thành `.cskh` khi có `SAO_LUU_MAT_KHAU`)
-gói `data/catalog.json` (sản phẩm shop tự nhập), `data/products`,
+gói `data/products`,
 `data/uploads` và `data/media` — media khách gửi giữ
 180 ngày nên có thể lên tới vài GB. Gói ghi thẳng ra đĩa theo luồng, không
 dựng trong RAM; bản rõ tạm thời bị xoá ngay sau khi mã hoá. Thư mục sao lưu
@@ -370,7 +370,7 @@ ERP_GHI_DON=true
 ## ERPNext chỉ nhận đơn — kho của hệ thống là chính
 
 Mục trên biến ERP thành **nguồn** của giá và tồn kho. Chế độ này thì ngược
-lại: giá, tồn, danh mục vẫn nằm ở hệ thống (Postgres + `data/catalog.json`),
+lại: giá, tồn, danh mục vẫn nằm ở hệ thống (PostgreSQL),
 ERPNext chỉ là **đích nhận** — nhận Sales Order của đơn đã chốt, mã vận đơn,
 và lệnh ẩn danh khách. Hai biến, hai câu hỏi:
 
@@ -687,11 +687,20 @@ người quyết định.
 
 Đơn kẹt quá 30 phút hiện thành **đỏ**, vì đó là một lời hứa đang bị bỏ.
 
+### Lên từ bản còn giữ sản phẩm trong `data/catalog.json`
+
+Không phải làm gì: lần khởi động đầu tiên chuyển tệp ấy vào CSDL, đúng một lần,
+và ghi `danh_muc.chuyen_tu_tep` vào nhật ký (kèm những món phải xem lại, ví dụ
+giá không phải là số). Tệp để nguyên trên đĩa làm bản đối chiếu; **sửa tệp sau
+đó không có tác dụng**, sửa ở màn Sản phẩm. Tệp hỏng thì màn Sản phẩm báo lỗi và
+từ chối nhận món mới cho tới khi tệp được phục hồi, vì nhận lúc ấy là bỏ rơi
+toàn bộ hàng cũ. Tệp mang cờ `du_lieu_mau: true` là hàng mẫu, không được chuyển.
+
 ### Agent giới thiệu một sản phẩm nghe rất chung chung
 
 ERP có SKU mới mà chưa ai viết hồ sơ tư vấn cho nó. Cổng gắn cờ
 `duoc_gioi_thieu=false` và ghi `erp.thieu_ho_so`. Viết bổ sung phần tư vấn
-vào `data/catalog.json` — nửa đó **không** nằm trong ERP, và cố ý như vậy.
+bằng `python -m scripts.data.nap_bo_sung_tu_van` — nửa đó **không** nằm trong ERP, và cố ý như vậy.
 
 ---
 
@@ -1811,7 +1820,7 @@ ERPNext cho mã, tên, nhóm hàng, dung tích, **giá** và **tồn kho**. Nó
 **không** cấp — và sẽ không bao giờ cấp — chín trường làm nên chất tư vấn:
 loại da phù hợp, vấn đề hỗ trợ, thành phần chính, cách dùng, pH, số công bố…
 
-Chín trường ấy ở lại `data/catalog.json`. Đây là thiết kế có chủ ý, ghi rõ
+Chín trường ấy ở lại danh mục của hệ thống. Đây là thiết kế có chủ ý, ghi rõ
 trong `agent/erp/ho_so.py`: ERP kế toán không phải chỗ chứa văn bản tư vấn,
 và để chúng ở ngoài thì **đổi ERP không mất gì**.
 
@@ -1819,7 +1828,7 @@ Hệ quả cụ thể khi bạn nối ERPNext:
 
 | Tình huống | Agent làm gì |
 |---|---|
-| SKU **có** hồ sơ tư vấn trong `catalog.json` | Tư vấn bình thường |
+| SKU **có** hồ sơ tư vấn trong hệ thống | Tư vấn bình thường |
 | SKU **chưa có** hồ sơ tư vấn | **Bị loại khỏi `goi_y_san_pham`**, và cổng ghi `erp.thieu_ho_so` vào nhật ký |
 | Khách hỏi đích danh SKU chưa có hồ sơ | Vẫn trả giá và tồn (số thật), kèm cảnh báo cấm agent suy đoán công dụng |
 
@@ -1849,7 +1858,7 @@ python -m scripts.data.nap_san_pham_erp          # ghi thật
 Chế độ `--thu` chạy được cả khi chưa cấu hình gì — nó không kết nối đi đâu,
 chỉ in ra sẽ đẩy những gì.
 
-Script **từ chối chạy** khi `data/catalog.json` còn cờ `du_lieu_mau: true`.
+Script **từ chối chạy** khi danh mục vẫn là hàng mẫu.
 Đẩy danh mục mẫu lên ERP thật là đưa hàng không có thật vào hệ thống bán
 hàng, rồi có người lên đơn từ đó.
 

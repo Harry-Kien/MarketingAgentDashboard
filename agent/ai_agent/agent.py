@@ -51,8 +51,20 @@ có gì nổ: câu chữ hoàn toàn trôi chảy, chỉ là tên của một c�
 tồn tại. `san_sang` lúc ấy vẫn báo "dữ liệu doanh nghiệp đều là thật" vì nó
 kiểm danh mục, kho tri thức và ảnh — không ai nghĩ tới prompt.
 """
-SYSTEM = (ROOT / "agent" / "prompts" / "system.md").read_text(
-    encoding="utf-8").replace("{THUONG_HIEU}", tools.ten_thuong_hieu())
+_MAU_LOI_HE_THONG = (ROOT / "agent" / "prompts" / "system.md").read_text(encoding="utf-8")
+
+
+async def loi_he_thong() -> str:
+    """
+    Lời dặn cố định cho mô hình, mang tên cửa hàng ĐANG đặt.
+
+    Đọc lại tên mỗi lượt: bản trước thay một lần lúc nạp module, nên chủ shop
+    đặt tên trên dashboard xong AI vẫn xưng tên cũ tới lần khởi động sau. Tên
+    không đổi thì chuỗi y hệt, điểm cache của nhà cung cấp vẫn đọc lại được.
+    """
+    return _MAU_LOI_HE_THONG.replace("{THUONG_HIEU}", await tools.ten_thuong_hieu_moi())
+
+
 MAX_TOOL_ROUNDS = 4
 
 
@@ -79,8 +91,8 @@ def _model_chat() -> str:
 # ĐỌC: Ghi TÊN HÀM, không ghi số dòng: số dòng sai ngay ở lần sửa kế tiếp.
 # ĐỌC:
 # ĐỌC: Hai hằng số trên:
-# ĐỌC:   SYSTEM đọc MỘT LẦN lúc nạp module — phải là cùng một chuỗi ở mọi
-# ĐỌC:   request thì điểm cache mới đọc lại được.
+# ĐỌC:   loi_he_thong() ra cùng một chuỗi ở mọi request (chỉ đổi khi chủ shop
+# ĐỌC:   đổi tên cửa hàng) thì điểm cache mới đọc lại được.
 # ĐỌC:   MAX_TOOL_ROUNDS là hằng số trong MÃ chứ không phải cột cấu hình:
 # ĐỌC:   nó chặn vòng lặp vô hạn, và cấu hình sửa được thì sẽ có ngày ai sửa.
 
@@ -1054,7 +1066,7 @@ async def _vong_lap_mo_hinh(
                 )
             result = await llm.complete(
                 # Phần ổn định mang cache_control; ngữ cảnh RAG biến động nằm SAU.
-                system=llm.cached_system(SYSTEM, context),
+                system=llm.cached_system(await loi_he_thong(), context),
                 messages=messages,
                 model=_model_chat(),
                 tools=cong_cu,

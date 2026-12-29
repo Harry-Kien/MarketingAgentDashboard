@@ -500,16 +500,17 @@ async def lifespan(app: FastAPI):
     # kế tiếp.
     #
     # Cửa hàng dùng ERPNext thì ERPNext là nguồn DUY NHẤT của tồn kho (Single
-    # SoR, `INV-20`, `DS-08`): nạp `catalog.json` vào `ton_kho` lúc ấy là dựng
+    # SoR, `INV-20`, `DS-08`): nạp danh mục vào `ton_kho` lúc ấy là dựng
     # lại đúng cuốn sổ thứ hai mà chế độ đó đã khoá. Mọi chế độ khác vẫn nạp
     # như trước giờ.
     try:
         from agent.commerce import kho as _kho
 
         if not _kho.la_che_do_single_sor_erpnext():
-            from agent.ai_agent import tools as _tools
+            from agent.commerce import bang_san_pham as _bang
 
-            _them = await _kho.dong_bo_tu_danh_muc(_tools._catalog().get("san_pham", []))
+            # Lần đọc này cũng là lúc `catalog.json` của bản cũ được chuyển sang CSDL.
+            _them = await _kho.dong_bo_tu_danh_muc((await _bang.doc()).get("san_pham", []))
             if _them:
                 await db.log_event("kho.nap_tu_danh_muc", so_ma_moi=_them)
     except Exception as _exc:  # noqa: BLE001 — danh mục hỏng không được chết app

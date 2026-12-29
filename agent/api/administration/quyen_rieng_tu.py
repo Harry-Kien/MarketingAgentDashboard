@@ -72,4 +72,5 @@ của bạn. Đơn hàng không xoá được vì là chứng từ kế toán, n
 # và khách của shop không có tài khoản. Trang không chạm dữ liệu khách nào.
 @router.get("/quyen-rieng-tu", response_class=HTMLResponse, include_in_schema=False)
 async def quyen_rieng_tu() -> HTMLResponse:
+    await tools.ten_thuong_hieu_moi()
     return HTMLResponse(_trang())

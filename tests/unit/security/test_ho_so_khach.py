@@ -13,6 +13,7 @@ Bộ này canh cả hai.
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import sys
 from pathlib import Path
@@ -53,16 +54,14 @@ def test_tu_khoa_loai_da_lay_tu_catalog_khong_go_tay():
     Gõ tay danh sách loại da ở đây thì thêm một loại vào danh mục phải sửa
     hai chỗ, và chỗ thứ hai sẽ bị quên.
     """
-    src = inspect.getsource(hs._tu_khoa_loai_da)
-    assert "catalog.json" in src
-    tu = hs._tu_khoa_loai_da()
+    tu = asyncio.run(hs._tu_khoa_loai_da())
     assert "da dầu" in tu and "da nhạy cảm" in tu
     assert "mọi loại da" not in tu, "'mọi loại da' không nói gì về khách này"
 
 
 def test_tu_khoa_dai_khop_truoc_tu_khoa_ngan():
     """"da hỗn hợp thiên dầu" phải thắng "da hỗn hợp" khi cả hai cùng khớp."""
-    tu = hs._tu_khoa_loai_da()
+    tu = asyncio.run(hs._tu_khoa_loai_da())
     if "da hỗn hợp thiên dầu" in tu and "da hỗn hợp" in tu:
         assert tu.index("da hỗn hợp thiên dầu") < tu.index("da hỗn hợp")
 
@@ -166,7 +165,7 @@ def test_khong_ghi_trung_cung_mot_dieu():
 def test_quet_duoc_loai_da_tu_loi_khach(tin, mong_doi):
     """Khớp chính chữ khách gõ, không suy diễn."""
     low = hs._go_dai_tu(tin.lower())
-    khop = [t for t in hs._tu_khoa_loai_da() if t in low]
+    khop = [t for t in asyncio.run(hs._tu_khoa_loai_da()) if t in low]
     assert khop and khop[0] == mong_doi, f"{tin!r} -> {khop}"
 
 
@@ -181,7 +180,7 @@ def test_go_dai_tu_khong_lam_hong_cau_khac():
 #  Máy vừa clone repo — chỉ có catalog.example.json
 # =====================================================================
 
-def test_quet_loai_da_van_chay_khi_chi_co_ban_mau(monkeypatch, tmp_path):
+def test_quet_loai_da_van_chay_khi_chi_co_ban_mau():
     """
     LỖI NÀY ĐÃ XẢY RA THẬT, và chỉ lộ ra khi clone repo về thư mục trắng
     rồi chạy test: 7 ca đỏ trên bản clone, xanh trên máy phát triển.
@@ -194,28 +193,32 @@ def test_quet_loai_da_van_chay_khi_chi_co_ban_mau(monkeypatch, tmp_path):
 
     Không có gì nổ. Không dòng nhật ký nào. Chỉ là hồ sơ trống hơn lẽ ra.
     """
-    from agent.ai_agent import tools
-
-    # Giả lập đúng máy vừa clone: catalog.json KHÔNG tồn tại.
-    monkeypatch.setattr(tools, "CATALOG_PATH", tmp_path / "khong-co.json")
-    monkeypatch.setattr(hs, "_TU_KHOA_DA", ())
-
-    tu = hs._tu_khoa_loai_da()
+    # `tests/unit/conftest.py` đã giả lập đúng máy vừa clone: chưa có hàng thật.
+    tu = asyncio.run(hs._tu_khoa_loai_da())
     assert tu, "máy chỉ có bản mẫu thì bộ quét loại da chết câm"
     assert "da dầu" in tu
 
 
 def test_doc_danh_muc_dung_chung_mot_cho_voi_tools():
     """
-    Hai chỗ đọc cùng một file theo hai cách khác nhau thì sớm muộn cũng
+    Hai chỗ đọc cùng một danh mục theo hai cách khác nhau thì sớm muộn cũng
     lệch — và cái lệch đó chính là lỗi ở trên.
     """
     src = inspect.getsource(hs._tu_khoa_loai_da)
-    assert "tools._catalog()" in src
-    # Bỏ chú thích trước khi soi: chú thích trong file này giải thích VÌ SAO
-    # không tự mở `catalog.json`, nên chính nó chứa chuỗi đang bị cấm.
-    ma = chr(10).join(d for d in src.splitlines() if not d.strip().startswith("#"))
-    assert "read_text" not in ma, "vẫn đang tự mở file"
+    assert "bang_san_pham.doc()" in src and "read_text" not in src
+
+
+def test_loai_da_cua_mon_moi_duoc_nhan_ra_ngay(monkeypatch):
+    """Bản trước nhớ mãi từ lần gọi đầu: loại da mới chỉ có tác dụng sau khi khởi động lại."""
+    from agent.commerce import bang_san_pham
+
+    asyncio.run(hs._tu_khoa_loai_da())
+
+    async def co_mon_moi(_conn=None):
+        return {"thuong_hieu": "x", "san_pham": [{"ma": "A", "da_phu_hop": ["Da Mốc"]}]}
+
+    monkeypatch.setattr(bang_san_pham, "_doc_bang", co_mon_moi)
+    assert asyncio.run(hs._tu_khoa_loai_da()) == ("da mốc",)
 
 
 # =====================================================================

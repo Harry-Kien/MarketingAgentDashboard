@@ -914,7 +914,7 @@ async function loadErpCauHinh(ep = false) {
       <div class="row__main">
         <b>Nguồn: ${esc(d.nguon)}</b>
         <span class="row__sub">${chuaNoi
-        ? "Đang đọc tệp data/catalog.json trên đĩa — CHƯA nối ERP thật. Đặt ERP_LOAI=erpnext hoặc odoo trong .env rồi khởi động lại."
+        ? "Đang dùng sản phẩm và kho nhập ở màn Sản phẩm — CHƯA nối ERP. Muốn nối: đặt ERP_LOAI=erpnext hoặc odoo trong .env rồi khởi động lại."
         : (d.mach_mo
           ? "NGẮT MẠCH đang mở — giá và tồn kho đang trả “không biết”"
           : "đang trả lời bình thường")}</span>

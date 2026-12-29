@@ -3,7 +3,7 @@ Kho hàng — tồn kho thật, thay đổi theo giao dịch.
 
 VẤN ĐỀ TRƯỚC LỚP NÀY
 --------------------
-`ton_kho` là một con số nằm trong `data/catalog.json`. Agent ĐỌC nó để trả
+`ton_kho` từng là một con số nằm trong tệp danh mục. Agent ĐỌC nó để trả
 lời "còn hàng không", nhưng chốt đơn xong thì con số không đổi. Bán một
 trăm đơn của sản phẩm còn 19 cái thì nó vẫn báo 19.
 
@@ -12,12 +12,9 @@ là một cuộc gọi xin lỗi và một đơn huỷ.
 
 TÁCH DỮ LIỆU THAM CHIẾU KHỎI DỮ LIỆU GIAO DỊCH
 ----------------------------------------------
-Tên, giá, thành phần, cách dùng ít đổi và nên nằm trong file — dễ đọc, dễ
-sửa, vào được git. Tồn kho thì đổi mỗi lần bán, nên phải nằm trong CSDL nơi
-có giao dịch và khoá hàng.
-
-Nên `data/catalog.json` vẫn là nguồn của thông tin sản phẩm, còn số tồn
-sống nằm ở bảng `ton_kho` và được chồng lên khi đọc danh mục.
+Tên, giá, thành phần, cách dùng ít đổi và do người sửa: bảng `san_pham_nha`.
+Tồn kho đổi mỗi lần bán và cần khoá dòng: bảng `ton_kho`, được chồng lên khi
+đọc danh mục. Gộp một bảng thì sửa tên món phải tranh khoá với khách đang chốt.
 
 MỌI THAY ĐỔI ĐỀU ĐƯỢC GHI LẠI
 -----------------------------
@@ -27,6 +24,7 @@ và tồn kho LUÔN lệch, đó là chuyện thường ngày của mọi kho h�
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import Any
 
 from agent import db
@@ -165,11 +163,22 @@ async def go_trigger_khoa_ghi_kho_legacy(conn: Any) -> None:
     )
 
 
-async def dong_bo_tu_danh_muc(san_pham: list[dict]) -> int:
+@asynccontextmanager
+async def _giao_dich(conn: Any = None):
+    """Giao dịch của người gọi nếu có, không thì mở giao dịch mới."""
+    if conn is not None:
+        async with conn.transaction():
+            yield conn
+        return
+    async with db.pool().acquire() as moi, moi.transaction():
+        yield moi
+
+
+async def dong_bo_tu_danh_muc(san_pham: list[dict], *, conn: Any = None) -> int:
     """
     Nạp tồn kho ban đầu từ danh mục. Chạy một lần khi khởi động.
 
-    KHÔNG ghi đè số đang có: file danh mục là ảnh chụp lúc viết ra, còn
+    KHÔNG ghi đè số đang có: danh mục giữ số của ngày món được nhập, còn
     bảng này là số sống. Ghi đè là xoá sạch lịch sử bán hàng.
 
     Chỉ chạy ở chế độ kho PostgreSQL (mặc định); khi cửa hàng dùng ERPNext thì
@@ -177,21 +186,22 @@ async def dong_bo_tu_danh_muc(san_pham: list[dict]) -> int:
     """
     chan_ghi_kho_legacy_single_sor("dong_bo_tu_danh_muc")
     them = 0
-    for sp in san_pham:
-        ma = sp.get("ma")
-        if not ma:
-            continue
-        r = await db.fetchrow(
-            "INSERT INTO ton_kho (ma, so_luong) VALUES ($1, $2) "
-            "ON CONFLICT (ma) DO NOTHING RETURNING ma",
-            ma, int(sp.get("ton_kho") or 0),
-        )
-        if r:
-            them += 1
+    async with _giao_dich(conn) as c:
+        for sp in san_pham:
+            ma = sp.get("ma")
+            if not ma:
+                continue
+            r = await c.fetchrow(
+                "INSERT INTO ton_kho (ma, so_luong) VALUES ($1, $2) "
+                "ON CONFLICT (ma) DO NOTHING RETURNING ma",
+                ma, int(sp.get("ton_kho") or 0),
+            )
+            if r:
+                them += 1
     return them
 
 
-async def don_hang_mau(ma: list[str]) -> None:
+async def don_hang_mau(ma: list[str], *, conn: Any = None) -> None:
     """
     Bỏ dòng tồn của hàng mẫu khi cửa hàng nhập món thật đầu tiên.
 
@@ -200,12 +210,13 @@ async def don_hang_mau(ma: list[str]) -> None:
     chan_ghi_kho_legacy_single_sor("don_hang_mau")
     await db.execute(
         "DELETE FROM ton_kho t WHERE ma = ANY($1::text[]) "
-        "AND NOT EXISTS (SELECT 1 FROM kho_bien_dong b WHERE b.ma = t.ma)", ma)
+        "AND NOT EXISTS (SELECT 1 FROM kho_bien_dong b WHERE b.ma = t.ma)", ma, conn=conn)
 
 
-async def lay_tat_ca() -> dict[str, int]:
+async def lay_tat_ca(conn: Any = None) -> dict[str, int]:
     """Số tồn sống của mọi mã, để chồng lên danh mục khi đọc."""
-    rows = await db.fetch("SELECT ma, so_luong FROM ton_kho")
+    sql = "SELECT ma, so_luong FROM ton_kho"
+    rows = await (conn.fetch(sql) if conn is not None else db.fetch(sql))
     return {r["ma"]: int(r["so_luong"]) for r in rows}
 
 
@@ -429,7 +440,8 @@ class LoiNhapHangHoan(ValueError):
         self.thong_diep = thong_diep
 
 
-async def nhap_hang(ma: str, so_luong: int, ghi_chu: str = "", *, khoa_chong_trung: str = "") -> dict:
+async def nhap_hang(ma: str, so_luong: int, ghi_chu: str = "", *, khoa_chong_trung: str = "",
+                    conn: Any = None) -> dict:
     """
     Nhập thêm hàng thông thường (từ nhà cung cấp). Người vận hành bấm trên dashboard.
 
@@ -446,33 +458,32 @@ async def nhap_hang(ma: str, so_luong: int, ghi_chu: str = "", *, khoa_chong_tru
     # Cộng kho và ghi sổ trong CÙNG giao dịch. Tách hai câu thì lỗi ở câu
     # thứ hai để lại kho đã cộng mà sổ không có dòng nào — đúng loại lệch
     # mà sổ biến động sinh ra để truy.
-    async with db.pool().acquire() as conn:
-        async with conn.transaction():
-            if khoa:
-                cu = await conn.fetchrow(
-                    "SELECT id, ma, thay_doi FROM kho_bien_dong WHERE khoa_chong_trung = $1",
-                    khoa,
-                )
-                if cu is not None:
-                    ton = await conn.fetchrow("SELECT ma, so_luong FROM ton_kho WHERE ma = $1", ma)
-                    return {
-                        "ma": ma,
-                        "ton_moi": int(ton["so_luong"]) if ton else 0,
-                        "ly_do": "nhap",
-                        "bien_dong_id": int(cu["id"]),
-                        "da_nhap_tu_truoc": True,
-                    }
-            row = await conn.fetchrow(
-                "UPDATE ton_kho SET so_luong = so_luong + $2, cap_nhat_luc = now() "
-                "WHERE ma = $1 RETURNING ma, so_luong", ma, so_luong,
+    async with _giao_dich(conn) as c:
+        if khoa:
+            cu = await c.fetchrow(
+                "SELECT id, ma, thay_doi FROM kho_bien_dong WHERE khoa_chong_trung = $1",
+                khoa,
             )
-            if row is None:
-                raise LookupError(f"Không có mã {ma} trong kho")
-            bd = await conn.fetchrow(
-                "INSERT INTO kho_bien_dong (ma, thay_doi, ly_do, ghi_chu, khoa_chong_trung) "
-                "VALUES ($1, $2, 'nhap', $3, $4) RETURNING id",
-                ma, so_luong, ghi_chu, khoa,
-            )
+            if cu is not None:
+                ton = await c.fetchrow("SELECT ma, so_luong FROM ton_kho WHERE ma = $1", ma)
+                return {
+                    "ma": ma,
+                    "ton_moi": int(ton["so_luong"]) if ton else 0,
+                    "ly_do": "nhap",
+                    "bien_dong_id": int(cu["id"]),
+                    "da_nhap_tu_truoc": True,
+                }
+        row = await c.fetchrow(
+            "UPDATE ton_kho SET so_luong = so_luong + $2, cap_nhat_luc = now() "
+            "WHERE ma = $1 RETURNING ma, so_luong", ma, so_luong,
+        )
+        if row is None:
+            raise LookupError(f"Không có mã {ma} trong kho")
+        bd = await c.fetchrow(
+            "INSERT INTO kho_bien_dong (ma, thay_doi, ly_do, ghi_chu, khoa_chong_trung) "
+            "VALUES ($1, $2, 'nhap', $3, $4) RETURNING id",
+            ma, so_luong, ghi_chu, khoa,
+        )
     return {
         "ma": row["ma"],
         "ton_moi": int(row["so_luong"]),

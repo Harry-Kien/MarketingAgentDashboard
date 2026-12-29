@@ -1,5 +1,5 @@
 """
-Gộp sáu trường tư vấn từ `bo_sung_tu_van.xlsx` vào `data/catalog.json`.
+Gộp sáu trường tư vấn từ `bo_sung_tu_van.xlsx` vào danh mục trong CSDL.
 
     python -m scripts.data.nap_bo_sung_tu_van                 xem trước, KHÔNG ghi
     python -m scripts.data.nap_bo_sung_tu_van --ghi           ghi thật
@@ -30,8 +30,7 @@ xoá sạch mười hai dòng kia — im lặng.
 """
 from __future__ import annotations
 
-import json
-import shutil
+import asyncio
 import sys
 from pathlib import Path
 
@@ -45,7 +44,6 @@ from openpyxl import load_workbook  # noqa: E402
 
 from scripts.data.sinh_mau_bo_sung import CAN_DIEN  # noqa: E402
 
-CATALOG = GOC / "data" / "catalog.json"
 TEP_MAC_DINH = GOC / "data" / "bo_sung_tu_van.xlsx"
 
 TEN_TRUONG = tuple(t for t, _, _ in CAN_DIEN)
@@ -159,6 +157,29 @@ def gop(danh_muc: list[dict], bo_sung: dict[str, dict],
     return dien, bo_qua, la
 
 
+async def _chay(bo_sung: dict, ghi: bool, ghi_de: bool) -> tuple[int, int, list, list[dict]]:
+    """Gộp vào danh mục trong CSDL. Trả (số ô điền, số ô giữ nguyên, mã lạ, danh mục sau gộp)."""
+    from agent import db
+    from agent.commerce import bang_san_pham
+
+    await db.init_db()
+    try:
+        async with db.pool().acquire() as conn, conn.transaction():
+            await bang_san_pham.khoa_ghi(conn)
+            d = await bang_san_pham.doc(conn)
+            if d.get("du_lieu_mau") is True:
+                raise LoiBoSung("cửa hàng chưa có sản phẩm thật. Thêm ở màn Sản phẩm, hoặc nạp "
+                                "bằng scripts.data.nap_catalog_tu_excel trước.")
+            dien, bo_qua, la = gop(d["san_pham"], bo_sung, ghi_de)
+            if ghi:
+                for sp in d["san_pham"]:
+                    if sp["ma"] in bo_sung:
+                        await bang_san_pham.ghi(conn, sp)
+            return dien, bo_qua, la, d["san_pham"]
+    finally:
+        await db.close_db()
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     tep = TEP_MAC_DINH
@@ -167,19 +188,12 @@ def main(argv: list[str] | None = None) -> int:
     ghi = "--ghi" in argv
     ghi_de = "--ghi-de" in argv
 
-    if not CATALOG.exists():
-        print(f"Không có {CATALOG}. Nạp danh mục trước.")
-        return 1
-
     try:
         bo_sung = doc(tep)
+        dien, bo_qua, la, danh_muc = asyncio.run(_chay(bo_sung, ghi, ghi_de))
     except LoiBoSung as exc:
         print(f"LỖI: {exc}")
         return 1
-
-    goc = json.loads(CATALOG.read_text(encoding="utf-8"))
-    danh_muc = goc.get("san_pham", [])
-    dien, bo_qua, la = gop(danh_muc, bo_sung, ghi_de)
 
     print(f"Tệp bổ sung : {tep.name} — {len(bo_sung)} mã có dữ liệu")
     print(f"Sẽ điền     : {dien} ô")
@@ -203,13 +217,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\nXem trước, CHƯA ghi. Thêm --ghi để ghi thật.")
         return 0
 
-    sao_luu = CATALOG.with_suffix(".json.bak")
-    shutil.copy2(CATALOG, sao_luu)
-    goc["san_pham"] = danh_muc
-    CATALOG.write_text(
-        json.dumps(goc, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(f"\nĐã ghi {CATALOG} (bản cũ: {sao_luu.name})")
+    print("\nĐã ghi vào CSDL.")
     print("Chạy `python -m scripts.maintenance.san_sang` để kiểm lại.")
     return 0
 

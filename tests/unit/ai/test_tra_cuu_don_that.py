@@ -29,6 +29,7 @@ Phải đòi xác minh.
 """
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
 import asyncio
 import uuid
 
@@ -107,10 +108,10 @@ def test_don_mau_chi_dung_khi_catalog_van_la_du_lieu_mau(monkeypatch):
         return None
 
     monkeypatch.setattr(tools, "_doc_don_trong_csdl", khong_thay)
-    monkeypatch.setattr(tools, "_catalog", lambda: {
+    monkeypatch.setattr(tools, "_catalog", AsyncMock(return_value={
         "du_lieu_mau": False,
         "don_hang": [{"ma": "AS20260818", "trang_thai": "Đang giao"}],
-    })
+    }))
     ra = _chay("tra_cuu_don_hang", {"ma_don": "AS20260818"}, uuid.uuid4())
     assert ra.get("tim_thay") is not True, "đơn bịa lọt vào dữ liệu thật"
 
@@ -122,10 +123,10 @@ def test_don_mau_van_chay_trong_ban_demo(monkeypatch):
         return None
 
     monkeypatch.setattr(tools, "_doc_don_trong_csdl", khong_thay)
-    monkeypatch.setattr(tools, "_catalog", lambda: {
+    monkeypatch.setattr(tools, "_catalog", AsyncMock(return_value={
         "du_lieu_mau": True,
         "don_hang": [{"ma": "AS20260818", "trang_thai": "Đang giao"}],
-    })
+    }))
     ra = _chay("tra_cuu_don_hang", {"ma_don": "AS20260818"}, uuid.uuid4())
     assert ra["tim_thay"] is True
 

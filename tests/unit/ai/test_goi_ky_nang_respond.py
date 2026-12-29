@@ -43,7 +43,7 @@ def san(monkeypatch):
 def test_huong_dan_vao_khoi_bien_dong(san):
     r = chay(brain.respond(conversation_id=uuid.uuid4(), history=[], question="da em nhạy cảm"))
     sys_ = san["system"]
-    assert sys_["stable"] == brain.SYSTEM
+    assert sys_["stable"] == chay(brain.loi_he_thong())
     assert "Hướng dẫn kỹ năng «tu-van-da-nhay-cam»" in sys_["volatile"]
     assert "Hỏi tiền sử kích ứng trước." in sys_["volatile"] and "NGU CANH RAG" in sys_["volatile"]
     assert r.goi_ky_nang == ["tu-van-da-nhay-cam"]

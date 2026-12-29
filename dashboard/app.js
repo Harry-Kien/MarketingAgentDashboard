@@ -5891,7 +5891,7 @@ async function loadErpCauHinh(ep = false) {
       <div class="row__main">
         <b>Nguồn: ${esc(d.nguon)}</b>
         <span class="row__sub">${chuaNoi
-        ? "Đang đọc tệp data/catalog.json trên đĩa — CHƯA nối ERP thật. Đặt ERP_LOAI=erpnext hoặc odoo trong .env rồi khởi động lại."
+        ? "Đang dùng sản phẩm và kho nhập ở màn Sản phẩm — CHƯA nối ERP. Muốn nối: đặt ERP_LOAI=erpnext hoặc odoo trong .env rồi khởi động lại."
         : (d.mach_mo
           ? "NGẮT MẠCH đang mở — giá và tồn kho đang trả “không biết”"
           : "đang trả lời bình thường")}</span>
@@ -27838,6 +27838,12 @@ document.addEventListener("click", async (e) => {
     return n && Number.isSafeInteger(n) ? n : null;
   };
 
+  /* Vì sao AI chưa chủ động bán một món đang bán. Trống = không thiếu gì. */
+  window.snTrangThaiBan = function snTrangThaiBan(x) {
+    if (x.gia == null) return "AI chưa chào món này, cần nhập giá";
+    return x.du_tu_van ? "" : "AI chỉ báo giá, cần thêm chi tiết";
+  };
+
   /* Trả { ô: câu báo }. Rỗng là lưu được. */
   window.snKiemForm = function snKiemForm(o) {
     const loi = {};
@@ -27917,10 +27923,11 @@ document.addEventListener("click", async (e) => {
       const nut = (x) => (du.la_hang_mau || !suaDuoc() ? "" : `
         <button type="button" class="btn btn--sm btn--ghost" data-sn-sua="${esc(x.ma)}">Sửa</button>
         <button type="button" class="btn btn--sm btn--ghost" data-sn-doi="${esc(x.ma)}">${x.ngung_ban ? "Bán lại" : "Ngừng bán"}</button>`);
+      const giaBan = (x) => (x.gia == null ? "Chưa có giá" : vnd0(x.gia));
       const ton = (x) => (x.ton == null ? "—" : x.ton > 0 ? num(x.ton) : '<span class="tag tag--huy">Hết hàng</span>');
       // Nói rõ vì sao AI không gợi ý món này, kẻo chủ shop tưởng AI hỏng.
       const tt = (x) => (x.ngung_ban ? '<span class="tag tag--plain">Ngừng bán</span>'
-        : `<span class="dh-stack"><span class="tag tag--auto">Đang bán</span>${x.du_tu_van ? "" : '<span class="dh-sub">AI chỉ báo giá, cần thêm chi tiết</span>'}</span>`);
+        : `<span class="dh-stack"><span class="tag tag--auto">Đang bán</span>${window.snTrangThaiBan(x) ? `<span class="dh-sub">${window.snTrangThaiBan(x)}</span>` : ""}</span>`);
       const anh = (x) => (x.co_anh
         ? `<img class="kho__anh" src="/api/san-pham/${encodeURIComponent(x.ma)}/anh?v=${lanAnh}" alt="" loading="lazy">`
         : '<span class="kho__anh kho__anh--trong" aria-hidden="true">—</span>');
@@ -27930,12 +27937,12 @@ document.addEventListener("click", async (e) => {
           <thead><tr><th>Sản phẩm</th><th class="bang__so">Giá bán</th><th class="bang__so">Tồn kho</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
           <tbody>${ds.map((x) => `<tr>
             <td><div class="kho-sp">${anh(x)}<div><b>${esc(x.ten)}</b><div class="dh-sub">${phu(x)}</div></div></div></td>
-            <td class="bang__so"><b>${esc(vnd0(x.gia))}</b></td><td class="bang__so">${ton(x)}</td>
+            <td class="bang__so"><b>${esc(giaBan(x))}</b></td><td class="bang__so">${ton(x)}</td>
             <td>${tt(x)}</td><td>${nut(x)}</td></tr>`).join("")}</tbody>
         </table></div>
         <div class="dh-cards">${ds.map((x) => `<article class="dh-card">
           <div class="dh-card__top"><div><b>${esc(x.ten)}</b><div class="dh-sub">${phu(x)}</div></div>${tt(x)}</div>
-          <div class="dh-card__mid"><div><span class="hint">Giá bán:</span> <b>${esc(vnd0(x.gia))}</b></div>
+          <div class="dh-card__mid"><div><span class="hint">Giá bán:</span> <b>${esc(giaBan(x))}</b></div>
             <div><span class="hint">Tồn kho:</span> ${ton(x)}</div></div>
           <div class="dh-card__acts">${nut(x)}</div></article>`).join("")}</div>`;
     }
@@ -27977,7 +27984,7 @@ document.addEventListener("click", async (e) => {
             ${hoiTenShop ? o("ten_cua_hang", "Tên cửa hàng (AI dùng để xưng với khách)", "", 'maxlength="60" placeholder="Ví dụ: Tiệm Mây"') : ""}
             ${o("ten", "Tên sản phẩm *", v.ten, 'maxlength="200" data-sp-focus-dau="1" placeholder="Ví dụ: Son dưỡng Mật Ong"')}
             <div class="sp-luoi-2">
-              ${o("gia", "Giá bán (đồng) *", sp ? giaDep(sp.gia) : "", `inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 120.000" ${coQuyen("gia_ban.sua") ? "" : "disabled"}`)}
+              ${o("gia", "Giá bán (đồng) *", sp && sp.gia != null ? giaDep(sp.gia) : "", `inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 120.000" ${coQuyen("gia_ban.sua") ? "" : "disabled"}`)}
               ${!sp && coQuyen("kho.sua") ? o("so_luong", "Số lượng đang có", "", 'inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Chưa có hàng thì để trống"') : ""}
             </div>
             ${sp ? '<p class="hint" style="margin:0">Số lượng tồn sửa ở màn Kho.</p>' : ""}

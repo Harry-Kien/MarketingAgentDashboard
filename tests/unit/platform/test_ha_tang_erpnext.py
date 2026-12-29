@@ -9,6 +9,7 @@ thì sẽ chép lại nguyên cả ba lỗi.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -131,6 +132,8 @@ def _chay(*args: str) -> subprocess.CompletedProcess:
         [sys.executable, "-m", "scripts.data.nap_san_pham_erp", *args],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=120,
+        # Cổng không ai nghe: test không được mở (và nâng cấp) CSDL thật của máy này.
+        env={**os.environ, "DATABASE_URL": "postgresql://x:x@127.0.0.1:1/x"},
     )
 
 

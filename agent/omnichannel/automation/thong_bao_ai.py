@@ -104,12 +104,14 @@ async def gui_neu_chua(msg, cid: uuid.UUID) -> bool:
         if await db.fetchrow("SELECT 1 FROM messages WHERE conversation_id = $1 "
                              "AND client_idempotency_key = $2 LIMIT 1", cid, khoa(cid)):
             return False
+        from agent.ai_agent import tools
         from agent.channels import registry as channels
         from agent.omnichannel.outbox.outbound_service import OutboundService, PostgresOutboundRepository
 
         adapter = await channels.get_for_account(msg.account_id)
         if not await adapter.can_send_now(msg.conversation_ref):
             return False
+        await tools.ten_thuong_hieu_moi()
         await OutboundService(PostgresOutboundRepository()).queue_text(
             conversation_id=cid, role="system", text=cau_thong_bao(), idempotency_key=khoa(cid),
             metadata={"thong_bao_ai": True},

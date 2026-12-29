@@ -1287,10 +1287,10 @@ async def kho_bien_dong_bang(
         raise HTTPException(422, "Từ ngày không được sau Đến ngày")
     d_den_exclusive = (d_den + timedelta(days=1)) if d_den is not None else None
     if kho.la_che_do_single_sor_erpnext():
-        # Chế độ Single SoR không đọc `data/catalog.json` làm nguồn tên sản phẩm runtime (`DS-08`).
+        # Chế độ Single SoR không đọc danh mục của hệ thống làm nguồn tên sản phẩm runtime (`DS-08`).
         ten_theo_ma = {}
     else:
-        dm = _catalog()
+        dm = await _catalog()
         ten_theo_ma = {p["ma"]: str(p.get("ten") or "")
                        for p in [*dm.get("ngung_ban", []), *dm.get("san_pham", [])] if p.get("ma")}
     return await kho.so_bien_dong_bang(

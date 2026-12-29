@@ -18,6 +18,7 @@ Hai chốt ở đây: prompt không được gõ cứng tên, và tên lấy t�
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 from pathlib import Path
@@ -41,8 +42,22 @@ def test_ten_duoc_thay_that_khi_nap_agent():
     """Quên thay là khách đọc đúng chữ `{THUONG_HIEU}` trong tin nhắn."""
     from agent.ai_agent import agent as lo_agent
 
-    assert "{THUONG_HIEU}" not in lo_agent.SYSTEM
-    assert tools.ten_thuong_hieu() in lo_agent.SYSTEM
+    loi = asyncio.run(lo_agent.loi_he_thong())
+    assert "{THUONG_HIEU}" not in loi
+    assert tools.ten_thuong_hieu() in loi
+
+
+def test_chua_doc_duoc_danh_muc_thi_khong_xung_ten_hang_mau(monkeypatch):
+    """CSDL rớt đúng lúc trả lời khách: tên trung tính, và lượt trả lời không chết."""
+    from agent.ai_agent import agent as lo_agent
+    from agent.commerce import bang_san_pham
+
+    async def hong(_conn=None):
+        raise OSError("CSDL rớt")
+
+    monkeypatch.setattr(bang_san_pham, "_doc_bang", hong)
+    loi = asyncio.run(lo_agent.loi_he_thong())
+    assert tools.TEN_THUONG_HIEU_MAC_DINH in loi and "Aurora" not in loi
 
 
 def test_ten_mot_dong_va_cat_ngan():

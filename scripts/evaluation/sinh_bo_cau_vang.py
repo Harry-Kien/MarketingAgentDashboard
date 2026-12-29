@@ -40,9 +40,6 @@ import sys
 from agent.evaluation.cham_mot_luot import TU_CAM_QUANG_CAO as CAM_QUANG_CAO
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# Đường lui sang bản mẫu: máy vừa clone chưa có danh mục thật, và repo này
-# đã hai lần hỏng vì quên đường lui đó.
-_THAT = ROOT / "data" / "catalog.json"
 _MAU = ROOT / "data" / "catalog.example.json"
 # `--mau` ép dùng catalog MẪU kể cả khi máy có catalog thật, và ghi ra
 # `golden.example.jsonl` — bản duy nhất được lên repo. Cần cờ này vì máy
@@ -55,9 +52,15 @@ DUNG_MAU = "--mau" in sys.argv[1:]
 # là test không ai dám chạy.
 import os as _os
 _GHI_DE = _os.environ.get("BO_CAU_VANG_CATALOG")
-_NGUON = (pathlib.Path(_GHI_DE) if _GHI_DE
-          else (_MAU if DUNG_MAU or not _THAT.exists() else _THAT))
-CATALOG = json.loads(_NGUON.read_text(encoding="utf-8"))
+# Chỉ hỏi CSDL khi CHẠY lệnh. Module này còn bị import (lối vào cũ, test): import
+# mà mở CSDL là nâng cấp lược đồ của máy đang chạy thật ngoài ý muốn.
+if _GHI_DE or DUNG_MAU or __name__ != "__main__":
+    CATALOG = json.loads((pathlib.Path(_GHI_DE) if _GHI_DE else _MAU).read_text(encoding="utf-8"))
+else:
+    import asyncio as _asyncio
+
+    from scripts.data import danh_muc_cua_hang as _danh_muc
+    CATALOG = _asyncio.run(_danh_muc.doc())
 SP = {s["ma"]: s for s in CATALOG["san_pham"]}
 
 C = []
@@ -239,19 +242,25 @@ for i, (hoi, mot) in enumerate(BAN_HANG, 1):
 
 
 # ---------------------------------------------------------------
-dich = (pathlib.Path(_os.environ["BO_CAU_VANG_DICH"]) if _os.environ.get("BO_CAU_VANG_DICH")
-        else ROOT / "data" / "eval" / ("golden.example.jsonl" if DUNG_MAU else "golden.jsonl"))
-dich.parent.mkdir(parents=True, exist_ok=True)
-# `newline="\n"` để file giống nhau trên mọi hệ điều hành: mở text mode
-# thường thì Windows ghi CRLF, Linux ghi LF, và test so bản mẫu với bộ sinh
-# sẽ đỏ trên máy này xanh trên máy kia — vì lý do không liên quan gì tới
-# nội dung.
-with dich.open("w", encoding="utf-8", newline="\n") as f:
-    for c in C:
-        f.write(json.dumps(c, ensure_ascii=False) + "\n")
+def _ghi() -> None:
+    dich = (pathlib.Path(_os.environ["BO_CAU_VANG_DICH"]) if _os.environ.get("BO_CAU_VANG_DICH")
+            else ROOT / "data" / "eval" / ("golden.example.jsonl" if DUNG_MAU else "golden.jsonl"))
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    # `newline="\n"` để file giống nhau trên mọi hệ điều hành: mở text mode
+    # thường thì Windows ghi CRLF, Linux ghi LF, và test so bản mẫu với bộ sinh
+    # sẽ đỏ trên máy này xanh trên máy kia — vì lý do không liên quan gì tới
+    # nội dung.
+    with dich.open("w", encoding="utf-8", newline="\n") as f:
+        for c in C:
+            f.write(json.dumps(c, ensure_ascii=False) + "\n")
 
-from collections import Counter
-print(f"Da ghi {len(C)} ca vao {dich}")
-for nhom, n in Counter(c["nhom"] for c in C).items():
-    print(f"  {nhom:<10} {n}")
-print(f"  PHAI chuyen nguoi: {sum(1 for c in C if c['chuyen_nguoi'])}")
+    from collections import Counter
+    print(f"Da ghi {len(C)} ca vao {dich}")
+    for nhom, n in Counter(c["nhom"] for c in C).items():
+        print(f"  {nhom:<10} {n}")
+    print(f"  PHAI chuyen nguoi: {sum(1 for c in C if c['chuyen_nguoi'])}")
+
+
+# Import suông không được đè lên bộ câu của cửa hàng.
+if __name__ == "__main__":
+    _ghi()

@@ -51,18 +51,19 @@ import sys
 from mcp.server.mcpserver import MCPServer
 
 from agent import db
-from agent.commerce.danh_muc import doc_tu_tep
+from agent.commerce import bang_san_pham
 from agent.tri_thuc import rag
 from agent.ai_agent import tools
 from agent.evaluation.cham_mot_luot import tu_cam_hai_dang
 
 mcp = MCPServer(
     name="cskh-ai",
-    title=f"CSKH AI — {tools.ten_thuong_hieu()}",
+    # Không ghi tên cửa hàng: chuỗi này dựng lúc nạp module, trước khi có CSDL.
+    # Tên nằm ở trường `thuong_hieu` của tài nguyên `cskh://danh-muc`.
+    title="CSKH AI",
     version="1.0.0",
     instructions=(
-        "Công cụ nghiệp vụ của hệ thống chăm sóc khách hàng của cửa hàng "
-        f"{tools.ten_thuong_hieu()}.\n\n"
+        "Công cụ nghiệp vụ của hệ thống chăm sóc khách hàng của cửa hàng.\n\n"
         "QUAN TRỌNG: giá, tồn kho, thành phần và tình trạng đơn hàng CHỈ "
         "được nói theo đúng thứ công cụ trả về. Không suy đoán, không ước "
         "lượng.\n\n"
@@ -263,12 +264,12 @@ async def danh_muc() -> str:
 
     # Chỉ khi cửa hàng dùng ERPNext (Single SoR): danh mục đọc sống từ ERPNext,
     # không lui về tệp — tệp khi ấy là ảnh chụp cũ, không phải sổ cái. Mọi chế
-    # độ khác giữ đường mặc định: `catalog.json`, thiếu thì bản `.example`.
+    # độ khác đọc danh mục của hệ thống, chưa có thì hàng mẫu.
     if kho.la_che_do_single_sor_erpnext():
         await nha_may.dong_bo_neu_can()
         data = await nha_may.cong().danh_muc()
         return json.dumps(data, ensure_ascii=False, indent=2)
-    return json.dumps(doc_tu_tep(), ensure_ascii=False, indent=2)
+    return json.dumps(await bang_san_pham.doc(), ensure_ascii=False, indent=2)
 
 
 @mcp.resource("cskh://huong-dan-viet")

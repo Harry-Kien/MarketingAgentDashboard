@@ -56,7 +56,7 @@ def test_gia_va_ton_kho(catalog):
     n = NguonTep(catalog)
     g = chay(n.gia("AS-CL01"))
     assert g.gia_ban == 245000
-    assert g.nguon == "catalog.json"
+    assert g.nguon == "danh_muc"
     t = chay(n.ton_kho("AS-CL01"))
     assert t.ban_duoc == 84
 

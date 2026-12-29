@@ -100,7 +100,7 @@ _TIEN_TO_THUOC_TINH_DON_TRI: tuple[str, ...] = ("loại da:",)
 # Từ khoá lấy TỪ CATALOG, không gõ tay: thêm một loại da vào danh mục là
 # agent nhận ra loại da đó ngay, không phải sửa hai chỗ.
 # Bộ từ khoá loại da chuẩn (dài trước ngắn để "da hỗn hợp thiên dầu" khớp trước "da hỗn hợp")
-# giúp nhận diện lời khách ngay trên chế độ Single SoR ERPNext mà không cần đọc `data/catalog.json`.
+# giúp nhận diện lời khách ngay trên chế độ Single SoR ERPNext mà không cần đọc danh mục của hệ thống.
 _TU_KHOA_DA_CHUAN: tuple[str, ...] = (
     "da hỗn hợp thiên dầu",
     "da hỗn hợp thiên khô",
@@ -116,53 +116,36 @@ _TU_KHOA_DA_CHUAN: tuple[str, ...] = (
     "da khô",
     "da mụn",
 )
-_TU_KHOA_DA: tuple[str, ...] = ()
 
 
-def _tu_khoa_loai_da() -> tuple[str, ...]:
-    global _TU_KHOA_DA
-    if _TU_KHOA_DA:
-        return _TU_KHOA_DA
+async def _tu_khoa_loai_da() -> tuple[str, ...]:
+    """
+    Loại da để nhận ra trong lời khách, lấy từ danh mục đang dùng.
 
-    # Dùng CHUNG bộ đọc danh mục với `tools`, không tự mở file.
-    #
-    # Bản trước tự đọc thẳng `data/catalog.json` và không có đường lui sang
-    # `catalog.example.json`. Trên máy vừa clone repo — nơi chỉ có bản mẫu —
-    # hàm này trả về RỖNG, và cả nguồn "quét chính lời khách" của hồ sơ
-    # ngừng hoạt động trong im lặng: khách gõ "em da dầu" mà hồ sơ không ghi
-    # gì, rồi lượt sau agent hỏi lại đúng câu đó.
-    #
-    # Chính docstring của module này nói nguồn ấy là cần thiết vì nguồn tool
-    # quá hẹp. Nó hỏng mà không ai biết, vì không có gì nổ — chỉ là hồ sơ
-    # trống hơn lẽ ra phải có.
-    #
-    # Hai chỗ đọc cùng một file theo hai cách khác nhau thì sớm muộn cũng
-    # lệch. Nay chỉ còn một chỗ.
-    from agent.ai_agent import tools
-    from agent.commerce import kho
+    KHÔNG nhớ lại giữa các lần: bản trước nhớ mãi từ lần gọi đầu, nên loại da
+    của món mới thêm chỉ được nhận ra sau khi khởi động lại.
+    """
+    from agent.commerce import bang_san_pham, kho
 
-    if kho.la_che_do_single_sor_erpnext():
-        # Cửa hàng lấy ERPNext làm nguồn DUY NHẤT thì `data/catalog.json` không
-        # còn là danh mục thật — dùng bộ từ khoá chuẩn thay cho nó. CHỈ ở chế
-        # độ ấy: kho Postgres + `catalog.json` vẫn là mặc định, và nhánh dưới
-        # giữ nguyên cách làm cũ (từ khoá lấy TỪ CATALOG, không gõ tay).
-        tu = set(_TU_KHOA_DA_CHUAN)
-    else:
+    # Cửa hàng lấy ERPNext làm nguồn DUY NHẤT thì danh mục của hệ thống không
+    # phải danh mục thật — dùng bộ từ khoá chuẩn thay cho nó.
+    tu = set(_TU_KHOA_DA_CHUAN)
+    if not kho.la_che_do_single_sor_erpnext():
         try:
-            data = tools._catalog()
-        except (OSError, ValueError):
-            return ()
-        tu = set()
-        for sp in data.get("san_pham", []):
-            for d in sp.get("da_phu_hop") or []:
-                d = d.strip().lower()
-                # "mọi loại da" không nói gì về khách này; "trẻ em trên 6 tháng"
-                # là nhóm người dùng, không phải loại da.
-                if d.startswith("da ") and d not in ("da không nhạy cảm",):
-                    tu.add(d)
+            data = await bang_san_pham.doc()
+        except Exception as exc:  # noqa: BLE001 — hồ sơ khách không đáng làm hỏng lượt trả lời
+            _log.warning("Chưa đọc được danh mục, dùng bộ loại da chuẩn: %s", type(exc).__name__)
+        else:
+            tu = set()
+            for sp in data.get("san_pham", []):
+                for d in sp.get("da_phu_hop") or []:
+                    d = d.strip().lower()
+                    # "mọi loại da" không nói gì về khách này; "trẻ em trên 6 tháng"
+                    # là nhóm người dùng, không phải loại da.
+                    if d.startswith("da ") and d not in ("da không nhạy cảm",):
+                        tu.add(d)
     # Dài trước ngắn: "da hỗn hợp thiên dầu" phải khớp trước "da hỗn hợp".
-    _TU_KHOA_DA = tuple(sorted(tu, key=len, reverse=True))
-    return _TU_KHOA_DA
+    return tuple(sorted(tu, key=len, reverse=True))
 
 
 # Người Việt hiếm khi viết "da khô" liền nhau — họ viết "da em khô", "da
@@ -1343,7 +1326,7 @@ async def tu_tin_nhan(
     # hoá thì không từ khoá có dấu nào khớp và mẩu lặng lẽ không được ghi.
     low = _go_dai_tu(unicodedata.normalize("NFC", tin).lower())
 
-    for tu in _tu_khoa_loai_da():
+    for tu in await _tu_khoa_loai_da():
         # Với loại da chỉ loại câu PHỦ ĐỊNH ("em không phải da dầu"). Câu hỏi
         # "da dầu dùng được không shop?" gần như luôn do người da dầu hỏi.
         if tu in low and _khach_khang_dinh(low, tu, xet_cau_hoi=False):

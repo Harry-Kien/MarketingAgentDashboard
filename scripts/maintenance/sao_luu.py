@@ -305,8 +305,8 @@ def sao_luu_tep(dich: Path) -> tuple[bool, str]:
     """
     co = [ROOT / "data" / t for t in THU_MUC_TEP
           if (ROOT / "data" / t).is_dir() and any((ROOT / "data" / t).iterdir())]
-    # Danh mục do chủ shop tự nhập trên dashboard: tên, giá, thành phần chỉ nằm ở
-    # tệp này, CSDL không giữ bản nào.
+    # Danh mục nay nằm trong CSDL (bản sao CSDL đã có). Tệp của bản cũ vẫn gói theo:
+    # máy chưa kịp chuyển thì nó là nơi DUY NHẤT giữ tên, giá, thành phần.
     danh_muc = ROOT / "data" / "catalog.json"
     if danh_muc.is_file():
         co.append(danh_muc)

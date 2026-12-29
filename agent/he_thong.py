@@ -121,8 +121,8 @@ def muc_erp() -> dict[str, Any]:
         return {
             "ma": "erp",
             "ten": "Kho / ERP",
-            "mo_ta": ("CHƯA nối ERP — agent đang đọc giá và tồn kho từ tệp "
-                      "data/catalog.json trên đĩa"),
+            "mo_ta": ("CHƯA nối ERP — agent đang đọc giá và tồn kho từ danh mục "
+                      "của hệ thống (màn Sản phẩm)"),
             # Chưa có ERP để mở. Bản đầu trỏ `url` về chính dashboard với lý
             # do "liên kết gãy còn tệ hơn không có liên kết" — nhưng bấm vào
             # thì trang quay về trang chính, không lời giải thích, nhìn như

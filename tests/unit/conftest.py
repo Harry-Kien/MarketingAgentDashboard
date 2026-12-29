@@ -17,3 +17,21 @@ def _khong_co_khuyen_mai(monkeypatch):
         return []
 
     monkeypatch.setattr(khuyen_mai_nha, "dang_chay", khong_co)
+
+
+@pytest.fixture(autouse=True)
+def _danh_muc_la_hang_mau(monkeypatch, tmp_path):
+    """
+    Test đơn vị không có CSDL: khai rõ "cửa hàng chưa nhập món nào", tức hàng mẫu.
+
+    Trỏ cả tệp của bản cũ đi nơi khác, để máy có `data/catalog.json` thật và máy
+    vừa clone cho cùng một kết quả.
+    """
+    from agent.commerce import bang_san_pham
+
+    async def chua_co(_conn=None):
+        return None
+
+    monkeypatch.setattr(bang_san_pham, "_doc_bang", chua_co)
+    monkeypatch.setattr(bang_san_pham, "CATALOG_PATH", tmp_path / "khong-co-catalog.json")
+    monkeypatch.setattr(bang_san_pham, "_ten_da_biet", None)

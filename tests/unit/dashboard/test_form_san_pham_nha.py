@@ -48,3 +48,13 @@ def test_phim_enter_la_luu_khong_phai_them_tiep():
     """Trình duyệt chạy nút submit ĐẦU TIÊN khi gõ Enter. Thêm nút submit thứ
     hai đứng trước là gõ Enter xong thấy form trống, tưởng chưa lưu."""
     assert _src().count('type="submit" class=') == 1
+
+
+def test_mon_chua_co_gia_khong_hien_0_dong():
+    """Tệp cũ ghi giá "liên hệ" thì chuyển sang với giá trống. Hiện "0đ" kèm "AI
+    chỉ báo giá" là nói ngược: AI đang KHÔNG chào món ấy, và chủ shop cần biết."""
+    d = _node(_NEN + _src() + """
+      const h = window.snTrangThaiBan;
+      console.log(JSON.stringify([h({ gia: null }), h({ gia: 1000 }), h({ gia: 1000, du_tu_van: true })]));""")
+    assert d == ["AI chưa chào món này, cần nhập giá", "AI chỉ báo giá, cần thêm chi tiết", ""]
+    assert "vnd0(x.gia)" not in _src().replace('x.gia == null ? "Chưa có giá" : vnd0(x.gia)', "")

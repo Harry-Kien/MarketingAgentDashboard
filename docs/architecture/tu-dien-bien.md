@@ -47,7 +47,7 @@ Dự án tuân theo các quy tắc nhất quán phản ánh kiến trúc và mi�
 | `cho_dong_bo` | `da_giao` | `cho_dong_bo`: Đơn đã chốt nội bộ nhưng chưa đẩy được sang phần mềm ERP/kho bên ngoài (đang thử lại).<br>`da_giao`: Đơn hàng đã được đơn vị vận chuyển giao tận tay khách. |
 | `external_id` | `conversation_id` | `external_id` là mã hội thoại phía nền tảng kênh (Zalo, Meta, Webchat...).<br>`conversation_id` là mã UUID nội bộ trong CSDL PostgreSQL của Marketing Agent. |
 | `ma_don` | `ma_van_don` | `ma_don` là mã đơn hàng nội bộ (ví dụ `AS260904120000`).<br>`ma_van_don` là mã theo dõi của hãng vận chuyển (ví dụ `GHN12345678`). |
-| `Gia.gia_ban` | `sp["gia"]` | `Gia.gia_ban` là đối tượng chứa giá kèm xuất xứ pricelist từ ERP thật.<br>`sp["gia"]` là giá niêm yết trong file tĩnh `catalog.json`. |
+| `Gia.gia_ban` | `sp["gia"]` | `Gia.gia_ban` là đối tượng chứa giá kèm xuất xứ pricelist từ ERP thật.<br>`sp["gia"]` là giá niêm yết trong danh mục của hệ thống (`san_pham_nha`). |
 
 ---
 
@@ -93,7 +93,7 @@ Mọi thiết lập tập trung trong class `Settings(BaseSettings)`. Không har
 
 ### 3.4. Kho Hàng & Tích Hợp ERP
 
-* **`erp_loai`** (`str`, mặc định `"tep"`): Nguồn dữ liệu kho và sản phẩm. Nhận: `"tep"` (đọc file tĩnh `catalog.json`), `"erpnext"` (kết nối ERPNext qua REST API), `"odoo"` (kết nối Odoo qua XML-RPC).
+* **`erp_loai`** (`str`, mặc định `"tep"`): Nguồn dữ liệu kho và sản phẩm. Nhận: `"tep"` (danh mục và kho trong PostgreSQL), `"erpnext"` (kết nối ERPNext qua REST API), `"odoo"` (kết nối Odoo qua XML-RPC).
 * **`erp_ttl_gia`** (`float`, mặc định `900.0` giây = 15 phút): Thời gian lưu cache giá bán từ ERP. Quá thời gian này bắt buộc phải gọi lại ERP.
 * **`erp_ttl_ton`** (`float`, mặc định `60.0` giây = 1 phút): Thời gian lưu cache tồn kho bán được.
 * **`erp_ngat_mach_so_lan`** (`int`, mặc định `5`): Số lần gọi lỗi liên tiếp tới ERP trước khi kích hoạt bộ ngắt mạch (Circuit Breaker).

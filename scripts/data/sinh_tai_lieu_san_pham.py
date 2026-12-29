@@ -5,7 +5,7 @@ Sinh tài liệu hướng dẫn dùng từng sản phẩm TỪ CATALOG.
 
 VÌ SAO SINH RA CHỨ KHÔNG VIẾT TAY
 ---------------------------------
-Giá, dung tích, pH, thành phần, cách dùng đã nằm trong `data/catalog.json`.
+Giá, dung tích, pH, thành phần, cách dùng đã nằm trong danh mục.
 Chép tay sang tài liệu là tạo ra nguồn thứ hai — và hai nguồn thì sớm muộn
 lệch nhau. Khi đó agent tra tài liệu ra một giá, gọi công cụ ra giá khác,
 và khách nhận số sai.
@@ -22,7 +22,7 @@ chứa thứ ÍT ĐỔI: cách dùng, thời điểm, thành phần, chống ch�
 """
 from __future__ import annotations
 
-import json
+import asyncio
 import sys
 from pathlib import Path
 
@@ -30,7 +30,10 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[2]
-CATALOG = ROOT / "data" / "catalog.json"
+sys.path.insert(0, str(ROOT))
+
+from scripts.data import danh_muc_cua_hang  # noqa: E402
+
 RA = ROOT / "data" / "knowledge" / "huong-dan-dung-tung-san-pham.md"
 
 
@@ -61,7 +64,11 @@ def _muc(sp: dict) -> str:
 
 
 def main() -> int:
-    data = json.loads(CATALOG.read_text(encoding="utf-8"))
+    data = asyncio.run(danh_muc_cua_hang.doc())
+    if data.get("du_lieu_mau") is True:
+        # AI trích nguyên văn tài liệu này cho khách.
+        print("[CHẶN] Danh mục vẫn là HÀNG MẪU: thêm sản phẩm thật ở màn Sản phẩm trước.")
+        return 1
     sp = data.get("san_pham", [])
     if not sp:
         print("Danh mục rỗng.")
@@ -70,7 +77,7 @@ def main() -> int:
     dau = [
         f"# Hướng dẫn dùng từng sản phẩm {data.get('thuong_hieu') or 'của cửa hàng'}",
         "",
-        "Tài liệu này được SINH RA từ `data/catalog.json`, không viết tay.",
+        "Tài liệu này được SINH RA từ danh mục sản phẩm, không viết tay.",
         "Đổi danh mục thì chạy lại `python -m scripts.data.sinh_tai_lieu_san_pham`.",
         "",
         "Cố ý không có giá và tồn kho: hai thứ đó đến từ công cụ",

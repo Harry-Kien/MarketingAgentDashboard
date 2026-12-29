@@ -93,10 +93,9 @@ def test_thuong_hieu_hu_cau_thi_chan(monkeypatch, tmp_path):
     thật — không phải "chưa lý tưởng".
     """
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "catalog.json").write_text(
-        '{"thuong_hieu": "Aurora Skin", "san_pham": []}', encoding="utf-8")
+    d = json.loads('{"thuong_hieu": "Aurora Skin", "san_pham": []}')
     monkeypatch.setattr(ss, "ROOT", tmp_path)
-    m = ss.kiem_du_lieu_that()
+    m = ss.kiem_du_lieu_that(d)
     assert m["muc"] == ss.CHAN
     assert "thương hiệu mẫu cũ" in m["ghi"]
 
@@ -104,7 +103,10 @@ def test_thuong_hieu_hu_cau_thi_chan(monkeypatch, tmp_path):
 def test_chua_co_danh_muc_that_cung_chan(monkeypatch, tmp_path):
     (tmp_path / "data").mkdir()
     monkeypatch.setattr(ss, "ROOT", tmp_path)
-    assert ss.kiem_du_lieu_that()["muc"] == ss.CHAN
+    assert ss.kiem_du_lieu_that({"du_lieu_mau": True, "san_pham": []})["muc"] == ss.CHAN
+    # Không đọc được cũng chặn: im lặng coi như đủ là xanh giả.
+    m = ss.kiem_du_lieu_that(None)
+    assert m["muc"] == ss.CHAN and "không đọc được danh mục" in m["ghi"]
 
 
 def test_du_lieu_mau_MANG_TEN_THAT_van_bi_chan(monkeypatch, tmp_path):
@@ -121,13 +123,11 @@ def test_du_lieu_mau_MANG_TEN_THAT_van_bi_chan(monkeypatch, tmp_path):
     thì không ai kiểm.
     """
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "catalog.json").write_text(
-        '{"thuong_hieu": "Blanica", "du_lieu_mau": true, "san_pham": []}',
-        encoding="utf-8")
+    d = json.loads('{"thuong_hieu": "Blanica", "du_lieu_mau": true, "san_pham": []}')
     (tmp_path / "data" / "knowledge").mkdir()
     (tmp_path / "data" / "knowledge" / "x.md").write_text("x", encoding="utf-8")
     monkeypatch.setattr(ss, "ROOT", tmp_path)
-    m = ss.kiem_du_lieu_that()
+    m = ss.kiem_du_lieu_that(d)
     assert m["muc"] == ss.CHAN, "tên thật + dữ liệu bịa mà báo xanh"
     assert "MẪU" in m["ghi"]
 
@@ -135,12 +135,11 @@ def test_du_lieu_mau_MANG_TEN_THAT_van_bi_chan(monkeypatch, tmp_path):
 def test_go_co_du_lieu_mau_thi_qua(monkeypatch, tmp_path):
     """Vế còn lại: gỡ cờ rồi mà vẫn chặn thì không ai chạy thật được."""
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "catalog.json").write_text(
-        '{"thuong_hieu": "Blanica", "san_pham": []}', encoding="utf-8")
+    d = json.loads('{"thuong_hieu": "Blanica", "san_pham": []}')
     (tmp_path / "data" / "knowledge").mkdir()
     (tmp_path / "data" / "knowledge" / "x.md").write_text("x", encoding="utf-8")
     monkeypatch.setattr(ss, "ROOT", tmp_path)
-    assert ss.kiem_du_lieu_that()["muc"] == ss.DU
+    assert ss.kiem_du_lieu_that(d)["muc"] == ss.DU
 
 
 def test_danh_muc_mau_di_theo_repo_luon_mang_co():
@@ -272,15 +271,9 @@ def test_outbox_worker_song_va_queue_khong_tac_thi_du(monkeypatch):
 # Xanh giả ngay trong phép kiểm gác cửa đi vào chạy thật.
 
 
-def _dung_du_lieu(tmp_path, monkeypatch, thuong_hieu: str, tai_lieu: dict):
-    import json as _json
-
+def _dung_du_lieu(tmp_path, monkeypatch, tai_lieu: dict):
     monkeypatch.setattr(ss, "ROOT", tmp_path)
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "catalog.json").write_text(
-        _json.dumps({"thuong_hieu": thuong_hieu, "san_pham": []}),
-        encoding="utf-8",
-    )
     kho = tmp_path / "data" / "knowledge"
     kho.mkdir()
     for ten, noi_dung in tai_lieu.items():
@@ -288,12 +281,12 @@ def _dung_du_lieu(tmp_path, monkeypatch, thuong_hieu: str, tai_lieu: dict):
 
 
 def test_tai_lieu_con_ten_thuong_hieu_mau_thi_CHAN(tmp_path, monkeypatch):
-    _dung_du_lieu(tmp_path, monkeypatch, "BLANICA", {
+    _dung_du_lieu(tmp_path, monkeypatch, {
         "chinh-sach.md": "Miễn phí vận chuyển đơn từ 500.000đ — Aurora Skin.",
         "that.md": "Tài liệu thật của BLANICA.",
     })
 
-    m = ss.kiem_du_lieu_that()
+    m = ss.kiem_du_lieu_that({"thuong_hieu": "BLANICA"})
 
     assert m["muc"] == ss.CHAN
     assert "1/2" in m["ghi"]
@@ -306,22 +299,22 @@ def test_goi_y_sua_phai_noi_ve_TRI_THUC_khong_phai_anh(tmp_path, monkeypatch):
     đọc đi sửa ảnh trong khi lỗi nằm ở chỗ khác — một lời khuyên sai chỗ
     tệ hơn không có lời khuyên nào.
     """
-    _dung_du_lieu(tmp_path, monkeypatch, "BLANICA",
+    _dung_du_lieu(tmp_path, monkeypatch,
                   {"x.md": "Aurora Skin xin chào."})
 
-    m = ss.kiem_du_lieu_that()
+    m = ss.kiem_du_lieu_that({"thuong_hieu": "BLANICA"})
 
     assert "sinh_kho_tri_thuc" in m["sua"]
     assert "quảng cáo sai sự thật" not in m["sua"]
 
 
 def test_tai_lieu_da_doi_het_thi_QUA(tmp_path, monkeypatch):
-    _dung_du_lieu(tmp_path, monkeypatch, "BLANICA", {
+    _dung_du_lieu(tmp_path, monkeypatch, {
         "a.md": "Chính sách đổi trả của BLANICA.",
         "b.md": "Hướng dẫn dùng sản phẩm BLANICA.",
     })
 
-    assert ss.kiem_du_lieu_that()["muc"] == ss.DU
+    assert ss.kiem_du_lieu_that({"thuong_hieu": "BLANICA"})["muc"] == ss.DU
 
 
 def test_khong_bat_khi_chinh_thuong_hieu_la_aurora(tmp_path, monkeypatch):
@@ -329,10 +322,10 @@ def test_khong_bat_khi_chinh_thuong_hieu_la_aurora(tmp_path, monkeypatch):
     Cửa hàng tên thật là Aurora thì tài liệu nhắc Aurora là ĐÚNG. Bắt ở đây
     là đỏ giả vĩnh viễn không sửa được — và người ta sẽ gỡ phép kiểm.
     """
-    _dung_du_lieu(tmp_path, monkeypatch, "Aurora Skin",
+    _dung_du_lieu(tmp_path, monkeypatch,
                   {"a.md": "Chính sách của Aurora Skin."})
 
-    m = ss.kiem_du_lieu_that()
+    m = ss.kiem_du_lieu_that({"thuong_hieu": "Aurora Skin"})
 
     assert "tri thức" not in m["ghi"]
 

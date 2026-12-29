@@ -398,7 +398,9 @@ def test_kiem_ke_va_nhap_kho_nguyen_tu():
 
     for ham in (kho.nhap_hang, kho.dieu_chinh):
         src = inspect.getsource(ham)
-        assert "conn.transaction()" in src, f"{ham.__name__} không nằm trong giao dịch"
+        assert "conn.transaction()" in src or "async with _giao_dich(conn)" in src, (
+            f"{ham.__name__} không nằm trong giao dịch")
+    assert "conn.transaction()" in inspect.getsource(kho._giao_dich)
     assert "FOR UPDATE" in inspect.getsource(kho.dieu_chinh)
 
 

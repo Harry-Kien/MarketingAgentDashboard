@@ -478,7 +478,7 @@ class Settings(BaseSettings):
     mcp_may_chu_noi_bo: str = ""
 
     # --- Kho / ERP ---
-    # tep = đọc data/catalog.json (MẶC ĐỊNH — giữ clone sạch chạy được).
+    # tep = danh mục và kho của hệ thống (MẶC ĐỊNH — giữ clone sạch chạy được).
     # Đổi giá trị này là đổi nguồn dữ liệu sản phẩm, không đụng agent.
     erp_loai: str = "tep"
     # Chốt khóa một chiều sau production cutover (WP-PE-08): khi bật `True`, hệ thống

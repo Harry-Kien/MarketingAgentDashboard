@@ -60,7 +60,7 @@ def test_chu_ky_catalog_khong_doi():
 
 
 def test_catalog_van_tra_ve_san_pham():
-    d = tools._catalog()
+    d = chay(tools._catalog())
     assert isinstance(d, dict)
     assert len(d.get("san_pham", [])) > 0
 

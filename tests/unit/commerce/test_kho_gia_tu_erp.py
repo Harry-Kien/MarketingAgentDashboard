@@ -56,7 +56,7 @@ def kho_gia(monkeypatch):
     async def fetch(sql, *a):
         return ton if "ton_kho" in sql else []
 
-    def catalog():
+    async def catalog():
         return {"san_pham": [{"ma": "BLA-1", "ten": "Serum BLANICA",
                               "loai": "Tinh chất", "gia": 300_000}]}
 

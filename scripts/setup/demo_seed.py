@@ -76,6 +76,7 @@ import asyncpg  # noqa: E402
 from agent import cau_hinh_dong, db  # noqa: E402
 from agent.ai_agent.agent import Reply  # noqa: E402
 from agent.channels.webchat import WebchatAdapter  # noqa: E402
+from agent.commerce import bang_san_pham  # noqa: E402
 from agent.config import settings  # noqa: E402
 from agent.core.nen_tang import sql_khong_phai_hoi_thoai_phong_thu  # noqa: E402
 from agent.omnichannel.automation import thong_bao_ai  # noqa: E402
@@ -438,6 +439,7 @@ async def _nap_hoi_thoai(
         # Câu «em là trợ lý AI»: một lần mỗi hội thoại, trước câu AI đầu tiên,
         # và chỉ khi cửa hàng đang bật — như `thong_bao_ai.gui_neu_chua`.
         if j == 0 and (cau_hinh_dong.lay("THONG_BAO_AI") or "bat") == "bat":
+            await bang_san_pham.nap_ten()
             await _ghi_tin_da_gui(
                 hang_gui, cid=cid, tai_khoan=tai_khoan, ref=ref, vai="system",
                 noi_dung=thong_bao_ai.cau_thong_bao(), khoa=thong_bao_ai.khoa(cid))

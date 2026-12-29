@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import replace
 
 import pytest
 
@@ -195,3 +196,23 @@ def test_tai_khoan_khong_ton_tai_van_la_khong_tim_thay(kenh):
     kenh.con_cho(0)
     with pytest.raises(AccountNotFound):
         kenh.chay(lambda: kenh.kho_doi(uuid.uuid4(), "active"))
+
+
+def test_goi_day_ma_tai_khoan_da_co_thi_bao_trung_khong_bao_het_cho(kenh):
+    """
+    Hai lượt đăng nhập cùng một Trang mới, chỉ còn một chỗ: lượt sau tới kho khi
+    lượt trước đã ghi. Báo "gói đầy" là sai — luồng Meta cần đúng
+    `AccountAlreadyExists` để rẽ sang nối lại, vốn không tốn thêm chỗ nào.
+    """
+    from agent.omnichannel.accounts.account_service import AccountAlreadyExists
+
+    da_co = kenh.moi("active")
+    kenh.con_cho(1)
+    kenh.chay(lambda: kenh.kho_tao(da_co))
+    truoc = kenh.dang_dung()
+    lan_hai = replace(da_co, id=uuid.uuid4())
+
+    with pytest.raises(AccountAlreadyExists):
+        kenh.chay(lambda: kenh.kho_tao(lan_hai))
+
+    assert kenh.dang_dung() == truoc

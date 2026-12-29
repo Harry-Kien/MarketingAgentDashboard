@@ -42,6 +42,49 @@ def _account_from_row(row: Mapping[str, Any]) -> ChannelAccount:
     )
 
 
+async def _doi_trang_thai(
+    conn: Any, account_id: UUID, status: AccountStatus, actor_id: UUID,
+) -> ChannelAccount:
+    """Đổi trạng thái trên kết nối ĐANG MỞ GIAO DỊCH, gồm cả chốt hạn mức gói."""
+    # Đưa một kênh ĐÃ TẮT về trạng thái khác là thêm một kênh đang
+    # dùng — hỏi hạn mức gói ngay trong giao dịch, xét trạng thái
+    # LÚC GHI (`FOR UPDATE`), không theo bản nơi gọi đã đọc. Nơi
+    # gọi hỏi trước qua pool không đủ: hai lượt bật lại hai kênh
+    # cùng lúc đều thấy "còn một chỗ". Tắt kênh, và đổi trạng thái
+    # một kênh vốn đang được đếm, thì không hỏi.
+    if status != AccountStatus.DISABLED:
+        cu = await conn.fetchrow(
+            "SELECT status, is_legacy FROM channel_accounts "
+            "WHERE id = $1 FOR UPDATE",
+            account_id,
+        )
+        if cu is not None and not _tinh_vao_han_muc(cu["is_legacy"], cu["status"]) \
+                and _tinh_vao_han_muc(cu["is_legacy"], status.value):
+            await goi_cuoc.kiem_them_kenh(conn)
+    row = await conn.fetchrow(
+        """
+        UPDATE channel_accounts
+        SET status = $2, updated_at = now()
+        WHERE id = $1
+        RETURNING *
+        """,
+        account_id,
+        status.value,
+    )
+    if row is None:
+        raise AccountNotFound("không tìm thấy tài khoản kênh")
+    await conn.execute(
+        """
+        INSERT INTO events (kind, actor, ref_id, detail)
+        VALUES ('channel_account.status_changed', $1, $2, $3)
+        """,
+        str(actor_id),
+        account_id,
+        {"status": status.value},
+    )
+    return _account_from_row(row)
+
+
 class PostgresAccountRepository:
     def __init__(self, pool_provider: Callable[[], Any] = db.pool):
         self._pool_provider = pool_provider
@@ -127,7 +170,19 @@ class PostgresAccountRepository:
                     # Kênh cũ và kênh tạo ở trạng thái tắt không nằm trong phép
                     # đếm của gói nên không hỏi.
                     if _tinh_vao_han_muc(account.is_legacy, account.status.value):
-                        await goi_cuoc.kiem_them_kenh(conn)
+                        try:
+                            await goi_cuoc.kiem_them_kenh(conn)
+                        except goi_cuoc.VuotHanMuc:
+                            # Hai lượt nối cùng một tài khoản: lượt trước vừa
+                            # chiếm chỗ cuối. Báo "gói đầy" là sai — nơi gọi cần
+                            # biết là TRÙNG để rẽ sang nối lại, không tốn chỗ.
+                            if await conn.fetchval(
+                                "SELECT EXISTS(SELECT 1 FROM channel_accounts WHERE channel = $1 "
+                                "AND external_account_id IS NOT DISTINCT FROM $2)",
+                                account.channel.value, account.external_account_id,
+                            ):
+                                raise AccountAlreadyExists("tài khoản kênh này đã tồn tại") from None
+                            raise
                     await conn.execute(
                         """
                         INSERT INTO channel_accounts (
@@ -251,9 +306,20 @@ class PostgresAccountRepository:
         sealed: SealedCredential,
         *,
         actor_id: UUID,
+        trang_thai_moi: AccountStatus | None = None,
     ) -> None:
+        """
+        Thay credential; có `trang_thai_moi` thì đổi trạng thái trong CÙNG giao dịch.
+
+        Gói chặn lượt bật lại (`VuotHanMuc`) thì credential cũ còn nguyên —
+        không để khoá mới nằm trên một tài khoản vẫn tắt.
+        """
         async with self._pool_provider().acquire() as conn:
             async with conn.transaction():
+                # Trạng thái TRƯỚC: khoá dòng tài khoản rồi mới ghi khoá, để hai
+                # lượt nối lại cùng một tài khoản xếp hàng thay vì khoá chéo.
+                if trang_thai_moi is not None:
+                    await _doi_trang_thai(conn, account_id, trang_thai_moi, actor_id)
                 result = await conn.execute(
                     """
                     INSERT INTO credential_secrets (
@@ -290,43 +356,7 @@ class PostgresAccountRepository:
     ) -> ChannelAccount:
         async with self._pool_provider().acquire() as conn:
             async with conn.transaction():
-                # Đưa một kênh ĐÃ TẮT về trạng thái khác là thêm một kênh đang
-                # dùng — hỏi hạn mức gói ngay trong giao dịch, xét trạng thái
-                # LÚC GHI (`FOR UPDATE`), không theo bản nơi gọi đã đọc. Nơi
-                # gọi hỏi trước qua pool không đủ: hai lượt bật lại hai kênh
-                # cùng lúc đều thấy "còn một chỗ". Tắt kênh, và đổi trạng thái
-                # một kênh vốn đang được đếm, thì không hỏi.
-                if status != AccountStatus.DISABLED:
-                    cu = await conn.fetchrow(
-                        "SELECT status, is_legacy FROM channel_accounts "
-                        "WHERE id = $1 FOR UPDATE",
-                        account_id,
-                    )
-                    if cu is not None and not _tinh_vao_han_muc(cu["is_legacy"], cu["status"]) \
-                            and _tinh_vao_han_muc(cu["is_legacy"], status.value):
-                        await goi_cuoc.kiem_them_kenh(conn)
-                row = await conn.fetchrow(
-                    """
-                    UPDATE channel_accounts
-                    SET status = $2, updated_at = now()
-                    WHERE id = $1
-                    RETURNING *
-                    """,
-                    account_id,
-                    status.value,
-                )
-                if row is None:
-                    raise AccountNotFound("không tìm thấy tài khoản kênh")
-                await conn.execute(
-                    """
-                    INSERT INTO events (kind, actor, ref_id, detail)
-                    VALUES ('channel_account.status_changed', $1, $2, $3)
-                    """,
-                    str(actor_id),
-                    account_id,
-                    {"status": status.value},
-                )
-        return _account_from_row(row)
+                return await _doi_trang_thai(conn, account_id, status, actor_id)
 
     async def update_status_tru_khi_da_tat(
         self,

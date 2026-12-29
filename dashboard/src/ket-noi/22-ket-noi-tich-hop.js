@@ -233,7 +233,9 @@ function knttTongQuanVanHanh(vh) {
   if (!vh || !vh.erp || !vh.van_chuyen) return "";
   const erp = vh.erp;
   const vc = vh.van_chuyen;
-  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong mặc định máy chủ (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
+  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong mặc định máy chủ (${esc(erp.ma)})${erp.dich_day_don
+    ? ` cùng <code>ERP_DICH_DAY_DON</code> (${esc(erp.dich_day_don)}): giá, tồn kho và danh mục đọc từ kho của hệ thống, ERPNext chỉ nhận đơn đã chốt`
+    : ""}. Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
     + '<span class="sla-tip__y">Kiểm tra kết nối thành công hoặc thất bại không tự đổi nguồn dữ liệu ERP.</span>';
   const vcNguon = vc.nguon === "csdl" ? "Đã lưu cấu hình trong CSDL"
     : (vc.nguon === "env" ? "Đang dùng mặc định máy chủ" : "Chưa kích hoạt hãng nào");

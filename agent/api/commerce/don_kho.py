@@ -151,7 +151,11 @@ _SQL_CAN_XU_LY = (
     "OR (o.yeu_cau_doi_tra_luc IS NOT NULL AND o.trang_thai <> 'da_huy') "
     "OR r.trang_thai IN ('sending', 'unknown_timeout', 'reconciling', 'manual_required') "
     "OR o.trang_thai_giao_hang IN ('delivery_failed', 'returning') "
-    "OR o.erp_van_chuyen_trang_thai IN ('retry', 'dead'))"
+    "OR o.erp_van_chuyen_trang_thai IN ('retry', 'dead') "
+    # Chế độ adapter: ERPNext không nhận đơn. Đơn vẫn nguyên, nhưng người
+    # phải xem lý do rồi «Đẩy lại» — nên nó thuộc tab «Cần xử lý». Ngoài
+    # adapter cột này luôn NULL.
+    "OR (o.erp_day_trang_thai = 'khong_nhan' AND o.trang_thai <> 'da_huy'))"
 )
 
 
@@ -1167,6 +1171,62 @@ async def thu_lai_dong_bo_van_don_erp(
         ref_id=oid, ma_don=don["ma_don"], ma_van_don=don["ma_van_don"],
     )
     return await dong_bo_ngay(don["ma_don"])
+
+
+_LY_DO_KHONG_DAY_LAI = {
+    "cho_day": "Đơn đang nằm trong hàng chờ đẩy — hệ thống tự đẩy, không cần bấm lại.",
+    "da_day": "Đơn đã có Sales Order bên ERPNext — không đẩy lần nữa.",
+}
+
+
+@router.post("/orders/{order_id}/erp-day-lai")
+async def day_lai_don_sang_erpnext(
+    order_id: str, nguoi: dict = Depends(can_quyen("don.duyet"))
+) -> dict:
+    """
+    Chế độ adapter: đưa một đơn ERPNext KHÔNG NHẬN quay lại hàng chờ đẩy.
+
+    Quyền `don.duyet` chứ không phải `don.sua`: bấm nút này là cho phép hệ
+    thống tạo một chứng từ bên ERPNext — cùng tầm với việc duyệt đơn.
+
+    Route không gọi ERPNext: nó chỉ đặt lại hàng chờ, bộ đẩy nền làm phần còn
+    lại (và lưới `tim_don` theo `po_no` chặn Sales Order thứ hai). Mọi câu SQL
+    nằm ở `agent/erp/hang_cho_day.py`.
+    """
+    from agent.erp import hang_cho_day, nha_may
+
+    oid = _uuid_don(order_id)
+    try:
+        la_adapter = nha_may.la_adapter_erpnext()
+    except ValueError:
+        la_adapter = False
+    if not la_adapter:
+        raise HTTPException(409, {
+            "ma_loi": "ERP_ADAPTER_REQUIRED",
+            "thong_diep": (
+                "Chỉ đẩy lại được khi cửa hàng chạy chế độ «ERPNext nhận đơn — kho của hệ "
+                "thống là chính» (ERP_LOAI=tep + ERP_DICH_DAY_DON=erpnext)."
+            ),
+        })
+    await _kiem_don_ghi_duoc(oid, nguoi)
+    await _chan_don_b1_lean_tren_endpoint_legacy(oid, "đẩy lại đơn sang ERPNext")
+    ket_cuc, dong = await hang_cho_day.day_lai(
+        oid, actor=str(nguoi.get("ten_dang_nhap") or nguoi.get("id") or "system"))
+    if ket_cuc == "khong_thay" or dong is None:
+        raise HTTPException(404, "Không có đơn này")
+    if ket_cuc != "ok":
+        ly_do = (
+            "Đơn đã huỷ — không đẩy sang ERPNext." if dong.get("trang_thai") == "da_huy"
+            else _LY_DO_KHONG_DAY_LAI.get(
+                str(dong.get("erp_day_trang_thai") or ""),
+                "Đơn không nằm trong diện «ERPNext không nhận» — không có gì để đẩy lại.")
+        )
+        raise HTTPException(409, {
+            "ma_loi": "ERP_DAY_LAI_SAI_TRANG_THAI", "ma_don": dong.get("ma_don"),
+            "erp_day_trang_thai": dong.get("erp_day_trang_thai"), "thong_diep": ly_do,
+        })
+    return {"ok": True, "ma_don": dong["ma_don"],
+            "erp_day_trang_thai": dong["erp_day_trang_thai"]}
 
 
 # Hãng có bộ nối thật — MỘT tập, cùng với công cụ `tao_van_don` của AI.

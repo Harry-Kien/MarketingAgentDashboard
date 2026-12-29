@@ -763,8 +763,11 @@ $("#erpthu")?.addEventListener("click", async () => {
   try {
     const d = await api("/erp/kiem-ket-noi", { method: "POST" });
     const dau = `<div class="row"><span class="row__flag row__flag--${ERP_TONE[d.trang_thai]}"></span>
-      <div class="row__main"><b>${d.san_sang ? "SẴN SÀNG đọc" : "CHƯA DÙNG ĐƯỢC"}</b>
-      <span class="row__sub">ERP_LOAI=${esc(d.erp_loai)} · đẩy đơn ${d.ghi_don ? "BẬT" : "tắt"}${d.ma_kho ? " · kho " + esc(d.ma_kho) : ""}</span></div></div>`;
+      <div class="row__main"><b>${d.che_do === "adapter_erpnext"
+        /* Chế độ adapter: ERPNext không cấp giá/tồn, nên «sẵn sàng ĐỌC» là nói sai việc. */
+        ? (d.san_sang ? "SẴN SÀNG nhận đơn" : "CHƯA NHẬN ĐƯỢC ĐƠN")
+        : (d.san_sang ? "SẴN SÀNG đọc" : "CHƯA DÙNG ĐƯỢC")}</b>
+      <span class="row__sub">${d.che_do_nhan ? esc(d.che_do_nhan) + " · " : ""}ERP_LOAI=${esc(d.erp_loai)} · đẩy đơn ${d.ghi_don ? "BẬT" : "tắt"}${d.ma_kho ? " · kho " + esc(d.ma_kho) : ""}</span></div></div>`;
     box.innerHTML = dau + d.muc.map((m) => `<div class="row">
         <span class="row__flag row__flag--${ERP_TONE[m.trang_thai] || "plain"}"></span>
         <div class="row__main"><b>${esc(m.ten)}</b>

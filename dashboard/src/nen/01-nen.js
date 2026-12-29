@@ -64,18 +64,24 @@ async function api(path, options = {}) {
         ? body.detail
         : (body && typeof body === "object" && !("detail" in body) ? body : detail);
     } catch { /* giữ nguyên */ }
+    /* 503 của chốt chế độ ERPNext, nhận ở gói ERPNext = tab này mở từ trước
+     * khi cửa hàng đổi chế độ. Bật dải «Tải lại» và đổi câu lỗi: câu gốc của
+     * máy chủ không nói được rằng thứ sai là TAB (01a-goi-lech.js). */
+    const goiDung = goiTheoLoi(res.status, detail);
+    if (goiDung) datGoiMayChu(goiDung);
     // 429 của Phòng thử trả detail là object ({ly_do, ...}), không phải chuỗi.
     // Error() ép mọi message thành chuỗi bằng String() — không xử lý riêng thì
     // toast hiện "[object Object]", người dùng không biết vì sao bị chặn.
     // Object có `detail` lồng (409 bản nháp, 422 mẫu trả lời nhanh: {cum,
     // detail}) — lấy câu chữ, không hiện chuỗi JSON cho người trực.
-    const err = new Error(typeof detail === "string" ? detail
+    const err = new Error(goiDung ? CAU_LOI_GOI_LECH : typeof detail === "string" ? detail
       : (detail && (detail.thong_diep || detail.ly_do || detail.detail)) || JSON.stringify(detail));
     /* Giữ nguyên `detail` dạng object cho nơi gọi cần rẽ nhánh theo nội
      * dung lỗi, không phải theo chuỗi chữ. Đọc lỗi bằng cách so chuỗi tiếng
      * Việt là thứ hỏng ngay lần đầu ai đó sửa lại câu thông báo. */
     err.chi_tiet = detail;
     err.ma = res.status;
+    if (goiDung) err.goi_lech = true;
     throw err;
   }
   return res.status === 204 ? null : res.json();

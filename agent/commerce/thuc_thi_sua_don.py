@@ -30,6 +30,19 @@ trường hợp ngoài danh sách trên (đơn Nháp, đã giao, đổi địa c
 đã đổi…) chuyển `cho_xu_ly_thu_cong` với lý do cụ thể — người sửa tay rồi
 bấm "Xác nhận đã xử lý thủ công", đường cũ của đợt 5B giữ nguyên.
 
+SAU LƯỢT GỘP KN-05.2: HIỆN KHÔNG CHẾ ĐỘ NÀO TỰ SỬA
+--------------------------------------------------
+`ERP_LOAI=erpnext` nay luôn là Single SoR (`kho.la_che_do_single_sor_erpnext`):
+ERPNext giữ tồn kho, bảng `ton_kho` PostgreSQL bị khoá ghi, và Sales Order
+chỉ được sửa qua lệnh bền vững của dịch vụ thương mại. Hai bước ghi của
+đường tự động ở đây (giữ kho nội bộ, gọi thẳng `update_child_qty_rate`) đều
+trái hai điều ấy, nên ở chế độ ERPNext đề xuất đã qua mọi phép kiểm chỉ-đọc
+được chuyển `cho_xu_ly_thu_cong` kèm lý do (`_chuyen_tay_neu_single_sor`) —
+TRƯỚC khi chạm kho hay ERP. Còn `tep`/`odoo` thì chưa bao giờ có đường tự
+động. Bước 6–8 vì thế đang NGỦ: giữ lại cho tới khi quyết nối lại qua dịch
+vụ thương mại hay xoá, có test riêng để khỏi mục
+(tests/unit/commerce/test_sua_don_erp.py, fixture `duong_tu_dong_ngu`).
+
 Ba kết cục (`uy_quyen.ghi_ket_qua` đọc):
   ok=True                               -> da_thuc_hien  (đã sửa ERP + sổ đơn)
   ok=False, ket_qua.can_xu_ly_thu_cong  -> cho_xu_ly_thu_cong (người làm tay)
@@ -64,6 +77,9 @@ log = logging.getLogger("agent.thuc_thi_sua_don")
 # "To Deliver" = đã lập hoá đơn đủ mà chưa giao — sửa là lệch hoá đơn.
 TRANG_THAI_SUA_DUOC = ("To Deliver and Bill",)
 SL_TOI_DA = 999
+# `ket_qua.ma_ly_do` của đề xuất bị chuyển xử lý tay vì cửa hàng chạy ERPNext
+# Single SoR — để nhật ký và báo cáo đếm được loại này mà không dò câu chữ.
+MA_LY_DO_SINGLE_SOR = "SINGLE_SOR_KHONG_TU_SUA_DON"
 
 KetQua = tuple[bool, dict, str | None]
 
@@ -203,6 +219,36 @@ async def _chan_theo_gia_va_ton_song(
                 return _khong_thuc_hien(f"{ma} chỉ còn {int(t.ban_duoc)} bán được trên ERP, "
                                         f"không đủ thêm {delta}.", het_hang=True)
     return None
+
+
+def _chuyen_tay_neu_single_sor(
+    *, ma_don: str, erp_ma: str, sl_truoc: dict[str, int], muc_tieu: dict[str, int],
+    thay_doi: dict[str, int], de_xuat_id: Any,
+) -> KetQua | None:
+    """
+    Cửa hàng ERPNext (Single SoR): không tự sửa — giao người, nói rõ vì sao.
+
+    Trước bản này `thuc_hien` cứ đi tiếp vào `kho.dieu_chinh_theo_sua_don`,
+    chốt INV-20 ném `LoiViPhamSingleSoRKhoLegacy`, cửa API gói thành «Lỗi hệ
+    thống: LoiViPhamSingleSoRKhoLegacy» và đề xuất chết ở `loi`. Đó không
+    phải lỗi hệ thống mà là chế độ này không có đường tự động; người duyệt
+    đọc «lỗi hệ thống» thì chờ kỹ thuật sửa, còn yêu cầu của khách nằm đó.
+
+    Gọi SAU mọi phép kiểm chỉ-đọc (đơn khớp ERP, giá danh mục, tồn ERP) và
+    TRƯỚC lời ghi đầu tiên: người nhận việc biết đơn đã đủ điều kiện, và
+    đề xuất cũ / hết hàng vẫn dừng ở `loi` chứ không thành việc tay oan.
+    """
+    if not kho.la_che_do_single_sor_erpnext():
+        return None
+    doi = "; ".join(f"{ma} từ {sl_truoc.get(ma, 0)} thành {muc_tieu[ma]}" for ma in sorted(thay_doi))
+    log.warning(
+        "Đề xuất sửa đơn %s (đề xuất %s) chuyển xử lý tay: cửa hàng chạy ERPNext Single SoR, "
+        "không có đường sửa tự động. Sales Order %s cần đổi: %s", ma_don, de_xuat_id, erp_ma, doi)
+    return _thu_cong(
+        "Cửa hàng đang dùng ERPNext làm sổ kho duy nhất nên hệ thống không tự sửa đơn này. "
+        f"Đơn đủ điều kiện sửa — nhân viên mở Sales Order {erp_ma} trên ERPNext, đổi số lượng "
+        f"{doi}, cập nhật sổ đơn rồi bấm «Xác nhận đã xử lý thủ công».",
+        erp_ma_don=erp_ma, ma_ly_do=MA_LY_DO_SINGLE_SOR, thay_doi=thay_doi)
 
 
 async def _chot_so_don(
@@ -377,6 +423,13 @@ async def thuc_hien(dx: dict, *, actor: str) -> KetQua:
         return som
 
     ma_don = hien_tai["ma_don"]
+    # --- 5b. ERPNext Single SoR: dừng TRƯỚC lời ghi đầu tiên, giao người ---
+    tay = _chuyen_tay_neu_single_sor(
+        ma_don=ma_don, erp_ma=erp_ma, sl_truoc=sl_noi_bo, muc_tieu=muc_tieu,
+        thay_doi=thay_doi, de_xuat_id=dx.get("id"))
+    if tay is not None:
+        return tay
+
     # --- 6. Kho nội bộ TRƯỚC ERP, như lúc lên đơn: hết hàng thì dừng ở đây,
     # chưa có gì bên ERP phải gỡ ---
     ok_kho, ly_do_kho = await kho.dieu_chinh_theo_sua_don(ma_don, thay_doi)

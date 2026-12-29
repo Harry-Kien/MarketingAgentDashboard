@@ -754,7 +754,10 @@ body.dh-khoa-cuon {
   background: hsl(var(--destructive) / .08);
 }
 
-.dh-alert b {
+/* Chỉ chữ đậm ĐẦU khung là tiêu đề (xuống dòng). Chữ đậm giữa câu — tên nút
+   «Đẩy lại sang ERPNext», «Kho → Nhập» — phải nằm trong dòng; trước đây luật
+   này bắt mọi <b> nên câu hướng dẫn gãy làm ba dòng. */
+.dh-alert > b:first-child {
   display: block;
   margin-bottom: 2px;
 }
@@ -15672,6 +15675,41 @@ body.is-ngan-mo {
 .goi-nhac--het {
   background: hsl(var(--destructive) / .14);
   border-bottom-color: hsl(var(--destructive) / .5);
+}
+
+/* Tab chạy lệch gói giao diện (dashboard/src/nen/01a-goi-lech.js). Dính dưới
+   thanh đầu trang: người đang cuộn giữa danh sách dài vẫn phải thấy nút «Tải
+   lại». Nền ĐẶC (lớp màu phủ lên màu nền trang) vì nội dung cuộn chui bên dưới;
+   z-index dưới thanh đầu trang (60), toast (50) và mọi hộp thoại (100+) —
+   dải này nhắc, không được che nút đóng của hộp đang mở.
+   Ở khổ hẹp `.stage` tự cắt tràn ngang nên dải KHÔNG dính được (đo 29.12.2026
+   ở 375px): nó nằm yên đầu trang, và toast lúc vừa lệch báo là có nó. Chấp
+   nhận, vì dải cao ~170px ở khổ ấy — dính lại thì che mất một phần năm màn. */
+.goi-lech {
+  position: sticky;
+  top: var(--masthead-h, 59px);
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 14px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: hsl(var(--foreground));
+  background:
+    linear-gradient(hsl(var(--destructive) / .14), hsl(var(--destructive) / .14)),
+    hsl(var(--background));
+  border: 1px solid hsl(var(--destructive) / .5);
+  border-radius: var(--radius);
+}
+
+.goi-lech__noi {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
 /* WP-CM-05 Phase 3: Hàng key-value vận đơn, accordion vận chuyển & cấu hình webhook nhận vào */

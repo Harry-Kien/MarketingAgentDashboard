@@ -41,7 +41,7 @@ from agent import db
 from agent.channels.base import THREAD_NHOM, TIEN_TO_NHOM
 from agent.config import settings
 from agent.ai_agent import uy_quyen
-from agent.commerce import cong_van_chuyen, kiem_soat_giao_dich, thao_tac_don
+from agent.commerce import chot_phi_van_chuyen, cong_van_chuyen, kiem_soat_giao_dich, thao_tac_don
 from agent.commerce.nen_giao_dich import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn nhập qua `service`
     _SO_GIAO_DICH_PG_DANG_MO,
     LoiNghiepVuThuongMai,
@@ -2232,6 +2232,16 @@ async def _kiem_tra_replay_idempotency_neu_da_co(
 # ==============================================================================
 
 
+def _kiem_so_tien_bao_gia_khong_am(**so_tien: int | None) -> None:
+    """Phí ship, giảm phí ship và tiền trả trước người gọi gửi lên phải là số nguyên VND không âm."""
+    for fname, fval in so_tien.items():
+        if fval is not None:
+            if isinstance(fval, bool) or not isinstance(fval, int):
+                raise LoiNghiepVuThuongMai(422, "INVALID_SHIPPING_FEE", f"Trường '{fname}' phải là số nguyên VND.")
+            if fval < 0:
+                raise LoiNghiepVuThuongMai(422, "NEGATIVE_FEE_FORBIDDEN", "Phí vận chuyển và tiền trả trước không được âm.")
+
+
 async def tao_bao_gia_song(
     *,
     items: Sequence[Mapping[str, Any]],
@@ -2247,6 +2257,7 @@ async def tao_bao_gia_song(
     nguoi_thuc_hien: Mapping[str, Any] | None = None,
     raw_args: Mapping[str, Any] | None = None,
     adapter: Any = None,
+    khach_dia_chi: str | None = None,
 ) -> dict[str, Any]:
     """Gọi `cskh_commerce.order_rpc.quote_order` sống và lưu `Quote Snapshot` bất biến (`TI-F04`).
 
@@ -2281,16 +2292,9 @@ async def tao_bao_gia_song(
             f"ttl_seconds phải nằm trong khoảng {QUOTE_TTL_TOI_THIEU_GIAY}..{QUOTE_TTL_TOI_DA_GIAY} giây.",
         )
 
-    for fname, fval in (
-        ("shipping_fee_vnd", shipping_fee_vnd),
-        ("shipping_discount_vnd", shipping_discount_vnd),
-        ("prepaid_vnd", prepaid_vnd),
-    ):
-        if fval is not None:
-            if isinstance(fval, bool) or not isinstance(fval, int):
-                raise LoiNghiepVuThuongMai(422, "INVALID_SHIPPING_FEE", f"Trường '{fname}' phải là số nguyên VND.")
-            if fval < 0:
-                raise LoiNghiepVuThuongMai(422, "NEGATIVE_FEE_FORBIDDEN", "Phí vận chuyển và tiền trả trước không được âm.")
+    _kiem_so_tien_bao_gia_khong_am(
+        shipping_fee_vnd=shipping_fee_vnd, shipping_discount_vnd=shipping_discount_vnd, prepaid_vnd=prepaid_vnd
+    )
 
     conv_uuid = _ep_uuid(conversation_id, ten_truong="conversation_id") if conversation_id else None
     ct_uuid = _ep_uuid(contact_id, ten_truong="contact_id") if (contact_id and caller_type != "ai_tool") else None
@@ -2345,6 +2349,11 @@ async def tao_bao_gia_song(
             "SHIPPING_DISCOUNT_EXCEEDS_FEE",
             f"Giảm giá phí vận chuyển ({eff_ship_disc}) không được vượt quá phí vận chuyển gốc ({eff_ship_fee}).",
         )
+    # Quy tắc «nhập phí ship tay» chốt ở đây, không ở giao diện: mọi cửa vào báo giá đều qua hàm này.
+    phieu_phi = await chot_phi_van_chuyen.kiem_phi_ship_tu_khai(
+        caller_type=caller_type, nguoi=nguoi_thuc_hien, phi_vnd=eff_ship_fee, giam_vnd=eff_ship_disc,
+        items=items, khach_dia_chi=khach_dia_chi, don_sua=don_sua,
+    )
 
     # Bước 2 (ngoài PG TX): đồng bộ bù lịch sử gộp/tách voucher còn treo (nếu có) rồi gọi RPC `quote_order` sống trên ERPNext.
     erp = await lay_nguon_erpnext_v2(adapter)
@@ -2394,6 +2403,7 @@ async def tao_bao_gia_song(
             "INVALID_ERP_QUOTE_HASH",
             "ERPNext trả phản hồi báo giá thiếu canonical quote_hash 64 ký tự.",
         )
+    await chot_phi_van_chuyen.doi_chieu_phi_voi_hang(phieu_phi, items=norm_items, bao_gia=quote_data)
 
     quote_items = list(quote_data.get("items") or [])
     wh_chuan = str(quote_items[0]["warehouse"]) if quote_items else str(getattr(erp, "_ma_kho", ""))

@@ -668,6 +668,75 @@ async def tra_cuu(sdt: str, *, chi_kenh_cua: UUID | None = None) -> dict:
 #  Quyền được xoá (Luật 91/2025 Điều 4 khoản 1, Điều 14)
 # ---------------------------------------------------------------
 
+def _la_adapter_erpnext() -> bool:
+    from agent.erp import nha_may
+
+    try:
+        return nha_may.la_adapter_erpnext()
+    except ValueError:
+        # Cấu hình đích đẩy vô nghĩa (đã bị chặn lúc khởi động): đi đường cũ,
+        # nơi mọi nhánh đều đã biết nói «CHƯA ẩn danh được».
+        return False
+
+
+async def _an_danh_ben_erpnext_adapter(
+    sdt: str, ds_erp_ids: list[str], ds_cids: list[str],
+) -> dict:
+    """
+    Ẩn danh khách bên ERPNext ở chế độ ADAPTER (kho của hệ thống là chính,
+    ERPNext nhận đơn). Cùng ba kết cục và cùng lời hứa «không bao giờ ném»
+    của `an_danh_ben_erp`.
+
+    HAI KHÁC BIỆT SO VỚI ĐƯỜNG CŨ, ĐỀU CÓ CHỦ Ý
+    ------------------------------------------
+    * KHÔNG nhìn `ERP_GHI_DON`. Ở adapter công tắc ấy là nút TẠM DỪNG đẩy đơn,
+      không phải «chưa từng bật»: ERPNext có thể đang giữ tên và số điện
+      thoại của khách từ trước lúc tạm dừng. Trả «ERP chưa từng nhận dữ liệu
+      khách nào» ở đó là ghi một bản SAI SỰ THẬT về nghĩa vụ xoá dữ liệu.
+    * Hỏi NGUỒN GHI (ERPNext), không phải nguồn đọc: nguồn đọc ở chế độ này
+      là tệp, «không ghi được», và đường cũ sẽ kết luận nhầm là không áp dụng.
+
+    Adapter chạy trên ERPNext TRƠN (không cần app tuỳ biến): tìm Customer
+    theo số điện thoại qua REST chuẩn. Bản `_v2` (tra theo trường tuỳ biến
+    `custom_cskh_contact_id`) chỉ dùng khi hồ sơ còn LIÊN KẾT Customer để lại
+    từ một giai đoạn ERPNext là nguồn duy nhất.
+    """
+    from agent.erp import nha_may
+
+    so = chuan_hoa_sdt(sdt) if (sdt or "").strip() else ""
+    if not so and not ds_erp_ids:
+        return {"ap_dung": False, "da_lam": False, "so_ban_ghi": 0,
+                "ghi_chu": "Không có số điện thoại hay liên kết Customer ERPNext nào để tra "
+                           "— bên ERPNext không có gì ẩn danh được theo yêu cầu này."}
+    chua = {"ap_dung": True, "da_lam": False, "so_ban_ghi": 0,
+            "ghi_chu": "CHƯA ẩn danh được bên ERPNext — cần làm tay."}
+    try:
+        await nha_may.dong_bo_ghi_neu_can()
+        nguon: Any = nha_may.tao_nguon_ghi()
+    except Exception as exc:  # noqa: BLE001
+        return {**chua, "ly_do": f"{type(exc).__name__}: {exc}"[:200]}
+    try:
+        if ds_erp_ids and hasattr(nguon, "an_danh_khach_v2"):
+            kq_v2 = await nguon.an_danh_khach_v2(
+                so, erp_customer_ids=ds_erp_ids, contact_ids=ds_cids)
+            n = int(kq_v2.get("so_ban_ghi") or 0)
+            return {"ap_dung": True, "da_lam": True, "so_ban_ghi": n,
+                    "anonymized_customer_ids": list(kq_v2.get("anonymized_customer_ids") or ()),
+                    "ghi_chu": f"Đã ẩn danh {n} bản ghi khách bên ERPNext."}
+        n = int(await nguon.an_danh_khach(so))
+    except Exception as exc:  # noqa: BLE001
+        return {**chua, "ly_do": f"{exc}"[:200]}
+    finally:
+        aclose = getattr(getattr(nguon, "_client", None), "aclose", None)
+        if callable(aclose):
+            try:
+                await aclose()
+            except Exception:  # noqa: BLE001 — đóng phiên hỏng không đổi kết cục ẩn danh
+                pass
+    return {"ap_dung": True, "da_lam": True, "so_ban_ghi": n,
+            "ghi_chu": f"Đã ẩn danh {n} bản ghi khách bên ERPNext."}
+
+
 async def an_danh_ben_erp(
     sdt: str,
     *,
@@ -700,6 +769,8 @@ async def an_danh_ben_erp(
 
     ds_erp_ids = sorted({str(x).strip() for x in (erp_customer_ids or ()) if str(x).strip()})
     ds_cids = sorted({str(x).strip() for x in (contact_ids or ()) if str(x).strip()})
+    if _la_adapter_erpnext():
+        return await _an_danh_ben_erpnext_adapter(sdt, ds_erp_ids, ds_cids)
     la_b1_erpnext = _kho_sor.la_che_do_single_sor_erpnext()
     co_du_lieu_erp_b1 = bool(ds_erp_ids)
 

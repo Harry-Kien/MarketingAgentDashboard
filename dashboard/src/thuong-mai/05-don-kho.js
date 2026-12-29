@@ -52,6 +52,15 @@ const ERP_SHIP_TONE = {
   dead: "huy",
   skipped_cancelled: "plain",
 };
+/* Hàng chờ đẩy đơn sang ERPNext. Chỉ có giá trị ở chế độ «ERPNext nhận đơn —
+   kho của hệ thống là chính»; ở mọi chế độ khác máy chủ trả null và không
+   dòng nào dưới đây hiện ra. */
+const ERP_DAY_LABEL = {
+  cho_day: "Chờ đẩy sang ERPNext",
+  da_day: "ERPNext đã nhận",
+  khong_nhan: "ERPNext không nhận",
+};
+const ERP_DAY_TONE = { cho_day: "duyet", da_day: "chot", khong_nhan: "huy" };
 const vnd = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
 
 /* Thanh toán VietQR ẨN khỏi giao diện theo phiếu việc của chủ dự án
@@ -83,6 +92,12 @@ let VAN_CHUYEN = null;
 
 function dhCoSua() {
   return !!(state.toiQuyen && state.toiQuyen.has("don.sua"));
+}
+
+/* «Đẩy lại sang ERPNext» cho phép hệ thống tạo chứng từ bên ERPNext — cùng
+   tầm với duyệt đơn, nên máy chủ đòi `don.duyet` và nút ẩn khi thiếu quyền. */
+function dhCoDuyet() {
+  return !!(state.toiQuyen && state.toiQuyen.has("don.duyet"));
 }
 
 function dhNganHep() {
@@ -120,13 +135,17 @@ function dhTinhTrang(o) {
   const erp_retry_duoc = !!(o.erp_ma_don && o.ma_van_don
     && ["pending", "retry", "dead"].includes(o.erp_van_chuyen_trang_thai || ""));
   const ship_su_co = o.trang_thai_giao_hang === "delivery_failed" || o.trang_thai_giao_hang === "returning";
+  /* Vàng chứ không đỏ: đơn vẫn nguyên, khách không bị ảnh hưởng — thứ thiếu
+     là Sales Order bên ERPNext. */
+  const erp_khong_nhan = o.erp_day_trang_thai === "khong_nhan" && o.trang_thai !== "da_huy";
   const canh_bao_do = xin_huy || tt_yc_vd === "manual_required" || o.erp_van_chuyen_trang_thai === "dead"
     || o.trang_thai_giao_hang === "delivery_failed";
-  const canh_bao_vang = cho_duyet || cho_dong_bo || cho_doi_soat_vd || doi_tra || ship_su_co || erp_loi_vd;
+  const canh_bao_vang = cho_duyet || cho_dong_bo || cho_doi_soat_vd || doi_tra || ship_su_co || erp_loi_vd
+    || erp_khong_nhan;
   return {
     cho_duyet, cho_dong_bo, xin_huy, doi_tra, da_thu, tong, con_mo,
     tt_yc_vd, cho_doi_soat_vd, tao_van_don, erp_loi_vd, erp_retry_duoc,
-    ship_su_co, canh_bao_do, canh_bao_vang,
+    ship_su_co, erp_khong_nhan, canh_bao_do, canh_bao_vang,
   };
 }
 
@@ -390,6 +409,7 @@ async function dhXuLyNut(btn) {
       const r = await api("/orders/" + btn.dataset.oapprove + "/approve", { method: "POST" });
       if (r.erp === "tu_choi") toast("ERP từ chối đơn " + r.ma_don + " — đơn đã huỷ, hàng trả về kho. " + (r.erp_loi || ""), true);
       else if (r.erp === "cho_lai") toast("Đã duyệt " + r.ma_don + ", nhưng chưa vào được ERP — máy tự thử lại.", true);
+      else if (r.erp === "xep_hang") toast("Đã duyệt đơn " + r.ma_don + " · đang chờ đẩy sang ERPNext.");
       else toast(r.erp_ma_don ? "Đã duyệt " + r.ma_don + " · ERP " + r.erp_ma_don + "." : "Đã duyệt đơn " + r.ma_don + ".");
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; await loadOrders(); }
@@ -494,6 +514,16 @@ async function dhXuLyNut(btn) {
       const r = await api("/orders/" + btn.dataset.odoisoat + "/shipping-reconcile", { method: "POST" });
       if (r.ok && r.ma_van_don) toast("Đã đối soát GHN: khôi phục vận đơn " + r.ma_van_don + ".");
       else toast(r.ly_do_chan || r.loi || "Chưa xác nhận được trên GHN; cần kiểm tra thủ công.", true);
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; await loadOrders(); }
+    return;
+  }
+
+  if (btn.dataset.oerpdaylai) {
+    btn.disabled = true;
+    try {
+      const r = await api("/orders/" + btn.dataset.oerpdaylai + "/erp-day-lai", { method: "POST" });
+      toast("Đã đưa đơn " + r.ma_don + " vào lại hàng chờ — hệ thống sẽ đẩy sang ERPNext trong ít phút.");
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; await loadOrders(); }
     return;
@@ -682,7 +712,7 @@ function dhGanSuKien() {
       if (typeof loadThread === "function") loadThread(cid);
       return;
     }
-    const act = e.target.closest("[data-oapprove],[data-ocancel],[data-odathu],[data-ovandon],[data-odoisoat],[data-oxnvandon],[data-oerpretry]");
+    const act = e.target.closest("[data-oapprove],[data-ocancel],[data-odathu],[data-ovandon],[data-odoisoat],[data-oxnvandon],[data-oerpretry],[data-oerpdaylai]");
     if (act) {
       e.stopPropagation();
       await dhXuLyNut(act);

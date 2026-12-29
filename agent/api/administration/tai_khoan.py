@@ -9,7 +9,8 @@ import uuid
 from fastapi import (APIRouter, Depends, HTTPException, Request, Response)
 from pydantic import BaseModel, Field
 
-from agent import db
+from agent import db, giao_dien
+from agent.commerce import kho
 from agent.config import settings
 from agent.security import xac_thuc
 from agent.core.nen_tang import (
@@ -123,7 +124,13 @@ async def toi(request: Request) -> dict:
     nguoi = await nguoi_hien_tai(request)
     if nguoi is None:
         raise HTTPException(401, "Chưa đăng nhập")
-    return nguoi
+    # Gói giao diện ĐÚNG với chế độ hiện tại. Gắn ở đây vì đây là lời gọi duy
+    # nhất mọi tab đều phát lúc khởi động VÀ mỗi nhịp làm mới, với mọi quyền —
+    # tab mở từ trước khi chế độ đổi tự so và nhắc tải lại (lý do đầy đủ ở
+    # agent/giao_dien.py). Cùng cái chốt mà trang gốc và bộ route ERPNext đọc.
+    # Dict mới: bản `nguoi` là của tầng phiên, không ghi thêm vào đó.
+    return {**nguoi,
+            "goi_giao_dien": giao_dien.ten_goi(kho.la_che_do_single_sor_erpnext())}
 
 
 async def _kiem_lai_mat_khau(nguoi: dict, mat_khau: str) -> None:

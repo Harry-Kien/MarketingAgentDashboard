@@ -1,3 +1,6 @@
+﻿# Tệp này lưu UTF-8 CÓ BOM, đừng bỏ: Windows PowerShell 5.1 (bản có sẵn trên Windows) đọc tệp
+# không BOM theo bảng mã ANSI, chữ tiếng Việt trong chuỗi vỡ thành dấu nháy lạc và cả tệp
+# không phân tích được — script cài đặt chết ngay dòng đầu trên đúng máy nó sinh ra để phục vụ.
 # Cài đặt từ đầu trên một máy trống.
 #
 #     git clone <repo>
@@ -48,9 +51,15 @@ docker compose up -d
 Xong "Postgres đã chạy"
 
 Buoc 5 "Cơ sở dữ liệu và dữ liệu mẫu"
+# Hai lệnh dưới đều có thể TỪ CHỐI có chủ ý (demo_seed không ghi hội thoại giả vào CSDL
+# đã có hội thoại thật). Báo "đã nạp" bất kể mã thoát là đúng kiểu xanh giả mà phần
+# đầu tệp này cấm: người cài tưởng có dữ liệu mẫu trong khi không có gì được nạp.
 & .\.venv\Scripts\python.exe -m scripts.setup.demo_seed
+$mauXong = ($LASTEXITCODE -eq 0)
 & .\.venv\Scripts\python.exe -m scripts.data.ingest
-Xong "bảng, danh mục và kho tri thức đã nạp"
+$triThucXong = ($LASTEXITCODE -eq 0)
+if ($mauXong) { Xong "hội thoại mẫu đã nạp" } else { Can "hội thoại mẫu CHƯA nạp — đọc lý do ở trên; chạy lại: python -m scripts.setup.demo_seed" }
+if ($triThucXong) { Xong "kho tri thức đã nạp" } else { Can "kho tri thức CHƯA nạp — chạy lại: python -m scripts.data.ingest" }
 
 Buoc 6 "Kiểm thử"
 & .\.venv\Scripts\python.exe -m pytest tests/ -q

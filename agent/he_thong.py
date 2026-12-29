@@ -84,11 +84,38 @@ def muc_erp() -> dict[str, Any]:
     "Mở" và nhận một khung trắng — hỏng câm, không lỗi nào được ném.
     """
     from agent import cau_hinh_dong
+    from agent.erp import nha_may
+
     loai = (settings.erp_loai or "tep").strip().lower()
+    try:
+        la_adapter = nha_may.la_adapter_erpnext()
+    except ValueError:
+        # Cấu hình vô nghĩa đã bị chặn lúc khởi động và hiện ở Sức khoẻ; màn
+        # này chỉ dựng một nút, không phải nơi báo lỗi cấu hình.
+        la_adapter = False
     goc = {
         "erpnext": cau_hinh_dong.lay("ERPNEXT_URL"),
         "odoo": settings.odoo_url,
     }.get(loai, "")
+
+    if la_adapter:
+        # Chế độ adapter: `ERP_LOAI=tep` nhưng ERPNext ĐANG được dùng để nhận
+        # đơn. Nói «CHƯA nối ERP» ở đây là nói sai, và nút phải mở được
+        # ERPNext — nơi người vận hành vào xem Sales Order vừa đẩy.
+        goc_day = (cau_hinh_dong.lay("ERPNEXT_URL") or "").rstrip("/")
+        mo_ta = (f"{nha_may.NHAN_CHE_DO['adapter_erpnext']} "
+                 "(giá và tồn kho đọc từ kho của hệ thống)")
+        if not goc_day:
+            return {
+                "ma": "erp", "ten": "Kho / ERP",
+                "mo_ta": mo_ta + " — CHƯA đặt ERPNEXT_URL nên chưa đẩy được đơn nào",
+                "di_toi_man": "kho", "url": "",
+                "kiem": "http://127.0.0.1:8000/healthz", "can_dang_nhap": False,
+            }
+        return {
+            "ma": "erp", "ten": "Kho / ERP", "mo_ta": mo_ta,
+            "url": goc_day, "kiem": goc_day, "can_dang_nhap": True,
+        }
 
     if loai == "tep" or not goc:
         return {

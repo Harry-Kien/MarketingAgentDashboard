@@ -484,6 +484,13 @@ class Settings(BaseSettings):
     # Chốt khóa một chiều sau production cutover (WP-PE-08): khi bật `True`, hệ thống
     # cấm hạ cấp `ERP_LOAI` về `tep`/`odoo` và giữ khóa cứng toàn bộ đường ghi kho PG.
     single_sor_cutover_locked: bool = False
+    # ĐÍCH ĐẨY, tách khỏi NGUỒN ĐỌC ở trên. Rỗng = như trước giờ (đẩy theo
+    # ERP_LOAI). `erpnext` đi cùng ERP_LOAI=tep = chế độ ADAPTER: kho của hệ
+    # thống (Postgres + catalog) là chính, ERPNext chỉ NHẬN Sales Order của
+    # đơn đã chốt, mã vận đơn và lệnh ẩn danh khách — không đọc giá/tồn từ nó.
+    # Cố ý KHÔNG nằm trong cấu hình động: đổi nơi dữ liệu khách đi tới chỉ
+    # qua `.env` + khởi động lại, cùng khuôn ERP_LOAI.
+    erp_dich_day_don: str = ""
     # Tuổi thọ của số liệu. Quá hạn mà gọi ERP hỏng thì cổng trả None chứ
     # KHÔNG trả số cũ — xem agent/erp/cong.py.
     erp_ttl_gia: float = 900.0

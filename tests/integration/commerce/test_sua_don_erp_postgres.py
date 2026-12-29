@@ -325,17 +325,18 @@ def test_sua_don_o_erpnext_bi_khoa_khong_ghi_erp_khong_ghi_kho_postgres(monkeypa
                 assert sorted(x.status_code for x in r) == [200, 409]
                 kq = next(x.json() for x in r if x.status_code == 200)
                 # Người duyệt THẤY là không sửa được, đề xuất không kẹt ở
-                # "đang thực thi" và không báo "đã sửa". Hiện kết cục là `loi`
-                # kèm tên lớp lỗi của chốt kho; nếu sau này mã đổi sang chuyển
-                # xử lý tay với lý do rõ hơn thì cập nhật HAI dòng dưới — các
-                # khẳng định `khong_doi_gi` thì không được nới.
-                assert kq["ok"] is False and kq["trang_thai"] == "loi", kq
-                assert "LoiViPhamSingleSoRKhoLegacy" in kq["loi"]
+                # "đang thực thi" và không báo "đã sửa". Kết cục là việc TAY có
+                # lý do đọc được (trước đây là `loi` kèm tên lớp lỗi của chốt kho
+                # — một ngõ cụt người duyệt không làm gì tiếp được). Các khẳng
+                # định `khong_doi_gi` thì không được nới.
+                assert kq["ok"] is False and kq["trang_thai"] == "cho_xu_ly_thu_cong", kq
+                assert kq["ket_qua"]["ma_ly_do"] == "SINGLE_SOR_KHONG_TU_SUA_DON", kq
+                assert "LoiViPham" not in kq["loi"], kq
                 assert (await client.post(p1)).status_code == 409
                 await khong_doi_gi()
 
             luu = await db.fetchrow("SELECT * FROM ai_de_xuat WHERE id=$1", UUID(dx1["de_xuat_id"]))
-            assert luu["trang_thai"] == "loi" and luu["duyet_boi"] == mt.uid
+            assert luu["trang_thai"] == "cho_xu_ly_thu_cong" and luu["duyet_boi"] == mt.uid
             ev = await _loai_su_kien()
             assert "don.sua" not in ev and ev.count("ai.de_xuat.thuc_hien") == 0
             assert ev.count("ai.de_xuat.duyet") == 1

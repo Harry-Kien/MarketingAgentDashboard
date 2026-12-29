@@ -1,10 +1,27 @@
 """
 GAP-17-01: thi hành đề xuất SỬA ĐƠN đã duyệt trên ERPNext — mọi nhánh, ERP giả.
 
-Không gọi mô hình, không gọi ERP thật, không cần CSDL: sổ đơn và kho nội bộ
-được thay bằng hàm giả ghi lại lời gọi. Bản chạy trên Postgres thật nằm ở
-tests/integration/commerce/test_sua_don_erp_postgres.py; bản chạy trên ERPNext TEST thật ở
-tests/integration/commerce/test_sua_don_erp_e2e.py (chỉ chạy khi đặt ERPNEXT_E2E=1).
+Không gọi mô hình, không gọi ERP thật, không cần CSDL. Bản chạy trên Postgres
+thật nằm ở tests/integration/commerce/test_sua_don_erp_postgres.py và
+test_sua_don_erpnext_chuyen_thu_cong_postgres.py; bản chạy trên ERPNext TEST
+thật ở tests/integration/commerce/test_sua_don_erp_e2e.py (chỉ khi ERPNEXT_E2E=1).
+
+HAI MÔI TRƯỜNG, VÀ VÌ SAO KHÔNG ĐƯỢC GỘP
+----------------------------------------
+`moi_truong` — ĐÚNG như cửa hàng ERPNext đang chạy: `erp_loai=erpnext`, chốt
+Single SoR THẬT, hàm kho `dieu_chinh_theo_sua_don` THẬT (chỉ bọc một lớp ghi
+lại lời gọi rồi gọi tiếp hàm thật). Bản trước của tệp này đặt `erpnext` rồi
+thay luôn hàm kho bằng hàm giả trả `(True, "")`: hàm giả không có chốt
+`chan_ghi_kho_legacy_single_sor`, nên cả tệp xanh trong khi mã thật ở đúng
+chế độ ấy ném `LoiViPhamSingleSoRKhoLegacy` và người duyệt nhận «Lỗi hệ
+thống». Xanh giả kiểu đó che đúng cái ngõ cụt cần thấy.
+
+`duong_tu_dong_ngu` — GỠ chốt Single SoR một cách TƯỜNG MINH và giả kho. Đây
+là một cấu hình KHÔNG tồn tại ngoài test (`erp_loai=erpnext` luôn kéo theo
+Single SoR), dùng để giữ cho bước 6–8 của `thuc_hien` (giữ kho → ghi ERP →
+đọc lại → ghi sổ đơn) khỏi mục trong lúc chờ quyết định nối lại qua dịch vụ
+thương mại hay xoá hẳn. Test dùng nó KHÔNG chứng minh «sửa đơn tự động đang
+chạy» — điều ngược lại mới đúng, và nhóm 0 dưới đây canh điều ngược lại ấy.
 
 Mỗi nhánh là một lý do người duyệt thấy trên thẻ — test canh để lần dọn dẹp
 sau không gộp hai nhánh "xử lý tay" và "không thi hành" làm một: một bên là
@@ -14,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from unittest.mock import AsyncMock
@@ -25,7 +43,7 @@ from fastapi import HTTPException
 
 from agent.api.ai import uy_quyen_ai as api
 from agent.config import settings
-from agent.commerce import thao_tac_don, thuc_thi_sua_don as tt
+from agent.commerce import kho, thao_tac_don, thuc_thi_sua_don as tt
 from agent.ai_agent import uy_quyen
 from agent.erp import nha_may
 from agent.erp.cong import Cong
@@ -112,6 +130,7 @@ class CongGia:
 
 @pytest.fixture
 def moi_truong(monkeypatch):
+    """Cửa hàng ERPNext THẬT về chế độ: không gỡ chốt, không giả kho."""
     cong = CongGia()
     bc = {"v": _bang_chung()}
 
@@ -125,10 +144,14 @@ def moi_truong(monkeypatch):
 
     kho_goi: list[dict] = []
     kho_tra = {"v": (True, "")}
+    kho_that = kho.dieu_chinh_theo_sua_don
 
-    async def dieu_chinh(ma_don, thay_doi):
+    async def soi_kho(ma_don, thay_doi):
+        # Ghi lại RỒI GỌI HÀM THẬT: chốt Single SoR của kho vẫn chạy. Mã mà
+        # lỡ đi tới đây ở chế độ ERPNext thì test đỏ bằng đúng lỗi của hệ
+        # thống thật, không được một hàm giả dễ dãi cứu.
         kho_goi.append(dict(thay_doi))
-        return kho_tra["v"] if len(kho_goi) == 1 else (True, "")
+        return await kho_that(ma_don, thay_doi)
 
     so_don = {"ghi": [], "ok": True}
 
@@ -142,14 +165,34 @@ def moi_truong(monkeypatch):
         su_kien.append((kind, kw))
 
     monkeypatch.setattr(settings, "erp_loai", "erpnext")
+    monkeypatch.setattr(settings, "single_sor_cutover_locked", False, raising=False)
     monkeypatch.setattr(nha_may, "cong", lambda: cong)
     monkeypatch.setattr(tt, "bang_chung_sua_don", bang_chung)
-    monkeypatch.setattr(tt.kho, "dieu_chinh_theo_sua_don", dieu_chinh)
+    monkeypatch.setattr(kho, "dieu_chinh_theo_sua_don", soi_kho)
     monkeypatch.setattr(tt, "_ghi_so_don", ghi_so)
     monkeypatch.setattr(tt, "_tien_da_thu", AsyncMock(return_value=0))
     monkeypatch.setattr(tt.db, "log_event", log_event)
     return type("MT", (), dict(cong=cong, bc=bc, kho_goi=kho_goi, kho_tra=kho_tra,
                                so_don=so_don, su_kien=su_kien))
+
+
+@pytest.fixture
+def duong_tu_dong_ngu(moi_truong, monkeypatch):
+    """
+    Cấu hình KHÔNG có ngoài test: `erpnext` mà chốt Single SoR bị gỡ tay.
+
+    Chỉ để chạy bước 6–8 của `thuc_hien` — xem lời đầu tệp. Kho giả ở ĐÂY là
+    hợp lệ vì chốt được gỡ công khai ngay dòng đầu thân hàm; giả kho mà không
+    gỡ chốt (bản cũ) mới là che lỗi.
+    """
+    monkeypatch.setattr(kho, "la_che_do_single_sor_erpnext", lambda: False)
+
+    async def dieu_chinh(ma_don, thay_doi):
+        moi_truong.kho_goi.append(dict(thay_doi))
+        return moi_truong.kho_tra["v"] if len(moi_truong.kho_goi) == 1 else (True, "")
+
+    monkeypatch.setattr(kho, "dieu_chinh_theo_sua_don", dieu_chinh)
+    return moi_truong
 
 
 def _dx(**ts_doi) -> dict:
@@ -165,9 +208,77 @@ def chay(dx=None):
     return asyncio.run(tt.thuc_hien(dx or _dx(), actor="nv_duyet"))
 
 
-# ══ 1 · Đường tự động ═════════════════════════════════════════════════════
+# ══ 0 · Cửa hàng ERPNext THẬT: không tự sửa, giao người, có lý do ═════════
 
-def test_sua_thanh_cong_ghi_erp_so_don_kho_va_nhat_ky(moi_truong):
+def _khong_cham_gi(mt) -> None:
+    assert mt.kho_goi == [], "chế độ ERPNext mà vẫn gọi kho PostgreSQL"
+    assert mt.cong.ghi == [], "chế độ ERPNext mà vẫn ghi thẳng Sales Order"
+    assert mt.so_don["ghi"] == [], "chưa sửa gì mà sổ đơn đã bị ghi"
+
+
+def test_o_erpnext_de_xuat_du_dieu_kien_chuyen_xu_ly_tay_khong_goi_kho(moi_truong, caplog):
+    """
+    Đề xuất qua HẾT các phép kiểm (đơn khớp, giá khớp, ERP đủ hàng) ở cửa hàng
+    ERPNext: kết cục là việc của người — không phải «Lỗi hệ thống», không gọi
+    kho PostgreSQL, không ghi Sales Order.
+    """
+    with caplog.at_level(logging.WARNING, logger="agent.thuc_thi_sua_don"):
+        ok, kq, loi = chay()
+    assert ok is False
+    assert kq["can_xu_ly_thu_cong"] is True and kq["da_sua"] is False
+    assert kq["ma_ly_do"] == tt.MA_LY_DO_SINGLE_SOR == "SINGLE_SOR_KHONG_TU_SUA_DON"
+    assert kq["erp_ma_don"] == "SO-1" and kq["thay_doi"] == {"SP-A": 2}
+    _khong_cham_gi(moi_truong)
+    # Lý do ĐỌC ĐƯỢC bởi nhân viên: nói vì sao, sửa ở đâu, sửa thành gì, rồi làm gì.
+    assert loi.startswith("CHƯA sửa đơn")
+    for can in ("ERPNext", "SO-1", "SP-A", "từ 1 thành 3", "Xác nhận đã xử lý thủ công"):
+        assert can in loi, (can, loi)
+    for cam in ("LoiViPham", "Lỗi hệ thống", "INV-20", "ton_kho"):
+        assert cam not in loi, (cam, loi)
+    # Và có nhật ký — người vận hành thấy vì sao một đề xuất đã duyệt không tự chạy.
+    dong = [r for r in caplog.records if r.name == "agent.thuc_thi_sua_don"]
+    assert len(dong) == 1 and dong[0].levelno == logging.WARNING
+    assert "DH-SUA" in dong[0].getMessage() and "SO-1" in dong[0].getMessage()
+
+
+def test_o_erpnext_giam_so_luong_cung_chuyen_xu_ly_tay(moi_truong):
+    ok, kq, loi = chay(_dx(ma_san_pham="SP-B", so_luong=1))
+    assert not ok and kq["can_xu_ly_thu_cong"] and kq["ma_ly_do"] == tt.MA_LY_DO_SINGLE_SOR
+    assert kq["thay_doi"] == {"SP-B": -1} and "SP-B từ 2 thành 1" in loi
+    _khong_cham_gi(moi_truong)
+
+
+def test_khoa_cutover_cung_la_single_sor_chuyen_xu_ly_tay(moi_truong, monkeypatch):
+    """`SINGLE_SOR_CUTOVER_LOCKED` cũng bật chế độ ấy — hỏi đúng hàm chốt chung của kho."""
+    monkeypatch.setattr(settings, "single_sor_cutover_locked", True, raising=False)
+    ok, kq, _ = chay()
+    assert not ok and kq["ma_ly_do"] == tt.MA_LY_DO_SINGLE_SOR
+    _khong_cham_gi(moi_truong)
+
+
+def test_o_erpnext_kho_that_van_khoa_neu_co_ai_goi_toi(moi_truong):
+    """
+    Chiều ngược của fixture: lớp soi KHÔNG nuốt chốt. Nếu dòng này xanh mà
+    không ném thì `moi_truong` đã thành hàm giả dễ dãi như bản cũ.
+    """
+    with pytest.raises(kho.LoiViPhamSingleSoRKhoLegacy):
+        asyncio.run(kho.dieu_chinh_theo_sua_don("DH-SUA", {"SP-A": 2}))
+    assert moi_truong.kho_goi == [{"SP-A": 2}]
+
+
+@pytest.mark.parametrize("loai", ["tep", "odoo", "erpnext"])
+def test_khong_che_do_nao_tu_ghi_erp_hay_kho_khi_duyet_sua_don(moi_truong, monkeypatch, loai):
+    """Sự thật hiện tại, nói thẳng: KHÔNG chế độ nào đi hết đường sửa tự động."""
+    monkeypatch.setattr(settings, "erp_loai", loai)
+    ok, kq, _ = chay()
+    assert ok is False and kq["can_xu_ly_thu_cong"] is True and kq["da_sua"] is False
+    _khong_cham_gi(moi_truong)
+
+
+# ══ 1 · Đường tự động — ĐANG NGỦ (xem `duong_tu_dong_ngu`) ════════════════
+
+def test_sua_thanh_cong_ghi_erp_so_don_kho_va_nhat_ky(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     ok, kq, loi = chay()
     assert ok and loi is None
     assert kq["qua"] == uy_quyen.QUA_SUA_ERP and kq["da_sua"] and not kq["can_xu_ly_thu_cong"]
@@ -191,7 +302,8 @@ def test_sua_thanh_cong_ghi_erp_so_don_kho_va_nhat_ky(moi_truong):
     assert ct["truoc"]["items"][0]["so_luong"] == 1 and ct["sau"]["items"][0]["so_luong"] == 3
 
 
-def test_giam_so_luong_tra_bot_kho_khong_hoi_ton(moi_truong):
+def test_giam_so_luong_tra_bot_kho_khong_hoi_ton(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.cong.ban_duoc = {}   # giảm thì không cần hỏi tồn
     ok, kq, _ = chay(_dx(ma_san_pham="SP-B", so_luong=1))
     assert ok and moi_truong.kho_goi == [{"SP-B": -1}]
@@ -206,6 +318,11 @@ def test_erp_khac_erpnext_xu_ly_tay(moi_truong, monkeypatch, loai):
     ok, kq, loi = chay()
     assert not ok and kq["can_xu_ly_thu_cong"] and loi.startswith("CHƯA sửa đơn")
     assert not moi_truong.cong.ghi and not moi_truong.kho_goi
+    # Canh chiều ngược của nhánh Single SoR: chế độ kho PostgreSQL giữ NGUYÊN
+    # kết quả và câu chữ cũ, không dính mã lý do của ERPNext.
+    assert kq == {"can_xu_ly_thu_cong": True, "da_sua": False}
+    assert loi == (f"CHƯA sửa đơn. ERP đang dùng ({loai}) không có đường sửa đơn tự động — "
+                   "nhân viên sửa trên sổ đơn/ERP rồi xác nhận.")
 
 
 def test_de_xuat_cu_khong_van_tay_xu_ly_tay(moi_truong):
@@ -282,7 +399,8 @@ def test_khong_tra_duoc_gia_xu_ly_tay(moi_truong):
     assert not ok and kq["can_xu_ly_thu_cong"] and not moi_truong.cong.ghi
 
 
-def test_erp_tu_choi_ghi_tra_lai_kho_va_xu_ly_tay(moi_truong):
+def test_erp_tu_choi_ghi_tra_lai_kho_va_xu_ly_tay(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.cong.loi_ghi = TuChoiERP("Cannot set quantity less than delivered quantity")
     ok, kq, loi = chay()
     assert not ok and kq["can_xu_ly_thu_cong"] and "delivered" in loi
@@ -318,7 +436,8 @@ def test_erp_khong_du_hang_khong_thi_hanh(moi_truong):
     assert not moi_truong.cong.ghi and not moi_truong.kho_goi
 
 
-def test_kho_noi_bo_khong_giu_duoc_thi_khong_cham_erp(moi_truong):
+def test_kho_noi_bo_khong_giu_duoc_thi_khong_cham_erp(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.kho_tra["v"] = (False, "SP-A chỉ còn 1 sản phẩm")
     ok, kq, loi = chay()
     assert not ok and "Kho nội bộ" in loi and not moi_truong.cong.ghi
@@ -331,7 +450,8 @@ def test_so_luong_khong_doi_khong_thi_hanh(moi_truong):
 
 # ══ 4 · Lời ghi ERP hỏng giữa chừng: đọc lại, không gửi lại mù ═══════════
 
-def test_mat_mang_nhung_erp_da_ghi_thi_coi_la_xong(moi_truong):
+def test_mat_mang_nhung_erp_da_ghi_thi_coi_la_xong(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.cong.loi_ghi = LoiERP("timeout")
     moi_truong.cong.ap_du_khi_loi = True
     ok, kq, _ = chay()
@@ -339,7 +459,8 @@ def test_mat_mang_nhung_erp_da_ghi_thi_coi_la_xong(moi_truong):
     assert moi_truong.kho_goi == [{"SP-A": 2}] and moi_truong.so_don["ghi"]
 
 
-def test_mat_mang_va_erp_chua_ghi_thi_dao_kho(moi_truong):
+def test_mat_mang_va_erp_chua_ghi_thi_dao_kho(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.cong.loi_ghi = LoiERP("timeout")
     ok, kq, loi = chay()
     assert not ok and not kq.get("can_xu_ly_thu_cong") and "chưa đổi" in loi
@@ -347,7 +468,8 @@ def test_mat_mang_va_erp_chua_ghi_thi_dao_kho(moi_truong):
     assert moi_truong.kho_goi == [{"SP-A": 2}, {"SP-A": -2}]
 
 
-def test_mat_mang_va_khong_doc_lai_duoc_thi_doi_soat(moi_truong, monkeypatch):
+def test_mat_mang_va_khong_doc_lai_duoc_thi_doi_soat(duong_tu_dong_ngu, monkeypatch):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.cong.loi_ghi = LoiERP("timeout")
     # Lần đọc đầu (bước 3) chạy được; mọi lần đọc lại sau lời ghi hỏng đều hỏng.
     goc = CongGia.doc_don_day_du
@@ -364,14 +486,16 @@ def test_mat_mang_va_khong_doc_lai_duoc_thi_doi_soat(moi_truong, monkeypatch):
     assert any(k == "don.sua_can_doi_soat" for k, _ in moi_truong.su_kien)
 
 
-def test_erp_bao_xong_ma_lech_thi_doi_soat(moi_truong):
+def test_erp_bao_xong_ma_lech_thi_doi_soat(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.cong.lech_sau_ghi = True
     ok, kq, _ = chay()
     assert not ok and kq["can_doi_soat"] and not moi_truong.so_don["ghi"]
     assert moi_truong.kho_goi == [{"SP-A": 2}, {"SP-A": -2}]
 
 
-def test_so_don_doi_giua_chung_thi_doi_soat_khong_ghi_de(moi_truong):
+def test_so_don_doi_giua_chung_thi_doi_soat_khong_ghi_de(duong_tu_dong_ngu):
+    moi_truong = duong_tu_dong_ngu
     moi_truong.so_don["ok"] = False
     ok, kq, loi = chay()
     assert not ok and kq["erp_da_sua"] and kq["can_doi_soat"] and "ĐÃ sửa" in loi

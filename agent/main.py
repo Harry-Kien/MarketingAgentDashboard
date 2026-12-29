@@ -425,10 +425,16 @@ def _vong_nen_thuong_mai() -> list[Coroutine[Any, Any, None]]:
 
     Cả ba tự bỏ qua khi chưa tới lượt mình: `vong_dong_bo_loop` khi
     ERP_GHI_DON tắt, `vong_doi_soat_thuong_mai_loop` khi `ERP_LOAI` không phải
-    `erpnext` (nó hỏi lại mỗi nhịp, không gọi mạng, không đụng CSDL). Chặn ở
-    đây theo cấu hình LÚC KHỞI ĐỘNG thì ngày đổi `ERP_LOAI` trên dashboard
-    vòng đối soát không bao giờ lên — lệnh kẹt `pending_reconcile` nằm đó mà
+    `erpnext` (nó hỏi lại mỗi nhịp, không gọi mạng, không đụng CSDL).
+    `ERP_LOAI` và `ERP_DICH_DAY_DON` chỉ đổi qua `.env` + khởi động lại,
+    nhưng `ERP_GHI_DON` và khoá ERPNext thì đổi được lúc đang chạy — chặn ở
+    đây theo cấu hình LÚC KHỞI ĐỘNG là thêm một chỗ thứ hai phải nhớ điều
+    kiện ấy, và ngày hai chỗ lệch nhau thì một vòng không bao giờ lên mà
     không ai báo.
+
+    Ở chế độ ADAPTER (`ERP_LOAI=tep` + `ERP_DICH_DAY_DON=erpnext`) chính
+    `vong_dong_bo_loop` chạy bộ đẩy đơn sang ERPNext — vì thế nó phải được
+    dựng cả khi nguồn đọc là `tep`.
 
     Tách khỏi `lifespan` vì hàm ấy đã sát trần độ dài (xem
     `tests/unit/architecture/test_ranh_gioi_phu_thuoc.py`).
@@ -1026,6 +1032,14 @@ app.include_router(xac_thuc_domain_router)
 # chưa có route nào và báo xanh — xanh giả, đúng thứ nó sinh ra để chặn.
 quyen.kiem_moi_route_co_quyen(app)
 
+# Cùng khuôn hỏng-đóng: `ERP_DICH_DAY_DON` gõ sai, hoặc đi cùng một `ERP_LOAI`
+# khiến nó vô nghĩa, thì máy chủ KHÔNG lên và câu lỗi nói cách sửa. Để tới
+# lúc chạy thì lỗi chỉ lộ ở đơn đầu tiên được chốt, sau khi khách đã nghe
+# «đã chốt».
+from agent.erp import nha_may as _nha_may_erp  # noqa: E402
+
+_nha_may_erp.kiem_cau_hinh_khoi_dong()
+
 
 @app.get("/healthz")
 async def healthz() -> dict:
@@ -1281,9 +1295,9 @@ class _GiaoDienLuonHoiLai(StaticFiles):
 
     async def get_response(self, path, scope):  # noqa: D102
         # Trang gốc có hai biến thể (kho Postgres / ERPNext); chọn theo TỪNG
-        # yêu cầu vì ERP_LOAI đổi được lúc đang chạy. Dùng đúng cái chốt mà
-        # tầng API dùng để mở/khoá bộ route ERPNext — lý do đầy đủ ở
-        # agent/giao_dien.py.
+        # yêu cầu bằng đúng cái chốt mà tầng API dùng để mở/khoá bộ route
+        # ERPNext, để giao diện và máy chủ không có hai bản của cùng một câu
+        # hỏi — lý do đầy đủ ở agent/giao_dien.py.
         from agent.commerce.kho import la_che_do_single_sor_erpnext
         from agent.giao_dien import chon_tep
 

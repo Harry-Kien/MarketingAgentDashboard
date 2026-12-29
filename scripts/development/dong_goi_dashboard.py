@@ -65,7 +65,7 @@ RIENG_ERPNEXT = ("thuong-mai-erpnext/",)
 
 DAU_TEP = (
     "/* TỆP SINH RA — ĐỪNG SỬA TAY. Mã nguồn ở dashboard/src/; thứ tự: dashboard/nguon.json.\n"
-    "   chạy: python -m scripts.dong_goi_dashboard */\n"
+    "   chạy: python -m scripts.development.dong_goi_dashboard */\n"
 )
 DAU_TEP_ERPNEXT = DAU_TEP.replace("dashboard/nguon.json", "dashboard/nguon-erpnext.json")
 

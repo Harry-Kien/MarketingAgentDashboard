@@ -1,5 +1,5 @@
 /* TỆP SINH RA — ĐỪNG SỬA TAY. Mã nguồn ở dashboard/src/; thứ tự: dashboard/nguon.json.
-   chạy: python -m scripts.dong_goi_dashboard */
+   chạy: python -m scripts.development.dong_goi_dashboard */
 /* ---------------- sổ điểm gắn tab (GAN_TAB) ----------------
  *
  * Tệp ĐẦU TIÊN của app.js, cố ý chỉ có một dòng mã: mô-đun nào nằm ở tệp
@@ -85,18 +85,24 @@ async function api(path, options = {}) {
         ? body.detail
         : (body && typeof body === "object" && !("detail" in body) ? body : detail);
     } catch { /* giữ nguyên */ }
+    /* 503 của chốt chế độ ERPNext, nhận ở gói ERPNext = tab này mở từ trước
+     * khi cửa hàng đổi chế độ. Bật dải «Tải lại» và đổi câu lỗi: câu gốc của
+     * máy chủ không nói được rằng thứ sai là TAB (01a-goi-lech.js). */
+    const goiDung = goiTheoLoi(res.status, detail);
+    if (goiDung) datGoiMayChu(goiDung);
     // 429 của Phòng thử trả detail là object ({ly_do, ...}), không phải chuỗi.
     // Error() ép mọi message thành chuỗi bằng String() — không xử lý riêng thì
     // toast hiện "[object Object]", người dùng không biết vì sao bị chặn.
     // Object có `detail` lồng (409 bản nháp, 422 mẫu trả lời nhanh: {cum,
     // detail}) — lấy câu chữ, không hiện chuỗi JSON cho người trực.
-    const err = new Error(typeof detail === "string" ? detail
+    const err = new Error(goiDung ? CAU_LOI_GOI_LECH : typeof detail === "string" ? detail
       : (detail && (detail.thong_diep || detail.ly_do || detail.detail)) || JSON.stringify(detail));
     /* Giữ nguyên `detail` dạng object cho nơi gọi cần rẽ nhánh theo nội
      * dung lỗi, không phải theo chuỗi chữ. Đọc lỗi bằng cách so chuỗi tiếng
      * Việt là thứ hỏng ngay lần đầu ai đó sửa lại câu thông báo. */
     err.chi_tiet = detail;
     err.ma = res.status;
+    if (goiDung) err.goi_lech = true;
     throw err;
   }
   return res.status === 204 ? null : res.json();
@@ -453,6 +459,102 @@ function cell(label, value, unit, ratio, tone) {
   </div>`;
 }
 
+/* ---------------- tab chạy lệch gói giao diện ----------------
+ *
+ * Máy chủ chọn gói (`app.js` / `app-erpnext.js`) ở lượt TẢI TRANG, theo chế độ
+ * kho lúc ấy (agent/giao_dien.py). Tab đã mở thì không ai chọn lại hộ — mà ở
+ * contact center người trực để tab suốt ca. Chế độ đổi là tab ấy chạy tiếp
+ * gói cũ trên máy chủ mới:
+ *
+ *   · gói ERPNext, máy chủ về kho của hệ thống: mọi lời gọi Đơn / Kho / Vận
+ *     chuyển nhận 503 ERPNEXT_MODE_REQUIRED, và vòng làm mới báo "Không nối
+ *     được máy chủ" mỗi 6 giây — sai nguyên nhân, không lối ra;
+ *   · gói mặc định, máy chủ sang ERPNext: tệ hơn, vì KHÔNG lỗi nào hiện. Màn
+ *     Đơn / Kho đọc bộ route của kho Postgres trong khi nguồn chuẩn đã đổi.
+ *
+ * Máy chủ là nguồn sự thật: `/api/toi` mang `goi_giao_dien`, tab so với gói
+ * mình đang chạy ở mỗi nhịp làm mới (10-vong-lam-moi.js).
+ *
+ * KHÔNG tự `location.reload()`: tự tải lại là xoá chữ người trực đang gõ dở
+ * cho khách. Chỉ hiện dải có nút, người dùng bấm khi đã lưu xong việc.
+ * Canh: tests/unit/dashboard/test_tab_lech_goi_giao_dien.py. */
+
+// Trùng `MA_LOI` ở agent/api/commerce/chot_che_do.py — có test canh hai phía.
+const MA_LOI_CAN_ERPNEXT = "ERPNEXT_MODE_REQUIRED";
+
+const _goiLech = { dangLech: false, daNhacThieu: false };
+
+/* Tên gói như máy chủ gọi (`GOI_*` ở agent/giao_dien.py). */
+function tenGoiDangChay() { return dangChayGoiErpnext() ? "erpnext" : "mac_dinh"; }
+
+/* Máy chủ KHÔNG nói gói nào (rỗng / thiếu trường) thì không coi là lệch:
+ * không biết mà bảo tải lại là dải hiện mãi, tải lại bao nhiêu lần cũng thế.
+ * Tên gói tab này chưa từng biết thì VẪN là lệch — máy chủ đã có gói khác. */
+function goiLech(goiMayChu, goiDangChay) {
+  return typeof goiMayChu === "string" && goiMayChu !== "" && goiMayChu !== goiDangChay;
+}
+
+function cauGoiLech(goiMayChu) {
+  const lam = " Lưu việc đang làm dở rồi bấm Tải lại.";
+  if (goiMayChu === "erpnext") {
+    return "Cửa hàng đã chuyển sang dùng ERPNext làm nguồn kho và đơn hàng, nhưng tab này mở từ trước "
+      + "nên còn chạy giao diện cũ: số liệu Đơn hàng và Kho ở đây không còn là số chuẩn." + lam;
+  }
+  if (goiMayChu === "mac_dinh") {
+    return "Cửa hàng đã chuyển về dùng kho của hệ thống, nhưng tab này mở từ trước nên còn chạy giao diện "
+      + "ERPNext: màn Đơn hàng, Kho và Vận chuyển ở đây không dùng được." + lam;
+  }
+  return "Giao diện đã đổi sang bản khác với bản tab này đang chạy." + lam;
+}
+
+/* Nơi DUY NHẤT bật / tắt dải. Gọi với gói máy chủ vừa báo, từ hai đường:
+ * nhịp `/api/toi` và lỗi 503 của chốt chế độ (xem `goiTheoLoi`). */
+function datGoiMayChu(goiMayChu) {
+  if (typeof goiMayChu !== "string" || !goiMayChu) {
+    /* Máy chủ thôi báo gói thì phép so này chết câm. Không đoán, nhưng để
+     * lại MỘT dòng — không phải một dòng mỗi 6 giây. */
+    if (!_goiLech.daNhacThieu) {
+      _goiLech.daNhacThieu = true;
+      console.warn("/api/toi không báo goi_giao_dien — không kiểm được tab này có chạy đúng gói giao diện không");
+    }
+    return;
+  }
+  const lech = goiLech(goiMayChu, tenGoiDangChay());
+  const cau = lech ? cauGoiLech(goiMayChu) : "";
+  const dai = $("#goi-lech"), noi = $("#goiLechNoi");
+  /* Chỉ ghi khi chữ ĐỔI: dải là `role="alert"`, ghi lại cùng một câu mỗi 6
+   * giây là trình đọc màn hình đọc lại nó mỗi 6 giây. */
+  if (noi && noi.textContent !== cau) noi.textContent = cau;
+  if (dai) dai.hidden = !lech;
+  /* Toast MỘT lần lúc vừa lệch: dải nằm đầu trang, người đang cuộn giữa danh
+   * sách dài cần biết là có nó. Thiếu khung dải (HTML lệch với gói) thì toast
+   * mang cả câu — vẫn có người biết. */
+  if (lech && !_goiLech.dangLech) {
+    toast(dai && noi ? "Tab này đang chạy giao diện cũ — xem dải thông báo đầu trang rồi bấm Tải lại." : cau, true);
+  }
+  _goiLech.dangLech = lech;
+}
+
+/* 503 của chốt chế độ (`can_che_do_erpnext`) là máy chủ TỰ NÓI nó không ở chế
+ * độ ERPNext. Trả tên gói đúng khi lỗi ấy có nghĩa "tab lệch gói", "" khi
+ * không.
+ *
+ * Chỉ gói ERPNext mới suy được như vậy. Gói mặc định không gọi bộ route này
+ * (test_hai_bien_the_giao_dien canh); nếu nó vẫn nhận mã ấy thì đó là lỗi MÃ,
+ * tải lại không chữa được — bảo người dùng tải lại là đẩy họ vào vòng lặp. */
+function goiTheoLoi(maHttp, chiTiet) {
+  const laChot = maHttp === 503 && !!chiTiet && typeof chiTiet === "object"
+    && chiTiet.ma_loi === MA_LOI_CAN_ERPNEXT;
+  return laChot && dangChayGoiErpnext() ? "mac_dinh" : "";
+}
+
+/* Câu thay cho thông điệp của chốt khi lỗi ấy thật ra là lệch gói: câu của
+ * máy chủ ("thao tác ở màn Đơn hàng / Kho") chỉ người tới màn ấy — đúng cái
+ * màn đang hỏng ở tab này. */
+const CAU_LOI_GOI_LECH = "Cửa hàng không còn dùng ERPNext nên thao tác này không chạy được ở tab đang mở "
+  + "— bấm Tải lại ở dải thông báo đầu trang.";
+
+$("#goiLechTaiLai")?.addEventListener("click", () => location.reload());
 /* ---------------- điều hướng: thanh bên, nhóm Cài đặt, tab ----------------
  *
  * Cây menu theo phiếu việc của chủ dự án (20.11.2026): sáu màn nghiệp vụ,
@@ -3912,6 +4014,15 @@ const ERP_SHIP_TONE = {
   dead: "huy",
   skipped_cancelled: "plain",
 };
+/* Hàng chờ đẩy đơn sang ERPNext. Chỉ có giá trị ở chế độ «ERPNext nhận đơn —
+   kho của hệ thống là chính»; ở mọi chế độ khác máy chủ trả null và không
+   dòng nào dưới đây hiện ra. */
+const ERP_DAY_LABEL = {
+  cho_day: "Chờ đẩy sang ERPNext",
+  da_day: "ERPNext đã nhận",
+  khong_nhan: "ERPNext không nhận",
+};
+const ERP_DAY_TONE = { cho_day: "duyet", da_day: "chot", khong_nhan: "huy" };
 const vnd = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
 
 /* Thanh toán VietQR ẨN khỏi giao diện theo phiếu việc của chủ dự án
@@ -3943,6 +4054,12 @@ let VAN_CHUYEN = null;
 
 function dhCoSua() {
   return !!(state.toiQuyen && state.toiQuyen.has("don.sua"));
+}
+
+/* «Đẩy lại sang ERPNext» cho phép hệ thống tạo chứng từ bên ERPNext — cùng
+   tầm với duyệt đơn, nên máy chủ đòi `don.duyet` và nút ẩn khi thiếu quyền. */
+function dhCoDuyet() {
+  return !!(state.toiQuyen && state.toiQuyen.has("don.duyet"));
 }
 
 function dhNganHep() {
@@ -3980,13 +4097,17 @@ function dhTinhTrang(o) {
   const erp_retry_duoc = !!(o.erp_ma_don && o.ma_van_don
     && ["pending", "retry", "dead"].includes(o.erp_van_chuyen_trang_thai || ""));
   const ship_su_co = o.trang_thai_giao_hang === "delivery_failed" || o.trang_thai_giao_hang === "returning";
+  /* Vàng chứ không đỏ: đơn vẫn nguyên, khách không bị ảnh hưởng — thứ thiếu
+     là Sales Order bên ERPNext. */
+  const erp_khong_nhan = o.erp_day_trang_thai === "khong_nhan" && o.trang_thai !== "da_huy";
   const canh_bao_do = xin_huy || tt_yc_vd === "manual_required" || o.erp_van_chuyen_trang_thai === "dead"
     || o.trang_thai_giao_hang === "delivery_failed";
-  const canh_bao_vang = cho_duyet || cho_dong_bo || cho_doi_soat_vd || doi_tra || ship_su_co || erp_loi_vd;
+  const canh_bao_vang = cho_duyet || cho_dong_bo || cho_doi_soat_vd || doi_tra || ship_su_co || erp_loi_vd
+    || erp_khong_nhan;
   return {
     cho_duyet, cho_dong_bo, xin_huy, doi_tra, da_thu, tong, con_mo,
     tt_yc_vd, cho_doi_soat_vd, tao_van_don, erp_loi_vd, erp_retry_duoc,
-    ship_su_co, canh_bao_do, canh_bao_vang,
+    ship_su_co, erp_khong_nhan, canh_bao_do, canh_bao_vang,
   };
 }
 
@@ -4250,6 +4371,7 @@ async function dhXuLyNut(btn) {
       const r = await api("/orders/" + btn.dataset.oapprove + "/approve", { method: "POST" });
       if (r.erp === "tu_choi") toast("ERP từ chối đơn " + r.ma_don + " — đơn đã huỷ, hàng trả về kho. " + (r.erp_loi || ""), true);
       else if (r.erp === "cho_lai") toast("Đã duyệt " + r.ma_don + ", nhưng chưa vào được ERP — máy tự thử lại.", true);
+      else if (r.erp === "xep_hang") toast("Đã duyệt đơn " + r.ma_don + " · đang chờ đẩy sang ERPNext.");
       else toast(r.erp_ma_don ? "Đã duyệt " + r.ma_don + " · ERP " + r.erp_ma_don + "." : "Đã duyệt đơn " + r.ma_don + ".");
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; await loadOrders(); }
@@ -4354,6 +4476,16 @@ async function dhXuLyNut(btn) {
       const r = await api("/orders/" + btn.dataset.odoisoat + "/shipping-reconcile", { method: "POST" });
       if (r.ok && r.ma_van_don) toast("Đã đối soát GHN: khôi phục vận đơn " + r.ma_van_don + ".");
       else toast(r.ly_do_chan || r.loi || "Chưa xác nhận được trên GHN; cần kiểm tra thủ công.", true);
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; await loadOrders(); }
+    return;
+  }
+
+  if (btn.dataset.oerpdaylai) {
+    btn.disabled = true;
+    try {
+      const r = await api("/orders/" + btn.dataset.oerpdaylai + "/erp-day-lai", { method: "POST" });
+      toast("Đã đưa đơn " + r.ma_don + " vào lại hàng chờ — hệ thống sẽ đẩy sang ERPNext trong ít phút.");
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; await loadOrders(); }
     return;
@@ -4542,7 +4674,7 @@ function dhGanSuKien() {
       if (typeof loadThread === "function") loadThread(cid);
       return;
     }
-    const act = e.target.closest("[data-oapprove],[data-ocancel],[data-odathu],[data-ovandon],[data-odoisoat],[data-oxnvandon],[data-oerpretry]");
+    const act = e.target.closest("[data-oapprove],[data-ocancel],[data-odathu],[data-ovandon],[data-odoisoat],[data-oxnvandon],[data-oerpretry],[data-oerpdaylai]");
     if (act) {
       e.stopPropagation();
       await dhXuLyNut(act);
@@ -4710,6 +4842,7 @@ function dhVeCanhBaoChung(o, st, curTab) {
   else if (o.trang_thai_giao_hang === "returning") items.push({ halt: false, text: "Đơn đang hoàn về kho", tab: "van_chuyen" });
   else if (o.trang_thai_giao_hang === "returned") items.push({ halt: false, text: "Đã hoàn về — cần kiểm tra nhập kho", tab: "van_chuyen" });
   if (o.erp_van_chuyen_trang_thai === "dead") items.push({ halt: true, text: "Lỗi đồng bộ vận đơn sang ERPNext", tab: "erp" });
+  if (st.erp_khong_nhan) items.push({ halt: false, text: "ERPNext không nhận đơn — đơn bên này vẫn giữ nguyên", tab: "erp" });
   if (!items.length) return "";
   const anyHalt = items.some((x) => x.halt);
   return `<div class="dh-alert-bar${anyHalt ? " is-halt" : ""}">${items.map((x) =>
@@ -4762,6 +4895,16 @@ function dhVeCanhBaoTab(o, st, tab) {
         + `Hệ thống KHÔNG tự động cộng tồn kho. Kiểm tra số lượng &amp; nguyên seal rồi nhập lại qua <b>Kho → Nhập (Nhập hàng hoàn)</b>.</div>`);
     }
   } else if (tab === "erp") {
+    if (st.erp_khong_nhan) {
+      /* Nói đủ để người làm được ngay: đơn không sao, ERPNext nói gì, ca hay
+         gặp nhất là gì, bấm gì. Không có dòng «đơn vẫn nguyên» thì người đọc
+         sẽ tưởng phải huỷ đơn. */
+      list.push(`<div class="dh-alert"><b>ERPNext không nhận đơn này</b>`
+        + `${esc(o.erp_loi || "ERPNext không nêu lý do.")}`
+        + `${o.erp_so_lan_thu ? ` (đã thử ${Number(o.erp_so_lan_thu)} lần)` : ""}<br>`
+        + `Đơn vẫn giữ nguyên ở hệ thống — không huỷ, không trả kho. Hay gặp nhất: mã hàng chưa có bên ERPNext `
+        + `(mỗi mã phải có sẵn một Item với item_code trùng mã hàng). Sửa bên ERPNext rồi bấm <b>Đẩy lại sang ERPNext</b> bên dưới.</div>`);
+    }
     if (o.erp_van_chuyen_trang_thai === "dead") {
       list.push(`<div class="dh-alert dh-alert--halt"><b>Lỗi đồng bộ vận đơn sang ERPNext</b>`
         + `${esc(o.erp_van_chuyen_loi || "Đồng bộ thất bại sau nhiều lần thử.")} Kiểm tra Sales Order và bấm <b>Thử lại đồng bộ vận đơn ERP</b> bên dưới.</div>`);
@@ -4894,8 +5037,13 @@ function dhVeTabVanChuyen(ct, st) {
 
 function dhVeTabErp(ct, st) {
   const ttShip = ct.erp_van_chuyen_trang_thai || "not_required";
+  const ttDay = ct.erp_day_trang_thai || "";
   const erpOrderState = ct.erp_ma_don
     ? "Đã tạo Sales Order"
+    : ttDay === "khong_nhan"
+    ? "ERPNext không nhận"
+    : ttDay === "cho_day"
+    ? "Đang chờ đẩy sang ERPNext"
     : ct.trang_thai === "cho_dong_bo"
     ? "Đang chờ đồng bộ đơn"
     : "Chưa đẩy sang ERPNext";
@@ -4906,7 +5054,11 @@ function dhVeTabErp(ct, st) {
         <div><dt>Trạng thái đơn ERP</dt><dd>${esc(erpOrderState)}</dd></div>
         <div><dt>Số lần thử đơn</dt><dd>${Number(ct.erp_so_lan_thu || 0)}</dd></div>
         <div><dt>Lỗi tạo đơn ERP</dt><dd>${esc(ct.erp_loi || "Không có")}</dd></div>
+        ${ttDay ? `<div><dt>Hàng chờ đẩy</dt><dd><span class="tag tag--${ERP_DAY_TONE[ttDay] || "plain"}">${esc(ERP_DAY_LABEL[ttDay] || ttDay)}</span></dd></div>` : ""}
       </dl>
+      ${st.erp_khong_nhan && dhCoDuyet() ? `<div class="cvx-muc__nut">
+        <button type="button" class="btn btn--sm btn--primary" data-oerpdaylai="${ct.id}">Đẩy lại sang ERPNext</button>
+      </div>` : ""}
     </section>
     <section class="cvx-muc">
       <h4 class="cvx-muc__tieu">Đồng bộ vận đơn sang ERPNext</h4>
@@ -5760,8 +5912,11 @@ $("#erpthu")?.addEventListener("click", async () => {
   try {
     const d = await api("/erp/kiem-ket-noi", { method: "POST" });
     const dau = `<div class="row"><span class="row__flag row__flag--${ERP_TONE[d.trang_thai]}"></span>
-      <div class="row__main"><b>${d.san_sang ? "SẴN SÀNG đọc" : "CHƯA DÙNG ĐƯỢC"}</b>
-      <span class="row__sub">ERP_LOAI=${esc(d.erp_loai)} · đẩy đơn ${d.ghi_don ? "BẬT" : "tắt"}${d.ma_kho ? " · kho " + esc(d.ma_kho) : ""}</span></div></div>`;
+      <div class="row__main"><b>${d.che_do === "adapter_erpnext"
+        /* Chế độ adapter: ERPNext không cấp giá/tồn, nên «sẵn sàng ĐỌC» là nói sai việc. */
+        ? (d.san_sang ? "SẴN SÀNG nhận đơn" : "CHƯA NHẬN ĐƯỢC ĐƠN")
+        : (d.san_sang ? "SẴN SÀNG đọc" : "CHƯA DÙNG ĐƯỢC")}</b>
+      <span class="row__sub">${d.che_do_nhan ? esc(d.che_do_nhan) + " · " : ""}ERP_LOAI=${esc(d.erp_loai)} · đẩy đơn ${d.ghi_don ? "BẬT" : "tắt"}${d.ma_kho ? " · kho " + esc(d.ma_kho) : ""}</span></div></div>`;
     box.innerHTML = dau + d.muc.map((m) => `<div class="row">
         <span class="row__flag row__flag--${ERP_TONE[m.trang_thai] || "plain"}"></span>
         <div class="row__main"><b>${esc(m.ten)}</b>
@@ -8856,6 +9011,8 @@ async function dongBoQuyen() {
   try {
     const nguoi = await api("/toi");
     if (typeof _capNhatChanTaiKhoan === "function") _capNhatChanTaiKhoan(nguoi);
+    // Tab mở từ trước khi cửa hàng đổi chế độ kho: nhắc tải lại (01a-goi-lech.js).
+    datGoiMayChu(nguoi.goi_giao_dien);
     const moi = new Set(nguoi.quyen || []);
     const cu = state.toiQuyen;
     const khac = !cu || cu.size !== moi.size || [...moi].some((q) => !cu.has(q));
@@ -8932,6 +9089,9 @@ async function refresh() {
     }
     if (tabDangHien("ht-nhat-ky") && typeof nkLamMoi === "function") await nkLamMoi();
   } catch (e) {
+    /* Lệch gói giao diện không phải mất kết nối: máy chủ vẫn sống, dải «Tải
+     * lại» đã hiện. Báo "Không nối được máy chủ" mỗi 6 giây là chỉ sai chỗ. */
+    if (e && e.goi_lech) return;
     toast("Không nối được máy chủ: " + e.message, true);
   }
 }
@@ -18226,7 +18386,9 @@ function knttTongQuanVanHanh(vh) {
   if (!vh || !vh.erp || !vh.van_chuyen) return "";
   const erp = vh.erp;
   const vc = vh.van_chuyen;
-  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong mặc định máy chủ (${esc(erp.ma)}). Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
+  const erpTip = `<span class="sla-tip__y">Xác định bởi <code>ERP_LOAI</code> trong mặc định máy chủ (${esc(erp.ma)})${erp.dich_day_don
+    ? ` cùng <code>ERP_DICH_DAY_DON</code> (${esc(erp.dich_day_don)}): giá, tồn kho và danh mục đọc từ kho của hệ thống, ERPNext chỉ nhận đơn đã chốt`
+    : ""}. Đẩy đơn sang ERP hiện đang <b>${erp.ghi_don ? "BẬT" : "tắt"}</b>.</span>`
     + '<span class="sla-tip__y">Kiểm tra kết nối thành công hoặc thất bại không tự đổi nguồn dữ liệu ERP.</span>';
   const vcNguon = vc.nguon === "csdl" ? "Đã lưu cấu hình trong CSDL"
     : (vc.nguon === "env" ? "Đang dùng mặc định máy chủ" : "Chưa kích hoạt hãng nào");

@@ -4,6 +4,8 @@ async function dongBoQuyen() {
   try {
     const nguoi = await api("/toi");
     if (typeof _capNhatChanTaiKhoan === "function") _capNhatChanTaiKhoan(nguoi);
+    // Tab mở từ trước khi cửa hàng đổi chế độ kho: nhắc tải lại (01a-goi-lech.js).
+    datGoiMayChu(nguoi.goi_giao_dien);
     const moi = new Set(nguoi.quyen || []);
     const cu = state.toiQuyen;
     const khac = !cu || cu.size !== moi.size || [...moi].some((q) => !cu.has(q));
@@ -80,6 +82,9 @@ async function refresh() {
     }
     if (tabDangHien("ht-nhat-ky") && typeof nkLamMoi === "function") await nkLamMoi();
   } catch (e) {
+    /* Lệch gói giao diện không phải mất kết nối: máy chủ vẫn sống, dải «Tải
+     * lại» đã hiện. Báo "Không nối được máy chủ" mỗi 6 giây là chỉ sai chỗ. */
+    if (e && e.goi_lech) return;
     toast("Không nối được máy chủ: " + e.message, true);
   }
 }

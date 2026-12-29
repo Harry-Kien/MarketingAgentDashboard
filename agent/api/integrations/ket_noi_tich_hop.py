@@ -45,6 +45,7 @@ from agent.api.integrations.channel_accounts import get_account_repository
 from agent.channels import factory
 from agent.channels.base import KHA_NANG, ChannelAdapter
 from agent.config import Settings, settings
+from agent.erp import nha_may as nha_may_erp
 from agent.ai_agent import llm
 from agent.security.xac_thuc import duoc_phep
 from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
@@ -396,6 +397,18 @@ def _moi_truong_dich_vu(ma: str) -> dict[str, str] | None:
     return None
 
 
+def _la_adapter_erpnext() -> bool:
+    """Chế độ adapter (`ERP_LOAI=tep` + `ERP_DICH_DAY_DON=erpnext`)? Cấu hình vô nghĩa coi là không.
+
+    Màn Kết nối không phải nơi báo lỗi cấu hình đích đẩy — chốt khởi động và
+    mục «Kho / ERP» của Sức khoẻ làm việc đó; ở đây ném là cả màn trả 500.
+    """
+    try:
+        return nha_may_erp.la_adapter_erpnext()
+    except ValueError:
+        return False
+
+
 def _che_do_van_hanh() -> dict[str, Any]:
     """Chế độ vận hành hiện hành: ERP từ `.env` (KN-05.2), vận chuyển động từ CSDL/`.env` (KN-05.1)."""
     from agent.shipping import service as shipping_service
@@ -404,11 +417,18 @@ def _che_do_van_hanh() -> dict[str, Any]:
     vc_goc = shipping_service.hang_van_chuyen_hien_hanh()
     vc_dung = shipping_service.hang_van_chuyen_dang_su_dung()
     vc_ma = vc_dung or "none"
+    la_adapter = _la_adapter_erpnext()
     return {
         "erp": {
+            # `ma` vẫn là NGUỒN ĐỌC (ERP_LOAI): giá/tồn đọc từ đâu. Đích đẩy
+            # là câu hỏi khác, nằm ở `dich_day_don`.
             "ma": erp_ma,
-            "nhan": _NHAN_ERP.get(erp_ma, f"Khác ({erp_ma})"),
+            "nhan": (
+                nha_may_erp.NHAN_CHE_DO["adapter_erpnext"] if la_adapter
+                else _NHAN_ERP.get(erp_ma, f"Khác ({erp_ma})")
+            ),
             "ghi_don": settings.erp_ghi_don,
+            "dich_day_don": "erpnext" if la_adapter else "",
         },
         "van_chuyen": {
             "ma": vc_ma,
@@ -497,6 +517,21 @@ def _trang_thai_su_dung(
                 "dang_dung": True,
                 "giai_thich": f"ERP_LOAI đang là 'erpnext' — dùng làm nguồn giá, tồn kho và danh mục ({ghi_don}).",
             }
+        if _la_adapter_erpnext():
+            ghi_don = (
+                "đẩy đơn đang BẬT" if settings.erp_ghi_don
+                else "đẩy đơn đang TẠM DỪNG (ERP_GHI_DON tắt)"
+            )
+            return {
+                "ma": "dang_su_dung",
+                "nhan": "Được chọn sử dụng",
+                "dang_dung": True,
+                "giai_thich": (
+                    "ERP_DICH_DAY_DON đang là 'erpnext' — ERPNext nhận đơn đã chốt, mã vận đơn "
+                    f"và lệnh ẩn danh khách ({ghi_don}). Giá, tồn kho và danh mục vẫn đọc từ "
+                    "kho của hệ thống."
+                ),
+            }
         return {
             "ma": "khong_su_dung",
             "nhan": "Không được chọn",
@@ -554,7 +589,15 @@ def _ghi_chu(ma: str, *, tt: str = "", loi_csdl: list[str] | None = None) -> lis
     ra: list[str] = list(loi_csdl or [])
     if ma == "erpnext":
         erp_ma = (settings.erp_loai or "tep").strip().lower()
-        if erp_ma != "erpnext":
+        if _la_adapter_erpnext():
+            ra.append("Chế độ «ERPNext nhận đơn — kho của hệ thống là chính»: mỗi mã hàng phải có "
+                      "sẵn một Item bên ERPNext với item_code TRÙNG mã hàng (hệ thống không tự đẩy "
+                      "sản phẩm, giá hay tồn kho sang). Thiếu Item thì ERPNext từ chối đơn — đơn bên "
+                      "này vẫn nguyên và chờ «Đẩy lại».")
+            if tt in (kn.LOI, kn.CHUA_CAU_HINH):
+                ra.append("ERPNext đang được chọn để nhận đơn nhưng kết nối hiện chưa sẵn sàng — đơn "
+                          "vẫn chốt bình thường và nằm trong hàng chờ đẩy cho tới khi nối được.")
+        elif erp_ma != "erpnext":
             ra.append(f"ERP_LOAI trong .env đang là '{settings.erp_loai}': kết nối lưu và kiểm "
                       "được, nhưng hệ thống CHƯA dùng ERPNext làm nguồn dữ liệu ERP. Bật ERPNext "
                       "theo docs/deployment/van-hanh.md rồi khởi động lại.")

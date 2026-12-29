@@ -264,7 +264,22 @@ def test_01_migration_0076_tren_du_lieu_hien_co_va_idempotent(csdl_kiem_thu: str
             snap_orders_after = await conn.fetchval(
                 "SELECT jsonb_agg(to_jsonb(o) ORDER BY o.ma_don)::text FROM orders o"
             )
-            assert snap_orders_after == snap_orders_before, "Migration 0076 không được biến đổi dữ liệu bảng orders!"
+            # `apply_all` ở trên chạy CẢ các migration sau 0076. Migration về sau được
+            # phép THÊM cột vào `orders` (0085 thêm hàng chờ đẩy ERP), nên so nguyên
+            # chuỗi JSON là đỏ mỗi lần có cột mới dù không dòng dữ liệu nào bị đổi.
+            # Điều test này canh vẫn giữ nguyên, và chặt hơn: cột CŨ không đổi một
+            # giá trị nào; cột MỚI không được tự điền cho đơn có sẵn (không backfill).
+            truoc = json.loads(snap_orders_before)
+            sau = json.loads(snap_orders_after)
+            assert [d["ma_don"] for d in sau] == [d["ma_don"] for d in truoc]
+            for dong_truoc, dong_sau in zip(truoc, sau, strict=True):
+                cu = {k: dong_sau.get(k, "<mất cột>") for k in dong_truoc}
+                assert cu == dong_truoc, "Migration 0076 không được biến đổi dữ liệu bảng orders!"
+                cot_moi = {k: v for k, v in dong_sau.items() if k not in dong_truoc}
+                da_dien = {k: v for k, v in cot_moi.items() if v not in (None, 0, False, "", [], {})}
+                assert not da_dien, (
+                    f"Migration sau 0076 tự điền cột mới cho đơn có sẵn {dong_truoc['ma_don']}: {da_dien}"
+                )
 
             # Kiểm tra chuẩn hóa SĐT & bảo toàn profile hiện có
             r_mai = await conn.fetchrow(

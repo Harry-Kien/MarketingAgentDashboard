@@ -100,7 +100,7 @@ const state = { timer: null, stream: null };
 const $ = () => null;
 let traVe;
 globalThis.fetch = async () => traVe;
-""" + _ham_chay_duoc("api") + """
+""" + _ham_chay_duoc("goiTheoLoi") + _ham_chay_duoc("api") + """
 const loi401 = (than) => ({ status: 401, ok: false, statusText: "Unauthorized",
                             json: async () => than });
 (async () => {

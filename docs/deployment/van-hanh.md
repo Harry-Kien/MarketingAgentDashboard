@@ -28,6 +28,10 @@ Chạy bằng `ERP_LOAI=tep` thì dòng này không áp dụng — nhưng khi đ
 đang tư vấn bằng một file JSON trên đĩa, và dashboard sẽ hiện cảnh báo
 "CHƯA nối ERP thật".
 
+Thêm `ERP_DICH_DAY_DON=erpnext` vào `ERP_LOAI=tep` thì ERPNext chỉ **nhận
+đơn**: nó chết thì agent vẫn nói được giá và tồn (số nằm ở hệ thống), đơn
+vẫn chốt, chỉ dồn lại trong hàng chờ đẩy — xem mục *ERPNext chỉ nhận đơn*.
+
 Kiểm nhanh cả bốn:
 
 ```bash
@@ -359,6 +363,73 @@ ERP_GHI_DON=true
 
 Đơn đầu tiên phải **mở ERP xem tận mắt**: đúng khách, đúng kho, đúng giá,
 đúng số lượng. Rồi mới để nó chạy.
+
+---
+
+## ERPNext chỉ nhận đơn — kho của hệ thống là chính
+
+Mục trên biến ERP thành **nguồn** của giá và tồn kho. Chế độ này thì ngược
+lại: giá, tồn, danh mục vẫn nằm ở hệ thống (Postgres + `data/catalog.json`),
+ERPNext chỉ là **đích nhận** — nhận Sales Order của đơn đã chốt, mã vận đơn,
+và lệnh ẩn danh khách. Hai biến, hai câu hỏi:
+
+| `ERP_LOAI` (đọc ở đâu) | `ERP_DICH_DAY_DON` (đẩy đi đâu) | Chế độ |
+|---|---|---|
+| `tep` | *(trống)* | Không ERP — kho của hệ thống |
+| `tep` | `erpnext` | **ERPNext nhận đơn — kho của hệ thống là chính** |
+| `erpnext` | *(trống)* | ERPNext là nguồn duy nhất |
+
+Tổ hợp khác thì máy chủ **không khởi động** và nói rõ vì sao. Cả hai biến chỉ
+đọc lúc khởi động — đổi xong phải khởi động lại.
+
+```
+ERP_LOAI=tep
+ERP_DICH_DAY_DON=erpnext
+ERPNEXT_URL=...          # cùng API key / secret, điền ở .env hoặc màn Kết nối
+ERP_MA_KHO=KHO-HN        # kho ghi trên Sales Order
+ERP_PRICELIST=Bán lẻ
+ERP_GHI_DON=false        # vẫn TẮT ở bước này
+```
+
+Khởi động lại, mở Kho → **Kiểm kết nối ERP** (hoặc `python -m
+scripts.integrations.thu_erp`). Ở chế độ này bộ kiểm không soi giá hay tồn mà
+soi: xác thực được không, công tắc đẩy đơn, và **mã hàng nào chưa có Item bên
+ERPNext**. Hết cảnh báo mã hàng rồi mới đặt `ERP_GHI_DON=true`, khởi động
+lại, và mở ERPNext xem tận mắt Sales Order đầu tiên.
+
+**Lời hứa của chế độ này:** ERPNext ốm, từ chối hay tắt hẳn thì đơn vẫn chốt,
+kho vẫn trừ, vận đơn vẫn tạo. Đơn không bao giờ bị huỷ hay trả kho vì
+ERPNext. Chốt đơn chỉ *xếp hàng*; một bộ đẩy nền (mỗi phút một nhịp) mới gọi
+ERPNext, lùi dần khi lỗi, và bỏ cuộc **có tiếng** sau 8 lần.
+
+| Thấy | Nghĩa là | Làm gì |
+|---|---|---|
+| Sức khoẻ `Kho / ERP` vàng, "ERPNext không trả lời" | ERPNext tắt hoặc sai địa chỉ; đơn đang dồn trong hàng chờ | Bật lại ERPNext. Hệ thống tự đẩy tiếp, không cần bấm gì |
+| Sức khoẻ `Đơn chờ đồng bộ ERP` vàng, "N đơn ERPNext không nhận" | ERPNext từ chối, hoặc đã thử đủ 8 lần | Mở đơn → tab **Đồng bộ ERP** đọc lý do, sửa bên ERPNext, bấm **Đẩy lại sang ERPNext** (cần quyền duyệt đơn) |
+| Việc "ERPNext không nhận đơn …" trong Công việc | như trên, giao cho người | như trên — việc ghi sẵn lý do và mã hàng của đơn |
+| Việc "Kiểm tra & huỷ đơn … bên ERPNext" | đơn bị huỷ ở hệ thống đúng lúc đang đẩy hoặc sau khi đã thử | Tra Sales Order theo `po_no` = mã đơn; có thì huỷ tay |
+| Đơn đã có vận đơn nhưng mã vận đơn chưa sang ERPNext | Sales Order chưa có, hoặc thiếu trường tuỳ biến | Chờ đơn được nhận; chạy `python -m scripts.integrations.cau_hinh_erpnext_van_don` một lần để tạo trường |
+
+`python -m scripts.maintenance.san_sang` có mục **Chế độ ERP** nói đang chạy
+chế độ nào, bao nhiêu đơn chờ đẩy, bao nhiêu đơn ERPNext không nhận — và
+chặn đúng cái bẫy hay gặp: `ERP_GHI_DON=true` mà quên `ERP_DICH_DAY_DON`
+(khi ấy mỗi đơn chốt bị coi là "ERP từ chối" rồi bị huỷ).
+
+**Chế độ này KHÔNG làm, và cố ý như vậy:**
+
+- Không đồng bộ hay đối soát **tồn kho** với ERPNext. Hai sổ kho là hai sổ;
+  số ở ERPNext không bao giờ ghi đè số của hệ thống.
+- Không đẩy **sản phẩm, giá, khuyến mãi** sang. Mỗi mã hàng phải có sẵn một
+  Item bên ERPNext với `item_code` **trùng** mã hàng. Thiếu là ERPNext từ
+  chối đơn ấy (đơn bên này vẫn nguyên).
+- Không tự **sửa hay huỷ** Sales Order đã tạo. Huỷ đơn đã sang thì sinh việc
+  "Huỷ Sales Order …" cho người làm tay; sửa đơn đã sang thì người sửa phải
+  tự sửa nốt bên ERPNext — hệ thống không sửa hộ.
+- Không cần cài app tuỳ biến nào vào ERPNext — chạy trên REST chuẩn. Riêng
+  đồng bộ mã vận đơn cần vài trường tuỳ biến trên Sales Order (lệnh ở bảng
+  trên).
+- Tắt `ERP_GHI_DON` là **tạm dừng**: đơn đang chờ ở nguyên trong hàng, nhưng
+  đơn chốt *trong lúc tắt* không tự vào hàng chờ khi bật lại.
 
 ---
 

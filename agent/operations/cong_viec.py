@@ -291,7 +291,8 @@ async def _doc_don_erp(erp_tham_chieu: str) -> dict | None:
     """Đọc trạng thái Sales Order hiện hành; tuyệt đối không ghi vào ERP."""
     from agent.erp import nha_may
 
-    return await nha_may.cong().doc_don(erp_tham_chieu)
+    # Cổng GHI: ở chế độ adapter chứng từ nằm bên ERPNext còn cổng đọc là tệp.
+    return await nha_may.cong_ghi().doc_don(erp_tham_chieu)
 
 
 def _phien_ban_erp(gia_tri: Any) -> str:

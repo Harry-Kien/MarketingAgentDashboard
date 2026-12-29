@@ -45,7 +45,11 @@ def doc_tep() -> dict:
     tep = CATALOG_PATH if CATALOG_PATH.exists() else CATALOG_MAU
     if not tep.exists():
         return {"du_lieu_mau": True, "san_pham": [], "don_hang": []}
-    d = json.loads(tep.read_text(encoding="utf-8"))
+    try:
+        d = json.loads(tep.read_text(encoding="utf-8"))
+    except OSError as exc:
+        # Cùng một loại lỗi với tệp hỏng: tách khỏi OSError của việc nối CSDL.
+        raise ValueError(f"không mở được {tep.name}: {type(exc).__name__}") from exc
     if not isinstance(d, dict) or not isinstance(d.get("san_pham"), list):
         # Không coi là danh mục rỗng: rỗng nghĩa là "cửa hàng không có hàng".
         raise ValueError(f"{tep.name} thiếu danh sách san_pham")
@@ -140,6 +144,16 @@ async def ghi(conn: Any, sp: dict, *, ngung_ban: bool = False) -> None:
         {k: v for k, v in sp.items() if k not in _COT})
 
 
+def _doc_gia(tho: Any) -> int | None:
+    """Giá nguyên không âm, None nếu để trống. Ném nếu không chắc: làm tròn hộ là bịa một mức giá."""
+    if tho is None or tho == "":
+        return None
+    gia = int(tho)
+    if isinstance(tho, bool) or gia < 0 or (isinstance(tho, float) and gia != tho):
+        raise ValueError(tho)
+    return gia
+
+
 async def thay_toan_bo(conn: Any, d: dict, nguon: str) -> tuple[int, list[str]]:
     """
     Thay cả danh mục bằng `d`. Trả (số món đã ghi, những chỗ phải bỏ hoặc để trống).
@@ -152,9 +166,11 @@ async def thay_toan_bo(conn: Any, d: dict, nguon: str) -> tuple[int, list[str]]:
     await dat_cua_hang(conn, str(d.get("thuong_hieu") or ""), nguon)
     da_co: set[str] = set()
     sai: list[str] = []
-    tat_ca = [(sp, bool(sp.get("ngung_ban"))) for sp in d["san_pham"]]
-    tat_ca += [(sp, True) for sp in d.get("ngung_ban") or []]
+    tat_ca = [(sp, False) for sp in d["san_pham"]] + [(sp, True) for sp in d.get("ngung_ban") or []]
     for sp, ngung in tat_ca:
+        if not isinstance(sp, dict):
+            sai.append(f"bỏ một dòng không phải sản phẩm: {str(sp)[:40]!r}")
+            continue
         ma = str(sp.get("ma") or "").strip()
         if not ma or ma in da_co:
             sai.append(f"bỏ món {sp.get('ten')!r}: mã {'trùng ' + ma if ma else 'trống'}")
@@ -162,13 +178,11 @@ async def thay_toan_bo(conn: Any, d: dict, nguon: str) -> tuple[int, list[str]]:
         da_co.add(ma)
         moi = {**sp, "ma": ma}
         try:
-            moi["gia"] = None if sp.get("gia") in (None, "") else int(sp["gia"])
-            if moi["gia"] is not None and moi["gia"] < 0:
-                raise ValueError
-        except (TypeError, ValueError):
+            moi["gia"] = _doc_gia(sp.get("gia"))
+        except (TypeError, ValueError, OverflowError):
             moi.update(gia=None, gia_khong_doc_duoc=str(sp["gia"]))
             sai.append(f"{ma}: giá không đọc được {sp['gia']!r}, để trống")
-        await ghi(conn, moi, ngung_ban=ngung)
+        await ghi(conn, moi, ngung_ban=ngung or bool(sp.get("ngung_ban")))
     return len(da_co), sai
 
 

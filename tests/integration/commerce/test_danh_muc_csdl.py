@@ -194,3 +194,47 @@ def test_nap_excel_giu_phan_tu_van_va_ngung_ban_mon_khong_con(app_that, tep_danh
     assert (z["ma"], z["gia"], z["so_cong_bo"]) == ("Z-1", 95000, "1/25/CBMP")
     assert [x["ma"] for x in d["san_pham"]] == ["Z-1", "N-1"]
     assert {x["ma"] for x in d["ngung_ban"]} == {"CU-1", "A-1"}
+
+
+def test_dong_la_trong_tep_cu_khong_chan_viec_chuyen(app_that, tep_danh_muc):  # noqa: F811
+    """`null` lẫn trong danh sách, giá lẻ, giá `true`: bỏ hoặc để trống, KHÔNG đoán thành một mức giá."""
+    _dat_tep(tep_danh_muc, {"san_pham": [
+        None, "x", {"ma": "A", "ten": "a", "gia": 1000.0}, {"ma": "B", "ten": "b", "gia": True},
+        {"ma": "C", "ten": "c", "gia": 1999.5}, {"ma": "D", "ten": "d", "gia": -1}], "ngung_ban": [3]})
+    assert [(x["ma"], x["gia"]) for x in _doc(app_that)["san_pham"]] == [
+        ("A", 1000), ("B", None), ("C", None), ("D", None)]
+
+
+def test_mon_khong_ghi_ton_van_duoc_dua_ra_theo_ton_song(app_that, tep_danh_muc):  # noqa: F811
+    from agent import db
+    from agent.commerce import danh_muc
+
+    _dat_tep(tep_danh_muc, {"san_pham": [{"ma": "KT-1", "ten": "a", "gia": 1000}]})
+    _doc(app_that)
+    _sql(app_that, db.execute, "INSERT INTO ton_kho (ma, so_luong) VALUES ('KT-1', 6) "
+                               "ON CONFLICT (ma) DO UPDATE SET so_luong = 6")
+    assert [(x["ma"], x["ton_kho"]) for x in _sql(app_that, danh_muc.lay_song)["san_pham"]] == [("KT-1", 6)]
+
+
+def test_excel_trung_ma_hang_mau_khong_thua_huong_ton_cua_mau(app_that, tep_danh_muc):  # noqa: F811
+    from agent import db
+    from agent.commerce import kho
+    from scripts.data.nap_catalog_tu_excel import ghi_danh_muc
+
+    ma = _doc(app_that)["san_pham"][0]["ma"]
+    _sql(app_that, db.execute, "DELETE FROM kho_bien_dong WHERE ma = $1", ma)
+    _sql(app_that, db.execute, "INSERT INTO ton_kho (ma, so_luong) VALUES ($1, 777) "
+                               "ON CONFLICT (ma) DO UPDATE SET so_luong = 777", ma)
+
+    async def nap():
+        async with db.pool().acquire() as conn, conn.transaction():
+            await ghi_danh_muc(conn, [{"ma": ma, "ten": "Hàng thật", "gia": 1000, "ton_kho": 2}], "Tiệm")
+
+    _sql(app_that, nap)
+    assert _sql(app_that, kho.lay, ma) == 2
+
+
+def test_tep_cu_khong_mo_duoc_thi_503_khong_phai_500(app_that, tep_danh_muc):  # noqa: F811
+    qt = _quan_tri_vao(app_that)
+    tep_danh_muc.mkdir()          # có mặt nhưng không đọc được, trên mọi hệ điều hành
+    assert qt.get(URL).status_code == 503

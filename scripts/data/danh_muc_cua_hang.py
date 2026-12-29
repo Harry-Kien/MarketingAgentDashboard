@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 
+import asyncpg
+
 
 async def doc() -> dict:
     """
     Danh mục đang dùng, đọc từ CSDL.
 
-    Không NỐI được CSDL thì trả hàng mẫu và nói ra: các lệnh này phải chạy được
+    Không VÀO được CSDL (chưa chạy, sai mật khẩu, chưa tạo) thì trả hàng mẫu và nói ra: các lệnh này phải chạy được
     trên máy vừa clone, chưa dựng CSDL. Hàng mẫu luôn mang cờ `du_lieu_mau`, nên
     lệnh đẩy hàng lên ERP vẫn chặn nó. Mọi lỗi khác thì ném.
     """
@@ -17,8 +19,8 @@ async def doc() -> dict:
 
     try:
         await db.init_db()
-    except OSError as exc:
-        print(f"[CẢNH BÁO] Không nối được CSDL ({type(exc).__name__}): dùng HÀNG MẪU, "
+    except (OSError, asyncpg.InvalidAuthorizationSpecificationError, asyncpg.InvalidCatalogNameError) as exc:
+        print(f"[CẢNH BÁO] Không vào được CSDL ({type(exc).__name__}): dùng HÀNG MẪU, "
               "không phải hàng của cửa hàng.")
         return {**json.loads(bang_san_pham.CATALOG_MAU.read_text(encoding="utf-8")), "du_lieu_mau": True}
     try:

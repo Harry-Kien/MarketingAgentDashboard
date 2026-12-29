@@ -65,6 +65,10 @@ def _muc(sp: dict) -> str:
 
 def main() -> int:
     data = asyncio.run(danh_muc_cua_hang.doc())
+    if data.get("du_lieu_mau") is True:
+        # AI trích nguyên văn tài liệu này cho khách.
+        print("[CHẶN] Danh mục vẫn là HÀNG MẪU: thêm sản phẩm thật ở màn Sản phẩm trước.")
+        return 1
     sp = data.get("san_pham", [])
     if not sp:
         print("Danh mục rỗng.")

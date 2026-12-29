@@ -137,7 +137,8 @@ async def ghi_danh_muc(conn, san_pham: list[dict], thuong_hieu: str) -> list[str
     # Cửa hàng dùng ERPNext thì tồn do ERPNext giữ.
     if not kho.la_che_do_single_sor_erpnext():
         if mau:
-            await kho.don_hang_mau([m for m in mau if m not in moi], conn=conn)
+            # Cả mã trùng với hàng mẫu: giữ dòng tồn cũ là hàng thật mang số tồn bịa.
+            await kho.don_hang_mau(mau, conn=conn)
         await kho.dong_bo_tu_danh_muc(san_pham, conn=conn)
     return ngung
 

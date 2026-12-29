@@ -50,9 +50,12 @@ class NguonTep:
         d = await self._doc()
         # Chưa có giá thì không đưa ra: mời khách hỏi rồi trả lời bằng số bịa.
         sp = [{**x, "loai": x.get("loai") or "", "dung_tich": x.get("dung_tich") or "",
-               "duoc_gioi_thieu": ho_so.du_tu_van(x)}
+               "duoc_gioi_thieu": ho_so.du_tu_van(x),
+               # Không ghi tồn thì là 0, KHÔNG bỏ món đi: số sống ở bảng `ton_kho`
+               # được `danh_muc.lay_song` chồng lên sau bước này.
+               "ton_kho": x.get("ton_kho") or 0}
               for x in d.get("san_pham", [])
-              if not x.get("ngung_ban") and x.get("gia") is not None and x.get("ton_kho") is not None]
+              if not x.get("ngung_ban") and x.get("gia") is not None]
         return {"san_pham": sp, "don_hang": d.get("don_hang", [])}
 
     async def danh_sach_san_pham(

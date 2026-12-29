@@ -1,31 +1,28 @@
 """
 Thêm, sửa sản phẩm trong danh mục CỦA HỆ THỐNG (cửa hàng không dùng ERPNext).
 
-VÌ SAO GHI `data/catalog.json` CHỨ KHÔNG LẬP BẢNG MỚI
------------------------------------------------------
-Tệp ấy đã là nguồn tên, giá, thành phần cho AI, màn Kho, lên đơn và trang Sức
-khoẻ (xem `kho.py`). Thêm một bảng song song là có hai nơi cùng nói giá, và nơi
-nào quên đọc bảng mới thì báo giá cũ mà không lỗi nào hiện. Tồn kho vẫn ở bảng
-`ton_kho` như trước.
+Mọi lượt ghi chạy trong một giao dịch CSDL có khoá (`bang_san_pham.khoa_ghi`), nên
+sản phẩm, tồn ban đầu và việc bỏ hàng mẫu cùng thành hoặc cùng không.
 
-NGỪNG BÁN LÀ CHUYỂN SANG DANH SÁCH `ngung_ban`, KHÔNG PHẢI ĐẶT CỜ
-----------------------------------------------------------------
+NGỪNG BÁN LÀ RỜI KHỎI DANH SÁCH `san_pham`, KHÔNG PHẢI GẮN CỜ TRONG ĐÓ
+--------------------------------------------------------------------
 `san_pham` xưa nay chỉ chứa hàng đang bán, và hơn chục chỗ đọc nó tin như vậy.
-Đặt cờ thì chỗ nào quên lọc là AI chào món đã ngừng. Chuyển danh sách thì mọi
-chỗ đúng sẵn; chỉ màn cần tên hàng cũ (Kho) mới đọc thêm danh sách kia.
+Trả hàng ngừng bán lẫn vào đó thì chỗ nào quên lọc là AI chào món đã ngừng. Nên
+`bang_san_pham.doc` tách sẵn hai danh sách; chỉ màn cần tên hàng cũ (Kho) mới đọc
+thêm `ngung_ban`.
 """
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import os
 import re
-import shutil
+from contextlib import asynccontextmanager
 from typing import Any
 
+from agent import db
 from agent.config import settings
-from agent.commerce import anh_san_pham, danh_muc, kho
+from agent.commerce import anh_san_pham, bang_san_pham, kho
 from agent.core.tim_chu import bo_dau
 from agent.erp import ho_so
 
@@ -35,10 +32,6 @@ ANH_TOI_DA = 5 * 1024 * 1024
 TRUONG_SUA = ("ten", "gia", "loai", "dung_tich", "da_phu_hop", "van_de_ho_tro",
               "thanh_phan_chinh", "cach_dung", "luu_y")
 
-# Đọc–sửa–ghi một tệp: hai người lưu cùng lúc mà không khoá thì món lưu trước
-# biến mất. API chỉ chạy ở một tiến trình nên khoá trong tiến trình là đủ.
-_khoa = asyncio.Lock()
-
 
 class LoiSanPham(ValueError):
     def __init__(self, ma_http: int, thong_diep: str) -> None:
@@ -47,43 +40,35 @@ class LoiSanPham(ValueError):
 
 
 def _chan_nguon_ngoai() -> None:
-    """Giá do ERP giữ thì sản phẩm ghi vào tệp mang một mức giá không ai dùng."""
+    """Giá do ERP giữ thì sản phẩm nhập ở đây mang một mức giá không ai dùng."""
     if (settings.erp_loai or "tep").strip().lower() != "tep":
         raise LoiSanPham(409, "Cửa hàng đang lấy sản phẩm từ ERP: thêm và sửa sản phẩm ở bên ERP.")
 
 
-def _doc() -> tuple[dict, bool]:
+async def _doc(conn: Any = None) -> tuple[dict, bool]:
     """Trả (danh mục, có phải hàng mẫu đi kèm phần mềm không)."""
     try:
-        d = danh_muc.doc_tu_tep(danh_muc.CATALOG_PATH, danh_muc.CATALOG_MAU)
-        if not isinstance(d, dict) or not isinstance(d.get("san_pham"), list):
-            raise ValueError("thiếu danh sách san_pham")
-    except (OSError, ValueError) as exc:
-        # Không coi là danh mục rỗng: lần lưu kế tiếp sẽ xoá sạch hàng cũ.
-        raise LoiSanPham(503, "Tệp danh mục đang hỏng nên chưa lưu được. "
-                              "Báo người kỹ thuật phục hồi data/catalog.json.") from exc
-    # Tệp có thật vẫn là hàng mẫu nếu người dựng đã khai cờ `du_lieu_mau`.
-    return d, d.get("du_lieu_mau") is True or not danh_muc.CATALOG_PATH.exists()
+        d = await bang_san_pham.doc(conn)
+    except ValueError as exc:
+        # Chỉ xảy ra khi tệp của bản cũ chưa chuyển được sang CSDL. Không coi là
+        # danh mục rỗng: nhận món mới lúc này là bỏ rơi toàn bộ hàng trong tệp.
+        raise LoiSanPham(503, "Danh mục của bản cũ (tệp data/catalog.json) đang hỏng nên chưa chuyển "
+                              "sang được. Báo người kỹ thuật phục hồi tệp ấy.") from exc
+    return d, d.get("du_lieu_mau") is True
 
 
-def _ghi(d: dict) -> None:
-    """Ghi nguyên tử, giữ bản liền trước: mất điện giữa chừng không để lại tệp cụt."""
-    dich = danh_muc.CATALOG_PATH
-    dich.parent.mkdir(parents=True, exist_ok=True)
-    if dich.exists():
-        shutil.copyfile(dich, dich.with_name(dich.name + ".bak"))
-    tam = dich.with_name(dich.name + ".tam")
-    with tam.open("w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tam, dich)
+@asynccontextmanager
+async def _luot_ghi():
+    """Một lượt đọc-sửa-ghi danh mục: xếp hàng với mọi lượt khác, hỏng thì không để lại gì."""
+    async with db.pool().acquire() as conn, conn.transaction():
+        await bang_san_pham.khoa_ghi(conn)
+        yield conn
 
 
 def _xoa_bo_dem(ma: str) -> None:
     from agent.erp import nha_may
 
-    # Cổng nhớ giá nhiều phút; không xoá thì AI còn báo giá cũ sau khi đã sửa.
+    # Cổng có thể đang giữ kết quả của lần đọc trước; bỏ đi để giá mới có hiệu lực ngay.
     nha_may.cong().xoa_cache(ma)
 
 
@@ -115,7 +100,7 @@ def _hien(sp: dict, ton: dict[str, int], ngung: bool) -> dict:
 
 async def danh_sach() -> dict:
     _chan_nguon_ngoai()
-    d, la_mau = _doc()
+    d, la_mau = await _doc()
     ton = await kho.lay_tat_ca()
     sp = [_hien(x, ton, False) for x in d["san_pham"]] + [_hien(x, ton, True) for x in d.get("ngung_ban", [])]
     return {"la_hang_mau": la_mau,
@@ -124,11 +109,12 @@ async def danh_sach() -> dict:
             "san_pham": sp}
 
 
-def _tim(d: dict, ma: str) -> tuple[list, int]:
-    for ds in (d["san_pham"], d.get("ngung_ban", [])):
-        for i, x in enumerate(ds):
+def _tim(d: dict, ma: str) -> tuple[dict, bool]:
+    """Trả (sản phẩm, có đang ngừng bán không)."""
+    for ngung in (False, True):
+        for x in d.get("ngung_ban" if ngung else "san_pham", []):
             if x.get("ma") == ma:
-                return ds, i
+                return x, ngung
     raise LoiSanPham(404, f"Không có sản phẩm mã {ma}.")
 
 
@@ -143,59 +129,48 @@ def _chan_trung_ten(d: dict, moi: dict) -> None:
 
 async def tao(du_lieu: dict, *, ma: str, so_luong: int, ten_cua_hang: str) -> dict:
     _chan_nguon_ngoai()
-    async with _khoa:
-        d, la_mau = _doc()
+    async with _luot_ghi() as conn:
+        d, la_mau = await _doc(conn)
         ma_mau: list[str] = []
         if la_mau:
             # Món thật đầu tiên thay toàn bộ hàng mẫu: để lẫn thì AI chào khách
             # những món cửa hàng không có.
             ma_mau = [str(x.get("ma")) for x in d["san_pham"]]
-            d = {"san_pham": [], "don_hang": []}
-        if ten_cua_hang:
-            d["thuong_hieu"] = ten_cua_hang
+            d = {"san_pham": []}
         # Tính cả mã mẫu và mã còn dòng tồn: dùng lại là món mới thừa hưởng số tồn
         # không phải của nó.
         da_dung = {str(x.get("ma")) for x in [*d["san_pham"], *d.get("ngung_ban", [])]}
-        da_dung |= set(ma_mau) | set(await kho.lay_tat_ca())
+        # Hỏi bằng CHÍNH kết nối này: mượn thêm một kết nối trong lúc giữ khoá thì
+        # nhiều người lưu cùng lúc sẽ cạn pool và chờ nhau mãi.
+        da_dung |= set(ma_mau) | set(await kho.lay_tat_ca(conn))
         if ma and ma in da_dung:
             raise LoiSanPham(409, f"Mã {ma} đã dùng rồi. Để trống ô mã, hệ thống tự đặt.")
         sp = {"ma": ma or _sinh_ma(du_lieu["ten"], da_dung), **du_lieu, "ton_kho": 0}
         _chan_trung_ten(d, sp)
-        d["san_pham"].append(sp)
-        tep = danh_muc.CATALOG_PATH
-        cu = tep.read_bytes() if tep.exists() else None
-        if la_mau and cu is not None:
-            # Cất riêng, không dùng `.bak`: bản ấy bị ghi đè ngay ở lần lưu sau.
-            tep.with_name("catalog.hang-mau.json").write_bytes(cu)
-        _ghi(d)
         try:
-            await kho.dong_bo_tu_danh_muc([sp])
+            await bang_san_pham.dat_cua_hang(conn, ten_cua_hang or None, "nhap_tay")
+            await bang_san_pham.ghi(conn, sp)
+            await kho.dong_bo_tu_danh_muc([sp], conn=conn)
             if so_luong:
-                await kho.nhap_hang(sp["ma"], so_luong, "Tồn ban đầu khi thêm sản phẩm")
+                await kho.nhap_hang(sp["ma"], so_luong, "Tồn ban đầu khi thêm sản phẩm", conn=conn)
+            if ma_mau:
+                await kho.don_hang_mau(ma_mau, conn=conn)
         except Exception as exc:
-            # Trả tệp về như cũ. Để lại món nửa vời thì người nhập thấy báo lỗi,
-            # bấm lại bị báo trùng tên, và số lượng vừa gõ mất không dấu vết.
-            if cu is None:
-                tep.unlink(missing_ok=True)
-            else:
-                tep.write_bytes(cu)
+            # Ném để giao dịch huỷ trọn: để lại món nửa vời thì người nhập thấy báo
+            # lỗi, bấm lại bị báo trùng tên, và số lượng vừa gõ mất không dấu vết.
             raise LoiSanPham(503, "Chưa lưu được sản phẩm vì kho đang lỗi. Hãy bấm Lưu lại sau ít phút.") from exc
-        finally:
-            _xoa_bo_dem(sp["ma"])
-        if ma_mau:
-            await kho.don_hang_mau(ma_mau)
+    _xoa_bo_dem(sp["ma"])
     return _hien(sp, await kho.lay_tat_ca(), False)
 
 
 async def sua(ma: str, du_lieu: dict, phien_ban: str, *, duoc_doi_gia: bool) -> tuple[dict, bool]:
     """Trả (sản phẩm, giá có đổi không). Trường không có trên form được giữ nguyên."""
     _chan_nguon_ngoai()
-    async with _khoa:
-        d, la_mau = _doc()
+    async with _luot_ghi() as conn:
+        d, la_mau = await _doc(conn)
         if la_mau:
             raise LoiSanPham(409, "Đây là hàng mẫu. Hãy thêm sản phẩm thật đầu tiên, hàng mẫu sẽ tự biến mất.")
-        ds, i = _tim(d, ma)
-        cu = ds[i]
+        cu, ngung = _tim(d, ma)
         if _phien_ban(cu) != phien_ban:
             raise LoiSanPham(409, "Có người vừa sửa sản phẩm này. Đóng form và mở lại để xem bản mới.")
         doi_gia = cu.get("gia") != du_lieu["gia"]
@@ -203,23 +178,19 @@ async def sua(ma: str, du_lieu: dict, phien_ban: str, *, duoc_doi_gia: bool) -> 
             raise LoiSanPham(403, "Tài khoản của bạn không có quyền đổi giá bán.")
         moi = {**cu, **du_lieu}
         _chan_trung_ten(d, moi)
-        ds[i] = moi
-        _ghi(d)
+        await bang_san_pham.ghi(conn, moi, ngung_ban=ngung)
     _xoa_bo_dem(ma)
-    return _hien(moi, await kho.lay_tat_ca(), ds is not d["san_pham"]), doi_gia
+    return _hien(moi, await kho.lay_tat_ca(), ngung), doi_gia
 
 
 async def doi_trang_thai(ma: str, ngung_ban: bool) -> dict:
     _chan_nguon_ngoai()
-    async with _khoa:
-        d, la_mau = _doc()
+    async with _luot_ghi() as conn:
+        d, la_mau = await _doc(conn)
         if la_mau:
             raise LoiSanPham(409, "Đây là hàng mẫu, không cần ngừng bán.")
-        ds, i = _tim(d, ma)
-        sp = ds.pop(i)
-        d.setdefault("ngung_ban", [])
-        (d["ngung_ban"] if ngung_ban else d["san_pham"]).append(sp)
-        _ghi(d)
+        sp, _ = _tim(d, ma)
+        await bang_san_pham.ghi(conn, sp, ngung_ban=ngung_ban)
     _xoa_bo_dem(ma)
     return _hien(sp, await kho.lay_tat_ca(), ngung_ban)
 
@@ -231,8 +202,8 @@ async def luu_anh(ma: str, noi_dung: bytes, la_anh_that: bool) -> None:
         raise LoiSanPham(413, "Ảnh lớn hơn 5 MB.")
     if not noi_dung.startswith(b"\xff\xd8\xff"):
         raise LoiSanPham(422, "Tệp này không phải ảnh JPEG.")
-    async with _khoa:
-        d, la_mau = _doc()
+    async with _luot_ghi() as conn:
+        d, la_mau = await _doc(conn)
         _tim(d, ma)
         if la_mau or not MAU_MA.fullmatch(ma.upper()):
             raise LoiSanPham(409, "Không thêm ảnh cho sản phẩm này được.")

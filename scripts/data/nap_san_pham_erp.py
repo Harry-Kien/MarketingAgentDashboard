@@ -1,11 +1,11 @@
 """
-Nạp danh mục sản phẩm từ `data/catalog.json` lên ERPNext.
+Nạp danh mục sản phẩm của hệ thống lên ERPNext.
 
     python -m scripts.data.nap_san_pham_erp --thu      xem sẽ làm gì, KHÔNG ghi
     python -m scripts.data.nap_san_pham_erp            ghi thật lên ERPNext
 
 Chỉ đẩy NỬA THƯƠNG MẠI lên ERP: mã, tên, nhóm hàng, giá, dung tích. Nửa tư
-vấn — loại da phù hợp, thành phần, cách dùng — ở lại `catalog.json`, đúng
+vấn — loại da phù hợp, thành phần, cách dùng — ở lại hệ thống này, đúng
 như `agent/erp/ho_so.py` giải thích: chín trường ấy không tồn tại bên ERP,
 và để chúng ở ngoài thì đổi ERP không mất gì.
 
@@ -17,7 +17,7 @@ lên đơn từ đó.
 
 VÌ SAO CHẶN DỮ LIỆU MẪU
 -----------------------
-`catalog.json` đi kèm repo mang cờ `du_lieu_mau: true`. Đẩy nó lên ERP thật
+Hàng mẫu đi kèm repo mang cờ `du_lieu_mau: true`. Đẩy nó lên ERP thật
 là bước đầu tiên của chuỗi dẫn tới quảng cáo sai sự thật, và cờ ấy tồn tại
 đúng để chặn việc này (xem `scripts/maintenance/san_sang.py`).
 """
@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import sys
 from pathlib import Path
 
@@ -39,6 +38,7 @@ sys.path.insert(0, str(GOC))
 import httpx  # noqa: E402
 
 from agent.config import settings  # noqa: E402
+from scripts.data import danh_muc_cua_hang  # noqa: E402
 
 NHOM_GOC = "All Item Groups"
 
@@ -216,28 +216,20 @@ async def main(argv: list[str] | None = None) -> int:
                    help="nhập tồn kho ban đầu vào ERP theo số trong catalog")
     a = p.parse_args(argv)
 
-    # Đường lui sang bản mẫu. `catalog.json` cố ý không đi theo repo, và
-    # thiếu đường lui thì `--thu` — chế độ sinh ra để chạy TRƯỚC khi có gì —
-    # lại chết trên mọi bản clone sạch. Job `clone-sach` đã đỏ vì đúng dòng
-    # này. Bản mẫu mang cờ `du_lieu_mau: true`, nên nhánh CHẶN bên dưới vẫn
-    # ngăn nó lên ERP thật.
-    duong_dan = GOC / "data" / "catalog.json"
-    if not duong_dan.exists():
-        duong_dan = GOC / "data" / "catalog.example.json"
-    if not duong_dan.exists():
-        print(f"[LỖI] Không thấy {duong_dan}")
-        return 1
-    catalog = json.loads(duong_dan.read_text(encoding="utf-8"))
+    # Chưa dựng CSDL thì hàm này trả bản mẫu: `--thu` sinh ra để chạy TRƯỚC khi
+    # có gì, và job `clone-sach` từng đỏ vì thiếu đường lui ấy. Bản mẫu mang cờ
+    # `du_lieu_mau: true`, nên nhánh CHẶN bên dưới vẫn ngăn nó lên ERP thật.
+    catalog = await danh_muc_cua_hang.doc()
     san_pham = catalog.get("san_pham", [])
     if not san_pham:
-        print("[LỖI] catalog.json không có sản phẩm nào.")
+        print("[LỖI] Danh mục không có sản phẩm nào.")
         return 1
 
     if catalog.get("du_lieu_mau") is True and not a.du_lieu_mau:
         print(
-            "[CHẶN] catalog.json vẫn mang cờ du_lieu_mau: true.\n"
+            "[CHẶN] Danh mục vẫn là HÀNG MẪU (du_lieu_mau: true).\n"
             "       Đẩy danh mục mẫu lên ERP thật là đưa hàng không có thật\n"
-            "       vào hệ thống bán hàng. Thay bằng danh mục thật rồi bỏ cờ,\n"
+            "       vào hệ thống bán hàng. Thêm sản phẩm thật ở màn Sản phẩm trước,\n"
             "       hoặc thêm --du-lieu-mau nếu đang cố ý thử trên ERP nháp."
         )
         return 1

@@ -14,6 +14,7 @@ Kho là chỗ sai thì khách chịu hậu quả trực tiếp: được xác nh
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import sys
@@ -187,7 +188,7 @@ def test_ma_thieu_anh_phai_KHAI_ra_ly_do():
     ảnh thì phải khai ra trong manifest". Quên vẫn đỏ; biết và ghi lại thì
     không.
     """
-    catalog = tools._catalog()
+    catalog = asyncio.run(tools._catalog())
     khong_khai = []
     for p in catalog.get("san_pham", []):
         ma = p["ma"]

@@ -15,6 +15,7 @@ Hai thứ được canh ở đây:
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import sys
 from pathlib import Path
@@ -155,7 +156,7 @@ def test_khong_con_nhac_ten_nhom_hang_bi_cam():
     # máy người mới, đúng những chỗ cần nó nhất.
     from agent.ai_agent.tools import _catalog
 
-    catalog = _catalog()
+    catalog = asyncio.run(_catalog())
     loai = {p.get("loai", "") for p in catalog.get("san_pham", [])}
     assert "Đặc trị" not in loai, "Tên nhóm hàng vi phạm quảng cáo mỹ phẩm"
 

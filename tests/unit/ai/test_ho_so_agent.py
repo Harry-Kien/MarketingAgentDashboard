@@ -128,8 +128,9 @@ def test_huong_dan_vao_KHOI_BIEN_DONG_khong_vao_SYSTEM():
     assert "context = f\"{context}{khoi_hs}\"" in doan, (
         "hướng dẫn hồ sơ phải nối vào `context` (khối biến động), "
         "không vào SYSTEM")
-    # Và `llm.cached_system(SYSTEM, ...)` vẫn nhận đúng hằng SYSTEM.
-    assert "llm.cached_system(SYSTEM, context)" in nguon
+    # Và phần ổn định chỉ đến từ `loi_he_thong()`, hàm không nhận hồ sơ nào.
+    assert "llm.cached_system(await loi_he_thong(), context)" in nguon
+    assert "async def loi_he_thong() -> str:" in nguon
 
 
 def test_khoi_huong_dan_co_dong_phan_tach_va_nhan_noi_bo():

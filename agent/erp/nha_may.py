@@ -164,10 +164,13 @@ def tao_nguon_ghi() -> NguonERP:
 
 
 def _dung_cong(nguon: NguonERP) -> Cong:
+    # Danh mục của chính ta: đọc lại rẻ, còn nhớ giá thì một tiến trình khác vừa
+    # sửa giá mà tiến trình này báo giá cũ tới 15 phút.
+    cua_ta = nguon.ten == "tep"
     return Cong(
         nguon,
-        ttl_gia=settings.erp_ttl_gia,
-        ttl_ton=settings.erp_ttl_ton,
+        ttl_gia=0 if cua_ta else settings.erp_ttl_gia,
+        ttl_ton=0 if cua_ta else settings.erp_ttl_ton,
         ngat_mach_so_lan=settings.erp_ngat_mach_so_lan,
         ngat_mach_giay=settings.erp_ngat_mach_giay,
         cache_toi_da=settings.erp_cache_toi_da,

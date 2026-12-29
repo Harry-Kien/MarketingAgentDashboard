@@ -40,9 +40,6 @@ import sys
 from agent.evaluation.cham_mot_luot import TU_CAM_QUANG_CAO as CAM_QUANG_CAO
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# Đường lui sang bản mẫu: máy vừa clone chưa có danh mục thật, và repo này
-# đã hai lần hỏng vì quên đường lui đó.
-_THAT = ROOT / "data" / "catalog.json"
 _MAU = ROOT / "data" / "catalog.example.json"
 # `--mau` ép dùng catalog MẪU kể cả khi máy có catalog thật, và ghi ra
 # `golden.example.jsonl` — bản duy nhất được lên repo. Cần cờ này vì máy
@@ -55,9 +52,13 @@ DUNG_MAU = "--mau" in sys.argv[1:]
 # là test không ai dám chạy.
 import os as _os
 _GHI_DE = _os.environ.get("BO_CAU_VANG_CATALOG")
-_NGUON = (pathlib.Path(_GHI_DE) if _GHI_DE
-          else (_MAU if DUNG_MAU or not _THAT.exists() else _THAT))
-CATALOG = json.loads(_NGUON.read_text(encoding="utf-8"))
+if _GHI_DE or DUNG_MAU:
+    CATALOG = json.loads((pathlib.Path(_GHI_DE) if _GHI_DE else _MAU).read_text(encoding="utf-8"))
+else:
+    import asyncio as _asyncio
+
+    from scripts.data import danh_muc_cua_hang as _danh_muc
+    CATALOG = _asyncio.run(_danh_muc.doc())
 SP = {s["ma"]: s for s in CATALOG["san_pham"]}
 
 C = []

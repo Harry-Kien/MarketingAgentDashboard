@@ -347,13 +347,13 @@ async def _kiem_kho_anh() -> dict:
     # Đếm bằng ĐÚNG hàm `gui_anh_san_pham` dùng để chọn ảnh gửi khách. Đếm
     # bằng một hàm khác (như bản cũ mượn của bộ dựng video) là con số nói
     # "có ảnh" trong khi công cụ gửi ảnh không thấy tấm nào.
-    from agent.commerce import danh_muc
+    from agent.commerce import bang_san_pham
     from agent.commerce.anh_san_pham import _anh_san_pham
     from agent.erp import nha_may
 
     # Cửa hàng dùng ERPNext thì ERPNext là nguồn DUY NHẤT của danh mục: đếm
-    # theo `catalog.json` lúc ấy là đếm một danh sách hàng không ai bán nữa.
-    # Mọi chế độ khác (tệp, Odoo) giữ nguyên đường đọc tệp của trước giờ.
+    # theo danh mục của hệ thống lúc ấy là đếm một danh sách hàng không ai bán nữa.
+    # Mọi chế độ khác (tệp, Odoo) đọc danh mục của hệ thống.
     if (settings.erp_loai or "tep").strip().lower() == "erpnext":
         try:
             await nha_may.dong_bo_neu_can()
@@ -365,7 +365,7 @@ async def _kiem_kho_anh() -> dict:
                 f"chưa kiểm tra được do không đọc được danh mục ERPNext ({type(exc).__name__})",
             )
     else:
-        sp = danh_muc.doc_tu_tep().get("san_pham", [])
+        sp = (await bang_san_pham.doc()).get("san_pham", [])
     if not sp:
         return _muc("Kho ảnh sản phẩm", CANH_BAO, "danh mục trống")
     co = sum(1 for p in sp if _anh_san_pham(str(p.get("ma", ""))))
@@ -548,7 +548,7 @@ async def _kiem_erp() -> dict:
         # Hợp lệ, nhưng KHÔNG được hiện ra như "Tốt" trống trơn: người vận
         # hành sẽ tưởng đã nối ERP trong khi đang đọc một file trên đĩa.
         return _muc("Kho / ERP", CANH_BAO,
-                    "Đang đọc tệp catalog.json, CHƯA nối ERP thật. "
+                    "Đang dùng danh mục và kho của hệ thống, CHƯA nối ERP. "
                     "Đặt ERP_LOAI=erpnext hoặc odoo rồi chạy "
                     "`python -m scripts.integrations.thu_erp`.")
 

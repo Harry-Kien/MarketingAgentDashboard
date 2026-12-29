@@ -1,5 +1,5 @@
 """
-Nạp danh mục sản phẩm từ tệp Excel vào `data/catalog.json`.
+Nạp danh mục sản phẩm từ tệp Excel vào CSDL (màn Sản phẩm).
 
     python -m scripts.data.nap_catalog_tu_excel <tệp.xlsx>            xem trước
     python -m scripts.data.nap_catalog_tu_excel <tệp.xlsx> --ghi      ghi thật
@@ -20,8 +20,7 @@ ra căn cứ cho agent trích dẫn. Script bỏ trống và NÓI RA còn thiế
 from __future__ import annotations
 
 import argparse
-import json
-import shutil
+import asyncio
 import sys
 from pathlib import Path
 
@@ -31,8 +30,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 GOC = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(GOC))
-
-DICH = GOC / "data" / "catalog.json"
 
 # Tên cột trong tệp -> khoá trong catalog. Thiếu cột nào thì báo, không đoán.
 COT = {
@@ -114,11 +111,53 @@ def doc(tep: Path) -> tuple[list[dict], str]:
     return san_pham, thuong_hieu
 
 
+async def ghi_danh_muc(conn, san_pham: list[dict], thuong_hieu: str) -> list[str]:
+    """
+    Ghi bảng hàng vào danh mục trong giao dịch của người gọi. Trả các mã bị ngừng bán.
+
+    Bảng giá không có phần tư vấn, nên trường đang có mà tệp không có thì GIỮ: xuất
+    lại bảng giá không được xoá mất số công bố và cách dùng ai đó đã ngồi viết.
+
+    Mã không còn trong tệp thì ngừng bán chứ không xoá: nó có thể là món vừa thêm
+    trên dashboard, và bấm một nút là bán lại được.
+    """
+    from agent.commerce import bang_san_pham, kho
+
+    await bang_san_pham.khoa_ghi(conn)
+    d = await bang_san_pham.doc(conn)
+    mau = [str(x["ma"]) for x in d["san_pham"]] if d.get("du_lieu_mau") is True else []
+    cu = {} if mau else {x["ma"]: x for x in [*d["san_pham"], *d.get("ngung_ban", [])]}
+    await bang_san_pham.dat_cua_hang(conn, thuong_hieu or None, "excel")
+    moi = {sp["ma"] for sp in san_pham}
+    for sp in san_pham:
+        await bang_san_pham.ghi(conn, {**cu.get(sp["ma"], {}), **sp})
+    ngung = [] if mau else [x["ma"] for x in d["san_pham"] if x["ma"] not in moi]
+    for ma in ngung:
+        await bang_san_pham.ghi(conn, cu[ma], ngung_ban=True)
+    # Cửa hàng dùng ERPNext thì tồn do ERPNext giữ.
+    if not kho.la_che_do_single_sor_erpnext():
+        if mau:
+            await kho.don_hang_mau([m for m in mau if m not in moi], conn=conn)
+        await kho.dong_bo_tu_danh_muc(san_pham, conn=conn)
+    return ngung
+
+
+async def _ghi(san_pham: list[dict], thuong_hieu: str) -> list[str]:
+    from agent import db
+
+    await db.init_db()
+    try:
+        async with db.pool().acquire() as conn, conn.transaction():
+            return await ghi_danh_muc(conn, san_pham, thuong_hieu)
+    finally:
+        await db.close_db()
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Nạp danh mục từ Excel")
     p.add_argument("tep")
     p.add_argument("--ghi", action="store_true",
-                   help="ghi thật vào data/catalog.json (mặc định chỉ xem)")
+                   help="ghi thật vào CSDL (mặc định chỉ xem)")
     a = p.parse_args(argv)
 
     tep = Path(a.tep)
@@ -150,30 +189,10 @@ def main(argv: list[str] | None = None) -> int:
         print("\nChế độ xem — chưa ghi gì. Thêm --ghi để ghi thật.")
         return 0
 
-    if DICH.exists():
-        sao_luu = DICH.with_suffix(".json.bak")
-        shutil.copyfile(DICH, sao_luu)
-        print(f"\nĐã sao lưu danh mục cũ: {sao_luu.name}")
-
-    DICH.write_text(
-        json.dumps(
-            {
-                "_ghi_chu": (
-                    f"Nạp từ {tep.name} bằng scripts.data.nap_catalog_tu_excel. "
-                    "Sửa bảng Excel rồi chạy lại thay vì sửa tay tệp này."
-                ),
-                # KHÔNG đặt cờ `du_lieu_mau`: đây là hàng thật. Cờ đó là dấu
-                # hiệu do người tạo dữ liệu tự khai, và khai sai là để
-                # `scripts/maintenance/san_sang.py` cho qua một danh mục bịa.
-                "thuong_hieu": thuong_hieu or "BLANICA",
-                "san_pham": san_pham,
-                "don_hang": [],
-            },
-            ensure_ascii=False, indent=2,
-        ) + "\n",
-        encoding="utf-8",
-    )
-    print(f"Đã ghi {DICH.relative_to(GOC)}: {len(san_pham)} sản phẩm.")
+    ngung = asyncio.run(_ghi(san_pham, thuong_hieu))
+    print(f"\nĐã ghi {len(san_pham)} sản phẩm vào CSDL.")
+    if ngung:
+        print(f"Chuyển sang NGỪNG BÁN {len(ngung)} mã không còn trong tệp: " + ", ".join(ngung))
     print(
         "\nBƯỚC TIẾP THEO:\n"
         "  python -m scripts.maintenance.san_sang                    kiểm còn việc CHẶN nào\n"

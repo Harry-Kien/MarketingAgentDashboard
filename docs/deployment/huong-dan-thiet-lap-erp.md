@@ -179,7 +179,7 @@ ERPNext cho mã, tên, nhóm hàng, dung tích, **giá** và **tồn kho**. Nó
 **không** cấp — và sẽ không bao giờ cấp — chín trường làm nên chất tư vấn:
 loại da phù hợp, vấn đề hỗ trợ, thành phần chính, cách dùng, pH, số công bố…
 
-Chín trường ấy ở lại `data/catalog.json`. Đây là thiết kế có chủ ý, ghi rõ
+Chín trường ấy ở lại danh mục của hệ thống. Đây là thiết kế có chủ ý, ghi rõ
 trong `agent/erp/ho_so.py`: ERP kế toán không phải chỗ chứa văn bản tư vấn,
 và để chúng ở ngoài thì **đổi ERP không mất gì**.
 
@@ -187,7 +187,7 @@ Hệ quả cụ thể khi bạn nối ERPNext:
 
 | Tình huống | Agent làm gì |
 |---|---|
-| SKU **có** hồ sơ tư vấn trong `catalog.json` | Tư vấn bình thường |
+| SKU **có** hồ sơ tư vấn trong hệ thống | Tư vấn bình thường |
 | SKU **chưa có** hồ sơ tư vấn | **Bị loại khỏi `goi_y_san_pham`**, và cổng ghi `erp.thieu_ho_so` vào nhật ký |
 | Khách hỏi đích danh SKU chưa có hồ sơ | Vẫn trả giá và tồn (số thật), kèm cảnh báo cấm agent suy đoán công dụng |
 
@@ -217,7 +217,7 @@ python -m scripts.data.nap_san_pham_erp          # ghi thật
 Chế độ `--thu` chạy được cả khi chưa cấu hình gì — nó không kết nối đi đâu,
 chỉ in ra sẽ đẩy những gì.
 
-Script **từ chối chạy** khi `data/catalog.json` còn cờ `du_lieu_mau: true`.
+Script **từ chối chạy** khi danh mục vẫn là hàng mẫu.
 Đẩy danh mục mẫu lên ERP thật là đưa hàng không có thật vào hệ thống bán
 hàng, rồi có người lên đơn từ đó.
 

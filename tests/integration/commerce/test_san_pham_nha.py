@@ -3,7 +3,7 @@ Chủ cửa hàng tự thêm sản phẩm trên dashboard khi KHÔNG dùng ERPNe
 
 Trước bản này nút "+ Thêm sản phẩm" chỉ gọi API của ERPNext: ở chế độ mặc định
 nó trả 503, và cách duy nhất để có hàng là sửa `data/catalog.json` bằng tay trên
-máy chủ. Các test đi qua API thật, CSDL thật, tệp danh mục tạm.
+máy chủ. Các test đi qua API thật, CSDL thật.
 """
 from __future__ import annotations
 
@@ -18,19 +18,32 @@ JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
 
 
 @pytest.fixture
-def tep_danh_muc(tmp_path, monkeypatch):
-    """Danh mục và kho ảnh TẠM: test không được đụng dữ liệu của người đang chạy máy này."""
-    from agent.ai_agent import tools
-    from agent.commerce import anh_san_pham, danh_muc
-    from agent.erp import ho_so, nha_may
+def tep_danh_muc(app_that, tmp_path, monkeypatch):
+    """
+    Cửa hàng chưa nhập món nào. Trả đường dẫn tệp của BẢN CŨ (chưa tồn tại).
+
+    Bảng danh mục là chung cho cả bộ test nên phải dọn trước và sau.
+    """
+    from agent import db
+    from agent.commerce import anh_san_pham, bang_san_pham
+    from agent.erp import nha_may
+
+    def don():
+        _sql(app_that, db.execute, "TRUNCATE san_pham_nha, danh_muc_nha")
+        nha_may.cong().xoa_cache()
 
     tep = tmp_path / "catalog.json"
-    for mod, ten in ((danh_muc, "CATALOG_PATH"), (tools, "CATALOG_PATH"), (ho_so, "CATALOG")):
-        monkeypatch.setattr(mod, ten, tep)
+    monkeypatch.setattr(bang_san_pham, "CATALOG_PATH", tep)
     monkeypatch.setattr(anh_san_pham, "ANH_DIR", tmp_path / "products")
-    nha_may.cong().xoa_cache()
+    don()
     yield tep
-    nha_may.cong().xoa_cache()
+    don()
+
+
+def _so_mon(app) -> int:
+    from agent import db
+
+    return _sql(app, db.fetchrow, "SELECT count(*) n FROM san_pham_nha")["n"]
 
 
 def _them(qt, **doi):
@@ -84,19 +97,20 @@ def test_trung_ten_bi_chan_nen_bam_hai_lan_khong_ra_hai_mon(app_that, tep_danh_m
 def test_nhap_sai_bi_tu_choi(app_that, tep_danh_muc, doi):
     qt = _quan_tri_vao(app_that)
     assert _them(qt, **doi).status_code == 422
-    assert not tep_danh_muc.exists()
+    assert _so_mon(app_that) == 0
 
 
 def test_sua_giu_nguyen_truong_la_va_chan_de_len_nhau(app_that, tep_danh_muc):
+    from agent import db
+    from agent.commerce import bang_san_pham
+
     qt = _quan_tri_vao(app_that)
     ma = _them(qt).json()["san_pham"]["ma"]
-    d = json.loads(tep_danh_muc.read_text(encoding="utf-8"))
-    d["san_pham"][0]["so_cong_bo"] = "123/25/CBMP"
-    tep_danh_muc.write_text(json.dumps(d), encoding="utf-8")
+    _sql(app_that, db.execute, "UPDATE san_pham_nha SET thong_tin = thong_tin || $1", {"so_cong_bo": "123/25/CBMP"})
     sp = qt.get(URL).json()["san_pham"][0]
     than = {"ten": sp["ten"], "gia": 135000, "phien_ban": sp["phien_ban"], "thanh_phan_chinh": ["Mật ong"]}
     assert qt.put(f"{URL}/{ma}", json=than).status_code == 200
-    con = json.loads(tep_danh_muc.read_text(encoding="utf-8"))["san_pham"][0]
+    con = _sql(app_that, bang_san_pham.doc)["san_pham"][0]
     assert con["gia"] == 135000 and con["so_cong_bo"] == "123/25/CBMP"
     assert con["thanh_phan_chinh"] == ["Mật ong"]
     # Người thứ hai còn mở bản cũ: không được lặng lẽ ghi đè.
@@ -172,12 +186,12 @@ def test_cua_hang_lay_gia_tu_erp_thi_khoa(app_that, tep_danh_muc, monkeypatch, n
     monkeypatch.setattr(settings, "erp_loai", nguon)
     assert _them(qt).status_code == 409
     assert qt.get(URL).status_code == 409
-    assert not tep_danh_muc.exists()
+    assert _so_mon(app_that) == 0
 
 
 def test_danh_muc_mang_co_du_lieu_mau_cung_la_hang_mau(app_that, tep_danh_muc):
     """Tệp catalog.json có thật nhưng mang cờ mẫu: thêm món thật mà giữ lại thì
-    AI chào khách những món cửa hàng không có. Bản cũ được cất riêng."""
+    AI chào khách những món cửa hàng không có. Tệp ấy để nguyên trên đĩa."""
     mau = {"du_lieu_mau": True, "thuong_hieu": "Mẫu", "san_pham": [{"ma": "M-1", "ten": "Món mẫu", "gia": 1000}]}
     tep_danh_muc.write_text(json.dumps(mau), encoding="utf-8")
     qt = _quan_tri_vao(app_that)
@@ -185,8 +199,7 @@ def test_danh_muc_mang_co_du_lieu_mau_cung_la_hang_mau(app_that, tep_danh_muc):
     assert _them(qt, ten="Món hai").status_code == 201
     d = qt.get(URL).json()
     assert not d["la_hang_mau"] and [x["ten"] for x in d["san_pham"]] == ["Son dưỡng Mật Ong", "Món hai"]
-    cat = tep_danh_muc.with_name("catalog.hang-mau.json")
-    assert json.loads(cat.read_text(encoding="utf-8"))["san_pham"][0]["ma"] == "M-1"
+    assert json.loads(tep_danh_muc.read_text(encoding="utf-8")) == mau
 
 
 def test_khong_dung_lai_ma_hang_mau(app_that, tep_danh_muc):
@@ -199,12 +212,12 @@ def test_khong_dung_lai_ma_hang_mau(app_that, tep_danh_muc):
 @pytest.mark.parametrize("da_co", [False, True])
 def test_loi_kho_thi_khong_de_lai_san_pham_nua_voi(app_that, tep_danh_muc, monkeypatch, da_co):
     """Lưu tên mà hỏng tồn kho: người nhập thấy lỗi, bấm lại thì bị báo trùng."""
-    from agent.commerce import kho
+    from agent.commerce import bang_san_pham, kho
 
     qt = _quan_tri_vao(app_that)
     if da_co:
         assert _them(qt, ten="Món cũ").status_code == 201
-    truoc = tep_danh_muc.read_bytes() if da_co else None
+    truoc = _sql(app_that, bang_san_pham.doc)
 
     async def hong(*a, **k):
         raise RuntimeError("CSDL rớt")
@@ -213,7 +226,7 @@ def test_loi_kho_thi_khong_de_lai_san_pham_nua_voi(app_that, tep_danh_muc, monke
         m.setattr(kho, "nhap_hang", hong)
         r = _them(qt)
         assert r.status_code == 503 and "chưa lưu" in r.json()["detail"].lower()
-    assert (tep_danh_muc.read_bytes() if tep_danh_muc.exists() else None) == truoc
+    assert _sql(app_that, bang_san_pham.doc) == truoc
     r = _them(qt)
     assert r.status_code == 201 and r.json()["san_pham"]["ton"] == 15
 

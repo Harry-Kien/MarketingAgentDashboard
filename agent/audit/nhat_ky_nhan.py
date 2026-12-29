@@ -163,6 +163,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "kho.mo_khoa": ("Mở khóa bán tồn kho sau kiểm kê", _N),
     "kho.mo_khoa_tu_choi": ("Từ chối mở khóa bán tồn kho", _N),
     "kho.lenh_chua_ro_ket_qua": ("Lệnh giao dịch kho quá giờ chờ đối soát", _V),
+    "danh_muc.chuyen_tu_tep": ("Chuyển danh mục cũ sang cơ sở dữ liệu", _V),
     "kho.nap_tu_danh_muc": ("Nạp tồn kho từ danh mục", _V),
     "kho.nap_tu_danh_muc_loi": ("Nạp tồn kho từ danh mục bị lỗi", _V),
 

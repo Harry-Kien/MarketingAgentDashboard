@@ -492,6 +492,9 @@ class Cong:
         """Danh mục hợp nhất, đúng hình dạng `tools._catalog()` đang trả."""
         if isinstance(self._nguon, TapPhuongThucErpNextV2):
             return await self._danh_muc_erpnext_v2(self._nguon)
+        tron_goi = getattr(self._nguon, "danh_muc_tron_goi", None)
+        if tron_goi is not None:
+            return await tron_goi()
         try:
             ds = await self._nguon.danh_sach_san_pham()
         except Exception as exc:  # noqa: BLE001
@@ -501,7 +504,7 @@ class Cong:
                 f"Không lấy được danh mục từ nguồn {getattr(self._nguon, 'ten', '?')}"
             ) from exc
 
-        ho_so, don_hang = ho_so_tu_van.doc(self._duong_dan_tu_van)
+        ho_so, don_hang = await ho_so_tu_van.doc(self._duong_dan_tu_van)
         thieu: list[str] = []
         ket_qua: list[dict] = []
 

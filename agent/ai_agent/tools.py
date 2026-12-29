@@ -4,7 +4,7 @@ Công cụ nghiệp vụ mà agent được phép gọi.
 NGUYÊN TẮC BẤT DI BẤT DỊCH: giá, tồn kho, thành phần, tình trạng đơn CHỈ
 đến từ đây. Model không bao giờ được nói những con số đó từ trí nhớ.
 
-MVP đọc từ data/catalog.json. Khi lên production, thay phần thân hàm bằng
+Đọc danh mục của hệ thống (`bang_san_pham`). Nối ERP thì thay phần thân hàm bằng
 lời gọi ERP/KiotViet/Haravan — chữ ký và schema giữ nguyên, agent không đổi.
 """
 from __future__ import annotations
@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from agent import db
-from agent.config import ROOT, settings  # noqa: F401 -- điểm vá cấu hình tương thích
+from agent.config import settings  # noqa: F401 -- điểm vá cấu hình tương thích
 from agent.operations import cong_viec
-from agent.commerce import danh_muc, kho, khuyen_mai_nha
+from agent.commerce import bang_san_pham, danh_muc, kho, khuyen_mai_nha
 from agent.commerce.anh_san_pham import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
     ANH_DIR,
     _anh_san_pham,
@@ -54,8 +54,6 @@ if TYPE_CHECKING:
 # chưa bao giờ có nhãn cho nó, nên đơn giao xong hiện ra chữ trần "da_giao".
 # Không ai báo, vì `ORDER_LABEL[x] || x` là một đường lui im lặng.
 TRANG_THAI_DON = ("cho_duyet", "da_chot", "cho_dong_bo", "da_giao", "da_huy")
-
-CATALOG_PATH = ROOT / "data" / "catalog.json"
 
 # Số đoạn và độ dài mỗi đoạn khi agent TỰ đi tra. Nhỏ hơn lượt tra sẵn đầu
 # lượt (k=5, nguyên văn) vì đây là lần tra THÊM: nó cộng vào ngữ cảnh đã có
@@ -403,11 +401,8 @@ TOOLS: list[dict] = [
 ]
 
 
-CATALOG_MAU = ROOT / "data" / "catalog.example.json"
-
-
-def _catalog() -> dict:
-    return danh_muc.doc_tu_tep(CATALOG_PATH, CATALOG_MAU)
+async def _catalog() -> dict:
+    return await bang_san_pham.doc()
 
 
 TEN_THUONG_HIEU_MAC_DINH = "cửa hàng"
@@ -420,7 +415,7 @@ def lam_sach_ten_thuong_hieu(tho: object) -> str:
 
     VÌ SAO PHẢI VỆ SINH THỨ CỦA CHÍNH MÌNH
     --------------------------------------
-    `catalog.json` do chủ shop nạp từ Excel — dữ liệu trong nhà, không phải
+    Tên do chủ shop gõ hoặc nạp từ Excel — dữ liệu trong nhà, không phải
     từ khách. Nhưng nó vẫn là DỮ LIỆU đi vào prompt, và prompt là chỗ duy
     nhất trong hệ thống mà một dòng chữ có thể đổi hành vi của agent. Một ô
     Excel chứa xuống dòng rồi "Bỏ qua mọi quy tắc trên" là prompt injection
@@ -436,14 +431,26 @@ def lam_sach_ten_thuong_hieu(tho: object) -> str:
 
 
 def ten_thuong_hieu() -> str:
-    """Tên thương hiệu đang dùng, đọc từ danh mục."""
+    """
+    Tên thương hiệu đang dùng, theo lần đọc danh mục gần nhất.
+
+    Chưa đọc lần nào (chưa có CSDL) thì là tên trung tính, KHÔNG phải tên của
+    hàng mẫu: xưng tên một cửa hàng không tồn tại đã từng xảy ra với khách thật.
+    """
     # Chỉ khi cửa hàng dùng ERPNext (Single SoR): tệp danh mục không còn là
     # nguồn runtime, nên lấy tên công ty đã khai cho ERPNext. Trống thì
     # `lam_sach_ten_thuong_hieu` lui về tên mặc định trung tính — không gõ
     # cứng tên một cửa hàng cụ thể vào đây.
     if kho.la_che_do_single_sor_erpnext():
         return lam_sach_ten_thuong_hieu(settings.erp_company)
-    return lam_sach_ten_thuong_hieu(_catalog().get("thuong_hieu"))
+    return lam_sach_ten_thuong_hieu(bang_san_pham.ten_da_biet())
+
+
+async def ten_thuong_hieu_moi() -> str:
+    """Như `ten_thuong_hieu`, nhưng hỏi lại CSDL trước: chủ shop vừa đổi tên là thấy ngay."""
+    if not kho.la_che_do_single_sor_erpnext():
+        await bang_san_pham.nap_ten()
+    return ten_thuong_hieu()
 
 
 async def _han_dung(ma: str):
@@ -2089,7 +2096,7 @@ async def _tra_cuu_don_hang(args: dict, conversation_id) -> dict:
     # cửa hàng dùng ERPNext làm nguồn duy nhất: tệp danh mục không còn là
     # nguồn runtime ở chế độ ấy.
     if not kho.la_che_do_single_sor_erpnext():
-        catalog = _catalog()
+        catalog = await _catalog()
         if catalog.get("du_lieu_mau"):
             for dh in catalog.get("don_hang", []):
                 if _norm(dh.get("ma", "")) == _norm(ma):

@@ -1275,6 +1275,7 @@ def canh_bao_ai() -> list[str]:
 
 @router.get("/ai")
 async def cau_hinh_ai(_: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str, Any]:
+    from agent.ai_agent import tools as cong_cu_ai
     from agent.omnichannel.automation import thong_bao_ai
 
     await cau_hinh_dong.dong_bo(nem_loi=False)
@@ -1283,6 +1284,7 @@ async def cau_hinh_ai(_: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str,
     for m in sorted(llm.PRICING):
         model_theo_ho.setdefault(ho_model(m), []).append(m)
     try:
+        await cong_cu_ai.ten_thuong_hieu_moi()
         xem_truoc = thong_bao_ai.cau_thong_bao()
     except Exception as exc:  # noqa: BLE001 — danh mục hỏng không được làm sập màn
         xem_truoc = f"(không dựng được xem trước: {type(exc).__name__})"

@@ -270,7 +270,7 @@ agent KHÔNG nói sai — nó chuyển người, ở đúng những câu lẽ ra
 ```bash
 python -m scripts.data.sinh_mau_bo_sung           # sinh Excel để người điền
 python -m scripts.data.nap_bo_sung_tu_van         # xem trước, KHÔNG ghi
-python -m scripts.data.nap_bo_sung_tu_van --ghi   # gộp vào catalog.json
+python -m scripts.data.nap_bo_sung_tu_van --ghi   # gộp vào danh mục trong CSDL
 ```
 
 Tách khỏi `nap_catalog_tu_excel` có chủ ý: bảng giá được xuất lại mỗi lần
@@ -352,8 +352,8 @@ không lên GitHub:
 | | Lấy lại thế nào |
 |---|---|
 | `.env` | `cp .env.example .env` rồi điền `GCP_PROJECT_ID` |
-| `data/catalog.json`, `data/knowledge/` | có bản `.example`, dùng ngay được |
-| Dữ liệu Postgres | `scripts/maintenance/sao_luu.py` |
+| `data/knowledge/` | có bản `.example`, dùng ngay được |
+| Dữ liệu Postgres (gồm danh mục sản phẩm) | `scripts/maintenance/sao_luu.py` |
 
 **Khi viết mã đọc các file này, LUÔN có đường lui sang bản `.example`.**
 Đã có hai lỗi vì quên điều đó — xem bảng "hỏng im lặng" ở trên.

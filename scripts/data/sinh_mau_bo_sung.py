@@ -36,7 +36,7 @@ tự sinh giá trị cho chúng.
 """
 from __future__ import annotations
 
-import json
+import asyncio
 import sys
 from pathlib import Path
 
@@ -50,8 +50,8 @@ from openpyxl import Workbook  # noqa: E402
 from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
-CATALOG = ROOT / "data" / "catalog.json"
-CATALOG_MAU = ROOT / "data" / "catalog.example.json"
+from scripts.data import danh_muc_cua_hang  # noqa: E402
+
 RA_MAC_DINH = ROOT / "data" / "bo_sung_tu_van.xlsx"
 
 # Cột khoá — để đối chiếu, KHÔNG được sửa.
@@ -87,14 +87,8 @@ XANH = PatternFill("solid", fgColor="DDEBF7")
 
 
 def _doc_danh_muc() -> list[dict]:
-    """Danh mục thật, rơi về bản mẫu như mọi chỗ khác đọc tệp này."""
-    tep = CATALOG if CATALOG.exists() else CATALOG_MAU
-    if not tep.exists():
-        raise SystemExit(
-            "Không có data/catalog.json lẫn catalog.example.json. "
-            "Chạy `python -m scripts.maintenance.san_sang` để biết còn thiếu gì."
-        )
-    return json.loads(tep.read_text(encoding="utf-8")).get("san_pham", [])
+    """Danh mục đang dùng, rơi về bản mẫu như mọi chỗ khác."""
+    return asyncio.run(danh_muc_cua_hang.doc()).get("san_pham", [])
 
 
 def dung_workbook(san_pham: list[dict]) -> Workbook:
@@ -150,7 +144,7 @@ def main() -> None:
     print(f"Đã ghi {ra}")
     print(f"  {len(san_pham)} sản phẩm · {len(CAN_DIEN)} cột cần điền\n")
     print("Điền xong thì nạp lại bằng:")
-    print("  python -m scripts.data.nap_catalog_tu_excel <đường dẫn> --ghi\n")
+    print("  python -m scripts.data.nap_bo_sung_tu_van --tep <đường dẫn> --ghi\n")
     print("Dòng 2 là hướng dẫn, dòng 3 là ví dụ — XOÁ CẢ HAI trước khi nạp.")
     print("Ô nào chưa chắc thì để TRỐNG. Trống thì agent chuyển cho người;")
     print("điền bừa thì agent nói sai một cách rất tự tin.")

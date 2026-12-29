@@ -163,7 +163,7 @@ async def kiem_tat_ca() -> dict:
     if loai == "tep":
         muc.append(_muc(
             "Cấu hình", CHAN,
-            "ERP_LOAI vẫn là 'tep' — agent đọc giá và tồn kho từ tệp trên đĩa",
+            "ERP_LOAI vẫn là 'tep' — agent đọc giá và tồn kho từ danh mục của hệ thống",
             "Đặt ERP_LOAI=erpnext hoặc odoo trong .env rồi khởi động lại",
         ))
         return _bao_cao(loai, muc)

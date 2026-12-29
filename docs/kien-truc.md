@@ -123,13 +123,13 @@ flowchart LR
 
 ## 4. Cơ sở dữ liệu
 
-98 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
+100 bảng, chia theo phần nghiệp vụ. `schema.sql` là baseline; mọi
 thay đổi mới đi qua migration có version và checksum:
 
 | Nhóm | Bảng |
 |---|---|
 | **Hội thoại** | `conversations` · `messages` · `ho_so_khach` · `processed_webhooks` · `hoi_thoai_nhan` · `hoi_thoai_ghi_chu` · `tra_loi_nhanh` · `csat` · `quy_tac_tu_dong` · `quy_tac_lan_chay` · `tin_tu_dong` · `tin_tu_dong_lan_gui` |
-| **Bán hàng** | `orders` · `khuyen_mai_nha` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` · `shipping_events` |
+| **Bán hàng** | `orders` · `danh_muc_nha` · `san_pham_nha` · `khuyen_mai_nha` · `ton_kho` · `kho_bien_dong` · `shipping_waybill_requests` · `shipping_events` |
 | **Lệnh thương mại và đối soát** | `quote_snapshots` · `commerce_commands` · `order_items` · `order_erp_revisions` · `payment_transactions` · `voucher_reconciliation_alerts` · `inventory_commands` · `stocktake_evidences` |
 | **Tri thức (RAG)** | `documents` · `document_versions` · `chunks` · `nguon_tri_thuc` |
 | **Không còn dùng (video, bài đăng — gỡ 19.11.2026)** | `videos` · `video_assets` · `posts` · `post_metrics` |
@@ -1058,6 +1058,23 @@ erDiagram
         BOOLEAN bat
         TIMESTAMPTZ tao_luc
         _ con_1_cot_nua
+    }
+    danh_muc_nha {
+        BOOLEAN mot_dong
+        TEXT thuong_hieu
+        TEXT nguon
+        TIMESTAMPTZ tao_luc
+        TIMESTAMPTZ sua_luc
+    }
+    san_pham_nha {
+        TEXT ma
+        BIGINT thu_tu
+        TEXT ten
+        BIGINT gia
+        BOOLEAN ngung_ban
+        JSONB thong_tin
+        TIMESTAMPTZ tao_luc
+        TIMESTAMPTZ sua_luc
     }
     channel_accounts ||--o{ account_health_events : ""
     channel_accounts ||--o{ account_memberships : ""

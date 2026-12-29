@@ -404,33 +404,40 @@ def kiem_ma_hoa_sao_luu() -> dict:
                               bool(settings.sao_luu_thu_muc_ngoai.strip()), moc)
 
 
-def kiem_du_lieu_that() -> dict:
+async def _doc_danh_muc() -> dict | None:
+    """Danh mục đang dùng; None nếu không đọc được (CSDL tắt, tệp cũ hỏng)."""
+    from agent import db
+    from agent.commerce import bang_san_pham
+
+    try:
+        await db.init_db()
+        return await bang_san_pham.doc()
+    except Exception as exc:  # noqa: BLE001 — thiếu CSDL là một kết quả kiểm, không phải sự cố của lệnh
+        # Chỉ in LOẠI lỗi: thông báo của thư viện có thể mang cả chuỗi kết nối.
+        print(f"[cảnh báo] không đọc được danh mục ({type(exc).__name__})")
+        return None
+
+
+def kiem_du_lieu_that(d: dict | None) -> dict:
     """Việc 6 và 7 — danh mục, tài liệu và ảnh phải là của doanh nghiệp bạn."""
     thieu = []
-    cat = ROOT / "data" / "catalog.json"
-    if not cat.exists():
-        thieu.append("chưa có data/catalog.json (đang dùng danh mục mẫu)")
-    else:
-        try:
-            d = json.loads(cat.read_text(encoding="utf-8"))
-            # CỜ CHUNG, không dò tên thương hiệu.
-            #
-            # Bản cũ tìm chuỗi "aurora". Nó đúng đúng một lần — với đúng bộ
-            # dữ liệu mẫu ban đầu. Ai dựng dữ liệu mẫu mang tên thương hiệu
-            # THẬT của mình (chuyện rất hay làm khi tập dùng hệ thống) là
-            # phép kiểm báo XANH cho một danh mục vẫn hoàn toàn bịa.
-            #
-            # Xanh giả nguy hiểm hơn đỏ giả: đỏ giả thì người ta đi kiểm,
-            # xanh giả thì không ai kiểm. Nên dấu hiệu phải do người TẠO dữ
-            # liệu tự khai, không phải do người kiểm đoán từ cái tên.
-            if d.get("du_lieu_mau") is True:
-                thieu.append("catalog.json vẫn là DỮ LIỆU MẪU "
-                             "(có cờ du_lieu_mau: true)")
-            elif "aurora" in str(d.get("thuong_hieu", "")).lower():
-                # Giữ lại cho các file cũ chưa có cờ.
-                thieu.append("catalog.json vẫn là thương hiệu mẫu cũ")
-        except ValueError:
-            thieu.append("catalog.json không đọc được")
+    # CỜ CHUNG, không dò tên thương hiệu.
+    #
+    # Bản cũ tìm chuỗi "aurora". Nó đúng đúng một lần — với đúng bộ
+    # dữ liệu mẫu ban đầu. Ai dựng dữ liệu mẫu mang tên thương hiệu
+    # THẬT của mình (chuyện rất hay làm khi tập dùng hệ thống) là
+    # phép kiểm báo XANH cho một danh mục vẫn hoàn toàn bịa.
+    #
+    # Xanh giả nguy hiểm hơn đỏ giả: đỏ giả thì người ta đi kiểm,
+    # xanh giả thì không ai kiểm. Nên dấu hiệu phải do người TẠO dữ
+    # liệu tự khai, không phải do người kiểm đoán từ cái tên.
+    if d is None:
+        thieu.append("không đọc được danh mục sản phẩm")
+    elif d.get("du_lieu_mau") is True:
+        thieu.append("sản phẩm vẫn là HÀNG MẪU: thêm món thật ở màn Sản phẩm")
+    elif "aurora" in str(d.get("thuong_hieu", "")).lower():
+        # Giữ lại cho dữ liệu cũ chưa có cờ.
+        thieu.append("danh mục vẫn là thương hiệu mẫu cũ")
 
     tri_thuc = ROOT / "data" / "knowledge"
     if not tri_thuc.exists() or not any(tri_thuc.glob("*.md")):
@@ -450,15 +457,7 @@ def kiem_du_lieu_that() -> dict:
         # tồn tại.
         #
         # Xanh giả ngay trong phép kiểm gác cửa đi vào chạy thật.
-        thuong_hieu_that = ""
-        if cat.exists():
-            try:
-                thuong_hieu_that = str(
-                    json.loads(cat.read_text(encoding="utf-8"))
-                    .get("thuong_hieu", "")
-                ).strip()
-            except ValueError:
-                pass
+        thuong_hieu_that = str((d or {}).get("thuong_hieu") or "").strip()
         if thuong_hieu_that and "aurora" not in thuong_hieu_that.lower():
             con_mau = [
                 p.name for p in sorted(tri_thuc.glob("*.md"))
@@ -526,15 +525,14 @@ def doc_ten_trong_prompt(prompt: str, ten_danh_muc: str) -> dict:
             "prompt hệ thống GÕ CỨNG tên thương hiệu — agent sẽ nói tên ấy "
             "với mọi khách, kể cả khi danh mục là thương hiệu khác",
             "Đặt lại {THUONG_HIEU} trong agent/prompts/system.md; tên thật "
-            "lấy từ trường thuong_hieu của data/catalog.json",
+            "lấy từ tên cửa hàng ở màn Sản phẩm",
         )
     if not ten_danh_muc or ten_danh_muc == tools_mac_dinh():
         return _muc(
             ten, CANH_BAO,
-            f"danh mục chưa khai `thuong_hieu` — agent tự xưng là "
+            f"chưa khai tên cửa hàng — agent tự xưng là "
             f"“{tools_mac_dinh()}”",
-            "Thêm trường thuong_hieu vào data/catalog.json để agent giới "
-            "thiệu đúng tên cửa hàng",
+            "Điền tên cửa hàng khi thêm sản phẩm đầu tiên ở màn Sản phẩm",
         )
     return _muc(ten, DU, f"agent tự xưng là “{ten_danh_muc}”")
 
@@ -1628,7 +1626,7 @@ async def kiem_callback_cong_khai() -> dict:
     return doc_callback_cong_khai(url, ma_http, loi, la_app_nay)
 
 
-async def kiem_ton_kho() -> dict:
+async def kiem_ton_kho(danh_muc: dict | None) -> dict:
     """
     Mã trong danh mục có dòng tồn kho không — nếu không thì KHÔNG LÊN ĐƠN ĐƯỢC.
 
@@ -1641,15 +1639,14 @@ async def kiem_ton_kho() -> dict:
     tại nên `san_sang` vẫn báo đủ. Đó là lý do phải có nó.
     """
     from agent import db
-    from agent.ai_agent import tools
 
     ma_danh_muc = {
-        str(sp.get("ma")) for sp in tools._catalog().get("san_pham", [])
+        str(sp.get("ma")) for sp in (danh_muc or {}).get("san_pham", [])
         if sp.get("ma")
     }
     if not ma_danh_muc:
         return _muc("Tồn kho", CANH_BAO, "danh mục chưa có sản phẩm nào",
-                    "Nạp danh mục trước: python -m scripts.data.ingest")
+                    "Thêm sản phẩm ở màn Sản phẩm")
 
     try:
         await db.init_db()
@@ -1833,14 +1830,16 @@ async def kiem_nguon_google() -> dict:
 
 
 async def chay() -> int:
+    # Đọc một lần, trước các phép kiểm: tên cửa hàng cũng lấy từ lần đọc này.
+    danh_muc = await _doc_danh_muc()
     muc = [
         kiem_bi_mat(), await kiem_khoa_api(), await kiem_embedding(),
-        kiem_du_lieu_that(), kiem_ten_trong_prompt(),
+        kiem_du_lieu_that(danh_muc), kiem_ten_trong_prompt(),
         await kiem_kenh(), await kiem_callback_cong_khai(),
         await kiem_webhook_zalo_oa(), await kiem_cong_nen_tang(),
         await kiem_tai_khoan(), await kiem_kho_bi_mat_tai_khoan(),
         await kiem_bi_mat_sidecar(), await kiem_phien_zalo(),
-        await kiem_outbox(), await kiem_ton_kho(),
+        await kiem_outbox(), await kiem_ton_kho(danh_muc),
         await kiem_che_do_erp(),
         await kiem_erp_song(), kiem_ghi_don(), await kiem_don_cu_ket(),
         kiem_van_chuyen(),

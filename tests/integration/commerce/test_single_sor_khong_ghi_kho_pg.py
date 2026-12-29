@@ -138,6 +138,7 @@ _RE_SQL_GHI_KHO_LEGACY = re.compile(
 # `catalog.json`, `catalog.example.json`, `_catalog(` hoặc `ho_so_tu_van.doc(`.
 PHAN_LOAI_THAM_CHIEU_CATALOG_HOP_LE: dict[str, str] = {
     "agent/commerce/san_pham_nha.py": "Shop không dùng ERP tự thêm, sửa sản phẩm; khoá khi ERP_LOAI khác tep",
+    "agent/commerce/bang_san_pham.py": "kho_danh_muc_che_do_mac_dinh_tep_cu_chi_doc_de_chuyen_mot_lan",
     "agent/erp/tep.py": "adapter_tep_pre_cutover",
     "agent/erp/ho_so.py": "adapter_tep_pre_cutover",
     "agent/erp/kiem_ket_noi.py": "cong_cu_chan_doan_truoc_cutover",
@@ -350,7 +351,7 @@ def test_s02_phan_loai_day_du_tham_chieu_catalog_json_va_cam_fallback_b1_lean() 
     assert "return await nha_may.cong().danh_muc()" in doan_nhanh_erp
     assert "_catalog(" not in doan_nhanh_erp
     assert "doc_du_phong(" not in doan_nhanh_erp
-    assert "doc_tu_tep(" not in doan_nhanh_erp
+    assert "bang_san_pham" not in doan_nhanh_erp
     assert "except" not in doan_nhanh_erp
     assert "lay_tat_ca" not in doan_nhanh_erp
 
@@ -378,7 +379,7 @@ def test_s02_phan_loai_day_du_tham_chieu_catalog_json_va_cam_fallback_b1_lean() 
         assert truong_tu_van_cam not in src_cong_v2, f"Rò rỉ trường tư vấn thụ động SP-10 ({truong_tu_van_cam}) vào Cổng ERP v2!"
 
     # 3. `mcp_server.danh_muc`: ở chế độ Single SoR đọc sống từ ERPNext và trả về TRƯỚC khi
-    # chạm đường đọc tệp (`doc_tu_tep`) của chế độ mặc định.
+    # chạm danh mục của hệ thống (`bang_san_pham`).
     src_mcp_dm = inspect.getsource(mcp_server.danh_muc)
     assert "CATALOG_PATH" not in src_mcp_dm
     tree_mcp = ast.parse(src_mcp_dm)
@@ -391,7 +392,7 @@ def test_s02_phan_loai_day_du_tham_chieu_catalog_json_va_cam_fallback_b1_lean() 
     doan_nhanh_mcp = "\n".join(ast.get_source_segment(src_mcp_dm, st) or "" for st in nhanh_mcp.body)
     assert "nha_may.cong().danh_muc()" in doan_nhanh_mcp
     assert isinstance(nhanh_mcp.body[-1], ast.Return)
-    assert "doc_tu_tep(" not in doan_nhanh_mcp
+    assert "bang_san_pham" not in doan_nhanh_mcp
     assert "except" not in doan_nhanh_mcp
 
 

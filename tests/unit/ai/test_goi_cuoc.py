@@ -311,3 +311,61 @@ def test_khong_gioi_han_thi_khong_cam_khoa_han_muc(nhan_su):
     _kq, ket_noi = nhan_su["mo"](True)
 
     assert "khoa_han_muc" not in ket_noi.thu_tu and ket_noi.doi_khoa() == [False]
+
+
+# ------------------------------------------------- hạn mức kênh trong giao dịch
+
+class _KetNoiKenh:
+    """Kết nối đang mở giao dịch của lượt sắp ghi một kênh: ghi lại thứ tự khoá / đếm."""
+
+    def __init__(self, dang_dung: int):
+        self.dang_dung = dang_dung
+        self.thu_tu: list[tuple[str, object]] = []
+
+    async def execute(self, sql, *a):
+        assert "pg_advisory_xact_lock" in sql
+        self.thu_tu.append(("khoa", a[0]))
+
+    async def fetchval(self, sql, *a):
+        # Cùng phép đếm với `dang_dung()`: kênh cũ và kênh đã tắt không tính.
+        assert "channel_accounts" in sql and "is_legacy" in sql and "disabled" in sql
+        self.thu_tu.append(("dem", None))
+        return self.dang_dung
+
+
+def test_them_kenh_dem_trong_giao_dich_sau_khi_cam_khoa_han_muc(goi):
+    """
+    Pool thấy còn một chỗ; trong giao dịch, sau khi cầm khoá, gói đã đầy (lượt
+    kia vừa ghi xong). Con số quyết định là con số ĐẾM SAU KHOÁ, trên chính
+    kết nối sắp ghi — không phải con số pool.
+    """
+    goi["dat"]("co_ban", kenh=3)
+    goi.update(kenh=2)
+    ket_noi = _KetNoiKenh(dang_dung=3)
+
+    with pytest.raises(goi_cuoc.VuotHanMuc, match="tối đa 3 tài khoản kênh"):
+        asyncio.run(goi_cuoc.kiem_them_kenh(ket_noi))
+
+    assert [buoc for buoc, _ in ket_noi.thu_tu] == ["khoa", "dem"]
+    # Khoá riêng của kênh: thêm kênh không xếp hàng sau lượt mở khoá nhân viên.
+    assert ket_noi.thu_tu[0][1] == goi_cuoc.KHOA_HAN_MUC_KENH
+    assert goi_cuoc.KHOA_HAN_MUC_KENH != goi_cuoc.KHOA_HAN_MUC_NHAN_VIEN
+
+
+def test_them_kenh_con_cho_trong_giao_dich_thi_qua(goi):
+    goi["dat"]("co_ban", kenh=3)
+    ket_noi = _KetNoiKenh(dang_dung=2)
+
+    asyncio.run(goi_cuoc.kiem_them_kenh(ket_noi))
+
+    assert [buoc for buoc, _ in ket_noi.thu_tu] == ["khoa", "dem"]
+
+
+def test_khong_gioi_han_kenh_thi_khong_cam_khoa_han_muc(goi):
+    """Gói không giới hạn không được xếp hàng mọi lượt nối kênh sau một cái khoá vô ích."""
+    goi["dat"]("khong_gioi_han")
+    ket_noi = _KetNoiKenh(dang_dung=999)
+
+    asyncio.run(goi_cuoc.kiem_them_kenh(ket_noi))
+
+    assert ket_noi.thu_tu == []

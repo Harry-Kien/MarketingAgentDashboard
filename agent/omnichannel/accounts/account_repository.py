@@ -8,12 +8,17 @@ from uuid import UUID
 
 import asyncpg
 
-from agent import db
+from agent import db, goi_cuoc
 from agent.core.nen_tang import sql_khong_phai_tai_khoan_phong_thu
 from agent.security.credential_vault import SealedCredential
 
 from agent.omnichannel.accounts.account_service import AccountAlreadyExists, AccountNotFound
 from agent.omnichannel.accounts.accounts import AccountStatus, Channel, ChannelAccount
+
+
+def _tinh_vao_han_muc(is_legacy: bool, status: str) -> bool:
+    """Kênh này có nằm trong số "đang dùng" của gói không — khớp `goi_cuoc.dang_dung()`."""
+    return not is_legacy and status != AccountStatus.DISABLED.value
 
 
 def _json_object(value: Any) -> dict[str, Any]:
@@ -114,6 +119,15 @@ class PostgresAccountRepository:
         try:
             async with self._pool_provider().acquire() as conn:
                 async with conn.transaction():
+                    # Hạn mức gói hỏi Ở ĐÂY, trong giao dịch sắp ghi, sau một
+                    # khoá tư vấn — không chỉ ở nơi gọi. Nơi gọi đếm qua pool
+                    # rồi mới tới đây: hai lượt nối kênh cùng lúc đều thấy
+                    # "còn một chỗ" và cùng ghi. Đặt trong kho còn để hỏng-đóng:
+                    # đường thêm kênh viết sau này mà quên hỏi vẫn bị chặn.
+                    # Kênh cũ và kênh tạo ở trạng thái tắt không nằm trong phép
+                    # đếm của gói nên không hỏi.
+                    if _tinh_vao_han_muc(account.is_legacy, account.status.value):
+                        await goi_cuoc.kiem_them_kenh(conn)
                     await conn.execute(
                         """
                         INSERT INTO channel_accounts (
@@ -276,6 +290,21 @@ class PostgresAccountRepository:
     ) -> ChannelAccount:
         async with self._pool_provider().acquire() as conn:
             async with conn.transaction():
+                # Đưa một kênh ĐÃ TẮT về trạng thái khác là thêm một kênh đang
+                # dùng — hỏi hạn mức gói ngay trong giao dịch, xét trạng thái
+                # LÚC GHI (`FOR UPDATE`), không theo bản nơi gọi đã đọc. Nơi
+                # gọi hỏi trước qua pool không đủ: hai lượt bật lại hai kênh
+                # cùng lúc đều thấy "còn một chỗ". Tắt kênh, và đổi trạng thái
+                # một kênh vốn đang được đếm, thì không hỏi.
+                if status != AccountStatus.DISABLED:
+                    cu = await conn.fetchrow(
+                        "SELECT status, is_legacy FROM channel_accounts "
+                        "WHERE id = $1 FOR UPDATE",
+                        account_id,
+                    )
+                    if cu is not None and not _tinh_vao_han_muc(cu["is_legacy"], cu["status"]) \
+                            and _tinh_vao_han_muc(cu["is_legacy"], status.value):
+                        await goi_cuoc.kiem_them_kenh(conn)
                 row = await conn.fetchrow(
                     """
                     UPDATE channel_accounts

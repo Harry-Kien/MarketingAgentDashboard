@@ -2,6 +2,7 @@
 
 | Nhu cầu | Điểm bắt đầu |
 |---|---|
+| Dùng phần mềm hằng ngày (nhân viên, quản lý, chủ cửa hàng) | [Hướng dẫn sử dụng](huong-dan-su-dung.md) |
 | Tìm vị trí mã và lệnh chạy | [Cấu trúc thư mục](cau-truc-thu-muc.md) |
 | Quyết định tái cấu trúc | [V2.1](architecture/v21/decisions.md) và [bản đồ tệp](architecture/v21/file-map.json) |
 | Kiến trúc, schema | [Kiến trúc sinh từ mã](kien-truc.md), `architecture/` |

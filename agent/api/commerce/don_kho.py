@@ -1290,7 +1290,9 @@ async def kho_bien_dong_bang(
         # Chế độ Single SoR không đọc `data/catalog.json` làm nguồn tên sản phẩm runtime (`DS-08`).
         ten_theo_ma = {}
     else:
-        ten_theo_ma = {p["ma"]: str(p.get("ten") or "") for p in _catalog().get("san_pham", []) if p.get("ma")}
+        dm = _catalog()
+        ten_theo_ma = {p["ma"]: str(p.get("ten") or "")
+                       for p in [*dm.get("ngung_ban", []), *dm.get("san_pham", [])] if p.get("ma")}
     return await kho.so_bien_dong_bang(
         q=q,
         ly_do=ly_do,

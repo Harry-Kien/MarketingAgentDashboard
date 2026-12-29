@@ -2634,7 +2634,7 @@ async def _xu_ly_ma_trang_thai_la(
 
 def _ly_do_khong_ap_su_kien_giao(
     hien_tai: Mapping[str, Any], st_noi_bo: InternalShippingStatus, event_time: datetime,
-    *, co_ma_van_don_moi: bool,
+    *, ma_van_don_su_kien: str,
 ) -> str:
     """
     Vì sao sự kiện của hãng KHÔNG được áp lên đơn luồng cũ; chuỗi rỗng = áp được.
@@ -2653,6 +2653,14 @@ def _ly_do_khong_ap_su_kien_giao(
     với đường tra cứu/đối soát của chính đơn luồng cũ. Một bảng thứ hai ở đây
     là hai đường của cùng một đơn trả lời khác nhau cho cùng một sự kiện.
     """
+    # Trước mọi phép xét khác: sự kiện mang mã vận đơn KHÁC mã đang gắn trên
+    # đơn là sự kiện của một kiện hàng khác (vận đơn cũ đã huỷ rồi tạo lại) —
+    # webhook tìm ra đơn này chỉ vì lui về mã đơn. Xét giờ hay luật chuyển cho
+    # nó là vô nghĩa: «đã giao» của kiện cũ là một bước chuyển hợp lệ.
+    ma_tren_don = str(hien_tai.get("ma_van_don") or "").strip()
+    ma_su_kien = str(ma_van_don_su_kien or "").strip()
+    if ma_tren_don and ma_su_kien and ma_tren_don != ma_su_kien:
+        return "waybill_mismatch"
     moc_cu = hien_tai.get("cap_nhat_van_chuyen_luc")
     if moc_cu is not None and event_time < moc_cu:
         return "stale_timestamp"
@@ -2665,7 +2673,7 @@ def _ly_do_khong_ap_su_kien_giao(
     # Đòi sự kiện phải MANG mã: không thì lần phát lại nào cũng "áp được" mãi.
     # `is None` khớp đúng `COALESCE(ma_van_don, $4)` của câu UPDATE bên dưới.
     chua_co_ma = hien_tai.get("ma_van_don") is None
-    if hop_le or (ly_do == "duplicate" and chua_co_ma and co_ma_van_don_moi):
+    if hop_le or (ly_do == "duplicate" and chua_co_ma and bool(ma_su_kien)):
         return ""
     return ly_do
 
@@ -2741,7 +2749,7 @@ async def _cap_nhat_trang_thai_giao(
             break
         ly_do = _ly_do_khong_ap_su_kien_giao(
             hien, st_noi_bo, event_time,
-            co_ma_van_don_moi=bool(str(event.ma_van_don or "").strip()),
+            ma_van_don_su_kien=str(event.ma_van_don or ""),
         )
         if ly_do:
             break
@@ -3302,6 +3310,22 @@ async def xu_ly_webhook_van_chuyen(
 
     da_lay_hang = st_noi_bo in TRANG_THAI_DA_LAY_HANG
 
+    # Cùng chốt với đơn thương mại (`_xu_ly_webhook_don_thuong_mai`): đơn được
+    # tìm ra theo MÃ ĐƠN mà sự kiện mang mã vận đơn khác mã đang gắn thì đó là
+    # kiện khác. Trả lời riêng ở đây để nhật ký nói đúng lý do; phép xét trong
+    # `_cap_nhat_trang_thai_giao` vẫn lặp lại trên dòng đọc mới nhất.
+    ma_vd_su_kien = str(event.ma_van_don or "").strip()
+    ma_vd_tren_don = str(order.get("ma_van_don") or "").strip()
+    if ma_vd_tren_don and ma_vd_su_kien and ma_vd_tren_don != ma_vd_su_kien:
+        await db.log_event(
+            "shipping.webhook_ignored", ref_id=order["id"],
+            ma_don=ma_don, ma_van_don=ma_vd_su_kien, ly_do="waybill_mismatch",
+        )
+        return {
+            "ok": True, "ignored": True, "ly_do": "waybill_mismatch",
+            "note": "Mã vận đơn trong webhook không khớp vận đơn gắn trên đơn hàng",
+        }
+
     updated = await _cap_nhat_trang_thai_giao(
         st_noi_bo=st_noi_bo, order=order, event_time=event_time, event=event,
         provider_name=provider_name, da_lay_hang=da_lay_hang,
@@ -3387,8 +3411,20 @@ cong_van_chuyen.dang_ky_huy_van_don_o_hang(_huy_van_don_o_hang_cho_thuong_mai)
 
 
 async def _doc_cau_hinh_cho_chot_phi() -> dict[str, Any]:
-    """Đọc `cau_hinh_van_chuyen_hien_tai` qua tên mô-đun lúc GỌI, cùng lý do với hàm huỷ vận đơn ở trên."""
-    return await cau_hinh_van_chuyen_hien_tai()
+    """
+    Đọc `cau_hinh_van_chuyen_hien_tai` qua tên mô-đun lúc GỌI, cùng lý do với hàm huỷ vận đơn ở trên.
+
+    Thêm một bước mà bản cho form không có: NÉM khi cấu hình vận chuyển trong
+    CSDL đọc/giải mã hỏng. Bản cho form đồng bộ với `nem_loi=False` (form không
+    được nổ), nên lúc cấu hình hỏng nó trả «chưa kích hoạt hãng» — với chốt phí
+    câu đó nghĩa là «không có gì để đối chiếu», tức phí tự khai đi qua đúng
+    lúc cấu hình hỏng. Ném ở đây thì chốt trả 503 (hỏng-đóng).
+    """
+    from agent import cau_hinh_dong
+
+    cau_hinh = await cau_hinh_van_chuyen_hien_tai()
+    cau_hinh_dong.kiem_loi(nhom="van_chuyen")
+    return cau_hinh
 
 
 async def _tinh_phi_cho_chot_phi(**tham_so: Any) -> dict[str, Any]:

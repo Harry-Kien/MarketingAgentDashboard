@@ -3,7 +3,7 @@ Hàng chờ đẩy đơn sang ERPNext ở chế độ ADAPTER — chỉ SQL, kh�
 
 Chế độ adapter (`ERP_LOAI=tep` + `ERP_DICH_DAY_DON=erpnext`): kho của hệ thống
 là chính, ERPNext chỉ nhận Sales Order của đơn đã chốt. Hàng chờ là MỘT cột
-trên chính bảng `orders` (`erp_day_trang_thai`, migration 0085), tách hẳn khỏi
+trên chính bảng `orders` (`erp_day_trang_thai`, migration 0086), tách hẳn khỏi
 `trang_thai`:
 
     NULL ──xep_hang──▶ cho_day ──ERPNext nhận──────────▶ da_day

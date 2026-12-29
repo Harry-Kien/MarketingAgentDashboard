@@ -4923,7 +4923,8 @@ function dhVeTabTongQuan(ct) {
     ? `<table class="dh-items-tbl">
         <thead><tr><th>Sản phẩm</th><th>SL</th><th>Thành tiền</th></tr></thead>
         <tbody>${items.map((it) => `<tr>
-          <td>${esc(it.ten || it.ma || "Sản phẩm")}${it.ma ? `<span class="dh-sub">${esc(it.ma)} · ${vnd(it.don_gia)}</span>` : ""}</td>
+          <td>${esc(it.ten || it.ma || "Sản phẩm")}${it.ma ? `<span class="dh-sub">${esc(it.ma)} · ${vnd(it.don_gia)}</span>` : ""}${it.khuyen_mai
+            ? `<span class="dh-sub kn-ly-do">Giảm ${esc(it.giam_phan_tram)}% «${esc(it.khuyen_mai)}», giá gốc ${vnd(it.gia_goc)}</span>` : ""}</td>
           <td>&times;${Number(it.so_luong || 1)}</td>
           <td>${vnd(it.thanh_tien)}</td>
         </tr>`).join("")}</tbody>
@@ -24871,9 +24872,9 @@ document.addEventListener("click", async (e) => {
       return {
         nhom: "chua_noi_erp",
         chuaNoiErp: true,
-        tieuDe: "Quản lý sản phẩm và khuyến mãi cần kết nối ERPNext",
-        thongDiep: "Cửa hàng đang dùng danh mục nội bộ nên chưa thêm, sửa sản phẩm hay tạo khuyến mãi tại đây được. "
-          + "Hàng đang bán và tồn kho vẫn xem được ở màn Kho.",
+        tieuDe: "Tạo khuyến mãi cần kết nối ERPNext",
+        thongDiep: "Cửa hàng đang dùng danh mục nội bộ nên chưa tạo khuyến mãi tại đây được. "
+          + "Sản phẩm vẫn thêm, sửa ở tab Sản phẩm; tồn kho xem ở màn Kho.",
         huongDan: "Muốn quản lý tại đây: nối ERPNext ở Cài đặt & Quản trị → Cấu hình chung → Kết nối & Tích hợp → "
           + "Tích hợp hệ thống ngoài. Thẻ ERPNext ở đó ghi rõ việc còn lại để ERPNext thành nguồn dữ liệu.",
         choPhepGhi: false,
@@ -27815,5 +27816,537 @@ document.addEventListener("click", async (e) => {
     }
 
     return { dongModal, moXemKhuyenMai, moTaoMoi };
+  };
+})();
+/* ---------------- Sản phẩm của cửa hàng KHÔNG dùng ERPNext ----------------
+ *
+ * Chỉ nằm trong gói mặc định (dashboard/nguon.json) và đứng SAU 29a: nó thay
+ * tab "Sản phẩm" vốn chỉ gọi được ERPNext, nên trước đây cửa hàng thường mở ra
+ * thấy nút "+ Thêm sản phẩm" bị khoá.
+ *
+ * Bốn ô trước mắt: tên, giá, số lượng, ảnh. Mã, quy cách, thành phần… nằm
+ * trong phần mở thêm — bắt nhập hết ngay từ đầu là người ta bỏ dở. */
+(function () {
+  /* "120.000", "120,000đ", "120k" → 120000. Không chắc thì trả null để hỏi lại:
+     đoán sai một số 0 là AI báo sai giá cho khách. */
+  window.snDocGia = function snDocGia(chu) {
+    const s = String(chu ?? "").trim().toLowerCase().replace(/\s|đ|vnd/g, "");
+    let n = null;
+    if (/^\d+k$/.test(s)) n = Number(s.slice(0, -1)) * 1000;
+    else if (/^\d+$/.test(s)) n = Number(s);
+    else if (/^\d{1,3}([.,]\d{3})+$/.test(s)) n = Number(s.replace(/[.,]/g, ""));
+    return n && Number.isSafeInteger(n) ? n : null;
+  };
+
+  /* Trả { ô: câu báo }. Rỗng là lưu được. */
+  window.snKiemForm = function snKiemForm(o) {
+    const loi = {};
+    if (!String(o.ten || "").trim()) loi.ten = "Nhập tên sản phẩm.";
+    const gia = window.snDocGia(o.gia);
+    if (!gia) loi.gia = "Nhập giá bằng số, ví dụ 120.000";
+    else if (gia < 1000) loi.gia_thap = `Giá chỉ có ${gia}đ. Nếu đúng, bấm Lưu lần nữa.`;
+    if (!/^\d*$/.test(String(o.so_luong ?? "").trim())) loi.so_luong = "Nhập số nguyên, ví dụ 20. Chưa có hàng thì để trống.";
+    return loi;
+  };
+
+  const DS = ["da_phu_hop", "van_de_ho_tro", "thanh_phan_chinh"];
+  const tachDs = (chu) => String(chu || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+  const giaDep = (n) => Number(n).toLocaleString("vi-VN");
+
+  /* Ảnh điện thoại nặng 5–10 MB; máy chủ chỉ nhận JPEG. Thu nhỏ ngay ở trình
+     duyệt để người nhập không phải biết hai điều đó. */
+  async function thanhJpeg(tep) {
+    let anh;
+    try {
+      anh = await createImageBitmap(tep);
+    } catch {
+      throw new Error("Không mở được ảnh này. Hãy chọn ảnh JPG hoặc PNG.");
+    }
+    const tiLe = Math.min(1, 1600 / Math.max(anh.width, anh.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(anh.width * tiLe));
+    c.height = Math.max(1, Math.round(anh.height * tiLe));
+    const ve = c.getContext("2d");
+    // PNG nền trong suốt sang JPEG thành nền đen nếu không tô trước.
+    ve.fillStyle = "#fff";
+    ve.fillRect(0, 0, c.width, c.height);
+    ve.drawImage(anh, 0, 0, c.width, c.height);
+    const blob = await new Promise((xong) => c.toBlob(xong, "image/jpeg", 0.88));
+    if (!blob) throw new Error("Không đổi được ảnh này sang JPG.");
+    return blob;
+  }
+
+  let dongForm = null;
+  window.spDongNganSanPham = () => { if (dongForm) dongForm(); };
+
+  window.GAN_TAB["sp-danh-sach"] = function ganTabSanPhamNha(cho) {
+    let du = null;
+    let q = "";
+    let lanAnh = 0;
+
+    cho.innerHTML = `
+      <div class="dh-bo"><section class="panel dh-khung">
+        <h2 class="panel__head">Danh sách sản phẩm</h2>
+        <div class="dh-toolbar sp-toolbar">
+          <div class="sp-toolbar__trai">
+            <input type="search" class="cvx__tim dh-search" maxlength="120" placeholder="Tìm theo tên hoặc mã…"
+              aria-label="Tìm theo tên hoặc mã sản phẩm">
+          </div>
+          <div class="sp-toolbar__phai">
+            <button type="button" class="btn btn--sm btn--primary" data-sn-them="1" hidden>+ Thêm sản phẩm</button>
+          </div>
+        </div>
+        <div class="dh-ds"><p class="empty">Đang tải danh sách sản phẩm…</p></div>
+      </section></div>`;
+    const dsEl = cho.querySelector(".dh-ds");
+    const suaDuoc = () => coQuyen("san_pham.sua");
+    const themDuoc = () => suaDuoc() && coQuyen("gia_ban.sua");
+
+    function ve() {
+      cho.querySelector("[data-sn-them]").hidden = !themDuoc();
+      if (!du) return;
+      const tim = khongDau(q.trim());
+      const ds = du.san_pham.filter((x) => !tim || khongDau(`${x.ten} ${x.ma}`).includes(tim));
+      const bao = du.la_hang_mau
+        ? `<div class="sp-canh-bao sp-canh-bao--vang"><b>Đây là hàng mẫu đi kèm phần mềm.</b>
+            <span>Bấm «+ Thêm sản phẩm» để nhập món thật đầu tiên. Hàng mẫu sẽ tự biến mất.</span></div>` : "";
+      if (!ds.length) {
+        dsEl.innerHTML = `${bao}<p class="empty">${q ? "Không có sản phẩm nào khớp." : "Chưa có sản phẩm nào."}</p>`;
+        return;
+      }
+      const nut = (x) => (du.la_hang_mau || !suaDuoc() ? "" : `
+        <button type="button" class="btn btn--sm btn--ghost" data-sn-sua="${esc(x.ma)}">Sửa</button>
+        <button type="button" class="btn btn--sm btn--ghost" data-sn-doi="${esc(x.ma)}">${x.ngung_ban ? "Bán lại" : "Ngừng bán"}</button>`);
+      const ton = (x) => (x.ton == null ? "—" : x.ton > 0 ? num(x.ton) : '<span class="tag tag--huy">Hết hàng</span>');
+      // Nói rõ vì sao AI không gợi ý món này, kẻo chủ shop tưởng AI hỏng.
+      const tt = (x) => (x.ngung_ban ? '<span class="tag tag--plain">Ngừng bán</span>'
+        : `<span class="dh-stack"><span class="tag tag--auto">Đang bán</span>${x.du_tu_van ? "" : '<span class="dh-sub">AI chỉ báo giá, cần thêm chi tiết</span>'}</span>`);
+      const anh = (x) => (x.co_anh
+        ? `<img class="kho__anh" src="/api/san-pham/${encodeURIComponent(x.ma)}/anh?v=${lanAnh}" alt="" loading="lazy">`
+        : '<span class="kho__anh kho__anh--trong" aria-hidden="true">—</span>');
+      const phu = (x) => [x.ma, x.dung_tich, x.loai].filter(Boolean).map(esc).join(" · ");
+      dsEl.innerHTML = `${bao}
+        <div class="bang-cuon"><table class="bang">
+          <thead><tr><th>Sản phẩm</th><th class="bang__so">Giá bán</th><th class="bang__so">Tồn kho</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <tbody>${ds.map((x) => `<tr>
+            <td><div class="kho-sp">${anh(x)}<div><b>${esc(x.ten)}</b><div class="dh-sub">${phu(x)}</div></div></div></td>
+            <td class="bang__so"><b>${esc(vnd0(x.gia))}</b></td><td class="bang__so">${ton(x)}</td>
+            <td>${tt(x)}</td><td>${nut(x)}</td></tr>`).join("")}</tbody>
+        </table></div>
+        <div class="dh-cards">${ds.map((x) => `<article class="dh-card">
+          <div class="dh-card__top"><div><b>${esc(x.ten)}</b><div class="dh-sub">${phu(x)}</div></div>${tt(x)}</div>
+          <div class="dh-card__mid"><div><span class="hint">Giá bán:</span> <b>${esc(vnd0(x.gia))}</b></div>
+            <div><span class="hint">Tồn kho:</span> ${ton(x)}</div></div>
+          <div class="dh-card__acts">${nut(x)}</div></article>`).join("")}</div>`;
+    }
+
+    async function tai() {
+      try {
+        du = await api("/san-pham-nha");
+        ve();
+      } catch (e) {
+        dsEl.innerHTML = `<div class="sp-canh-bao sp-canh-bao--do" role="alert">${esc(e.message)}
+          <div><button type="button" class="btn btn--sm" data-sn-tai="1">Tải lại</button></div></div>`;
+      }
+    }
+
+    function moForm(sp, nutMo) {
+      let el = document.getElementById("snModal");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "snModal";
+        el.className = "cong cong--hop sp-modal-hop is-off";
+        el.setAttribute("role", "dialog");
+        el.setAttribute("aria-modal", "true");
+        el.setAttribute("aria-label", "Sản phẩm");
+        document.body.append(el);
+      }
+      let tepAnh = null, urlAnh = "", dangLuu = false, giaDaXacNhan = null, them = false;
+      const hoiTenShop = !sp && (du?.la_hang_mau || !du?.ten_cua_hang);
+      const o = (ten, nhan, giaTri = "", them = "") => `<label class="field"><span>${nhan}</span>
+        <input name="${ten}" value="${esc(giaTri)}" ${them}><small class="sn-loi" data-loi="${ten}" role="alert"></small></label>`;
+      const v = sp || {};
+      el.innerHTML = `
+        <form class="cong__form" novalidate>
+          <div class="sp-modal__dau"><div>
+            <h2 class="sp-modal__tieu-de">${sp ? "Sửa sản phẩm" : "Thêm sản phẩm"}</h2>
+            <p class="sp-modal__phu">${sp ? `Mã ${esc(sp.ma)}` : "Chỉ cần tên và giá là lưu được."}</p></div>
+            <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-sn-dong="1" aria-label="Đóng">✕</button></div>
+          <div class="sp-modal__than">
+            <div class="sp-canh-bao sp-canh-bao--do" data-sn-bao="1" role="alert" hidden></div>
+            ${hoiTenShop ? o("ten_cua_hang", "Tên cửa hàng (AI dùng để xưng với khách)", "", 'maxlength="60" placeholder="Ví dụ: Tiệm Mây"') : ""}
+            ${o("ten", "Tên sản phẩm *", v.ten, 'maxlength="200" data-sp-focus-dau="1" placeholder="Ví dụ: Son dưỡng Mật Ong"')}
+            <div class="sp-luoi-2">
+              ${o("gia", "Giá bán (đồng) *", sp ? giaDep(sp.gia) : "", `inputmode="numeric" autocomplete="off" placeholder="Ví dụ: 120.000" ${coQuyen("gia_ban.sua") ? "" : "disabled"}`)}
+              ${!sp && coQuyen("kho.sua") ? o("so_luong", "Số lượng đang có", "", 'inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Chưa có hàng thì để trống"') : ""}
+            </div>
+            ${sp ? '<p class="hint" style="margin:0">Số lượng tồn sửa ở màn Kho.</p>' : ""}
+            <div class="sp-anh-tai"><div class="sp-anh-xem${v.co_anh ? " co-anh" : ""}" data-sn-xem="1">${v.co_anh
+              ? `<img src="/api/san-pham/${encodeURIComponent(sp.ma)}/anh?v=${lanAnh}" alt="">` : "Chưa có ảnh"}</div>
+              <div class="sp-anh-tai__noi">
+                <button type="button" class="btn btn--sm" data-sn-chon="1">${v.co_anh ? "Đổi ảnh" : "Chọn ảnh"}</button>
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                <label data-sn-that hidden><input type="checkbox" name="la_anh_that"> Đây là ảnh chụp thật, cho phép AI gửi khách</label>
+                <span class="sp-anh-tai__ten">${v.co_anh && !v.anh_gui_duoc ? "AI chưa gửi ảnh này cho khách vì chưa xác nhận là ảnh thật." : "Không bắt buộc."}</span>
+              </div></div>
+            <details class="sn-them"${sp ? " open" : ""}><summary>Thêm chi tiết để AI tư vấn tốt hơn</summary>
+              <div class="sp-luoi-2">
+                ${o("dung_tich", "Quy cách", v.dung_tich, 'maxlength="80" placeholder="Ví dụ: 30ml, hộp 10 miếng"')}
+                ${o("loai", "Nhóm hàng", v.loai, 'maxlength="80" list="snNhom" placeholder="Ví dụ: Kem dưỡng"')}
+                ${o("da_phu_hop", "Hợp với", (v.da_phu_hop || []).join(", "), 'placeholder="Ví dụ: da dầu, da nhạy cảm"')}
+                ${o("van_de_ho_tro", "Giúp cải thiện", (v.van_de_ho_tro || []).join(", "), 'placeholder="Ví dụ: khô môi, nứt nẻ"')}
+              </div>
+              <datalist id="snNhom">${(du?.nhom || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+              ${o("thanh_phan_chinh", "Thành phần chính, cách nhau bằng dấu phẩy", (v.thanh_phan_chinh || []).join(", "))}
+              <label class="field"><span>Cách dùng</span><textarea name="cach_dung" rows="2" maxlength="1000">${esc(v.cach_dung || "")}</textarea></label>
+              <label class="field"><span>Lưu ý</span><textarea name="luu_y" rows="2" maxlength="1000">${esc(v.luu_y || "")}</textarea></label>
+              ${sp ? "" : o("ma", "Mã sản phẩm (để trống, hệ thống tự đặt)", "", 'maxlength="60" autocomplete="off"')}
+            </details>
+          </div>
+          <div class="sp-modal__chan">
+            ${sp ? "" : '<button type="button" class="btn btn--sm" data-sn-tiep="1">Lưu và thêm tiếp</button>'}
+            <button type="submit" class="btn btn--sm btn--primary">Lưu</button>
+          </div>
+        </form>`;
+      const f = el.querySelector("form");
+      const tep = f.querySelector('input[type="file"]');
+      const bao = (chu) => { const b = f.querySelector("[data-sn-bao]"); b.hidden = !chu; b.textContent = chu || ""; if (chu) b.scrollIntoView({ block: "nearest" }); };
+      const baoO = (ten, chu) => {
+        const n = f.querySelector(`[data-loi="${ten}"]`);
+        if (n) n.textContent = chu || "";
+        f.elements[ten]?.setAttribute("aria-invalid", chu ? "true" : "false");
+      };
+      const boUrl = () => { if (urlAnh) URL.revokeObjectURL(urlAnh); urlAnh = ""; };
+      const dong = () => { if (dangLuu) return; window.spDongModalLop(el, true); };
+      dongForm = dong;
+
+      f.addEventListener("click", (e) => {
+        if (e.target.closest("[data-sn-dong]")) dong();
+        else if (e.target.closest("[data-sn-chon]")) tep.click();
+        // Không để nút này là "submit": phím Enter luôn chạy nút submit đầu tiên,
+        // mà người gõ Enter muốn LƯU, không muốn thấy một form trống nữa.
+        else if (e.target.closest("[data-sn-tiep]")) { them = true; f.requestSubmit(); them = false; }
+      });
+      tep.addEventListener("change", async () => {
+        if (!tep.files[0]) return;
+        try {
+          tepAnh = await thanhJpeg(tep.files[0]);
+          boUrl();
+          urlAnh = URL.createObjectURL(tepAnh);
+          const xem = f.querySelector("[data-sn-xem]");
+          xem.classList.add("co-anh");
+          xem.innerHTML = `<img src="${urlAnh}" alt="">`;
+          f.querySelector("[data-sn-that]").hidden = false;
+          bao("");
+        } catch (e) { bao(e.message); }
+        tep.value = "";
+      });
+      // Tự chấm hàng nghìn khi rời ô: nhìn "1.200.000" biết ngay có thừa số 0 không.
+      f.elements.gia.addEventListener("change", () => {
+        const n = window.snDocGia(f.elements.gia.value);
+        if (n) f.elements.gia.value = giaDep(n);
+      });
+      f.addEventListener("input", (e) => { if (e.target.name) baoO(e.target.name, ""); });
+
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (dangLuu) return;
+        const themTiep = them;
+        const lay = (ten) => f.elements[ten]?.value.trim() || "";
+        const loi = window.snKiemForm({ ten: lay("ten"), gia: lay("gia"), so_luong: lay("so_luong") });
+        if (loi.gia_thap && giaDaXacNhan !== lay("gia")) { giaDaXacNhan = lay("gia"); loi.gia = loi.gia_thap; }
+        delete loi.gia_thap;
+        for (const k of ["ten", "gia", "so_luong"]) baoO(k, loi[k]);
+        const dau = Object.keys(loi)[0];
+        if (dau) { f.elements[dau]?.focus(); return; }
+
+        const than = { ten: lay("ten"), gia: window.snDocGia(lay("gia")) };
+        for (const k of ["dung_tich", "loai", "cach_dung", "luu_y"]) than[k] = lay(k);
+        for (const k of DS) than[k] = tachDs(lay(k));
+        if (sp) than.phien_ban = sp.phien_ban;
+        else Object.assign(than, { so_luong: Number(lay("so_luong") || 0), ma: lay("ma").toUpperCase(), ten_cua_hang: lay("ten_cua_hang") });
+
+        const nut = [...f.querySelectorAll('button[type="submit"], [data-sn-tiep]')];
+        dangLuu = true;
+        nut.forEach((b) => { b.disabled = true; });
+        // Khoá cả form: chữ gõ trong lúc đang lưu sẽ mất khi form trống lại.
+        f.inert = true;
+        bao("");
+        let luu = null;
+        try {
+          luu = (await api(sp ? `/san-pham-nha/${encodeURIComponent(sp.ma)}` : "/san-pham-nha",
+            { method: sp ? "PUT" : "POST", body: JSON.stringify(than) })).san_pham;
+          if (tepAnh) {
+            const goi = new FormData();
+            goi.append("file", tepAnh, "anh.jpg");
+            goi.append("la_anh_that", f.elements.la_anh_that.checked ? "true" : "false");
+            // `headers: {}` để trình duyệt tự đặt boundary của multipart.
+            await api(`/san-pham-nha/${encodeURIComponent(luu.ma)}/anh`, { method: "POST", headers: {}, body: goi });
+            lanAnh = Date.now();
+          }
+          dangLuu = false;
+          toast(`Đã lưu: ${luu.ten}`);
+          boUrl();
+          await tai();
+          if (themTiep) moForm(null, nutMo);
+          else dong();
+        } catch (err) {
+          dangLuu = false;
+          f.inert = false;
+          nut.forEach((b) => { b.disabled = false; });
+          if (luu) {
+            // Sản phẩm ĐÃ lưu, chỉ ảnh hỏng. Để nguyên form thêm mới thì bấm Lưu
+            // lần nữa bị báo trùng tên, người nhập tưởng chưa lưu được gì.
+            await tai();
+            moForm(du?.san_pham.find((x) => x.ma === luu.ma) || luu, nutMo);
+            const b = el.querySelector("[data-sn-bao]");
+            b.hidden = false;
+            b.textContent = `Đã lưu sản phẩm, nhưng ảnh chưa tải lên được: ${err.message} Hãy chọn lại ảnh.`;
+          } else bao(Array.isArray(err.chi_tiet) ? "Có ô nhập chưa đúng. Mã sản phẩm chỉ gồm chữ không dấu, số và dấu gạch ngang." : err.message);
+        }
+      });
+      window.spMoModalLop(el, { triggerEl: nutMo, onClose: () => { boUrl(); dongForm = null; } });
+    }
+
+    cho.querySelector(".dh-search").addEventListener("input", (e) => { q = e.target.value; ve(); });
+    cho.addEventListener("click", async (e) => {
+      const nut = e.target.closest("button");
+      if (!nut) return;
+      const tim = (ma) => du?.san_pham.find((x) => x.ma === ma);
+      if (nut.dataset.snThem) moForm(null, nut);
+      else if (nut.dataset.snTai) tai();
+      else if (nut.dataset.snSua) moForm(tim(nut.dataset.snSua), nut);
+      else if (nut.dataset.snDoi) {
+        const x = tim(nut.dataset.snDoi);
+        nut.disabled = true;
+        try {
+          await api(`/san-pham-nha/${encodeURIComponent(x.ma)}/trang-thai`, { method: "POST", body: JSON.stringify({ ngung_ban: !x.ngung_ban }) });
+          toast(x.ngung_ban ? `Đang bán lại: ${x.ten}` : `Đã ngừng bán: ${x.ten}. AI không giới thiệu món này nữa.`);
+        } catch (err) { toast(err.message, true); }
+        await tai();
+      }
+    });
+    cho.addEventListener("tab:hien", tai);
+    tai();
+  };
+})();
+/* ---------------- Khuyến mãi của cửa hàng KHÔNG dùng ERPNext ----------------
+ *
+ * Chỉ nằm trong gói mặc định và đứng SAU 30-khuyen-mai.js: nó thay tab "Khuyến
+ * mãi" vốn chỉ gọi được ERPNext. Chủ shop chỉ cần đặt tên, thời gian, và các
+ * dòng "mua từ mấy món, giảm bao nhiêu". Máy chủ tính tiền; ở đây chỉ hiện. */
+(function () {
+  const GIO_VN = 7 * 3600 * 1000;
+  const TT = {
+    dang_chay: ["Đang chạy", "tag--auto"], chua_bat_dau: ["Chưa bắt đầu", "tag--duyet"],
+    dang_tat: ["Đang tắt", "tag--plain"], da_het: ["Đã hết hạn", "tag--plain"],
+  };
+
+  /* Ô chọn giờ luôn là giờ Việt Nam, kể cả khi máy đặt múi giờ khác: lệch múi
+     giờ là chương trình chạy sai cả buổi mà không ai thấy. */
+  window.knSangO = (ms) => new Date(ms + GIO_VN).toISOString().slice(0, 16);
+  window.knTuO = (chu) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(chu || "") ? `${chu}:00+07:00` : "");
+
+  /* Trả { ô: câu báo }. Rỗng là lưu được. */
+  window.knKiemForm = function knKiemForm(o) {
+    const loi = {};
+    if (!String(o.ten || "").trim()) loi.ten = "Nhập tên chương trình.";
+    if (!o.bat_dau) loi.bat_dau = "Chọn giờ bắt đầu.";
+    if (!o.ket_thuc) loi.ket_thuc = "Chọn giờ kết thúc.";
+    else if (o.bat_dau && Date.parse(o.ket_thuc) <= Date.parse(o.bat_dau)) loi.ket_thuc = "Giờ kết thúc phải sau giờ bắt đầu.";
+    else if (Date.parse(o.ket_thuc) <= Date.now()) loi.ket_thuc = "Giờ kết thúc đã qua rồi.";
+    const so = (x) => (/^\d+$/.test(String(x).trim()) ? Number(x) : 0);
+    const bac = o.bac.map((b) => ({ mua_tu: so(b.mua_tu), giam: so(b.giam) })).sort((a, b) => a.mua_tu - b.mua_tu);
+    if (!bac.length || bac.some((b) => !b.mua_tu || !b.giam)) loi.bac = "Mỗi dòng cần số món và mức giảm, đều là số nguyên từ 1.";
+    else if (bac.some((b) => b.giam > 90)) loi.bac = "Mức giảm tối đa là 90%.";
+    else if (bac.some((b, i) => i && (b.mua_tu === bac[i - 1].mua_tu || b.giam <= bac[i - 1].giam))) loi.bac = "Mua nhiều món hơn thì phải giảm nhiều hơn.";
+    else if (bac.some((b) => b.giam >= 50)) loi.giam_sau = `Có mức giảm ${Math.max(...bac.map((b) => b.giam))}%. Nếu đúng, bấm Lưu lần nữa.`;
+    if (o.chon_mon && !o.san_pham.length) loi.san_pham = "Chọn ít nhất một sản phẩm.";
+    return { loi, bac };
+  };
+
+  const moTaBac = (bac) => bac.map((b) => `Mua từ ${b.mua_tu} món giảm ${b.giam}%`).join(" · ");
+  const gio = (iso) => { const [n, g] = window.knSangO(Date.parse(iso)).split("T"); return `${g} ${n.split("-").reverse().join("/")}`; };
+
+  window.GAN_TAB["sp-khuyen-mai"] = function ganTabKhuyenMaiNha(cho) {
+    let ds = null;
+    let sanPham = [];
+    const suaDuoc = () => coQuyen("khuyen_mai.sua");
+    cho.innerHTML = `
+      <div class="dh-bo"><section class="panel dh-khung">
+        <h2 class="panel__head">Chương trình khuyến mãi</h2>
+        <div class="dh-toolbar sp-toolbar">
+          <div class="sp-toolbar__trai"><span class="hint">Khách hỏi sản phẩm thì AI tự báo chương trình đang chạy, và đơn tự trừ đúng mức đó.</span></div>
+          <div class="sp-toolbar__phai"><button type="button" class="btn btn--sm btn--primary" data-kn-them="1" hidden>+ Tạo khuyến mãi</button></div>
+        </div>
+        <div class="dh-ds kn-ds"><p class="empty">Đang tải chương trình khuyến mãi…</p></div>
+      </section></div>`;
+    const dsEl = cho.querySelector(".dh-ds");
+
+    function ve() {
+      cho.querySelector("[data-kn-them]").hidden = !suaDuoc();
+      if (!ds.length) { dsEl.innerHTML = '<p class="empty">Chưa có chương trình nào. AI đang báo giá thường.</p>'; return; }
+      const ten = (ma) => sanPham.find((x) => x.ma === ma)?.ten || ma;
+      const mon = (x) => (x.san_pham.length ? x.san_pham.map(ten).join(", ") : "Tất cả sản phẩm");
+      const tag = (x) => `<span class="tag ${TT[x.trang_thai][1]}">${TT[x.trang_thai][0]}</span>`;
+      const nut = (x) => (!suaDuoc() ? "" : `
+        <button type="button" class="btn btn--sm btn--ghost" data-kn-sua="${esc(x.id)}">Sửa</button>
+        ${x.trang_thai === "da_het" ? "" : `<button type="button" class="btn btn--sm btn--ghost" data-kn-doi="${esc(x.id)}">${x.bat ? "Tắt" : "Bật"}</button>`}
+        <button type="button" class="btn btn--sm btn--ghost" data-kn-xoa="${esc(x.id)}">Xoá</button>`);
+      dsEl.innerHTML = `
+        <div class="bang-cuon"><table class="bang">
+          <thead><tr><th>Chương trình</th><th>Mức giảm</th><th>Thời gian</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <tbody>${ds.map((x) => `<tr>
+            <td><b>${esc(x.ten)}</b><div class="dh-sub">${esc(mon(x))}</div></td>
+            <td>${x.bac.map((b) => `<div>${esc(moTaBac([b]))}</div>`).join("")}</td>
+            <td>${esc(gio(x.bat_dau))}<div class="dh-sub">đến ${esc(gio(x.ket_thuc))}</div></td>
+            <td>${tag(x)}</td><td>${nut(x)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="dh-cards">${ds.map((x) => `<article class="dh-card">
+          <div class="dh-card__top"><div><b>${esc(x.ten)}</b><div class="dh-sub">${esc(mon(x))}</div></div>${tag(x)}</div>
+          <div class="dh-card__mid"><div>${esc(moTaBac(x.bac))}</div>
+            <div class="dh-sub">${esc(gio(x.bat_dau))} đến ${esc(gio(x.ket_thuc))}</div></div>
+          <div class="dh-card__acts">${nut(x)}</div></article>`).join("")}</div>`;
+    }
+
+    async function tai() {
+      try {
+        ds = (await api("/khuyen-mai-nha")).chuong_trinh;
+        // Thiếu quyền xem kho thì vẫn dùng được, chỉ hiện mã thay cho tên.
+        sanPham = await api("/san-pham-nha").then((r) => r.san_pham.filter((x) => !x.ngung_ban), () => []);
+        ve();
+      } catch (e) {
+        dsEl.innerHTML = `<div class="sp-canh-bao sp-canh-bao--do" role="alert">${esc(e.message)}
+          <div><button type="button" class="btn btn--sm" data-kn-tai="1">Tải lại</button></div></div>`;
+      }
+    }
+
+    function moForm(ct, nutMo) {
+      let el = document.getElementById("knModal");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "knModal";
+        el.className = "cong cong--hop sp-modal-hop is-off";
+        el.setAttribute("role", "dialog");
+        el.setAttribute("aria-modal", "true");
+        el.setAttribute("aria-label", "Khuyến mãi");
+        document.body.append(el);
+      }
+      const v = ct || { ten: "", bac: [{ mua_tu: 1, giam: "" }, { mua_tu: 2, giam: "" }], san_pham: [], bat: true };
+      const bd = window.knSangO(ct ? Date.parse(ct.bat_dau) : Date.now());
+      const kt = ct ? window.knSangO(Date.parse(ct.ket_thuc)) : `${window.knSangO(Date.now() + 7 * 864e5).slice(0, 10)}T23:59`;
+      const o = (ten, nhan, giaTri, them) => `<label class="field"><span>${nhan}</span>
+        <input name="${ten}" value="${esc(giaTri)}" ${them}><small class="sn-loi" data-loi="${ten}" role="alert"></small></label>`;
+      const dong = (b) => `<div class="kn-bac" data-kn-bac="1"><span>Mua từ</span>
+        <input data-o="mua_tu" inputmode="numeric" maxlength="3" value="${esc(b.mua_tu)}" aria-label="Mua từ mấy món"><span>món, giảm</span>
+        <input data-o="giam" inputmode="numeric" maxlength="2" value="${esc(b.giam)}" aria-label="Giảm bao nhiêu phần trăm"><span>%</span>
+        <button type="button" class="btn btn--sm btn--ghost" data-kn-bo="1" aria-label="Bỏ dòng này">✕</button></div>`;
+      const chonMon = v.san_pham.length > 0;
+      el.innerHTML = `
+        <form class="cong__form" novalidate>
+          <div class="sp-modal__dau"><div>
+            <h2 class="sp-modal__tieu-de">${ct ? "Sửa khuyến mãi" : "Tạo khuyến mãi"}</h2>
+            <p class="sp-modal__phu">Hết giờ kết thúc, AI tự thôi báo và đơn tự về giá thường.</p></div>
+            <button type="button" class="btn btn--sm btn--ghost sp-modal__dong" data-kn-dong="1" aria-label="Đóng">✕</button></div>
+          <div class="sp-modal__than">
+            <div class="sp-canh-bao sp-canh-bao--do" data-kn-bao="1" role="alert" hidden></div>
+            ${o("ten", "Tên chương trình *", v.ten, 'maxlength="80" data-sp-focus-dau="1" placeholder="Ví dụ: Ưu đãi Tết"')}
+            <div class="sp-luoi-2">
+              ${o("bat_dau", "Bắt đầu (giờ Việt Nam) *", bd, 'type="datetime-local"')}
+              ${o("ket_thuc", "Kết thúc (giờ Việt Nam) *", kt, 'type="datetime-local"')}
+            </div>
+            <div class="field"><span>Mức giảm *</span><div data-kn-cac-bac="1">${v.bac.map(dong).join("")}</div>
+              <div><button type="button" class="btn btn--sm" data-kn-dong-moi="1">+ Thêm mức</button></div>
+              <small class="sn-loi" data-loi="bac" role="alert"></small></div>
+            <div class="field"><span>Áp dụng cho</span>
+              <label class="kn-chon"><input type="radio" name="pham_vi" value="het" ${chonMon ? "" : "checked"}> Tất cả sản phẩm</label>
+              <label class="kn-chon"><input type="radio" name="pham_vi" value="chon" ${chonMon ? "checked" : ""}> Chỉ sản phẩm tôi chọn</label>
+              <div class="kn-mon" data-kn-mon="1" ${chonMon ? "" : "hidden"}>${sanPham.map((x) => `<label class="kn-chon">
+                <input type="checkbox" name="mon" value="${esc(x.ma)}" ${v.san_pham.includes(x.ma) ? "checked" : ""}> ${esc(x.ten)}</label>`).join("") || '<span class="hint">Chưa có sản phẩm nào.</span>'}</div>
+              <small class="sn-loi" data-loi="san_pham" role="alert"></small></div>
+            <p class="hint">Hệ thống đếm tổng số món được giảm trong một đơn. Nhiều chương trình trùng nhau thì lấy mức cao nhất, không cộng dồn.</p>
+          </div>
+          <div class="sp-modal__chan"><button type="submit" class="btn btn--sm btn--primary">Lưu</button></div>
+        </form>`;
+      const f = el.querySelector("form");
+      const cacBac = f.querySelector("[data-kn-cac-bac]");
+      let dangLuu = false, daXacNhan = "";
+      const baoO = (ten, chu) => { f.querySelector(`[data-loi="${ten}"]`).textContent = chu || ""; };
+      const dongLai = () => { if (!dangLuu) window.spDongModalLop(el, true); };
+      f.addEventListener("click", (e) => {
+        if (e.target.closest("[data-kn-dong]")) dongLai();
+        else if (e.target.closest("[data-kn-dong-moi]")) {
+          cacBac.insertAdjacentHTML("beforeend", dong({ mua_tu: "", giam: "" }));
+          cacBac.lastElementChild.querySelector("input").focus();
+        } else if (e.target.closest("[data-kn-bo]") && cacBac.children.length > 1) e.target.closest("[data-kn-bac]").remove();
+      });
+      f.addEventListener("change", (e) => {
+        if (e.target.name === "pham_vi") f.querySelector("[data-kn-mon]").hidden = f.elements.pham_vi.value !== "chon";
+      });
+      f.addEventListener("input", (e) => {
+        const o = e.target.closest("[data-kn-cac-bac]") ? "bac" : e.target.name;
+        if (f.querySelector(`[data-loi="${o}"]`)) baoO(o, "");
+      });
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (dangLuu) return;
+        const chon = f.elements.pham_vi.value === "chon";
+        const than = {
+          ten: f.elements.ten.value.trim(), bat: v.bat,
+          bat_dau: window.knTuO(f.elements.bat_dau.value), ket_thuc: window.knTuO(f.elements.ket_thuc.value),
+          san_pham: chon ? [...f.querySelectorAll('[name="mon"]:checked')].map((x) => x.value) : [],
+        };
+        const dongBac = [...cacBac.children].map((d) => ({
+          mua_tu: d.querySelector('[data-o="mua_tu"]').value, giam: d.querySelector('[data-o="giam"]').value }));
+        // Dòng để trống mức giảm là dòng chưa dùng tới, không phải lỗi.
+        const { loi, bac } = window.knKiemForm({ ...than, chon_mon: chon, bac: dongBac.filter((b, i) => !i || b.giam.trim()) });
+        const van = JSON.stringify(bac);
+        if (loi.giam_sau && daXacNhan !== van) { daXacNhan = van; loi.bac = loi.giam_sau; }
+        delete loi.giam_sau;
+        for (const k of ["ten", "bat_dau", "ket_thuc", "bac", "san_pham"]) baoO(k, loi[k]);
+        if (Object.keys(loi).length) return;
+        than.bac = bac;
+        if (ct) than.sua_luc = ct.sua_luc; // ai đó vừa sửa thì máy chủ từ chối, không ghi đè
+        dangLuu = true;
+        f.inert = true;
+        try {
+          await api(ct ? `/khuyen-mai-nha/${ct.id}` : "/khuyen-mai-nha", { method: ct ? "PUT" : "POST", body: JSON.stringify(than) });
+          dangLuu = false;
+          toast(`Đã lưu: ${than.ten}`);
+          dongLai();
+          await tai();
+        } catch (err) {
+          dangLuu = false;
+          f.inert = false;
+          const b = f.querySelector("[data-kn-bao]");
+          b.hidden = false;
+          b.textContent = Array.isArray(err.chi_tiet) ? "Có ô nhập chưa đúng. Hãy kiểm lại thời gian và mức giảm." : err.message;
+        }
+      });
+      window.spMoModalLop(el, { triggerEl: nutMo });
+    }
+
+    cho.addEventListener("click", async (e) => {
+      const nut = e.target.closest("button");
+      if (!nut) return;
+      const d = nut.dataset;
+      const x = ds?.find((c) => c.id === (nut.dataset.knSua || nut.dataset.knDoi || nut.dataset.knXoa));
+      if (d.knThem) moForm(null, nut);
+      else if (d.knTai) tai();
+      else if (d.knSua) moForm(x, nut);
+      else if (d.knDoi || d.knXoa) {
+        if (d.knXoa && !(await hoiHop({ tieu_de: `Xoá khuyến mãi «${x.ten}»?`, nut: "Xoá", nguy_hiem: true,
+          anh_huong: ["AI thôi báo chương trình này ngay.", "Đơn đã lên vẫn giữ giá đã giảm."] }))) return;
+        nut.disabled = true;
+        try {
+          const { ten, bat_dau, ket_thuc, bac, san_pham, sua_luc } = x;
+          await (d.knXoa ? api(`/khuyen-mai-nha/${x.id}`, { method: "DELETE" })
+            : api(`/khuyen-mai-nha/${x.id}`, { method: "PUT", body: JSON.stringify({ ten, bat_dau, ket_thuc, bac, san_pham, sua_luc, bat: !x.bat }) }));
+          toast(d.knXoa ? `Đã xoá: ${ten}` : `${x.bat ? "Đã tắt" : "Đã bật"}: ${ten}`);
+        } catch (err) { toast(err.message, true); }
+        await tai();
+      }
+    });
+    cho.addEventListener("tab:hien", tai);
+    tai();
   };
 })();

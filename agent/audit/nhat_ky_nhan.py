@@ -242,7 +242,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "cong_nen_tang.khai_loi": ("Chưa khai được tuyến nhận tin với cổng nền tảng", _V),
 
     # ---------------------------------------- sản phẩm, giá bán & khuyến mãi
-    "san_pham.tao": ("Tạo sản phẩm mới trên ERP", _N),
+    "san_pham.tao": ("Tạo sản phẩm mới", _N),
     "san_pham.cap_nhat": ("Cập nhật thông tin sản phẩm", _N),
     "san_pham.doi_trang_thai": ("Đổi trạng thái kinh doanh sản phẩm", _N),
     "san_pham.tai_anh": ("Tải ảnh đại diện sản phẩm", _N),
@@ -252,6 +252,8 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "gia_ban.cap_nhat_loi": ("Cập nhật giá bán sản phẩm gặp lỗi", _N),
     "khuyen_mai.tao": ("Tạo chương trình khuyến mãi", _N),
     "khuyen_mai.cap_nhat": ("Cập nhật chương trình khuyến mãi", _N),
+    "khuyen_mai.xoa": ("Xoá chương trình khuyến mãi", _N),
+    "khuyen_mai.doc_loi": ("Không đọc được khuyến mãi, AI tạm báo giá thường", _V),
     "khuyen_mai.doi_trang_thai": ("Đổi trạng thái chương trình khuyến mãi", _N),
 
     # ---------------------------------------- giao dịch thương mại B1-Lean (WP-PE-07a)

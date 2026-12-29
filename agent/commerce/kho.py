@@ -191,6 +191,18 @@ async def dong_bo_tu_danh_muc(san_pham: list[dict]) -> int:
     return them
 
 
+async def don_hang_mau(ma: list[str]) -> None:
+    """
+    Bỏ dòng tồn của hàng mẫu khi cửa hàng nhập món thật đầu tiên.
+
+    Chỉ bỏ dòng CHƯA từng có biến động: đã có thì đó là lịch sử thật, giữ lại.
+    """
+    chan_ghi_kho_legacy_single_sor("don_hang_mau")
+    await db.execute(
+        "DELETE FROM ton_kho t WHERE ma = ANY($1::text[]) "
+        "AND NOT EXISTS (SELECT 1 FROM kho_bien_dong b WHERE b.ma = t.ma)", ma)
+
+
 async def lay_tat_ca() -> dict[str, int]:
     """Số tồn sống của mọi mã, để chồng lên danh mục khi đọc."""
     rows = await db.fetch("SELECT ma, so_luong FROM ton_kho")

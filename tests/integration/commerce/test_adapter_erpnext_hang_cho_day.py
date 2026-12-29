@@ -11,7 +11,7 @@ khoẻ, nhật ký.
 
 Máy trạng thái cũ (`da_chot → cho_dong_bo → da_huy/cho_duyet`) là của chế độ
 ERP-là-sổ-cái; adapter không được rơi vào nó. Hàng chờ nằm ở MỘT cột riêng
-(`orders.erp_day_trang_thai`, migration 0085), tách khỏi trạng thái đơn.
+(`orders.erp_day_trang_thai`, migration 0086), tách khỏi trạng thái đơn.
 
 ERPNext ở đây là lớp GIẢ trong test (không mạng, không ERPNext thật): thứ được
 chứng minh là hàng chờ và nơi gọi, KHÔNG phải ERPNext thật nhận đúng payload.
@@ -181,7 +181,7 @@ def _cam_dung_nguon(monkeypatch) -> list[str]:
 
 # ====================================================================== 1. lược đồ
 
-def test_migration_0085_them_cot_hang_cho_va_khong_tu_xep_hang_don_cu(csdl_kiem_thu):
+def test_migration_0086_them_cot_hang_cho_va_khong_tu_xep_hang_don_cu(csdl_kiem_thu):
     import asyncpg
 
     async def kich_ban():

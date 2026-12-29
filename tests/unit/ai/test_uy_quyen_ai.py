@@ -25,7 +25,7 @@ from agent.ai_agent import tools, uy_quyen
 
 SP = {"ma": "SP1", "ten": "Kem dưỡng ẩm Aurora", "gia": 100000, "ton_kho": 50}
 DON = {
-    "khach_da_xac_nhan": True, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
+    "khach_da_xac_nhan": True, "tong_da_bao": SP["gia"] * 2, "khach_ten": "Chị Lan", "khach_sdt": "0912345678",
     "khach_dia_chi": "12 Lê Lợi, Phường Bến Thành, TP Hồ Chí Minh",
     "items": [{"ten_san_pham": SP["ten"], "so_luong": 2}],
 }
@@ -265,6 +265,16 @@ def test_goi_y_van_kiem_du_dieu_kien_truoc_khi_de_xuat(monkeypatch, len_don):
     monkeypatch.setitem(runtime.STATE, "mode", "assist")
     kq = chay(tools.run_tool("tao_don_hang", {**DON, "khach_da_xac_nhan": False}, uuid.uuid4()))
     assert kq["tao_duoc"] is False and not kq.get("da_de_xuat")
+    assert len_don["de_xuat"] == []
+
+
+@pytest.mark.parametrize("so", [None, 0, -1, "200000", True])
+def test_ai_khong_ghi_tong_da_bao_thi_khong_len_don(monkeypatch, len_don, so):
+    """Thiếu số đã báo mà vẫn lên đơn thì chốt "giá đổi phải hỏi lại" coi như không có."""
+    monkeypatch.setitem(runtime.STATE, "mode", "assist")
+    don = {k: v for k, v in DON.items() if k != "tong_da_bao"} | ({} if so is None else {"tong_da_bao": so})
+    kq = chay(tools.run_tool("tao_don_hang", don, uuid.uuid4()))
+    assert kq["tao_duoc"] is False and kq["tong_tien_dung"] == 200000
     assert len_don["de_xuat"] == []
 
 

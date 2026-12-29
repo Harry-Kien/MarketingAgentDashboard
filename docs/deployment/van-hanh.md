@@ -206,7 +206,8 @@ diễn tập đầu tiên trong dự án này cho 41/42 bảng — thiếu đún
 tức toàn bộ kho tri thức RAG. Không đếm thì không ai biết.
 
 Bản tệp (`tep-*.tar.gz`, mã hoá thành `.cskh` khi có `SAO_LUU_MAT_KHAU`)
-gói `data/products`, `data/uploads` và `data/media` — media khách gửi giữ
+gói `data/catalog.json` (sản phẩm shop tự nhập), `data/products`,
+`data/uploads` và `data/media` — media khách gửi giữ
 180 ngày nên có thể lên tới vài GB. Gói ghi thẳng ra đĩa theo luồng, không
 dựng trong RAM; bản rõ tạm thời bị xoá ngay sau khi mã hoá. Thư mục sao lưu
 giữ `SAO_LUU_GIU_LAI` bản mỗi loại, nên dung lượng cần ≈ số bản × cỡ

@@ -243,6 +243,35 @@ def test_phat_lai_dung_su_kien_cu_khong_doi_gi_khong_bao_khach_lan_hai(csdl_kiem
 
 # ------------------------------------------------------------------ (c) vận đơn đã huỷ / đã hoàn không bị mở lại
 
+def test_su_kien_cua_van_don_khac_khong_duoc_ap_len_don(csdl_kiem_thu, bi_mat):
+    """
+    Webhook tìm đơn theo mã vận đơn, không thấy thì lui về MÃ ĐƠN. Vận đơn cũ
+    đã huỷ rồi tạo lại thì hãng vẫn có thể phát sự kiện của kiện cũ kèm đúng
+    mã đơn ấy — áp vào là đổi trạng thái theo một kiện hàng KHÁC (báo khách
+    «đã giao» khi kiện thật còn trên đường). Đơn thương mại đã có chốt này
+    (`_xu_ly_webhook_don_thuong_mai`); đơn luồng cũ thì chưa.
+    """
+    async def kich_ban():
+        async with _csdl(csdl_kiem_thu):
+            don = await _tao_don_cu(ma_van_don="GHN-KIEN-MOI")
+            await _wh(don, "delivering", _gio(1))
+            truoc = await _anh_chup(don)
+            assert truoc["trang_thai_giao_hang"] == "delivering"
+
+            for status in ("delivered", "cancel", "return"):
+                kq = await _wh(don, status, _gio(3), ma_van_don="GHN-KIEN-CU")
+                sau = await _anh_chup(don)
+                assert kq.get("ignored") is True and kq.get("ly_do") == "waybill_mismatch", kq
+                assert sau == truoc, f"sự kiện {status!r} của kiện khác vẫn để lại dấu: {sau}"
+            # Chuyện này phải có dấu vết để tra, không được im.
+            assert await _mot_o(
+                "SELECT count(*) FROM events WHERE kind = 'shipping.webhook_ignored' "
+                "AND detail->>'ma_don' = $1 AND detail->>'ly_do' = 'waybill_mismatch'",
+                don["ma_don"]) == 3
+
+    _chay(kich_ban())
+
+
 @pytest.mark.parametrize("gio_tre", [None, _gio(5)], ids=["khong_kem_gio", "gio_moi_hon"])
 def test_van_don_da_huy_khong_bi_su_kien_giao_do_mo_lai(csdl_kiem_thu, bi_mat, gio_tre):
     async def kich_ban():

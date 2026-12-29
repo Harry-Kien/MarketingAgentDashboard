@@ -539,7 +539,7 @@ class Cong:
                 dung_tich=sp.dung_tich or ban_ghi.get("dung_tich", ""),
                 gia=g.gia_ban,
                 ton_kho=t.ban_duoc,
-                duoc_gioi_thieu=ma_noi_bo in ho_so,
+                duoc_gioi_thieu=ho_so_tu_van.du_tu_van(ho_so.get(ma_noi_bo, {})),
             )
             if ten_nguon == "erpnext":
                 ban_ghi["nguon_thuong_mai"] = "erpnext"

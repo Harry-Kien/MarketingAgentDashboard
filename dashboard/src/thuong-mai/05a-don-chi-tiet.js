@@ -129,7 +129,8 @@ function dhVeTabTongQuan(ct) {
     ? `<table class="dh-items-tbl">
         <thead><tr><th>Sản phẩm</th><th>SL</th><th>Thành tiền</th></tr></thead>
         <tbody>${items.map((it) => `<tr>
-          <td>${esc(it.ten || it.ma || "Sản phẩm")}${it.ma ? `<span class="dh-sub">${esc(it.ma)} · ${vnd(it.don_gia)}</span>` : ""}</td>
+          <td>${esc(it.ten || it.ma || "Sản phẩm")}${it.ma ? `<span class="dh-sub">${esc(it.ma)} · ${vnd(it.don_gia)}</span>` : ""}${it.khuyen_mai
+            ? `<span class="dh-sub kn-ly-do">Giảm ${esc(it.giam_phan_tram)}% «${esc(it.khuyen_mai)}», giá gốc ${vnd(it.gia_goc)}</span>` : ""}</td>
           <td>&times;${Number(it.so_luong || 1)}</td>
           <td>${vnd(it.thanh_tien)}</td>
         </tr>`).join("")}</tbody>

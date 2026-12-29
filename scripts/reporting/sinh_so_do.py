@@ -52,7 +52,7 @@ NHOM = {
                   "hoi_thoai_nhan", "hoi_thoai_ghi_chu", "tra_loi_nhanh", "csat",
                   "quy_tac_tu_dong", "quy_tac_lan_chay", "tin_tu_dong",
                   "tin_tu_dong_lan_gui"],
-    "Bán hàng": ["orders", "ton_kho", "kho_bien_dong", "shipping_waybill_requests", "shipping_events"],
+    "Bán hàng": ["orders", "khuyen_mai_nha", "ton_kho", "kho_bien_dong", "shipping_waybill_requests", "shipping_events"],
     # Đơn hàng bền vững và kho B1-Lean (0079–0080). Tách khỏi "Bán hàng" vì
     # đây là sổ LỆNH và bằng chứng đối soát với ERPNext, không phải số liệu
     # bán hàng: gộp chung thì ERD nhóm ấy có 13 hộp và không ai đọc nổi.

@@ -201,3 +201,33 @@ def test_co_gui_giao_dien_doc_cung_dieu_kien_voi_chot():
     assert "chot_phi_van_chuyen.co_ngoai_le_phi_thu_cong(" in than
     assert "chot_phi_van_chuyen.cho_phep_nhap_phi_thu_cong(" in than
     assert "duoc_phep(" not in than
+
+
+def test_cau_hinh_van_chuyen_doc_hong_thi_chot_dong_chu_khong_coi_nhu_chua_co_hang(monkeypatch):
+    """
+    Bộ đọc THẬT của phân hệ vận chuyển, không phải bộ giả ở trên.
+
+    `cau_hinh_van_chuyen_hien_tai` đồng bộ cấu hình với `nem_loi=False` (nó phục
+    vụ form — form không được nổ). Nên khi dòng SHIPPING_PROVIDER trong CSDL
+    không giải mã được, nó trả «chưa kích hoạt hãng» và chốt phí hiểu là «không
+    có gì để đối chiếu» — tức là phí tự khai đi qua đúng lúc cấu hình hỏng.
+    Chốt phải đóng: không đọc được cấu hình thì 503, không phải cho qua.
+    """
+    from agent import cau_hinh_dong
+    from agent.shipping import service as van_chuyen
+
+    async def _khong_dong_bo(**_: Any) -> None:
+        return None
+
+    monkeypatch.setattr(cau_hinh_dong, "dong_bo", _khong_dong_bo)
+    monkeypatch.setattr(van_chuyen, "hang_van_chuyen_dang_su_dung", lambda: None)
+    monkeypatch.setattr(cau_hinh_dong, "_loi_doc", {"SHIPPING_PROVIDER": "không giải mã được"})
+    monkeypatch.setattr(chot, "_HAM_DOC_CAU_HINH", van_chuyen._doc_cau_hinh_cho_chot_phi)
+
+    with pytest.raises(LoiNghiepVuThuongMai) as loi:
+        _kiem()
+    assert (loi.value.ma_http, loi.value.ma_loi) == (503, chot.MA_KHONG_DOI_CHIEU_DUOC)
+
+    # Cấu hình đọc được và thật sự chưa có hãng: vẫn cho nhập tay như cũ.
+    monkeypatch.setattr(cau_hinh_dong, "_loi_doc", {})
+    assert _kiem() is None

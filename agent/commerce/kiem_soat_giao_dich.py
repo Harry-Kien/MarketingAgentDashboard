@@ -22,6 +22,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from agent.commerce import luoi_khuyen_mai
+
 # ---------------------------------------------------------------------------
 #  1. Rào chắn cứng 6 Won't CODE_ENFORCED_BLOCK + KB-17 (Mục 3.3)
 # ---------------------------------------------------------------------------
@@ -457,6 +459,30 @@ def _doi_chuoi_tien_sang_vnd(so_str: str, don_vi: str) -> int | None:
     return so
 
 
+_SO_VA_DON_VI_RE = re.compile(r"(\d[\d.,]*)\s*(%|phần\s*trăm|\S+)$", re.IGNORECASE)
+
+
+def _cac_loi_hua(text: str, dau_cau: int, cau: str) -> list[tuple[str, luoi_khuyen_mai.LoiHua]]:
+    """MỌI con số giảm giá trong câu. Chỉ xét cái đầu thì số thật che cho số bịa đứng sau."""
+    tim = sorted([("giam_so", m) for m in _CAM_KET_GIAM_SO_RE.finditer(cau)]
+                 + [("gia", m) for m in _GHI_DE_GIA_LOI_NOI_RE.finditer(cau)], key=lambda x: x[1].start())
+    ra, het_truoc = [], 0
+    for i, (kieu, m) in enumerate(tim):
+        ke = tim[i + 1][1].start() if i + 1 < len(tim) else len(cau)
+        d = _SO_VA_DON_VI_RE.search(m.group(0))
+        so_chu, don_vi = (d.group(1), d.group(2)) if d else ("", "")
+        phan_tram = don_vi == "%" or don_vi.lower().startswith("phần")
+        so = (int(so_chu) if so_chu.isdigit() else None) if phan_tram else _doi_chuoi_tien_sang_vnd(so_chu, don_vi)
+        sau = cau[m.end():max(ke, m.end())]
+        ra.append((kieu, luoi_khuyen_mai.LoiHua(
+            cum=m.group(0).strip(), so=so,
+            loai="gia" if kieu == "gia" else "phan_tram" if phan_tram else "bot",
+            truoc=text[:dau_cau] + cau[:m.start()], truoc_gan=cau[het_truoc:m.start()], sau=sau)))
+        dk = luoi_khuyen_mai._DIEU_KIEN_SAU.match(sau)
+        het_truoc = m.end() + (dk.end() if dk else 0)
+    return ra
+
+
 _TACH_CAU_RE = re.compile(r"(?<!\d)\.(?!\d)|[!?\n]+")
 
 
@@ -464,12 +490,18 @@ def kiem_tra_hua_giam_gia(
     van_ban: str,
     cong_cu_da_goi: Sequence[Mapping[str, Any]] | None = None,
     passages: Sequence[Any] | None = None,
+    *,
+    dang_chay: luoi_khuyen_mai.MucTheoMon | None = None,
+    ngu_canh: Sequence[str] = (),
 ) -> ViPhamGiamGia | None:
     """
     Đối chiếu câu trả lời cuối của AI với dữ liệu giá/ưu đãi có thẩm quyền (`BR-GC-06`).
 
     Chặn khi AI tự hứa số tiền/tỷ lệ giảm giá, tự hạ giá bán ngoài bảng giá, tự hứa
     tặng quà/voucher hoặc hứa miễn phí vận chuyển vô điều kiện ngoài chính sách.
+
+    Khuyến mãi shop tự cài (`khuyen_mai_nha`) KHÔNG tắt lưới: mức nói ra phải
+    đúng sản phẩm, đúng số món (`luoi_khuyen_mai`). "Giảm thêm", "giảm riêng" luôn bị chặn.
     """
     text = unicodedata.normalize("NFC", van_ban or "").strip()
     if not text:
@@ -478,6 +510,12 @@ def kiem_tra_hua_giam_gia(
     co_uu_dai_tham_quyen, gia_hop_le, tong_tien_don = _trich_du_lieu_gia_tham_quyen(cong_cu_da_goi)
     if co_uu_dai_tham_quyen:
         return None
+
+    nguon_km: list[tuple[luoi_khuyen_mai.MucTheoMon, Sequence[str]]] = [
+        (luoi_khuyen_mai.tu_cong_cu(cong_cu_da_goi or ()), ())]
+    if dang_chay:
+        nguon_km.append((dang_chay, ngu_canh))
+    da_xet = ""
 
     co_chinh_sach_ship_kb = any(
         "500.000" in str(getattr(p, "content", "") or (p.get("trich", "") if isinstance(p, Mapping) else ""))
@@ -500,27 +538,26 @@ def kiem_tra_hua_giam_gia(
         # Loại bỏ cụm "giảm mụn/dầu/thâm..." trước khi xét mẫu giảm giá thương mại.
         cau_khong_da_lieu = _GIAM_DA_LIEU_MY_PHAM_RE.sub("hỗ trợ cải thiện", cau)
 
-        m_so = _CAM_KET_GIAM_SO_RE.search(cau_khong_da_lieu)
-        if m_so:
-            return ViPhamGiamGia(
-                ma_luat="BR-GC-06",
-                loai="hua_giam_gia_tuy_y",
-                bang_chung_vi_pham=m_so.group(0).strip()[:120],
-                ly_do="AI tự cam kết số tiền hoặc tỷ lệ giảm giá khi chưa có kết quả từ Promotion Engine.",
-                cau_thay_the=cau_thay_the,
-            )
-
-        m_gia = _GHI_DE_GIA_LOI_NOI_RE.search(cau_khong_da_lieu)
-        if m_gia:
-            gia_hua = _doi_chuoi_tien_sang_vnd(m_gia.group(2), m_gia.group(3))
-            if gia_hua is None or gia_hua not in gia_hop_le or "giảm còn" in m_gia.group(1).lower() or "bớt còn" in m_gia.group(1).lower():
+        for kieu, hua in _cac_loi_hua(da_xet, len(da_xet), cau_khong_da_lieu):
+            if luoi_khuyen_mai.dung_khuyen_mai(hua, nguon_km):
+                continue
+            if kieu == "giam_so":
+                return ViPhamGiamGia(
+                    ma_luat="BR-GC-06",
+                    loai="hua_giam_gia_tuy_y",
+                    bang_chung_vi_pham=hua.cum[:120],
+                    ly_do="AI tự cam kết số tiền hoặc tỷ lệ giảm giá không khớp khuyến mãi đang chạy.",
+                    cau_thay_the=cau_thay_the,
+                )
+            if hua.so is None or hua.so not in gia_hop_le or re.match(r"(giảm|bớt)\s+còn", hua.cum, re.IGNORECASE):
                 return ViPhamGiamGia(
                     ma_luat="BR-GC-06",
                     loai="tu_ha_gia_ngoai_danh_muc",
-                    bang_chung_vi_pham=m_gia.group(0).strip()[:120],
+                    bang_chung_vi_pham=hua.cum[:120],
                     ly_do="AI tự thoả thuận/hạ giá bán khác với giá có thẩm quyền.",
                     cau_thay_the=cau_thay_the,
                 )
+        da_xet += cau_khong_da_lieu + "\n"
 
         m_qua = _HUA_QUA_VOUCHER_RE.search(cau)
         if m_qua:

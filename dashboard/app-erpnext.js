@@ -30994,9 +30994,9 @@ document.addEventListener("click", async (e) => {
       return {
         nhom: "chua_noi_erp",
         chuaNoiErp: true,
-        tieuDe: "Quản lý sản phẩm và khuyến mãi cần kết nối ERPNext",
-        thongDiep: "Cửa hàng đang dùng danh mục nội bộ nên chưa thêm, sửa sản phẩm hay tạo khuyến mãi tại đây được. "
-          + "Hàng đang bán và tồn kho vẫn xem được ở màn Kho.",
+        tieuDe: "Tạo khuyến mãi cần kết nối ERPNext",
+        thongDiep: "Cửa hàng đang dùng danh mục nội bộ nên chưa tạo khuyến mãi tại đây được. "
+          + "Sản phẩm vẫn thêm, sửa ở tab Sản phẩm; tồn kho xem ở màn Kho.",
         huongDan: "Muốn quản lý tại đây: nối ERPNext ở Cài đặt & Quản trị → Cấu hình chung → Kết nối & Tích hợp → "
           + "Tích hợp hệ thống ngoài. Thẻ ERPNext ở đó ghi rõ việc còn lại để ERPNext thành nguồn dữ liệu.",
         choPhepGhi: false,

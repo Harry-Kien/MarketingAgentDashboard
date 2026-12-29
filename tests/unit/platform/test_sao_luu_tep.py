@@ -42,6 +42,17 @@ def test_goi_ca_products_va_uploads(tmp_path, monkeypatch):
     assert "products/SP1/img.jpg" in ten and "uploads/x.png" in ten
 
 
+def test_goi_ca_danh_muc_san_pham(tmp_path, monkeypatch):
+    """Chủ shop tự nhập hàng trên dashboard: tên, giá, thành phần chỉ nằm ở tệp
+    này, CSDL không giữ. Không gói là máy hỏng thì phải gõ lại từng món."""
+    sao_luu = _du_lieu_gia(tmp_path, monkeypatch)
+    monkeypatch.setattr(sao_luu.settings, "sao_luu_mat_khau", "")
+    (sao_luu.ROOT / "data" / "catalog.json").write_text('{"san_pham": []}', encoding="utf-8")
+    ok, ghi = sao_luu.sao_luu_tep(tmp_path / "out" / "tep-3.tar.gz")
+    assert ok and "catalog.json" in ghi
+    assert "catalog.json" in _ten((tmp_path / "out" / "tep-3.tar.gz").read_bytes())
+
+
 def test_co_mat_khau_thi_ma_hoa(tmp_path, monkeypatch):
     from scripts.deployment import goi_ma_hoa
 

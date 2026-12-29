@@ -265,7 +265,7 @@ def test_01_migration_0076_tren_du_lieu_hien_co_va_idempotent(csdl_kiem_thu: str
                 "SELECT jsonb_agg(to_jsonb(o) ORDER BY o.ma_don)::text FROM orders o"
             )
             # `apply_all` ở trên chạy CẢ các migration sau 0076. Migration về sau được
-            # phép THÊM cột vào `orders` (0085 thêm hàng chờ đẩy ERP), nên so nguyên
+            # phép THÊM cột vào `orders` (0086 thêm hàng chờ đẩy ERP), nên so nguyên
             # chuỗi JSON là đỏ mỗi lần có cột mới dù không dòng dữ liệu nào bị đổi.
             # Điều test này canh vẫn giữ nguyên, và chặt hơn: cột CŨ không đổi một
             # giá trị nào; cột MỚI không được tự điền cho đơn có sẵn (không backfill).

@@ -20,6 +20,21 @@ def doc_tu_tep(duong_that=CATALOG_PATH, duong_mau=CATALOG_MAU) -> dict:
     return json.loads(duong_dan.read_text(encoding="utf-8"))
 
 
+def dung_erp_ngoai() -> bool:
+    """
+    Tồn và giá có đang do một ERP NGOÀI (ERPNext, Odoo) giữ không.
+
+    Chế độ `tep` thì không: cổng `tep` đáp bằng `ton_kho` TĨNH trong tệp danh
+    mục, còn số sống nằm ở bảng `ton_kho` — nên ở chế độ ấy không lối tạo đơn
+    nào được hỏi tồn qua cổng, mà để `kho.giu_hang` (khoá dòng) quyết.
+
+    MỘT chỗ hỏi cho cả lối AI lẫn lối thủ công. Trước bản này chỉ lối thủ
+    công biết bỏ cổng: AI vừa tư vấn "còn hàng" bằng số CSDL thì chính công
+    cụ lên đơn của nó báo "hết hàng" bằng số trong tệp.
+    """
+    return (settings.erp_loai or "tep").strip().lower() != "tep"
+
+
 async def lay_song(*, doc_du_phong=doc_tu_tep) -> dict:
     """
     Danh mục kèm TỒN KHO SỐNG từ bảng `ton_kho`.
@@ -62,7 +77,7 @@ async def lay_song(*, doc_du_phong=doc_tu_tep) -> dict:
     # giữ chỗ tạm (thiết kế mục 7.2). Chồng nó lên là xoá mất số vừa lấy về
     # từ ERP — và lỗi đó không nổ, nó LỆCH: agent tư vấn bằng số nội bộ rồi
     # chốt đơn bằng số ERP, nên khách xác nhận xong mới bị báo hết hàng.
-    if (settings.erp_loai or "tep").strip().lower() != "tep":
+    if dung_erp_ngoai():
         return data
 
     try:

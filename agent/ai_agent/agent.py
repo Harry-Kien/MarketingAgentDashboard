@@ -29,6 +29,7 @@ from agent.tri_thuc import rag
 from agent.ky_nang import goi as goi_ky_nang_mod
 from agent.ky_nang import kho_ky_nang
 from agent.ai_agent import agent_ho_so
+from agent.commerce import khuyen_mai_nha
 from agent.customers import ho_so_khach
 from agent.ai_agent.playground import phong_thu
 from agent.security import che_du_lieu
@@ -698,7 +699,11 @@ async def _tra_tai_lieu_dau_luot(conv: dict[str, Any] | None, cau_gui: str) -> l
         if rag_account_id is not None
         else await rag.retrieve(cau_gui, k=5)
     )
-    return passages
+    # Đứng ĐẦU: tài liệu khuyến mãi cũ trong kho tri thức không được lấn chương
+    # trình đang chạy thật.
+    dang_chay: list[rag.Passage] = []
+    _nhap_doan_tu_tra({"doan": await khuyen_mai_nha.doan_cho_cau_hoi(cau_gui)}, dang_chay)
+    return dang_chay + passages
 
 
 async def _ghep_ho_so_khach(
@@ -1269,6 +1274,12 @@ async def _rao_thuong_mai(
 
     bi_chan_thuong_mai = False
     vp_giam = kiem_soat_giao_dich.kiem_tra_hua_giam_gia(final_text, v.cong_cu_da_goi, passages)
+    if vp_giam is not None:
+        # Chỉ đọc CSDL khi có câu nghi vấn. Lượt sau khách hỏi "2 cái thì sao" AI
+        # trả lời theo lượt trước mà không tra lại, nên đối chiếu thêm mức đang chạy.
+        vp_giam = kiem_soat_giao_dich.kiem_tra_hua_giam_gia(
+            final_text, v.cong_cu_da_goi, passages,
+            phan_tram_dang_chay=await khuyen_mai_nha.phan_tram_dang_chay())
     if vp_giam is not None:
         bi_chan_thuong_mai = True
         final_text = vp_giam.cau_thay_the

@@ -228,3 +228,14 @@ def test_muc_khong_su_dung_chan_de_xuat(context, monkeypatch):
     assert kq["can_chuyen_nhan_vien"]
     proposal.assert_not_awaited()
     chan.assert_awaited_once()
+
+
+@pytest.mark.parametrize("co_km", [False, True])
+def test_don_co_khuyen_mai_thi_nhac_nguoi_duyet_tinh_lai_muc_giam(context, co_km):
+    """Mua 2 giảm 10%, bớt còn 1 thì mức giảm đổi. Người duyệt phải được nhắc."""
+    cid, order, args, proposal, _ = context
+    if co_km:
+        order["items"][0].update(khuyen_mai="Ưu đãi Tết", giam_phan_tram=10, gia_goc=110)
+    asyncio.run(service.de_xuat_sua_don(args, cid))
+    rui_ro = proposal.call_args.kwargs["can_cu"]["rui_ro"]
+    assert any("Ưu đãi Tết" in r for r in rui_ro) is co_km

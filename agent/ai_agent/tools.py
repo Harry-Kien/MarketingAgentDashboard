@@ -17,7 +17,7 @@ from uuid import UUID
 from agent import db
 from agent.config import ROOT, settings  # noqa: F401 -- điểm vá cấu hình tương thích
 from agent.operations import cong_viec
-from agent.commerce import danh_muc, kho
+from agent.commerce import danh_muc, kho, khuyen_mai_nha
 from agent.commerce.anh_san_pham import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
     ANH_DIR,
     _anh_san_pham,
@@ -1032,7 +1032,8 @@ async def _tim_kien_thuc(args: dict, *, account_id=None) -> dict:
         if account_id is not None
         else await rag.retrieve(cau_hoi, k=TIM_K)
     )
-    if not passages:
+    doan_km = await khuyen_mai_nha.doan_cho_cau_hoi(cau_hoi)
+    if not passages and not doan_km:
         # Nói rõ phải làm gì tiếp. Trả về một dict rỗng thì model tự bịa
         # ra đường đi, và đường nó hay chọn là đoán bừa.
         return {
@@ -1046,7 +1047,7 @@ async def _tim_kien_thuc(args: dict, *, account_id=None) -> dict:
         }
     return {
         "tim_thay": True,
-        "doan": [
+        "doan": doan_km + [
             {
                 "tai_lieu": p.doc_title,
                 "phien_ban": p.version,
@@ -1079,6 +1080,8 @@ async def _tra_cuu_san_pham(args: dict, products: list[dict]) -> dict:
     if best is not None:
         out = {"tim_thay": True, **best}
         out["con_hang"] = (best.get("ton_kho") or 0) > 0
+        if km := khuyen_mai_nha.cho_san_pham(best, await khuyen_mai_nha.dang_chay_de_tu_van()):
+            out["khuyen_mai"] = km
 
         # HẠN DÙNG — chỉ thêm khi BIẾT CHẮC.
         #
@@ -1230,9 +1233,13 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
         }
 
     con_hang = [h for h in du_can_cu if (h.get("ton_kho") or 0) > 0]
+    ds_km = await khuyen_mai_nha.dang_chay_de_tu_van()
     ket_qua = {
         "so_luong": len(du_can_cu),
-        "san_pham": [_tom_tat(h) for h in (con_hang or du_can_cu)[:6]],
+        "san_pham": [
+            {**_tom_tat(h), **({"khuyen_mai": km} if (km := khuyen_mai_nha.cho_san_pham(h, ds_km)) else {})}
+            for h in (con_hang or du_can_cu)[:6]
+        ],
         "het_hang": [
             h.get("ten") for h in du_can_cu if (h.get("ton_kho") or 0) == 0
         ],
@@ -1452,6 +1459,19 @@ def _tu_choi_vi_ton_kho(loi_ton: str | None, sp: dict, ton: int | None, sl: int)
     return None
 
 
+async def _tru_khuyen_mai(lines: list[dict]) -> tuple[list[dict], dict | None]:
+    """Đọc hỏng thì dừng: vừa báo giảm 10% mà chốt nguyên giá là thu quá tiền của khách."""
+    try:
+        return khuyen_mai_nha.ap_dung(lines, await khuyen_mai_nha.dang_chay()), None
+    except Exception as exc:  # noqa: BLE001
+        await db.log_event("khuyen_mai.doc_loi", loi=f"{type(exc).__name__}: {exc}"[:200])
+        return lines, {
+            "tao_duoc": False, "can_chuyen_nhan_vien": True,
+            "ly_do": "Chưa kiểm được khuyến mãi nên chưa tính được đúng tổng tiền. Đơn CHƯA được "
+                     "tạo. Báo khách chờ một chút và chuyển cho nhân viên.",
+        }
+
+
 async def _chot_uy_quyen_truoc_khi_luu(
     quyet: uy_quyen.QuyetDinh | None, ep_da_chot: bool, nguoi_phe_duyet: str | None,
     conversation_id: Any,
@@ -1625,7 +1645,7 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
 
     # --- Chốt 3: giá và tồn kho lấy từ DANH MỤC, không lấy từ model ---
     la_erp_ngoai = thao_tac_don.dung_erp_ngoai()
-    lines, tong = [], 0
+    lines: list[dict] = []
     for it in items_in:
         sp, ung_vien = chon_san_pham(it.get("ten_san_pham", ""), products)
         if ung_vien:
@@ -1682,12 +1702,17 @@ async def _tao_don_hang(args: dict, products: list[dict], conversation_id,
             if som is not None:
                 return som
 
-        thanh_tien = int(sp["gia"]) * sl          # giá LUÔN từ danh mục
-        tong += thanh_tien
+        # Giá LUÔN từ danh mục.
         lines.append({
             "ma": sp["ma"], "ten": sp["ten"],
-            "don_gia": int(sp["gia"]), "so_luong": sl, "thanh_tien": thanh_tien,
+            "don_gia": int(sp["gia"]), "so_luong": sl, "thanh_tien": int(sp["gia"]) * sl,
         })
+
+    # Trừ khuyến mãi TRƯỚC mọi phép so tổng tiền và ngưỡng duyệt bên dưới.
+    lines, som = await _tru_khuyen_mai(lines)
+    if som is not None:
+        return som
+    tong = sum(ln["thanh_tien"] for ln in lines)
 
     # pyrefly: ignore[unnecessary-type-conversion]
     if tong_phai_bang is not None and tong != int(tong_phai_bang):

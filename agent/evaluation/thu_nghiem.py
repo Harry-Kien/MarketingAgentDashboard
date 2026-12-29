@@ -26,6 +26,7 @@ liệu `tzdata` mà Windows không có sẵn, nên import module là ném
 from __future__ import annotations
 
 import secrets
+from collections.abc import Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
@@ -66,7 +67,9 @@ async def mo_phong(ten: str, args: dict, products: list[dict]) -> dict:
     thật) vì đó chính là hành vi người ta muốn thử. Chỉ bước GHI bị bỏ.
     """
     if ten == "tao_don_hang":
-        return _mo_phong_don_hang(args, products)
+        from agent.commerce import khuyen_mai_nha
+
+        return _mo_phong_don_hang(args, products, await khuyen_mai_nha.dang_chay_de_tu_van())
     if ten in ("xin_huy_don", "xin_doi_tra"):
         return {
             "thu_nghiem": True, "da_ghi_nhan": True, "ma_don": str(args.get("ma_don") or ""),
@@ -95,7 +98,7 @@ async def mo_phong(ten: str, args: dict, products: list[dict]) -> dict:
     }
 
 
-def _mo_phong_don_hang(args: dict, products: list[dict]) -> dict:
+def _mo_phong_don_hang(args: dict, products: list[dict], khuyen_mai: Sequence[dict] = ()) -> dict:
     if not args.get("khach_da_xac_nhan"):
         return {"thu_nghiem": True, "tao_duoc": False,
                 "ly_do": "Khách chưa xác nhận. Hãy tóm tắt đơn đầy đủ rồi hỏi "
@@ -126,13 +129,14 @@ def _mo_phong_don_hang(args: dict, products: list[dict]) -> dict:
     # món và đọc số lượng, không chép lại luật: bản chép từng lệch đúng ở chỗ
     # đáng thử nhất — tên khớp hai món thì phòng thử lấy món đầu và báo "đã
     # chốt", còn ngoài đời agent hỏi lại; số lượng lạ thì phòng thử nổ.
+    from agent.commerce.khuyen_mai_nha import ap_dung
     from agent.commerce.tim_san_pham import (
         chon_san_pham,
         so_luong_dat,
         ung_vien_cho_model,
     )
 
-    dong, tong = [], 0
+    dong: list[dict] = []
     for it in items:
         q = str(it.get("ten_san_pham") or it.get("ma") or "")
         sp, ung_vien = chon_san_pham(q, products)
@@ -175,8 +179,10 @@ def _mo_phong_don_hang(args: dict, products: list[dict]) -> dict:
                                    "nhưng đọc số trong danh mục chứ không hỏi ERP."}
 
         gia = int(sp.get("gia") or 0)
-        dong.append({"ma": sp["ma"], "ten": sp["ten"], "so_luong": sl, "gia": gia})
-        tong += gia * sl
+        dong.append({"ma": sp["ma"], "ten": sp["ten"], "so_luong": sl, "gia": gia,
+                     "don_gia": gia, "thanh_tien": gia * sl})
+    dong = ap_dung(dong, khuyen_mai)
+    tong = sum(d["thanh_tien"] for d in dong)
 
     # Chốt ngưỡng duyệt phải giống bản thật (tools.py chốt 5). Bỏ nó thì
     # phòng thử luôn báo "đã chốt", và người vận hành không bao giờ nhìn

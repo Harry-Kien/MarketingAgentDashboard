@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -457,6 +457,43 @@ def _doi_chuoi_tien_sang_vnd(so_str: str, don_vi: str) -> int | None:
     return so
 
 
+def _muc_khuyen_mai_duoc_noi(
+    cong_cu_da_goi: Sequence[Mapping[str, Any]] | None,
+) -> tuple[set[int], set[int]]:
+    """(phần trăm, số tiền) khuyến mãi mà công cụ đã trả trong lượt này."""
+    pt: set[int] = set()
+    tien: set[int] = set()
+
+    def _quet(x: Any) -> None:
+        if isinstance(x, Mapping):
+            if isinstance(x.get("giam_phan_tram"), int):
+                pt.add(x["giam_phan_tram"])
+                # Dòng đơn mang `don_gia` đã giảm, bậc khuyến mãi mang hai khoá kia.
+                tien.update(int(x[k]) for k in ("gia_moi_mon_sau_giam", "tiet_kiem_moi_mon", "don_gia", "thanh_tien")
+                            if isinstance(x.get(k), int))
+            for con in x.values():
+                _quet(con)
+        elif isinstance(x, (list, tuple)):
+            for con in x:
+                _quet(con)
+
+    for cc in cong_cu_da_goi or ():
+        _quet(cc.get("ket_qua"))
+    return pt, tien
+
+
+_SO_VA_DON_VI_RE = re.compile(r"(\d[\d.,]*)\s*(%|phần\s*trăm|\S+)$", re.IGNORECASE)
+
+
+def _dung_muc_khuyen_mai(cum: str, pt: set[int], tien: set[int]) -> bool:
+    m = _SO_VA_DON_VI_RE.search(cum)
+    if m is None:
+        return False
+    if m.group(2) == "%" or m.group(2).lower().startswith("phần"):
+        return m.group(1).isdigit() and int(m.group(1)) in pt
+    return _doi_chuoi_tien_sang_vnd(m.group(1), m.group(2)) in tien
+
+
 _TACH_CAU_RE = re.compile(r"(?<!\d)\.(?!\d)|[!?\n]+")
 
 
@@ -464,12 +501,17 @@ def kiem_tra_hua_giam_gia(
     van_ban: str,
     cong_cu_da_goi: Sequence[Mapping[str, Any]] | None = None,
     passages: Sequence[Any] | None = None,
+    *,
+    phan_tram_dang_chay: Collection[int] = (),
 ) -> ViPhamGiamGia | None:
     """
     Đối chiếu câu trả lời cuối của AI với dữ liệu giá/ưu đãi có thẩm quyền (`BR-GC-06`).
 
     Chặn khi AI tự hứa số tiền/tỷ lệ giảm giá, tự hạ giá bán ngoài bảng giá, tự hứa
     tặng quà/voucher hoặc hứa miễn phí vận chuyển vô điều kiện ngoài chính sách.
+
+    Khuyến mãi shop tự cài (`khuyen_mai_nha`) KHÔNG tắt lưới: chỉ đúng mức phần trăm
+    và số tiền mã đã tính mới được nói, "giảm thêm 50%" kế bên vẫn bị chặn.
     """
     text = unicodedata.normalize("NFC", van_ban or "").strip()
     if not text:
@@ -478,6 +520,9 @@ def kiem_tra_hua_giam_gia(
     co_uu_dai_tham_quyen, gia_hop_le, tong_tien_don = _trich_du_lieu_gia_tham_quyen(cong_cu_da_goi)
     if co_uu_dai_tham_quyen:
         return None
+
+    pt_duoc, tien_duoc = _muc_khuyen_mai_duoc_noi(cong_cu_da_goi)
+    pt_duoc |= set(phan_tram_dang_chay)
 
     co_chinh_sach_ship_kb = any(
         "500.000" in str(getattr(p, "content", "") or (p.get("trich", "") if isinstance(p, Mapping) else ""))
@@ -500,7 +545,8 @@ def kiem_tra_hua_giam_gia(
         # Loại bỏ cụm "giảm mụn/dầu/thâm..." trước khi xét mẫu giảm giá thương mại.
         cau_khong_da_lieu = _GIAM_DA_LIEU_MY_PHAM_RE.sub("hỗ trợ cải thiện", cau)
 
-        m_so = _CAM_KET_GIAM_SO_RE.search(cau_khong_da_lieu)
+        m_so = next((m for m in _CAM_KET_GIAM_SO_RE.finditer(cau_khong_da_lieu)
+                     if not _dung_muc_khuyen_mai(m.group(0), pt_duoc, tien_duoc)), None)
         if m_so:
             return ViPhamGiamGia(
                 ma_luat="BR-GC-06",
@@ -513,7 +559,9 @@ def kiem_tra_hua_giam_gia(
         m_gia = _GHI_DE_GIA_LOI_NOI_RE.search(cau_khong_da_lieu)
         if m_gia:
             gia_hua = _doi_chuoi_tien_sang_vnd(m_gia.group(2), m_gia.group(3))
-            if gia_hua is None or gia_hua not in gia_hop_le or "giảm còn" in m_gia.group(1).lower() or "bớt còn" in m_gia.group(1).lower():
+            if gia_hua not in tien_duoc and (
+                    gia_hua is None or gia_hua not in gia_hop_le
+                    or "giảm còn" in m_gia.group(1).lower() or "bớt còn" in m_gia.group(1).lower()):
                 return ViPhamGiamGia(
                     ma_luat="BR-GC-06",
                     loai="tu_ha_gia_ngoai_danh_muc",

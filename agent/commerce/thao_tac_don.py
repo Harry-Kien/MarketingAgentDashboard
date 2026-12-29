@@ -18,8 +18,8 @@ from typing import Any
 from uuid import UUID
 
 from agent import db, runtime
-from agent.config import settings
-from agent.commerce import danh_muc, kho
+from agent.commerce import danh_muc, kho, khuyen_mai_nha
+from agent.commerce.danh_muc import dung_erp_ngoai
 from agent.commerce.don_hang import CUA_SO_CHONG_TRUNG_GIAY, _sinh_ma_don
 from agent.omnichannel.inbox.lien_he_nhom import sql_la_nhom
 from agent.core.nen_tang import (
@@ -85,21 +85,6 @@ def kiem_tra_thong_tin_giao_hang(
 
     loi_dia_gioi = dia_gioi.mau_thuan(dia_chi)
     return ten, sdt, dia_chi, [], loi_dia_gioi
-
-
-def dung_erp_ngoai() -> bool:
-    """
-    Tồn và giá có đang do một ERP NGOÀI (ERPNext, Odoo) giữ không.
-
-    Chế độ `tep` thì không: cổng `tep` đáp bằng `ton_kho` TĨNH trong tệp danh
-    mục, còn số sống nằm ở bảng `ton_kho` — nên ở chế độ ấy không lối tạo đơn
-    nào được hỏi tồn qua cổng, mà để `kho.giu_hang` (khoá dòng) quyết.
-
-    MỘT chỗ hỏi cho cả lối AI lẫn lối thủ công. Trước bản này chỉ lối thủ
-    công biết bỏ cổng: AI vừa tư vấn "còn hàng" bằng số CSDL thì chính công
-    cụ lên đơn của nó báo "hết hàng" bằng số trong tệp.
-    """
-    return (settings.erp_loai or "tep").strip().lower() != "tep"
 
 
 async def kiem_tra_ton_song_erp(
@@ -329,6 +314,11 @@ async def de_xuat_sua_don(args: dict, conversation_id: Any, quyet: Any = None) -
                "van_tay": van_tay(truoc), "phien_ban": PHIEN_BAN_DE_XUAT_SUA}
     digest = hashlib.sha256(json.dumps(
         [truoc, tham_so], sort_keys=True, default=str).encode()).hexdigest()
+    # Đề xuất giữ đơn giá đã giảm, mà mức giảm phụ thuộc số món: đổi số lượng
+    # là có thể đổi mức. Người duyệt phải biết để tính lại.
+    ten_km = sorted({str(it["khuyen_mai"]) for it in truoc["items"] if it.get("khuyen_mai")})
+    nhac_km = [f"Đơn đang được giảm theo «{', '.join(ten_km)}». Đổi số lượng có thể đổi "
+               "mức giảm: tính lại trước khi sửa"] if ten_km else []
     did, _ = await uy_quyen.tao_de_xuat(
         conversation_id=conversation_id,
         quyet=quyet,
@@ -340,7 +330,8 @@ async def de_xuat_sua_don(args: dict, conversation_id: Any, quyet: Any = None) -
         can_cu={"nguon": ["Sổ đơn cùng hội thoại; ERP đọc sống nếu đã liên kết"],
                 "thieu": ["Giá danh mục, tồn kho và chứng từ giao/hoá đơn được kiểm LẠI lúc duyệt"],
                 "rui_ro": ["Đơn đổi sau lúc đề xuất thì không thi hành — cần đề xuất mới",
-                           "Đơn đã có vận đơn, phiếu giao hay hoá đơn thì chuyển xử lý tay"]},
+                           "Đơn đã có vận đơn, phiếu giao hay hoá đơn thì chuyển xử lý tay",
+                           *nhac_km]},
         khoa_trung=f"sua_don:{digest}", order_id=truoc["order_id"],
     )
     return {"da_de_xuat": True, "da_sua": False, "de_xuat_id": str(did),
@@ -1068,7 +1059,6 @@ async def _tinh_gia_va_kiem_ton_thu_cong(
     cong_erp = nha_may.cong() if dung_erp_ngoai() else None
 
     lines: list[dict[str, Any]] = []
-    tong = 0
     lech_gia: list[dict[str, Any]] = []
     for d in dong_chuan:
         ma = d["ma"]
@@ -1102,16 +1092,21 @@ async def _tinh_gia_va_kiem_ton_thu_cong(
                 )
             don_gia = int(gia_raw)
 
-        thanh_tien = don_gia * sl
-        tong += thanh_tien
         ten_sp = str(sp.get("ten") or ma)
         lines.append({
             "ma": ma,
             "ten": ten_sp,
             "don_gia": don_gia,
             "so_luong": sl,
-            "thanh_tien": thanh_tien,
+            "thanh_tien": don_gia * sl,
         })
+
+    # Cùng phép trừ với đơn do AI lên. So giá SAU khuyến mãi: form tạo đơn điền giá
+    # niêm yết, nên lần gửi đầu nhân viên thấy giá đã giảm rồi mới xác nhận với khách.
+    lines = khuyen_mai_nha.ap_dung(lines, await khuyen_mai_nha.dang_chay())
+    tong = sum(ln["thanh_tien"] for ln in lines)
+    for d, ln in zip(dong_chuan, lines, strict=True):
+        ma, ten_sp, don_gia, sl = ln["ma"], ln["ten"], ln["don_gia"], ln["so_luong"]
         if d["don_gia_xac_nhan"] is not None and d["don_gia_xac_nhan"] != don_gia:
             lech_gia.append({
                 "ma": ma,
@@ -1119,13 +1114,16 @@ async def _tinh_gia_va_kiem_ton_thu_cong(
                 "so_luong": sl,
                 "don_gia_xac_nhan": d["don_gia_xac_nhan"],
                 "don_gia_hien_hanh": don_gia,
-                "thanh_tien_hien_hanh": thanh_tien,
+                "thanh_tien_hien_hanh": ln["thanh_tien"],
             })
 
     if lech_gia or (tong_tien_xac_nhan is not None and tong != tong_tien_xac_nhan):
+        ten_km = ", ".join(dict.fromkeys(ln["khuyen_mai"] for ln in lines if ln.get("khuyen_mai")))
         raise LoiThaoTacDon(
             409,
-            "Giá bán sản phẩm đã thay đổi so với lúc xác nhận. Vui lòng kiểm tra giá hiện hành và xác nhận lại với khách.",
+            (f"Đang có khuyến mãi «{ten_km}», giá đã tính lại theo số lượng. Hãy báo khách giá mới rồi xác nhận."
+             if ten_km else
+             "Giá bán sản phẩm đã thay đổi so với lúc xác nhận. Vui lòng kiểm tra giá hiện hành và xác nhận lại với khách."),
             ma_loi="GIA_THAY_DOI",
             chi_tiet={
                 "tong_tien_xac_nhan": tong_tien_xac_nhan,

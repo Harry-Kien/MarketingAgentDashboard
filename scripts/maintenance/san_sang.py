@@ -1339,22 +1339,11 @@ async def kiem_outbox() -> dict:
 async def kiem_kenh() -> dict:
     """Chỉ coi account native đã có provider health xanh là kênh thật."""
     from agent import db
+    from agent.operations import bat_dau
+
     try:
         await db.init_db()
-        rows = await db.fetch(
-            """
-            SELECT account.channel, count(*) AS total
-            FROM channel_accounts account
-            WHERE NOT account.is_legacy
-              AND account.status = 'active'
-              AND EXISTS (
-                  SELECT 1 FROM account_health_events health
-                  WHERE health.account_id = account.id
-                    AND health.status = 'active'
-              )
-            GROUP BY account.channel ORDER BY account.channel
-            """
-        )
+        rows = await bat_dau.kenh_da_xac_minh()
     except Exception as exc:  # noqa: BLE001
         return _muc(
             "Kênh nhận tin", CHAN,

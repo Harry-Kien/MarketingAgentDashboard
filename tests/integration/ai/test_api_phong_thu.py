@@ -87,6 +87,28 @@ def test_tao_phien_hoi_va_xem_lai(tra_loi):
     assert c.get(f"/api/phong-thu/phien/{pid}").status_code == 404
 
 
+def test_chi_danh_dau_da_thu_khi_mo_hinh_chay_that(monkeypatch, tra_loi):
+    """Màn "Bắt đầu" tin dấu này: ghi cả lượt chưa gọi mô hình là báo xong cho AI chưa chạy."""
+    ghi = []
+
+    async def log_event(kind, **kw):
+        ghi.append(kind)
+        raise RuntimeError("CSDL tắt")          # nhật ký hỏng không được làm mất câu trả lời
+
+    monkeypatch.setattr(api.db, "log_event", log_event)
+    c = TestClient(_app())
+    pid = c.post("/api/phong-thu/phien").json()["id"]
+    assert c.post(f"/api/phong-thu/phien/{pid}/hoi", json={"cau_hoi": "a?"}).status_code == 200
+    assert ghi == ["phong_thu.hoi"]
+
+    async def khong_goi(**kw):
+        return Reply(text="Em chuyển nhân viên ạ.", escalate=True)
+
+    monkeypatch.setattr(api.brain, "respond", khong_goi)
+    assert c.post(f"/api/phong-thu/phien/{pid}/hoi", json={"cau_hoi": "b?"}).status_code == 200
+    assert ghi == ["phong_thu.hoi"]
+
+
 def test_chi_phi_thu_ghi_dung_mot_lan(monkeypatch):
     """
     Một lượt thử tốn 0.02 USD phải vào sổ ĐÚNG 0.02, không phải 0.04.

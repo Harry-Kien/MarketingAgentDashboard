@@ -8,6 +8,7 @@ không mang một câu trả lời chưa từng có.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from agent import db
 from agent.api.phu_thuoc import can_quyen
 from agent.ai_agent import agent as brain
 from agent.ai_agent import agent_ho_so
@@ -23,6 +25,7 @@ from agent.evaluation import cham_mot_luot, cham_nhieu_luot, thu_nghiem
 from agent.ai_agent.observability import dau_vet_ai
 from agent.ai_agent.playground import phong_thu_phien as pp
 
+_log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/phong-thu", tags=["phong-thu"])
 GOC = Path(__file__).resolve().parents[3]
 BO_VANG = GOC / "data" / "eval" / "golden.jsonl"
@@ -151,7 +154,7 @@ async def xoa_phien(pid: str, _: dict = Depends(can_quyen("phong_thu.dung"))) ->
 
 
 @router.post("/phien/{pid}/hoi")
-async def hoi(pid: str, body: HoiBody, _: dict = Depends(can_quyen("phong_thu.dung"))) -> dict:
+async def hoi(pid: str, body: HoiBody, nguoi: dict = Depends(can_quyen("phong_thu.dung"))) -> dict:
     p = _phien(pid)
     cau_hoi = body.cau_hoi.strip()
     if not cau_hoi:
@@ -201,6 +204,13 @@ async def hoi(pid: str, body: HoiBody, _: dict = Depends(can_quyen("phong_thu.du
         cham["so_voi_bo_vang"] = cham_mot_luot.so_voi_bo_vang(
             reply.text, reply.escalate, body.ky_vong.model_dump())
     d["cham"] = cham
+    if reply.vong:
+        # Màn "Bắt đầu" dựa vào dấu này để biết AI đã chạy được thật. `vong` rỗng là
+        # mô hình chưa được gọi: đánh dấu xong lúc ấy là xanh giả.
+        try:
+            await db.log_event("phong_thu.hoi", actor=nguoi.get("ten_dang_nhap", "nguoi"))
+        except Exception as exc:  # noqa: BLE001 — câu trả lời đã tốn tiền, không vứt vì một dòng nhật ký
+            _log.warning("phong_thu: không ghi được nhật ký lượt thử (%s)", type(exc).__name__)
     d["phien"] = {"id": p.id, "so_luot": len(p.luot), "chi_phi": p.chi_phi}
     return d
 

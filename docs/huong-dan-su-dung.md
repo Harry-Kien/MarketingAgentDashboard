@@ -13,6 +13,7 @@
 
 | Màn | Dùng để | Ai dùng nhiều nhất |
 |---|---|---|
+| **Bắt đầu** | Xem cửa hàng còn thiếu gì trước khi nhận khách. Làm xong hết thì mục này tự ẩn | Quản trị |
 | **Hội thoại** | Đọc và trả lời tin của mọi kênh ở một chỗ | Nhân viên |
 | **Khách hàng** | Xem khách là ai, đã hỏi gì, mua gì | Nhân viên |
 | **Đơn hàng** | Duyệt đơn, giao hàng, ghi nhận tiền | Người lo đơn |
@@ -133,6 +134,8 @@ Cửa hàng dùng ERPNext thì các bước thêm sản phẩm ở trên không 
 - [ ] **Hệ thống & Nhật ký** → **Sức khoẻ hệ thống** → **Kiểm tra**: không có mục nào báo hỏng.
 
 ## 5. Quản trị: cài đặt lần đầu
+
+Đăng nhập là thấy màn **Bắt đầu**, liệt kê năm việc phải xong. Bấm nút ở mỗi việc để tới đúng chỗ làm; quay lại thì việc đã xong tự có dấu ✓. Dấu **?** nghĩa là hệ thống chưa kiểm tra được, không phải đã xong: bấm **Kiểm tra lại**.
 
 Làm theo thứ tự. Xong bước nào thử bước đó.
 

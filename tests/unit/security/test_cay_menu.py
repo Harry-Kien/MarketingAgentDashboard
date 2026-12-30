@@ -68,11 +68,12 @@ def _than_ham(ten: str) -> str:
 # ------------------------------------------------------------ thanh bên
 
 def test_dung_sau_man_nghiep_vu_dung_thu_tu():
+    # `( hidden)?`: mục ẩn sẵn vẫn là mục menu. Mẫu cũ bỏ qua nó nên thêm mục mới mà test vẫn xanh.
     rail = _rail()
     ngoai_nhom = rail[:rail.index('id="railCaiDat"')]
-    thay = re.findall(r'class="rail__item[^"]*" data-view="([a-z]+)">\s*<svg.*?</svg>\s*'
+    thay = re.findall(r'class="rail__item[^"]*" data-view="([a-z]+)"(?: hidden)?>\s*<svg.*?</svg>\s*'
                       r'<span>([^<]+)</span>', ngoai_nhom, re.S)
-    assert thay == SAU_MAN, thay
+    assert thay == [("batdau", "Bắt đầu"), *SAU_MAN], thay
 
 
 def test_nhom_cai_dat_thu_gon_duoc_va_dung_bon_con():

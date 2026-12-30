@@ -134,8 +134,9 @@ function startInboxStream() {
 }
 
 // Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên và áp quyền menu (01b-dieu-huong.js).
-kiemPhien().then((co) => {
+kiemPhien().then(async (co) => {
   if (!co) return;
+  await batDauTai(1500);
   apDungQuyenMenu();
   window.khoiPhucUrl?.();
   refresh();

@@ -41,6 +41,7 @@ from agent.api.omnichannel.uu_tien import router as uu_tien_router
 from agent.api.omnichannel.sla_cau_hinh import router as sla_cau_hinh_router
 from agent.api.commerce.thanh_toan import router as thanh_toan_router
 from agent.api.administration.goi_cuoc_api import router as goi_cuoc_router
+from agent.api.operations.bat_dau import router as bat_dau_router
 from agent.api.administration.media_api import router as media_router
 from agent.api.administration.quyen_rieng_tu import router as quyen_rieng_tu_router
 from agent.api.ai.uy_quyen_ai import router as uy_quyen_ai_router
@@ -1016,6 +1017,7 @@ app.include_router(sla_cau_hinh_router)
 app.include_router(thanh_toan_router)
 app.include_router(media_router)
 app.include_router(goi_cuoc_router)
+app.include_router(bat_dau_router)
 app.include_router(quyen_rieng_tu_router)
 app.include_router(uy_quyen_ai_router)
 app.include_router(quan_sat.router)

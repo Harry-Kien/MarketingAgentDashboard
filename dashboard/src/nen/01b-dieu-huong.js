@@ -24,6 +24,7 @@ const MAN_CU = {
  * không mời người ta vào một màn toàn lỗi 403; chốt thật là `can_quyen`
  * ở máy chủ (agent/core/quyen.py), giấu ở đây không bảo vệ được gì. */
 const QUYEN_TAB = {
+  "bat-dau": ["cau_hinh.sua"],
   "sp-danh-sach": ["kho.doc"],
   "sp-khuyen-mai": ["khuyen_mai.doc"],
   "cv-ca-truc": ["cong_viec.doc"],
@@ -370,7 +371,9 @@ $("#railMo")?.addEventListener("click", () => {
  * sau khi biết quyền (kiemPhien). Màn đang mở bị ẩn thì chuyển sang màn
  * đầu tiên còn thấy — không để người ta đứng trước một màn rỗng. */
 function apDungQuyenMenu() {
-  $$(".rail__item").forEach((b) => { b.hidden = !manDuocThay(b.dataset.view); });
+  $$(".rail__item").forEach((b) => {
+    b.hidden = !manDuocThay(b.dataset.view) || (b.dataset.view === "batdau" && !batDauCanHien());
+  });
   const nhom = $("#railCaiDat");
   if (nhom) nhom.hidden = !$$(".rail__item", nhom).some((b) => !b.hidden);
   $$(".tabbar__nut").forEach((b) => { b.hidden = !tabDuocThay(b.dataset.tab); });

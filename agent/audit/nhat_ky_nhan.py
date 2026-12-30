@@ -392,6 +392,7 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "knowledge.published": ("Xuất bản tài liệu", _N),
     "knowledge.rolled_back": ("Khôi phục phiên bản tài liệu", _N),
     "knowledge.archived": ("Lưu trữ tài liệu", _N),
+    "phong_thu.hoi": ("Nhắn thử với AI trong phòng thử", _N),
     "ky_nang.bat_tat": ("Bật / tắt kỹ năng", _N),
     "ky_nang.plugin_luu": ("Lưu plugin", _N),
     "ky_nang.plugin_xoa": ("Xoá plugin", _N),

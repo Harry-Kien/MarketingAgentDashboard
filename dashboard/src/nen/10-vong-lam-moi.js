@@ -30,6 +30,7 @@ async function refresh() {
   try {
     await dongBoQuyen();
     nhacHanGoi();
+    nhipBatDau();
     if (coQuyen("hoi_thoai.doc")) await loadOverview();
     // Mô-đun đăng ký SAU lần đầu tab hiện vẫn được gắn ở nhịp kế tiếp.
     ganTabDangHien();
@@ -134,8 +135,9 @@ function startInboxStream() {
 }
 
 // Chỉ bắt đầu vòng làm mới SAU KHI xác nhận có phiên và áp quyền menu (01b-dieu-huong.js).
-kiemPhien().then((co) => {
+kiemPhien().then(async (co) => {
   if (!co) return;
+  await batDauTai(1500);
   apDungQuyenMenu();
   window.khoiPhucUrl?.();
   refresh();

@@ -914,7 +914,7 @@ erDiagram
         INT thu_tu
         TEXT tu_khoa
         TEXT kenh
-        _ con_8_cot_nua
+        _ con_9_cot_nua
     }
     tin_tu_dong_lan_gui {
         BIGSERIAL id

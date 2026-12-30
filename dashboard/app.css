@@ -15905,3 +15905,348 @@ body.is-ngan-mo {
   .bd-chu { flex-basis: calc(100% - 34px); }
   .bd-nut { max-width: none; margin-left: 34px; }
 }
+
+/* --- Tin nhắn tự động (BA-AI-06, 15b-tin-tu-dong.js). */
+.ttd-trang {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ttd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.ttd-head__trai {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.ttd-head__tieu {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.ttd-head__nut {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ttd-banner {
+  margin: 12px 16px;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-left: 3px solid hsl(var(--primary));
+  border-radius: 6px;
+  background: hsl(var(--muted) / .45);
+  font-size: 13px;
+  line-height: 1.45;
+  color: hsl(var(--foreground));
+}
+
+.ttd-banner--tam-ngung {
+  border-left-color: hsl(var(--destructive));
+}
+
+.ttd-banner--hoat-dong {
+  border-left-color: hsl(var(--primary));
+}
+
+.ttd-banner__gio {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+  color: hsl(var(--muted-foreground));
+}
+
+.ttd-ten {
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.ttd-phu,
+.ttd-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+
+.ttd-row--tat td:first-child {
+  opacity: .68;
+}
+
+.ttd-bang--tin {
+  min-width: 640px;
+}
+
+.ttd-bang .tag,
+.ttd-bang .pill {
+  white-space: nowrap;
+}
+
+.ttd-cot-thao-tac {
+  width: 136px;
+  text-align: right !important;
+  white-space: nowrap !important;
+}
+
+.ttd-hanh-dong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ttd-nk-gio {
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.ttd-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ttd-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.ttd-switch__track {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: hsl(var(--border));
+  transition: background .15s ease;
+  flex: none;
+}
+
+.ttd-switch__track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: hsl(var(--background));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+  transition: transform .15s ease;
+}
+
+.ttd-switch input:checked + .ttd-switch__track {
+  background: hsl(var(--primary));
+}
+
+.ttd-switch input:checked + .ttd-switch__track::after {
+  transform: translateX(16px);
+}
+
+.ttd-switch input:focus-visible + .ttd-switch__track {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.ttd-switch input:disabled + .ttd-switch__track {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.ttd-switch__chu {
+  font-size: 13px;
+  color: hsl(var(--foreground));
+}
+
+.cong--hop .cong__form.ttd-modal {
+  max-width: 620px;
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.cong--hop .cong__form.ttd-modal--rong {
+  max-width: 820px;
+}
+
+.ttd-modal__dau {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.ttd-modal__dau .cong__ten {
+  margin: 0;
+  font-size: 16px;
+}
+
+.ttd-modal__than {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.ttd-modal__chan {
+  padding: 12px 20px;
+  border-top: 1px solid hsl(var(--border));
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ttd-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ttd-kenh-luoi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ttd-chip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--background));
+  font-size: 13px;
+  color: hsl(var(--foreground));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ttd-chip-check input {
+  margin: 0;
+  accent-color: hsl(var(--primary));
+}
+
+.ttd-tuy-chinh {
+  padding: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--muted) / .35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ttd-ngay-luoi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ttd-ngay-nut {
+  position: relative;
+  cursor: pointer;
+}
+
+.ttd-ngay-nut input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.ttd-ngay-nut span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--background));
+  font-size: 12.5px;
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.ttd-ngay-nut input:checked + span {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.ttd-ngay-nut input:focus-visible + span {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.ttd-qua-dem {
+  margin: 0;
+}
+
+.ttd-bat-hang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.ttd-bat-hang__nhan {
+  font-size: 13px;
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.ttd-nk-thanh {
+  padding: 12px 20px 0;
+}
+
+@media (max-width: 640px) {
+  .ttd-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .ttd-head {
+    padding: 12px;
+  }
+
+  .ttd-banner {
+    margin: 10px 12px;
+  }
+}

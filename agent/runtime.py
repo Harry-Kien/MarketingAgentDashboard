@@ -25,11 +25,21 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from agent import db
 from agent.config import settings
 
 logger = logging.getLogger(__name__)
+
+# Các callback đăng ký một chiều khi bật AI toàn cục (vd. tin_tu_dong hủy job
+# `ttd:*` đang chờ gửi trong outbox) để tránh vòng phụ thuộc runtime <-> nghiệp vụ.
+_khi_bat_ai: dict[str, Callable[[], Awaitable[Any]]] = {}
+
+
+def dang_ky_khi_bat_ai(ten: str, ham: Callable[[], Awaitable[Any]]) -> None:
+    _khi_bat_ai[ten] = ham
 
 # Khoá nào được phép ghi xuống CSDL và nạp lên lại.
 KHOA_BEN_VUNG = (
@@ -187,7 +197,11 @@ async def luu(fields: dict, *, boi: str = "staff") -> dict:
             VALUES ($1, $2::jsonb, $3)
             ON CONFLICT (khoa) DO UPDATE
                 SET gia_tri = EXCLUDED.gia_tri, sua_boi = EXCLUDED.sua_boi,
-                    sua_luc = now()
+                    sua_luc = CASE
+                        WHEN cau_hinh_agent.gia_tri IS DISTINCT FROM EXCLUDED.gia_tri
+                        THEN now()
+                        ELSE cau_hinh_agent.sua_luc
+                    END
             """,
             # Truyền giá trị THẲNG: codec jsonb trong agent/db.py đã json.dumps.
             # Bản trước dumps thêm một lần nên cột lưu một CHUỖI JSON thay vì
@@ -199,18 +213,37 @@ async def luu(fields: dict, *, boi: str = "staff") -> dict:
                  if k not in KHOA_BEN_VUNG and v is not None}
     if ram_rieng:
         update(**ram_rieng)
+    ket_qua: dict
     if co_nguon_csdl():
         try:
-            return await dong_bo()
+            ket_qua = await dong_bo()
         except Exception:  # noqa: BLE001
             logger.warning(
                 "runtime.luu: đã ghi CSDL nhưng đồng bộ lại thất bại",
                 exc_info=True,
             )
-    for k, v in ghi.items():
-        STATE[k] = v
-        _GIA_TRI_CSDL[k] = v
-    return dict(STATE)
+            for k, v in ghi.items():
+                STATE[k] = v
+                _GIA_TRI_CSDL[k] = v
+            ket_qua = dict(STATE)
+    else:
+        for k, v in ghi.items():
+            STATE[k] = v
+            _GIA_TRI_CSDL[k] = v
+        ket_qua = dict(STATE)
+    if getattr(db, "_pool", None) is not None and ghi.get("enabled") is True:
+        # BA-AI-06: đồng bộ trạng thái xong mới gọi móc khi bật AI toàn cục
+        # (hủy tin nhắn tự động `ttd:*` đang chờ gửi trong outbox).
+        for ten_moc, ham in list(_khi_bat_ai.items()):
+            try:
+                await ham()
+            except Exception:  # noqa: BLE001 — không làm hỏng thao tác bật AI
+                logger.warning(
+                    "runtime.luu: móc khi bật AI '%s' thất bại",
+                    ten_moc,
+                    exc_info=True,
+                )
+    return ket_qua
 
 
 async def dat_lai_mac_dinh(*, boi: str = "staff") -> dict:

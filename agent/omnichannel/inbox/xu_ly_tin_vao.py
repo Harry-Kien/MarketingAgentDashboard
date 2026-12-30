@@ -673,11 +673,10 @@ async def handle_inbound(msg: InboundMessage) -> None:
     anh_khong_chu = bool(msg.attachments) and not msg.text.strip()
     # TIN NHẮN TỰ ĐỘNG (agent/omnichannel/automation/tin_tu_dong.py) — CHỖ GỌI DUY NHẤT.
     # Sau quy tắc (câu báo chuyển người của quy tắc thắng), sau khi biết AI
-    # có trả lời không (để nhường), trước mọi nhánh còn lại. Khách đòi gặp
-    # người / gửi ảnh không chữ mà AI đang phụ trách thì nhánh dưới gửi câu
-    # báo chuyển người — tin tự động nhường câu ấy.
+    # có bật hay không (AI toàn cục bật → tạm ngừng toàn bộ tin tự động).
+    # Khách đòi gặp người / gửi ảnh không chữ thì nhường câu báo chuyển người.
     sap_chuyen = doi_gap or (cho_phep.duoc and anh_khong_chu)
-    tin_td = await tin_tu_dong.chay_tin_khach(
+    await tin_tu_dong.chay_tin_khach(
         msg, cid, ai_phu_trach=cho_phep.duoc and not sap_chuyen,
         cau_bao_chuyen_nguoi=tu_dong_kq.da_gui_khach or sap_chuyen,
         tin_khach_id=getattr(ingested, "message_id", None))
@@ -713,15 +712,6 @@ async def handle_inbound(msg: InboundMessage) -> None:
     # biết mình có đủ thẩm quyền hay không, và các lớp lưới cũ vẫn chạy.
     if anh_khong_chu:
         await _chuyen_nguoi_vi_chi_co_anh(cid, msg, tu_dong_kq)
-        return
-
-    # TIN TỰ ĐỘNG ĐÃ TRẢ LỜI TIN NÀY -> AI NHƯỜNG (chỉ câu từ khoá bật «Trả
-    # lời thay AI»). Đặt SAU các nhánh chuyển người ở trên: agent tắt theo
-    # kênh, khách đòi gặp người, ảnh không kèm chữ vẫn phải giao người và
-    # báo nhân viên — một câu tự động không được nuốt mất việc ấy. Đặt
-    # TRƯỚC "em là trợ lý AI": AI không nói gì thì câu ấy là nói sai.
-    if tin_td.ai_nhuong:
-        await db.log_event("tin_tu_dong.ai_nhuong", ref_id=cid, tin=(tin_td.ten or "")[:80])
         return
 
     # TỪ ĐÂY LÀ MỘT LƯỢT AI: mọi dòng nhật ký bên dưới — tra tài liệu, gọi

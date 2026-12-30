@@ -370,6 +370,9 @@ function applyRuntime(rt) {
   if (typeof window.capNhatQuyenHieuLuc === "function") {
     window.capNhatQuyenHieuLuc();
   }
+  if (typeof ttdCapNhatTrangThaiAi === "function") {
+    ttdCapNhatTrangThaiAi(!!rt.enabled);
+  }
 }
 
 $("#aiBat")?.addEventListener("change", async (e) => {

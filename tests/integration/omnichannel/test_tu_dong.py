@@ -752,19 +752,18 @@ def test_kiem_luc_luu_chan_mau_thuan():
                                {"loai": "chuyen_nguoi"}])) == 4
 
 
-def test_ai_nhuong_dat_sau_cac_nhanh_chuyen_nguoi():
+def test_tin_tu_dong_khong_con_ai_nhuong_va_dat_dung_thu_tu():
     """
-    AI nhường tin cho tin tự động «trả lời thay AI» — nhưng KHÔNG được nuốt
-    các nhánh giao người (agent tắt theo kênh, khách đòi gặp người, ảnh
-    không chữ): một câu tự động không thay được việc báo nhân viên. Và phải
-    TRƯỚC "em là trợ lý AI" cùng lời gọi model.
+    BA-AI-06: bỏ hoàn toàn cơ chế `ai_nhuong` / «trả lời thay AI». Khi AI bật,
+    toàn bộ tin tự động tạm ngừng; khi AI tắt, tin tự động chạy sau quy tắc tự
+    động và sau khi biết trạng thái AI, trước nhánh giao người / gọi model.
     """
     src = (ROOT / 'agent/omnichannel/inbox/xu_ly_tin_vao.py').read_text(encoding="utf-8")
-    i = src.index("if tin_td.ai_nhuong:")
-    for truoc in ("agent_bat.agent_duoc_tra_loi(", "thong_bao_ai.khach_doi_gap_nguoi(",
-                  "if not cho_phep.duoc:", "if doi_gap:", "if anh_khong_chu:"):
+    assert "ai_nhuong" not in src
+    i = src.index("await tin_tu_dong.chay_tin_khach(")
+    for truoc in ("tu_dong.chay_tin_khach(msg, cid)", "agent_bat.agent_duoc_tra_loi(",
+                  "thong_bao_ai.khach_doi_gap_nguoi("):
         assert src.index(truoc) < i, truoc
-    for sau in ("await thong_bao_ai.gui_neu_chua(", "reply = await brain.respond("):
+    for sau in ("if not cho_phep.duoc:", "if doi_gap:", "if anh_khong_chu:",
+                "await thong_bao_ai.gui_neu_chua(", "reply = await brain.respond("):
         assert i < src.index(sau), sau
-    # Quy tắc tự động không còn làm AI nhường (không gửi tin nữa).
-    assert "tu_dong_kq.ai_nhuong" not in src

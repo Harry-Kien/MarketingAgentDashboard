@@ -351,21 +351,41 @@ class PostgresOutboxRepository:
                 ai_blocked = row["role"] == "agent" and (
                     row["mode"] == "human" or row["status"] == "escalated"
                 )
-                if not ai_blocked:
+                ttd_blocked = False
+                if not ai_blocked and job.idempotency_key.startswith("ttd:"):
+                    # BA-AI-06: chốt thứ hai đóng race giữa nhiều worker — nếu AI
+                    # Agent toàn cục đang bật thì hủy tin tự động chờ gửi, không
+                    # đụng tới thông báo bắt buộc hay thông báo chuyển giao.
+                    from agent import runtime as _rt
+
+                    try:
+                        async with connection.transaction():
+                            dong_ai = await connection.fetchrow(
+                                "SELECT gia_tri FROM cau_hinh_agent WHERE khoa = 'enabled'"
+                            )
+                        if dong_ai is not None:
+                            ttd_blocked = bool(_rt._giai_ma(dong_ai["gia_tri"]))
+                        else:
+                            ttd_blocked = _rt.enabled()
+                    except Exception:  # noqa: BLE001
+                        ttd_blocked = _rt.enabled()
+                if not ai_blocked and not ttd_blocked:
                     token = self._guarded_connection.set(connection)
                     try:
                         yield True
                     finally:
                         self._guarded_connection.reset(token)
                     return
+                ly_do_huy = "ai_agent_enabled" if ttd_blocked else "human_takeover"
                 await connection.execute(
                     """
                     UPDATE outbox_jobs
                     SET status = 'cancelled', locked_at = NULL, locked_by = NULL,
-                        last_error = 'human_takeover', updated_at = now()
+                        last_error = $2, updated_at = now()
                     WHERE id = $1 AND status = 'processing'
                     """,
                     job.id,
+                    ly_do_huy,
                 )
                 if row["message_id"] is not None:
                     await connection.execute(
@@ -376,6 +396,20 @@ class PostgresOutboxRepository:
                         """,
                         row["message_id"],
                     )
+                    if ttd_blocked:
+                        try:
+                            async with connection.transaction():
+                                await connection.execute(
+                                    """
+                                    UPDATE tin_tu_dong_lan_gui
+                                    SET ket_qua = 'bo_qua',
+                                        ly_do = 'tạm ngừng — AI Agent đang bật (hủy tin chờ gửi)'
+                                    WHERE message_id = $1 AND ket_qua = 'da_gui'
+                                    """,
+                                    row["message_id"],
+                                )
+                        except Exception:  # noqa: BLE001
+                            pass
                 if row["conversation_id"] is not None:
                     await connection.execute(
                         """
@@ -386,8 +420,8 @@ class PostgresOutboxRepository:
                         row["conversation_id"],
                         {
                             "job_id": str(job.id),
-                            "message_id": str(row["message_id"]),
-                            "reason": "human_takeover",
+                            "message_id": str(row["message_id"]) if row["message_id"] else None,
+                            "reason": ly_do_huy,
                         },
                     )
                 yield False

@@ -36,17 +36,17 @@ CHU_DE = (("đổi trả", ("doi tra", "doi hang", "tra hang", "hoan tien")),
 
 
 async def kenh_da_xac_minh() -> list[dict]:
-    """Kênh native đang bật và đã từng được nhà cung cấp xác nhận sống."""
+    """Kênh native đang bật mà lần kiểm GẦN NHẤT với nhà cung cấp là sống."""
     return [dict(r) for r in await db.fetch(
         """
         SELECT account.channel, count(*) AS total
         FROM channel_accounts account
         WHERE NOT account.is_legacy
           AND account.status = 'active'
-          AND EXISTS (
-              SELECT 1 FROM account_health_events health
+          AND 'active' = (
+              SELECT health.status FROM account_health_events health
               WHERE health.account_id = account.id
-                AND health.status = 'active'
+              ORDER BY health.observed_at DESC LIMIT 1
           )
         GROUP BY account.channel ORDER BY account.channel
         """
@@ -68,8 +68,9 @@ async def _san_pham() -> dict:
     sp = d.get("san_pham") or []
     return {"la_mau": d.get("du_lieu_mau") is True,
             "dang_ban": len(sp),
-            "co_gia": sum(1 for x in sp if x.get("gia")),
+            "co_gia": sum(1 for x in sp if x.get("gia") not in (None, "")),
             "du_tu_van": sum(1 for x in sp if ho_so.du_tu_van(x)),
+            "tu_van_o_tri_thuc": d.get("nguon_tri_thuc_tu_van") == "knowledge_base",
             "tu_erp": tu_erp}
 
 
@@ -87,26 +88,44 @@ async def _dia_chi() -> str:
     return (cau_hinh_dong.lay("PUBLIC_BASE_URL") or "").strip()
 
 
-async def _van_chuyen() -> str:
-    from agent import cau_hinh_dong
+async def _van_chuyen() -> dict:
+    from agent.shipping import service
 
-    return (cau_hinh_dong.lay("SHIPPING_PROVIDER") or "mock").strip().lower()
+    return await service.thong_tin_van_hanh_van_chuyen()
 
 
 async def _tai_lieu() -> list[tuple[str, str]]:
+    # Cùng bộ lọc với `rag.retrieve`: tài liệu nội bộ, hết hiệu lực hay chỉ dành cho
+    # kênh đã tắt thì AI không đọc được, tính vào đây là xanh giả.
     rows = await db.fetch(
         """
         SELECT d.title, v.content
         FROM documents d
         JOIN document_versions v ON v.id = d.current_published_version_id
         WHERE d.lifecycle_status = 'published'
+          AND v.status = 'published' AND v.index_status = 'ready' AND v.superseded_at IS NULL
+          AND d.audience_scope = 'customer_public'
+          AND (d.effective_from IS NULL OR d.effective_from <= now())
+          AND (d.effective_to IS NULL OR d.effective_to > now())
+          AND (d.account_id IS NULL OR EXISTS (
+              SELECT 1 FROM channel_accounts a WHERE a.id = d.account_id AND a.status = 'active'))
         """
     )
     return [(str(r["title"] or ""), str(r["content"] or "")) for r in rows]
 
 
 async def _da_thu() -> bool:
-    return await db.fetchrow("SELECT 1 FROM events WHERE kind = 'phong_thu.hoi' LIMIT 1") is not None
+    # Lượt thử trước khi đổi khoá hay mô hình không nói gì về cấu hình đang chạy.
+    return await db.fetchrow(
+        """
+        SELECT 1 FROM events e
+        WHERE e.kind = 'phong_thu.hoi' AND NOT EXISTS (
+            SELECT 1 FROM events doi
+            WHERE doi.kind IN ('cau_hinh_api.doi', 'cau_hinh_api.xoa')
+              AND doi.detail->>'nhom' = 'model' AND doi.id > e.id)
+        LIMIT 1
+        """
+    ) is not None
 
 
 _NGUON: dict[str, Callable[[], Awaitable[Any]]] = {
@@ -157,7 +176,7 @@ def _doc_chinh_sach(tai_lieu: list[tuple[str, str]]) -> tuple[bool, str]:
         tieu_de = re.findall(r"^#+\s*(.+)$", noi_dung, re.M)
         return " | ".join(re.sub(r"[-_\s]+", " ", bo_dau(x)) for x in [ten, *tieu_de])
 
-    co = [(chu_de_cua(t, n), da_dien_du(n)) for t, n in tai_lieu]
+    co = [(chu_de_cua(t, n), da_dien_du(n)) for t, n in tai_lieu if n.strip()]
     thieu, trong = [], []
     for ten, dau_hieu in CHU_DE:
         khop = [du for chu, du in co if any(k in chu for k in dau_hieu)]
@@ -180,10 +199,10 @@ def _doc_chi_tiet(d: dict) -> tuple[bool, str]:
             else "Sản phẩm nào AI cũng có căn cứ để tư vấn.")
 
 
-def _doc_van_chuyen(hang: str) -> tuple[bool, str]:
-    if hang in ("", "mock"):
-        return False, "Đang dùng hãng thử: mã vận đơn không tra cứu được, đừng gửi cho khách."
-    return True, f"Đang dùng {hang.upper()}."
+def _doc_van_chuyen(d: dict) -> tuple[bool, str]:
+    if not d["san_sang"]:
+        return False, str(d["ly_do_chua_san_sang"] or "Chưa nối hãng nào.")
+    return True, f"Đang dùng {d['ten_hang']}."
 
 
 def xep_buoc(dk: dict[str, Any]) -> dict:
@@ -208,7 +227,8 @@ def xep_buoc(dk: dict[str, Any]) -> dict:
              lambda t: (not t, f"{t}." if t else "Đã nhập đủ. Bước «Nhắn thử» sẽ cho biết khoá có chạy không.")),
         buoc("thu", "Nhắn thử với AI", "Đóng vai khách hỏi vài câu để xem AI trả lời đúng ý bạn chưa.",
              "ai-phong-thu", "Mở phòng thử", ["phong_thu.dung"], "da_thu",
-             lambda t: (bool(t), "AI đã trả lời trong phòng thử." if t else "AI chưa trả lời câu thử nào.")),
+             lambda t: (bool(t), "AI đã trả lời trong phòng thử." if t
+                        else "AI chưa trả lời câu thử nào với cấu hình hiện tại.")),
         buoc("kenh", "Kết nối Facebook, Zalo hoặc kênh khác", "Tin nhắn của khách ở các kênh sẽ về chung một chỗ.",
              "cc-ket-noi", "Kết nối kênh", ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"], "kenh",
              lambda k: _doc_kenh(k, dk["dia_chi"])),
@@ -218,5 +238,7 @@ def xep_buoc(dk: dict[str, Any]) -> dict:
              "cc-ket-noi", "Nối GHN hoặc GHTK", ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"], "van_chuyen",
              _doc_van_chuyen, False),
     ]
+    if dk["san_pham"] is not LOI and dk["san_pham"].get("tu_van_o_tri_thuc"):
+        ds = [b for b in ds if b["ma"] != "chi_tiet"]
     con = sum(1 for b in ds if b["bat_buoc"] and b["xong"] is not True)
     return {"buoc": ds, "con_lai": con, "tong": sum(1 for b in ds if b["bat_buoc"]), "xong_het": con == 0}

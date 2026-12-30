@@ -9041,6 +9041,7 @@ async function refresh() {
   try {
     await dongBoQuyen();
     nhacHanGoi();
+    nhipBatDau();
     if (coQuyen("hoi_thoai.doc")) await loadOverview();
     // Mô-đun đăng ký SAU lần đầu tab hiện vẫn được gắn ở nhịp kế tiếp.
     ganTabDangHien();
@@ -20864,12 +20865,29 @@ function batDauCanHien() {
   return !!state.batDau && (!state.batDau.xong_het || state.view === "batdau");
 }
 
+let batDauLuot = 0;             // chung cho mọi nơi gọi: câu trả lời cũ về muộn thì bỏ
+let batDauLuc = -Infinity;
+
+/* Trả null khi đã có lượt gọi mới hơn. */
+async function batDauGoi() {
+  const nay = ++batDauLuot;
+  batDauLuc = Date.now();
+  const d = await api("/bat-dau");
+  if (nay !== batDauLuot) return null;
+  batDauDat(d);
+  return d;
+}
+
 function batDauDat(d) {
   state.batDau = d;
+  batDauVeMuc();
+}
+
+function batDauVeMuc() {
   const nut = $('.rail__item[data-view="batdau"]');
   if (nut) nut.hidden = !manDuocThay("batdau") || !batDauCanHien();
   const so = $("#c-batdau");
-  if (so) so.textContent = d.con_lai || "";
+  if (so) so.textContent = state.batDau?.con_lai || "";
 }
 
 /* Chờ tối đa `cho` ms để biết có mở màn này trước không. Quá giờ thì vào như
@@ -20877,9 +20895,19 @@ function batDauDat(d) {
 async function batDauTai(cho) {
   // Quyền SỬA, không phải xem: nhân viên thường xem được cấu hình nhưng không lo việc này.
   if (!coQuyen("cau_hinh.sua")) return;
-  const tai = api("/bat-dau").then(batDauDat)
+  const tai = batDauGoi()
     .catch((e) => console.error("Không tải được danh sách bắt đầu:", e));
   await Promise.race([tai, new Promise((xong) => { setTimeout(xong, cho); })]);
+}
+
+/* Gọi mỗi nhịp làm mới (6 giây) nhưng chỉ hỏi máy chủ mỗi phút: người khác làm xong
+   việc, khoá AI bị xoá, hay lượt tải lúc đăng nhập hỏng thì mục tự đúng lại mà không
+   phải tải lại trang. Đang đứng ở màn này thì chính màn ấy tự tải. */
+function nhipBatDau() {
+  if (!coQuyen("cau_hinh.sua")) return;
+  batDauVeMuc();                // vừa rời màn sau khi xong hết: ẩn mục ngay
+  if (state.view === "batdau" || Date.now() - batDauLuc < 60000) return;
+  batDauGoi().catch((e) => console.error("Không tải được danh sách bắt đầu:", e));
 }
 
 window.bdVe = function bdVe(d, duocToi) {
@@ -20911,16 +20939,14 @@ window.bdVe = function bdVe(d, duocToi) {
 };
 
 window.GAN_TAB["bat-dau"] = (cho) => {
-  let luot = 0;
   async function tai() {
-    const nay = ++luot;
+    const nay = batDauLuot + 1;
     try {
-      const d = await api("/bat-dau");
-      if (nay !== luot) return;
-      batDauDat(d);
+      const d = await batDauGoi();
+      if (!d) return;
       cho.innerHTML = window.bdVe(d, tabDuocThay);
     } catch (e) {
-      if (nay !== luot) return;
+      if (nay !== batDauLuot) return;
       cho.innerHTML = `<section class="panel"><p class="empty">Chưa tải được danh sách: ${esc(e.message)}</p>
         <button type="button" class="btn btn--sm" data-bd-lai="1">Thử lại</button></section>`;
     }

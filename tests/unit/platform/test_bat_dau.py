@@ -17,7 +17,7 @@ DU = {
     "dia_chi": "https://shop.example.com",
     "tai_lieu": [("Chính sách đổi trả", "7 ngày"), ("Giao hàng", "2-4 ngày")],
     "da_thu": True,
-    "van_chuyen": "ghn",
+    "van_chuyen": {"san_sang": True, "ten_hang": "GHN", "ly_do_chua_san_sang": None},
 }
 
 
@@ -85,6 +85,32 @@ def test_chinh_sach_con_cho_trong_thi_chua_xong():
     assert b["xong"] is False and "chỗ trống" in b["ghi_chu"]
 
 
+def test_tai_lieu_trong_khong_phai_chinh_sach():
+    assert _b("chinh_sach", tai_lieu=[("van-chuyen-doi-tra", "  \n")])["xong"] is False
+
+
+def test_hang_van_chuyen_thieu_khoa_thi_noi_ro_thieu_gi():
+    b = _b("van_chuyen", van_chuyen={"san_sang": False, "ten_hang": "GHN", "ly_do_chua_san_sang": "GHN thiếu Token."})
+    assert b["xong"] is False and "thiếu Token" in b["ghi_chu"]
+
+
+def test_ho_so_tu_van_nam_o_kho_tri_thuc_thi_khong_doi_dien_o_san_pham():
+    """ERPNext không mang trường tư vấn: đòi điền là giao cho chủ shop một việc không làm được."""
+    ma = [b["ma"] for b in bat_dau.xep_buoc({**DU, "san_pham": {**DU["san_pham"], "tu_van_o_tri_thuc": True}})["buoc"]]
+    assert "chi_tiet" not in ma and "san_pham" in ma
+
+
+def test_gia_khong_dong_van_la_co_gia(monkeypatch):
+    from agent.commerce import bang_san_pham
+
+    async def doc():
+        return {"san_pham": [{"ma": "Q", "ten": "Quà", "gia": 0}, {"ma": "R", "ten": "Chưa giá", "gia": None}]}
+
+    monkeypatch.setattr(bat_dau.settings, "erp_loai", "tep")
+    monkeypatch.setattr(bang_san_pham, "doc", doc)
+    assert asyncio.run(bat_dau._san_pham())["co_gia"] == 1
+
+
 def test_khong_kiem_duoc_thi_khong_bao_xong():
     d = bat_dau.xep_buoc({**DU, "kenh": bat_dau.LOI, "da_thu": bat_dau.LOI})
     b = {x["ma"]: x for x in d["buoc"]}
@@ -93,7 +119,8 @@ def test_khong_kiem_duoc_thi_khong_bao_xong():
 
 
 def test_viec_nen_lam_khong_chan_mo_cua():
-    d = bat_dau.xep_buoc({**DU, "van_chuyen": "mock", "san_pham": {**DU["san_pham"], "du_tu_van": 1}})
+    d = bat_dau.xep_buoc({**DU, "san_pham": {**DU["san_pham"], "du_tu_van": 1},
+                           "van_chuyen": {"san_sang": False, "ten_hang": "Ngừng", "ly_do_chua_san_sang": "Đang ngừng."}})
     b = {x["ma"]: x for x in d["buoc"]}
     assert b["van_chuyen"]["xong"] is False and b["chi_tiet"]["xong"] is False
     assert "2" in b["chi_tiet"]["ghi_chu"]

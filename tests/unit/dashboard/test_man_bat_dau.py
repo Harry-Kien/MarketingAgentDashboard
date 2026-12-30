@@ -54,6 +54,43 @@ def test_con_viec_thi_hien_xong_het_thi_an():
     assert d == [[False, 3], [True, ""], [False, ""], [True, 0]]
 
 
+def test_xong_het_roi_roi_man_thi_muc_tu_an():
+    d = _node(NEN + SRC + """
+      const ra = []; traVe = () => new Promise(() => {});
+      state.view = "batdau"; batDauDat({ xong_het: true, con_lai: 0 }); ra.push(nut.hidden);
+      state.view = "kho"; nhipBatDau(); ra.push(nut.hidden);
+      console.log(JSON.stringify(ra)); process.exit(0);""")
+    assert d == [False, True]
+
+
+def test_dang_mo_thi_tu_cap_nhat_nhung_khong_goi_moi_6_giay():
+    d = _node(NEN + SRC + """
+      (async () => {
+        let goi = 0, gio = Date.now(); Date.now = () => gio;
+        traVe = async () => { goi++; return { xong_het: false, con_lai: goi }; };
+        const cho = () => new Promise((r) => { setTimeout(r, 5); });
+        nhipBatDau(); await cho(); gio += 6000; nhipBatDau(); await cho(); const som = goi;
+        gio += 60000; nhipBatDau(); await cho();
+        console.log(JSON.stringify([som, goi, so.textContent])); process.exit(0);
+      })();""")
+    assert d == [1, 2, 2]
+
+
+def test_cau_tra_loi_cu_ve_muon_khong_de_len_cai_moi():
+    d = _node(NEN + SRC + """
+      (async () => {
+        let xong; traVe = () => new Promise((r) => { xong = r; }); const cu = batDauTai(1000);
+        traVe = async () => ({ xong_het: true, con_lai: 0 }); await batDauTai(1000);
+        xong({ xong_het: false, con_lai: 4 }); await cu;
+        console.log(JSON.stringify([nut.hidden, so.textContent])); process.exit(0);
+      })();""")
+    assert d == [True, ""]
+
+
+def test_nhip_lam_moi_co_goi():
+    assert "nhipBatDau()" in (DB / "src/nen/10-vong-lam-moi.js").read_text(encoding="utf-8")
+
+
 def test_may_chu_treo_hay_loi_khong_chan_dang_nhap():
     d = _node(NEN + SRC + """
       console.error = () => {};

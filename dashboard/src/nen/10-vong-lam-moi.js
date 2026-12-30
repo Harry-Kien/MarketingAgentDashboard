@@ -30,6 +30,7 @@ async function refresh() {
   try {
     await dongBoQuyen();
     nhacHanGoi();
+    nhipBatDau();
     if (coQuyen("hoi_thoai.doc")) await loadOverview();
     // Mô-đun đăng ký SAU lần đầu tab hiện vẫn được gắn ở nhịp kế tiếp.
     ganTabDangHien();

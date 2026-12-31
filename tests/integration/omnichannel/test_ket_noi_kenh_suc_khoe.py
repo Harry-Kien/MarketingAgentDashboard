@@ -78,9 +78,43 @@ def test_mat_quyen_la_do_kem_dung_nut(kenh, hanh_dong):
     assert d.muc == skk.DO and d.hanh_dong == hanh_dong
 
 
-def test_zalo_ca_nhan_dang_ket_noi_la_do_va_giu_ly_do():
-    d = _dg(channel="zalo_personal", status="degraded", ly_do_hong="sidecar không phản hồi")
-    assert d.muc == skk.DO and "sidecar" in d.viec and d.hanh_dong == "quet_qr"
+def test_zalo_ca_nhan_phan_biet_5_tinh_trang_va_chi_hien_quet_qr_khi_can_xac_thuc():
+    # 1. Hoạt động
+    ok = _dg(channel="zalo_personal", status="active")
+    assert ok.muc == skk.XANH and ok.hanh_dong == ""
+
+    # 2. Mất kết nối dịch vụ Sidecar -> KHÔNG đòi Quét QR
+    sc = _dg(channel="zalo_personal", status="degraded",
+             ma_loi="zalo_personal.sidecar_khong_toi",
+             ly_do_hong="ConnectError: sidecar không phản hồi")
+    assert sc.muc == skk.DO and sc.hanh_dong == "xac_minh"
+    assert sc.nhan_trang_thai == "Mất kết nối dịch vụ Sidecar"
+    assert "Sidecar" in sc.viec
+
+    # 3. Mất kết nối mạng, đang kết nối lại -> vàng, KHÔNG đòi Quét QR
+    mang = _dg(channel="zalo_personal", status="degraded",
+               ma_loi="zalo_personal.mat_ket_noi_mang",
+               ly_do_hong="fetch failed")
+    assert mang.muc == skk.VANG and mang.hanh_dong == "xac_minh"
+    assert mang.nhan_trang_thai == "Mất kết nối mạng, đang kết nối lại"
+
+    # 4. Lỗi chưa xác định -> KHÔNG coi là hết hạn phiên, KHÔNG đòi Quét QR
+    la = _dg(channel="zalo_personal", status="degraded",
+             ma_loi="zalo_personal.loi_chua_xac_dinh",
+             ly_do_hong="Failed to encrypt params")
+    assert la.muc == skk.DO and la.hanh_dong == "xac_minh"
+    assert la.hanh_dong != "quet_qr"
+
+    # 5. Cần xác thực lại phiên đăng nhập -> MỚI hiện nút Quét QR
+    reauth = _dg(channel="zalo_personal", status="reauth_required",
+                 ma_loi="zalo_personal.can_quet_lai")
+    assert reauth.muc == skk.DO and reauth.hanh_dong == "quet_qr"
+    assert reauth.nhan_trang_thai == "Cần xác thực lại phiên đăng nhập"
+
+    # 6. Tạm ngắt do người dùng chủ động -> Bật lại, KHÔNG Quét QR
+    tat = _dg(channel="zalo_personal", status="disabled")
+    assert tat.muc == skk.TAT and tat.hanh_dong == "bat_lai"
+    assert tat.nhan_trang_thai == "Tạm ngắt do người dùng chủ động"
 
 
 def test_trang_cho_nhan_tin_la_vang_nut_nhan_tin():

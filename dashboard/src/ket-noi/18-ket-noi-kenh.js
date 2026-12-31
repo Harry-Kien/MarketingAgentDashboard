@@ -126,7 +126,7 @@ async function loadSucKhoeKenh() {
   /* Chỉ hiển thị khối "Cần xử lý" khi thật sự có tài khoản cần quản trị viên xử lý (KN-01). */
   if (panelCan) panelCan.hidden = !canXuLy.length;
   knVe($("#kn-suckhoe"), canXuLy.map((k) => `<div class="kn-dong knh-can">
-    <span class="knh-tt knh-tt--${esc(k.canh_bao ? "canh-bao" : k.trang_thai)}">${esc(k.canh_bao ? "Cần để ý" : k.nhan_trang_thai)}</span>
+    <span class="knh-tt knh-tt--${esc(k.canh_bao || (k.trang_thai === "loi" && k.muc === "vang") ? "canh-bao" : k.trang_thai)}">${esc(k.canh_bao ? "Cần để ý" : k.nhan_trang_thai)}</span>
     <span><b>${esc(k.display_name)}</b><small>${esc(CHANNEL_LABEL[k.channel] || k.channel)}</small></span>
     <span>${esc(knViecDeDoc(k) || (k.giai_thich && k.giai_thich.tieu_de) || k.viec)}<small>${k.tin_vao_gan_nhat
       ? "Tin khách gần nhất: " + esc(clock(k.tin_vao_gan_nhat)) : "Chưa có tin khách nào"}${

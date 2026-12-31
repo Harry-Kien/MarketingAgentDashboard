@@ -190,46 +190,29 @@ async def ghi_su_kien(conn, kind: str, actor: str, ref_id: UUID | None,
         kind, actor, ref_id, detail)
 
 
-def _doc_cau_hinh(khoa: str) -> str:
-    # Nhập muộn: cau_hinh_dong kéo theo vault và llm — lõi nhãn được test
-    # thuần nhập vào mà không cần chúng.
-    from agent import cau_hinh_dong
-
-    return str(cau_hinh_dong.lay(khoa) or "").strip()
-
-
 def toi_da_hoi_thoai() -> int:
-    """Số thẻ tối đa trên MỘT hội thoại (NHAN_TOI_DA_HOI_THOAI, 1–10, mặc định 5)."""
-    try:
-        v = int(_doc_cau_hinh("NHAN_TOI_DA_HOI_THOAI"))
-    except ValueError:
-        v = TOI_DA_HOI_THOAI_MAC_DINH
-    return max(1, min(TOI_DA_HOI_THOAI_TRAN, v))
+    """Giới hạn kỹ thuật số thẻ tối đa trên MỘT hội thoại (cố định ở Backend, không tuỳ chỉnh UI)."""
+    return TOI_DA_HOI_THOAI_MAC_DINH
 
 
 def hien_the_khach() -> bool:
-    """Hiện thẻ khách hàng trên danh sách hội thoại (mặc định BẬT)."""
-    return _doc_cau_hinh("NHAN_HIEN_THE_KHACH") != "tat"
+    """Luôn hiển thị thẻ khách hàng sau thẻ hội thoại trên danh sách hội thoại (tôn trọng quyền `khach.doc`)."""
+    return True
 
 
 def nv_tao_the() -> bool:
-    """Người có `hoi_thoai.ghi_chu` tạo được THẺ HỘI THOẠI mới khi gắn (mặc định TẮT)."""
-    return _doc_cau_hinh("NHAN_NV_TAO_THE") == "bat"
+    """Không cho tạo thẻ tại màn hình nghiệp vụ; chỉ tạo tại Cài đặt → Thẻ phân loại."""
+    return False
 
 
 def duoc_tao_khi_gan(quyen: Any, loai: str) -> bool:
     """
-    Ai được tạo thẻ mới ngay trong ô "Phân loại". MỘT hàm cho cả máy chủ
-    (chặn) lẫn phản hồi gửi giao diện (ẩn nút) — hai chỗ tự viết luật là
-    hai luật lệch nhau, và nút hiện ra để bấm vào một 403.
-
-    Thẻ KHÁCH HÀNG không bao giờ mở cho nhân viên: nó đi theo con người qua
-    mọi kênh, là từ vựng của cả cửa hàng chứ không phải của một ca trực.
+    Tại các màn hình nghiệp vụ (Hộp thư, Khách hàng) chỉ cho phép gán/gỡ thẻ
+    có sẵn. Mọi thao tác tạo thẻ mới phải thực hiện tập trung tại Cài đặt →
+    Thẻ phân loại (`POST /api/nhan`, quyền `cau_hinh.sua`).
     """
-    quyen = set(quyen or ())
-    if "cau_hinh.sua" in quyen:
-        return True
-    return loai == "hoi_thoai" and "hoi_thoai.ghi_chu" in quyen and nv_tao_the()
+    del quyen, loai
+    return False
 
 
 async def thu_tu_cuoi(conn, loai: str) -> int:
@@ -279,8 +262,7 @@ async def gan_hoi_thoai(conn, *, conversation_id: UUID, nhan_id: UUID,
     so = int(await conn.fetchval("SELECT count(*) FROM hoi_thoai_gan_nhan "
                                  "WHERE conversation_id = $1", conversation_id) or 0)
     if so >= toi_da:
-        raise NhanHong(f"Hội thoại đã có {so} thẻ — tối đa {toi_da}. Gỡ bớt một thẻ, "
-                       "hoặc tăng giới hạn ở Cấu hình chung → Thẻ phân loại.")
+        raise NhanHong(f"Hội thoại đã có {so} thẻ — tối đa {toi_da}. Gỡ bớt một thẻ trước khi gắn thêm.")
     moi = await conn.fetchval(
         "INSERT INTO hoi_thoai_gan_nhan (conversation_id, nhan_id, gan_boi) "
         "VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING true",

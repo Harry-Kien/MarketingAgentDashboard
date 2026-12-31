@@ -292,7 +292,7 @@ def test_giao_sidecar_va_tunnel_cho_script_rieng():
 #  Không đỏ giả: lần bật thứ hai thành công thì hệ thống là SỐNG
 # ---------------------------------------------------------------
 
-def _gia_lap(monkeypatch, app_lan_1: bool, app_lan_2: bool) -> list[bool]:
+def _gia_lap(monkeypatch, app_lan_1: bool, app_lan_2: bool, tmp_path=None) -> list[bool]:
     """Bốn tầng đều lên; chỉ app đổi kết quả theo lần gọi. Trả về danh sách
     các lần gọi `buoc_app` (giá trị `bat_lai`)."""
     from scripts.deployment import khoi_dong as k
@@ -309,11 +309,14 @@ def _gia_lap(monkeypatch, app_lan_1: bool, app_lan_2: bool) -> list[bool]:
     monkeypatch.setattr(k, "buoc_app", app)
     monkeypatch.setattr(k, "buoc_sidecar", lambda: (True, "vừa bật"))
     monkeypatch.setattr(k, "buoc_tunnel", lambda: (True, "https://x.trycloudflare.com", True))
+    monkeypatch.setattr(k, "buoc_canh_gac", lambda chu_ky=60: (True, "đã chạy sẵn"))
+    if tmp_path is not None:
+        monkeypatch.setattr(k, "KHOA_VONG_DOI", tmp_path / ".khoi_dong.lock")
     monkeypatch.setattr(sys, "argv", ["khoi_dong"])
     return goi
 
 
-def test_lan_1_truot_moc_60s_nhung_lan_2_len_thi_KHONG_bao_hong(monkeypatch, capsys):
+def test_lan_1_truot_moc_60s_nhung_lan_2_len_thi_KHONG_bao_hong(monkeypatch, capsys, tmp_path):
     """
     Đo được 14.09.2026 khi máy đang bận: lần 1 không lên trong 60 giây, tunnel
     ghi .env, lần 2 tắt đi bật lại thành công — mà bảng vẫn in "CHƯA XONG —
@@ -322,17 +325,17 @@ def test_lan_1_truot_moc_60s_nhung_lan_2_len_thi_KHONG_bao_hong(monkeypatch, cap
     """
     from scripts.deployment import khoi_dong as k
 
-    goi = _gia_lap(monkeypatch, app_lan_1=False, app_lan_2=True)
+    goi = _gia_lap(monkeypatch, app_lan_1=False, app_lan_2=True, tmp_path=tmp_path)
     assert k.main() == 0
     assert goi == [False, True]
     assert "CHƯA XONG" not in capsys.readouterr().out
 
 
-def test_lan_2_cung_hong_thi_van_bao_hong(monkeypatch, capsys):
+def test_lan_2_cung_hong_thi_van_bao_hong(monkeypatch, capsys, tmp_path):
     """Nới đúng một trường hợp, không nới cả chốt."""
     from scripts.deployment import khoi_dong as k
 
-    _gia_lap(monkeypatch, app_lan_1=False, app_lan_2=False)
+    _gia_lap(monkeypatch, app_lan_1=False, app_lan_2=False, tmp_path=tmp_path)
     assert k.main() == 1
     assert "Ứng dụng" in capsys.readouterr().out.split("CHƯA XONG")[-1]
 

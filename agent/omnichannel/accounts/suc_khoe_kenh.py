@@ -67,11 +67,58 @@ class DongKenh:
     # mã nút: dang_nhap_meta, quet_qr, doi_token, doi_token_whatsapp, xac_minh,
     # nhan_tin, nhan_thu, bat_lai, ""
     hanh_dong: str
+    nhan_trang_thai: str = ""  # nhãn cụ thể theo tình trạng (rỗng -> dùng NHAN_TRANG_THAI_KET_NOI)
 
 
 def _ngay(con_lai: float) -> str:
     n = max(0, int(con_lai))
     return "hôm nay" if n == 0 else f"{n} ngày"
+
+
+def _danh_gia_zalo_degraded(ly_do: str, ma: str) -> DongKenh:
+    """Phân biệt rõ lỗi Sidecar, mất mạng đang nối lại và lỗi chưa xác định cho Zalo cá nhân.
+
+    Không bao giờ gắn `hanh_dong="quet_qr"` ở trạng thái `degraded`: phiên trong vault
+    vẫn còn, quét QR chỉ dành cho `reauth_required` (hết phiên thật) hoặc `pending` (chưa đăng nhập).
+    """
+    from agent.omnichannel.accounts.zalo_session_keeper import la_loi_mang_zalo, la_loi_sidecar
+
+    ma_sach = (ma or "").strip()
+    if (
+        ma_sach in {"zalo_personal.sidecar_khong_toi", "zalo_personal.lech_bi_mat_sidecar"}
+        or (ma_sach == "provider.unreachable" and not la_loi_mang_zalo(ly_do))
+        or la_loi_sidecar(ly_do)
+        or "chữ ký sidecar" in ly_do.lower()
+    ):
+        viec = (
+            "Sidecar Zalo chạy lệch bí mật cấu hình — khởi động lại sidecar, không cần quét QR."
+            if ma_sach == "zalo_personal.lech_bi_mat_sidecar" or "chữ ký" in ly_do.lower()
+            else "Mất kết nối dịch vụ Sidecar Zalo — phiên đăng nhập vẫn được giữ, không cần quét QR."
+        )
+        return DongKenh(DO, viec, "xac_minh", "Mất kết nối dịch vụ Sidecar")
+
+    if (
+        ma_sach in {
+            "zalo_personal.mat_ket_noi_mang",
+            "zalo_personal.disconnected",
+            "zalo_personal.connecting",
+            "provider.not_connected",
+        }
+        or la_loi_mang_zalo(ly_do)
+    ):
+        return DongKenh(
+            VANG,
+            "Mất kết nối mạng tới Zalo — hệ thống đang tự kết nối lại bằng phiên hiện có, không cần quét QR.",
+            "xac_minh",
+            "Mất kết nối mạng, đang kết nối lại",
+        )
+
+    return DongKenh(
+        DO,
+        ly_do or "Kết nối Zalo gián đoạn chưa rõ nguyên nhân — hệ thống vẫn giữ phiên và tiếp tục thử lại, không cần quét QR.",
+        "xac_minh",
+        "Lỗi kết nối",
+    )
 
 
 def danh_gia(
@@ -99,12 +146,23 @@ def danh_gia(
     ma = str(ma_loi or "").strip()
 
     if st == "disabled":
+        if channel == "zalo_personal":
+            return DongKenh(
+                TAT,
+                "Tạm ngắt do người dùng chủ động — không tự kết nối lại, phiên đăng nhập vẫn được giữ.",
+                "bat_lai",
+                "Tạm ngắt do người dùng chủ động",
+            )
         return DongKenh(TAT, "Đang tạm ngắt — không nhận, không gửi tin.", "bat_lai")
 
     if st == "reauth_required":
         if channel == "zalo_personal":
-            return DongKenh(DO, "Phiên Zalo đã hết — khách nhắn không vào. Quét lại mã QR.",
-                            "quet_qr")
+            return DongKenh(
+                DO,
+                "Phiên đăng nhập Zalo đã hết hiệu lực — khách nhắn không vào. Quét lại mã QR.",
+                "quet_qr",
+                "Cần xác thực lại phiên đăng nhập",
+            )
         if meta:
             return DongKenh(DO, "Mất quyền với Meta — đăng nhập Facebook lại để nối lại.",
                             "dang_nhap_meta")
@@ -125,7 +183,9 @@ def danh_gia(
         ly_do = gtl.ly_do_that(ma, ly_do_hong)
         dich = gtl.tra(ma, kenh=channel)
         if channel == "zalo_personal":
-            return DongKenh(DO, ly_do or "Chưa kết nối được — quét mã QR.", "quet_qr")
+            if st == "pending":
+                return DongKenh(DO, ly_do or "Chưa đăng nhập Zalo — quét mã QR để kết nối.", "quet_qr")
+            return _danh_gia_zalo_degraded(ly_do, ma)
         if st == "pending" and channel in ("facebook", "instagram"):
             return DongKenh(VANG, "Đã nối nhưng chưa bật nhận tin — bấm Nhận tin.",
                             "nhan_tin")

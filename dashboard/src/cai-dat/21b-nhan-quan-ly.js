@@ -1,32 +1,44 @@
 /* ---------------- Quản lý thẻ phân loại (Cấu hình chung → tab "Thẻ phân loại") ---------------- */
-/* Kiểu "Quản lý thẻ phân loại" của Zalo: hai tab con Thẻ hội thoại / Thẻ
- * khách hàng; mỗi dòng: kéo để xếp (hoặc ↑↓), màu bấm-chọn, tên sửa tại
- * chỗ, số đang dùng, công tắc dùng/ngừng, xoá khi chưa dùng. Thứ tự ở đây
- * là thứ tự ở MỌI nơi (ô Phân loại, bộ lọc, dấu màu trên danh sách).
+/* Giao diện đơn giản hóa: một trang hai khu vực song song (Thẻ hội thoại bên trái,
+ * Thẻ khách hàng bên phải), nút "+ Thêm thẻ" ngang hàng tiêu đề, form thêm/sửa 3
+ * trường (Loại thẻ, Tên thẻ, Màu thẻ) kèm xem trước trực tiếp. Không hiển thị tab
+ * chuyển loại, bộ gợi ý, sắp xếp hay công tắc bật/tắt; các cột/API nền ở Backend
+ * (`thu_tu`, `dang_dung`) vẫn được giữ nguyên cho lọc dữ liệu và tương thích ngược.
  *
  * Đăng ký như một mô-đun gắn được: khung tab (01b-dieu-huong.js `ganKhe`)
- * gọi `GAN_TAB['cc-nhan'](khung)` một lần, lần đầu tab hiện ra. Màn này
- * KHÔNG nằm trong vòng làm mới 6 giây — ô đổi tên đang gõ không bị xoá. */
+ * gọi `GAN_TAB['cc-nhan'](khung)` một lần, lần đầu tab hiện ra. */
 window.GAN_TAB = window.GAN_TAB || {};
 GAN_TAB["cc-nhan"] = (el) => moQuanLyNhan(el);
 
-const QL = { loai: "hoi_thoai", sua: null, mau: null, keo: null, hang: null };
+const _NHAN_LOAI_LUA_CHON = [
+  { value: "hoi_thoai", label: "Hội thoại" },
+  { value: "khach", label: "Khách hàng" },
+];
 
 async function moQuanLyNhan(el) {
   if (!el) return;
   if (!el.dataset.nhanGan) {
     el.dataset.nhanGan = "1";
     el.addEventListener("click", (ev) => _bamQuanLyNhan(el, ev));
-    el.addEventListener("submit", (ev) => _guiQuanLyNhan(el, ev));
-    el.addEventListener("change", (ev) => _doiTuyChonNhan(el, ev));
-    el.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && QL.sua) { QL.sua = null; _veQuanLyNhan(el, true); }
-    });
-    _ganKeoTha(el);
-    // Tab hiện lại thì tải lại: thẻ có thể vừa được tạo từ ô Phân loại.
+    // Tab hiện lại thì tải lại: thẻ có thể vừa được gắn hoặc gỡ từ màn khác.
     el.closest(".tabpanel")?.addEventListener("tab:hien", () => _veQuanLyNhan(el));
   }
   await _veQuanLyNhan(el);
+}
+
+function _tongDangDung(n) {
+  return Number(n.so_khach || 0) + Number(n.so_hoi_thoai || 0);
+}
+
+function _moTaDangDung(n) {
+  const phan = [];
+  if (Number(n.so_hoi_thoai || 0) > 0) phan.push(`${n.so_hoi_thoai} hội thoại`);
+  if (Number(n.so_khach || 0) > 0) phan.push(`${n.so_khach} khách hàng`);
+  return phan.join(", ");
+}
+
+function _chuanTenClient(ten) {
+  return String(ten || "").normalize("NFC").trim().replace(/\s+/g, " ");
 }
 
 async function _veQuanLyNhan(el, chiVe = false) {
@@ -37,240 +49,261 @@ async function _veQuanLyNhan(el, chiVe = false) {
   if (!chiVe) {
     try { el._nhan = await api("/nhan"); }
     catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
-    el._tuyChon = await api("/cai-dat-api").then((r) => r).catch(() => null);
   }
-  const d = el._nhan;
+  const d = el._nhan || { nhan: [], bang_mau_chon: [] };
   const sua = _coQ("cau_hinh.sua");
-  const L = LOAI_NHAN[QL.loai];
-  const ds = d.nhan.filter((n) => n.loai === QL.loai)
+  const sapXep = (loai) => (d.nhan || [])
+    .filter((n) => n.loai === loai)
     .sort((a, b) => a.thu_tu - b.thu_tu || a.ten.localeCompare(b.ten, "vi"));
-  const thieuGoiY = (d.bo_goi_y[QL.loai] || []).filter(
-    (t) => !d.nhan.some((n) => n.loai === QL.loai && n.ten.toLowerCase() === t.toLowerCase()));
-  const tab = (loai) => `<button type="button" role="tab" class="the-ql__tab" data-ql-loai="${loai}"
-      aria-selected="${QL.loai === loai}">${esc(LOAI_NHAN[loai].ten)}
-      <b class="chip__dem">${d.nhan.filter((n) => n.loai === loai).length}</b></button>`;
-  const dong = ds.map((n, i) => {
-    const dung = Number(n.so_khach || 0) + Number(n.so_hoi_thoai || 0);
-    const dem = QL.loai === "khach" ? `${n.so_khach} khách`
-      : `${n.so_hoi_thoai_mo} đang mở · ${n.so_hoi_thoai} tổng`;
-    const ten = QL.sua === n.id
-      ? `<form class="the-ql__sua" data-ql-form="${esc(n.id)}">
-           <input name="ten" maxlength="80" required value="${esc(n.ten)}" aria-label="Tên thẻ" autocomplete="off">
-           <input name="mo_ta" maxlength="300" value="${esc(n.mo_ta || "")}" placeholder="Mô tả ngắn (tuỳ chọn)" aria-label="Mô tả">
-           <button type="submit" class="btn btn--sm btn--primary">Lưu</button>
-           <button type="button" class="btn btn--sm btn--ghost" data-ql-huy>Huỷ</button></form>`
-      : `<span class="the-ql__ten">${chipNhan(n)}${n.mo_ta ? `<span class="thongtin" tabindex="0"
-          title="${esc(n.mo_ta)}" aria-label="${esc(n.mo_ta)}">ⓘ</span>` : ""}</span>`;
-    return `<div class="the-ql__dong${n.dang_dung ? "" : " is-ngung"}" data-ql-id="${esc(n.id)}"${sua ? ' draggable="true"' : ""}>
-      ${sua ? `<span class="the-ql__keo" title="Kéo để xếp" aria-hidden="true">⋮⋮</span>` : ""}
-      ${sua ? `<button type="button" class="bang-mau__o" data-ql-mau="${esc(n.id)}" style="--nhan-nen:${_mauNhan(n.mau)}"
-          title="Đổi màu" aria-label="Đổi màu thẻ ${esc(n.ten)}" aria-expanded="${QL.mau === n.id}"></button>` : ""}
-      <span class="the-ql__than">${ten}<span class="the-ql__dem">${esc(dem)}</span></span>
+  const dsHoiThoai = sapXep("hoi_thoai");
+  const dsKhach = sapXep("khach");
+
+  const veCot = (loai, ds) => {
+    const L = LOAI_NHAN[loai];
+    const dong = ds.map((n) => {
+      const dung = _tongDangDung(n);
+      const dem = loai === "khach"
+        ? `${Number(n.so_khach || 0)} khách hàng`
+        : `${Number(n.so_hoi_thoai_mo || 0)} đang mở · ${Number(n.so_hoi_thoai || 0)} tổng`;
+      const tomTatDung = dung ? _moTaDangDung(n) : "";
+      return `<div class="the-ql__dong${n.dang_dung === false ? " is-ngung" : ""}">
+      <span class="the-ql__than">
+        <span class="the-ql__ten">${chipNhan(n)}</span>
+        <span class="the-ql__dem">${esc(dem)}</span>
+      </span>
       ${sua ? `<span class="the-ql__nut">
-        <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ql-len="${esc(n.id)}" aria-label="Lên"${i ? "" : " disabled"}>↑</button>
-        <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ql-xuong="${esc(n.id)}" aria-label="Xuống"${i < ds.length - 1 ? "" : " disabled"}>↓</button>
-        <button type="button" class="btn btn--sm btn--ghost" data-ql-doi-ten="${esc(n.id)}">Đổi tên</button>
-        <label class="the-ql__bat" title="${n.dang_dung ? "Đang dùng" : "Ngừng dùng"}"><input type="checkbox" role="switch"
-          data-ql-bat="${esc(n.id)}"${n.dang_dung ? " checked" : ""} aria-label="Dùng thẻ ${esc(n.ten)}"> Dùng</label>
-        ${dung ? "" : `<button type="button" class="btn btn--sm btn--ghost btn--halt" data-ql-xoa="${esc(n.id)}"
-          title="Chỉ xoá được thẻ chưa từng dùng">Xoá</button>`}
+        <button type="button" class="btn btn--sm btn--ghost" data-ql-sua="${esc(n.id)}"
+          aria-label="Chỉnh sửa thẻ ${esc(n.ten)}">Chỉnh sửa</button>
+        <button type="button" class="btn btn--sm btn--ghost btn--halt" data-ql-xoa="${esc(n.id)}"
+          aria-label="Xóa thẻ ${esc(n.ten)}"
+          title="${dung ? esc(`Đang được sử dụng (${tomTatDung}) — gỡ hết trước khi xóa`) : "Xóa thẻ"}">Xóa</button>
       </span>` : ""}
-      ${QL.mau === n.id ? `<div class="the-ql__bang">${bangMauHtml(d.bang_mau_chon, _mauNhan(n.mau), "ql-chon-mau")}</div>` : ""}
     </div>`;
-  }).join("");
-  const html = `<section class="panel the-ql"><h2 class="panel__head">Thẻ phân loại</h2>
-    <div class="the-ql__dau">
-      <div class="the-ql__tabs" role="tablist" aria-label="Loại thẻ">${tab("hoi_thoai")}${tab("khach")}</div>
+    }).join("");
+
+    return `<section class="the-ql__cot" id="the-ql-${esc(loai)}" aria-label="${esc(L.ten)}">
+    <div class="the-ql__cot-dau">
+      <h3 class="the-ql__cot-tieu">${esc(L.ten)} <span class="chip__dem">${ds.length}</span></h3>
       <span class="thongtin" tabindex="0" title="${esc(L.goi_y)}" aria-label="${esc(L.goi_y)}">ⓘ</span>
-      <span class="convo__spacer"></span>
-      ${sua && thieuGoiY.length ? `<button type="button" class="btn btn--sm btn--ghost" data-ql-goi-y
-        title="${esc(thieuGoiY.join(", "))}">Tạo bộ gợi ý (${thieuGoiY.length})</button>` : ""}
-      ${sua ? `<button type="button" class="btn btn--sm btn--primary" data-ql-them>+ Thêm thẻ</button>` : ""}
     </div>
     <div class="the-ql__ds">${dong || `<p class="empty">Chưa có ${esc(L.ten.toLowerCase())} nào.</p>`}</div>
-    ${_tuyChonNhanHtml(el._tuyChon, sua)}
   </section>`;
-  // Chỉ thay khi đổi: thay lại cả khối là nút đang được rê chuột nhấp nháy.
+  };
+
+  const html = `<section class="panel the-ql">
+    <div class="panel__head the-ql__head">
+      <h2 class="the-ql__tieu">Thẻ phân loại</h2>
+      ${sua ? `<button type="button" class="btn btn--sm btn--primary" data-ql-them>+ Thêm thẻ</button>` : ""}
+    </div>
+    <div class="the-ql__luoi">
+      ${veCot("hoi_thoai", dsHoiThoai)}
+      ${veCot("khach", dsKhach)}
+    </div>
+  </section>`;
+  // Chỉ thay khi đổi: tránh làm nhấp nháy nút đang rê chuột hoặc mất focus.
   if (el.innerHTML !== html) el.innerHTML = html;
-  if (QL.sua) $(`[data-ql-form="${CSS.escape(QL.sua)}"] input[name=ten]`, el)?.focus();
 }
 
-/* Ba tuỳ chọn (agent/cau_hinh_dong.py, nhóm `nhan`). Đọc cần `cau_hinh.doc`
- * (đường /cai-dat-api); không đọc được thì không vẽ — vẽ ô trống là mời
- * người ta tưởng tuỳ chọn đang TẮT. */
-function _tuyChonNhanHtml(d, sua) {
-  if (!d || !Array.isArray(d.muc)) return "";
-  const m = Object.fromEntries(d.muc.filter((x) => x.nhom === "nhan").map((x) => [x.khoa, x]));
-  if (!m.NHAN_TOI_DA_HOI_THOAI) return "";
-  const khoa = !sua || !d.vault_san_sang ? " disabled" : "";
-  const bat = (k, macDinh) => ((m[k].hien || macDinh) === "bat" ? " checked" : "");
-  const ii = (k) => `<span class="thongtin" tabindex="0" title="${esc(m[k].y_nghia)}" aria-label="${esc(m[k].y_nghia)}">ⓘ</span>`;
-  return `<fieldset class="the-ql__tuy-chon"><legend>Tuỳ chọn${d.vault_san_sang ? ""
-      : ' <span class="thongtin" tabindex="0" title="Máy chủ chưa cấu hình vault — chỉ xem được." aria-label="Máy chủ chưa cấu hình vault — chỉ xem được.">ⓘ</span>'}</legend>
-    <label class="quyen__o"><input type="checkbox" data-ql-tuy="NHAN_HIEN_THE_KHACH"${bat("NHAN_HIEN_THE_KHACH", "bat")}${khoa}>
-      ${esc(m.NHAN_HIEN_THE_KHACH.nhan)}</label>${ii("NHAN_HIEN_THE_KHACH")}
-    <label class="quyen__o"><input type="checkbox" data-ql-tuy="NHAN_NV_TAO_THE"${bat("NHAN_NV_TAO_THE", "tat")}${khoa}>
-      ${esc(m.NHAN_NV_TAO_THE.nhan)}</label>${ii("NHAN_NV_TAO_THE")}
-    <label class="the-ql__so">${esc(m.NHAN_TOI_DA_HOI_THOAI.nhan)}
-      <input type="number" min="1" max="10" data-ql-tuy="NHAN_TOI_DA_HOI_THOAI"
-        value="${esc(m.NHAN_TOI_DA_HOI_THOAI.hien || "5")}"${khoa}></label>${ii("NHAN_TOI_DA_HOI_THOAI")}
-  </fieldset>`;
-}
+/* Form thêm / chỉnh sửa thẻ dùng chung trên `hoiHop` — đúng 3 trường:
+ * Loại thẻ (Hội thoại / Khách hàng), Tên thẻ, Màu thẻ + xem trước trực tiếp. */
+async function _moFormThe(el, the) {
+  const d = el._nhan || { nhan: [], bang_mau_chon: [] };
+  const bangMau = Array.isArray(d.bang_mau_chon) && d.bang_mau_chon.length
+    ? d.bang_mau_chon
+    : [{ ten: "Xanh dương", mau: "#1d4ed8" }];
+  const laSua = Boolean(the);
+  const dung = laSua ? _tongDangDung(the) : 0;
+  const khoaLoai = laSua && dung > 0;
+  const loaiBanDau = laSua ? the.loai : "hoi_thoai";
+  const mauBanDau = laSua
+    ? _mauNhan(the.mau)
+    : _mauNhan((bangMau[(d.nhan || []).length % bangMau.length] || {}).mau || "#1d4ed8");
 
-async function _doiTuyChonNhan(el, ev) {
-  const o = ev.target.closest("[data-ql-tuy]");
-  if (!o) {
-    const bat = ev.target.closest("[data-ql-bat]");
-    if (bat) await _doiTrangThaiNhan(el, bat);
+  const ketQua = await hoiHop({
+    tieu_de: laSua ? "Chỉnh sửa thẻ phân loại" : "Thêm thẻ phân loại",
+    nut: laSua ? "Lưu thay đổi" : "Tạo thẻ",
+    modal_kho: true,
+    truong: [
+      {
+        name: "loai",
+        label: "Loại thẻ",
+        type: "select",
+        required: true,
+        value: loaiBanDau,
+        options: _NHAN_LOAI_LUA_CHON,
+        hint: khoaLoai ? `đang sử dụng (${_moTaDangDung(the)}) — không thể đổi loại` : "",
+      },
+      {
+        name: "ten",
+        label: "Tên thẻ",
+        required: true,
+        maxlength: 80,
+        placeholder: "Ví dụ: Chờ hàng về, VIP...",
+        value: laSua ? the.ten : "",
+      },
+    ],
+    onRender(form, { truongBox, nutGui, loiEl }) {
+      if (!form || !truongBox) return null;
+      const selLoai = form.querySelector('select[name="loai"]');
+      const inpTen = form.querySelector('input[name="ten"]');
+      let mauHienTai = mauBanDau;
+
+      // Khoá chọn loại ở giao diện khi thẻ đang được dùng; giữ hidden input để FormData luôn mang loại gốc.
+      if (khoaLoai && selLoai) {
+        selLoai.disabled = true;
+        const anLoai = document.createElement("input");
+        anLoai.type = "hidden";
+        anLoai.name = "loai";
+        anLoai.value = loaiBanDau;
+        truongBox.appendChild(anLoai);
+      }
+
+      const nhomMau = document.createElement("div");
+      nhomMau.className = "field the-ql-form__mau";
+      nhomMau.innerHTML = `<span>Màu thẻ</span>
+        <input type="hidden" name="mau" value="${esc(mauHienTai)}">
+        <div class="the-ql-form__mau-hang">
+          <div class="the-ql-form__bang">${bangMauHtml(bangMau, mauHienTai, "ql-form-mau")}</div>
+          <label class="the-ql-form__tuy-mau" title="Chọn màu khác">
+            <input type="color" class="the-ql-form__picker" value="${esc(mauHienTai)}" aria-label="Chọn màu tùy chỉnh">
+            <span class="the-ql-form__ma" data-ql-ma-mau>${esc(mauHienTai)}</span>
+          </label>
+        </div>`;
+
+      const khungXem = document.createElement("div");
+      khungXem.className = "the-ql-form__xem-truoc";
+      khungXem.innerHTML = `<span class="the-ql-form__xem-nhan">Xem trước</span>
+        <div class="the-ql-form__xem-chip" data-ql-xem-chip></div>`;
+
+      truongBox.appendChild(nhomMau);
+      truongBox.appendChild(khungXem);
+
+      const anMau = nhomMau.querySelector('input[name="mau"]');
+      const picker = nhomMau.querySelector(".the-ql-form__picker");
+      const maMauEl = nhomMau.querySelector("[data-ql-ma-mau]");
+      const xemChipEl = khungXem.querySelector("[data-ql-xem-chip]");
+
+      const capNhat = () => {
+        const loaiChon = khoaLoai ? loaiBanDau : (selLoai ? selLoai.value : loaiBanDau);
+        const tenChuan = _chuanTenClient(inpTen ? inpTen.value : "");
+        const tenHien = tenChuan || "Tên thẻ xem trước";
+        const tenLoai = loaiChon === "khach" ? "Thẻ khách hàng" : "Thẻ hội thoại";
+        if (anMau) anMau.value = mauHienTai;
+        if (picker && picker.value.toLowerCase() !== mauHienTai) picker.value = mauHienTai;
+        if (maMauEl) maMauEl.textContent = mauHienTai;
+        nhomMau.querySelectorAll("[data-ql-form-mau]").forEach((nut) => {
+          nut.setAttribute("aria-checked", nut.dataset.qlFormMau === mauHienTai ? "true" : "false");
+        });
+        if (xemChipEl) {
+          xemChipEl.innerHTML = `${chipNhan({ ten: tenHien, mau: mauHienTai, dang_dung: true })}
+            <span class="the-ql-form__xem-loai">${esc(tenLoai)}</span>`;
+        }
+        // Kiểm tra trùng tên tức thời trong cùng loại thẻ (Backend vẫn là chốt cuối 409).
+        const trung = tenChuan
+          ? (d.nhan || []).find((x) => x.loai === loaiChon
+            && x.ten.toLowerCase() === tenChuan.toLowerCase()
+            && (!laSua || String(x.id) !== String(the.id)))
+          : null;
+        if (trung) {
+          if (loiEl) {
+            loiEl.textContent = `Tên thẻ «${trung.ten}» đã tồn tại trong ${tenLoai}.`;
+          }
+          if (nutGui) nutGui.disabled = true;
+        } else {
+          if (loiEl) loiEl.textContent = "";
+          if (nutGui) nutGui.disabled = false;
+        }
+      };
+
+      const onChonMau = (ev) => {
+        const o = ev.target.closest("[data-ql-form-mau]");
+        if (!o) return;
+        mauHienTai = _mauNhan(o.dataset.qlFormMau);
+        capNhat();
+      };
+      const onPicker = () => {
+        mauHienTai = _mauNhan(picker.value);
+        capNhat();
+      };
+
+      nhomMau.addEventListener("click", onChonMau);
+      picker?.addEventListener("input", onPicker);
+      inpTen?.addEventListener("input", capNhat);
+      selLoai?.addEventListener("change", capNhat);
+      capNhat();
+
+      return () => {
+        nhomMau.removeEventListener("click", onChonMau);
+        picker?.removeEventListener("input", onPicker);
+        inpTen?.removeEventListener("input", capNhat);
+        selLoai?.removeEventListener("change", capNhat);
+      };
+    },
+  });
+
+  if (!ketQua) return;
+  const loai = khoaLoai ? loaiBanDau : (ketQua.loai || loaiBanDau);
+  const ten = _chuanTenClient(ketQua.ten);
+  const mau = _mauNhan(ketQua.mau || mauBanDau);
+  if (!ten) {
+    toast("Vui lòng nhập tên thẻ.", true);
     return;
   }
-  const gia_tri = o.type === "checkbox" ? (o.checked ? "bat" : "tat") : String(o.value).trim();
-  try {
-    await api(`/cai-dat-api/${o.dataset.qlTuy}`, { method: "PUT", body: JSON.stringify({ gia_tri }) });
-    toast("Đã lưu — có hiệu lực ngay.");
-  } catch (e) { toast(e.message, true); }
-  await _veQuanLyNhan(el);
-}
-
-async function _doiTrangThaiNhan(el, o) {
-  const n = el._nhan.nhan.find((x) => x.id === o.dataset.qlBat);
-  if (!n) return;
-  try {
-    if (!o.checked) {
-      const ok = await hoiHop({ tieu_de: `Ngừng dùng «${n.ten}»?`,
-        phu: "Ẩn khỏi ô Phân loại; chỗ đã gắn giữ nguyên (xám). Bật lại lúc nào cũng được.",
-        nut: "Ngừng dùng", nguy_hiem: true });
-      if (!ok) { o.checked = true; return; }
-      const r = await api(`/nhan/${n.id}/ngung`, { method: "POST" });
-      toast(r.canh_bao || "Đã ngừng dùng thẻ.", Boolean(r.canh_bao));
-    } else {
-      await api(`/nhan/${n.id}/dung-lai`, { method: "POST" });
-      toast("Đã dùng lại thẻ.");
-    }
-  } catch (e) { toast(e.message, true); }
-  await _veQuanLyNhan(el);
-}
-
-/* Xếp lại: gửi TOÀN BỘ thẻ của loại đang xem theo thứ tự mới; máy chủ
- * 409 nếu danh sách đã cũ. Vẽ lạc quan trước, hỏng thì nạp lại từ máy chủ. */
-async function _xepNhan(el, ids) {
-  const d = el._nhan;
-  const cu = d.nhan.map((n) => ({ ...n }));
-  ids.forEach((id, i) => { const n = d.nhan.find((x) => x.id === id); if (n) n.thu_tu = (i + 1) * 10; });
-  await _veQuanLyNhan(el, true);
-  // XẾP HÀNG các lần gửi: bấm ↑ hai lần nhanh là hai PATCH bay song song,
-  // và cái tới máy chủ SAU thắng — đo được trên bản xem trước: thẻ chỉ
-  // lên một bậc dù màn hình vẽ hai. Gửi nối đuôi thì thứ tự cuối là thứ
-  // tự người ta thấy.
-  const gui = (QL.hang || Promise.resolve()).catch(() => {})
-    .then(() => api("/nhan/thu-tu", { method: "PATCH", body: JSON.stringify({ loai: QL.loai, ids }) }));
-  QL.hang = gui;
-  try {
-    await gui;
-  } catch (e) {
-    d.nhan = cu;
-    toast(e.message, true);
-    await _veQuanLyNhan(el);
+  if (laSua) {
+    await api(`/nhan/${the.id}`, { method: "PUT", body: JSON.stringify({ loai, ten, mau }) });
+    toast("Đã cập nhật thẻ.");
+  } else {
+    await api("/nhan", { method: "POST", body: JSON.stringify({ loai, ten, mau }) });
+    toast("Đã tạo thẻ.");
   }
+  await _veQuanLyNhan(el);
 }
 
-function _idsDangHien(el) {
-  return $$("[data-ql-id]", el).map((x) => x.dataset.qlId);
-}
-
-function _ganKeoTha(el) {
-  el.addEventListener("dragstart", (ev) => {
-    const d = ev.target.closest && ev.target.closest("[data-ql-id]");
-    if (!d) return;
-    QL.keo = d.dataset.qlId;
-    d.classList.add("is-keo");
-    ev.dataTransfer.effectAllowed = "move";
+async function _xoaThe(el, id) {
+  // Kiểm tra trạng thái sử dụng mới nhất trước khi xác nhận xóa để tránh thao tác theo dữ liệu cũ.
+  try { el._nhan = await api("/nhan"); }
+  catch (e) { toast(e.message, true); return; }
+  await _veQuanLyNhan(el, true);
+  const n = (el._nhan.nhan || []).find((x) => String(x.id) === String(id));
+  if (!n) {
+    toast("Thẻ không còn tồn tại.", true);
+    return;
+  }
+  const dung = _tongDangDung(n);
+  if (dung > 0) {
+    toast(`Không thể xóa thẻ «${n.ten}» vì đang được sử dụng (${_moTaDangDung(n)}). Hãy gỡ thẻ trước khi xóa.`, true);
+    return;
+  }
+  const ok = await hoiHop({
+    tieu_de: `Xóa thẻ «${n.ten}»?`,
+    phu: "Thẻ chưa được gắn ở đâu. Thao tác này không thể hoàn tác.",
+    nut: "Xóa",
+    nguy_hiem: true,
+    modal_kho: true,
   });
-  el.addEventListener("dragover", (ev) => {
-    if (!QL.keo || !ev.target.closest("[data-ql-id]")) return;
-    ev.preventDefault();
-  });
-  el.addEventListener("drop", async (ev) => {
-    const dich = ev.target.closest("[data-ql-id]");
-    if (!QL.keo || !dich) return;
-    ev.preventDefault();
-    const ids = _idsDangHien(el).filter((x) => x !== QL.keo);
-    const r = dich.getBoundingClientRect();
-    const sau = ev.clientY > r.top + r.height / 2;
-    let i = ids.indexOf(dich.dataset.qlId);
-    if (i < 0) i = ids.length; else if (sau) i += 1;
-    ids.splice(i, 0, QL.keo);
-    QL.keo = null;
-    await _xepNhan(el, ids);
-  });
-  el.addEventListener("dragend", () => {
-    QL.keo = null;
-    $$(".is-keo", el).forEach((x) => x.classList.remove("is-keo"));
-  });
-}
-
-async function _guiQuanLyNhan(el, ev) {
-  const f = ev.target.closest("[data-ql-form]");
-  if (!f) return;
-  ev.preventDefault();
-  try {
-    await api(`/nhan/${f.dataset.qlForm}`, { method: "PUT",
-      body: JSON.stringify({ ten: f.ten.value, mo_ta: f.mo_ta.value }) });
-    QL.sua = null;
-    toast("Đã lưu thẻ.");
-    await _veQuanLyNhan(el);
-  } catch (e) { toast(e.message, true); }
+  if (!ok) return;
+  await api(`/nhan/${n.id}`, { method: "DELETE" });
+  toast("Đã xóa thẻ.");
+  await _veQuanLyNhan(el);
 }
 
 async function _bamQuanLyNhan(el, ev) {
-  const b = ev.target.closest("[data-ql-loai], [data-ql-them], [data-ql-goi-y], [data-ql-doi-ten], [data-ql-huy], "
-    + "[data-ql-mau], [data-ql-chon-mau], [data-ql-len], [data-ql-xuong], [data-ql-xoa]");
+  const b = ev.target.closest("[data-ql-them], [data-ql-sua], [data-ql-xoa]");
   if (!b) return;
   const d = el._nhan || { nhan: [], bang_mau_chon: [] };
-  const tim = (id) => d.nhan.find((n) => n.id === id);
+  const tim = (id) => (d.nhan || []).find((n) => String(n.id) === String(id));
   try {
-    if (b.dataset.qlLoai) { QL.loai = b.dataset.qlLoai; QL.sua = null; QL.mau = null; return _veQuanLyNhan(el, true); }
-    if (b.hasAttribute("data-ql-huy")) { QL.sua = null; return _veQuanLyNhan(el, true); }
-    if (b.dataset.qlDoiTen) { QL.sua = b.dataset.qlDoiTen; QL.mau = null; return _veQuanLyNhan(el, true); }
-    if (b.dataset.qlMau) { QL.mau = QL.mau === b.dataset.qlMau ? null : b.dataset.qlMau; return _veQuanLyNhan(el, true); }
-    if (b.dataset.qlChonMau) {
-      const id = b.closest("[data-ql-id]").dataset.qlId;
-      await api(`/nhan/${id}`, { method: "PUT", body: JSON.stringify({ mau: b.dataset.qlChonMau }) });
-      QL.mau = null;
-      toast("Đã đổi màu.");
-    } else if (b.dataset.qlLen || b.dataset.qlXuong) {
-      const ids = _idsDangHien(el);
-      const id = b.dataset.qlLen || b.dataset.qlXuong;
-      const i = ids.indexOf(id);
-      const j = b.dataset.qlLen ? i - 1 : i + 1;
-      if (i < 0 || j < 0 || j >= ids.length) return;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-      return _xepNhan(el, ids);
-    } else if (b.hasAttribute("data-ql-them")) {
-      const L = LOAI_NHAN[QL.loai];
-      const v = await hoiHop({ tieu_de: `Thêm ${L.ten.toLowerCase()}`,
-        truong: [{ name: "ten", label: "Tên thẻ", required: true, maxlength: 80 },
-                 { name: "mo_ta", label: "Mô tả ngắn", maxlength: 300, hint: "tuỳ chọn, hiện khi rê chuột" }],
-        nut: "Tạo thẻ" });
-      if (!v) return;
-      // Màu: ô kế tiếp trong bảng dựng sẵn, đổi được ngay trên dòng sau đó.
-      const so = d.nhan.filter((n) => n.loai === QL.loai).length;
-      const mau = (d.bang_mau_chon[so % d.bang_mau_chon.length] || {}).mau;
-      await api("/nhan", { method: "POST", body: JSON.stringify({ loai: QL.loai, ten: v.ten, mau, mo_ta: v.mo_ta || "" }) });
-      toast("Đã tạo thẻ.");
-    } else if (b.hasAttribute("data-ql-goi-y")) {
-      const r = await api("/nhan/bo-goi-y", { method: "POST", body: JSON.stringify({ loai: QL.loai }) });
-      toast(`Đã tạo ${r.tao.length} thẻ gợi ý.`);
-    } else if (b.dataset.qlXoa) {
-      const n = tim(b.dataset.qlXoa);
+    if (b.hasAttribute("data-ql-them")) {
+      await _moFormThe(el, null);
+    } else if (b.dataset.qlSua) {
+      const n = tim(b.dataset.qlSua);
       if (!n) return;
-      const ok = await hoiHop({ tieu_de: `Xoá thẻ «${n.ten}»?`,
-        phu: "Chỉ xoá được thẻ chưa từng gắn ở đâu. Thẻ đã dùng thì hãy ngừng dùng.",
-        nut: "Xoá", nguy_hiem: true });
-      if (!ok) return;
-      await api(`/nhan/${n.id}`, { method: "DELETE" });
-      toast("Đã xoá thẻ.");
+      await _moFormThe(el, n);
+    } else if (b.dataset.qlXoa) {
+      await _xoaThe(el, b.dataset.qlXoa);
     }
+  } catch (e) {
+    toast(e.message, true);
     await _veQuanLyNhan(el);
-  } catch (e) { toast(e.message, true); }
+  }
 }

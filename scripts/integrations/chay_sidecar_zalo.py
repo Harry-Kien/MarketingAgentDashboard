@@ -3,6 +3,7 @@ Bật sidecar Zalo cá nhân, đọc cấu hình từ `.env`.
 
     python -m scripts.integrations.chay_sidecar_zalo          chạy nền, trả lại terminal
     python -m scripts.integrations.chay_sidecar_zalo --hien   chạy trước mặt, xem log ngay
+    python -m scripts.integrations.chay_sidecar_zalo --dung   chủ động dừng sidecar (watchdog không bật lại)
 
 VÌ SAO CẦN SCRIPT NÀY
 ---------------------
@@ -29,6 +30,7 @@ không qua tham số dòng lệnh và không in ra. Tham số dòng lệnh hiệ
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -44,6 +46,8 @@ if hasattr(sys.stdout, "reconfigure"):
 GOC = Path(__file__).resolve().parents[2]
 THU_MUC = GOC / "connectors" / "zalo-personal-sidecar"
 CONG_MAC_DINH = "3210"
+PID_SIDECAR = GOC / "data" / ".sidecar_zalo.pid"
+DAU_HIEU_SIDECAR = ("node", "src/server.mjs")
 
 
 def _doc_env() -> dict[str, str]:
@@ -107,13 +111,109 @@ def _song(cong: str, giay: float = 45.0) -> bool:
     return False
 
 
+def _tim_node() -> str | None:
+    """Tìm nhị phân `node` kể cả khi chạy qua launchd/cron với PATH tối giản."""
+    co = shutil.which("node")
+    if co:
+        return co
+    for duong in ("/usr/local/bin/node", "/opt/homebrew/bin/node"):
+        if Path(duong).is_file():
+            return duong
+    return None
+
+
+def _dat_co_sidecar(chu_dong_dung: bool) -> None:
+    """Đồng bộ cờ dừng chủ động riêng của sidecar với `canh_gac_ngoai`."""
+    try:
+        from scripts.maintenance import canh_gac_ngoai
+
+        canh_gac_ngoai.dat_co_dung(sidecar=chu_dong_dung)
+    except Exception:  # noqa: BLE001 — lỗi ghi trạng thái không được chặn thao tác bật/tắt
+        pass
+
+
+def sidecar_dang_chay(cong: str | None = None) -> int | None:
+    """Trả PID sidecar còn sống và đúng danh tính; tự dọn tệp PID cũ hoặc PID bị tái sử dụng."""
+    pid_tep = tach_roi.doc_pid(PID_SIDECAR)
+    if pid_tep is not None:
+        if tach_roi.la_tien_trinh_hop_le(pid_tep, *DAU_HIEU_SIDECAR):
+            return pid_tep
+        tach_roi.xoa_pid(PID_SIDECAR, chi_neu_pid=pid_tep)
+    cong_kiem = cong or _cong_tu_url(_doc_env().get("ZALO_SIDECAR_URL", ""))
+    if cong_kiem.isdigit():
+        for pid in tach_roi.pid_nghe_cong(int(cong_kiem)):
+            if tach_roi.la_tien_trinh_hop_le(pid, *DAU_HIEU_SIDECAR):
+                return pid
+    return None
+
+
+def dung_sidecar(*, chu_dong: bool = True) -> tuple[bool, str]:
+    """
+    Dừng sạch tiến trình sidecar Zalo đa nền tảng (Windows / macOS / Linux).
+
+    Nếu `chu_dong=True`, ghi cờ `sidecar_chu_dong_dung` TRƯỚC khi tắt để Watchdog
+    không bật lại ngược ý người dùng. Luôn xác minh cmdline để tránh giết nhầm tiến trình.
+    """
+    if chu_dong:
+        _dat_co_sidecar(True)
+
+    cong = _cong_tu_url(_doc_env().get("ZALO_SIDECAR_URL", ""))
+    ung_vien: list[int] = []
+
+    pid_tep = tach_roi.doc_pid(PID_SIDECAR)
+    if pid_tep is not None:
+        if tach_roi.la_tien_trinh_hop_le(pid_tep, *DAU_HIEU_SIDECAR):
+            ung_vien.append(pid_tep)
+        else:
+            # PID đã chết hoặc HĐH cấp lại cho chương trình khác — dọn tệp, tuyệt đối không giết.
+            tach_roi.xoa_pid(PID_SIDECAR, chi_neu_pid=pid_tep)
+
+    if cong.isdigit():
+        for pid in tach_roi.pid_nghe_cong(int(cong)):
+            if pid not in ung_vien and tach_roi.la_tien_trinh_hop_le(pid, *DAU_HIEU_SIDECAR):
+                ung_vien.append(pid)
+
+    if not ung_vien:
+        if _song(cong, giay=0.5):
+            return (
+                False,
+                f"cổng {cong} đang bận bởi tiến trình khác (không phải sidecar Zalo) — từ chối dừng nhầm",
+            )
+        tach_roi.xoa_pid(PID_SIDECAR)
+        return True, "không chạy"
+
+    da_dung: list[int] = []
+    that_bai: list[int] = []
+    for pid in ung_vien:
+        if tach_roi.dung_tien_trinh(pid, *DAU_HIEU_SIDECAR, cho_giay=8.0):
+            da_dung.append(pid)
+        else:
+            that_bai.append(pid)
+
+    tach_roi.xoa_pid(PID_SIDECAR)
+    if that_bai:
+        return False, f"không dừng được PID {', '.join(map(str, that_bai))}"
+    if _song(cong, giay=1.0):
+        return False, f"cổng {cong} vẫn còn phản hồi sau khi dừng"
+    return True, f"đã dừng (PID {', '.join(map(str, da_dung))})"
+
+
 def main() -> int:
+    if "--dung" in sys.argv:
+        ok, mo_ta = dung_sidecar(chu_dong=True)
+        print(f"Sidecar Zalo: {mo_ta}")
+        return 0 if ok else 1
+
     if not THU_MUC.is_dir():
         print(f"Không thấy {THU_MUC}. Submodule đã checkout chưa?")
         return 1
     if not (THU_MUC / "node_modules").is_dir():
         print("Chưa cài phụ thuộc. Chạy:")
         print(f"  cd {THU_MUC} && npm install")
+        return 1
+    node_exe = _tim_node()
+    if not node_exe:
+        print("Không tìm thấy lệnh `node`. Cài Node.js hoặc bổ sung vào PATH.")
         return 1
 
     env = _doc_env()
@@ -123,13 +223,24 @@ def main() -> int:
         print("  python -m scripts.setup.sinh_token ZALO_SIDECAR_SECRET")
         return 1
 
+    _dat_co_sidecar(False)
+
     cong = _cong_tu_url(env.get("ZALO_SIDECAR_URL", ""))
     if _song(cong, giay=1.5):
+        pid_cu = sidecar_dang_chay(cong)
+        if pid_cu is not None:
+            tach_roi.ghi_pid(PID_SIDECAR, pid_cu, dau_hieu="zalo-personal-sidecar src/server.mjs")
         print(f"Sidecar đã chạy sẵn trên cổng {cong}. Không bật thêm.")
         return 0
 
+    thu_muc_node = str(Path(node_exe).parent)
+    path_cu = os.environ.get("PATH", "")
+    path_moi = path_cu if thu_muc_node in path_cu.split(os.pathsep) else (
+        f"{thu_muc_node}{os.pathsep}{path_cu}" if path_cu else thu_muc_node
+    )
     moi_truong = {
         **os.environ,
+        "PATH": path_moi,
         "ZALO_SIDECAR_SECRET": bi_mat,
         "ZALO_SIDECAR_HOST": "127.0.0.1",
         "ZALO_SIDECAR_PORT": cong,
@@ -139,17 +250,24 @@ def main() -> int:
         ),
     }
 
+    tep_server = str(THU_MUC / "src" / "server.mjs")
     hien = "--hien" in sys.argv
     print(f"Bật sidecar trên 127.0.0.1:{cong} …")
     if hien:
         return subprocess.call(
-            ["node", "src/server.mjs"], cwd=str(THU_MUC), env=moi_truong
+            [node_exe, tep_server], cwd=str(THU_MUC), env=moi_truong
         )
 
     nhat_ky = GOC / "sidecar.log"
     # Tách rời khỏi tiến trình bật nó — xem scripts/development/tach_roi.py.
-    cach = tach_roi.bat(["node", "src/server.mjs"], cwd=THU_MUC,
-                        nhat_ky=nhat_ky, env=moi_truong)
+    cach = tach_roi.bat(
+        [node_exe, tep_server],
+        cwd=THU_MUC,
+        nhat_ky=nhat_ky,
+        env=moi_truong,
+        tep_pid=PID_SIDECAR,
+        dau_hieu="zalo-personal-sidecar src/server.mjs",
+    )
     if cach.startswith("KHÔNG"):
         print(f"Cảnh báo: {cach}")
 
@@ -157,6 +275,7 @@ def main() -> int:
         print(f"Sidecar sống trên http://127.0.0.1:{cong} — nhật ký: {nhat_ky.name}")
         print("Vào dashboard → Kết nối → Kiểm tra kết nối.")
         return 0
+    tach_roi.xoa_pid(PID_SIDECAR)
     print(f"Sidecar không lên sau 45 giây. Xem {nhat_ky.name}, hoặc chạy lại")
     print("với --hien để nhìn log ngay trên terminal.")
     return 1

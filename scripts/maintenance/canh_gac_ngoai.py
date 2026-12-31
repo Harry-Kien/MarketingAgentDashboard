@@ -29,17 +29,20 @@ Hai lưới quanh việc dựng lại, vì dựng lại cũng có thể là sai:
   * tối đa ba lần mỗi giờ — lỗi cấu hình mà cứ dựng lại là vòng lặp vô ích,
     lúc đó phải báo "bỏ cuộc" để người vào xem.
 
-ĐẶT LỊCH
---------
-Windows — Task Scheduler, chạy mỗi 5 phút bằng `scripts/canh_gac_ngoai.bat`
-(file .bat cố ý không dấu; xem chú thích trong đó):
+ĐẶT LỊCH / VÒNG LẶP ĐA NỀN TẢNG
+--------------------------------
+Môi trường phát triển & vận hành cục bộ (Windows / macOS / Linux — không phụ
+thuộc bộ lập lịch riêng của từng hệ điều hành):
 
-    schtasks /create /tn "CanhGacMarketingAgent" /sc minute /mo 5 ^
-      /tr "D:\\Marketing Dasbhboard CSKH\\scripts\\canh_gac_ngoai.bat" /st 00:00
+    python -m scripts.deployment.khoi_dong --khong-tunnel   bật đồng bộ DB, App, Sidecar và Watchdog (60s)
+    python -m scripts.deployment.khoi_dong --dung           dừng sạch Watchdog và dịch vụ (không tự bật lại)
+    python -m scripts.maintenance.canh_gac_ngoai --vong     chạy riêng vòng Watchdog (mặc định 60 giây)
 
-Linux — cron:
-
-    */5 * * * * cd /duong/dan/du-an && .venv/bin/python -m scripts.maintenance.canh_gac_ngoai
+Tùy chọn cho máy chủ đơn cần tự dựng lại sau khi khởi động lại máy:
+- Windows — Task Scheduler: `scripts/canh_gac_ngoai.bat` (chạy mỗi 5 phút)
+- Linux — cron: `*/5 * * * * cd /duong/dan/du-an && .venv/bin/python -m scripts.maintenance.canh_gac_ngoai`
+- macOS — LaunchAgent: gọi `.venv/bin/python -u -m scripts.maintenance.canh_gac_ngoai` với `AbandonProcessGroup`
+- VPS Docker: dùng `trien_khai/mau/compose.cua_hang.yml` (`restart: unless-stopped`)
 
 CỐ Ý KHÔNG DÙNG CSDL
 --------------------
@@ -50,7 +53,10 @@ chết chung với thứ nó đang canh.
 from __future__ import annotations
 
 import json
+import os
+import signal
 import sys
+import threading
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -63,11 +69,18 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from agent.config import settings  # noqa: E402
+from scripts.development import tach_roi  # noqa: E402
 
 DIA_CHI = "http://127.0.0.1:8000/healthz"
 CHO_GIAY = 10
 # Trạng thái lần trước — file, không phải CSDL. Xem phần đầu.
 TRANG_THAI = ROOT / "data" / ".canh_gac_ngoai"
+KHOA_VONG = ROOT / "data" / ".canh_gac_ngoai.lock"
+PID_CANH_GAC = ROOT / "data" / ".canh_gac_ngoai.pid"
+NHAT_KY = ROOT / "data" / "canh_gac_ngoai.log"
+DAU_HIEU_CANH_GAC = ("canh_gac_ngoai", "--vong")
+CHU_KY_MAC_DINH = 60
+GIOI_HAN_LOG_BYTE = 1048576
 
 # Hỏng liên tiếp bao nhiêu lần thì dựng lại, và tối đa bao nhiêu lần một giờ.
 NGUONG_DUNG_LAI = 2
@@ -91,7 +104,11 @@ def doc_trang_thai(tho: str) -> dict:
     'hong', và lần chạy đầu sau khi cập nhật không được coi đó là rác.
     """
     tho = (tho or "").strip()
-    mac_dinh = {"trang_thai": "", "hong_lien_tiep": 0, "dung_lai": [], "da_bo_cuoc": False}
+    mac_dinh = {
+        "trang_thai": "", "hong_lien_tiep": 0, "dung_lai": [], "da_bo_cuoc": False,
+        "sidecar_dung_lai": [], "sidecar_bo_cuoc": False,
+        "chu_dong_dung": False, "sidecar_chu_dong_dung": False,
+    }
     if tho in ("tot", "hong"):
         return {**mac_dinh, "trang_thai": tho, "hong_lien_tiep": 1 if tho == "hong" else 0}
     try:
@@ -105,6 +122,10 @@ def doc_trang_thai(tho: str) -> dict:
         "hong_lien_tiep": int(d.get("hong_lien_tiep") or 0),
         "dung_lai": [str(x) for x in (d.get("dung_lai") or [])],
         "da_bo_cuoc": bool(d.get("da_bo_cuoc")),
+        "sidecar_dung_lai": [str(x) for x in (d.get("sidecar_dung_lai") or [])],
+        "sidecar_bo_cuoc": bool(d.get("sidecar_bo_cuoc")),
+        "chu_dong_dung": bool(d.get("chu_dong_dung")),
+        "sidecar_chu_dong_dung": bool(d.get("sidecar_chu_dong_dung")),
     }
 
 
@@ -124,20 +145,29 @@ def quyet_dinh(truoc: dict, *, song: bool, bay_gio: datetime) -> tuple[dict, str
     Hàm THUẦN: từ trạng thái trước và kết quả thăm dò, quyết định làm gì.
 
     Trả về (trạng thái mới, việc) với việc là một trong:
-      None            không làm gì (vẫn tốt, hoặc vẫn hỏng nhưng đã báo rồi)
+      None            không làm gì (vẫn tốt, đang dừng chủ động, hoặc đã báo rồi)
       "bao_hong"      lần hỏng đầu — báo, chưa dựng lại
       "dung_lai"      hỏng đủ số lần và còn lượt trong giờ — dựng lại
       "bo_cuoc"       hết lượt trong giờ — báo một lần rồi im
       "bao_phuc_hoi"  sống lại sau khi hỏng
     """
     dung_lai = _trong_mot_gio(truoc.get("dung_lai", []), bay_gio)
+    giu_phu = {
+        "sidecar_dung_lai": [str(x) for x in (truoc.get("sidecar_dung_lai") or [])],
+        "sidecar_bo_cuoc": bool(truoc.get("sidecar_bo_cuoc")),
+        "chu_dong_dung": bool(truoc.get("chu_dong_dung")),
+        "sidecar_chu_dong_dung": bool(truoc.get("sidecar_chu_dong_dung")),
+    }
+    if giu_phu["chu_dong_dung"]:
+        return {**truoc, "dung_lai": dung_lai, **giu_phu}, None
     if song:
-        moi = {"trang_thai": "tot", "hong_lien_tiep": 0, "dung_lai": dung_lai, "da_bo_cuoc": False}
+        moi = {"trang_thai": "tot", "hong_lien_tiep": 0, "dung_lai": dung_lai,
+               "da_bo_cuoc": False, **giu_phu}
         return moi, ("bao_phuc_hoi" if truoc.get("trang_thai") == "hong" else None)
 
     hong = int(truoc.get("hong_lien_tiep") or 0) + 1
     moi = {"trang_thai": "hong", "hong_lien_tiep": hong, "dung_lai": dung_lai,
-           "da_bo_cuoc": bool(truoc.get("da_bo_cuoc"))}
+           "da_bo_cuoc": bool(truoc.get("da_bo_cuoc")), **giu_phu}
     if hong < NGUONG_DUNG_LAI:
         return moi, ("bao_hong" if truoc.get("trang_thai") != "hong" else None)
     if len(dung_lai) < TOI_DA_MOI_GIO:
@@ -149,6 +179,11 @@ def quyet_dinh(truoc: dict, *, song: bool, bay_gio: datetime) -> tuple[dict, str
     return moi, None
 
 
+def _tep_khoa_trang_thai() -> Path:
+    """Khoá cạnh file trạng thái để test dùng `tmp_path` không chạm `data/` thật."""
+    return TRANG_THAI.parent / f".{TRANG_THAI.name.lstrip('.')}.state.lock"
+
+
 def _doc_truoc() -> dict:
     try:
         return doc_trang_thai(TRANG_THAI.read_text(encoding="utf-8"))
@@ -157,11 +192,48 @@ def _doc_truoc() -> dict:
 
 
 def _ghi(trang_thai: dict) -> None:
+    """
+    Ghi trạng thái nguyên tử dưới khoá tệp, bảo toàn cờ dừng chủ động vừa được đặt song song.
+
+    Nếu lệnh `khoi_dong --dung` hoặc `chay_sidecar_zalo --dung` vừa bật cờ dừng
+    trong lúc lượt canh gác đang chạy dở, lượt canh gác không được ghi đè mất cờ ấy.
+    """
     try:
-        TRANG_THAI.parent.mkdir(parents=True, exist_ok=True)
-        TRANG_THAI.write_text(json.dumps(trang_thai, ensure_ascii=False), encoding="utf-8")
-    except OSError:
+        with tach_roi.khoa_tep(_tep_khoa_trang_thai(), cho_giay=5.0):
+            hien_tai = _doc_truoc()
+            luu = {
+                **doc_trang_thai(""),
+                **trang_thai,
+                "chu_dong_dung": bool(
+                    hien_tai.get("chu_dong_dung") or trang_thai.get("chu_dong_dung")
+                ),
+                "sidecar_chu_dong_dung": bool(
+                    hien_tai.get("sidecar_chu_dong_dung")
+                    or trang_thai.get("sidecar_chu_dong_dung")
+                ),
+            }
+            tach_roi.ghi_nguyen_tu(TRANG_THAI, json.dumps(luu, ensure_ascii=False))
+    except (OSError, TimeoutError):
         pass
+
+
+def dat_co_dung(*, he_thong: bool | None = None, sidecar: bool | None = None) -> dict:
+    """Đặt hoặc gỡ cờ dừng chủ động một cách nguyên tử, dùng chung cho `khoi_dong` và `chay_sidecar_zalo`."""
+    with tach_roi.khoa_tep(_tep_khoa_trang_thai(), cho_giay=5.0):
+        moi = _doc_truoc()
+        if he_thong is not None:
+            moi["chu_dong_dung"] = bool(he_thong)
+            if he_thong:
+                moi["hong_lien_tiep"] = 0
+        if sidecar is not None:
+            moi["sidecar_chu_dong_dung"] = bool(sidecar)
+        tach_roi.ghi_nguyen_tu(TRANG_THAI, json.dumps(moi, ensure_ascii=False))
+        return moi
+
+
+def _dang_chu_dong_dung(*, chi_sidecar: bool = False) -> bool:
+    tt = _doc_truoc()
+    return bool(tt.get("chu_dong_dung") or (chi_sidecar and tt.get("sidecar_chu_dong_dung")))
 
 
 def _bao(muc_do: str, chi_tiet: str) -> None:
@@ -282,6 +354,29 @@ def _bat_sidecar() -> tuple[bool, str]:
     return k.buoc_sidecar()
 
 
+def quyet_dinh_sidecar(truoc: dict, *, song: bool, bay_gio: datetime) -> tuple[dict, str | None]:
+    """
+    Phần thuần: sidecar chết một mình thì bật lại, tối đa `TOI_DA_MOI_GIO` lần/giờ.
+
+    Nếu người dùng đang chủ động dừng hệ thống hoặc dừng riêng sidecar thì
+    tuyệt đối không bật lại.
+    """
+    moc = _trong_mot_gio(truoc.get("sidecar_dung_lai", []), bay_gio)
+    if truoc.get("chu_dong_dung") or truoc.get("sidecar_chu_dong_dung"):
+        return {**truoc, "sidecar_dung_lai": moc}, None
+    if song:
+        return {**truoc, "sidecar_dung_lai": moc, "sidecar_bo_cuoc": False}, None
+    if len(moc) < TOI_DA_MOI_GIO:
+        return {
+            **truoc,
+            "sidecar_dung_lai": [*moc, bay_gio.isoformat()],
+            "sidecar_bo_cuoc": False,
+        }, "bat_lai"
+    if not truoc.get("sidecar_bo_cuoc"):
+        return {**truoc, "sidecar_dung_lai": moc, "sidecar_bo_cuoc": True}, "bo_cuoc"
+    return {**truoc, "sidecar_dung_lai": moc, "sidecar_bo_cuoc": True}, None
+
+
 def _lo_sidecar() -> None:
     """
     Sidecar chết MỘT MÌNH thì bật riêng nó, không dựng lại cả chuỗi.
@@ -299,7 +394,27 @@ def _lo_sidecar() -> None:
     mà bị tắt vì sidecar chết là tự tạo một khoảng chết thứ hai để chữa
     khoảng chết thứ nhất.
     """
-    if _sidecar_song() or not _can_sidecar():
+    if not _can_sidecar():
+        return
+    truoc = _doc_truoc()
+    if truoc.get("chu_dong_dung") or truoc.get("sidecar_chu_dong_dung"):
+        return
+    moi, viec = quyet_dinh_sidecar(truoc, song=_sidecar_song(), bay_gio=datetime.now(_VN))
+    if viec is None:
+        if truoc.get("sidecar_bo_cuoc") != moi.get("sidecar_bo_cuoc"):
+            _ghi(moi)
+        return
+    if _dang_chu_dong_dung(chi_sidecar=True):
+        return
+    _ghi(moi)
+    if viec == "bo_cuoc":
+        _bao(
+            "bo_cuoc",
+            f"sidecar Zalo đã thử bật lại {TOI_DA_MOI_GIO} lần trong một giờ nhưng vẫn không sống "
+            "— kiểm tra sidecar.log hoặc chạy python -m scripts.integrations.chay_sidecar_zalo --hien.",
+        )
+        return
+    if _dang_chu_dong_dung(chi_sidecar=True):
         return
     ok, mo_ta = _bat_sidecar()
     if ok:
@@ -421,6 +536,9 @@ def _lo_thu_phuc_hoi() -> None:
 
 def main() -> int:
     truoc = _doc_truoc()
+    if truoc.get("chu_dong_dung"):
+        print("[tam_dung] hệ thống đang dừng chủ động — bỏ qua kiểm tra và dựng lại", flush=True)
+        return 0
     song, ly_do = _song()
     moi, viec = quyet_dinh(truoc, song=song, bay_gio=datetime.now(_VN))
 
@@ -428,6 +546,9 @@ def main() -> int:
         _bao("hong", f"{DIA_CHI} không trả lời trong {CHO_GIAY}s — {ly_do}. "
                      f"Lần sau còn hỏng sẽ tự dựng lại.")
     elif viec == "dung_lai":
+        if _dang_chu_dong_dung():
+            print("[tam_dung] hệ thống vừa dừng chủ động — huỷ dựng lại", flush=True)
+            return 0
         print(f"[dang_dung_lai] {ly_do}", flush=True)
         ok, mo_ta = dung_lai()
         if ok and _song_sau_dung_lai():
@@ -444,6 +565,8 @@ def main() -> int:
     else:
         print(f"[{moi['trang_thai']}] {ly_do}")
 
+    _ghi(moi)
+
     # Chỉ khi app SỐNG. App chết thì `dung_lai()` đã dựng cả bốn bước, và
     # bật riêng thêm lần nữa là hai tiến trình sidecar tranh cổng 3210.
     if song:
@@ -457,11 +580,117 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001 — cùng lý do
             print(f"[hong] tự thử phục hồi lỗi: {type(exc).__name__}: {exc}", flush=True)
 
-    _ghi(moi)
     print(f"[ping] {ping_con_song(song)}", flush=True)
     # Mã thoát khác 0 khi hỏng, để Task Scheduler và cron cũng biết.
     return 0 if song else 1
 
 
+def xoay_nhat_ky(duong: Path = NHAT_KY, gioi_han: int = GIOI_HAN_LOG_BYTE) -> None:
+    """Xoay tệp nhật ký quá 1 MB sang `.1` (tương đương bản `.bat` trên Windows, chạy được cả 3 HĐH)."""
+    try:
+        if duong.exists() and duong.stat().st_size > gioi_han:
+            os.replace(duong, duong.with_name(duong.name + ".1"))
+    except OSError:
+        # Trên Windows file đang mở bởi stdout có thể không đổi tên được — bỏ qua an toàn.
+        pass
+
+
+def canh_gac_dang_chay() -> int | None:
+    """Trả PID của vòng Watchdog đang chạy nếu còn sống và đúng danh tính; tự dọn PID cũ/trùng."""
+    pid = tach_roi.doc_pid(PID_CANH_GAC)
+    if pid is None:
+        return None
+    if tach_roi.la_tien_trinh_hop_le(pid, *DAU_HIEU_CANH_GAC):
+        return pid
+    tach_roi.xoa_pid(PID_CANH_GAC, chi_neu_pid=pid)
+    return None
+
+
+def dung_canh_gac() -> tuple[bool, str]:
+    """Dừng sạch vòng Watchdog nền (nếu đang chạy) sau khi xác minh đúng PID."""
+    pid = canh_gac_dang_chay()
+    if pid is None:
+        return True, "không chạy"
+    ok = tach_roi.dung_tien_trinh(pid, *DAU_HIEU_CANH_GAC, cho_giay=8.0)
+    if ok:
+        tach_roi.xoa_pid(PID_CANH_GAC, chi_neu_pid=pid)
+        return True, f"đã dừng (PID {pid})"
+    return False, f"không dừng được PID {pid}"
+
+
+def chay_vong(chu_ky: int = CHU_KY_MAC_DINH, *, toi_da_vong: int | None = None) -> int:
+    """
+    Chạy Watchdog định kỳ đa nền tảng (mặc định 60 giây), bảo đảm duy nhất 1 tiến trình.
+
+    Khóa cấp HĐH (`KHOA_VONG`) chặn triệt để tình trạng hai lệnh khởi động song song
+    tạo ra hai tiến trình Watchdog trùng nhau; tín hiệu SIGTERM/SIGINT đánh thức ngay
+    không chờ hết chu kỳ ngủ.
+    """
+    nhip = max(10, int(chu_ky))
+    try:
+        khoa = tach_roi.khoa_tep(KHOA_VONG, cho_giay=0.0)
+        khoa.__enter__()
+    except TimeoutError:
+        print("[bo_qua] người canh bên ngoài đã có tiến trình khác đang chạy", flush=True)
+        return 0
+
+    dung_ev = threading.Event()
+    cu_sigterm = None
+    cu_sigint = None
+
+    def _nhan_tin_hieu(_so: int, _khung: object) -> None:
+        dung_ev.set()
+
+    try:
+        tach_roi.ghi_pid(PID_CANH_GAC, os.getpid(), dau_hieu="scripts.maintenance.canh_gac_ngoai --vong")
+        if threading.current_thread() is threading.main_thread():
+            cu_sigint = signal.signal(signal.SIGINT, _nhan_tin_hieu)
+            if hasattr(signal, "SIGTERM"):
+                cu_sigterm = signal.signal(signal.SIGTERM, _nhan_tin_hieu)
+
+        print(f"[bat_dau] vòng canh gác đa nền tảng (PID {os.getpid()}, chu kỳ {nhip}s)", flush=True)
+        vong = 0
+        while not dung_ev.is_set():
+            if _doc_truoc().get("chu_dong_dung"):
+                print("[tam_dung] hệ thống đang dừng chủ động — thoát vòng canh gác", flush=True)
+                break
+            moc = datetime.now(_VN).strftime("%Y-%m-%d %H:%M:%S %z")
+            print(f"[{moc}]", flush=True)
+            try:
+                main()
+            except Exception as exc:  # noqa: BLE001 — vòng canh không được chết vì lỗi lẻ
+                print(f"[hong] lỗi lượt canh gác: {type(exc).__name__}: {exc}", flush=True)
+            vong += 1
+            if toi_da_vong is not None and vong >= toi_da_vong:
+                break
+            if _doc_truoc().get("chu_dong_dung"):
+                print("[tam_dung] phát hiện dừng chủ động — thoát vòng canh gác", flush=True)
+                break
+            dung_ev.wait(timeout=nhip)
+        print(f"[ket_thuc] dừng vòng canh gác (PID {os.getpid()})", flush=True)
+        return 0
+    finally:
+        if threading.current_thread() is threading.main_thread():
+            if cu_sigint is not None:
+                signal.signal(signal.SIGINT, cu_sigint)
+            if cu_sigterm is not None and hasattr(signal, "SIGTERM"):
+                signal.signal(signal.SIGTERM, cu_sigterm)
+        tach_roi.xoa_pid(PID_CANH_GAC, chi_neu_pid=os.getpid())
+        khoa.__exit__(None, None, None)
+
+
+def _chay_cli(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--vong" not in args:
+        return main()
+    chu_ky = CHU_KY_MAC_DINH
+    for i, a in enumerate(args):
+        if a == "--chu-ky" and i + 1 < len(args) and args[i + 1].isdigit():
+            chu_ky = int(args[i + 1])
+        elif a.startswith("--chu-ky=") and a.split("=", 1)[1].isdigit():
+            chu_ky = int(a.split("=", 1)[1])
+    return chay_vong(chu_ky=chu_ky)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(_chay_cli())

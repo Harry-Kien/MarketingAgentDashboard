@@ -63,13 +63,12 @@ class BoGoiYIn(BaseModel):
 
 class NhanSuaIn(BaseModel):
     """
-    Sửa được mọi thứ TRỪ `loai`. Đổi nhãn khách thành nhãn hội thoại thì
-    mọi chỗ đã gắn thành sai chỗ — khoá ngoại hai cột (nhan_id, loai) của
-    0056 cũng chặn việc ấy ở CSDL.
+    Trường bỏ trống = GIỮ NGUYÊN (bảo toàn mô tả và thứ tự hiện có khi form
+    đơn giản hoá chỉ gửi loại/tên/màu). Chỉ cho phép đổi `loai` khi thẻ chưa
+    được gắn ở hội thoại hay khách hàng — khoá ngoại hai cột `(nhan_id, loai)`
+    của migration 0056 là chốt chặn thứ hai ở CSDL.
     """
-    # Trường bỏ trống = GIỮ NGUYÊN. Đổi tên/đổi màu ngay trên dòng chỉ gửi
-    # đúng thứ đổi; trước đây `thu_tu` mặc định 100 nên mỗi lần đổi màu là
-    # thẻ nhảy khỏi chỗ người ta vừa kéo nó tới.
+    loai: str | None = None
     ten: str | None = Field(None, min_length=1, max_length=200)
     mau: str | None = None
     mo_ta: str | None = Field(None, max_length=nhan_loi.MO_TA_TOI_DA)
@@ -98,7 +97,7 @@ _SQL_DANH_MUC = """
              WHERE g.nhan_id = n.id AND cv.state IN ('open', 'pending')) AS so_hoi_thoai_mo,
            (SELECT count(*) FROM khach_gan_nhan g WHERE g.nhan_id = n.id) AS so_khach,
            -- Quy tắc tự động đã gỡ (BA-AI-06): giữ bảng lịch sử `quy_tac_tu_dong`
-           -- nhưng không còn tính vào ràng buộc chặn xóa/ngừng thẻ.
+           -- nhưng không còn tính vào ràng buộc chặn xóa/đổi loại/ngừng thẻ.
            0 AS so_quy_tac
     FROM nhan n
 """
@@ -288,6 +287,8 @@ async def tao_nhan(body: NhanTaoIn,
 @router.put("/{nhan_id}")
 async def sua_nhan(nhan_id: UUID, body: NhanSuaIn,
                    nguoi: dict = Depends(can_quyen("cau_hinh.sua"))) -> dict[str, Any]:
+    if body.loai is not None and body.loai not in nhan_loi.LOAI:
+        raise HTTPException(422, f"loai phải là một trong: {', '.join(nhan_loi.LOAI)}")
     try:
         ten = nhan_loi.chuan_ten(body.ten) if body.ten is not None else None
         mau = nhan_loi.chuan_mau(body.mau) if body.mau is not None else None
@@ -295,26 +296,44 @@ async def sua_nhan(nhan_id: UUID, body: NhanSuaIn,
         raise _loi(exc) from exc
     async with db.pool().acquire() as conn:
         async with conn.transaction():
-            cu = await conn.fetchrow("SELECT * FROM nhan WHERE id = $1 FOR UPDATE", nhan_id)
+            cu = await conn.fetchrow(_SQL_DANH_MUC + " WHERE n.id = $1 FOR UPDATE OF n", nhan_id)
             if cu is None:
                 raise HTTPException(404, "Không có nhãn này.")
+            loai_moi = body.loai if body.loai is not None else cu["loai"]
+            if loai_moi != cu["loai"]:
+                dung = int(cu["so_hoi_thoai"]) + int(cu["so_khach"])
+                if dung:
+                    raise HTTPException(409, (
+                        f"Thẻ «{cu['ten']}» đang được sử dụng ({cu['so_khach']} khách, "
+                        f"{cu['so_hoi_thoai']} hội thoại) — "
+                        "không thể đổi loại thẻ đang được sử dụng."))
             ten = ten if ten is not None else cu["ten"]
-            await _trung_ten(conn, cu["loai"], ten, nhan_id)
+            await _trung_ten(conn, loai_moi, ten, nhan_id)
+            if body.thu_tu is not None:
+                thu_tu_moi = body.thu_tu
+            elif loai_moi != cu["loai"]:
+                thu_tu_moi = await nhan_loi.thu_tu_cuoi(conn, loai_moi)
+            else:
+                thu_tu_moi = cu["thu_tu"]
             try:
                 r = await conn.fetchrow(
-                    "UPDATE nhan SET ten=$2, mau=$3, mo_ta=$4, thu_tu=$5, sua_luc=now() "
+                    "UPDATE nhan SET loai=$2, ten=$3, mau=$4, mo_ta=$5, thu_tu=$6, sua_luc=now() "
                     "WHERE id=$1 RETURNING *",
-                    nhan_id, ten, mau if mau is not None else cu["mau"],
+                    nhan_id, loai_moi, ten, mau if mau is not None else cu["mau"],
                     body.mo_ta.strip() if body.mo_ta is not None else cu["mo_ta"],
-                    body.thu_tu if body.thu_tu is not None else cu["thu_tu"])
+                    thu_tu_moi)
             except asyncpg.UniqueViolationError as exc:
                 raise HTTPException(409, f"Đã có nhãn «{ten}».") from exc
-            # Ghi CẢ giá trị cũ: "nhãn này trước kia tên gì" là câu hỏi
-            # duy nhất nhật ký trả lời được sau khi đổi tên.
-            doi = {k: {"cu": cu[k], "moi": r[k]} for k in ("ten", "mau", "mo_ta", "thu_tu")
+            except asyncpg.ForeignKeyViolationError as exc:
+                raise HTTPException(
+                    409, f"Thẻ «{cu['ten']}» vừa được gắn ở nơi khác — không thể đổi loại thẻ đang được sử dụng."
+                ) from exc
+            # Ghi CẢ giá trị cũ: "nhãn này trước kia tên gì / loại gì" là câu hỏi
+            # duy nhất nhật ký trả lời được sau khi chỉnh sửa.
+            doi = {k: {"cu": cu[k], "moi": r[k]} for k in ("loai", "ten", "mau", "mo_ta", "thu_tu")
                    if cu[k] != r[k]}
             await nhan_loi.ghi_su_kien(conn, "nhan.sua", _actor(nguoi), nhan_id,
-                                        {"loai": cu["loai"], "ten": ten, "doi": doi})
+                                        {"loai": loai_moi, "ten": ten, "doi": doi})
     return nhan_loi.dong(r)
 
 

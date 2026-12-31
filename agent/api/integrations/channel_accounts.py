@@ -426,7 +426,7 @@ def _dong_suc_khoe(a: Any, *, ly_do: str | None, ma_loi: str, tin_vao: Any,
         "id": str(a.id), "channel": a.channel.value, "display_name": a.display_name,
         "status": a.status.value, "muc": d.muc, "viec": d.viec,
         "hanh_dong": d.hanh_dong,
-        "trang_thai": tt, "nhan_trang_thai": skk.NHAN_TRANG_THAI_KET_NOI[tt],
+        "trang_thai": tt, "nhan_trang_thai": d.nhan_trang_thai or skk.NHAN_TRANG_THAI_KET_NOI[tt],
         # Hoạt động nhưng cần để ý (token sắp hết, chưa thấy tin nào về).
         "canh_bao": tt == skk.HOAT_DONG and d.muc == skk.VANG,
         "giai_thich": gtl.giai_thich(ma, kenh=a.channel.value, ly_do=ly_do),

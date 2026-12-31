@@ -104,7 +104,7 @@ const GOI_Y_LOI = {
   "provider.rejected": "Nền tảng từ chối yêu cầu — xem lý do ở trên.",
   "provider.invalid_response": "Nền tảng trả về dữ liệu không đọc được — thử lại sau ít phút.",
   "provider.token_expired": "Token đã hết hạn — đăng nhập lại để gia hạn.",
-  "provider.not_connected": "Tài khoản chưa đăng nhập — hoàn tất bước Quét QR / Đăng nhập.",
+  "provider.not_connected": "Tài khoản chưa kết nối phiên — chờ hệ thống tự khôi phục hoặc xác thực lại nếu phiên đã hết.",
 };
 
 /* Lời của MÁY CHỦ trước (`giai_thich` — nó biết kênh nên chỉ đúng việc cần
@@ -150,8 +150,18 @@ function knTrangThai(account) {
   };
 }
 
+/* Chỉ hiện nút Quét QR cho Zalo cá nhân khi thực sự cần xác thực lại
+ * (`can_xac_thuc`) hoặc chưa từng đăng nhập (`chua_ket_noi`). Không hiện khi
+ * mất kết nối Sidecar, mất mạng đang nối lại, lỗi chưa xác định hay đã tạm ngắt. */
+function knCanQuetQrZalo(account, h) {
+  if (!account || account.channel !== "zalo_personal" || account.status === "disabled") return false;
+  const tt = h && h.trang_thai;
+  return tt === "can_xac_thuc" || tt === "chua_ket_noi";
+}
+
 function knPillTT(h) {
-  return `<span class="knh-tt knh-tt--${esc(h.trang_thai)}">${esc(h.nhan_trang_thai)}</span>${
+  const lop = h.trang_thai === "loi" && h.muc === "vang" ? "canh-bao" : h.trang_thai;
+  return `<span class="knh-tt knh-tt--${esc(lop)}">${esc(h.nhan_trang_thai)}</span>${
     h.canh_bao ? ' <span class="knh-tt knh-tt--canh-bao">Cần để ý</span>' : ""}`;
 }
 
@@ -255,8 +265,8 @@ function knMenuMuc(account, h) {
   if (suaKenh && !tat && !laLegacyDaGo) {
     muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-verify="${esc(account.id)}">Kiểm tra kết nối</button>`);
   }
-  if (noiKenh && account.channel === "zalo_personal") {
-    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR / Kết nối lại</button>`);
+  if (noiKenh && knCanQuetQrZalo(account, h)) {
+    muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR</button>`);
   }
   if (suaKenh && account.channel === "telegram") {
     muc.push(`<button type="button" role="menuitem" class="kn-menu__muc" data-kn-doi-token="${esc(account.id)}">Dán bot token mới</button>`);
@@ -348,7 +358,7 @@ function knChiTietTaiKhoan(account) {
         </select></label>` : "";
 
   const nutKetNoi = laLegacyDaGo ? "" : [
-    noiKenh && account.channel === "zalo_personal"
+    noiKenh && knCanQuetQrZalo(account, h)
       ? `<button type="button" class="btn btn--sm" data-qr="${esc(account.id)}" data-dang-chay="${account.status === "active" ? "1" : "0"}">Quét QR</button>` : "",
     suaKenh && ["facebook", "instagram"].includes(account.channel) && account.status === "pending"
       ? `<button type="button" class="btn btn--sm" data-subwebhook="${esc(account.id)}">Nhận tin</button>` : "",

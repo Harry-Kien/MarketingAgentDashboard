@@ -241,3 +241,65 @@ def test_quan_tri_tat_kenh_GIUA_luc_dang_kiem_tra_thi_kenh_van_tat():
 
     assert repository.account.status == AccountStatus.DISABLED
     assert repository.statuses == []
+
+
+def test_verify_zalo_reauth_khong_ha_ve_degraded_khi_sidecar_chi_bao_not_connected():
+    account = ChannelAccount(
+        id=uuid4(), channel=Channel.ZALO_PERSONAL, display_name="Hoài Bảo",
+        external_account_id="139362973678682022", status=AccountStatus.REAUTH_REQUIRED,
+        capabilities={}, metadata={}, is_legacy=False,
+    )
+    repository = _Repository(account)
+    adapter = _Adapter(ConnectionCheck(False, "provider.not_connected", None, {"status": "disconnected"}))
+    verifier = NativeConnectionVerifier(repository, lambda _account: adapter)
+
+    result = asyncio.run(verifier.verify(account.id, actor_id=uuid4()))
+
+    assert result.ok is False
+    assert repository.account.status == AccountStatus.REAUTH_REQUIRED
+    assert repository.health[-1][1]["status"] == AccountStatus.REAUTH_REQUIRED
+    assert repository.health[-1][1]["code"] == "zalo_personal.can_quet_lai"
+
+
+def test_callback_message_va_session_bo_qua_khi_tai_khoan_zalo_da_tat(monkeypatch):
+    """Tài khoản đã chủ động tạm ngắt không nhận tin khách và không bị ghi đè phiên trong Vault."""
+    import json
+    from types import SimpleNamespace
+
+    from agent.api.integrations import zalo_personal_webhook as zw
+
+    account = replace(_da_tat(), channel=Channel.ZALO_PERSONAL)
+    repository = _Repository(account)
+    stored: list = []
+
+    class _Loader:
+        async def load(self, account_id):
+            return {"sidecar_secret": "s" * 32, "session": {"cookie": "cu"}}
+
+        async def store_rotated(self, account_id, creds):
+            stored.append(creds)
+
+    def _req(payload: dict):
+        class _R:
+            url = SimpleNamespace(path="/webhook/native/zalo-personal/x")
+            headers: dict = {}
+
+            async def body(self):
+                return json.dumps(payload).encode()
+        return _R()
+
+    monkeypatch.setattr(zw, "PostgresAccountRepository", lambda: repository)
+    monkeypatch.setattr(zw, "_vault_loader", lambda _r: _Loader())
+    monkeypatch.setattr(zw, "bo_sung_bi_mat_may_chu", lambda _kenh, c: c)
+    monkeypatch.setattr(zw, "verify_sidecar_callback", lambda *a: True)
+
+    kq_msg = asyncio.run(zw.zalo_personal_callback(
+        account.id, _req({"event": "message", "data": {"msg_id": "1", "text": "hi"}}), SimpleNamespace(),
+    ))
+    kq_ses = asyncio.run(zw.zalo_personal_callback(
+        account.id, _req({"event": "session", "data": {"cookie": "moi"}}), SimpleNamespace(),
+    ))
+    assert kq_msg == {"ok": True, "skipped": "disabled"}
+    assert kq_ses == {"ok": True, "ignored": "disabled"}
+    assert stored == []
+    assert repository.statuses == []

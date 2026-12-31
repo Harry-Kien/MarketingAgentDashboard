@@ -386,6 +386,15 @@ async def zalo_personal_callback(
 
     event = str(payload.get("event") or "")
     data = payload.get("data") or {}
+    # Tài khoản đã bị người dùng chủ động tạm ngắt (`disabled`): tuyệt đối không
+    # nhận tin vào hộp thư và không ghi đè phiên trong vault. Với `health`/`reconnected`,
+    # giữ đường ghi `record_health` + chốt nguyên tử `update_status_tru_khi_da_tat`
+    # bên dưới để không bật lại kênh nhưng vẫn lưu lần đo sức khoẻ cho nút Bật lại.
+    if account.status == AccountStatus.DISABLED:
+        if event == "message":
+            return {"ok": True, "skipped": "disabled"}
+        if event == "session":
+            return {"ok": True, "ignored": "disabled"}
     if event == "session":
         updated = dict(credentials)
         updated["session"] = data
@@ -404,7 +413,11 @@ async def zalo_personal_callback(
         provider_identity = provider_identity_from_health(
             {"status": "connected" if connected else data.get("status"), "own_id": data.get("own_id")}
         )
-        if provider_identity and account.external_account_id != provider_identity:
+        if (
+            provider_identity
+            and account.status != AccountStatus.DISABLED
+            and account.external_account_id != provider_identity
+        ):
             await repository.bind_external_identity(
                 account_id,
                 provider_identity,
@@ -433,7 +446,7 @@ async def zalo_personal_callback(
             )
             dang_tat = doi is None
         from agent import db as _db
-        if getattr(_db, "_pool", None) is not None and connected:
+        if getattr(_db, "_pool", None) is not None and connected and not dang_tat:
             from agent.operations import thong_bao_noi_bo
 
             await thong_bao_noi_bo.ket_thuc_kenh_xac_thuc(None, account_id)

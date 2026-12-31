@@ -147,14 +147,56 @@ def test_sidecar_khong_toi_KHONG_bi_goi_la_het_phien():
 
 
 def test_khoi_phuc_hong_vi_mang_cung_khong_phai_het_phien():
-    """Sidecar trả `fetch failed` (nó không với tới Zalo) lúc restore."""
+    """Sidecar trả `fetch failed` (nó không với tới Zalo) lúc restore -> phân tách sang mất mạng."""
     class _MangHong(_Adapter):
         async def restore_session(self, session):
             raise RuntimeError("fetch failed")
 
     adapters = {"a": _MangHong("disconnected")}
     ket_qua = _chay(["a"], adapters, {"a": {"cookie": {}}})
-    assert ket_qua["sidecar_khong_toi"] == ["a"] and ket_qua["can_quet_lai"] == []
+    assert ket_qua["mat_ket_noi_mang"] == ["a"]
+    assert ket_qua["sidecar_khong_toi"] == [] and ket_qua["can_quet_lai"] == []
+
+
+def test_loi_chua_xac_dinh_KHONG_bi_coi_la_het_han_phien():
+    """Lỗi lạ từ zca-js / runtime không được đẩy sang cần quét QR."""
+    class _LoiLa(_Adapter):
+        async def restore_session(self, session):
+            raise RuntimeError("Failed to encrypt params: unexpected state")
+
+    bao = []
+    adapters = {"a": _LoiLa("disconnected")}
+    ket_qua = _chay(["a"], adapters, {"a": {"cookie": {}}},
+                    canh_bao=lambda acc, ly_do: bao.append((acc, ly_do)))
+    assert ket_qua["loi_chua_xac_dinh"] == ["a"]
+    assert ket_qua["can_quet_lai"] == []
+    assert bao and bao[0][1].startswith("LỖI CHƯA XÁC ĐỊNH:")
+
+
+def test_phan_biet_read_timeout_theo_buoc_va_loi_het_phien_that():
+    from agent.omnichannel.accounts.zalo_session_keeper import la_loi_het_phien, phan_loai_loi
+
+    assert phan_loai_loi("RuntimeError: ReadTimeout: sidecar không phản hồi", buoc="status") == "sidecar_khong_toi"
+    assert phan_loai_loi("RuntimeError: ReadTimeout: sidecar không phản hồi", buoc="restore") == "mat_ket_noi_mang"
+    assert phan_loai_loi(
+        "RuntimeError: Failed to fetch server info: zpw_sek bị thiếu hoặc không đúng",
+        buoc="restore",
+    ) == "can_quet_lai"
+    assert phan_loai_loi("RuntimeError: Failed to fetch server info: Bad Gateway", buoc="restore") == "mat_ket_noi_mang"
+    assert phan_loai_loi("RuntimeError: Unexpected token < in JSON", buoc="restore") == "loi_chua_xac_dinh"
+    assert la_loi_het_phien("RuntimeError: zpw_sek bị thiếu hoặc không đúng") is True
+    assert la_loi_het_phien("RuntimeError: Unexpected token < in JSON") is False
+
+
+def test_dang_song_tra_ve_tai_khoan_da_connected_de_dong_bo_db():
+    class _DaSong(_Adapter):
+        async def status(self):
+            return {"status": "connected", "own_id": "own-99"}
+
+    adapters = {"a": _DaSong("connected")}
+    ket_qua = _chay(["a"], adapters, {"a": {"cookie": {}}})
+    assert ket_qua["dang_song"] == [("a", "own-99")]
+    assert ket_qua["da_khoi_phuc"] == []
 
 
 def test_phan_loai_loi_mang_va_loi_dang_nhap():

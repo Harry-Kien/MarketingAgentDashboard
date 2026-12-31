@@ -1,8 +1,11 @@
 """
 Dựng cả hệ thống bằng MỘT lệnh, và nói thẳng cái nào chưa lên.
 
-    python -m scripts.deployment.khoi_dong                  có cổng công khai
-    python -m scripts.deployment.khoi_dong --khong-tunnel   chạy nội bộ, không tunnel
+    python -m scripts.deployment.khoi_dong                  có cổng công khai + Watchdog (60s)
+    python -m scripts.deployment.khoi_dong --khong-tunnel   chạy nội bộ + Watchdog (60s)
+    python -m scripts.deployment.khoi_dong --khong-canh-gac chạy không bật Watchdog nền
+    python -m scripts.deployment.khoi_dong --dung           chủ động dừng sạch Watchdog, Tunnel, Sidecar, App
+    python -m scripts.deployment.khoi_dong --dung --ca-docker dừng thêm cả container Postgres + n8n
 
 CHẠY KHÔNG TUNNEL CÓ ĐƯỢC KHÔNG — ĐƯỢC
 --------------------------------------
@@ -74,6 +77,9 @@ if hasattr(sys.stdout, "reconfigure"):
 GOC = Path(__file__).resolve().parents[2]
 CONG_APP = 8000
 CONG_SIDECAR = 3210
+KHOA_VONG_DOI = GOC / "data" / ".khoi_dong.lock"
+PID_APP = GOC / "data" / ".app.pid"
+DAU_HIEU_APP = ("uvicorn", "agent.main:app")
 DOCKER_DESKTOP = (
     r"C:\Program Files\Docker\Docker\Docker Desktop.exe",
     r"C:\Program Files (x86)\Docker\Docker\Docker Desktop.exe",
@@ -174,6 +180,14 @@ def buoc_docker() -> tuple[bool, str]:
     if _docker_song():
         return True, "đã chạy sẵn"
 
+    if sys.platform != "win32":
+        goi_y = (
+            "mở Docker Desktop trên macOS rồi chạy lại"
+            if sys.platform == "darwin"
+            else "bật Docker daemon (ví dụ: sudo systemctl start docker) rồi chạy lại"
+        )
+        return False, f"Docker chưa chạy — {goi_y}"
+
     exe = next((p for p in DOCKER_DESKTOP if Path(p).exists()), None)
     if not exe:
         return False, "không thấy Docker Desktop — bật tay rồi chạy lại"
@@ -219,25 +233,46 @@ def _bat_app() -> str:
     else:
         exe, them = sys.executable, {}
     return tach_roi.bat(
-        [exe, "-m", "uvicorn", "agent.main:app", "--port", str(CONG_APP)],
+        [exe, "-m", "uvicorn", "agent.main:app", "--host", "127.0.0.1", "--port", str(CONG_APP)],
         cwd=GOC, nhat_ky=GOC / "app.log", env={**os.environ, **them},
+        tep_pid=PID_APP, dau_hieu="uvicorn agent.main:app --port 8000",
     )
 
 
 def _tat_app() -> None:
     """
-    Tắt uvicorn đang chạy để bật lại với `.env` mới.
+    Tắt đúng tiến trình uvicorn của hệ thống chính (cổng 8000), không chạm 8011/8012.
 
-    Lọc theo CẢ `uvicorn` LẪN thư mục dự án. Lọc mỗi "python" là tắt nhầm
-    tiến trình Python khác của người dùng — kể cả chính script này.
+    Ưu tiên dừng theo PID đã ghi / PID đang nghe cổng 8000 sau khi xác minh đúng
+    `uvicorn` + `agent.main:app` (chống PID cũ/trùng). Chỉ rơi về lọc dòng lệnh
+    khóa cổng 8000 nếu cổng vẫn còn phản hồi.
     """
+    ung_vien: list[int] = []
+    pid_tep = tach_roi.doc_pid(PID_APP)
+    if pid_tep is not None:
+        if tach_roi.la_tien_trinh_hop_le(pid_tep, *DAU_HIEU_APP):
+            ung_vien.append(pid_tep)
+        else:
+            tach_roi.xoa_pid(PID_APP, chi_neu_pid=pid_tep)
+
+    for pid in tach_roi.pid_nghe_cong(CONG_APP):
+        if pid not in ung_vien and tach_roi.la_tien_trinh_hop_le(pid, *DAU_HIEU_APP):
+            ung_vien.append(pid)
+
+    for pid in ung_vien:
+        tach_roi.dung_tien_trinh(pid, *DAU_HIEU_APP, cho_giay=8.0)
+
+    tach_roi.xoa_pid(PID_APP)
+    if ung_vien and not _app_song():
+        return
+
     if os.name != "nt":
-        _chay("pkill", "-f", "uvicorn agent.main:app", giay=20)
+        _chay("pkill", "-f", "uvicorn agent.main:app.*8000", giay=20)
         return
     r = _chay(
         "powershell", "-NoProfile", "-Command",
         "Get-CimInstance Win32_Process -Filter \"Name like '%python%'\" | "
-        "Where-Object { $_.CommandLine -like '*uvicorn*agent.main:app*' } | "
+        "Where-Object { $_.CommandLine -like '*uvicorn*agent.main:app*8000*' } | "
         "Select-Object -ExpandProperty ProcessId",
         giay=60,
     )
@@ -248,6 +283,10 @@ def _tat_app() -> None:
 
 def buoc_app(bat_lai: bool = False) -> tuple[bool, str]:
     if _app_song() and not bat_lai:
+        for pid in tach_roi.pid_nghe_cong(CONG_APP):
+            if tach_roi.la_tien_trinh_hop_le(pid, *DAU_HIEU_APP):
+                tach_roi.ghi_pid(PID_APP, pid, dau_hieu="uvicorn agent.main:app --port 8000")
+                break
         return True, f"đã chạy sẵn trên {CONG_APP}"
     if bat_lai:
         _tat_app()
@@ -268,12 +307,100 @@ def buoc_sidecar() -> tuple[bool, str]:
     một chỗ dễ lệch.
     """
     if _http_ok(f"http://127.0.0.1:{CONG_SIDECAR}/healthz"):
+        from scripts.integrations import chay_sidecar_zalo as csz
+
+        pid_sc = csz.sidecar_dang_chay(str(CONG_SIDECAR))
+        if pid_sc is not None:
+            tach_roi.ghi_pid(csz.PID_SIDECAR, pid_sc, dau_hieu="zalo-personal-sidecar src/server.mjs")
         return True, f"đã chạy sẵn trên {CONG_SIDECAR}"
+    if (GOC / ".env").exists() and not _doc_env("ZALO_SIDECAR_SECRET"):
+        return True, "bỏ qua (chưa cấu hình ZALO_SIDECAR_SECRET)"
     r = _chay(sys.executable, "-m", "scripts.integrations.chay_sidecar_zalo", giay=180)
     if _http_ok(f"http://127.0.0.1:{CONG_SIDECAR}/healthz", timeout=8):
         return True, "vừa bật"
     return False, (r.stdout or r.stderr or "").strip().splitlines()[-1][:160] \
         if (r.stdout or r.stderr) else "không lên"
+
+
+def buoc_canh_gac(chu_ky: int = 60) -> tuple[bool, str]:
+    """
+    Bật duy nhất 1 vòng Watchdog đa nền tảng (`scripts.maintenance.canh_gac_ngoai --vong`).
+
+    Gỡ cờ dừng chủ động trước khi bật; nếu đã có tiến trình Watchdog hợp lệ đang
+    chạy thì giữ nguyên, không tạo trùng.
+    """
+    from scripts.maintenance import canh_gac_ngoai as cg
+
+    cg.dat_co_dung(he_thong=False, sidecar=False)
+    pid_cu = cg.canh_gac_dang_chay()
+    if pid_cu is not None:
+        return True, f"đã chạy sẵn (PID {pid_cu})"
+
+    cg.xoay_nhat_ky()
+    if os.name == "nt":
+        exe, them = tach_roi.python_that(GOC / ".venv" / "Scripts" / "python.exe")
+    else:
+        exe, them = sys.executable, {}
+
+    cach = tach_roi.bat(
+        [exe, "-u", "-m", "scripts.maintenance.canh_gac_ngoai", "--vong", "--chu-ky", str(int(chu_ky))],
+        cwd=GOC,
+        nhat_ky=cg.NHAT_KY,
+        env={**os.environ, **them},
+        tep_pid=cg.PID_CANH_GAC,
+        dau_hieu="scripts.maintenance.canh_gac_ngoai --vong",
+    )
+    them_ct = f" · {cach}" if cach.startswith("KHÔNG") else ""
+    if _cho(lambda: cg.canh_gac_dang_chay() is not None, giay=8, nhip=0.3):
+        pid_moi = cg.canh_gac_dang_chay()
+        return True, f"vừa bật (PID {pid_moi}, chu kỳ {int(chu_ky)}s)" + them_ct
+    return False, "không lên sau 8 giây — xem data/canh_gac_ngoai.log" + them_ct
+
+
+def dung_he_thong(*, ca_docker: bool = False) -> tuple[bool, list[tuple[str, bool, str]]]:
+    """
+    Chủ động dừng đồng bộ toàn hệ thống (Windows / macOS / Linux).
+
+    Thứ tự chống tranh chấp:
+      1. Khóa vòng đời (`KHOA_VONG_DOI`) để không chồng với lệnh khởi động song song.
+      2. Ghi cờ `chu_dong_dung=True` trước — chặn ngay mọi lượt Watchdog (kể cả lịch HĐH).
+      3. Dừng Watchdog → Tunnel → Sidecar Zalo → App (cổng 8000).
+      4. Tùy chọn dừng container Docker của dự án (`--ca-docker`, không đụng ERPNext).
+    """
+    from scripts.integrations import chay_sidecar_zalo as csz
+    from scripts.maintenance import canh_gac_ngoai as cg
+
+    ket: list[tuple[str, bool, str]] = []
+    with tach_roi.khoa_tep(KHOA_VONG_DOI, cho_giay=15.0):
+        cg.dat_co_dung(he_thong=True, sidecar=True)
+        ket.append(("Cờ dừng chủ động", True, "đã ghi — Watchdog sẽ không tự bật lại"))
+
+        ok_cg, mo_ta_cg = cg.dung_canh_gac()
+        ket.append(("Watchdog", ok_cg, mo_ta_cg))
+
+        da_tat_tn = _giet_tunnel_cu()
+        ket.append(("Tunnel", True, "đã dừng" if da_tat_tn else "không chạy"))
+
+        ok_sc, mo_ta_sc = csz.dung_sidecar(chu_dong=True)
+        ket.append(("Sidecar Zalo", ok_sc, mo_ta_sc))
+
+        if _app_song() or tach_roi.doc_pid(PID_APP) is not None:
+            _tat_app()
+            if _cho(lambda: not _app_song(), giay=8, nhip=0.3):
+                ket.append(("Ứng dụng", True, f"đã dừng cổng {CONG_APP}"))
+            else:
+                ket.append(("Ứng dụng", False, f"cổng {CONG_APP} vẫn còn phản hồi"))
+        else:
+            ket.append(("Ứng dụng", True, "không chạy"))
+
+        if ca_docker:
+            r = _chay("docker", "compose", "stop", giay=120)
+            if r.returncode == 0:
+                ket.append(("Postgres + n8n", True, "đã dừng container (giữ nguyên volume)"))
+            else:
+                ket.append(("Postgres + n8n", False, ly_do_hong(r)))
+
+    return all(ok for _, ok, _ in ket), ket
 
 
 def buoc_tunnel() -> tuple[bool, str, bool]:
@@ -339,63 +466,95 @@ def buoc_bo_tunnel() -> tuple[bool, str, bool]:
 # ---------------------------------------------------------------
 
 def main() -> int:
+    if "--dung" in sys.argv:
+        print("DỪNG HỆ THỐNG")
+        print("─" * 62)
+        try:
+            ok_het, ket_dung = dung_he_thong(ca_docker="--ca-docker" in sys.argv)
+        except TimeoutError as exc:
+            print(f"  [HỎNG]  Đang có lệnh khởi động/dừng khác chạy song song ({exc}).")
+            return 1
+        for ten, ok, mo_ta in ket_dung:
+            print(f"  {'[xong]' if ok else '[HỎNG]':<9}{ten:<18}{mo_ta}")
+        print("─" * 62)
+        if not ok_het:
+            print("CHƯA DỪNG HẾT — kiểm tra mục [HỎNG] ở trên.")
+            return 1
+        print("Đã dừng sạch. Watchdog sẽ không tự bật lại cho tới khi chạy lại khoi_dong.")
+        return 0
+
     print("DỰNG HỆ THỐNG")
     print("─" * 62)
 
-    ket: list[tuple[str, bool, str]] = []
+    try:
+        khoa = tach_roi.khoa_tep(KHOA_VONG_DOI, cho_giay=15.0)
+        khoa.__enter__()
+    except TimeoutError as exc:
+        print(f"  [HỎNG]  Đang có lệnh khởi động/dừng khác chạy song song ({exc}).")
+        return 1
 
-    for ten, ham in (("Docker", buoc_docker), ("Postgres + n8n", buoc_csdl)):
-        ok, mo_ta = ham()
-        ket.append((ten, ok, mo_ta))
-        print(f"  {'[đủ]' if ok else '[HỎNG]':<9}{ten:<18}{mo_ta}")
-        if not ok:
-            # Không có CSDL thì app lên rồi cũng chỉ để trả 500. Dừng ở đây
-            # và nói rõ, hơn là dựng tiếp một hệ thống trông như đang chạy.
-            print("\nDừng: các tầng sau đều cần Postgres.")
-            return 1
+    try:
+        ket: list[tuple[str, bool, str]] = []
 
-    ok, mo_ta = buoc_app()
-    ket.append(("Ứng dụng", ok, mo_ta))
-    print(f"  {'[đủ]' if ok else '[HỎNG]':<9}{'Ứng dụng':<18}{mo_ta}")
+        for ten, ham in (("Docker", buoc_docker), ("Postgres + n8n", buoc_csdl)):
+            ok, mo_ta = ham()
+            ket.append((ten, ok, mo_ta))
+            print(f"  {'[đủ]' if ok else '[HỎNG]':<9}{ten:<18}{mo_ta}")
+            if not ok:
+                # Không có CSDL thì app lên rồi cũng chỉ để trả 500. Dừng ở đây
+                # và nói rõ, hơn là dựng tiếp một hệ thống trông như đang chạy.
+                print("\nDừng: các tầng sau đều cần Postgres.")
+                return 1
 
-    ok_sc, mo_ta_sc = buoc_sidecar()
-    ket.append(("Sidecar Zalo", ok_sc, mo_ta_sc))
-    print(f"  {'[đủ]' if ok_sc else '[HỎNG]':<9}{'Sidecar Zalo':<18}{mo_ta_sc}")
-
-    bo_tunnel = "--khong-tunnel" in sys.argv
-    ok_tn, mo_ta_tn, doi = buoc_bo_tunnel() if bo_tunnel else buoc_tunnel()
-    ket.append(("Tunnel", ok_tn, mo_ta_tn))
-    print(f"  {'[đủ]' if ok_tn else '[HỎNG]':<9}{'Tunnel':<18}{mo_ta_tn}")
-
-    if ok_tn and doi:
-        ok, mo_ta = buoc_app(bat_lai=True)
-        # Lần 2 THAY lần 1, không cộng thêm. Lần 1 có thể trượt mốc 60 giây
-        # khi máy đang bận (đo được 14.09.2026: bộ test chạy nền) rồi app
-        # vẫn lên; lần 2 tắt nó đi và bật lại thành công. Giữ cả hai dòng
-        # là in "CHƯA XONG — còn hỏng: Ứng dụng" cho một hệ thống đang
-        # sống: đỏ giả, và đỏ giả là thứ làm người ta thôi tin bảng.
-        ket = [x for x in ket if x[0] != "Ứng dụng"]
+        ok, mo_ta = buoc_app()
         ket.append(("Ứng dụng", ok, mo_ta))
         print(f"  {'[đủ]' if ok else '[HỎNG]':<9}{'Ứng dụng':<18}{mo_ta}")
 
-    print("─" * 62)
-    hong = [t for t, ok, _ in ket if not ok]
-    if hong:
-        print("CHƯA XONG — còn hỏng: " + ", ".join(hong))
-        return 1
+        ok_sc, mo_ta_sc = buoc_sidecar()
+        ket.append(("Sidecar Zalo", ok_sc, mo_ta_sc))
+        print(f"  {'[đủ]' if ok_sc else '[HỎNG]':<9}{'Sidecar Zalo':<18}{mo_ta_sc}")
 
-    print(f"Xong. Dashboard: http://127.0.0.1:{CONG_APP}")
-    if bo_tunnel:
-        print("\nCHẠY KHÔNG CỔNG CÔNG KHAI. Vẫn hoạt động đầy đủ:")
-        print("  · Zalo cá nhân — sidecar gọi thẳng 127.0.0.1, không qua tunnel")
-        print("  · Dashboard, agent tự trả lời, ERP, sao lưu")
-        print("Tạm mất CHIỀU NHẬN của Zalo OA và Facebook — máy chủ của họ")
-        print("cần một địa chỉ công khai để gọi vào. Chiều GỬI vẫn chạy.")
-    elif doi:
-        print("\nTÊN MIỀN VỪA ĐỔI — phải dán lại URL webhook vào Zalo/Meta")
-        print("Console. Không nền tảng nào báo cho bạn biết nó đã ngừng gọi")
-        print("được, nên bỏ bước này là kênh chết im lặng.")
-    return 0
+        bo_tunnel = "--khong-tunnel" in sys.argv
+        ok_tn, mo_ta_tn, doi = buoc_bo_tunnel() if bo_tunnel else buoc_tunnel()
+        ket.append(("Tunnel", ok_tn, mo_ta_tn))
+        print(f"  {'[đủ]' if ok_tn else '[HỎNG]':<9}{'Tunnel':<18}{mo_ta_tn}")
+
+        if ok_tn and doi:
+            ok, mo_ta = buoc_app(bat_lai=True)
+            # Lần 2 THAY lần 1, không cộng thêm. Lần 1 có thể trượt mốc 60 giây
+            # khi máy đang bận (đo được 14.09.2026: bộ test chạy nền) rồi app
+            # vẫn lên; lần 2 tắt nó đi và bật lại thành công. Giữ cả hai dòng
+            # là in "CHƯA XONG — còn hỏng: Ứng dụng" cho một hệ thống đang
+            # sống: đỏ giả, và đỏ giả là thứ làm người ta thôi tin bảng.
+            ket = [x for x in ket if x[0] != "Ứng dụng"]
+            ket.append(("Ứng dụng", ok, mo_ta))
+            print(f"  {'[đủ]' if ok else '[HỎNG]':<9}{'Ứng dụng':<18}{mo_ta}")
+
+        if "--khong-canh-gac" not in sys.argv and all(ok_b for _, ok_b, _ in ket):
+            ok_cg, mo_ta_cg = buoc_canh_gac()
+            ket.append(("Watchdog", ok_cg, mo_ta_cg))
+            print(f"  {'[đủ]' if ok_cg else '[HỎNG]':<9}{'Watchdog':<18}{mo_ta_cg}")
+
+        print("─" * 62)
+        hong = [t for t, ok, _ in ket if not ok]
+        if hong:
+            print("CHƯA XONG — còn hỏng: " + ", ".join(hong))
+            return 1
+
+        print(f"Xong. Dashboard: http://127.0.0.1:{CONG_APP}")
+        if bo_tunnel:
+            print("\nCHẠY KHÔNG CỔNG CÔNG KHAI. Vẫn hoạt động đầy đủ:")
+            print("  · Zalo cá nhân — sidecar gọi thẳng 127.0.0.1, không qua tunnel")
+            print("  · Dashboard, agent tự trả lời, ERP, sao lưu")
+            print("Tạm mất CHIỀU NHẬN của Zalo OA và Facebook — máy chủ của họ")
+            print("cần một địa chỉ công khai để gọi vào. Chiều GỬI vẫn chạy.")
+        elif doi:
+            print("\nTÊN MIỀN VỪA ĐỔI — phải dán lại URL webhook vào Zalo/Meta")
+            print("Console. Không nền tảng nào báo cho bạn biết nó đã ngừng gọi")
+            print("được, nên bỏ bước này là kênh chết im lặng.")
+        return 0
+    finally:
+        khoa.__exit__(None, None, None)
 
 
 if __name__ == "__main__":

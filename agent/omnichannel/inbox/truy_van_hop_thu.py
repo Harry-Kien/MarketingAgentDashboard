@@ -64,7 +64,7 @@ def _sql_the_khach(bat: bool) -> str:
     """
     Thẻ KHÁCH HÀNG của người đứng sau hội thoại — chỉ để XEM trên danh sách
     và trong ô Phân loại (sửa ở Customer 360). `bat` là hằng Python do route
-    tính (công tắc NHAN_HIEN_THE_KHACH + quyền `khach.doc`), không bao giờ
+    tính (`nhan.hien_the_khach()` + quyền `khach.doc`), không bao giờ
     là chữ người dùng gửi; tắt thì trả mảng rỗng, không chạy truy vấn con.
     """
     if not bat:

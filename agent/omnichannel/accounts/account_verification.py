@@ -10,7 +10,7 @@ from uuid import UUID
 from agent.channels.base import ChannelAdapter, ConnectionCheck
 
 from agent.omnichannel.accounts.account_service import AccountNotFound
-from agent.omnichannel.accounts.accounts import AccountStatus, ChannelAccount
+from agent.omnichannel.accounts.accounts import AccountStatus, Channel, ChannelAccount
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +87,18 @@ class NativeConnectionVerifier:
             if result.code in {"provider.unauthorized", "provider.token_expired"}
             else AccountStatus.DEGRADED
         )
+        health_code = result.code
+        # Zalo cá nhân đã xác nhận hết phiên (`reauth_required`): bấm Kiểm tra kết nối
+        # khi sidecar chỉ báo chưa nối (`provider.not_connected`) không được hạ nhầm
+        # về `degraded` làm ẩn nút Quét QR. Chỉ đổi khi đã `active` hoặc sidecar mất kết nối.
+        if (
+            account.channel == Channel.ZALO_PERSONAL
+            and account.status == AccountStatus.REAUTH_REQUIRED
+            and not result.ok
+            and result.code == "provider.not_connected"
+        ):
+            status = AccountStatus.REAUTH_REQUIRED
+            health_code = "zalo_personal.can_quet_lai"
         if result.ok and result.external_account_id:
             await self._repository.bind_external_identity(
                 account_id,
@@ -96,7 +108,7 @@ class NativeConnectionVerifier:
         await self._repository.record_health(
             account_id,
             status=status,
-            code=result.code,
+            code=health_code,
             detail=result.detail,
         )
         # Kênh ĐÃ TẮT thì chỉ ghi kết quả đo, KHÔNG đổi trạng thái. Kiểm tra
@@ -129,7 +141,7 @@ class NativeConnectionVerifier:
                     ten_tai_khoan=account.display_name,
                     kenh=account.channel.value,
                     ly_do=giai_thich_loi_kenh.cau_cho_nguoi(
-                        result.code, kenh=account.channel.value,
+                        health_code, kenh=account.channel.value,
                         ly_do=(result.detail or {}).get("message")),
                 )
             elif status == AccountStatus.ACTIVE:

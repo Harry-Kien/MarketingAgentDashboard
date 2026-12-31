@@ -51,6 +51,7 @@ function khMoChiTiet() {
   if (!m.classList.contains("is-off")) return;
   m.hidden = false;
   window.spMoModalLop(m, { onClose: () => {
+    if (typeof _plDong === "function") _plDong(false);
     m.hidden = true; state.openContact = null; state.contactData = null; state.khachNhapTam = {};
     state.contactDetailSeq = (state.contactDetailSeq || 0) + 1;
     _dongBoUrl("replace");
@@ -441,6 +442,7 @@ $("#contactdetail")?.addEventListener("click", async e => {
   const c=state.contactData; if(!c) return;
   try {
     if(b.dataset.khtab) {
+      if (typeof _plDong === "function") _plDong(false);
       state.khachNhapTam ||= {};
       state.khachNhapTam[c.id+":"+state.contactTab]=_luuDangGo($("#contactdetail"));
       state.contactTab=b.dataset.khtab; _veChiTietKhach(c,true);

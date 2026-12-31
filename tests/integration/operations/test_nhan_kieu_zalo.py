@@ -58,42 +58,28 @@ def test_bo_goi_y_dung_danh_sach_chu_du_an():
     assert [t for t, _ in nhan.BO_GOI_Y["khach"]] == ["VIP", "Khách quen", "Khách sỉ", "Cần chăm sóc"]
 
 
-def test_ba_tuy_chon_mac_dinh_va_kiem_gia_tri(monkeypatch):
+def test_bo_tuy_chon_dong_va_giu_gioi_han_ky_thuat():
     from agent import cau_hinh_dong as cd
-    from agent.config import Settings
     from agent.operations import nhan
 
-    f = Settings.model_fields
-    assert f["nhan_hien_the_khach"].default == "bat"
-    assert f["nhan_toi_da_hoi_thoai"].default == 5
-    assert f["nhan_nv_tao_the"].default == "tat"
     for k in ("NHAN_HIEN_THE_KHACH", "NHAN_TOI_DA_HOI_THOAI", "NHAN_NV_TAO_THE"):
-        assert cd.DANH_MUC[k].nhom == "nhan"
-    assert cd.kiem_gia_tri("NHAN_TOI_DA_HOI_THOAI", "10") == "10"
-    for xau in ("0", "11", "abc"):
+        assert k not in cd.DANH_MUC
         with pytest.raises(cd.KhoaKhongHopLe):
-            cd.kiem_gia_tri("NHAN_TOI_DA_HOI_THOAI", xau)
-    with pytest.raises(cd.KhoaKhongHopLe):
-        cd.kiem_gia_tri("NHAN_NV_TAO_THE", "co")
+            cd.kiem_gia_tri(k, "bat")
 
-    assert nhan.toi_da_hoi_thoai() == 5 and nhan.hien_the_khach() and not nhan.nv_tao_the()
-    monkeypatch.setitem(cd._gia_tri, "NHAN_TOI_DA_HOI_THOAI", "99")
-    assert nhan.toi_da_hoi_thoai() == 10, "giá trị hỏng bị kẹp về trần, không mở toang"
-    monkeypatch.setitem(cd._gia_tri, "NHAN_HIEN_THE_KHACH", "tat")
-    assert not nhan.hien_the_khach()
+    assert nhan.toi_da_hoi_thoai() == nhan.TOI_DA_HOI_THOAI_MAC_DINH == 5
+    assert nhan.hien_the_khach() is True
+    assert nhan.nv_tao_the() is False
 
 
-def test_ai_duoc_tao_the_khi_gan(monkeypatch):
-    from agent import cau_hinh_dong as cd
+def test_khong_cho_tao_the_tai_man_hinh_nghiep_vu():
     from agent.operations import nhan
 
-    nv = {"hoi_thoai.doc", "hoi_thoai.ghi_chu"}
-    assert nhan.duoc_tao_khi_gan({"cau_hinh.sua"}, "khach")
-    assert nhan.duoc_tao_khi_gan({"cau_hinh.sua"}, "hoi_thoai")
-    assert not nhan.duoc_tao_khi_gan(nv, "hoi_thoai"), "mặc định TẮT"
-    monkeypatch.setitem(cd._gia_tri, "NHAN_NV_TAO_THE", "bat")
-    assert nhan.duoc_tao_khi_gan(nv, "hoi_thoai")
-    assert not nhan.duoc_tao_khi_gan(nv | {"khach.sua"}, "khach"), "thẻ khách không bao giờ mở"
+    nv = {"hoi_thoai.doc", "hoi_thoai.ghi_chu", "khach.doc", "khach.sua"}
+    assert not nhan.duoc_tao_khi_gan({"cau_hinh.sua"}, "khach")
+    assert not nhan.duoc_tao_khi_gan({"cau_hinh.sua"}, "hoi_thoai")
+    assert not nhan.duoc_tao_khi_gan(nv, "hoi_thoai")
+    assert not nhan.duoc_tao_khi_gan(nv, "khach")
     assert not nhan.duoc_tao_khi_gan({"hoi_thoai.doc"}, "hoi_thoai")
 
 
@@ -186,73 +172,51 @@ def test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo(csdl_kiem_thu):
         assert k.get("/api/inbox/conversations", params={"nhan_khach_id": vip}).status_code == 403
 
 
-def test_gioi_han_the_tren_mot_hoi_thoai(csdl_kiem_thu, monkeypatch):
-    from agent import cau_hinh_dong as cd
-
-    monkeypatch.setitem(cd._gia_tri, "NHAN_TOI_DA_HOI_THOAI", "2")
+def test_gioi_han_the_tren_mot_hoi_thoai(csdl_kiem_thu):
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT))) as k:
         h = _dung(csdl_kiem_thu)
-        a, b, c = (_tao(k, "hoi_thoai", t) for t in ("A", "B", "C"))
+        ds = [_tao(k, "hoi_thoai", f"Thẻ {i}") for i in range(1, 7)]
         duong = f"/api/inbox/conversations/{h['ca']}/nhan"
-        assert k.post(duong, json={"nhan_id": a}).status_code == 201
-        assert k.post(duong, json={"nhan_id": b}).status_code == 201
-        r = k.post(duong, json={"nhan_id": c})
-        assert r.status_code == 422 and "tối đa 2" in r.json()["detail"]
+        for tid in ds[:5]:
+            assert k.post(duong, json={"nhan_id": tid}).status_code == 201
+        r = k.post(duong, json={"nhan_id": ds[5]})
+        assert r.status_code == 422 and "tối đa 5" in r.json()["detail"]
         # Gắn lại thẻ đã có không tính là thẻ mới.
-        assert k.post(duong, json={"nhan_id": a}).json()["moi_gan"] is False
-        assert k.get("/api/nhan/hoi-thoai").json()["cai_dat"]["toi_da_hoi_thoai"] == 2
-    assert len(_sql(csdl_kiem_thu, "SELECT 1 FROM hoi_thoai_gan_nhan")) == 2
+        assert k.post(duong, json={"nhan_id": ds[0]}).json()["moi_gan"] is False
+        cd = k.get("/api/nhan/hoi-thoai").json()["cai_dat"]
+        assert cd["toi_da_hoi_thoai"] == 5 and cd["duoc_tao"] is False
+    assert len(_sql(csdl_kiem_thu, "SELECT 1 FROM hoi_thoai_gan_nhan")) == 5
 
 
-def test_tao_va_gan_theo_cong_tac_nhan_vien(csdl_kiem_thu, monkeypatch):
-    from agent import cau_hinh_dong as cd
-
+def test_khoa_tao_the_tai_man_nghiep_vu(csdl_kiem_thu):
     nv = nguoi_thu("hoi_thoai.doc", "hoi_thoai.ghi_chu", "khach.doc", "khach.sua")
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT))) as k:
         h = _dung(csdl_kiem_thu)
-        kn = _tao(k, "hoi_thoai", "Khiếu nại")
-    with TestClient(_app(csdl_kiem_thu, nv)) as k:
+        _tao(k, "hoi_thoai", "Khiếu nại")
         duong = f"/api/inbox/conversations/{h['ca']}/nhan/tao"
+        # Kể cả tài khoản có cau_hinh.sua cũng không được tạo thẻ qua đường hội thoại.
         assert k.get("/api/nhan/hoi-thoai").json()["cai_dat"]["duoc_tao"] is False
-        assert k.post(duong, json={"ten": "Gọi lại"}).status_code == 403
-        monkeypatch.setitem(cd._gia_tri, "NHAN_NV_TAO_THE", "bat")
-        assert k.get("/api/nhan/hoi-thoai").json()["cai_dat"]["duoc_tao"] is True
-        # Thẻ khách hàng: không bao giờ, kể cả khi công tắc bật.
         assert k.get("/api/nhan/khach").json()["cai_dat"]["duoc_tao"] is False
-        r = k.post(duong, json={"ten": " Gọi  lại ", "mau": "#A16207"})
-        assert r.status_code == 201, r.text
-        assert (r.json()["ten"], r.json()["mau"], r.json()["moi_tao"]) == ("Gọi lại", "#a16207", True)
-        # Tên đã có -> gắn thẻ sẵn có, không tạo bản thứ hai.
-        r = k.post(duong, json={"ten": "khiếu nại"})
-        assert r.status_code == 201 and r.json()["id"] == kn and r.json()["moi_tao"] is False
-        # Ngoài kênh: 404, không tạo gì.
-        assert k.post(f"/api/inbox/conversations/{h['cb']}/nhan/tao",
-                      json={"ten": "Ngoài kênh"}).status_code == 404
-    assert [r["ten"] for r in _sql(csdl_kiem_thu, "SELECT ten FROM nhan ORDER BY ten")] == [
-        "Gọi lại", "Khiếu nại"]
-    ev = [r["kind"] for r in _sql(csdl_kiem_thu, "SELECT kind FROM events WHERE kind LIKE 'nhan.%' "
-                                  "AND actor = 'kt' ORDER BY id")]
-    assert ev[-3:] == ["nhan.tao", "nhan.gan_hoi_thoai", "nhan.gan_hoi_thoai"]
+        r = k.post(duong, json={"ten": "Tạo nhanh"})
+        assert r.status_code == 403 and "Thẻ phân loại" in r.json()["detail"]
+    with TestClient(_app(csdl_kiem_thu, nv)) as k:
+        assert k.get("/api/nhan/hoi-thoai").json()["cai_dat"]["duoc_tao"] is False
+        assert k.get("/api/nhan/khach").json()["cai_dat"]["duoc_tao"] is False
+        assert k.post(f"/api/inbox/conversations/{h['ca']}/nhan/tao", json={"ten": "Gọi lại"}).status_code == 403
+    assert [r["ten"] for r in _sql(csdl_kiem_thu, "SELECT ten FROM nhan ORDER BY ten")] == ["Khiếu nại"]
 
 
-def test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen(csdl_kiem_thu, monkeypatch):
-    from agent import cau_hinh_dong as cd
-
+def test_the_khach_tren_danh_sach_mac_dinh_hien_va_ton_trong_quyen(csdl_kiem_thu):
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT))) as k:
         h = _dung(csdl_kiem_thu)
         vip = _tao(k, "khach", "VIP")
         k.post(f"/api/contacts/{h['a']}/nhan", json={"nhan_id": vip})
 
-        def dong():
-            return next(x for x in k.get("/api/inbox/conversations").json()["items"]
-                        if x["id"] == h["ca"])
-        assert [x["ten"] for x in dong()["nhan_khach_chi_tiet"]] == ["VIP"]
-        monkeypatch.setitem(cd._gia_tri, "NHAN_HIEN_THE_KHACH", "tat")
-        assert dong()["nhan_khach_chi_tiet"] == []
-        # Ô Phân loại (chi tiết hội thoại) vẫn thấy: công tắc chỉ dọn dòng danh sách.
+        dong = next(x for x in k.get("/api/inbox/conversations").json()["items"] if x["id"] == h["ca"])
+        assert [x["ten"] for x in dong["nhan_khach_chi_tiet"]] == ["VIP"]
         ct = k.get(f"/api/inbox/conversations/{h['ca']}").json()
         assert [x["ten"] for x in ct["nhan_khach_chi_tiet"]] == ["VIP"]
-    monkeypatch.setitem(cd._gia_tri, "NHAN_HIEN_THE_KHACH", "bat")
+        assert k.get("/api/nhan/hoi-thoai").json()["cai_dat"]["hien_the_khach"] is True
     with TestClient(_app(csdl_kiem_thu, nguoi_thu("hoi_thoai.doc"))) as k:
         x = next(x for x in k.get("/api/inbox/conversations").json()["items"] if x["id"] == h["ca"])
         assert x["nhan_khach_chi_tiet"] == [], "không có khach.doc thì không thấy thẻ khách"
@@ -314,6 +278,8 @@ console.log(JSON.stringify(ra));
     assert "the-cham" in kq["dau"] and "--nhan-nen:#b91c1c" in kq["dau"], "màu thẻ ĐẦU theo thứ tự danh mục"
     assert kq["chip"].count('class="nhan nhan--mau"') == 2 and "+1" in kq["chip"]
     assert 'class="the-khach"' in kq["chip"] and "VIP" in kq["chip"] and "data-nhan-go" not in kq["chip"]
+    # Thẻ hội thoại luôn đứng trước, thẻ khách hàng đứng sau.
+    assert kq["chip"].index("Khiếu nại") < kq["chip"].index("VIP")
     assert 'data-phan-loai="c1"' in kq["nut"] and kq["khongQuyen"] == "" and kq["trong"] == ""
 
 
@@ -329,7 +295,7 @@ function toast(m, bad) { toasts.push([m, !!bad]); }
 function loadConversations() {}
 async function api(p, o = {}) { goi.push([o.method || "GET", p, o.body || ""]); if (__HONG__) throw new Error("máy chủ từ chối"); return {}; }
 const state = { toiQuyen: new Set(["hoi_thoai.ghi_chu", "khach.doc"]) };
-PL.mo = { neo: null, loai: "hoi_thoai", dich: "c1", cd: __CD__, tim: "", tao: false, mau: "#1d4ed8",
+PL.mo = { neo: null, loai: "hoi_thoai", dich: "c1", cd: __CD__, tim: "",
   ds: [{ id: "a", ten: "Khiếu nại", mau: "#b91c1c" }, { id: "b", ten: "Chờ hàng", mau: "#1d4ed8" }],
   ht: { id: "c1", contact_id: "k1", nhan_chi_tiet: [{ id: "a", ten: "Khiếu nại", mau: "#b91c1c" }],
         nhan_khach_chi_tiet: [{ id: "v", ten: "VIP", mau: "#a16207" }] },
@@ -367,7 +333,7 @@ def test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han():
   console.log(JSON.stringify({ ve, sauGioiHan, goi: goi.length, gan: [...PL.mo.gan], toasts }));
 })();
 """)
-    assert "+ Thêm phân loại" in kq["ve"]
+    assert "+ Thêm phân loại" not in kq["ve"], "tại màn nghiệp vụ chỉ gán/gỡ thẻ có sẵn"
     assert kq["sauGioiHan"] == 0 and kq["goi"] == 1
     assert kq["gan"] == ["a"], "lạc quan nhưng phải trả lại khi máy chủ từ chối"
     assert all(bad for _, bad in kq["toasts"]) and len(kq["toasts"]) == 2
@@ -376,17 +342,112 @@ def test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han():
 def test_o_phan_loai_gan_o_body_va_dong_bang_esc_hoac_bam_ngoai():
     src = (SRC / "cai-dat/21-nhan.js").read_text(encoding="utf-8")
     assert "document.body.appendChild(p)" in _ham("moPhanLoai")
-    assert 'ev.key === "Escape"' in src and "_plDong(false)" in src
+    assert 'ev.key === "Escape"' in src and "stopImmediatePropagation()" in src and "_plDong(false)" in src
     assert "confirm(" not in src and "prompt(" not in src
-    # Ô tên thẻ mới KHÔNG dùng chung biến với ô tìm: dùng chung là gõ tên thì
-    # danh sách co lại dưới tay, nút "Tạo và gắn" chạy mất.
-    assert 'value="${esc(m.tenMoi)}"' in _ham("_plVe")
+    assert "+ Thêm phân loại" not in src and "data-pl-form" not in src and "/nhan/tao" not in src
     ql = (SRC / "cai-dat/21b-nhan-quan-ly.js").read_text(encoding="utf-8")
     assert "hoiHop(" in ql and "confirm(" not in ql
-    # Xếp lại đi đường riêng, gửi TOÀN BỘ id; không PUT từng thẻ.
-    assert '"/nhan/thu-tu"' in _ham("_xepNhan") and 'method: "PATCH"' in _ham("_xepNhan")
-    # Hai lần ↑ nhanh không được bay song song (cái tới sau thắng): nối đuôi.
-    assert "QL.hang = gui" in _ham("_xepNhan")
+    # Đã bỏ nút bộ gợi ý, tab chuyển loại, sắp xếp, công tắc bật/tắt và khối Tùy chọn khỏi giao diện.
+    assert "data-ql-goi-y" not in ql and "data-pl-goi-y" not in src
+    assert "data-ql-loai=" not in ql and "data-ql-bat=" not in ql and "data-ql-tuy=" not in ql
+    assert "data-ql-len=" not in ql and "data-ql-xuong=" not in ql and 'draggable="true"' not in ql
+    assert "cai-dat-api" not in ql
+    # Popup Phân loại nằm trên #khachModal (112) nhưng dưới #congHoi (115).
+    css = (ROOT / "dashboard" / "app.css").read_text(encoding="utf-8")
+    m_pl = re.search(r"\.pl-pop\s*\{[^}]*z-index:\s*(\d+)", css)
+    m_kh = re.search(r"\.cong\.cong--hop\.sp-modal-hop\s*\{[^}]*z-index:\s*(\d+)", css)
+    m_hoi = re.search(r"#cong,\s*\.cong\.cong--hop\s*\{[^}]*z-index:\s*(\d+)", css)
+    assert m_pl and m_kh and m_hoi
+    assert int(m_kh.group(1)) < int(m_pl.group(1)) < int(m_hoi.group(1))
+
+
+def test_giao_dien_quan_ly_the_hai_cot_va_form_ba_truong():
+    ma = (
+        ESC
+        + "".join(_hang(t) for t in ("LOAI_NHAN", "MAU_NHAN_MAC_DINH", "GOI_Y_NGUNG", "_coQ", "_NHAN_LOAI_LUA_CHON"))
+        + "".join(_ham(f) for f in (
+            "_mauNhan", "mauChuNhan", "chipNhan", "bangMauHtml",
+            "_tongDangDung", "_moTaDangDung", "_chuanTenClient",
+            "_veQuanLyNhan", "_moFormThe", "_xoaThe",
+        ))
+        + """
+const state = { toiQuyen: new Set(["cau_hinh.doc", "cau_hinh.sua"]) };
+const coQuyen = (q) => state.toiQuyen.has(q);
+const toasts = [];
+function toast(m, bad) { toasts.push([m, !!bad]); }
+const goiApi = [];
+const dsNhan = {
+  nhan: [
+    { id: "ht-1", loai: "hoi_thoai", ten: "Chờ hàng về", mau: "#1d4ed8", dang_dung: true, thu_tu: 10, so_hoi_thoai: 2, so_hoi_thoai_mo: 1, so_khach: 0, so_quy_tac: 0 },
+    { id: "ht-2", loai: "hoi_thoai", ten: "Chưa dùng", mau: "#15803d", dang_dung: true, thu_tu: 20, so_hoi_thoai: 0, so_hoi_thoai_mo: 0, so_khach: 0, so_quy_tac: 0 },
+    { id: "kh-1", loai: "khach", ten: "VIP", mau: "#a16207", dang_dung: true, thu_tu: 10, so_hoi_thoai: 0, so_hoi_thoai_mo: 0, so_khach: 3, so_quy_tac: 0 },
+  ],
+  bang_mau_chon: [{ ten: "Xanh dương", mau: "#1d4ed8" }, { ten: "Đỏ", mau: "#b91c1c" }],
+};
+async function api(p, o = {}) {
+  goiApi.push([o.method || "GET", p, o.body || ""]);
+  if (p === "/nhan") return dsNhan;
+  return {};
+}
+let hoiCfg = null;
+let hoiTra = null;
+async function hoiHop(cfg) { hoiCfg = cfg; return hoiTra; }
+
+(async () => {
+  const el = { innerHTML: "" };
+  await _veQuanLyNhan(el);
+  const html = el.innerHTML;
+
+  // Mở form thêm thẻ mới -> đúng 2 field đầu (loai, ten) + onRender thêm màu & xem trước, không có thu_tu/mo_ta.
+  hoiTra = { loai: "khach", ten: "Khách mới", mau: "#b91c1c" };
+  await _moFormThe(el, null);
+  const truongThem = hoiCfg.truong.map((t) => t.name);
+  const loaiOptions = hoiCfg.truong[0].options.map((o) => o.label);
+
+  // Mở form sửa thẻ đang dùng -> gợi ý khoá loại; gửi PUT giữ loại cũ.
+  hoiTra = { loai: "khach", ten: "VIP 2", mau: "#b91c1c" };
+  await _moFormThe(el, dsNhan.nhan[2]);
+  const hintDangDung = hoiCfg.truong[0].hint;
+
+  // Xóa thẻ đang dùng -> chặn trước khi gọi DELETE và báo lỗi.
+  await _xoaThe(el, "ht-1");
+  const deleteKhiDangDung = goiApi.filter((x) => x[0] === "DELETE").length;
+
+  // Xóa thẻ chưa dùng -> mở xác nhận và gọi DELETE.
+  hoiTra = {};
+  await _xoaThe(el, "ht-2");
+  const deleteSauXacNhan = goiApi.filter((x) => x[0] === "DELETE");
+
+  console.log(JSON.stringify({
+    html,
+    truongThem,
+    loaiOptions,
+    hintDangDung,
+    deleteKhiDangDung,
+    deleteSauXacNhan,
+    postBody: goiApi.find((x) => x[0] === "POST")?.[2] || "",
+    putBody: goiApi.find((x) => x[0] === "PUT")?.[2] || "",
+    toasts,
+  }));
+})();
+"""
+    )
+    kq = _node(ma)
+    html = kq["html"]
+    assert "the-ql__head" in html and "+ Thêm thẻ" in html
+    assert html.index('id="the-ql-hoi_thoai"') < html.index('id="the-ql-khach"')
+    assert "Thẻ hội thoại" in html and "Thẻ khách hàng" in html
+    assert 'role="tab"' not in html and "Tạo bộ gợi ý" not in html and 'role="switch"' not in html
+    assert "Tuỳ chọn" not in html and "data-ql-tuy" not in html
+    assert 'data-ql-sua="ht-1"' in html and 'data-ql-xoa="ht-1"' in html
+    assert kq["truongThem"] == ["loai", "ten"]
+    assert kq["loaiOptions"] == ["Hội thoại", "Khách hàng"]
+    assert "không thể đổi loại" in kq["hintDangDung"]
+    assert kq["deleteKhiDangDung"] == 0
+    assert any("Không thể xóa thẻ «Chờ hàng về»" in m and bad for m, bad in kq["toasts"])
+    assert kq["deleteSauXacNhan"] == [["DELETE", "/nhan/ht-2", ""]]
+    assert json.loads(kq["postBody"]) == {"loai": "khach", "ten": "Khách mới", "mau": "#b91c1c"}
+    assert json.loads(kq["putBody"]) == {"loai": "khach", "ten": "VIP 2", "mau": "#b91c1c"}
 
 
 def test_app_css_dong_du_ngoac():

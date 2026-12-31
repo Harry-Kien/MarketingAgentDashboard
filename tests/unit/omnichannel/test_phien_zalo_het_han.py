@@ -38,6 +38,12 @@ class _Repo:
     async def get(self, _id):
         return self.tk
 
+    async def latest_health(self, _id):
+        if not self.health:
+            return None
+        st, code = self.health[-1]
+        return {"status": st.value, "code": code}
+
     async def record_health(self, _id, *, status, code, detail=None):
         self.health.append((status, code))
 
@@ -69,11 +75,11 @@ def _bao(repo, ly_do, da_bao_lech=None, da_bao_khong_toi=None, bay_gio=None):
     return kq, bao, ghi
 
 
-def test_sidecar_khong_toi_KHONG_doi_trang_thai_va_bao_toi_da_moi_gio():
+def test_sidecar_khong_toi_cap_nhat_degraded_khong_xanh_gia_va_bao_toi_da_moi_gio():
     """
-    CSDL thật: 2015 sự kiện ConnectError bị ghi `can_quet_lai`. Không với tới
-    sidecar thì phiên vẫn còn: không đổi sang REAUTH_REQUIRED (đổi là bị hoãn
-    khôi phục 30 phút qua `den_luot_thu`), không bảo người quét QR.
+    Sidecar không tới phải chuyển trạng thái sang DEGRADED (không để xanh giả
+    ACTIVE), KHÔNG chuyển sang REAUTH_REQUIRED (vẫn thử khôi phục mỗi 60s),
+    không bảo người quét QR và không spam health/báo động mỗi phút.
     """
     from agent.omnichannel.accounts.zalo_session_keeper import DAU_SIDECAR_KHONG_TOI
 
@@ -82,17 +88,67 @@ def test_sidecar_khong_toi_KHONG_doi_trang_thai_va_bao_toi_da_moi_gio():
     ly_do = f"{DAU_SIDECAR_KHONG_TOI}: RuntimeError: ConnectError: sidecar không phản hồi"
     kq, bao, ghi = _bao(repo, ly_do, da_bao_khong_toi=nho, bay_gio=1000.0)
     assert kq is True
-    assert repo.doi == [] and repo.health == []
-    assert repo.tk.status == AccountStatus.ACTIVE
+    assert repo.doi == [AccountStatus.DEGRADED]
+    assert repo.health == [(AccountStatus.DEGRADED, "zalo_personal.sidecar_khong_toi")]
+    assert repo.tk.status == AccountStatus.DEGRADED
     assert ghi == ["zalo_personal.sidecar_khong_toi"]
     assert "KHÔNG cần quét QR" in bao[0] and "chay_sidecar_zalo" in bao[0]
-    # Phút sau: im lặng. Sau một giờ: báo lại — sidecar chết lâu vẫn phải có người biết.
+    # Phút sau: không ghi lặp vào account_health_events, không báo động lại.
     assert _bao(repo, ly_do, da_bao_khong_toi=nho, bay_gio=1060.0)[0] is False
+    assert len(repo.health) == 1 and len(repo.doi) == 1
+    # Sau một giờ: báo lại vì sidecar chết kéo dài.
     assert _bao(repo, ly_do, da_bao_khong_toi=nho, bay_gio=1000.0 + 3601)[0] is True
-    # Và tài khoản vẫn được thử mỗi nhịp, không bị hoãn.
+    # Và tài khoản DEGRADED vẫn được thử mỗi nhịp 60s, không bị hoãn 30 phút.
     nho_thu: dict = {}
     assert all(den_luot_thu({"id": "acc-1", "status": repo.tk.status.value}, nho_thu,
                             khoang_giay=1800, bay_gio=t) for t in (1.0, 2.0, 3.0))
+
+
+def test_mat_ket_noi_mang_va_loi_chua_xac_dinh_khong_bat_quet_qr():
+    from agent.omnichannel.accounts.zalo_session_keeper import DAU_LOI_CHUA_XAC_DINH, DAU_MAT_KET_NOI_MANG
+
+    repo = _Repo()
+    nho: dict = {}
+    kq_m, bao_m, ghi_m = _bao(repo, f"{DAU_MAT_KET_NOI_MANG}: RuntimeError: fetch failed",
+                              da_bao_khong_toi=nho, bay_gio=2000.0)
+    assert kq_m is True
+    assert repo.tk.status == AccountStatus.DEGRADED
+    assert repo.health[-1] == (AccountStatus.DEGRADED, "zalo_personal.mat_ket_noi_mang")
+    assert ghi_m == ["zalo_personal.mat_ket_noi_mang"]
+    assert "KHÔNG cần quét QR" in bao_m[0]
+
+    # Đổi sang lỗi chưa xác định: cập nhật mã sức khỏe mới, vẫn giữ DEGRADED, KHÔNG REAUTH_REQUIRED.
+    kq_l, bao_l, ghi_l = _bao(repo, f"{DAU_LOI_CHUA_XAC_DINH}: RuntimeError: lỗi lạ",
+                              da_bao_khong_toi=nho, bay_gio=2060.0)
+    assert kq_l is True
+    assert repo.tk.status == AccountStatus.DEGRADED
+    assert repo.health[-1] == (AccountStatus.DEGRADED, "zalo_personal.loi_chua_xac_dinh")
+    assert ghi_l == ["zalo_personal.loi_chua_xac_dinh"]
+    assert "KHÔNG cần quét QR" in bao_l[0]
+
+
+def test_tai_khoan_tam_ngat_khong_tu_khoi_phuc_va_khong_bi_ghi_de():
+    from agent.omnichannel.accounts.zalo_session_keeper import dong_bo_phien_song
+
+    assert den_luot_thu({"id": "acc-dis", "status": "disabled"}, {}, khoang_giay=1800, bay_gio=1.0) is False
+    repo = _Repo(status=AccountStatus.DISABLED)
+    kq, bao, ghi = _bao(repo, "RuntimeError: Đăng nhập thất bại")
+    assert kq is False and bao == [] and ghi == []
+    assert repo.doi == [] and repo.health == [] and repo.tk.status == AccountStatus.DISABLED
+    assert asyncio.run(dong_bo_phien_song(repo, "acc-dis", own_id="own-1")) is False
+    assert repo.tk.status == AccountStatus.DISABLED
+
+
+def test_dong_bo_phien_song_dua_degraded_ve_active_khong_ghi_lap():
+    from agent.omnichannel.accounts.zalo_session_keeper import dong_bo_phien_song
+
+    repo = _Repo(status=AccountStatus.DEGRADED)
+    assert asyncio.run(dong_bo_phien_song(repo, "acc-1", own_id="own-7")) is True
+    assert repo.tk.status == AccountStatus.ACTIVE
+    assert repo.health[-1] == (AccountStatus.ACTIVE, "zalo_personal.connected")
+    # Đã ACTIVE rồi thì nhịp kế tiếp không ghi lặp.
+    assert asyncio.run(dong_bo_phien_song(repo, "acc-1", own_id="own-7")) is False
+    assert len(repo.health) == 1
 
 
 def test_mat_phien_thi_doi_trang_thai_va_bao_dong_mot_lan():
@@ -111,13 +167,14 @@ def test_mat_phien_thi_doi_trang_thai_va_bao_dong_mot_lan():
     assert repo.doi == [AccountStatus.REAUTH_REQUIRED]
 
 
-def test_lech_bi_mat_bao_mot_lan_va_khong_doi_trang_thai():
-    """Phiên Zalo vẫn tốt — chỉ sidecar cần khởi động lại; đừng bắt quét QR."""
+def test_lech_bi_mat_bao_mot_lan_va_chuyen_degraded_khong_quet_qr():
+    """Phiên Zalo vẫn tốt — chỉ sidecar cần khởi động lại; không xanh giả và không bắt quét QR."""
     repo = _Repo()
     nho: set = set()
     ly_do = f"{DAU_LECH_BI_MAT}: sidecar đang chạy với bí mật khác"
     kq, bao, ghi = _bao(repo, ly_do, nho)
-    assert kq is True and repo.doi == [] and "chay_sidecar_zalo" in bao[0]
+    assert kq is True and repo.doi == [AccountStatus.DEGRADED] and "chay_sidecar_zalo" in bao[0]
+    assert repo.health == [(AccountStatus.DEGRADED, "zalo_personal.lech_bi_mat_sidecar")]
     assert "KHÔNG cần quét QR" in bao[0]
     assert ghi == ["zalo_personal.lech_bi_mat_sidecar"]
     assert _bao(repo, ly_do, nho)[0] is False

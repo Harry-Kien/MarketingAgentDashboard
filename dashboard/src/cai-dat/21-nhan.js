@@ -168,18 +168,28 @@ function bangMauHtml(bang, chon, ten = "mau") {
 }
 
 /* ---------------- Ô "Phân loại" (popover) ---------------- */
-/* Gắn ở <body>, KHÔNG trong danh sách hay đầu hội thoại: hai vùng ấy được
- * vòng làm mới 6 giây dựng lại — ô nằm trong đó sẽ đóng giữa lúc đang bấm,
- * và chữ đang gõ ở "+ Thêm phân loại" mất. Bấm thẻ là gắn/gỡ NGAY (lạc
- * quan), ô vẫn mở để bấm tiếp; máy chủ từ chối thì trả lại và báo. */
+/* Gắn ở <body> (z-index: 114, trên #khachModal 112 nhưng dưới #congHoi 115),
+ * KHÔNG gắn trong danh sách hay modal: vừa không bị cắt bởi overflow của modal,
+ * vừa không đóng giữa chừng khi vòng làm mới dựng lại nội dung. Tại các màn
+ * nghiệp vụ chỉ gán/gỡ thẻ có sẵn; tạo thẻ mới chỉ ở Cài đặt → Thẻ phân loại. */
 const PL = { mo: null };
+
+function _plTimNeo(m) {
+  if (!m) return null;
+  if (m.neo && document.body.contains(m.neo)) return m.neo;
+  const attr = m.loai === "hoi_thoai" ? "data-phan-loai" : "data-phan-loai-khach";
+  return $(`[${attr}="${CSS.escape(String(m.dich))}"]`);
+}
 
 function _plDong(traFocus = true) {
   const p = $("#phanLoaiPop");
   if (p) p.remove();
-  const neo = PL.mo && PL.mo.neo;
+  const m = PL.mo;
   PL.mo = null;
-  if (traFocus && neo && document.body.contains(neo)) neo.focus();
+  if (traFocus && m) {
+    const neo = _plTimNeo(m);
+    if (neo) neo.focus();
+  }
 }
 
 async function moPhanLoai(neo, { loai, dich }) {
@@ -193,8 +203,7 @@ async function moPhanLoai(neo, { loai, dich }) {
   const daGan = loai === "hoi_thoai" ? (ht.nhan_chi_tiet || [])
     : ((state.theKhachMo && state.theKhachMo.id === String(dich)) ? state.theKhachMo.ds : []);
   PL.mo = { neo, loai, dich, ds: d.nhan || [], cd: d.cai_dat || {}, ht,
-            gan: new Set(daGan.map((n) => String(n.id))), dangGui: new Set(),
-            tim: "", tenMoi: "", tao: false, mau: ((d.cai_dat || {}).bang_mau_chon || [{}])[0].mau || "#1d4ed8" };
+            gan: new Set(daGan.map((n) => String(n.id))), dangGui: new Set(), tim: "" };
   const p = document.createElement("div");
   p.id = "phanLoaiPop";
   p.className = "pl-pop";
@@ -203,12 +212,13 @@ async function moPhanLoai(neo, { loai, dich }) {
   document.body.appendChild(p);
   _plVe();
   _plDatCho(p, neo);
-  ($(".pl-pop__tim", p) || $("[data-pl-chon]", p) || $("[data-pl-mo-tao]", p) || p).focus();
+  ($(".pl-pop__tim", p) || $("[data-pl-chon]", p) || $("[data-pl-dong]", p) || p).focus();
 }
 
 function _plDatCho(p, neo) {
   // Màn hẹp: tấm trượt đáy (CSS), không tính toạ độ.
   if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) return;
+  if (!neo || !document.body.contains(neo)) return;
   const r = neo.getBoundingClientRect();
   const w = p.offsetWidth || 280;
   const h = p.offsetHeight || 320;
@@ -235,18 +245,8 @@ function _plVe() {
       <span class="pl-pop__ten">${esc(n.ten)}</span><span class="pl-pop__tick" aria-hidden="true">${co ? "✓" : ""}</span></button>`;
   }).join("");
   const rong = !m.ds.length
-    ? `<p class="pl-pop__rong">Chưa có ${esc(L.ten.toLowerCase())} nào.${_coQ("cau_hinh.sua")
-      ? ` <button type="button" class="btn btn--sm btn--ghost" data-pl-goi-y>Tạo bộ gợi ý</button>` : ""}</p>`
+    ? `<p class="pl-pop__rong">Chưa có ${esc(L.ten.toLowerCase())} nào.</p>`
     : (!ds.length ? '<p class="pl-pop__rong">Không có thẻ khớp.</p>' : "");
-  const tao = !m.cd.duoc_tao ? "" : m.tao
-    ? `<form class="pl-pop__tao" data-pl-form>
-         <input class="pl-pop__o" name="ten" maxlength="80" required placeholder="Tên thẻ mới"
-           aria-label="Tên thẻ mới" autocomplete="off" value="${esc(m.tenMoi)}">
-         ${bangMauHtml(m.cd.bang_mau_chon, m.mau, "pl-mau")}
-         <span class="pl-pop__nut"><button type="button" class="btn btn--sm btn--ghost" data-pl-huy-tao>Huỷ</button>
-         <button type="submit" class="btn btn--sm btn--primary">Tạo và gắn</button></span>
-       </form>`
-    : `<button type="button" class="pl-pop__them" data-pl-mo-tao>+ Thêm phân loại</button>`;
   let khach = "";
   if (m.loai === "hoi_thoai" && _coQ("khach.doc")) {
     const tk = m.ht.nhan_khach_chi_tiet || [];
@@ -264,11 +264,11 @@ function _plVe() {
       <button type="button" class="pl-pop__dong" data-pl-dong aria-label="Đóng">×</button></div>
     ${m.ds.length > 7 ? `<input type="search" class="pl-pop__tim" name="tim" placeholder="Tìm thẻ…" aria-label="Tìm thẻ"
       autocomplete="off" value="${esc(m.tim)}">` : ""}
-    <div class="pl-pop__ds" role="menu">${muc}${rong}</div>${tao}${khach}`;
+    <div class="pl-pop__ds" role="menu">${muc}${rong}</div>${khach}`;
   // Vẽ lại sau mỗi lần bấm mà không làm mất chỗ con trỏ: bàn phím đang ở
   // thẻ nào thì vẫn ở thẻ ấy, đang gõ ô nào thì vẫn gõ ô ấy.
   const lai = giuChon ? $(`[data-pl-chon="${CSS.escape(giuChon)}"]`, p)
-    : dangGo ? $(dangGo === "tim" ? ".pl-pop__tim" : `input[name="${dangGo}"]`, p) : null;
+    : dangGo ? $(".pl-pop__tim", p) : null;
   if (lai) { lai.focus(); if (lai.setSelectionRange && lai.value) lai.setSelectionRange(lai.value.length, lai.value.length); }
 }
 
@@ -316,33 +316,6 @@ function _plDongBo(m) {
   }
 }
 
-async function _plTao(form) {
-  const m = PL.mo;
-  const ten = form.ten.value.trim();
-  if (!m || !ten) return;
-  try {
-    let n;
-    if (m.loai === "hoi_thoai") {
-      // Một lời gọi, một giao dịch: tạo + gắn (hỏng giữa chừng không để
-      // lại thẻ mồ côi). Máy chủ chốt ai được tạo.
-      n = await api(`/inbox/conversations/${m.dich}/nhan/tao`, { method: "POST",
-        body: JSON.stringify({ ten, mau: m.mau }) });
-    } else {
-      // Thẻ khách: chỉ người có quyền cấu hình — tạo ở danh mục rồi gắn.
-      n = await api("/nhan", { method: "POST", body: JSON.stringify({ loai: "khach", ten, mau: m.mau }) });
-      await api(_plDuongGan(m), { method: "POST", body: JSON.stringify({ nhan_id: n.id }) });
-    }
-    if (!m.ds.some((x) => String(x.id) === String(n.id))) m.ds.push(n);
-    m.gan.add(String(n.id));
-    m.tao = false;
-    m.tim = "";
-    m.tenMoi = "";
-    toast(`Đã gắn «${n.ten}».`);
-    _plVe();
-    _plDongBo(m);
-  } catch (e) { toast(e.message, true); }
-}
-
 document.addEventListener("click", async (ev) => {
   const mo = ev.target.closest("[data-phan-loai], [data-phan-loai-khach]");
   if (mo) {
@@ -356,49 +329,32 @@ document.addEventListener("click", async (ev) => {
   const p = $("#phanLoaiPop");
   if (!p || !PL.mo) return;
   if (!p.contains(ev.target)) { _plDong(false); return; }
-  const b = ev.target.closest("[data-pl-chon], [data-pl-dong], [data-pl-mo-tao], [data-pl-huy-tao], [data-pl-mau], [data-pl-c360], [data-pl-goi-y]");
+  const b = ev.target.closest("[data-pl-chon], [data-pl-dong], [data-pl-c360]");
   if (!b) return;
   if (b.dataset.plChon) return _plBat(b.dataset.plChon);
   if (b.hasAttribute("data-pl-dong")) return _plDong();
-  if (b.hasAttribute("data-pl-mo-tao")) { PL.mo.tao = true; PL.mo.tenMoi = PL.mo.tim; _plVe(); $("#phanLoaiPop input[name=ten]")?.focus(); return; }
-  if (b.hasAttribute("data-pl-huy-tao")) { PL.mo.tao = false; _plVe(); return; }
-  if (b.dataset.plMau) {
-    PL.mo.mau = b.dataset.plMau;
-    const ten = $("#phanLoaiPop input[name=ten]");
-    // Giữ chữ đang gõ ở ô TÊN MỚI, tách khỏi ô tìm: dùng chung một biến
-    // là gõ tên mới thì danh sách bị lọc theo nó và co lại dưới tay
-    // người bấm — nút "Tạo và gắn" chạy mất (đo được trên bản xem trước).
-    PL.mo.tenMoi = ten ? ten.value : PL.mo.tenMoi;
-    _plVe();
-    return;
-  }
   if (b.dataset.plC360) { const id = b.dataset.plC360; _plDong(false); openCustomer(id); return; }
-  if (b.hasAttribute("data-pl-goi-y")) {
-    try {
-      const r = await api("/nhan/bo-goi-y", { method: "POST", body: JSON.stringify({ loai: PL.mo.loai }) });
-      toast(`Đã tạo ${r.tao.length} thẻ gợi ý.`);
-      const d = await api(LOAI_NHAN[PL.mo.loai].duong);
-      PL.mo.ds = d.nhan || [];
-      _plVe();
-    } catch (e) { toast(e.message, true); }
-  }
-});
-
-document.addEventListener("submit", (ev) => {
-  const f = ev.target.closest("[data-pl-form]");
-  if (!f) return;
-  ev.preventDefault();
-  _plTao(f);
 });
 
 document.addEventListener("input", (ev) => {
   if (!PL.mo || !ev.target.closest("#phanLoaiPop")) return;
-  if (ev.target.classList.contains("pl-pop__tim")) { PL.mo.tim = ev.target.value; _plVe(); }
+  if (ev.target.classList.contains("pl-pop__tim")) {
+    PL.mo.tim = ev.target.value;
+    _plVe();
+    _plDatCho($("#phanLoaiPop"), _plTimNeo(PL.mo));
+  }
 });
 
 document.addEventListener("keydown", (ev) => {
   if (!PL.mo) return;
-  if (ev.key === "Escape") { ev.stopPropagation(); _plDong(); return; }
+  if (ev.key === "Escape") {
+    // Chặn lan tới listener Escape cùng trên `document` của ngăn xếp modal
+    // (`29-san-pham-gia.js`): nhấn Escape đóng popup Phân loại trước, không đóng luôn #khachModal.
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    _plDong();
+    return;
+  }
   // Mũi tên lên/xuống đi giữa các thẻ, như một menu thật.
   if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
   const ds = $$("#phanLoaiPop [data-pl-chon]");
@@ -408,10 +364,9 @@ document.addEventListener("keydown", (ev) => {
   ds[(i + (ev.key === "ArrowDown" ? 1 : -1) + ds.length) % ds.length].focus();
 });
 
-/* Đổi khổ thì đặt lại chỗ, KHÔNG đóng: trên điện thoại bàn phím ảo bật
- * lên là một lần đổi khổ — đóng ở đó là ô "Tên thẻ mới" biến mất ngay khi
- * người ta chạm vào để gõ. */
+/* Đổi khổ thì đặt lại chỗ theo neo hiện hành, KHÔNG đóng. */
 window.addEventListener("resize", () => {
   const p = $("#phanLoaiPop");
-  if (PL.mo && p && document.body.contains(PL.mo.neo)) _plDatCho(p, PL.mo.neo);
+  const neo = _plTimNeo(PL.mo);
+  if (PL.mo && p && neo) _plDatCho(p, neo);
 });

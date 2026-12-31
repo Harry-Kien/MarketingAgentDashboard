@@ -367,6 +367,58 @@ def test_danh_muc_tao_sua_trung_ten_ngung_xoa(csdl_kiem_thu):
     assert sua["doi"]["ten"] == {"cu": "VIP", "moi": "Khách VIP"}
 
 
+def test_doi_loai_the_kiem_tra_rang_buoc_va_trung_ten(csdl_kiem_thu):
+    """Đổi loại thẻ chỉ được phép khi thẻ chưa được gắn ở hội thoại hay khách hàng."""
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT))) as k:
+        h = _dung(csdl_kiem_thu)
+        chua_dung = _tao(k, "hoi_thoai", "Chưa gắn", mau="#1d4ed8", mo_ta="giữ mô tả cũ")
+        trung_khach = _tao(k, "khach", "Đã có bên khách")
+
+        # Đổi loại sang loại không hợp lệ -> 422.
+        assert k.put(f"/api/nhan/{chua_dung}", json={"loai": "khac"}).status_code == 422
+
+        # Đổi loại trùng tên đã có bên loại đích -> 409.
+        r = k.put(f"/api/nhan/{chua_dung}", json={"loai": "khach", "ten": "đã có bên khách"})
+        assert r.status_code == 409
+
+        # Thẻ chưa dùng -> đổi loại thành công, bảo toàn mo_ta khi form đơn giản không gửi mo_ta.
+        r = k.put(f"/api/nhan/{chua_dung}", json={"loai": "khach", "ten": "Chuyển sang khách", "mau": "#15803d"})
+        assert r.status_code == 200, r.text
+        assert r.json()["loai"] == "khach"
+        assert r.json()["ten"] == "Chuyển sang khách"
+        assert r.json()["mau"] == "#15803d"
+        assert r.json()["mo_ta"] == "giữ mô tả cũ"
+
+        # Gắn thẻ vào khách -> chặn đổi loại (409) và chặn xóa (409).
+        assert k.post(f"/api/contacts/{h['a']}/nhan", json={"nhan_id": chua_dung}).status_code == 201
+        r = k.put(f"/api/nhan/{chua_dung}", json={"loai": "hoi_thoai"})
+        assert r.status_code == 409 and "đang được sử dụng" in r.json()["detail"]
+        # Vẫn sửa được tên và màu của thẻ đang dùng nếu giữ nguyên loại.
+        r = k.put(f"/api/nhan/{chua_dung}", json={"loai": "khach", "ten": "Khách đã chuyển", "mau": "#b91c1c"})
+        assert r.status_code == 200 and r.json()["ten"] == "Khách đã chuyển"
+
+        # Gắn thẻ vào hội thoại -> chặn đổi loại (409).
+        the_ht = _tao(k, "hoi_thoai", "Đang gắn HT")
+        assert k.post(f"/api/inbox/conversations/{h['ca']}/nhan", json={"nhan_id": the_ht}).status_code == 201
+        assert k.put(f"/api/nhan/{the_ht}", json={"loai": "khach"}).status_code == 409
+
+        # BA-AI-06: dòng lịch sử trong bảng `quy_tac_tu_dong` không còn khóa đổi loại thẻ
+        # khi thẻ không gắn vào hội thoại hay khách hàng thực tế.
+        the_qt = _tao(k, "hoi_thoai", "Dùng trong quy tắc")
+        _sql(
+            csdl_kiem_thu,
+            "INSERT INTO quy_tac_tu_dong (ten, su_kien, dieu_kien, hanh_dong, bat) "
+            "VALUES ('QT lịch sử', 'tin_khach', $1::jsonb, $2::jsonb, true)",
+            {"nhan_hoi_thoai_co": [the_qt]},
+            [{"loai": "gan_nhan_khach", "nhan_id": trung_khach}],
+        )
+        assert k.put(f"/api/nhan/{the_qt}", json={"loai": "khach"}).status_code == 200
+        assert k.put(f"/api/nhan/{trung_khach}", json={"loai": "hoi_thoai"}).status_code == 200
+
+    ev_sua = _sql(csdl_kiem_thu, "SELECT detail FROM events WHERE kind = 'nhan.sua' ORDER BY id")
+    assert ev_sua[0]["detail"]["doi"]["loai"] == {"cu": "hoi_thoai", "moi": "khach"}
+
+
 def test_quyen_danh_muc(csdl_kiem_thu):
     with TestClient(_app(csdl_kiem_thu, nguoi_thu("hoi_thoai.doc", "khach.doc"))) as k:
         assert k.post("/api/nhan", json={"loai": "khach", "ten": "x"}).status_code == 403

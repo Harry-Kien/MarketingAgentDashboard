@@ -254,8 +254,21 @@ export class SessionManager {
     const zalo = this.zaloFactory();
     const state = { zalo, api: null, status: 'connecting', epoch };
     this.sessions.set(accountId, state);
-    const api = await zalo.login(credentials);
-    return this.attach(accountId, epoch, api);
+    try {
+      const api = await zalo.login(credentials);
+      return await this.attach(accountId, epoch, api);
+    } catch (error) {
+      // Phiên khôi phục thất bại không được treo ở `connecting`: đặt lại về
+      // `disconnected` nếu chưa bị epoch mới (restore/QR khác) thay thế, để
+      // `/status` phản ánh đúng thực tế và không phát callback sức khỏe giả
+      // đè lên phân loại lỗi mà control plane vừa nhận qua HTTP 409.
+      if (this.sessions.get(accountId)?.epoch === epoch) {
+        try { state.api?.listener?.stop?.(); } catch { /* best effort */ }
+        state.api = null;
+        state.status = 'disconnected';
+      }
+      throw error;
+    }
   }
 
   async attach(accountId, epoch, api) {

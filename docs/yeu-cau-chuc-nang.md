@@ -16,7 +16,7 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** 
 |---|---|---|---|---|---|
 | 1 | Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | Đạt | 3/3 | 5 | 1 |
 | 2 | Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | Đạt một phần | 4/5 | 8 | — |
-| 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 25 | 20 |
+| 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 27 | 20 |
 | 4 | Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | Đạt | 9/9 (+1 ngoài phạm vi) | 20 | 19 |
 | 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 7/8 | 19 | 4, 9 |
 | 6 | Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | Đạt | 6/6 | 14 | — |
@@ -105,10 +105,10 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 20 — Quả
 | 3.4 | Nhãn chữ tự do cũ chuyển sang danh mục; không còn đường ghi chữ tự do | Đạt | `test_nhan_dong::test_migration_chuyen_du_lieu_cu`<br>`test_nhan_dong::test_khong_ma_nao_con_ghi_bang_chu_tu_do_cu`<br>`test_nhan_dong::test_khong_con_o_go_nhan_chu_tu_do` |
 | 3.5 | Dòng quy tắc lịch sử trong CSDL không chặn ngừng hoặc xoá thẻ phân loại | Đạt | `test_nhan_dong::test_quy_tac_lich_su_khong_chan_xoa_hoac_ngung_nhan` |
 | 3.6 | Gộp khách gộp nhãn (hoàn tác gỡ đúng phần đã chép); PDPD tra cứu kể tên nhãn và xoá liên kết | Đạt | `test_nhan_dong::test_gop_khach_gop_nhan_va_hoan_tac_go_dung_phan_chep`<br>`test_nhan_dong::test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket` |
-| 3.7 | Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ khách chỉ xem trên dòng danh sách, tạo thẻ ngay khi gắn theo quyền | Đạt | `test_nhan_kieu_zalo::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc`<br>`test_nhan_kieu_zalo::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han`<br>`test_nhan_kieu_zalo::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai`<br>`test_nhan_kieu_zalo::test_tao_va_gan_theo_cong_tac_nhan_vien` |
-| 3.8 | Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình | Đạt | `test_nhan_kieu_zalo::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo`<br>`test_nhan_kieu_zalo::test_xep_thu_tu_quyen_nhat_ky_va_id_khong_doi`<br>`test_nhan_kieu_zalo::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten`<br>`test_nhan_kieu_zalo::test_gioi_han_the_tren_mot_hoi_thoai`<br>`test_nhan_kieu_zalo::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen` |
+| 3.7 | Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ hội thoại đứng trước thẻ khách chỉ xem trên dòng danh sách; chỉ tạo thẻ mới tại Cài đặt → Thẻ phân loại (màn nghiệp vụ chỉ gán/gỡ thẻ có sẵn) | Đạt | `test_nhan_kieu_zalo::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc`<br>`test_nhan_kieu_zalo::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han`<br>`test_nhan_kieu_zalo::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai`<br>`test_nhan_kieu_zalo::test_khoa_tao_the_tai_man_nghiep_vu`<br>`test_nhan_kieu_zalo::test_giao_dien_quan_ly_the_hai_cot_va_form_ba_truong` |
+| 3.8 | Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; đổi loại thẻ chưa dùng; giữ giới hạn cố định 5 thẻ/hội thoại và hiển thị thẻ khách theo quyền | Đạt | `test_nhan_kieu_zalo::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo`<br>`test_nhan_kieu_zalo::test_xep_thu_tu_quyen_nhat_ky_va_id_khong_doi`<br>`test_nhan_kieu_zalo::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten`<br>`test_nhan_kieu_zalo::test_gioi_han_the_tren_mot_hoi_thoai`<br>`test_nhan_kieu_zalo::test_the_khach_tren_danh_sach_mac_dinh_hien_va_ton_trong_quyen`<br>`test_nhan_dong::test_doi_loai_the_kiem_tra_rang_buoc_va_trung_ten` |
 
-Test canh nêu tên: **25**; các tệp test ấy (2 tệp) có tổng **37** hàm test.
+Test canh nêu tên: **27**; các tệp test ấy (2 tệp) có tổng **39** hàm test.
 
 **Nơi hiện thực**
 
@@ -829,13 +829,13 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **530+** tệp test, **5600+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **530+** tệp test, **5700+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
-| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 37 |
+| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 39 |
 | 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 101 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 139 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
@@ -853,7 +853,7 @@ Toàn repo: **530+** tệp test, **5600+** hàm test (đếm `def test_` bằng 
 | 19. Thông báo nội bộ (chuông) | 2 | 60 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 710 |
+| Phi chức năng (Phần B) | 40 | 711 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

@@ -259,9 +259,9 @@ def _ma_18a() -> str:
                                "KN_TT_TAM", "KN_NHAN_TT_MAC_DINH", "GOI_Y_LOI"))
     ham = "\n".join(_ham(src, t) for t in (
         "knLaLegacyDaGo", "callbackTheoKenh", "connectionCallback", "htmlToken", "oTokenDaHien",
-        "knMo", "knTrangThai", "knPillTT", "knBadgeKenh", "knViecDeDoc", "knLoiDeDoc",
-        "knNhomNut", "knKhaNang", "knNangCaoTaiKhoan", "knMenuMuc", "knDongTaiKhoan",
-        "knChiTietTaiKhoan", "lyDoKetNoi"))
+        "knMo", "knTrangThai", "knCanQuetQrZalo", "knPillTT", "knBadgeKenh", "knViecDeDoc",
+        "knLoiDeDoc", "knNhomNut", "knKhaNang", "knNangCaoTaiKhoan", "knMenuMuc",
+        "knDongTaiKhoan", "knChiTietTaiKhoan", "lyDoKetNoi"))
     return _NEN + hang + "\n" + ham
 
 
@@ -277,46 +277,67 @@ def _ma_18() -> str:
 
 def test_dong_tai_khoan_mot_trang_thai_va_nhom_nut():
     ma = _ma_18a() + r"""
-    const tk = { id: "a1", channel: "zalo_personal", display_name: "Zalo Lan", status: "active",
+    const tk = { id: "a1", channel: "zalo_personal", display_name: "Zalo Lan", status: "degraded",
                  external_account_id: "84901", agent_bat: true };
-    state.knSucKhoe = { a1: { trang_thai: "loi", nhan_trang_thai: "Lỗi", canh_bao: false,
-      viec: "Sidecar không phản hồi", hanh_dong: "quet_qr",
+    state.knSucKhoe = { a1: { trang_thai: "loi", nhan_trang_thai: "Mất kết nối dịch vụ Sidecar",
+      muc: "do", canh_bao: false, viec: "Mất kết nối dịch vụ Sidecar Zalo.", hanh_dong: "xac_minh",
       giai_thich: { ma: "provider.unreachable", tieu_de: "Không liên lạc được với nền tảng",
         nguyen_nhan: "Sidecar chưa chạy.", cach_sua: "Bật sidecar.", ly_do_goc: "ECONNREFUSED" } } };
     const dongLoi = knDongTaiKhoan(tk);
     const chiTietLoi = knChiTietTaiKhoan(tk);
+
+    const tkHetPhien = { ...tk, id: "a2", status: "reauth_required" };
+    state.knSucKhoe.a2 = { trang_thai: "can_xac_thuc", nhan_trang_thai: "Cần xác thực lại phiên đăng nhập",
+      muc: "do", canh_bao: false, viec: "Phiên Zalo đã hết.", hanh_dong: "quet_qr",
+      giai_thich: { ma: "zalo_personal.can_quet_lai", tieu_de: "Cần xác thực lại phiên đăng nhập",
+        nguyen_nhan: "Phiên hết hạn.", cach_sua: "Bấm Quét QR.", ly_do_goc: "zpw_sek" } };
+    const dongHetPhien = knDongTaiKhoan(tkHetPhien);
+    const chiTietHetPhien = knChiTietTaiKhoan(tkHetPhien);
+
+    const tkMang = { ...tk, id: "a3", status: "degraded" };
+    state.knSucKhoe.a3 = { trang_thai: "loi", nhan_trang_thai: "Mất kết nối mạng, đang kết nối lại",
+      muc: "vang", canh_bao: false, viec: "Đang kết nối lại.", hanh_dong: "xac_minh", giai_thich: null };
+    const dongMang = knDongTaiKhoan(tkMang);
+
     state.knSucKhoe = {};
     const dongTam = knDongTaiKhoan({ ...tk, status: "disabled" });
     const legacy = { id: "lg1", channel: "zalocrm", display_name: "Zalo cũ", status: "disabled",
                      external_account_id: "old", has_credentials: false, is_legacy: true };
     const dongLegacy = knDongTaiKhoan(legacy);
     const chiTietLegacy = knChiTietTaiKhoan(legacy);
-    console.log(JSON.stringify({ dongLoi, chiTietLoi, dongTam, dongLegacy, chiTietLegacy }));
+    console.log(JSON.stringify({ dongLoi, chiTietLoi, dongHetPhien, chiTietHetPhien,
+                                 dongMang, dongTam, dongLegacy, chiTietLegacy }));
     """
     d = _node(ma)
     dong_loi, chi_tiet_loi = d["dongLoi"], d["chiTietLoi"]
-    dong_tam = d["dongTam"]
+    dong_het, chi_tiet_het = d["dongHetPhien"], d["chiTietHetPhien"]
+    dong_mang, dong_tam = d["dongMang"], d["dongTam"]
     dong_legacy, chi_tiet_legacy = d["dongLegacy"], d["chiTietLegacy"]
     # Bảng thống nhất: MỘT nhãn trạng thái trên dòng, không hiện "Sẵn sàng" hay mã thô.
-    assert dong_loi.count('class="knh-tt knh-tt--') == 1 and "Lỗi" in dong_loi
+    assert dong_loi.count('class="knh-tt knh-tt--') == 1 and "Mất kết nối dịch vụ Sidecar" in dong_loi
     assert "Sẵn sàng" not in dong_loi
     assert "provider.unreachable" not in dong_loi and "ECONNREFUSED" not in dong_loi
-    assert 'data-qr="a1"' in dong_loi and 'data-kn-chitiet="a1"' in dong_loi
+    assert 'data-kn-chitiet="a1"' in dong_loi
+    # Lỗi sidecar / mất mạng / tạm ngắt KHÔNG được hiện nút Quét QR; chỉ cần xác thực lại mới hiện.
+    assert 'data-qr="a1"' not in dong_loi and 'data-qr="a1"' not in chi_tiet_loi
+    assert 'data-qr="a3"' not in dong_mang and "knh-tt--canh-bao" in dong_mang
+    assert 'data-qr="a2"' in dong_het and 'data-qr="a2"' in chi_tiet_het
     # Chi tiết tài khoản: lời giải thích ở phần chính, mã thô chỉ trong Chi tiết nâng cao.
     chinh = chi_tiet_loi[:chi_tiet_loi.index("Chi tiết nâng cao")]
-    assert chinh.count('class="knh-tt knh-tt--') == 1 and "Lỗi" in chinh
+    assert chinh.count('class="knh-tt knh-tt--') == 1 and "Mất kết nối dịch vụ Sidecar" in chinh
     assert "Không liên lạc được với nền tảng" in chinh and "Bật sidecar." in chinh
     assert "provider.unreachable" not in chinh and "ECONNREFUSED" not in chinh
     nang_cao = chi_tiet_loi[chi_tiet_loi.index("Chi tiết nâng cao"):]
     assert "provider.unreachable" in nang_cao and "ECONNREFUSED" in nang_cao
-    # Bốn nhóm theo mục đích; Xoá chỉ nằm trong nhóm nguy hiểm.
+    # Đủ bốn nhóm theo mục đích ở tài khoản cần xác thực lại; Xoá chỉ nằm trong nhóm nguy hiểm.
     for nhom in ("Kết nối", "Kiểm tra", "Điều khiển AI", "Quản lý tài khoản"):
-        assert f'<span class="knh-nhom__ten">{nhom}</span>' in chi_tiet_loi
+        assert f'<span class="knh-nhom__ten">{nhom}</span>' in chi_tiet_het
     nguy = chi_tiet_loi[chi_tiet_loi.index("knh-nhom--nguy"):]
     assert "data-xoa-tk=" in nguy and "data-disable=" in nguy
     assert "data-xoa-tk=" not in chi_tiet_loi[:chi_tiet_loi.index("knh-nhom--nguy")]
-    # Fallback khi sức khoẻ chưa về: vẫn MỘT nhãn, tạm ngắt có nút Bật lại.
+    # Fallback khi sức khoẻ chưa về: vẫn MỘT nhãn, tạm ngắt có nút Bật lại, không Quét QR.
     assert "Tạm ngắt" in dong_tam and 'data-kn-lam="bat_lai"' in dong_tam and "data-disable=" not in dong_tam
+    assert "data-qr=" not in dong_tam
     # Adapter cũ đã gỡ ở TECH-04: không cho bật lại / kiểm tra / quét QR.
     for html_cu in (dong_legacy, chi_tiet_legacy):
         assert 'data-kn-lam="bat_lai"' not in html_cu

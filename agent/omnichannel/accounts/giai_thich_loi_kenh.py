@@ -119,13 +119,21 @@ BANG: dict[str, GiaiThich] = {
         "Nhắn thử một tin vào kênh để chứng minh kết nối."),
     # --- Zalo cá nhân (sidecar)
     "zalo_personal.disconnected": GiaiThich(
-        "Zalo cá nhân mất kết nối",
-        "Phiên Zalo bị ngắt hoặc sidecar Zalo vừa khởi động lại.",
-        "Đợi vài phút để phiên tự khôi phục; vẫn ngắt thì bấm Quét QR."),
+        "Mất kết nối mạng, đang kết nối lại",
+        "Phiên Zalo tạm ngắt kết nối hoặc Sidecar vừa khởi động lại; phiên trong kho vẫn còn.",
+        "Đợi tối đa 1 phút để hệ thống tự khôi phục bằng phiên hiện có — KHÔNG cần quét QR."),
+    "zalo_personal.mat_ket_noi_mang": GiaiThich(
+        "Mất kết nối mạng, đang kết nối lại",
+        "Dịch vụ Sidecar vẫn chạy nhưng kết nối mạng tới Zalo đang gián đoạn tạm thời.",
+        "Đợi hệ thống tự kết nối lại trong vòng 1 phút (KHÔNG cần quét QR), hoặc bấm Kiểm tra kết nối."),
+    "zalo_personal.loi_chua_xac_dinh": GiaiThich(
+        "Kết nối Zalo gián đoạn chưa rõ nguyên nhân",
+        "Sidecar trả về lỗi chưa phân loại — hệ thống không coi đây là hết hạn phiên và vẫn giữ phiên đăng nhập.",
+        "Đợi nhịp tự khôi phục kế tiếp hoặc bấm Kiểm tra kết nối; xem lý do gốc trong Chi tiết nâng cao. KHÔNG cần quét QR."),
     "zalo_personal.can_quet_lai": GiaiThich(
-        "Phiên Zalo cá nhân đã hết",
-        "Zalo đã đăng xuất phiên này (đổi mật khẩu, đăng nhập nơi khác, hoặc hết hạn).",
-        "Bấm Quét QR và quét bằng app Zalo trên điện thoại."),
+        "Cần xác thực lại phiên đăng nhập",
+        "Zalo đã đăng xuất hoặc thu hồi phiên này (đổi mật khẩu, đăng nhập nơi khác, hoặc hết hạn).",
+        "Bấm Quét QR và quét bằng ứng dụng Zalo trên điện thoại."),
     "zalo_personal.qr_pending": GiaiThich(
         "Đang chờ quét mã QR",
         "Mã QR đã tạo nhưng chưa ai quét.",
@@ -135,17 +143,17 @@ BANG: dict[str, GiaiThich] = {
         "Mã QR chỉ sống khoảng hai phút.",
         "Bấm Quét QR để lấy mã mới."),
     "zalo_personal.connecting": GiaiThich(
-        "Zalo cá nhân đang kết nối",
-        "Sidecar đang khôi phục phiên.",
-        "Đợi một phút rồi tải lại màn hình."),
+        "Đang kết nối lại Zalo cá nhân",
+        "Sidecar đang khôi phục phiên đăng nhập hiện có.",
+        "Đợi một phút rồi tải lại màn hình — không cần quét QR."),
     "zalo_personal.lech_bi_mat_sidecar": GiaiThich(
-        "Sidecar Zalo chạy với bí mật khác máy chủ",
+        "Mất kết nối dịch vụ Sidecar (lệch bí mật)",
         "Sidecar khởi động trước khi máy chủ đổi bí mật (ZALO_SIDECAR_SECRET).",
         "Khởi động lại sidecar Zalo — KHÔNG cần quét QR."),
     "zalo_personal.sidecar_khong_toi": GiaiThich(
-        "Sidecar Zalo cá nhân không phản hồi",
-        "Tiến trình sidecar Zalo chưa chạy hoặc đã dừng.",
-        "Bật lại sidecar (python -m scripts.integrations.chay_sidecar_zalo), rồi bấm Kiểm tra kết nối."),
+        "Mất kết nối dịch vụ Sidecar",
+        "Tiến trình Sidecar Zalo chưa chạy hoặc không phản hồi; phiên đăng nhập vẫn được giữ.",
+        "Chờ watchdog tự bật lại hoặc chạy python -m scripts.integrations.chay_sidecar_zalo — KHÔNG cần quét QR."),
     # --- quyền Meta (vòng canh token)
     "meta.token_sap_het": GiaiThich(
         "Quyền Facebook sắp hết hạn",
@@ -180,8 +188,8 @@ _THEO_TIEN_TO: tuple[tuple[str, GiaiThich], ...] = (
         "người quản trị kỹ thuật.")),
     ("zalo_personal.", GiaiThich(
         "Zalo cá nhân báo trạng thái bất thường",
-        "Sidecar Zalo gửi về một trạng thái chưa phân loại.",
-        "Bấm Kiểm tra kết nối; nếu vẫn lỗi thì Quét QR lại.")),
+        "Sidecar Zalo gửi về một trạng thái chưa phân loại — phiên đăng nhập vẫn được giữ.",
+        "Bấm Kiểm tra kết nối và xem lý do gốc trong Chi tiết nâng cao. Chỉ quét QR khi hệ thống báo cần xác thực lại.")),
 )
 
 # WhatsApp nối bằng token DÁN TAY, không qua đăng nhập Facebook. Gộp nó vào nhóm
@@ -213,7 +221,9 @@ _CACH_SUA_THEO_KENH: dict[tuple[str, str], str] = {
     ("provider.unauthorized", "meta"): "Bấm Đăng nhập Facebook lại để Meta cấp token mới.",
     ("provider.unauthorized", "zalo_oa"): "Kết nối lại Zalo OA bằng nút cấp quyền để lấy khoá mới.",
     ("provider.unreachable", "zalo_personal"): (
-        "Bật sidecar Zalo cá nhân (python -m scripts.integrations.chay_sidecar_zalo) rồi bấm Kiểm tra kết nối."),
+        "Bật sidecar Zalo cá nhân (python -m scripts.integrations.chay_sidecar_zalo) rồi bấm Kiểm tra kết nối — KHÔNG cần quét QR."),
+    ("provider.not_connected", "zalo_personal"): (
+        "Đợi hệ thống tự khôi phục phiên trong vòng 1 phút rồi bấm Kiểm tra kết nối — KHÔNG cần quét QR nếu phiên còn hiệu lực."),
     ("provider.unauthorized", "telegram"): (
         "Nhắn @BotFather lệnh /mybots → chọn bot → API Token để lấy token mới, rồi dán vào "
         "ô Bot token của tài khoản này."),

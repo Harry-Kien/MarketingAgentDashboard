@@ -720,19 +720,22 @@ MUC: tuple[Muc, ...] = (
                ("tests/integration/operations/test_nhan_dong.py::test_gop_khach_gop_nhan_va_hoan_tac_go_dung_phan_chep",
                 "tests/integration/operations/test_nhan_dong.py::test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket")),
         YeuCau("Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một "
-               "chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ khách chỉ xem trên dòng danh "
-               "sách, tạo thẻ ngay khi gắn theo quyền", DAT,
+               "chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ hội thoại đứng trước thẻ khách "
+               "chỉ xem trên dòng danh sách; chỉ tạo thẻ mới tại Cài đặt → Thẻ phân loại (màn "
+               "nghiệp vụ chỉ gán/gỡ thẻ có sẵn)", DAT,
                ("tests/integration/operations/test_nhan_kieu_zalo.py::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc",
                 "tests/integration/operations/test_nhan_kieu_zalo.py::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han",
                 "tests/integration/operations/test_nhan_kieu_zalo.py::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai",
-                "tests/integration/operations/test_nhan_kieu_zalo.py::test_tao_va_gan_theo_cong_tac_nhan_vien")),
+                "tests/integration/operations/test_nhan_kieu_zalo.py::test_khoa_tao_the_tai_man_nghiep_vu",
+                "tests/integration/operations/test_nhan_kieu_zalo.py::test_giao_dien_quan_ly_the_hai_cot_va_form_ba_truong")),
         YeuCau("Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; "
-               "xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình",
+               "đổi loại thẻ chưa dùng; giữ giới hạn cố định 5 thẻ/hội thoại và hiển thị thẻ khách theo quyền",
                DAT, ("tests/integration/operations/test_nhan_kieu_zalo.py::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo",
                      "tests/integration/operations/test_nhan_kieu_zalo.py::test_xep_thu_tu_quyen_nhat_ky_va_id_khong_doi",
                      "tests/integration/operations/test_nhan_kieu_zalo.py::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten",
                      "tests/integration/operations/test_nhan_kieu_zalo.py::test_gioi_han_the_tren_mot_hoi_thoai",
-                     "tests/integration/operations/test_nhan_kieu_zalo.py::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen")),
+                     "tests/integration/operations/test_nhan_kieu_zalo.py::test_the_khach_tren_danh_sach_mac_dinh_hien_va_ton_trong_quyen",
+                     "tests/integration/operations/test_nhan_dong.py::test_doi_loai_the_kiem_tra_rang_buoc_va_trung_ten")),
     ),
         ma=("agent/operations/nhan.py", "agent/api/operations/nhan.py", "agent/api/omnichannel/hoi_thoai_nhan.py",
             "agent/migrations/versions/0056_danh_muc_nhan.sql", "dashboard/src/cai-dat/21-nhan.js",

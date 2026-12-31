@@ -284,11 +284,16 @@ async def giu_phien_zalo_loop() -> None:
     from agent.omnichannel.accounts.account_repository import PostgresAccountRepository
     from agent.omnichannel.accounts.accounts import Channel
     from agent import canh_gac
-    from agent.omnichannel.accounts.zalo_session_keeper import bao_phien_hong, den_luot_thu, khoi_phuc_phien_dut
+    from agent.omnichannel.accounts.zalo_session_keeper import (
+        bao_phien_hong,
+        den_luot_thu,
+        dong_bo_phien_song,
+        khoi_phuc_phien_dut,
+    )
 
     # Tài khoản đã báo "lệch bí mật" trong lần chạy này — xem bao_phien_hong.
     da_bao_lech: set = set()
-    # Lần cuối báo "sidecar không tới" của từng tài khoản — tối đa 1 lần/giờ.
+    # Lần cuối báo sự cố tạm thời của từng tài khoản — tối đa 1 lần/giờ mỗi loại.
     da_bao_khong_toi: dict = {}
 
     async def _bao(account_id, ly_do) -> None:
@@ -308,6 +313,10 @@ async def giu_phien_zalo_loop() -> None:
 
     # Thời điểm thử khôi phục gần nhất của tài khoản đã biết là cần quét QR.
     lan_thu_cuoi: dict = {}
+    su_co: list[tuple[object, str]] = []
+
+    def _ghi_su_co(acc: object, ly_do: str) -> None:
+        su_co.append((acc, ly_do))
 
     while True:
         try:
@@ -317,11 +326,20 @@ async def giu_phien_zalo_loop() -> None:
                 Channel.ZALO_PERSONAL.value,
             ) if den_luot_thu(r, lan_thu_cuoi, khoang_giay=THU_LAI_KHI_CAN_QUET_GIAY)]
             if rows:
+                su_co.clear()
                 ket_qua = await khoi_phuc_phien_dut(
                     [r["id"] for r in rows],
                     _mo,
-                    canh_bao=lambda acc, ly_do: asyncio.create_task(_bao(acc, ly_do)),
+                    canh_bao=_ghi_su_co,
                 )
+                for acc, ly_do in su_co:
+                    await _bao(acc, ly_do)
+                for aid_ok, own_id in ket_qua.get("dang_song", []):
+                    da_bao_lech.discard(aid_ok)
+                    for khoa in [k for k in da_bao_khong_toi if k == aid_ok or (isinstance(k, tuple) and k[0] == aid_ok)]:
+                        da_bao_khong_toi.pop(khoa, None)
+                    lan_thu_cuoi.pop(aid_ok, None)
+                    await dong_bo_phien_song(repository, aid_ok, own_id=own_id)
                 if ket_qua["da_khoi_phuc"]:
                     await db.log_event(
                         "zalo_personal.da_khoi_phuc",

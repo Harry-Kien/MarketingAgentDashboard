@@ -465,6 +465,8 @@ SU_KIEN: dict[str, tuple[str, str]] = {
     "zalo_personal.da_khoi_phuc": ("Khôi phục phiên Zalo cá nhân", _V),
     "zalo_personal.can_quet_lai": ("Zalo cá nhân mất phiên (cần quét QR)", _V),
     "zalo_personal.sidecar_khong_toi": ("Sidecar Zalo cá nhân không phản hồi", _V),
+    "zalo_personal.mat_ket_noi_mang": ("Zalo cá nhân mất kết nối mạng, đang kết nối lại", _V),
+    "zalo_personal.loi_chua_xac_dinh": ("Zalo cá nhân gián đoạn kết nối chưa rõ nguyên nhân", _V),
     "zalo_personal.lech_bi_mat_sidecar": ("Lệch bí mật sidecar Zalo cá nhân", _V),
     "zalo_personal.giu_phien.error": ("Lỗi giữ phiên Zalo cá nhân", _K),
     "zalo_personal.bo_tin_nhom": ("Bỏ qua tin nhóm Zalo cá nhân", _K),

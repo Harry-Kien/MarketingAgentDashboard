@@ -17,7 +17,6 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -167,49 +166,16 @@ async def gan_nhan(conversation_id: UUID, body: NhanIn,
 async def tao_va_gan_nhan(conversation_id: UUID, body: TaoVaGanIn,
                           nguoi: dict = Depends(can_quyen("hoi_thoai.ghi_chu"))) -> dict[str, Any]:
     """
-    "+ Thêm phân loại" trong ô Phân loại: tạo THẺ HỘI THOẠI rồi gắn luôn,
-    MỘT giao dịch — hai lời gọi rời thì hỏng ở giữa là có thẻ mồ côi trong
-    danh mục mà hội thoại không mang.
-
-    Ai được tạo: `nhan.duoc_tao_khi_gan` (cấu hình, hoặc công tắc
-    NHAN_NV_TAO_THE). Tên đã có (đang dùng) thì GẮN thẻ sẵn có — người trực
-    gõ "khiếu nại" khi đã có "Khiếu nại" là muốn gắn nó, không phải 409.
+    Đã khoá tạo thẻ trực tiếp từ màn hình hội thoại: chỉ cho phép tạo thẻ tại
+    Cài đặt → Cấu hình chung → Thẻ phân loại (`POST /api/nhan`). Giữ route trả
+    403 rõ ràng để mọi client cũ biết lý do thay vì hỏng im lặng.
     """
-    if not nhan_loi.duoc_tao_khi_gan(nguoi.get("quyen"), "hoi_thoai"):
-        raise HTTPException(403, "Chỉ người có quyền sửa cấu hình tạo được thẻ mới "
-                                 "(hoặc bật «Cho nhân viên tạo thẻ» ở Thẻ phân loại).")
-    try:
-        ten = nhan_loi.chuan_ten(body.ten)
-        mau = nhan_loi.chuan_mau(body.mau) if body.mau else nhan_loi.BANG_MAU[0]
-    except nhan_loi.NhanHong as exc:
-        raise HTTPException(422, str(exc)) from exc
-    await chan_neu_ngoai_kenh(conversation_id, nguoi)
-    async with db.pool().acquire() as conn:
-        async with conn.transaction():
-            if not await conn.fetchval("SELECT 1 FROM conversations WHERE id = $1",
-                                       conversation_id):
-                raise HTTPException(404, "Không thấy hội thoại")
-            cu = await nhan_loi.tim_theo_ten(conn, "hoi_thoai", ten)
-            moi_tao = cu is None
-            if cu is None:
-                try:
-                    cu = await nhan_loi.tao(
-                        conn, loai="hoi_thoai", ten=ten, mau=mau, mo_ta="",
-                        thu_tu=await nhan_loi.thu_tu_cuoi(conn, "hoi_thoai"),
-                        tao_boi=UUID(str(nguoi["id"])), actor=_actor(nguoi), nguon="khi_gan")
-                except asyncpg.UniqueViolationError as exc:
-                    raise HTTPException(409, f"Vừa có người tạo thẻ «{ten}» — thử lại.") from exc
-            try:
-                n, moi = await nhan_loi.gan_hoi_thoai(
-                    conn, conversation_id=conversation_id, nhan_id=UUID(str(cu["id"])),
-                    gan_boi=UUID(str(nguoi["id"])), actor=_actor(nguoi))
-            except nhan_loi.NhanHong as exc:
-                # Gồm cả "đã ngừng dùng" (tên trùng một thẻ đang ngừng) và
-                # vượt giới hạn — giao dịch huỷ, thẻ vừa tạo không ở lại.
-                raise HTTPException(422, str(exc)) from exc
-    ra = nhan_loi.dong({k: n[k] for k in ("id", "loai", "ten", "mau", "mo_ta", "dang_dung",
-                                          "thu_tu")})
-    return {**ra, "moi_tao": moi_tao, "moi_gan": moi}
+    del conversation_id, body, nguoi
+    raise HTTPException(
+        403,
+        "Chỉ được tạo thẻ mới tại Cài đặt → Cấu hình chung → Thẻ phân loại; "
+        "tại màn hình nghiệp vụ chỉ cho phép gán/gỡ thẻ có sẵn.",
+    )
 
 
 @router.delete("/conversations/{conversation_id}/nhan/{khoa}", status_code=204)

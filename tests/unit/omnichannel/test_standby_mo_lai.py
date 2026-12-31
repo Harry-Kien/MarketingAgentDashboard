@@ -105,7 +105,7 @@ def hop(monkeypatch):
             conversation_mode=hk["mode"], conversation_state=hk["state"])
 
     async def cam(*_a, **_k):
-        raise AssertionError("tin standby mà luồng vẫn đi tiếp tới quy tắc / AI")
+        raise AssertionError("tin standby mà luồng vẫn đi tiếp tới tin tự động / AI")
 
     mod = xu_ly_tin_vao
     monkeypatch.setattr(mod, "_ingest_inbound", ingest)
@@ -115,9 +115,7 @@ def hop(monkeypatch):
     monkeypatch.setattr(mod.giai_quyet, "mo_lai_neu_da_giai_quyet", mo_lai)
     monkeypatch.setattr(mod.giai_quyet, "ghi_diem_neu_la_csat", cam)
     monkeypatch.setattr(mod.thong_bao_noi_bo, "bao_ai_chuyen_giao", bao_ai_chuyen_giao)
-    # Người thật đang phụ trách: quy tắc tự động, tin tự động và AI đều
-    # không được chạy cho tin này.
-    monkeypatch.setattr(mod.tu_dong, "chay_tin_khach", cam)
+    # Người thật đang phụ trách: tin tự động và AI đều không được chạy cho tin này.
     monkeypatch.setattr(mod.tin_tu_dong, "chay_tin_khach", cam)
     monkeypatch.setattr(mod.brain, "respond", cam)
     return h

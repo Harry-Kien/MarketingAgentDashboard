@@ -18,6 +18,7 @@ const MAN_CU = {
   kynang: "ai-ky-nang",
   phongthu: "ai-phong-thu",
   nhatky: "ht-nhat-ky",
+  "cc-tu-dong": "cc-tin-tu-dong",
 };
 
 /* Quyền để THẤY một tab — đủ MỘT quyền trong danh sách là thấy. Chỉ để
@@ -30,8 +31,7 @@ const QUYEN_TAB = {
   "cv-ca-truc": ["cong_viec.doc"],
   "cv-danh-sach": ["cong_viec.doc"],
   "cc-nhan": ["cau_hinh.doc"],
-  "cc-tin-tu-dong": ["dinh_tuyen.doc"],
-  "cc-tu-dong": ["tra_loi_nhanh.sua", "dinh_tuyen.doc"],
+  "cc-tin-tu-dong": ["dinh_tuyen.doc", "hoi_thoai.tra_loi", "tra_loi_nhanh.sua"],
   "cc-ket-noi": ["kenh.doc", "tich_hop.doc", "cau_hinh.doc"],
   "cc-sla": ["dinh_tuyen.doc"],
   "cc-dieu-phoi": ["dinh_tuyen.doc"],
@@ -225,6 +225,7 @@ function veTab(man) {
    cho lúc dựng menu theo quyền: vòng làm mới đầu tiên chạy ngay sau đó. */
 function doiMan(ten, tab, lamMoi = true, tuyChon = {}) {
   ten = MAN_CU[ten] || ten;
+  if (tab) tab = MAN_CU[tab] || tab;
   if (manCuaTab(ten)) { tab = ten; ten = manCuaTab(ten); }
   if (state.toiQuyen) {
     if (tab && !tabDuocThay(tab)) {
@@ -479,7 +480,7 @@ function _giaiMaHash(rawHash) {
   const segs = rawPath.split("/").filter(Boolean);
   if (segs.length > 2) return { invalid: true };
   let seg0 = MAN_CU[segs[0]] || segs[0];
-  let tab = segs[1] || "";
+  let tab = MAN_CU[segs[1]] || segs[1] || "";
   if (manCuaTab(seg0)) {
     if (tab) return { invalid: true };
     tab = seg0;

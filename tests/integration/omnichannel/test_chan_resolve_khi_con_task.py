@@ -422,7 +422,6 @@ def test_tc08_resolve_created_first_prevents_late_open_task(
         # Chuyển người không còn sinh việc (mục 14.2); việc nguon='agent' thật
         # còn lại là yêu cầu huỷ/sửa đơn khách gửi qua AI.
         ("order_request", "agent"),
-        ("automation", "tu_dong"),
         ("shipping", "van_chuyen"),
     ],
 )
@@ -432,11 +431,10 @@ def test_reopen_allows_real_pending_action_producers(
     producer: str,
     expected_source: str,
 ):
-    """0045 không chặn nhầm task xử lý đơn/Automation/Shipping sau Reopen."""
+    """0045 không chặn nhầm task xử lý đơn/Shipping sau Reopen."""
     from agent import canh_gac, db
     from agent.operations import cong_viec
     from agent.omnichannel.handover import giai_quyet
-    from agent.omnichannel.automation import tu_dong
 
     monkeypatch.setattr(canh_gac, "bao_nhan_vien_nen", lambda *_a, **_k: None)
 
@@ -481,10 +479,6 @@ def test_reopen_allows_real_pending_action_producers(
                     loai="huy",
                     tieu_de="Xử lý yêu cầu hủy đơn DH-REOPEN",
                     mo_ta="Khách xin huỷ sau Reopen",
-                )
-            elif producer == "automation":
-                task_id = await tu_dong._tao_viec(
-                    db, conversation_id, "Kiểm tra quy tắc", "Rule Reopen"
                 )
             else:
                 task_id = await cong_viec.tao_tu_van_chuyen(

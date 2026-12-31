@@ -617,7 +617,7 @@ def test_12_giao_nhieu_khach_mot_luot_va_thu_hoi(app_that):
     assert qt.get("/api/khach-vo-chu").json()["so"] == 3
 
 
-# ------------------------------------------------------------------ 13. quy tắc tự động
+# ------------------------------------------------------------------ 13. tin nhắn tự động & mẫu trả lời nhanh (BA-AI-06)
 
 def _hoi_thoai_dau(khach) -> dict:
     from agent import db
@@ -628,39 +628,69 @@ def _hoi_thoai_dau(khach) -> dict:
     return _sql(khach, doc)
 
 
-def test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi(app_that):
+def test_13_tin_nhan_tu_dong_va_mau_tra_loi_nhanh(app_that):
     """
-    Quy tắc tự động: khi khách nhắn → nếu … → thì ….
+    BA-AI-06 — Tin nhắn tự động, Mẫu trả lời nhanh & gỡ Quy tắc tự động.
 
-    BƯỚC 1  Quản trị tạo mẫu /doitra và nhãn hội thoại «đổi trả»; quy tắc GỬI MẪU bị từ chối lúc lưu (422) — gửi tin tự động thuộc màn «Tin nhắn tự động».
-    BƯỚC 2  Tạo quy tắc «có từ đổi trả → gắn nhãn hội thoại, chuyển người».
-    BƯỚC 3  Kênh BẬT agent; khách nhắn "em muốn DOI TRA" (không dấu) → khớp, agent không chạy.
-    BƯỚC 4  Hội thoại chuyển người, có nhãn "đổi trả", MỘT thông báo chuyển giao (không sinh việc), khách nhận MỘT câu báo chuyển người, không có mẫu nào.
-    BƯỚC 5  Nhật ký lần chạy ghi "đã làm"; khách nhắn tiếp không sinh câu báo thứ hai.
-    BƯỚC 6  Nhân viên XEM được quy tắc nhưng không sửa được — thiếu quyền sửa định tuyến (403).
+    BƯỚC 1  API Quy tắc tự động (`/api/tu-dong`) đã gỡ (404). Mẫu trả lời nhanh `/doitra` tạo được (201), cụm cấm quảng cáo bị chặn (422), nhân viên đọc được (200) nhưng không tạo được (403).
+    BƯỚC 2  Quản trị tạo tin nhắn tự động loại `tu_khoa` khớp "đổi trả" và chèn một quy tắc lịch sử trong `quy_tac_tu_dong`.
+    BƯỚC 3  Tắt AI Agent toàn cục; khách web nhắn "em muốn DOI TRA hàng ạ" → gửi đúng MỘT tin tự động qua outbox, quy tắc lịch sử KHÔNG kích hoạt (không gắn nhãn, không tạo việc, không có dòng `quy_tac_lan_chay`).
+    BƯỚC 4  Khách nhắn câu thứ hai chứa "đổi trả" trong cùng hội thoại → không gửi trùng tin tự động.
+    BƯỚC 5  Bật lại AI Agent toàn cục → danh sách tin tự động báo `ai_dang_bat=True` nhưng vẫn giữ cờ `bat=True`; khách mới nhắn "đổi trả" không nhận tin tự động.
+    BƯỚC 6  Nhân viên xem được cấu hình tin tự động (200) nhưng không tạo được (403).
     """
     from agent import db
 
     qt = _quan_tri_vao(app_that)
     _, lan = _nhan_vien_moi(qt, "lan")
+
+    assert qt.get("/api/tu-dong").status_code == 404
     assert qt.post("/api/tra-loi-nhanh", json={
         "ma_tat": "doitra", "noi_dung": "Dạ shop hỗ trợ đổi trả trong 7 ngày ạ."}).status_code == 201
-    r = qt.post("/api/nhan", json={"loai": "hoi_thoai", "ten": "đổi trả"})
-    assert r.status_code == 201, r.text
-    doi_tra = r.json()["id"]
-    quy_tac = {"ten": "Đổi trả", "dieu_kien": {"chua_tu": ["đổi trả"]},
-               "hanh_dong": [{"loai": "gan_nhan_hoi_thoai", "nhan_id": doi_tra},
-                             {"loai": "gui_mau", "ma_tat": "doitra"}]}
-    r = qt.post("/api/tu-dong", json=quy_tac)
-    assert r.status_code == 422 and "Tin nhắn tự động" in r.text
-    quy_tac["hanh_dong"] = [{"loai": "gan_nhan_hoi_thoai", "nhan_id": doi_tra},
-                            {"loai": "chuyen_nguoi", "ly_do": "khách hỏi đổi trả"}]
-    assert qt.post("/api/tu-dong", json=quy_tac).status_code == 201
+    assert qt.post("/api/tra-loi-nhanh", json={
+        "ma_tat": "cam", "noi_dung": "Serum này đặc trị mụn khỏi hẳn ạ"}).status_code == 422
+    assert lan.get("/api/tra-loi-nhanh").status_code == 200
+    assert lan.post("/api/tra-loi-nhanh", json={
+        "ma_tat": "nv", "noi_dung": "Nhân viên không sửa được"}).status_code == 403
 
+    r_nhan = qt.post("/api/nhan", json={"loai": "hoi_thoai", "ten": "đổi trả"})
+    assert r_nhan.status_code == 201, r_nhan.text
+    doi_tra = r_nhan.json()["id"]
+
+    r_ttd = qt.post("/api/tin-tu-dong", json={
+        "loai": "tu_khoa",
+        "ten": "Hỏi đổi trả",
+        "noi_dung": "Dạ shop hỗ trợ đổi trả trong 7 ngày ạ.",
+        "tu_khoa": ["đổi trả"],
+        "tan_suat": "mot_lan_24h",
+    })
+    assert r_ttd.status_code == 201, r_ttd.text
+    tid = r_ttd.json()["id"]
+
+    async def chen_quy_tac_lich_su(nid: str):
+        await db.execute(
+            "INSERT INTO quy_tac_tu_dong (ten, su_kien, dieu_kien, hanh_dong, bat) "
+            "VALUES ('Rule lịch sử', 'tin_khach', $1::jsonb, $2::jsonb, true)",
+            {"chua_tu": ["đổi trả"]},
+            [{"loai": "gan_nhan_hoi_thoai", "nhan_id": nid},
+             {"loai": "tao_viec", "tieu_de": "Việc từ rule lịch sử"}],
+        )
+    _sql(app_that, chen_quy_tac_lich_su, doi_tra)
+
+    assert qt.post("/api/runtime", json={"enabled": False}).status_code == 200
     tk = _kenh_webchat(qt, agent_bat=True)
-    _khach_nhan(app_that, tk, "Chị Hoa", "em muốn DOI TRA hàng ạ")
+
+    app_that.cookies.clear()
+    ve = app_that.post(f"/webchat/{tk}/session", json={},
+                       headers={"Origin": GOC_WEB}).json()["token"]
+    for cau in ("em muốn DOI TRA hàng ạ", "đổi trả giúp em với"):
+        r = app_that.post(f"/webchat/{tk}/messages",
+                          json={"client_message_id": str(uuid4()), "text": cau,
+                                "visitor_name": "Chị Hoa"},
+                          headers={"Origin": GOC_WEB, "Authorization": f"Bearer {ve}"})
+        assert r.status_code == 202, r.text
+
     c = _hoi_thoai_dau(app_that)
-    assert (c["status"], c["mode"]) == ("escalated", "human")
 
     async def dem(cid):
         return {
@@ -669,23 +699,22 @@ def test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi(app_that):
                 "WHERE g.conversation_id = $1", cid)],
             "viec": (await db.fetchrow("SELECT count(*) n FROM cong_viec WHERE conversation_id = $1",
                                        cid))["n"],
-            "bao": (await db.fetchrow("SELECT count(*) n FROM thong_bao WHERE conversation_id = $1 "
-                                      "AND loai = 'ai_chuyen_giao'", cid))["n"],
-            "mau": (await db.fetchrow("SELECT count(*) n FROM messages WHERE conversation_id = $1 "
-                                      "AND content LIKE 'Dạ shop hỗ trợ đổi trả%'", cid))["n"],
-            "may": (await db.fetchrow("SELECT count(*) n FROM messages WHERE conversation_id = $1 "
-                                      "AND role = 'system'", cid))["n"],
+            "qt_chay": (await db.fetchrow("SELECT count(*) n FROM quy_tac_lan_chay"))["n"],
+            "ttd": (await db.fetchrow(
+                "SELECT count(*) n FROM messages WHERE conversation_id = $1 "
+                "AND role = 'system' AND client_idempotency_key LIKE 'ttd:tu_khoa:%'",
+                cid))["n"],
         }
-    assert _sql(app_that, dem, c["id"]) == {"nhan": ["đổi trả"], "viec": 0, "bao": 1, "mau": 0,
-                                            "may": 1}
+    assert _sql(app_that, dem, c["id"]) == {"nhan": [], "viec": 0, "qt_chay": 0, "ttd": 1}
 
-    lc = qt.get("/api/tu-dong/lan-chay").json()["lan_chay"]
-    assert lc and lc[0]["ket_qua"] == "da_lam" and "chuyển người" in lc[0]["chi_tiet"]["lam"]
-    _khach_nhan(app_that, tk, "Chị Hoa", "đổi trả giúp em với")
-    assert _sql(app_that, dem, c["id"])["may"] == 1
+    assert qt.post("/api/runtime", json={"enabled": True}).status_code == 200
+    ds = qt.get("/api/tin-tu-dong").json()
+    assert ds["ai_dang_bat"] is True
+    assert next(t for t in ds["tin"] if t["id"] == tid)["bat"] is True
 
-    assert lan.get("/api/tu-dong").status_code == 200
-    assert lan.post("/api/tu-dong", json=quy_tac).status_code == 403
+    assert lan.get("/api/tin-tu-dong").status_code == 200
+    assert lan.post("/api/tin-tu-dong", json={
+        "loai": "chao_mung", "ten": "NV thử", "noi_dung": "Chào"}).status_code == 403
 
 
 # ------------------------------------------------------------------ 14. lịch ca

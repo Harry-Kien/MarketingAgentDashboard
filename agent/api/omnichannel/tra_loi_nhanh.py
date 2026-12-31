@@ -1,8 +1,9 @@
 """
 API mẫu trả lời nhanh.
 
-Đọc cần `hoi_thoai.tra_loi` — ai trả lời khách thì cần dùng mẫu. Thêm/sửa/
-xoá cần `tra_loi_nhanh.sua`: một mẫu là câu mọi người sẽ gửi cho khách, nên
+Đọc cần `hoi_thoai.tra_loi` hoặc `tra_loi_nhanh.sua` — ai trả lời khách thì
+cần dùng mẫu, ai quản lý mẫu thì cần xem danh sách. Thêm/sửa/xoá cần
+`tra_loi_nhanh.sua`: một mẫu là câu mọi người sẽ gửi cho khách, nên
 sửa nó là sửa lời của cả cửa hàng.
 
 Mẫu dính cụm cấm quảng cáo mỹ phẩm bị CHẶN lúc lưu (422), khác với bản nháp
@@ -30,7 +31,7 @@ from agent import db
 from agent.core.tim_chu import mau_tim
 from agent.evaluation.cham_mot_luot import tu_cam_hai_dang
 
-from agent.api.phu_thuoc import can_quyen
+from agent.api.phu_thuoc import can_mot_trong_quyen, can_quyen
 
 router = APIRouter(prefix="/api/tra-loi-nhanh", tags=["tra-loi-nhanh"])
 
@@ -69,7 +70,7 @@ def _dong(r) -> dict[str, Any]:
 @router.get("")
 async def liet_ke(
     q: str = Query("", max_length=100),
-    _nguoi: dict = Depends(can_quyen("hoi_thoai.tra_loi")),
+    _nguoi: dict = Depends(can_mot_trong_quyen("hoi_thoai.tra_loi", "tra_loi_nhanh.sua")),
 ) -> dict[str, Any]:
     q = q.strip().lower()
     if q:

@@ -277,12 +277,13 @@ def test_tin_tu_dong_hien_nhan_trong_hoi_thoai():
     assert 'm.role === "system" && tg.tin_tu_dong' in js
 
 
-def test_chi_mot_cho_goi_va_sau_quy_tac_tu_dong():
-    """Một chỗ gọi duy nhất, giữ nguyên quy tắc tự động phía trước, không còn nhánh `ai_nhuong`."""
+def test_chi_mot_cho_goi_va_khong_con_quy_tac_tu_dong():
+    """Một chỗ gọi duy nhất, không còn Quy tắc tự động phía trước, không còn nhánh `ai_nhuong`."""
     src = (ROOT / "agent/omnichannel/inbox/xu_ly_tin_vao.py").read_text(encoding="utf-8")
     assert src.count("tin_tu_dong.chay_tin_khach(") == 1
+    assert re.search(r"\btu_dong\.chay_tin_khach", src) is None
     i = src.index("tin_tu_dong.chay_tin_khach(")
-    assert src.index("tu_dong.chay_tin_khach(msg, cid)") < src.index("agent_bat.agent_duoc_tra_loi(") < i
+    assert src.index("agent_bat.agent_duoc_tra_loi(") < i
     assert "ai_nhuong" not in src
 
 
@@ -290,8 +291,10 @@ def test_vong_vang_mat_duoc_dung_trong_lifespan():
     src = (ROOT / "agent" / "main.py").read_text(encoding="utf-8")
     assert "_nen(_tin_tu_dong.vang_mat_loop(" in src
     assert "app.include_router(tin_tu_dong_router)" in src
-    # Bảo toàn router quy tắc tự động trên main.
-    assert "app.include_router(tu_dong_router)" in src
+    # Đã gỡ router Quy tắc tự động khỏi app.
+    assert re.search(r"\btu_dong_router\b", src) is None
+    assert not (ROOT / "agent/omnichannel/automation/tu_dong.py").exists()
+    assert not (ROOT / "agent/api/operations/tu_dong_api.py").exists()
 
 
 # ============================================================ chạy (Postgres thật)
@@ -916,23 +919,75 @@ def test_moi_route_khai_quyen():
 
 def test_tab_tin_nhan_tu_dong_tren_dashboard():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+    html_erp = (ROOT / "dashboard" / "index-erpnext.html").read_text(encoding="utf-8")
     js = (ROOT / "dashboard" / "src" / "cai-dat/15b-tin-tu-dong.js").read_text(encoding="utf-8")
     nen = (ROOT / "dashboard" / "src" / "nen/01-nen.js").read_text(encoding="utf-8")
     nav = (ROOT / "dashboard" / "src" / "nen/01b-dieu-huong.js").read_text(encoding="utf-8")
-    assert 'data-tab="cc-tin-tu-dong"' in html and 'id="cc-tin-tu-dong" data-gan="cc-tin-tu-dong"' in html
-    assert html.index('data-tab="cc-tin-tu-dong"') < html.index('data-tab="cc-tu-dong"')
-    assert '"cc-tin-tu-dong": ["dinh_tuyen.doc"]' in nav
+    for ten, h in (("index.html", html), ("index-erpnext.html", html_erp)):
+        assert 'data-tab="cc-tin-tu-dong"' in h and 'id="cc-tin-tu-dong" data-gan="cc-tin-tu-dong"' in h, ten
+        assert "Tin nhắn &amp; Mẫu trả lời" in h, ten
+        assert 'data-tab="cc-tu-dong"' not in h and 'id="cc-tu-dong"' not in h, ten
+    assert '"cc-tin-tu-dong": ["dinh_tuyen.doc", "hoi_thoai.tra_loi", "tra_loi_nhanh.sua"]' in nav
+    assert '"cc-tu-dong": "cc-tin-tu-dong"' in nav
     assert 'GAN_TAB["cc-tin-tu-dong"]' in js
-    assert "ttdAiBanner" in js and "ttdCapNhatTrangThaiAi" in js
+    assert "ttdAiBanner" in js and "ttdCapNhatTrangThaiAi" in js and "mauNhanhKhuVuc" in js
     assert "ttdCapNhatTrangThaiAi" in nen
     assert "tra_loi_thay_ai" not in js
     assert re.search(r"(?<![`\w])prompt\(", js) is None and "hoiHop(" in js
-    # Giữ nguyên Quy tắc tự động trên main.
-    assert (ROOT / "dashboard" / "src" / "cai-dat/15-tu-dong.js").exists()
+    # Đã gỡ hoàn toàn mã nguồn Quy tắc tự động.
+    assert not (ROOT / "dashboard" / "src" / "cai-dat/15-tu-dong.js").exists()
+    assert not (ROOT / "dashboard" / "src" / "cai-dat/21a-nhan-loc.js").exists()
     # Đóng gói đầy đủ vào cả hai bundle trên main.
     for bundle in ("app.js", "app-erpnext.js"):
         src = (ROOT / "dashboard" / bundle).read_text(encoding="utf-8")
-        assert 'GAN_TAB["cc-tin-tu-dong"]' in src and "ttdAiBanner" in src, bundle
+        assert 'GAN_TAB["cc-tin-tu-dong"]' in src and "ttdAiBanner" in src and "mauNhanhKhuVuc" in src, bundle
+        assert "loadQuyTac" not in src, bundle
+
+
+def test_quy_tac_cu_trong_csdl_khong_con_chay_khi_khach_nhan(
+    csdl_kiem_thu, gio_lam, kenh, monkeypatch
+):
+    """Bảng `quy_tac_tu_dong` còn dữ liệu lịch sử nhưng không được kích hoạt trên luồng tin vào."""
+    async def chay():
+        from agent.channels.base import InboundMessage
+        from agent.omnichannel.inbox import xu_ly_tin_vao
+
+        async def _khong_goi_ai(*_a, **_k):
+            raise AssertionError("AI đang tắt, không được gọi brain.respond")
+        monkeypatch.setattr(xu_ly_tin_vao.brain, "respond", _khong_goi_ai)
+
+        db, tk, _cid_cu, _tin_cu = await _mo(csdl_kiem_thu, ai_bat=False)
+        try:
+            nid = await _v(db, "INSERT INTO nhan (loai, ten) VALUES ('hoi_thoai','Đổi trả cũ') RETURNING id")
+            await db.execute(
+                "INSERT INTO quy_tac_tu_dong (ten, su_kien, dieu_kien, hanh_dong, bat) "
+                "VALUES ('Rule cũ', 'tin_khach', $1::jsonb, $2::jsonb, true)",
+                {"chua_tu": ["đổi trả"]},
+                [{"loai": "gan_nhan_hoi_thoai", "nhan_id": str(nid)},
+                 {"loai": "tao_viec", "tieu_de": "Việc từ quy tắc cũ"}],
+            )
+            tin_vao = InboundMessage(
+                account_id=tk,
+                channel="facebook",
+                conversation_ref="kh-rule-cu",
+                customer_ref="kh-rule-cu",
+                customer_name="Chị Hoa",
+                text="em muốn đổi trả ạ",
+                dedupe_key="m-rule-cu-1",
+                received_at=datetime.now(timezone.utc),
+            )
+            await xu_ly_tin_vao.handle_inbound(tin_vao)
+            c = await db.fetchrow(
+                "SELECT id FROM conversations WHERE external_id = 'kh-rule-cu'"
+            )
+            so_nhan = await _v(db, "SELECT count(*) FROM hoi_thoai_gan_nhan WHERE conversation_id=$1", c["id"])
+            so_viec = await _v(db, "SELECT count(*) FROM cong_viec WHERE conversation_id=$1", c["id"])
+            so_chay = await _v(db, "SELECT count(*) FROM quy_tac_lan_chay")
+            return so_nhan, so_viec, so_chay
+        finally:
+            await _dong(db)
+
+    assert asyncio.run(chay()) == (0, 0, 0)
 
 
 def test_vong_vang_mat_ghi_nhip_tim():

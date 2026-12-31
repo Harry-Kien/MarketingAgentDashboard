@@ -1,8 +1,8 @@
 """
 API màn «Tin nhắn tự động» (agent/omnichannel/automation/tin_tu_dong.py) — BA-AI-06.
 
-Quyền dùng lại `dinh_tuyen.doc` / `dinh_tuyen.sua`, cùng lý do với quy tắc
-tự động (`agent/api/operations/tu_dong_api.py`).
+Quyền dùng lại `dinh_tuyen.doc` / `dinh_tuyen.sua` (cùng nhóm quyền vận hành
+Cấu hình chung: Tin nhắn tự động, SLA và Điều phối hội thoại).
 
 Mọi cấu hình lưu vào đều qua `tin_tu_dong.chuan_hoa` (HTTP 422): chặn cụm cấm
 quảng cáo mỹ phẩm, từ khóa rỗng khi đang bật, tùy chọn Trả lời thay AI đã bỏ,

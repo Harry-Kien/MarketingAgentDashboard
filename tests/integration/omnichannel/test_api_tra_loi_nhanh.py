@@ -115,6 +115,22 @@ def test_nhan_vien_dung_duoc_khong_sua_duoc(csdl_kiem_thu):
         assert la.get("/api/tra-loi-nhanh").status_code == 403
 
 
+def test_chi_co_quyen_sua_mau_van_doc_va_quan_ly_duoc(csdl_kiem_thu):
+    """
+    Người quản trị nội dung chỉ có `tra_loi_nhanh.sua` (không có `hoi_thoai.tra_loi`)
+    vẫn xem và thêm/sửa/xóa được Khu vực 2 mà không bị 403 chéo quyền.
+    """
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu("tra_loi_nhanh.sua"))) as qtv:
+        r = qtv.post("/api/tra-loi-nhanh", json={"ma_tat": "ship", "noi_dung": "Dạ ship 30k ạ."})
+        assert r.status_code == 201, r.text
+        mid = r.json()["id"]
+        ds = qtv.get("/api/tra-loi-nhanh")
+        assert ds.status_code == 200 and [m["ma_tat"] for m in ds.json()["mau"]] == ["ship"]
+        assert qtv.put(f"/api/tra-loi-nhanh/{mid}",
+                       json={"ma_tat": "ship", "noi_dung": "Dạ ship 25k ạ."}).status_code == 200
+        assert qtv.delete(f"/api/tra-loi-nhanh/{mid}").status_code == 204
+
+
 def test_ghi_nhat_ky_kiem_toan(csdl_kiem_thu):
     with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QL))) as k:
         k.post("/api/tra-loi-nhanh", json={"ma_tat": "ship", "noi_dung": "a"})

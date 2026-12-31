@@ -105,12 +105,12 @@ def test_lich_tuan_ngay_nghi_ngay_le_va_cau_bao_ngoai_gio(monkeypatch):
 
 
 def test_moi_noi_doc_gio_lam_viec_deu_qua_lich_chung():
-    """Quy tắc tự động "ngoài giờ", cảnh báo sức khoẻ, câu báo khách: cùng một hàm."""
+    """Tin nhắn tự động "ngoài giờ", cảnh báo sức khoẻ, câu báo khách: cùng một hàm."""
     from agent import suc_khoe
     from agent.operations import gio_lam_viec
-    from agent.omnichannel.automation import tu_dong
+    from agent.omnichannel.automation import tin_tu_dong
 
-    assert "gio_lam_viec.dang_trong_gio()" in inspect.getsource(tu_dong.chay_tin_khach)
+    assert "gio_lam_viec.dang_trong_gio(" in inspect.getsource(tin_tu_dong)
     assert "gio_lam_viec.dang_trong_gio()" in inspect.getsource(suc_khoe)
     for ham in (gio_lam_viec.dang_trong_gio, gio_lam_viec.tin_chuyen_nguoi):
         src = inspect.getsource(ham)

@@ -29,7 +29,6 @@ from agent.api.integrations.mcp_may_chu import router as mcp_may_chu_router
 from agent.api.administration.quyen import router as quyen_router
 from agent.api.operations.nhan_su import router as nhan_su_router
 from agent.api.omnichannel.tra_loi_nhanh import router as tra_loi_nhanh_router
-from agent.api.operations.tu_dong_api import router as tu_dong_router
 from agent.api.operations.tin_tu_dong_api import router as tin_tu_dong_router
 from agent.api.operations.lich_ca import router as lich_ca_router
 from agent.api.operations.lich_ca import router_ca_truc as ca_truc_router
@@ -1004,7 +1003,6 @@ app.include_router(oauth_meta_router)
 app.include_router(oauth_zalo_oa_router)
 app.include_router(tich_hop.router)
 app.include_router(tra_loi_nhanh_router)
-app.include_router(tu_dong_router)
 app.include_router(tin_tu_dong_router)
 app.include_router(lich_ca_router)
 app.include_router(ca_truc_router)

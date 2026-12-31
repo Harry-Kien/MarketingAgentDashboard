@@ -472,7 +472,7 @@ def test_khong_con_duong_tu_sinh_viec_khi_chuyen_giao():
     này đỏ — không phải một màn Công việc lặng lẽ đầy lên.
     """
     from agent.operations import cong_viec
-    from agent.omnichannel.automation import agent_loi, tu_dong
+    from agent.omnichannel.automation import agent_loi
     from agent.omnichannel.inbox import hop_thu_ben, xu_ly_tin_vao
 
     assert not hasattr(cong_viec, "tao_tu_chuyen_nguoi")
@@ -481,9 +481,6 @@ def test_khong_con_duong_tu_sinh_viec_khi_chuyen_giao():
         assert "INSERT INTO cong_viec" not in src, mod.__name__
         assert "tao_tu_chuyen_nguoi" not in src, mod.__name__
         assert "bao_ai_chuyen_giao(" in src, mod.__name__
-    nhanh = inspect.getsource(tu_dong.chay_tin_khach)
-    nhanh = nhanh[nhanh.index('loai == "chuyen_nguoi"'):]
-    assert "bao_ai_chuyen_giao(" in nhanh and "_tao_viec(" not in nhanh
     # Các chỗ chuyển giao của handle_inbound: AI tắt/bị chặn, khách đòi gặp
     # người, ảnh không kèm chữ, cuối lượt AI, tin nhóm — và từ 26.12.2026 thêm
     # BÌNH LUẬN và tin `standby`. Hai đường sau trước đó chỉ đổi cờ mà không

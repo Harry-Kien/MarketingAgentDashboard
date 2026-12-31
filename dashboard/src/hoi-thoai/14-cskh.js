@@ -110,59 +110,6 @@ function ganMauNhanh(o) {
   }, 120));
 }
 
-async function loadMauNhanh() {
-  const ds = $("#mauNhanhDs");
-  if (!ds) return;
-  const sua = state.toiQuyen && state.toiQuyen.has("tra_loi_nhanh.sua");
-  $("#mauNhanhForm").hidden = !sua;
-  const r = await api("/tra-loi-nhanh");
-  ds.innerHTML = r.mau.length ? r.mau.map((m) => `
-    <div class="row">
-      <span class="row__flag row__flag--plain"></span>
-      <span class="row__body"><span class="row__title">/${esc(m.ma_tat)}</span>
-        <span class="row__sub">${esc(m.noi_dung)}</span></span>
-      ${sua ? `<span class="row__side">
-        <button type="button" class="btn btn--sm" data-mau-sua="${esc(m.id)}">Sửa</button>
-        <button type="button" class="btn btn--sm btn--halt" data-mau-xoa="${esc(m.id)}">Xoá</button>
-      </span>` : ""}
-    </div>`).join("")
-    : '<p class="empty">Chưa có mẫu nào.</p>';
-  ds.querySelectorAll("[data-mau-sua]").forEach((b) => b.addEventListener("click", () => {
-    const m = r.mau.find((x) => x.id === b.dataset.mauSua);
-    const f = $("#mauNhanhForm");
-    f.mau_id.value = m.id; f.ma_tat.value = m.ma_tat; f.noi_dung.value = m.noi_dung;
-    f.ma_tat.focus();
-  }));
-  ds.querySelectorAll("[data-mau-xoa]").forEach((b) => b.addEventListener("click", async () => {
-    try {
-      await api(`/tra-loi-nhanh/${b.dataset.mauXoa}`, { method: "DELETE" });
-      toast("Đã xoá mẫu.");
-      loadMauNhanh();
-    } catch (e) { toast(e.message, true); }
-  }));
-}
-
-$("#mauNhanhForm")?.addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = ev.target;
-  const id = f.mau_id.value;
-  const body = JSON.stringify({
-    ma_tat: f.ma_tat.value.trim().toLowerCase(),
-    noi_dung: f.noi_dung.value
-  });
-  try {
-    await api(id ? `/tra-loi-nhanh/${id}` : "/tra-loi-nhanh",
-      { method: id ? "PUT" : "POST", body });
-    toast("Đã lưu mẫu.");
-    f.reset(); f.mau_id.value = "";
-    loadMauNhanh();
-  } catch (e) { toast(e.message, true); }   // 422 cụm cấm: giữ chữ để sửa
-});
-$("#mauNhanhHuy")?.addEventListener("click", () => {
-  const f = $("#mauNhanhForm");
-  f.reset(); f.mau_id.value = "";
-});
-
 /* ---------------- Nhãn, ghi chú, tìm hội thoại ---------------- */
 /* Nhãn mô tả MỘT VỤ VIỆC ("chờ hàng về"), khác nhãn của khách ở Customer
  * 360. Thêm nhãn và ghi chú bằng hộp hỏi (`hoiHop`) chứ không bằng ô trong

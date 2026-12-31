@@ -43,11 +43,7 @@ DAU_HIEU_GIU = (
 
 # Hàm dựng lại ô nhập nhưng KHÔNG cần giữ, kèm lý do. Thêm vào đây là một
 # quyết định phải giải thích được, không phải chỗ để dập tắt test.
-MIEN_TRU: dict[str, str] = {
-    "loadQuyTac":
-        "#qtDs chỉ có nút, không ô nhập; ô tích kênh dựng MỘT lần (khi còn "
-        "rỗng); biểu mẫu #qtForm là HTML tĩnh, không bao giờ bị dựng lại",
-}
+MIEN_TRU: dict[str, str] = {}
 
 
 def _bo_chu_thich(src: str) -> str:

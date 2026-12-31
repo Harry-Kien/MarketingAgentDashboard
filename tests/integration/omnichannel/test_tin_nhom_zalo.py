@@ -267,7 +267,7 @@ def test_tri_nho_khach_khong_doc_khong_ghi_cho_nhom(monkeypatch):
 
 
 def test_handle_inbound_chan_nhom_TRUOC_moi_nhanh_khac():
-    """Đặt sau tu_dong/CSAT là máy kịp nói vào nhóm trước khi bị chặn."""
+    """Đặt sau tin_tu_dong/CSAT là máy kịp nói vào nhóm trước khi bị chặn."""
     import inspect
 
     from agent.omnichannel.inbox import xu_ly_tin_vao
@@ -275,7 +275,7 @@ def test_handle_inbound_chan_nhom_TRUOC_moi_nhanh_khac():
     src = nguon_ca_luong(xu_ly_tin_vao.handle_inbound)
     chan = src.index("await _giao_nguoi_tin_nhom(")
     # So với MÃ, không so với chú thích ĐỌC ở đầu hàm (nó nhắc "standby" sớm hơn).
-    for sau in ('(msg.meta or {}).get("standby")', "tu_dong.chay_tin_khach(",
+    for sau in ('(msg.meta or {}).get("standby")', "tin_tu_dong.chay_tin_khach(",
                 "ghi_diem_neu_la_csat(", "thong_bao_ai.gui_neu_chua(", "await brain.respond("):
         assert chan < src.index(sau), sau
 
@@ -461,15 +461,15 @@ def test_hoi_thoai_nhom_cu_chuyen_sang_danh_tinh_nhom_o_tin_ke_tiep(csdl):
 
 def test_handle_inbound_nhom_AI_khong_chay_khong_nhap_giao_nguoi(csdl, monkeypatch):
     from agent import db
-    from agent.omnichannel.automation import tu_dong
+    from agent.omnichannel.automation import tin_tu_dong
     from agent.omnichannel.inbox import xu_ly_tin_vao
 
     async def cam(*_a, **_k):
-        raise AssertionError("AI/kênh/quy tắc tự động không được chạy với tin nhóm")
+        raise AssertionError("AI/kênh/tin nhắn tự động không được chạy với tin nhóm")
     monkeypatch.setattr(xu_ly_tin_vao.brain, "respond", cam)
     monkeypatch.setattr(xu_ly_tin_vao.channels, "get_for_account", cam)
     monkeypatch.setattr(xu_ly_tin_vao.thong_bao_ai, "gui_neu_chua", cam)
-    monkeypatch.setattr(tu_dong, "chay_tin_khach", cam)
+    monkeypatch.setattr(tin_tu_dong, "chay_tin_khach", cam)
 
     async def chay():
         acc = await _tai_khoan()

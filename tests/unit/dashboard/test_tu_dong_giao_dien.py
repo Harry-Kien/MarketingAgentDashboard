@@ -1,16 +1,15 @@
 """
-Giao diện "Tin nhắn & Quy tắc tự động" (Cấu hình chung) — mục 7 bảng
-"Check list công việc".
+Giao diện tab gộp «Tin nhắn & Mẫu trả lời» (BA-AI-06) và khung gợi ý "/" trong ô nhắn tin.
 
-Hai thứ canh ở đây:
-  · biểu mẫu quy tắc chia BA nhóm (Thông tin · Nếu · Thì), có đủ ô mà máy
-    chủ hiểu, và nút Bật/Tắt không làm rơi cờ nào;
-  · khung "/" + mã tắt trong ô nhắn tin THẬT SỰ chạy — chạy đoạn JS thật
-    bằng node với DOM giả tối thiểu, không chỉ dò chữ trong mã.
+Canh hai bất biến:
+  · Tab gộp «Tin nhắn & Mẫu trả lời» (`cc-tin-tu-dong`) hiển thị đồng bộ trên cả hai
+    biến thể Dashboard, có đủ hai khu vực độc lập quyền, giữ kênh Telegram, và đã gỡ
+    hoàn toàn Quy tắc tự động (`cc-tu-dong`, `#qtForm`, `15-tu-dong.js`, `21a-nhan-loc.js`).
+  · Khung "/" + mã tắt trong ô nhắn tin THẬT SỰ chạy — chạy đoạn JS thật bằng node
+    với DOM giả tối thiểu, không chỉ dò chữ trong mã.
 """
 from __future__ import annotations
 
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -19,82 +18,38 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-JS_QT = (ROOT / "dashboard" / "src" / "cai-dat/15-tu-dong.js").read_text(encoding="utf-8")
+HTML_ERP = (ROOT / "dashboard" / "index-erpnext.html").read_text(encoding="utf-8")
+JS_TTD = (ROOT / "dashboard" / "src" / "cai-dat/15b-tin-tu-dong.js").read_text(encoding="utf-8")
 JS_CSKH = (ROOT / "dashboard" / "src" / "hoi-thoai/14-cskh.js").read_text(encoding="utf-8")
 
 
-def _bieu_mau() -> str:
-    a = HTML.index('<form id="qtForm"')
-    return HTML[a:HTML.index("</form>", a)]
+def test_tab_gop_tin_nhan_va_mau_tra_loi_khong_con_quy_tac_tu_dong():
+    for ten, html in (("index.html", HTML), ("index-erpnext.html", HTML_ERP)):
+        assert 'data-tab="cc-tin-tu-dong"' in html, ten
+        assert "Tin nhắn &amp; Mẫu trả lời" in html, ten
+        assert 'id="cc-tin-tu-dong" data-gan="cc-tin-tu-dong"' in html, ten
+        for cu in ('data-tab="cc-tu-dong"', 'id="cc-tu-dong"', 'id="qtForm"', 'id="qtDs"',
+                   'id="qtNgan"', 'id="mauNhanhForm"'):
+            assert cu not in html, (ten, cu)
+    assert not (ROOT / "dashboard" / "src" / "cai-dat/15-tu-dong.js").exists()
+    assert not (ROOT / "dashboard" / "src" / "cai-dat/21a-nhan-loc.js").exists()
 
 
-def test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o():
-    f = _bieu_mau()
-    nhom = re.findall(r'data-qt-nhom="([a-z-]+)"', f)
-    # KHI (sự kiện, cố định "khách nhắn tin") đứng trước NẾU – THÌ (UX-07-01).
-    assert nhom == ["thong-tin", "khi", "neu", "thi"], nhom
-    a, b = f.index('data-qt-nhom="neu"'), f.index('data-qt-nhom="thi"')
-    thong_tin, neu, thi = f[:f.index('data-qt-nhom="khi"')], f[a:b], f[b:]
-    for o in ("ten", "thu_tu", "bat", "dung_xet_sau"):
-        assert f'name="{o}"' in thong_tin, o
-    # Năm loại điều kiện của mục 7.3: kênh, từ khoá, giờ làm việc, tin đầu, nhãn.
-    assert 'id="qtKenh"' in neu
-    for o in ("chua_tu", "ngoai_gio", "lan_dau", "nhan_hoi_thoai_co", "nhan_hoi_thoai_khong",
-              "nhan_khach_co", "nhan_khach_khong"):
-        assert f'name="{o}"' in neu, o
-    # Bốn loại hành động — điền nhiều ô là làm nhiều hành động (mục 7.4).
-    for o in ("hd_gan_nhan_hoi_thoai", "hd_gan_nhan_khach", "hd_tao_viec", "hd_chuyen_nguoi"):
-        assert f'name="{o}"' in thi, o
-    # BA-AI-06: quy tắc KHÔNG gửi tin cho khách — không còn khối gửi mẫu,
-    # không còn cờ "cho AI trả lời thêm" (chỉ có nghĩa khi quy tắc gửi mẫu).
-    for o in ("hd_gui_mau", "cho_ai_tra_loi"):
-        assert f'name="{o}"' not in f, o
-    assert 'data-qt-mo="hd_gui_mau"' not in f
-
-
-def test_o_nhan_ghi_ro_nhan_hoi_thoai_hay_nhan_khach():
-    """Mục 7.8: chữ trên ô phải nói LOẠI nhãn, và ô chỉ nạp đúng loại."""
-    f = _bieu_mau()
-    # Tên hai loại thống nhất toàn giao diện: "Thẻ hội thoại" / "Thẻ khách hàng".
-    for ten, loai, chu in (("nhan_hoi_thoai_co", "hoi_thoai", "thẻ hội thoại"),
-                           ("nhan_khach_co", "khach", "thẻ khách hàng"),
-                           ("hd_gan_nhan_hoi_thoai", "hoi_thoai", "thẻ hội thoại"),
-                           ("hd_gan_nhan_khach", "khach", "thẻ khách hàng")):
-        i = f.index(f'name="{ten}"')
-        o = f[f.rindex("<label", 0, i):f.index("</label>", i)]
-        assert f'data-qt-nhan="{loai}"' in o and chu in o.lower(), ten
-
-
-def test_gom_va_bat_tat_mang_du_hai_co():
-    """
-    Nút Bật/Tắt gửi lại CẢ quy tắc. Máy chủ giữ cờ khi thiếu khoá, nhưng
-    giao diện vẫn gửi đủ — hai lớp, như mọi ràng buộc khác.
-    """
-    gom = JS_QT[JS_QT.index("function _docForm"):JS_QT.index("function _datQuyTac")]
-    dat = JS_QT[JS_QT.index("function _datQuyTac"):JS_QT.index("function _xoaFormQuyTac")]
-    bat = JS_QT[JS_QT.index("bat: !q.bat"):]
-    assert "dung_xet_sau" in gom and "dung_xet_sau" in dat and "dung_xet_sau" in bat[:200]
-    # Biểu mẫu không còn ô gửi mẫu (BA-AI-06) — JS không được đọc ô không có.
-    for chu in ("hd_gui_mau", "cho_ai_tra_loi"):
-        assert chu not in gom and chu not in dat, chu
-
-
-def test_chinh_sach_hien_cho_nguoi_van_hanh():
-    """
-    Câu chính sách trên màn hình phải nói quy tắc KHÔNG gửi tin và chỉ chỗ
-    gửi tin tự động (BA-AI-06) — người quen đặt quy tắc chào ngoài giờ cần
-    biết đi đâu.
-    """
-    a = HTML.index('id="qtChinhSach"')
-    doan = HTML[a:HTML.index("</p>", a)]
-    for y in ("không gửi tin cho khách", "Tin nhắn tự động", "AI dừng"):
-        assert y in doan, y
-
-
-def test_dong_quy_tac_hien_dau_vet_chay():
-    """Lần chạy cuối, lỗi cuối và nút lọc nhật ký theo quy tắc (dấu vết kiểm toán)."""
-    for y in ("q.lan_chay_cuoi", "q.loi_cuoi", "data-qt-nhatky", "quy_tac_id="):
-        assert y in JS_QT, y
+def test_modal_tin_tu_dong_du_truong_va_khong_con_tra_loi_thay_ai():
+    for truong in ('name="ten"', 'name="loai"', 'name="noi_dung"', 'name="tu_khoa"',
+                   'name="so_phut"', 'name="doi_tuong"', 'name="tan_suat"', 'name="kenh"',
+                   'name="khung_gio"', 'name="gio_bat_dau"', 'name="gio_ket_thuc"',
+                   'name="ngay_trong_tuan"', 'name="bat"'):
+        assert truong in JS_TTD, truong
+    for bo in ("tra_loi_thay_ai", "ai_nhuong", "data-ttd-len", "data-ttd-xuong", "bang_nhuong"):
+        assert bo not in JS_TTD, bo
+    # Giữ kênh Telegram mới trên main.
+    assert 'telegram: "Telegram"' in JS_TTD and '"telegram"' in JS_TTD
+    # Hai khu vực có nút thêm ngang hàng tiêu đề và kiểm quyền độc lập.
+    assert "data-ttd-tao" in JS_TTD and "data-mau-tao" in JS_TTD
+    assert "data-ttd-mo-nhat-ky" in JS_TTD
+    assert "_ttdDocTin()" in JS_TTD and "_ttdDocMau()" in JS_TTD
+    assert "mauNhanhKhuVuc" in JS_TTD and "mauNhanhModal" in JS_TTD
 
 
 _NODE_TEST = r"""
@@ -149,13 +104,13 @@ function kiem(dk, loi) { if (!dk) { console.log("HONG: " + loi); process.exit(1)
 
 def test_go_gach_cheo_chen_mau_tra_loi_nhanh(tmp_path):
     """
-    Mục 7.5: nhân viên gõ "/" + mã tắt trong ô nhắn tin → khung gợi ý mẫu,
-    ↓ chọn, Enter chèn (không gửi). Chạy ĐÚNG đoạn mã trong 14-cskh.js.
+    Nhân viên gõ "/" + mã tắt trong ô nhắn tin → khung gợi ý mẫu, ↓ chọn,
+    Enter chèn (không gửi). Chạy ĐÚNG đoạn mã trong 14-cskh.js.
     """
     node = shutil.which("node")
     if node is None:
         pytest.skip("máy không có node — phần kiểm tĩnh ở test_o_nhan_tin_gan_khung_mau vẫn chạy")
-    ma = JS_CSKH[:JS_CSKH.index("async function loadMauNhanh")]
+    ma = JS_CSKH[:JS_CSKH.index("/* ---------------- Nhãn, ghi chú")]
     tep = tmp_path / "go_gach_cheo.js"
     tep.write_text(_NODE_TEST.replace("//MA_THAT//", ma), encoding="utf-8")
     kq = subprocess.run([node, str(tep)], capture_output=True, text=True, encoding="utf-8",

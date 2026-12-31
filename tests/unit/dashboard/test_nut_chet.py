@@ -39,7 +39,6 @@ CHI_DE_DOC = {
     "nguoi",      # id nhân viên trên dòng — nút nằm trong dòng
     "chuloc", "kieu", "ma", "truong", "so",
     "account-id",  # trong ĐOẠN MÃ NHÚNG widget website — widget.js đọc, không phải nút
-    "qt-nhom",    # mốc ba nhóm của biểu mẫu quy tắc — test_tu_dong_giao_dien đọc, không phải nút
     "ls-nhom",    # thẻ <section> cột Lịch sử — app.css ẩn/hiện theo [data-ls-tab] trên mobile; nút thật là data-ls-subtab / data-kn-ls-tab
     "ls-cot",     # mốc định danh <section> cột Lịch sử nhân sự — test Playwright đọc, không phải nút
 }

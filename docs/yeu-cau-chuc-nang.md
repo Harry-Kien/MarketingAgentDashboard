@@ -16,17 +16,17 @@ Nghiệm thu (`docs/nghiem-thu.md`, sinh từ lượt chạy thật): **22/22** 
 |---|---|---|---|---|---|
 | 1 | Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | Đạt | 3/3 | 5 | 1 |
 | 2 | Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | Đạt một phần | 4/5 | 8 | — |
-| 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 26 | 20 |
+| 3 | Nhãn động cho khách hàng và hội thoại, danh mục chung | Đạt | 8/8 | 25 | 20 |
 | 4 | Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | Đạt | 9/9 (+1 ngoài phạm vi) | 20 | 19 |
 | 5 | Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | Đạt một phần | 7/8 | 19 | 4, 9 |
 | 6 | Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | Đạt | 6/6 | 14 | — |
-| 7 | Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | Đạt | 14/14 | 44 | 13 |
+| 7 | Tin nhắn tự động & Mẫu trả lời nhanh (BA-AI-06): ưu tiên, chống trùng với AI | Đạt | 10/10 | 35 | 13 |
 | 8 | Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | Đạt | 12/12 (+2 ngoài phạm vi) | 33 | 4, 16, 17 |
 | 9 | Phân biệt hội thoại nhóm và cá nhân | Đạt | 7/7 (+1 ngoài phạm vi) | 17 | — |
 | 10 | Media khách gửi | Đạt | 8/8 | 26 | — |
 | 12 | Phân quyền RBAC theo chức năng | Đạt | 7/7 (+1 ngoài phạm vi) | 22 | 2 |
 | 13 | Vai trò động và quản lý nhân viên | Đạt | 7/7 | 15 | 3 |
-| 14 | Phân công công việc | Đạt | 10/10 | 27 | 7, 14, 21 |
+| 14 | Phân công công việc | Đạt | 9/9 | 26 | 7, 14, 21 |
 | 15 | SLA | Đạt | 9/9 | 22 | 19 |
 | 16 | Gợi ý có căn cứ và "Xem căn cứ" | Đạt | 5/5 | 15 | — |
 | 17 | Ba cấp ủy quyền hành động của AI | Đạt một phần | 10/11 | 39 | 22 |
@@ -103,16 +103,16 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 20 — Quả
 | 3.2 | Hai loại độc lập — nhãn khách, nhãn hội thoại; CSDL chặn gắn nhầm loại và xoá nhãn đang gắn | Đạt | `test_nhan_dong::test_csdl_chan_sai_loai_va_xoa_nhan_dang_gan`<br>`test_nhan_dong::test_migration_khoa_ngoai_dung_chieu` |
 | 3.3 | Gắn/gỡ đúng màn: nhãn hội thoại ở đầu hội thoại, nhãn khách ở Customer 360; theo quyền và phạm vi kênh; lọc hộp thư và danh sách khách theo nhãn | Đạt | `test_nhan_dong::test_nhan_hoi_thoai_gan_go_loc_quyen_va_pham_vi`<br>`test_nhan_dong::test_nhan_khach_gan_go_loc_quyen_va_pham_vi`<br>`test_nhan_dong::test_dau_hoi_thoai_chi_co_nhan_hoi_thoai`<br>`test_nhan_dong::test_o_chon_chi_lay_nhan_dang_dung_va_chip_nhan_da_ngung_hien_xam` |
 | 3.4 | Nhãn chữ tự do cũ chuyển sang danh mục; không còn đường ghi chữ tự do | Đạt | `test_nhan_dong::test_migration_chuyen_du_lieu_cu`<br>`test_nhan_dong::test_khong_ma_nao_con_ghi_bang_chu_tu_do_cu`<br>`test_nhan_dong::test_khong_con_o_go_nhan_chu_tu_do` |
-| 3.5 | Quy tắc tự động tách điều kiện/hành động theo nhãn khách và nhãn hội thoại (theo id) | Đạt | `test_nhan_dong::test_quy_tac_tach_nhan_khach_va_nhan_hoi_thoai`<br>`test_nhan_dong::test_bieu_mau_quy_tac_tach_hai_loai_nhan` |
+| 3.5 | Dòng quy tắc lịch sử trong CSDL không chặn ngừng hoặc xoá thẻ phân loại | Đạt | `test_nhan_dong::test_quy_tac_lich_su_khong_chan_xoa_hoac_ngung_nhan` |
 | 3.6 | Gộp khách gộp nhãn (hoàn tác gỡ đúng phần đã chép); PDPD tra cứu kể tên nhãn và xoá liên kết | Đạt | `test_nhan_dong::test_gop_khach_gop_nhan_va_hoan_tac_go_dung_phan_chep`<br>`test_nhan_dong::test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket` |
 | 3.7 | Gắn thẻ kiểu Zalo: «Thẻ hội thoại» / «Thẻ khách hàng»; ô Phân loại bật/tắt một chạm (trả lại khi máy chủ từ chối), dấu màu và thẻ khách chỉ xem trên dòng danh sách, tạo thẻ ngay khi gắn theo quyền | Đạt | `test_nhan_kieu_zalo::test_o_phan_loai_bat_tat_goi_dung_duong_va_an_tao_khi_khong_duoc`<br>`test_nhan_kieu_zalo::test_o_phan_loai_tra_lai_khi_hong_va_chan_vuot_gioi_han`<br>`test_nhan_kieu_zalo::test_dong_danh_sach_co_dau_mau_the_khach_va_nut_phan_loai`<br>`test_nhan_kieu_zalo::test_tao_va_gan_theo_cong_tac_nhan_vien` |
-| 3.8 | Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình | Đạt | `test_nhan_kieu_zalo::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo`<br>`test_nhan_kieu_zalo::test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung`<br>`test_nhan_kieu_zalo::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten`<br>`test_nhan_kieu_zalo::test_gioi_han_the_tren_mot_hoi_thoai`<br>`test_nhan_kieu_zalo::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen` |
+| 3.8 | Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình | Đạt | `test_nhan_kieu_zalo::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo`<br>`test_nhan_kieu_zalo::test_xep_thu_tu_quyen_nhat_ky_va_id_khong_doi`<br>`test_nhan_kieu_zalo::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten`<br>`test_nhan_kieu_zalo::test_gioi_han_the_tren_mot_hoi_thoai`<br>`test_nhan_kieu_zalo::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen` |
 
-Test canh nêu tên: **26**; các tệp test ấy (2 tệp) có tổng **38** hàm test.
+Test canh nêu tên: **25**; các tệp test ấy (2 tệp) có tổng **37** hàm test.
 
 **Nơi hiện thực**
 
-- Mã: `agent/operations/nhan.py`, `agent/api/operations/nhan.py`, `agent/api/omnichannel/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/cai-dat/21-nhan.js`, `dashboard/src/cai-dat/21a-nhan-loc.js`, `dashboard/src/cai-dat/21b-nhan-quan-ly.js`
+- Mã: `agent/operations/nhan.py`, `agent/api/operations/nhan.py`, `agent/api/omnichannel/hoi_thoai_nhan.py`, `agent/migrations/versions/0056_danh_muc_nhan.sql`, `dashboard/src/cai-dat/21-nhan.js`, `dashboard/src/cai-dat/21b-nhan-quan-ly.js`
 - API (quyền đọc từ route thật):
     - `GET /api/nhan` — `cau_hinh.doc`
     - `POST /api/nhan` — `cau_hinh.sua`
@@ -149,7 +149,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 19 — Đổ
 | 4.9 | Khổ hẹp: thanh bên thu gọn, mở bằng ☰ | Đạt | `test_cay_menu::test_thanh_ben_thu_gon_o_kho_hep` |
 | 4.10 (bảng 4.8) | Ẩn CSAT và cấu hình VietQR khỏi giao diện, giữ mã nguồn và API *Bảng ghi tạm hoãn — đã ẩn đúng như bảng, có test canh.* | Ngoài phạm vi theo bảng | `test_cay_menu::test_csat_va_vietqr_khong_hien_nhung_ma_con`<br>`test_cay_menu::test_csat_mac_dinh_tat` |
 
-Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **102** hàm test.
+Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **101** hàm test.
 
 **Cây menu đọc từ `dashboard/index.html`:**
 
@@ -161,7 +161,7 @@ Test canh nêu tên: **20**; các tệp test ấy (4 tệp) có tổng **102** h
 6. Công việc (`congviec`) — tab: Tổng quan ca trực (`cv-ca-truc`), Danh sách công việc (`cv-danh-sach`)
 7. Phân tích (`sohieu`)
 8. Cài đặt & Quản trị (thu gọn được)
-    - Cấu hình chung (`cauhinhchung`) — tab: Thẻ phân loại (`cc-nhan`), Tin nhắn tự động (`cc-tin-tu-dong`), Mẫu trả lời & Quy tắc tự động (`cc-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
+    - Cấu hình chung (`cauhinhchung`) — tab: Thẻ phân loại (`cc-nhan`), Tin nhắn & Mẫu trả lời (`cc-tin-tu-dong`), Kết nối & Tích hợp (`cc-ket-noi`), SLA & Giờ làm việc (`cc-sla`), Điều phối hội thoại (`cc-dieu-phoi`)
     - Cấu hình AI Agent (`cauhinhai`) — tab: Cấu hình cơ bản (`ai-co-ban`), Tri thức (RAG) (`ai-tri-thuc`), Kỹ năng & Công cụ (`ai-ky-nang`), Ủy quyền (`ai-chinh-sach`), Phòng thử (`ai-phong-thu`)
     - Nhân sự & Phân quyền (`nhansu`) — tab: Nhân viên (`ns-nhan-vien`), Vai trò & Quyền (`ns-vai-tro`), Lịch sử (`ns-lich-su`), Lịch ca (`ns-lich-ca`)
     - Hệ thống & Nhật ký (`hethong`) — tab: Sức khoẻ hệ thống (`ht-suc-khoe`), Sao lưu & Bảo trì (`ht-sao-luu`), Nhật ký hoạt động (`ht-nhat-ky`)
@@ -236,47 +236,43 @@ Test canh nêu tên: **14**; các tệp test ấy (3 tệp) có tổng **29** h�
     - `POST /api/inbox/conversations/{conversation_id}/mo-lai` — `hoi_thoai.nhan`
 - Giao diện: màn `hoithoai`
 
-## Mục 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI
+## Mục 7. Tin nhắn tự động & Mẫu trả lời nhanh (BA-AI-06): ưu tiên, chống trùng với AI
 
 **Trạng thái: Đạt**
 
-Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 13 — Quy tắc tự động: khi khách nhắn → nếu … → thì … (**đạt**).
+Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 13 — BA-AI-06 — Tin nhắn tự động, Mẫu trả lời nhanh & gỡ Quy tắc tự động (**đạt**).
 
 | # | Yêu cầu | Trạng thái | Test canh |
 |---|---|---|---|
-| 7.1 | Mẫu trả lời nhanh: tạo/tìm/sửa/xoá, mã tắt; nhân viên dùng được, không sửa được | Đạt | `test_api_tra_loi_nhanh::test_tao_tim_sua_xoa`<br>`test_api_tra_loi_nhanh::test_ma_trung_la_409`<br>`test_api_tra_loi_nhanh::test_nhan_vien_dung_duoc_khong_sua_duoc` |
+| 7.1 | Mẫu trả lời nhanh: tạo/tìm/sửa/xoá, mã tắt; nhân viên dùng được không sửa được; người chỉ có `tra_loi_nhanh.sua` vẫn đọc và quản lý được không bị 403 | Đạt | `test_api_tra_loi_nhanh::test_tao_tim_sua_xoa`<br>`test_api_tra_loi_nhanh::test_ma_trung_la_409`<br>`test_api_tra_loi_nhanh::test_nhan_vien_dung_duoc_khong_sua_duoc`<br>`test_api_tra_loi_nhanh::test_chi_co_quyen_sua_mau_van_doc_va_quan_ly_duoc` |
 | 7.2 | Cụm cấm của luật quảng cáo mỹ phẩm bị chặn cả lúc tạo lẫn lúc sửa mẫu và tin tự động; tin tự động bị sửa thẳng thành câu cấm thì không gửi (soi lại lúc gửi) | Đạt | `test_api_tra_loi_nhanh::test_cum_cam_quang_cao_khong_luu_duoc`<br>`test_api_tra_loi_nhanh::test_sua_mau_thanh_cau_cam_cung_bi_chan`<br>`test_tin_tu_dong::test_api_422_cum_cam_tu_khoa_rong_kenh_la`<br>`test_tin_tu_dong::test_noi_dung_bi_sua_thanh_cau_cam_thi_hong_va_bao` |
 | 7.3 | Chèn mẫu bằng "/" trong ô soạn | Đạt | `test_tu_dong_giao_dien::test_go_gach_cheo_chen_mau_tra_loi_nhanh`<br>`test_tu_dong_giao_dien::test_o_nhan_tin_gan_khung_mau` |
-| 7.4 | Thứ tự ưu tiên ổn định (thứ tự → lúc tạo → id); "dừng xét quy tắc sau" | Đạt | `test_tu_dong::test_thu_tu_on_dinh_cung_so_uu_tien`<br>`test_tu_dong::test_dung_xet_quy_tac_sau` |
-| 7.5 | Xung đột: tối đa MỘT tin tự động mỗi tin khách, ưu tiên Từ khoá → Ngoài giờ → Chào mừng (câu đã gửi thì câu kế tiếp được xét); nhãn/việc của mọi quy tắc khớp gộp; quy tắc chuyển người thì khách nhận câu báo chuyển người | Đạt | `test_tin_tu_dong::test_uu_tien_tu_khoa_roi_ngoai_gio_roi_chao_mung`<br>`test_tin_tu_dong::test_cau_da_gui_thi_cau_ke_tiep_duoc_xet_va_khong_ghi_nhieu`<br>`test_tu_dong::test_nhieu_quy_tac_khop_nhan_viec_gop_khong_gui_tin`<br>`test_tu_dong::test_quy_tac_chuyen_nguoi_con_gui_mau_thi_khach_nhan_cau_bao`<br>`test_tu_dong::test_viec_cung_tieu_de_chi_tao_mot` |
-| 7.6 | Kiểm lúc lưu chặn quy tắc mâu thuẫn; "một lần" tính theo từng loại hành động | Đạt | `test_tu_dong::test_kiem_luc_luu_chan_mau_thuan`<br>`test_tu_dong::test_mot_lan_tinh_theo_tung_loai_hanh_dong` |
-| 7.7 | Chống trùng với AI (BA-AI-06): AI Agent toàn cục bật thì tạm ngừng toàn bộ 4 loại tin tự động, hủy job chờ gửi `ttd:*` trong outbox và giữ nguyên cờ bật/tắt; AI tắt thì tự khôi phục không gửi bù; không còn «trả lời thay AI» / `ai_nhuong` | Đạt | `test_tin_tu_dong::test_ai_bat_tam_ngung_toan_bo`<br>`test_tin_tu_dong::test_ai_bat_huy_tin_tu_dong_cho_gui_trong_outbox_va_giu_thong_bao_bat_buoc`<br>`test_tin_tu_dong::test_ai_tat_khong_gui_bu_vang_mat_cu_nhung_gui_luot_moi`<br>`test_tin_tu_dong::test_tu_khoa_chay_khi_ai_tat_va_khong_lap_trong_24_gio`<br>`test_tu_dong::test_tin_tu_dong_khong_con_ai_nhuong_va_dat_dung_thu_tu` |
-| 7.8 | Tin tự động không gửi khi nhân viên đã tiếp nhận (trừ báo vắng) hoặc nhân viên vừa nhắn 30 phút, nhóm Zalo, Phòng thử, ngoài cửa sổ 24 giờ — có lý do trong nhật ký; hội thoại mới sang human khi AI tắt vẫn khớp Từ khóa; quy tắc vẫn gắn nhãn/tạo việc | Đạt | `test_tin_tu_dong::test_cho_nhan_vien_va_nhan_vien_vua_nhan`<br>`test_tin_tu_dong::test_nhom_zalo_va_phong_thu_khong_bao_gio_gui`<br>`test_tin_tu_dong::test_ngoai_cua_so_24_gio_thi_bo_qua_co_ly_do`<br>`test_tu_dong::test_khong_gui_mau_nhung_van_gan_nhan` |
-| 7.9 | Quy tắc KHÔNG gửi tin cho khách: hành động gửi mẫu bị từ chối lúc lưu (422) và dòng cũ còn sót bị bỏ qua lúc chạy kèm lý do; mẫu trả lời nhanh đổi/xoá tự do | Đạt | `test_api_tu_dong::test_gui_mau_la_422_chi_sang_tin_nhan_tu_dong`<br>`test_tu_dong::test_gui_mau_con_sot_khong_gui_va_ghi_ly_do`<br>`test_api_tra_loi_nhanh::test_doi_ma_hoac_xoa_mau_khong_con_bi_quy_tac_chan` |
-| 7.10 | Tin nhắn tự động bốn loại (chào mừng, ngoài giờ, vắng mặt, từ khoá) với đối tượng nhận, tần suất, khung giờ tùy chỉnh qua nửa đêm UTC+7; đi qua outbox vai hệ thống; hiện trong hội thoại với nhãn "Tin tự động" | Đạt | `test_tin_tu_dong::test_chao_mung_qua_outbox_mot_lan_moi_khach`<br>`test_tin_tu_dong::test_ngoai_gio_mot_lan_moi_dot_nghi_va_ai_bat_tam_ngung`<br>`test_tin_tu_dong::test_khung_thoi_gian_tuy_chinh_cung_ngay_va_qua_nua_dem`<br>`test_tin_tu_dong::test_vang_mat_mot_lan_moi_luot_cho`<br>`test_tin_tu_dong::test_khoa_idempotency_dung_dinh_nghia_mot_lan`<br>`test_tin_tu_dong::test_tin_tu_dong_hien_nhan_trong_hoi_thoai` |
-| 7.11 | Quy tắc gửi mẫu cũ được chuyển sang Tin nhắn tự động, giữ nội dung; mất điều kiện thì tắt kèm lý do; chạy lại không nhân bản | Đạt | `test_tin_tu_dong::test_migration_0078_chuyen_quy_tac_gui_mau_va_chay_lai_khong_nhan_ban` |
-| 7.12 | Màn Tin nhắn tự động: thêm/sửa/bật tắt/xếp/xoá có phân quyền, vẫn cấu hình được khi AI bật kèm banner trạng thái AI, nhật ký gửi kèm lý do | Đạt | `test_tin_tu_dong::test_api_tao_liet_ke_sua_sap_xep_xoa`<br>`test_tin_tu_dong::test_api_phan_quyen`<br>`test_tin_tu_dong::test_tab_tin_nhan_tu_dong_tren_dashboard` |
-| 7.13 | Biểu mẫu ba nhóm Thông tin · Nếu · Thì; câu chính sách; lần chạy cuối, lỗi cuối, nhật ký từng quy tắc | Đạt | `test_tu_dong_giao_dien::test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o`<br>`test_tu_dong_giao_dien::test_chinh_sach_hien_cho_nguoi_van_hanh`<br>`test_tu_dong_giao_dien::test_dong_quy_tac_hien_dau_vet_chay` |
-| 7.14 | Quy tắc cấu hình trên dashboard chạy đúng trên luồng tin vào thật (đầu–cuối) | Đạt | `test_tu_dong_dau_cuoi::test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao` |
+| 7.4 | Ưu tiên và chống trùng tin tự động: tối đa MỘT tin tự động mỗi tin khách, ưu tiên Từ khoá → Ngoài giờ → Chào mừng (câu đã gửi thì câu kế tiếp được xét) | Đạt | `test_tin_tu_dong::test_uu_tien_tu_khoa_roi_ngoai_gio_roi_chao_mung`<br>`test_tin_tu_dong::test_cau_da_gui_thi_cau_ke_tiep_duoc_xet_va_khong_ghi_nhieu` |
+| 7.5 | Chống trùng với AI (BA-AI-06): AI Agent toàn cục bật thì tạm ngừng toàn bộ 4 loại tin tự động, hủy job chờ gửi `ttd:*` trong outbox và giữ nguyên cờ bật/tắt; AI tắt thì tự khôi phục không gửi bù; không còn «trả lời thay AI» / `ai_nhuong` | Đạt | `test_tin_tu_dong::test_ai_bat_tam_ngung_toan_bo`<br>`test_tin_tu_dong::test_ai_bat_huy_tin_tu_dong_cho_gui_trong_outbox_va_giu_thong_bao_bat_buoc`<br>`test_tin_tu_dong::test_ai_tat_khong_gui_bu_vang_mat_cu_nhung_gui_luot_moi`<br>`test_tin_tu_dong::test_tu_khoa_chay_khi_ai_tat_va_khong_lap_trong_24_gio`<br>`test_tin_tu_dong::test_chi_mot_cho_goi_va_khong_con_quy_tac_tu_dong` |
+| 7.6 | Tin tự động không gửi khi nhân viên đã tiếp nhận (trừ báo vắng) hoặc nhân viên vừa nhắn 30 phút, nhóm Zalo, Phòng thử, ngoài cửa sổ 24 giờ — có lý do trong nhật ký; hội thoại mới sang human khi AI tắt vẫn khớp Từ khóa | Đạt | `test_tin_tu_dong::test_cho_nhan_vien_va_nhan_vien_vua_nhan`<br>`test_tin_tu_dong::test_nhom_zalo_va_phong_thu_khong_bao_gio_gui`<br>`test_tin_tu_dong::test_ngoai_cua_so_24_gio_thi_bo_qua_co_ly_do` |
+| 7.7 | Loại bỏ Quy tắc tự động khỏi luồng chạy và API, giữ bảng dữ liệu lịch sử; mẫu trả lời nhanh đổi/xoá tự do và quy tắc cũ trong CSDL không kích hoạt | Đạt | `test_tin_tu_dong::test_vong_vang_mat_duoc_dung_trong_lifespan`<br>`test_tin_tu_dong::test_quy_tac_cu_trong_csdl_khong_con_chay_khi_khach_nhan`<br>`test_api_tra_loi_nhanh::test_doi_ma_hoac_xoa_mau_khong_con_bi_quy_tac_chan` |
+| 7.8 | Tin nhắn tự động bốn loại (chào mừng, ngoài giờ, vắng mặt, từ khoá) với đối tượng nhận, tần suất, khung giờ tùy chỉnh qua nửa đêm UTC+7; đi qua outbox vai hệ thống; hiện trong hội thoại với nhãn "Tin tự động" | Đạt | `test_tin_tu_dong::test_chao_mung_qua_outbox_mot_lan_moi_khach`<br>`test_tin_tu_dong::test_ngoai_gio_mot_lan_moi_dot_nghi_va_ai_bat_tam_ngung`<br>`test_tin_tu_dong::test_khung_thoi_gian_tuy_chinh_cung_ngay_va_qua_nua_dem`<br>`test_tin_tu_dong::test_vang_mat_mot_lan_moi_luot_cho`<br>`test_tin_tu_dong::test_khoa_idempotency_dung_dinh_nghia_mot_lan`<br>`test_tin_tu_dong::test_tin_tu_dong_hien_nhan_trong_hoi_thoai` |
+| 7.9 | Quy tắc gửi mẫu cũ được chuyển sang Tin nhắn tự động, giữ nội dung; mất điều kiện thì tắt kèm lý do; chạy lại không nhân bản | Đạt | `test_tin_tu_dong::test_migration_0078_chuyen_quy_tac_gui_mau_va_chay_lai_khong_nhan_ban` |
+| 7.10 | Tab gộp «Tin nhắn & Mẫu trả lời»: hai khu vực độc lập quyền, thêm/sửa/bật tắt/xoá tin nhắn tự động và mẫu trả lời nhanh, vẫn cấu hình được khi AI bật kèm banner trạng thái AI, nhật ký gửi kèm lý do | Đạt | `test_tin_tu_dong::test_api_tao_liet_ke_sua_sap_xep_xoa`<br>`test_tin_tu_dong::test_api_phan_quyen`<br>`test_tin_tu_dong::test_tab_tin_nhan_tu_dong_tren_dashboard`<br>`test_tu_dong_giao_dien::test_tab_gop_tin_nhan_va_mau_tra_loi_khong_con_quy_tac_tu_dong`<br>`test_tu_dong_giao_dien::test_modal_tin_tu_dong_du_truong_va_khong_con_tra_loi_thay_ai` |
 
-Test canh nêu tên: **44**; các tệp test ấy (6 tệp) có tổng **94** hàm test.
+Test canh nêu tên: **35**; các tệp test ấy (3 tệp) có tổng **50** hàm test.
 
 **Nơi hiện thực**
 
-- Mã: `agent/omnichannel/automation/tu_dong.py`, `agent/api/operations/tu_dong_api.py`, `agent/api/omnichannel/tra_loi_nhanh.py`, `agent/omnichannel/automation/tin_tu_dong.py`, `agent/api/operations/tin_tu_dong_api.py`, `agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `agent/migrations/versions/0088_hoan_thien_tin_nhan_tu_dong.sql`, `dashboard/src/cai-dat/15-tu-dong.js`, `dashboard/src/cai-dat/15b-tin-tu-dong.js`
+- Mã: `agent/api/omnichannel/tra_loi_nhanh.py`, `agent/omnichannel/automation/tin_tu_dong.py`, `agent/api/operations/tin_tu_dong_api.py`, `agent/migrations/versions/0078_tin_nhan_tu_dong.sql`, `agent/migrations/versions/0088_hoan_thien_tin_nhan_tu_dong.sql`, `dashboard/src/cai-dat/15b-tin-tu-dong.js`
 - API (quyền đọc từ route thật):
-    - `GET /api/tu-dong` — `dinh_tuyen.doc`
-    - `POST /api/tu-dong` — `dinh_tuyen.sua`
-    - `PUT /api/tu-dong/{quy_tac_id}` — `dinh_tuyen.sua`
-    - `GET /api/tu-dong/lan-chay` — `dinh_tuyen.doc`
-    - `GET /api/tra-loi-nhanh` — `hoi_thoai.tra_loi`
+    - `GET /api/tra-loi-nhanh` — `hoi_thoai.tra_loi` + `tra_loi_nhanh.sua`
     - `POST /api/tra-loi-nhanh` — `tra_loi_nhanh.sua`
     - `GET /api/tin-tu-dong` — `dinh_tuyen.doc`
     - `POST /api/tin-tu-dong` — `dinh_tuyen.sua`
     - `PUT /api/tin-tu-dong/{tin_id}` — `dinh_tuyen.sua`
     - `PATCH /api/tin-tu-dong/{tin_id}/bat` — `dinh_tuyen.sua`
     - `GET /api/tin-tu-dong/lan-gui` — `dinh_tuyen.doc`
-- Giao diện: tab `cc-tin-tu-dong`, tab `cc-tu-dong`
+- Giao diện: tab `cc-tin-tu-dong`
+
+**Lệch so với bảng / ghi chú**
+
+- Bảng lịch sử `quy_tac_tu_dong` và `quy_tac_lan_chay` giữ nguyên trong CSDL (dữ liệu và checksum migration đã chốt) nhưng đã gỡ toàn bộ UI/API/runtime Quy tắc tự động.
 
 ## Mục 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI
 
@@ -485,10 +481,9 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 14.6 | Chuông cho việc chưa giao, bị huỷ, quá hạn (báo một lần, báo lại khi đổi hạn) | Đạt | `test_he_thong_giao_viec::test_qua_han_bao_mot_lan_va_bao_lai_khi_doi_han`<br>`test_he_thong_giao_viec::test_huy_viec_bao_nguoi_dang_lam`<br>`test_he_thong_giao_viec::test_chuong_cong_viec_mo_chi_tiet_viec` |
 | 14.7 | Tổng quan ca trực theo phạm vi: ai trong ca, hội thoại chưa ai nhận, cảnh báo SLA; nhân viên thường không thấy tải của đồng nghiệp | Đạt | `test_he_thong_giao_viec::test_tong_quan_dem_theo_pham_vi_va_nguoi_trong_ca`<br>`test_he_thong_giao_viec::test_tong_quan_nhan_vien_thuong_khong_thay_tai_dong_nghiep` |
 | 14.8 | Lịch ca trực và lịch nghỉ; bộ định tuyến chỉ giao cho người đang trong ca | Đạt | `test_lich_ca::test_bo_dinh_tuyen_bo_qua_nguoi_het_ca`<br>`test_lich_ca::test_lich_nghi_thang_ca_truc`<br>`test_lich_ca::test_bo_dinh_tuyen_khong_giao_cho_nguoi_bi_khoa` |
-| 14.9 | Quy tắc tự động tạo việc có tuỳ chọn tự phân công | Đạt | `test_he_thong_giao_viec::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la` |
-| 14.10 (bảng 14.3) | AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không tạo thêm; tối đa 3 việc mở; việc kiểu "trả lời khách" bị từ chối (14.2); Resolve không đóng hộ, huỷ đơn không ghi đè | Đạt | `test_ai_tao_viec_van_don_csdl::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung`<br>`test_ai_tao_viec_van_don_csdl::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi`<br>`test_ai_tao_viec_van_don_csdl::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho`<br>`test_ai_tao_viec_van_don::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra` |
+| 14.9 (bảng 14.3) | AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không tạo thêm; tối đa 3 việc mở; việc kiểu "trả lời khách" bị từ chối (14.2); Resolve không đóng hộ, huỷ đơn không ghi đè | Đạt | `test_ai_tao_viec_van_don_csdl::test_tu_dong_tao_viec_chua_phan_cong_va_chong_trung`<br>`test_ai_tao_viec_van_don_csdl::test_toi_da_ba_viec_ai_mo_va_viec_tra_loi_khach_bi_tu_choi`<br>`test_ai_tao_viec_van_don_csdl::test_viec_ai_khong_bi_huy_don_ghi_de_khong_bi_resolve_dong_ho`<br>`test_ai_tao_viec_van_don::test_viec_tra_loi_khach_tra_hinh_bi_nhan_ra` |
 
-Test canh nêu tên: **27**; các tệp test ấy (5 tệp) có tổng **106** hàm test.
+Test canh nêu tên: **26**; các tệp test ấy (5 tệp) có tổng **105** hàm test.
 
 **Nơi hiện thực**
 
@@ -677,7 +672,7 @@ Nghiệm thu trên app đầy đủ + Postgres thật: kịch bản 7 — Phân 
 | 19.5 | API chỉ trả thông báo của chính người đăng nhập; đánh dấu đã đọc không làm xong việc gì | Đạt | `test_thong_bao_noi_bo::test_api_chi_thay_cua_minh_doc_khong_lam_xong_viec_gi`<br>`test_thong_bao_noi_bo::test_api_doi_dang_nhap`<br>`test_thong_bao_noi_bo::test_moi_duong_thong_bao_duoc_khai_mien_tru_tung_cai` |
 | 19.6 | Sinh thông báo hỏng không bao giờ làm hỏng lượt trả lời khách, nhưng ghi lỗi | Đạt | `test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
 
-Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **61** hàm test.
+Test canh nêu tên: **17**; các tệp test ấy (2 tệp) có tổng **60** hàm test.
 
 **Loại thông báo đọc từ `agent/operations/thong_bao_noi_bo.py`** (12): Được giao hội thoại, AI chuyển giao, Cần duyệt, Được giao việc, SLA sắp trễ, SLA đã trễ, Việc chưa phân công, Việc bị hủy, Việc quá hạn, Kênh cần xác thực lại, Tin nhắn gửi thất bại, Được giao khách hàng.
 
@@ -765,7 +760,7 @@ Test canh nêu tên: **6**; các tệp test ấy (1 tệp) có tổng **9** hàm
 
 Số liệu đếm từ mã lúc sinh:
 
-- Route `/api` và `/tich-hop` trên app thật: **401** — **385** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
+- Route `/api` và `/tich-hop` trên app thật: **395** — **379** khai quyền bằng `can_quyen`, **16** nằm trong `MIEN_TRU` có lý do; còn lại **0** (phải bằng 0, nếu không máy chủ không khởi động).
 - Outbox thử tối đa **8** lần (mặc định cột `max_attempts`, migration 0002) rồi vào dead-letter và kêu người.
 - Migration SQL đã chốt checksum: **84** tệp.
 - Hạn lưu hội thoại mặc định: **180 ngày**; media khách gửi: **180 ngày**.
@@ -791,7 +786,7 @@ Số liệu đếm từ mã lúc sinh:
 | Worker và nhịp tim | Worker ghi heartbeat; `san_sang` chặn khi có hàng chờ mà worker không đập; tách vai api / worker | Đạt | `test_outbox::test_postgres_worker_heartbeat_upsert_theo_ten_worker`<br>`test_san_sang::test_outbox_co_queue_ma_worker_khong_heartbeat_thi_chan`<br>`test_tach_worker::test_vai_worker_chay_vong_nen` |
 | Canh gác | Canh gác trong app báo khi trạng thái ĐỔI (không báo mỗi lần kiểm); người canh ngoài (task Windows 5 phút) tự dựng lại app/sidecar, tối đa ba lần mỗi giờ | Đạt | `test_canh_gac::test_bao_khi_doi_trang_thai_khong_bao_moi_lan_kiem`<br>`test_canh_gac::test_vong_canh_gac_khong_bao_gio_chet`<br>`test_canh_gac_ngoai::test_hong_lan_hai_lien_tiep_thi_dung_lai`<br>`test_canh_gac_ngoai::test_toi_da_ba_lan_moi_gio_roi_bo_cuoc`<br>`agent/canh_gac.py`<br>`scripts/maintenance/canh_gac_ngoai.py` |
 | Sao lưu | Mã hoá khi có mật khẩu; không chép bản chưa mã hoá ra ngoài máy; thử phục hồi thật; gồm tệp (sản phẩm, uploads, media) | Đạt | `test_sao_luu_ma_hoa::test_co_mat_khau_thi_khong_con_ban_thuong`<br>`test_sao_luu_ma_hoa::test_chep_ra_ngoai_chi_ban_ma_hoa`<br>`test_sao_luu_ma_hoa::test_khong_mat_khau_thi_noi_ro_la_chua_ma_hoa`<br>`test_sao_luu_thu_phuc_hoi::test_thieu_bang_so_voi_csdl_that_thi_hong`<br>`test_sao_luu_tep::test_goi_ca_products_va_uploads`<br>`scripts/maintenance/sao_luu.py` |
-| Lỗi phụ không làm chết luồng tin | Quy tắc tự động, chuông thông báo hỏng thì ghi lỗi, không ném vào lượt trả lời | Đạt | `test_tu_dong::test_csdl_hong_khong_nem`<br>`test_tu_dong::test_mot_quy_tac_hong_khong_chan_quy_tac_sau`<br>`test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
+| Lỗi phụ không làm chết luồng tin | Tin nhắn tự động, chuông thông báo hỏng thì ghi lỗi, không ném vào lượt trả lời | Đạt | `test_tin_tu_dong::test_csdl_hong_khong_nem`<br>`test_thong_bao_noi_bo::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai` |
 
 ## Hiệu năng
 
@@ -834,31 +829,31 @@ Số liệu đếm từ mã lúc sinh:
 
 ## Số test theo vùng
 
-Toàn repo: **530+** tệp test, **5700+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
+Toàn repo: **530+** tệp test, **5600+** hàm test (đếm `def test_` bằng `ast`, làm tròn xuống để bảng không cũ mỗi lần thêm một test ở chỗ không liên quan; một hàm `parametrize` sinh nhiều ca, nên số ca pytest chạy lớn hơn).
 
 | Mục | Tệp test canh | Hàm test trong các tệp ấy |
 |---|---|---|
 | 1. Nút "← Quay lại" ở màn hai lớp (xác thực hai bước) | 2 | 33 |
 | 2. Dòng "Thời gian · Người gửi · Trạng thái" dưới mỗi tin | 5 | 50 |
-| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 38 |
-| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 102 |
+| 3. Nhãn động cho khách hàng và hội thoại, danh mục chung | 2 | 37 |
+| 4. Tái cấu trúc menu: 6 menu chính + "Cài đặt & Quản trị", chuông thông báo | 4 | 101 |
 | 5. Cấu hình AI Agent: 5 tab, bật/tắt AI, chế độ chung mọi kênh | 9 | 139 |
 | 6. Thanh thông tin hội thoại gọn; ghi chú nội bộ trong ô soạn tin | 3 | 29 |
-| 7. Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI | 6 | 94 |
+| 7. Tin nhắn tự động & Mẫu trả lời nhanh (BA-AI-06): ưu tiên, chống trùng với AI | 3 | 50 |
 | 8. Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, thông báo minh bạch AI | 5 | 143 |
 | 9. Phân biệt hội thoại nhóm và cá nhân | 4 | 61 |
 | 10. Media khách gửi | 1 | 38 |
 | 12. Phân quyền RBAC theo chức năng | 4 | 54 |
 | 13. Vai trò động và quản lý nhân viên | 3 | 55 |
-| 14. Phân công công việc | 5 | 106 |
+| 14. Phân công công việc | 5 | 105 |
 | 15. SLA | 3 | 71 |
 | 16. Gợi ý có căn cứ và "Xem căn cứ" | 4 | 63 |
 | 17. Ba cấp ủy quyền hành động của AI | 4 | 77 |
 | 18. Trách nhiệm giải trình của AI | 3 | 36 |
-| 19. Thông báo nội bộ (chuông) | 2 | 61 |
+| 19. Thông báo nội bộ (chuông) | 2 | 60 |
 | 20. Kênh theo kiến trúc plugin | 5 | 48 |
 | 21. Bảng yêu cầu chức năng và phi chức năng | 1 | 9 |
-| Phi chức năng (Phần B) | 40 | 706 |
+| Phi chức năng (Phần B) | 40 | 710 |
 
 ## Tài liệu sinh ra và test canh tài liệu cũ
 

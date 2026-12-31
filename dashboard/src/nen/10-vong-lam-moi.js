@@ -53,7 +53,6 @@ async function refresh() {
     if (tabDangHien("cc-nhan")) {
       if (coQuyen("khach.doc") || $("#truong-ds")) await loadTruongKhach();
     }
-    if (dangMo("cc-tu-dong")) { await loadMauNhanh(); await loadQuyTac(); }
     if (tabDangHien("cc-ket-noi") && coQuyen("kenh.doc")) {
       if (coQuyen("agent.doc")) await loadHoSoAgent();
       await loadSucKhoeKenh(); await loadKetNoi();

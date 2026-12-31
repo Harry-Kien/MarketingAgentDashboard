@@ -2,7 +2,7 @@
 
 <!-- SINH TỰ ĐỘNG bởi scripts/reporting/sinh_nghiem_thu.py — đừng sửa tay. -->
 
-Chạy lúc 2026-12-26 07:10 UTC trên commit `3533e59`. **22/22 kịch bản đạt.**
+Chạy lúc 2026-12-31 11:40 UTC trên commit `abb4750 + thay đổi chưa commit`. **22/22 kịch bản đạt.**
 
 Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + lifespan) và Postgres thật, không kho giả, không gọi model. Các bước dưới đây là docstring của chính test — bảng không mô tả luồng nào khác luồng đã kiểm.
 
@@ -20,7 +20,7 @@ Mỗi kịch bản chạy trên `agent.main.app` đầy đủ (middleware + life
 | 10 | Gộp khách trùng | đạt |
 | 11 | Đếm dữ liệu sẽ xoá, có người thứ hai duyệt | đạt |
 | 12 | Giao khách hàng loạt từ danh sách | đạt |
-| 13 | Quy tắc tự động: khi khách nhắn → nếu … → thì … | đạt |
+| 13 | BA-AI-06 — Tin nhắn tự động, Mẫu trả lời nhanh & gỡ Quy tắc tự động | đạt |
 | 14 | Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca | đạt |
 | 15 | Sổ yêu cầu của khách (Luật BVDLCN 91/2025, NĐ 356/2025 Điều 5) | đạt |
 | 16 | "Gặp nhân viên" — lời hứa trong câu thông báo AI được giữ bằng mã | đạt |
@@ -153,16 +153,16 @@ Kết quả: **đạt** · `test_12_giao_nhieu_khach_mot_luot_va_thu_hoi`
 4. Giao cho người đã KHOÁ -> 422, không khách nào đổi chủ (một giao dịch).
 5. Thu hồi hàng loạt (không chọn ai) -> cả ba về của chung.
 
-## 13. Quy tắc tự động: khi khách nhắn → nếu … → thì …
+## 13. BA-AI-06 — Tin nhắn tự động, Mẫu trả lời nhanh & gỡ Quy tắc tự động
 
-Kết quả: **đạt** · `test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi`
+Kết quả: **đạt** · `test_13_tin_nhan_tu_dong_va_mau_tra_loi_nhanh`
 
-1. Quản trị tạo mẫu /doitra và nhãn hội thoại «đổi trả»; quy tắc GỬI MẪU bị từ chối lúc lưu (422) — gửi tin tự động thuộc màn «Tin nhắn tự động».
-2. Tạo quy tắc «có từ đổi trả → gắn nhãn hội thoại, chuyển người».
-3. Kênh BẬT agent; khách nhắn "em muốn DOI TRA" (không dấu) → khớp, agent không chạy.
-4. Hội thoại chuyển người, có nhãn "đổi trả", MỘT thông báo chuyển giao (không sinh việc), khách nhận MỘT câu báo chuyển người, không có mẫu nào.
-5. Nhật ký lần chạy ghi "đã làm"; khách nhắn tiếp không sinh câu báo thứ hai.
-6. Nhân viên XEM được quy tắc nhưng không sửa được — thiếu quyền sửa định tuyến (403).
+1. API Quy tắc tự động (`/api/tu-dong`) đã gỡ (404). Mẫu trả lời nhanh `/doitra` tạo được (201), cụm cấm quảng cáo bị chặn (422), nhân viên đọc được (200) nhưng không tạo được (403).
+2. Quản trị tạo tin nhắn tự động loại `tu_khoa` khớp "đổi trả" và chèn một quy tắc lịch sử trong `quy_tac_tu_dong`.
+3. Tắt AI Agent toàn cục; khách web nhắn "em muốn DOI TRA hàng ạ" → gửi đúng MỘT tin tự động qua outbox, quy tắc lịch sử KHÔNG kích hoạt (không gắn nhãn, không tạo việc, không có dòng `quy_tac_lan_chay`).
+4. Khách nhắn câu thứ hai chứa "đổi trả" trong cùng hội thoại → không gửi trùng tin tự động.
+5. Bật lại AI Agent toàn cục → danh sách tin tự động báo `ai_dang_bat=True` nhưng vẫn giữ cờ `bat=True`; khách mới nhắn "đổi trả" không nhận tin tự động.
+6. Nhân viên xem được cấu hình tin tự động (200) nhưng không tạo được (403).
 
 ## 14. Lịch ca trực: bộ định tuyến chỉ giao cho người đang trong ca
 

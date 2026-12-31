@@ -99,13 +99,12 @@ def test_ai_duoc_tao_the_khi_gan(monkeypatch):
 
 # ------------------------------------------------------------------ API (Postgres thật)
 
-def test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung(csdl_kiem_thu):
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT, "dinh_tuyen.doc", "dinh_tuyen.sua"))) as k:
+def test_xep_thu_tu_quyen_nhat_ky_va_id_khong_doi(csdl_kiem_thu):
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT))) as k:
+        h = _dung(csdl_kiem_thu)
         a, b, c = (_tao(k, "hoi_thoai", t) for t in ("A", "B", "C"))
         khach = _tao(k, "khach", "VIP")
-        qt = k.post("/api/tu-dong", json={"ten": "q", "dieu_kien": {"nhan_hoi_thoai_co": [b]},
-                                          "hanh_dong": [{"loai": "gan_nhan_hoi_thoai", "nhan_id": c}]})
-        assert qt.status_code == 201, qt.text
+        assert k.post(f"/api/inbox/conversations/{h['ca']}/nhan", json={"nhan_id": b}).status_code == 201
 
         r = k.patch("/api/nhan/thu-tu", json={"loai": "hoi_thoai", "ids": [c, a, b]})
         assert r.status_code == 200, r.text
@@ -113,10 +112,9 @@ def test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung(csdl_kiem_thu):
         assert [x["ten"] for x in k.get("/api/nhan/hoi-thoai").json()["nhan"]] == ["C", "A", "B"]
         # Bộ lọc hộp thư theo cùng thứ tự.
         assert [x["ten"] for x in k.get("/api/inbox/nhan").json()["nhan"]] == ["C", "A", "B"]
-        # id không đổi: quy tắc vẫn trỏ đúng thẻ.
-        q = k.get("/api/tu-dong").json()
-        ds = q["quy_tac"] if isinstance(q, dict) else q
-        assert ds[0]["dieu_kien"] == {"nhan_hoi_thoai_co": [b]}
+        # id không đổi: hội thoại đã gắn thẻ vẫn trỏ đúng thẻ B.
+        ct = k.get(f"/api/inbox/conversations/{h['ca']}").json()
+        assert [(x["id"], x["ten"]) for x in ct["nhan_chi_tiet"]] == [(b, "B")]
 
         # Danh sách cũ (thiếu thẻ) -> 409; lặp -> 422; lẫn thẻ loại khác -> 409.
         assert k.patch("/api/nhan/thu-tu", json={"loai": "hoi_thoai", "ids": [a, b]}).status_code == 409

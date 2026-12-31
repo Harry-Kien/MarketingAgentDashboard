@@ -167,20 +167,6 @@ def test_loai_lich_su_trong_ma_khop_check_cua_migration():
     assert set(re.findall(r"'([a-z_]+)'", khoi)) == set(cv.LOAI_LICH_SU)
 
 
-def test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la():
-    from agent.omnichannel.automation import tu_dong
-
-    ra = tu_dong.kiem_hanh_dong([{"loai": "tao_viec", "tieu_de": "Gọi lại khách",
-                                  "giao_tu_dong": True}])
-    assert ra == [{"loai": "tao_viec", "tieu_de": "Gọi lại khách", "giao_tu_dong": True}]
-    # Không bật thì quy tắc lưu y như trước — quy tắc cũ đọc lại không đổi.
-    assert tu_dong.kiem_hanh_dong([{"loai": "tao_viec", "tieu_de": "Gọi lại"}]) == [
-        {"loai": "tao_viec", "tieu_de": "Gọi lại"}]
-    with pytest.raises(tu_dong.QuyTacHong):
-        tu_dong.kiem_hanh_dong([{"loai": "tao_viec", "tieu_de": "Gọi lại",
-                                 "giao_tu_dong": "co"}])
-
-
 def test_dat_ngu_canh_ngoai_giao_dich_thi_no():
     """Ngoài giao dịch biến phiên chết ngay — lịch sử ghi sai người mà không lỗi."""
     from agent.operations import cong_viec as cv

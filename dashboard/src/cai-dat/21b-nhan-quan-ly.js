@@ -50,7 +50,7 @@ async function _veQuanLyNhan(el, chiVe = false) {
       aria-selected="${QL.loai === loai}">${esc(LOAI_NHAN[loai].ten)}
       <b class="chip__dem">${d.nhan.filter((n) => n.loai === loai).length}</b></button>`;
   const dong = ds.map((n, i) => {
-    const dung = Number(n.so_khach || 0) + Number(n.so_hoi_thoai || 0) + Number(n.so_quy_tac || 0);
+    const dung = Number(n.so_khach || 0) + Number(n.so_hoi_thoai || 0);
     const dem = QL.loai === "khach" ? `${n.so_khach} khách`
       : `${n.so_hoi_thoai_mo} đang mở · ${n.so_hoi_thoai} tổng`;
     const ten = QL.sua === n.id
@@ -65,7 +65,7 @@ async function _veQuanLyNhan(el, chiVe = false) {
       ${sua ? `<span class="the-ql__keo" title="Kéo để xếp" aria-hidden="true">⋮⋮</span>` : ""}
       ${sua ? `<button type="button" class="bang-mau__o" data-ql-mau="${esc(n.id)}" style="--nhan-nen:${_mauNhan(n.mau)}"
           title="Đổi màu" aria-label="Đổi màu thẻ ${esc(n.ten)}" aria-expanded="${QL.mau === n.id}"></button>` : ""}
-      <span class="the-ql__than">${ten}<span class="the-ql__dem">${esc(dem)}${n.so_quy_tac ? ` · ${n.so_quy_tac} quy tắc` : ""}</span></span>
+      <span class="the-ql__than">${ten}<span class="the-ql__dem">${esc(dem)}</span></span>
       ${sua ? `<span class="the-ql__nut">
         <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ql-len="${esc(n.id)}" aria-label="Lên"${i ? "" : " disabled"}>↑</button>
         <button type="button" class="btn btn--sm btn--ghost btn--icon" data-ql-xuong="${esc(n.id)}" aria-label="Xuống"${i < ds.length - 1 ? "" : " disabled"}>↓</button>

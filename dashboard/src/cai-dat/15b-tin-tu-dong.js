@@ -1,18 +1,29 @@
-/* ---------------- Tin nhắn tự động (Cấu hình chung → tab "Tin nhắn tự động" — BA-AI-06) ----------------
+/* ---------------- Tin nhắn & Mẫu trả lời (Cấu hình chung → tab gộp BA-AI-06) ----------------
  *
- * Bốn loại tin tự động cố định: Chào mừng, Ngoài giờ làm việc, Vắng mặt, Từ khóa.
- * Máy chủ kiểm lại MỌI ràng buộc (`agent/omnichannel/automation/tin_tu_dong.py:chuan_hoa`).
+ * Một trang gồm hai khu vực dọc độc lập về API lẫn phân quyền:
+ *   1. Tin nhắn tự động  — GET/POST/PUT/PATCH/DELETE /api/tin-tu-dong (`dinh_tuyen.doc` / `dinh_tuyen.sua`)
+ *   2. Mẫu trả lời nhanh — GET/POST/PUT/DELETE /api/tra-loi-nhanh (`hoi_thoai.tra_loi` / `tra_loi_nhanh.sua`)
  *
- * Khi AI Agent toàn cục đang bật: toàn bộ tin nhắn tự động tạm ngừng hoạt động,
- * nhưng vẫn cho phép người có quyền `dinh_tuyen.sua` tạo/sửa/bật/tắt để chuẩn bị sẵn
- * cấu hình. Khi AI tắt, hệ thống tự khôi phục theo trạng thái đã lưu.
+ * Thiếu quyền một khu vực chỉ hiển thị thông báo ở đúng khu vực đó và KHÔNG gọi API
+ * của khu vực đó — tránh hoàn toàn lỗi 403 chéo quyền.
  *
- * Không khai báo lại `TEN_KENH` (đã có từ `15-tu-dong.js` trong cùng bundle).
  * Gắn bằng `GAN_TAB["cc-tin-tu-dong"]`, tải lại khi chuyển về tab (`tab:hien`). */
 window.GAN_TAB = window.GAN_TAB || {};
 GAN_TAB["cc-tin-tu-dong"] = (el) => moTinTuDong(el);
 
-const TTD_KENH_CHINH = [
+const TEN_KENH = {
+  facebook: "Facebook",
+  instagram: "Instagram",
+  whatsapp: "WhatsApp",
+  zalo_oa: "Zalo OA",
+  zalo_personal: "Zalo cá nhân",
+  webchat: "Webchat",
+  telegram: "Telegram",
+  chatwoot: "Qua kênh trung gian cũ (FB/IG/web)",
+  zalocrm: "Qua hệ thống Zalo cũ",
+  messenger: "Messenger (cũ)",
+};
+const KENH_CHINH = [
   "facebook",
   "instagram",
   "whatsapp",
@@ -21,7 +32,7 @@ const TTD_KENH_CHINH = [
   "webchat",
   "telegram",
 ];
-const TTD_THU_NGAN = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+const TEN_THU_NGAN = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 const TTD_MAC_DINH = {
   loai: [
@@ -71,6 +82,7 @@ const TTD_MAC_DINH = {
 const TTD = {
   el: null,
   du_lieu: null,
+  mau_ds: [],
   nhat_ky_loc: "",
 };
 
@@ -80,9 +92,11 @@ function _ttdCoQuyen(q) {
 
 function _ttdDocTin() { return _ttdCoQuyen("dinh_tuyen.doc"); }
 function _ttdSuaTin() { return _ttdCoQuyen("dinh_tuyen.sua"); }
+function _ttdDocMau() { return _ttdCoQuyen("hoi_thoai.tra_loi") || _ttdCoQuyen("tra_loi_nhanh.sua"); }
+function _ttdSuaMau() { return _ttdCoQuyen("tra_loi_nhanh.sua"); }
 
 function _ttdTenKenh(k) {
-  return (typeof TEN_KENH === "object" && TEN_KENH[k]) || k;
+  return TEN_KENH[k] || k;
 }
 
 function _ttdBangTen(ds) {
@@ -99,7 +113,7 @@ function _ttdMeta() {
     khung_gio_theo_loai: r.khung_gio_theo_loai || TTD_MAC_DINH.khung_gio_theo_loai,
     tan_suat: r.tan_suat || TTD_MAC_DINH.tan_suat,
     tan_suat_theo_loai: r.tan_suat_theo_loai || TTD_MAC_DINH.tan_suat_theo_loai,
-    kenh: r.kenh || TTD_KENH_CHINH,
+    kenh: r.kenh || KENH_CHINH,
   };
 }
 
@@ -119,7 +133,7 @@ function _ttdTomTatTin(t) {
     phan.push(tenDt[t.doi_tuong] || t.doi_tuong);
   }
   if (t.khung_gio === "tuy_chinh" && t.gio_bat_dau && t.gio_ket_thuc) {
-    const ngay = (t.ngay_trong_tuan || []).map((n) => TTD_THU_NGAN[n] || n).join(", ");
+    const ngay = (t.ngay_trong_tuan || []).map((n) => TEN_THU_NGAN[n] || n).join(", ");
     phan.push(`${t.gio_bat_dau}–${t.gio_ket_thuc}${ngay ? ` (${ngay})` : ""}`);
   } else if (t.khung_gio && t.khung_gio !== "moi_luc") {
     phan.push(tenKg[t.khung_gio] || t.khung_gio);
@@ -161,10 +175,12 @@ async function moTinTuDong(el) {
     el.dataset.ttdGan = "1";
     el.addEventListener("click", (ev) => _bamTrangTin(el, ev));
     el.addEventListener("change", (ev) => _doiCongTacTin(el, ev));
-    el.closest(".tabpanel")?.addEventListener("tab:hien", () => _taiKhuVucTinTuDong(el));
+    // Nghe `tab:hien` trên chính khung `.tab__gan` để bỏ qua lượt phát trùng
+    // lúc gắn lần đầu (`vuaGan` ở 01b-dieu-huong.js) mà vẫn nạp lại khi quay lại tab.
+    el.addEventListener("tab:hien", () => _taiCaHaiKhuVuc(el));
   }
   _dungKhungTrang(el);
-  await _taiKhuVucTinTuDong(el);
+  await _taiCaHaiKhuVuc(el);
 }
 
 function _dungKhungTrang(el) {
@@ -178,17 +194,33 @@ function _dungKhungTrang(el) {
       </div>
       <div id="ttdNoiDung"><p class="empty">Đang tải…</p></div>
     </section>
+    <section class="panel" id="mauNhanhKhuVuc" aria-label="Mẫu trả lời nhanh">
+      <div class="ttd-head">
+        <div class="ttd-head__trai">
+          <h2 class="ttd-head__tieu">Mẫu trả lời nhanh</h2>
+          <span class="panel__note">Gõ <b>/</b> + mã tắt trong ô nhắn tin hội thoại</span>
+        </div>
+        <div class="ttd-head__nut" id="mauNhanhHeadNut"></div>
+      </div>
+      <div id="mauNhanhNoiDung"><p class="empty">Đang tải…</p></div>
+    </section>
   </div>`;
 }
 
-async function _taiKhuVucTinTuDong(el) {
+async function _taiCaHaiKhuVuc(el) {
   if (!el || !$("#ttdKhuVuc", el)) _dungKhungTrang(el);
+  await Promise.all([_taiKhuVucTinTuDong(el), _taiKhuVucMauNhanh(el)]);
+}
+
+/* ---------------- Khu vực 1: Tin nhắn tự động ---------------- */
+
+async function _taiKhuVucTinTuDong(el) {
   const nutBox = $("#ttdHeadNut", el);
   const ndBox = $("#ttdNoiDung", el);
   if (!nutBox || !ndBox) return;
   if (!_ttdDocTin()) {
     nutBox.innerHTML = "";
-    ndBox.innerHTML = '<p class="empty">Tài khoản chưa có quyền xem cấu hình tin nhắn tự động.</p>';
+    ndBox.innerHTML = '<p class="empty">Bạn chưa có quyền xem Tin nhắn tự động.</p>';
     return;
   }
   const sua = _ttdSuaTin();
@@ -258,11 +290,64 @@ async function _taiKhuVucTinTuDong(el) {
   ndBox.innerHTML = _ttdBannerHtml(!!r.ai_dang_bat, r.trong_gio) + bang;
 }
 
+/* ---------------- Khu vực 2: Mẫu trả lời nhanh ---------------- */
+
+async function _taiKhuVucMauNhanh(el) {
+  const nutBox = $("#mauNhanhHeadNut", el);
+  const ndBox = $("#mauNhanhNoiDung", el);
+  if (!nutBox || !ndBox) return;
+  if (!_ttdDocMau()) {
+    nutBox.innerHTML = "";
+    ndBox.innerHTML = '<p class="empty">Bạn chưa có quyền xem Mẫu trả lời nhanh.</p>';
+    return;
+  }
+  const sua = _ttdSuaMau();
+  nutBox.innerHTML = sua
+    ? '<button type="button" class="btn btn--sm btn--primary" data-mau-tao>+ Thêm mẫu</button>'
+    : "";
+  let r;
+  try {
+    r = await api("/tra-loi-nhanh");
+  } catch (e) {
+    ndBox.innerHTML = `<p class="empty">Không tải được mẫu trả lời nhanh: ${esc(e.message)}</p>`;
+    return;
+  }
+  TTD.mau_ds = r.mau || [];
+  if (!TTD.mau_ds.length) {
+    ndBox.innerHTML = '<p class="empty">Chưa có mẫu trả lời nhanh nào.</p>';
+    return;
+  }
+  ndBox.innerHTML = `<div class="bang-cuon">
+    <table class="bang ttd-bang" id="mauNhanhDs" aria-label="Danh sách mẫu trả lời nhanh">
+      <thead>
+        <tr>
+          <th class="ttd-cot-ma">Mã tắt</th>
+          <th>Nội dung</th>
+          <th class="ttd-cot-thao-tac">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${TTD.mau_ds.map((m) => `<tr>
+          <td class="ttd-cot-ma"><code>/${esc(m.ma_tat)}</code></td>
+          <td class="ttd-noi-dung">${esc(m.noi_dung)}</td>
+          <td class="ttd-cot-thao-tac">
+            ${sua ? `<div class="ttd-hanh-dong">
+              <button type="button" class="btn btn--sm" data-mau-sua="${esc(m.id)}">Sửa</button>
+              <button type="button" class="btn btn--sm btn--halt" data-mau-xoa="${esc(m.id)}">Xóa</button>
+            </div>` : '<span class="ttd-phu">—</span>'}
+          </td>
+        </tr>`).join("")}
+      </tbody>
+    </table>
+  </div>`;
+}
+
 /* ---------------- Sự kiện trên trang ---------------- */
 
 async function _bamTrangTin(el, ev) {
   const b = ev.target.closest(
-    "[data-ttd-tao], [data-ttd-sua], [data-ttd-xoa], [data-ttd-mo-nhat-ky]"
+    "[data-ttd-tao], [data-ttd-sua], [data-ttd-xoa], [data-ttd-mo-nhat-ky], "
+    + "[data-mau-tao], [data-mau-sua], [data-mau-xoa]"
   );
   if (!b) return;
   if ("ttdMoNhatKy" in b.dataset) {
@@ -293,6 +378,32 @@ async function _bamTrangTin(el, ev) {
       toast("Đã xóa tin nhắn tự động.");
     } catch (e) { toast(e.message, true); }
     await _taiKhuVucTinTuDong(el);
+    return;
+  }
+  if ("mauTao" in b.dataset) {
+    _moModalMauNhanh(el, null);
+    return;
+  }
+  if (b.dataset.mauSua) {
+    const m = TTD.mau_ds.find((x) => x.id === b.dataset.mauSua);
+    if (m) _moModalMauNhanh(el, m);
+    return;
+  }
+  if (b.dataset.mauXoa) {
+    const m = TTD.mau_ds.find((x) => x.id === b.dataset.mauXoa);
+    if (!m) return;
+    const ok = await hoiHop({
+      tieu_de: `Xóa mẫu /${m.ma_tat}?`,
+      phu: "Nhân viên sẽ không còn dùng được mã tắt này trong khung nhắn tin.",
+      nut: "Xóa",
+      nguy_hiem: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/tra-loi-nhanh/${m.id}`, { method: "DELETE" });
+      toast("Đã xóa mẫu trả lời nhanh.");
+    } catch (e) { toast(e.message, true); }
+    await _taiKhuVucMauNhanh(el);
   }
 }
 
@@ -347,7 +458,7 @@ function _ganDongModal(overlay, id) {
 function _moModalTin(el, t) {
   _dongModalTheoId("ttdModal");
   const meta = _ttdMeta();
-  const kenhCo = [...new Set([...TTD_KENH_CHINH, ...((t && t.kenh) || [])])];
+  const kenhCo = [...new Set([...KENH_CHINH, ...((t && t.kenh) || [])])];
   const kenhDaChon = new Set((t && t.kenh) || []);
   const tatCaKenh = kenhDaChon.size === 0;
   const ngayChon = new Set(
@@ -445,7 +556,7 @@ function _moModalTin(el, t) {
         <div class="field">
           <span>Các ngày trong tuần</span>
           <div class="ttd-ngay-luoi">
-            ${TTD_THU_NGAN.map((ten, idx) => `<label class="ttd-ngay-nut">
+            ${TEN_THU_NGAN.map((ten, idx) => `<label class="ttd-ngay-nut">
               <input type="checkbox" name="ngay_trong_tuan" value="${idx}" ${ngayChon.has(idx) ? "checked" : ""}>
               <span>${ten}</span>
             </label>`).join("")}
@@ -555,6 +666,7 @@ function _moModalTin(el, t) {
     $("#ttdBatChu", overlay).textContent = form.elements.bat.checked ? "Đang bật" : "Đang tắt";
   });
 
+  // Ràng buộc checkbox "Tất cả kênh" và các kênh lẻ.
   const kenhLuoi = $("#ttdKenhLuoi", overlay);
   const cbTatCa = $("[data-ttd-tat-ca-kenh]", overlay);
   kenhLuoi.addEventListener("change", (ev) => {
@@ -721,4 +833,72 @@ async function _taiNhatKyTrongModal(overlay) {
       </tbody>
     </table>
   </div>`;
+}
+
+/* ---------------- Modal Thêm / Sửa Mẫu trả lời nhanh ---------------- */
+
+function _moModalMauNhanh(el, m) {
+  _dongModalTheoId("mauNhanhModal");
+  const overlay = document.createElement("div");
+  overlay.id = "mauNhanhModal";
+  overlay.className = "cong cong--hop";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "mauNhanhModalTieu");
+  overlay.innerHTML = `<form class="cong__form ttd-modal ttd-modal--gon" id="mauNhanhModalForm" novalidate>
+    <div class="ttd-modal__dau">
+      <h2 class="cong__ten" id="mauNhanhModalTieu">${m ? `Chỉnh sửa mẫu /${esc(m.ma_tat)}` : "Thêm mẫu trả lời nhanh"}</h2>
+      <button type="button" class="btn btn--sm btn--ghost" data-ttd-modal-dong aria-label="Đóng hộp thoại">✕</button>
+    </div>
+    <div class="ttd-modal__than">
+      <label class="field">
+        <span>Mã tắt <em class="hint">chữ thường không dấu, số, gạch ngang hoặc gạch dưới</em></span>
+        <div class="ttd-ma-nhap">
+          <span class="ttd-ma-nhap__tien-to" aria-hidden="true">/</span>
+          <input name="ma_tat" maxlength="32" pattern="[a-z0-9_\\-]{1,32}" required
+            autocomplete="off" value="${esc(m ? m.ma_tat : "")}" placeholder="ship">
+        </div>
+      </label>
+      <label class="field">
+        <span>Nội dung <em class="hint">hệ thống chặn cụm cấm quảng cáo mỹ phẩm</em></span>
+        <textarea name="noi_dung" rows="4" maxlength="2000" required
+          placeholder="Dạ shop giao toàn quốc, phí ship 30.000đ ạ.">${esc(m ? m.noi_dung : "")}</textarea>
+      </label>
+      <p class="cong__loi" id="mauNhanhModalLoi" role="alert"></p>
+    </div>
+    <div class="ttd-modal__chan">
+      <button type="button" class="btn btn--sm" data-ttd-modal-dong>Hủy</button>
+      <button type="submit" class="btn btn--sm btn--primary" id="mauNhanhLuuNut">Lưu mẫu</button>
+    </div>
+  </form>`;
+
+  document.body.appendChild(overlay);
+  _ganDongModal(overlay, "mauNhanhModal");
+
+  const form = $("#mauNhanhModalForm", overlay);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const loiEl = $("#mauNhanhModalLoi", overlay);
+    loiEl.textContent = "";
+    const ma = form.elements.ma_tat.value.trim().toLowerCase();
+    const nd = form.elements.noi_dung.value.trim();
+    if (!ma) { loiEl.textContent = "Vui lòng nhập mã tắt."; return; }
+    if (!nd) { loiEl.textContent = "Vui lòng nhập nội dung mẫu."; return; }
+    const nut = $("#mauNhanhLuuNut", overlay);
+    nut.disabled = true;
+    try {
+      await api(m ? `/tra-loi-nhanh/${m.id}` : "/tra-loi-nhanh", {
+        method: m ? "PUT" : "POST",
+        body: JSON.stringify({ ma_tat: ma, noi_dung: nd }),
+      });
+      _dongModalTheoId("mauNhanhModal");
+      toast(m ? "Đã cập nhật mẫu trả lời nhanh." : "Đã thêm mẫu trả lời nhanh.");
+      await _taiKhuVucMauNhanh(el);
+    } catch (e) {
+      loiEl.textContent = e.message;
+      nut.disabled = false;
+    }
+  });
+
+  setTimeout(() => form.elements.ma_tat.focus(), 0);
 }

@@ -27,7 +27,7 @@ from agent.ai_agent import agent_bat, agent_ho_so, anh_khach, tu_nhien
 from agent.ai_agent.observability import dau_vet_ai, luot_ai
 from agent.operations import thong_bao_noi_bo
 from agent.omnichannel.handover import giai_quyet
-from agent.omnichannel.automation import thong_bao_ai, tin_tu_dong, tu_dong
+from agent.omnichannel.automation import thong_bao_ai, tin_tu_dong
 from agent.omnichannel.inbox.inbox_service import InboxIngestResult, InboxService, PostgresInboxRepository
 from agent.omnichannel.outbox.outbound_service import OutboundBlocked, OutboundService, PostgresOutboundRepository, QueuedOutbound
 from agent.omnichannel.handover.bao_chuyen_nguoi import (  # noqa: F401 -- tên cũ, nơi gọi và test vẫn dùng
@@ -238,7 +238,7 @@ async def _chuyen_nguoi_vi_khach_doi(doi_ngay: bool, cid: uuid.UUID, msg: Inboun
 
 
 async def _chuyen_nguoi_vi_chi_co_anh(
-    cid: uuid.UUID, msg: InboundMessage, tu_dong_kq: tu_dong.KetQua,
+    cid: uuid.UUID, msg: InboundMessage,
 ) -> None:
     """Ảnh không kèm chữ: chuyển người, không để model đoán bệnh da qua ảnh."""
     await db.execute(
@@ -254,9 +254,7 @@ async def _chuyen_nguoi_vi_chi_co_anh(
     await thong_bao_noi_bo.bao_ai_chuyen_giao(
         cid, ly_do="Khách gửi ảnh không kèm chữ — agent không đoán.")
     with suppress(Exception):
-        # Quy tắc vừa gửi mẫu cho chính tin này thì khách đã có một câu
-        # — câu báo chuyển người thứ hai là thừa (tu_dong.py, chính sách a).
-        await adapter_bao_nguoi(msg, cid, bao_khach=not tu_dong_kq.da_gui_khach)
+        await adapter_bao_nguoi(msg, cid)
 
 
 async def _doc_anh_khach(msg: InboundMessage, cid: uuid.UUID) -> tuple[str, list[dict]]:
@@ -657,31 +655,21 @@ async def handle_inbound(msg: InboundMessage) -> None:
         if await giai_quyet.mo_lai_neu_da_giai_quyet(cid):
             conv["status"], conv["mode"] = "auto", "auto"
 
-    # QUY TẮC TỰ ĐỘNG của cửa hàng (agent/omnichannel/automation/tu_dong.py) — chạy
-    # TRƯỚC agent: quy tắc "chuyển người" phải chặn được agent ngay ở tin
-    # này, không phải từ tin sau. Quy tắc không còn gửi tin (BA-AI-06) — chỉ
-    # gắn nhãn, tạo việc, chuyển người. Hỏng thì tự ghi nhật ký, không chặn.
-    tu_dong_kq = await tu_dong.chay_tin_khach(msg, cid)
     # Agent có được trả lời hội thoại này không — ba nấc: công tắc toàn cục,
     # bật/tắt theo TÀI KHOẢN KÊNH, và người đã tiếp quản hội thoại. Hỏi MỘT
-    # lần: tin tự động ngay dưới nhường AI theo đúng câu trả lời này.
-    cho_phep = (agent_bat.KetQua(False, "quy tắc tự động đã chuyển người")
-                if tu_dong_kq.dung_agent
-                else await agent_bat.agent_duoc_tra_loi(msg.account_id, conv))
+    # lần để cả nhánh tin tự động lẫn nhánh AI dùng cùng kết quả.
+    cho_phep = await agent_bat.agent_duoc_tra_loi(msg.account_id, conv)
     doi_ngay = thong_bao_ai.khach_doi_gap_nguoi(msg.text or "")
     doi_gap = cho_phep.duoc and (doi_ngay or await thong_bao_ai.da_doi_gap_nguoi(cid))
     anh_khong_chu = bool(msg.attachments) and not msg.text.strip()
     # TIN NHẮN TỰ ĐỘNG (agent/omnichannel/automation/tin_tu_dong.py) — CHỖ GỌI DUY NHẤT.
-    # Sau quy tắc (câu báo chuyển người của quy tắc thắng), sau khi biết AI
-    # có bật hay không (AI toàn cục bật → tạm ngừng toàn bộ tin tự động).
-    # Khách đòi gặp người / gửi ảnh không chữ thì nhường câu báo chuyển người.
+    # Khi AI Agent toàn cục bật → tạm ngừng toàn bộ tin tự động.
+    # Khách đòi gặp người / gửi ảnh không chữ thì nhường câu báo chuyển người bắt buộc.
     sap_chuyen = doi_gap or (cho_phep.duoc and anh_khong_chu)
     await tin_tu_dong.chay_tin_khach(
         msg, cid, ai_phu_trach=cho_phep.duoc and not sap_chuyen,
-        cau_bao_chuyen_nguoi=tu_dong_kq.da_gui_khach or sap_chuyen,
+        cau_bao_chuyen_nguoi=sap_chuyen,
         tin_khach_id=getattr(ingested, "message_id", None))
-    if tu_dong_kq.dung_agent:
-        return
 
     # TẮT KHÔNG PHẢI LÀ IM. Hội thoại chuyển sang người VÀ báo nhân viên
     # (thông báo nội bộ + tin báo ngoài). Bỏ vế thứ hai thì "agent là tuỳ
@@ -711,7 +699,7 @@ async def handle_inbound(msg: InboundMessage) -> None:
     # Ảnh CÓ kèm chữ thì đi đường thường: câu chữ cho agent đủ căn cứ để
     # biết mình có đủ thẩm quyền hay không, và các lớp lưới cũ vẫn chạy.
     if anh_khong_chu:
-        await _chuyen_nguoi_vi_chi_co_anh(cid, msg, tu_dong_kq)
+        await _chuyen_nguoi_vi_chi_co_anh(cid, msg)
         return
 
     # TỪ ĐÂY LÀ MỘT LƯỢT AI: mọi dòng nhật ký bên dưới — tra tài liệu, gọi

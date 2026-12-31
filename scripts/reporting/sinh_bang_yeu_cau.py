@@ -713,9 +713,8 @@ MUC: tuple[Muc, ...] = (
                ("tests/integration/operations/test_nhan_dong.py::test_migration_chuyen_du_lieu_cu",
                 "tests/integration/operations/test_nhan_dong.py::test_khong_ma_nao_con_ghi_bang_chu_tu_do_cu",
                 "tests/integration/operations/test_nhan_dong.py::test_khong_con_o_go_nhan_chu_tu_do")),
-        YeuCau("Quy tắc tự động tách điều kiện/hành động theo nhãn khách và nhãn hội thoại (theo id)",
-               DAT, ("tests/integration/operations/test_nhan_dong.py::test_quy_tac_tach_nhan_khach_va_nhan_hoi_thoai",
-                     "tests/integration/operations/test_nhan_dong.py::test_bieu_mau_quy_tac_tach_hai_loai_nhan")),
+        YeuCau("Dòng quy tắc lịch sử trong CSDL không chặn ngừng hoặc xoá thẻ phân loại",
+               DAT, ("tests/integration/operations/test_nhan_dong.py::test_quy_tac_lich_su_khong_chan_xoa_hoac_ngung_nhan",)),
         YeuCau("Gộp khách gộp nhãn (hoàn tác gỡ đúng phần đã chép); PDPD tra cứu kể tên nhãn và "
                "xoá liên kết", DAT,
                ("tests/integration/operations/test_nhan_dong.py::test_gop_khach_gop_nhan_va_hoan_tac_go_dung_phan_chep",
@@ -730,14 +729,14 @@ MUC: tuple[Muc, ...] = (
         YeuCau("Lọc «Phân loại ▾» theo thẻ hội thoại và thẻ khách, số đếm trong phạm vi kênh; "
                "xếp thứ tự thẻ (id không đổi); bộ thẻ gợi ý không trùng tên; ba tuỳ chọn cấu hình",
                DAT, ("tests/integration/operations/test_nhan_kieu_zalo.py::test_dem_cua_bo_loc_theo_pham_vi_kenh_va_dang_mo",
-                     "tests/integration/operations/test_nhan_kieu_zalo.py::test_xep_thu_tu_quyen_nhat_ky_va_quy_tac_van_tro_dung",
+                     "tests/integration/operations/test_nhan_kieu_zalo.py::test_xep_thu_tu_quyen_nhat_ky_va_id_khong_doi",
                      "tests/integration/operations/test_nhan_kieu_zalo.py::test_bo_goi_y_bam_lai_vo_hai_va_khong_trung_ten",
                      "tests/integration/operations/test_nhan_kieu_zalo.py::test_gioi_han_the_tren_mot_hoi_thoai",
                      "tests/integration/operations/test_nhan_kieu_zalo.py::test_the_khach_tren_danh_sach_theo_cong_tac_va_quyen")),
     ),
         ma=("agent/operations/nhan.py", "agent/api/operations/nhan.py", "agent/api/omnichannel/hoi_thoai_nhan.py",
             "agent/migrations/versions/0056_danh_muc_nhan.sql", "dashboard/src/cai-dat/21-nhan.js",
-            "dashboard/src/cai-dat/21a-nhan-loc.js", "dashboard/src/cai-dat/21b-nhan-quan-ly.js"),
+            "dashboard/src/cai-dat/21b-nhan-quan-ly.js"),
         api=("GET /api/nhan", "POST /api/nhan", "PUT /api/nhan/{nhan_id}",
              "POST /api/nhan/{nhan_id}/ngung", "GET /api/nhan/hoi-thoai", "GET /api/nhan/khach",
              "PATCH /api/nhan/thu-tu", "POST /api/nhan/bo-goi-y",
@@ -880,11 +879,13 @@ MUC: tuple[Muc, ...] = (
              "POST /api/inbox/conversations/{conversation_id}/mo-lai"),
         giao_dien=("view:hoithoai",),
     ),
-    Muc(7, "Mẫu trả lời và quy tắc tự động: ưu tiên, xung đột, chống trùng với AI", (
-        YeuCau("Mẫu trả lời nhanh: tạo/tìm/sửa/xoá, mã tắt; nhân viên dùng được, không sửa được",
+    Muc(7, "Tin nhắn tự động & Mẫu trả lời nhanh (BA-AI-06): ưu tiên, chống trùng với AI", (
+        YeuCau("Mẫu trả lời nhanh: tạo/tìm/sửa/xoá, mã tắt; nhân viên dùng được không sửa được; "
+               "người chỉ có `tra_loi_nhanh.sua` vẫn đọc và quản lý được không bị 403",
                DAT, ("tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_tao_tim_sua_xoa",
                      "tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_ma_trung_la_409",
-                     "tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_nhan_vien_dung_duoc_khong_sua_duoc")),
+                     "tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_nhan_vien_dung_duoc_khong_sua_duoc",
+                     "tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_chi_co_quyen_sua_mau_van_doc_va_quan_ly_duoc")),
         YeuCau("Cụm cấm của luật quảng cáo mỹ phẩm bị chặn cả lúc tạo lẫn lúc sửa mẫu và tin tự "
                "động; tin tự động bị sửa thẳng thành câu cấm thì không gửi (soi lại lúc gửi)", DAT,
                ("tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_cum_cam_quang_cao_khong_luu_duoc",
@@ -894,20 +895,10 @@ MUC: tuple[Muc, ...] = (
         YeuCau("Chèn mẫu bằng \"/\" trong ô soạn", DAT,
                ("tests/unit/dashboard/test_tu_dong_giao_dien.py::test_go_gach_cheo_chen_mau_tra_loi_nhanh",
                 "tests/unit/dashboard/test_tu_dong_giao_dien.py::test_o_nhan_tin_gan_khung_mau")),
-        YeuCau("Thứ tự ưu tiên ổn định (thứ tự → lúc tạo → id); \"dừng xét quy tắc sau\"", DAT,
-               ("tests/integration/omnichannel/test_tu_dong.py::test_thu_tu_on_dinh_cung_so_uu_tien",
-                "tests/integration/omnichannel/test_tu_dong.py::test_dung_xet_quy_tac_sau")),
-        YeuCau("Xung đột: tối đa MỘT tin tự động mỗi tin khách, ưu tiên Từ khoá → Ngoài giờ → "
-               "Chào mừng (câu đã gửi thì câu kế tiếp được xét); nhãn/việc của mọi quy tắc khớp "
-               "gộp; quy tắc chuyển người thì khách nhận câu báo chuyển người", DAT,
+        YeuCau("Ưu tiên và chống trùng tin tự động: tối đa MỘT tin tự động mỗi tin khách, "
+               "ưu tiên Từ khoá → Ngoài giờ → Chào mừng (câu đã gửi thì câu kế tiếp được xét)", DAT,
                ("tests/integration/omnichannel/test_tin_tu_dong.py::test_uu_tien_tu_khoa_roi_ngoai_gio_roi_chao_mung",
-                "tests/integration/omnichannel/test_tin_tu_dong.py::test_cau_da_gui_thi_cau_ke_tiep_duoc_xet_va_khong_ghi_nhieu",
-                "tests/integration/omnichannel/test_tu_dong.py::test_nhieu_quy_tac_khop_nhan_viec_gop_khong_gui_tin",
-                "tests/integration/omnichannel/test_tu_dong.py::test_quy_tac_chuyen_nguoi_con_gui_mau_thi_khach_nhan_cau_bao",
-                "tests/integration/omnichannel/test_tu_dong.py::test_viec_cung_tieu_de_chi_tao_mot")),
-        YeuCau("Kiểm lúc lưu chặn quy tắc mâu thuẫn; \"một lần\" tính theo từng loại hành động", DAT,
-               ("tests/integration/omnichannel/test_tu_dong.py::test_kiem_luc_luu_chan_mau_thuan",
-                "tests/integration/omnichannel/test_tu_dong.py::test_mot_lan_tinh_theo_tung_loai_hanh_dong")),
+                "tests/integration/omnichannel/test_tin_tu_dong.py::test_cau_da_gui_thi_cau_ke_tiep_duoc_xet_va_khong_ghi_nhieu")),
         YeuCau("Chống trùng với AI (BA-AI-06): AI Agent toàn cục bật thì tạm ngừng toàn bộ 4 loại "
                "tin tự động, hủy job chờ gửi `ttd:*` trong outbox và giữ nguyên cờ bật/tắt; AI tắt "
                "thì tự khôi phục không gửi bù; không còn «trả lời thay AI» / `ai_nhuong`", DAT,
@@ -915,18 +906,17 @@ MUC: tuple[Muc, ...] = (
                 "tests/integration/omnichannel/test_tin_tu_dong.py::test_ai_bat_huy_tin_tu_dong_cho_gui_trong_outbox_va_giu_thong_bao_bat_buoc",
                 "tests/integration/omnichannel/test_tin_tu_dong.py::test_ai_tat_khong_gui_bu_vang_mat_cu_nhung_gui_luot_moi",
                 "tests/integration/omnichannel/test_tin_tu_dong.py::test_tu_khoa_chay_khi_ai_tat_va_khong_lap_trong_24_gio",
-                "tests/integration/omnichannel/test_tu_dong.py::test_tin_tu_dong_khong_con_ai_nhuong_va_dat_dung_thu_tu")),
+                "tests/integration/omnichannel/test_tin_tu_dong.py::test_chi_mot_cho_goi_va_khong_con_quy_tac_tu_dong")),
         YeuCau("Tin tự động không gửi khi nhân viên đã tiếp nhận (trừ báo vắng) hoặc nhân viên "
                "vừa nhắn 30 phút, nhóm Zalo, Phòng thử, ngoài cửa sổ 24 giờ — có lý do trong nhật "
-               "ký; hội thoại mới sang human khi AI tắt vẫn khớp Từ khóa; quy tắc vẫn gắn nhãn/tạo việc", DAT,
+               "ký; hội thoại mới sang human khi AI tắt vẫn khớp Từ khóa", DAT,
                ("tests/integration/omnichannel/test_tin_tu_dong.py::test_cho_nhan_vien_va_nhan_vien_vua_nhan",
                 "tests/integration/omnichannel/test_tin_tu_dong.py::test_nhom_zalo_va_phong_thu_khong_bao_gio_gui",
-                "tests/integration/omnichannel/test_tin_tu_dong.py::test_ngoai_cua_so_24_gio_thi_bo_qua_co_ly_do",
-                "tests/integration/omnichannel/test_tu_dong.py::test_khong_gui_mau_nhung_van_gan_nhan")),
-        YeuCau("Quy tắc KHÔNG gửi tin cho khách: hành động gửi mẫu bị từ chối lúc lưu (422) và dòng "
-               "cũ còn sót bị bỏ qua lúc chạy kèm lý do; mẫu trả lời nhanh đổi/xoá tự do", DAT,
-               ("tests/integration/operations/test_api_tu_dong.py::test_gui_mau_la_422_chi_sang_tin_nhan_tu_dong",
-                "tests/integration/omnichannel/test_tu_dong.py::test_gui_mau_con_sot_khong_gui_va_ghi_ly_do",
+                "tests/integration/omnichannel/test_tin_tu_dong.py::test_ngoai_cua_so_24_gio_thi_bo_qua_co_ly_do")),
+        YeuCau("Loại bỏ Quy tắc tự động khỏi luồng chạy và API, giữ bảng dữ liệu lịch sử; "
+               "mẫu trả lời nhanh đổi/xoá tự do và quy tắc cũ trong CSDL không kích hoạt", DAT,
+               ("tests/integration/omnichannel/test_tin_tu_dong.py::test_vong_vang_mat_duoc_dung_trong_lifespan",
+                "tests/integration/omnichannel/test_tin_tu_dong.py::test_quy_tac_cu_trong_csdl_khong_con_chay_khi_khach_nhan",
                 "tests/integration/omnichannel/test_api_tra_loi_nhanh.py::test_doi_ma_hoac_xoa_mau_khong_con_bi_quy_tac_chan")),
         YeuCau("Tin nhắn tự động bốn loại (chào mừng, ngoài giờ, vắng mặt, từ khoá) với đối tượng "
                "nhận, tần suất, khung giờ tùy chỉnh qua nửa đêm UTC+7; đi qua outbox vai hệ thống; "
@@ -940,32 +930,28 @@ MUC: tuple[Muc, ...] = (
         YeuCau("Quy tắc gửi mẫu cũ được chuyển sang Tin nhắn tự động, giữ nội dung; mất điều kiện "
                "thì tắt kèm lý do; chạy lại không nhân bản", DAT,
                ("tests/integration/omnichannel/test_tin_tu_dong.py::test_migration_0078_chuyen_quy_tac_gui_mau_va_chay_lai_khong_nhan_ban",)),
-        YeuCau("Màn Tin nhắn tự động: thêm/sửa/bật tắt/xếp/xoá có phân quyền, vẫn cấu hình được khi "
-               "AI bật kèm banner trạng thái AI, nhật ký gửi kèm lý do", DAT,
+        YeuCau("Tab gộp «Tin nhắn & Mẫu trả lời»: hai khu vực độc lập quyền, thêm/sửa/bật tắt/xoá "
+               "tin nhắn tự động và mẫu trả lời nhanh, vẫn cấu hình được khi AI bật kèm banner "
+               "trạng thái AI, nhật ký gửi kèm lý do", DAT,
                ("tests/integration/omnichannel/test_tin_tu_dong.py::test_api_tao_liet_ke_sua_sap_xep_xoa",
                 "tests/integration/omnichannel/test_tin_tu_dong.py::test_api_phan_quyen",
-                "tests/integration/omnichannel/test_tin_tu_dong.py::test_tab_tin_nhan_tu_dong_tren_dashboard")),
-        YeuCau("Biểu mẫu ba nhóm Thông tin · Nếu · Thì; câu chính sách; lần chạy cuối, lỗi cuối, "
-               "nhật ký từng quy tắc", DAT,
-               ("tests/unit/dashboard/test_tu_dong_giao_dien.py::test_bieu_mau_quy_tac_ba_nhom_dung_thu_tu_va_du_o",
-                "tests/unit/dashboard/test_tu_dong_giao_dien.py::test_chinh_sach_hien_cho_nguoi_van_hanh",
-                "tests/unit/dashboard/test_tu_dong_giao_dien.py::test_dong_quy_tac_hien_dau_vet_chay")),
-        YeuCau("Quy tắc cấu hình trên dashboard chạy đúng trên luồng tin vào thật (đầu–cuối)", DAT,
-               ("tests/integration/omnichannel/test_tu_dong_dau_cuoi.py::test_quy_tac_cau_hinh_tren_dashboard_chay_dung_tren_luong_tin_vao",)),
+                "tests/integration/omnichannel/test_tin_tu_dong.py::test_tab_tin_nhan_tu_dong_tren_dashboard",
+                "tests/unit/dashboard/test_tu_dong_giao_dien.py::test_tab_gop_tin_nhan_va_mau_tra_loi_khong_con_quy_tac_tu_dong",
+                "tests/unit/dashboard/test_tu_dong_giao_dien.py::test_modal_tin_tu_dong_du_truong_va_khong_con_tra_loi_thay_ai")),
     ),
-        ma=("agent/omnichannel/automation/tu_dong.py", "agent/api/operations/tu_dong_api.py", "agent/api/omnichannel/tra_loi_nhanh.py",
+        ma=("agent/api/omnichannel/tra_loi_nhanh.py",
             "agent/omnichannel/automation/tin_tu_dong.py", "agent/api/operations/tin_tu_dong_api.py",
-            "agent/migrations/versions/0060_quy_tac_uu_tien_va_xung_dot.sql",
             "agent/migrations/versions/0078_tin_nhan_tu_dong.sql",
             "agent/migrations/versions/0088_hoan_thien_tin_nhan_tu_dong.sql",
-            "dashboard/src/cai-dat/15-tu-dong.js", "dashboard/src/cai-dat/15b-tin-tu-dong.js"),
-        api=("GET /api/tu-dong", "POST /api/tu-dong", "PUT /api/tu-dong/{quy_tac_id}",
-             "GET /api/tu-dong/lan-chay", "GET /api/tra-loi-nhanh", "POST /api/tra-loi-nhanh",
+            "dashboard/src/cai-dat/15b-tin-tu-dong.js"),
+        api=("GET /api/tra-loi-nhanh", "POST /api/tra-loi-nhanh",
              "GET /api/tin-tu-dong", "POST /api/tin-tu-dong", "PUT /api/tin-tu-dong/{tin_id}",
              "PATCH /api/tin-tu-dong/{tin_id}/bat",
              "GET /api/tin-tu-dong/lan-gui"),
-        giao_dien=("tab:cc-tin-tu-dong", "tab:cc-tu-dong"),
-        nghiem_thu=("test_13_quy_tac_tu_dong_chan_agent_va_chuyen_nguoi",),
+        giao_dien=("tab:cc-tin-tu-dong",),
+        nghiem_thu=("test_13_tin_nhan_tu_dong_va_mau_tra_loi_nhanh",),
+        lech=("Bảng lịch sử `quy_tac_tu_dong` và `quy_tac_lan_chay` giữ nguyên trong CSDL (dữ liệu "
+              "và checksum migration đã chốt) nhưng đã gỡ toàn bộ UI/API/runtime Quy tắc tự động.",),
     ),
     Muc(8, "Kết nối & Tích hợp: kênh, ERPNext, GHN, GHTK, webhook, nhà cung cấp AI, "
            "thông báo minh bạch AI", (
@@ -1261,8 +1247,6 @@ MUC: tuple[Muc, ...] = (
                ("tests/integration/omnichannel/test_lich_ca.py::test_bo_dinh_tuyen_bo_qua_nguoi_het_ca",
                 "tests/integration/omnichannel/test_lich_ca.py::test_lich_nghi_thang_ca_truc",
                 "tests/integration/omnichannel/test_lich_ca.py::test_bo_dinh_tuyen_khong_giao_cho_nguoi_bi_khoa")),
-        YeuCau("Quy tắc tự động tạo việc có tuỳ chọn tự phân công", DAT,
-               ("tests/integration/operations/test_he_thong_giao_viec.py::test_quy_tac_tao_viec_nhan_giao_tu_dong_va_chan_gia_tri_la",)),
         YeuCau("AI chủ động tạo công việc khi khách nhờ việc cần người làm sau (gọi lại, kiểm "
                "hàng): gắn hội thoại, chưa phân công và báo người điều phối; trùng tiêu đề không "
                "tạo thêm; tối đa 3 việc mở; việc kiểu \"trả lời khách\" bị từ chối (14.2); "
@@ -1692,9 +1676,8 @@ PHI_CHUC_NANG: tuple[PhiChucNang, ...] = (
                  "tests/unit/platform/test_sao_luu_tep.py::test_goi_ca_products_va_uploads"),
                 ("scripts/maintenance/sao_luu.py",)),
     PhiChucNang(TC, "Lỗi phụ không làm chết luồng tin",
-                "Quy tắc tự động, chuông thông báo hỏng thì ghi lỗi, không ném vào lượt trả lời", DAT,
-                ("tests/integration/omnichannel/test_tu_dong.py::test_csdl_hong_khong_nem",
-                 "tests/integration/omnichannel/test_tu_dong.py::test_mot_quy_tac_hong_khong_chan_quy_tac_sau",
+                "Tin nhắn tự động, chuông thông báo hỏng thì ghi lỗi, không ném vào lượt trả lời", DAT,
+                ("tests/integration/omnichannel/test_tin_tu_dong.py::test_csdl_hong_khong_nem",
                  "tests/integration/omnichannel/test_thong_bao_noi_bo.py::test_hong_CSDL_khong_nem_vao_luot_tra_loi_nhung_ghi_loi_va_van_bao_ngoai")),
     PhiChucNang(HN, "Hàng đợi và tải tệp không nghẽn",
                 "Outbox claim SKIP LOCKED (nhiều worker không giành nhau); media đọc theo luồng "

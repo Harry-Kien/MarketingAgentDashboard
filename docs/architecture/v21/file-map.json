@@ -471,13 +471,6 @@
       "owner": "agent/api/knowledge"
     },
     {
-      "old": "agent/api/tu_dong_api.py",
-      "new": "agent/api/operations/tu_dong_api.py",
-      "action": "move",
-      "reason": "Đặt module tại miền sở hữu trách nhiệm; giữ tên và hành vi.",
-      "owner": "agent/api/operations"
-    },
-    {
       "old": "agent/api/uu_tien.py",
       "new": "agent/api/omnichannel/uu_tien.py",
       "action": "move",
@@ -1969,13 +1962,6 @@
       "owner": "agent/omnichannel"
     },
     {
-      "old": "agent/omnichannel/tu_dong.py",
-      "new": "agent/omnichannel/automation/tu_dong.py",
-      "action": "move",
-      "reason": "Đặt module tại miền sở hữu trách nhiệm; giữ tên và hành vi.",
-      "owner": "agent/omnichannel"
-    },
-    {
       "old": "agent/omnichannel/webhook_da_toi.py",
       "new": "agent/omnichannel/accounts/webhook_da_toi.py",
       "action": "move",
@@ -2396,13 +2382,6 @@
       "owner": "dashboard"
     },
     {
-      "old": "dashboard/src/cai-dat/15-tu-dong.js",
-      "new": "dashboard/src/cai-dat/15-tu-dong.js",
-      "action": "retain",
-      "reason": "Ranh giới hiện có phù hợp; bảo toàn bundle, URL static và contract dịch vụ",
-      "owner": "dashboard"
-    },
-    {
       "old": "dashboard/src/cai-dat/15b-tin-tu-dong.js",
       "new": "dashboard/src/cai-dat/15b-tin-tu-dong.js",
       "action": "retain",
@@ -2412,13 +2391,6 @@
     {
       "old": "dashboard/src/cai-dat/21-nhan.js",
       "new": "dashboard/src/cai-dat/21-nhan.js",
-      "action": "retain",
-      "reason": "Ranh giới hiện có phù hợp; bảo toàn bundle, URL static và contract dịch vụ",
-      "owner": "dashboard"
-    },
-    {
-      "old": "dashboard/src/cai-dat/21a-nhan-loc.js",
-      "new": "dashboard/src/cai-dat/21a-nhan-loc.js",
       "action": "retain",
       "reason": "Ranh giới hiện có phù hợp; bảo toàn bundle, URL static và contract dịch vụ",
       "owner": "dashboard"
@@ -5637,13 +5609,6 @@
       "owner": "tests/integration/customers"
     },
     {
-      "old": "tests/test_api_tu_dong.py",
-      "new": "tests/integration/operations/test_api_tu_dong.py",
-      "action": "move",
-      "reason": "Import AST tới miền operations; giữ nguyên nội dung test và fixture",
-      "owner": "tests/integration/operations"
-    },
-    {
       "old": "tests/test_api_vai_tro.py",
       "new": "tests/integration/administration/test_api_vai_tro.py",
       "action": "move",
@@ -8211,20 +8176,6 @@
       "action": "move",
       "reason": "Import AST tới miền customers; giữ nguyên nội dung test và fixture",
       "owner": "tests/unit/customers"
-    },
-    {
-      "old": "tests/test_tu_dong.py",
-      "new": "tests/integration/omnichannel/test_tu_dong.py",
-      "action": "move",
-      "reason": "Import AST tới miền omnichannel; giữ nguyên nội dung test và fixture",
-      "owner": "tests/integration/omnichannel"
-    },
-    {
-      "old": "tests/test_tu_dong_dau_cuoi.py",
-      "new": "tests/integration/omnichannel/test_tu_dong_dau_cuoi.py",
-      "action": "move",
-      "reason": "Import AST tới miền omnichannel; giữ nguyên nội dung test và fixture",
-      "owner": "tests/integration/omnichannel"
     },
     {
       "old": "tests/test_tu_dong_giao_dien.py",

@@ -255,11 +255,10 @@ def _app(url: str, nguoi: dict) -> FastAPI:
     from agent.api.omnichannel.inbox import router as inbox_router
     from agent.api.operations.nhan import router as nhan_router
     from agent.api.routes import nguoi_da_dang_nhap
-    from agent.api.operations.tu_dong_api import router as tu_dong_router
     from agent.migrations.runner import apply_all
 
     app = FastAPI()
-    for r in (inbox_router, ht_router, nhan_router, contacts_router, tu_dong_router):
+    for r in (inbox_router, ht_router, nhan_router, contacts_router):
         app.include_router(r)
     app.dependency_overrides[nguoi_da_dang_nhap] = lambda: nguoi
 
@@ -560,45 +559,27 @@ def test_pdpd_tra_cuu_ke_ten_nhan_va_xoa_lien_ket(csdl_kiem_thu):
     assert danh_muc == 1, "tên nhãn là từ vựng của cửa hàng, không phải dữ liệu của khách"
 
 
-# ------------------------------------------------------------------ quy tắc tự động (API)
+# ------------------------------------------------------------------ tương thích lịch sử quy tắc
 
-def test_quy_tac_tach_nhan_khach_va_nhan_hoi_thoai(csdl_kiem_thu):
-    quyen = (*QT, "dinh_tuyen.doc", "dinh_tuyen.sua")
-    with TestClient(_app(csdl_kiem_thu, nguoi_thu(*quyen))) as k:
+def test_quy_tac_lich_su_khong_chan_xoa_hoac_ngung_nhan(csdl_kiem_thu):
+    """
+    Quy tắc tự động đã gỡ; dòng lịch sử còn trong bảng `quy_tac_tu_dong`
+    KHÔNG được đếm vào `so_quy_tac` hay chặn ngừng/xoá thẻ phân loại.
+    """
+    with TestClient(_app(csdl_kiem_thu, nguoi_thu(*QT))) as k:
         ht = _tao(k, "hoi_thoai", "Chờ hàng")
-        kh = _tao(k, "khach", "VIP")
-        ok = {"ten": "VIP chờ hàng",
-              "dieu_kien": {"nhan_hoi_thoai_co": [ht], "nhan_khach_co": [kh]},
-              "hanh_dong": [{"loai": "gan_nhan_khach", "nhan_id": kh}]}
-        assert k.post("/api/tu-dong", json=ok).status_code == 201
-        # Nhãn khách đặt vào ô nhãn hội thoại: không bao giờ khớp mà trông
-        # vẫn đúng — phải bị chặn lúc lưu.
-        sai = {**ok, "dieu_kien": {"nhan_hoi_thoai_co": [kh]}}
-        r = k.post("/api/tu-dong", json=sai)
-        assert r.status_code == 422 and "nhãn khách" in r.json()["detail"].lower()
-        sai = {**ok, "hanh_dong": [{"loai": "gan_nhan_hoi_thoai", "nhan_id": kh}]}
-        assert k.post("/api/tu-dong", json=sai).status_code == 422
-        assert k.post("/api/tu-dong", json={**ok, "dieu_kien": {"nhan_khach_co": ["khong-phai-id"]}}
-                      ).status_code == 422
-
-        # Khoá chữ cũ: đổi sang id lúc lưu nếu tên có trong danh mục...
-        cu = {"ten": "cũ", "dieu_kien": {"nhan_co": "CHỜ HÀNG"},
-              "hanh_dong": [{"loai": "gan_nhan", "nhan": "chờ hàng"}]}
-        r = k.post("/api/tu-dong", json=cu)
-        assert r.status_code == 201, r.text
-        assert r.json()["dieu_kien"] == {"nhan_hoi_thoai_co": [ht]}
-        assert r.json()["hanh_dong"] == [{"loai": "gan_nhan_hoi_thoai", "nhan_id": ht}]
-        # ...không có thì 422, không tạo nhãn chữ.
-        r = k.post("/api/tu-dong", json={**cu, "dieu_kien": {"nhan_co": "không có"}})
-        assert r.status_code == 422 and "Quản lý nhãn" in r.json()["detail"]
-
-        # Nhãn đã ngừng: quy tắc BẬT không gắn được; TẮT thì lưu được.
-        k.post(f"/api/nhan/{kh}/ngung")
-        assert k.post("/api/tu-dong", json=ok).status_code == 422
-        assert k.post("/api/tu-dong", json={**ok, "bat": False}).status_code == 201
-        # Ngừng một nhãn quy tắc đang dùng -> cảnh báo ngay.
-        r = k.post(f"/api/nhan/{ht}/ngung")
-        assert "quy tắc" in r.json()["canh_bao"]
+        _sql(
+            csdl_kiem_thu,
+            "INSERT INTO quy_tac_tu_dong (ten, su_kien, dieu_kien, hanh_dong, bat) "
+            "VALUES ('Rule lịch sử', 'tin_khach', $1::jsonb, $2::jsonb, true)",
+            {"nhan_hoi_thoai_co": [ht]},
+            [{"loai": "gan_nhan_hoi_thoai", "nhan_id": ht}],
+        )
+        ds = k.get("/api/nhan?loai=hoi_thoai").json()["nhan"]
+        assert ds[0]["so_quy_tac"] == 0
+        ngung = k.post(f"/api/nhan/{ht}/ngung")
+        assert ngung.status_code == 200 and not ngung.json().get("canh_bao")
+        assert k.delete(f"/api/nhan/{ht}").status_code == 204
 
 
 # ------------------------------------------------------------------ giao diện (đọc mã nguồn)
@@ -656,13 +637,3 @@ def test_khong_con_o_go_nhan_chu_tu_do():
     html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     for ten in ('name="nhan_co"', 'name="nhan_khong"', 'name="hd_gan_nhan"'):
         assert ten not in html
-
-
-def test_bieu_mau_quy_tac_tach_hai_loai_nhan():
-    html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    for ten, loai in (("nhan_hoi_thoai_co", "hoi_thoai"), ("nhan_hoi_thoai_khong", "hoi_thoai"),
-                      ("nhan_khach_co", "khach"), ("nhan_khach_khong", "khach"),
-                      ("hd_gan_nhan_hoi_thoai", "hoi_thoai"), ("hd_gan_nhan_khach", "khach")):
-        assert f'<select name="{ten}" data-qt-nhan="{loai}">' in html, ten
-    td = _src("cai-dat/15-tu-dong.js")
-    assert 'loai: "gan_nhan_khach", nhan_id' in td and 'loai: "gan_nhan_hoi_thoai", nhan_id' in td

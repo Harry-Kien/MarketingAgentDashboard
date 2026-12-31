@@ -31,8 +31,8 @@ CAI_DAT = [("cauhinhchung", "Cấu hình chung"), ("cauhinhai", "Cấu hình AI 
 TAB = {
     "sanpham": ["sp-danh-sach", "sp-khuyen-mai"],
     "congviec": ["cv-ca-truc", "cv-danh-sach"],
-    # `cc-tin-tu-dong` (d8aa244): Tin nhắn tự động tách khỏi Quy tắc tự động.
-    "cauhinhchung": ["cc-nhan", "cc-tin-tu-dong", "cc-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
+    # Tab gộp BA-AI-06: «Tin nhắn & Mẫu trả lời» thay thế tab «Quy tắc tự động».
+    "cauhinhchung": ["cc-nhan", "cc-tin-tu-dong", "cc-ket-noi", "cc-sla", "cc-dieu-phoi"],
     "cauhinhai": ["ai-co-ban", "ai-tri-thuc", "ai-ky-nang", "ai-chinh-sach", "ai-phong-thu"],
     # Bốn khu (UX-13-08): tài khoản, vai trò, lịch sử, lịch ca.
     "nhansu": ["ns-nhan-vien", "ns-vai-tro", "ns-lich-su", "ns-lich-ca"],
@@ -226,8 +226,9 @@ def test_ten_man_cu_van_dan_toi_dung_tab():
     khoi = khoi[:khoi.index("};")]
     for cu, moi in [("ca", "cv-ca-truc"), ("ketnoi", "cc-ket-noi"), ("trithuc", "ai-tri-thuc"),
                     ("kynang", "ai-ky-nang"), ("phongthu", "ai-phong-thu"),
-                    ("nhatky", "ht-nhat-ky"), ("cauhinh", "ai-co-ban")]:
-        assert re.search(rf'\b{cu}: "{moi}"', khoi), (cu, moi)
+                    ("nhatky", "ht-nhat-ky"), ("cauhinh", "ai-co-ban"),
+                    ("cc-tu-dong", "cc-tin-tu-dong")]:
+        assert re.search(rf'(?:\b{re.escape(cu)}|"{re.escape(cu)}"): "{re.escape(moi)}"', khoi), (cu, moi)
     assert "MAN_CU[ten]" in _than_ham("doiMan")
 
 
@@ -237,7 +238,6 @@ def test_ten_man_cu_van_dan_toi_dung_tab():
     ("cv-ca-truc", ["caCuaToi", "readout", "cvCanChuY", "cvTrongCa", "cvSuCoPanel", "dsChet", "dsKenhLoi"]),
     ("cv-danh-sach", ["cv-ds", "cv-them"]),
     ("cc-nhan", ["truong-ds"]),
-    ("cc-tu-dong", ["mauNhanhDs", "qtDs", "qtForm"]),
     ("cc-ket-noi", ["connectiongrid", "kn-dieukien", "kn-suckhoe", "api-panel", "erpthu", "tichhop-ds"]),
     ("cc-sla", ["dtSla", "dtFormSla", "api-nhom-sla"]),
     ("cc-dieu-phoi", ["dtDoi", "dtLuat", "dtFormNguoi"]),
@@ -393,7 +393,6 @@ def test_moi_nhom_khoa_moi_deu_co_cho_hien():
 @pytest.mark.parametrize("dieu_kien,loader", [
     ('dangMo("cv-ca-truc")', "loadTongQuanCa()"),
     ('dangMo("cv-danh-sach")', "loadCongViec()"),
-    ('dangMo("cc-tu-dong")', "loadQuyTac()"),
     ('dangMo("ai-tri-thuc")', "loadDocs()"),
     ('dangMo("ai-ky-nang")', "loadKyNang()"),
     ('tabDangHien("ht-nhat-ky")', "nkLamMoi()"),

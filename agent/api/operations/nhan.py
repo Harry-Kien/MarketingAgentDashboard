@@ -87,7 +87,7 @@ def _loi(exc: Exception) -> HTTPException:
 
 
 # Số chỗ đang dùng một nhãn — hiện ở màn quản lý để người ta biết ngừng
-# một nhãn là đụng tới bao nhiêu khách / hội thoại / quy tắc.
+# một nhãn là đụng tới bao nhiêu khách / hội thoại.
 _SQL_DANH_MUC = """
     SELECT n.*,
            (SELECT count(*) FROM hoi_thoai_gan_nhan g WHERE g.nhan_id = n.id) AS so_hoi_thoai,
@@ -97,9 +97,9 @@ _SQL_DANH_MUC = """
               JOIN conversations cv ON cv.id = g.conversation_id
              WHERE g.nhan_id = n.id AND cv.state IN ('open', 'pending')) AS so_hoi_thoai_mo,
            (SELECT count(*) FROM khach_gan_nhan g WHERE g.nhan_id = n.id) AS so_khach,
-           (SELECT count(*) FROM quy_tac_tu_dong q
-             WHERE strpos(q.dieu_kien::text, n.id::text) > 0
-                OR strpos(q.hanh_dong::text, n.id::text) > 0) AS so_quy_tac
+           -- Quy tắc tự động đã gỡ (BA-AI-06): giữ bảng lịch sử `quy_tac_tu_dong`
+           -- nhưng không còn tính vào ràng buộc chặn xóa/ngừng thẻ.
+           0 AS so_quy_tac
     FROM nhan n
 """
 
@@ -330,13 +330,7 @@ async def _doi_trang_thai(nhan_id: UUID, dang_dung: bool, nguoi: dict) -> dict[s
                 conn, "nhan.dung_lai" if dang_dung else "nhan.ngung", _actor(nguoi),
                 nhan_id, {"loai": r["loai"], "ten": r["ten"]})
             dem = await conn.fetchrow(_SQL_DANH_MUC + " WHERE n.id = $1", nhan_id)
-    ra = nhan_loi.dong(dem)
-    if not dang_dung and ra["so_quy_tac"]:
-        # Quy tắc gắn nhãn đã ngừng sẽ ghi "hỏng" ở lần chạy sau — nói
-        # ngay bây giờ, lúc người bấm còn nhớ mình vừa làm gì.
-        ra["canh_bao"] = (f"{ra['so_quy_tac']} quy tắc tự động đang nhắc tới nhãn này. "
-                          "Quy tắc GẮN nhãn đã ngừng sẽ báo hỏng; hãy sửa quy tắc.")
-    return ra
+    return nhan_loi.dong(dem)
 
 
 @router.post("/{nhan_id}/ngung")
@@ -367,11 +361,11 @@ async def xoa_nhan(nhan_id: UUID,
             r = await conn.fetchrow(_SQL_DANH_MUC + " WHERE n.id = $1 FOR UPDATE OF n", nhan_id)
             if r is None:
                 raise HTTPException(404, "Không có nhãn này.")
-            dung = int(r["so_hoi_thoai"]) + int(r["so_khach"]) + int(r["so_quy_tac"])
+            dung = int(r["so_hoi_thoai"]) + int(r["so_khach"])
             if dung:
                 raise HTTPException(409, (
                     f"Nhãn «{r['ten']}» đang được dùng ({r['so_khach']} khách, "
-                    f"{r['so_hoi_thoai']} hội thoại, {r['so_quy_tac']} quy tắc) — "
+                    f"{r['so_hoi_thoai']} hội thoại) — "
                     "không xoá được nhãn đã dùng, vì lịch sử sẽ mất tên. Hãy "
                     "«Ngừng sử dụng»."))
             try:

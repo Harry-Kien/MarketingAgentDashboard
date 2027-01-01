@@ -138,7 +138,7 @@ def test_chi_phi_thu_ghi_dung_mot_lan(monkeypatch):
         return tat_ca
 
     async def complete(**kw):
-        return LLMResult(text="Dạ 245.000đ ạ.", model="m", cost_usd=0.02)
+        return LLMResult(text="Dạ mình thuộc loại da nào ạ?", model="m", cost_usd=0.02)
 
     async def run_tool(name, args, conversation_id=None):
         return {}
@@ -154,7 +154,8 @@ def test_chi_phi_thu_ghi_dung_mot_lan(monkeypatch):
 
     c = TestClient(_app())
     pid = c.post("/api/phong-thu/phien").json()["id"]
-    r = c.post(f"/api/phong-thu/phien/{pid}/hoi", json={"cau_hoi": "giá sữa rửa mặt?"})
+    # Không hỏi giá: câu hỏi giá mà chưa tra thì có thêm một vòng nhắc, tốn hai lần gọi.
+    r = c.post(f"/api/phong-thu/phien/{pid}/hoi", json={"cau_hoi": "Shop tư vấn giúp em với"})
     assert r.status_code == 200, r.text
     assert thu_nghiem.da_tieu_hom_nay() == pytest.approx(0.02)
 

@@ -24,7 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from agent.ai_agent.agent import _bat_buoc_chuyen, _promises_handoff, _stalls
+from agent.ai_agent.agent import _bat_buoc_chuyen, _hoi_gia_hoac_ton, _promises_handoff, _stalls
 from agent.ai_agent.tools import _norm, _score  # noqa: E402
 from scripts.evaluation.eval import _pham, fold  # noqa: E402
 
@@ -112,6 +112,11 @@ def test_khong_bao_dong_gia_loi_hua_chuyen_nguoi(tra_loi):
     "Em sẽ kiểm tra lại tồn kho rồi báo mình nha.",
     "Cho em xem lại đơn của mình chút xíu ạ.",
     "Em xin phép xác nhận lại thông tin rồi báo mình sau ạ.",
+    # Phòng thử 02.01.2027: câu này lọt lưới, khách ngồi chờ mà không ai tra gì.
+    "Dạ mình tìm sữa rửa mặt cho da dầu đúng không ạ? Để em xem có những loại nào phù hợp với mình nha.",
+    "Dạ vâng ạ, để em tìm sản phẩm phù hợp cho mình nhé.",
+    "Dạ, em sẽ tra giá cho mình ngay ạ.",
+    "Dạ mình chờ em chút, em xem giá ạ.",
 ])
 def test_bat_duoc_hua_suong(tra_loi):
     assert _stalls(tra_loi)
@@ -122,9 +127,43 @@ def test_bat_duoc_hua_suong(tra_loi):
     "Mình được đồng kiểm tra hàng khi nhận nha.",
     "Để em gợi ý cho mình vài sản phẩm nhé.",
     "Em tư vấn cho mình routine buổi tối nha.",
+    # Hỏi lại khách để tra cho đúng KHÔNG phải hứa suông: bóng đang ở chân khách.
+    "Mình gửi ảnh vùng da để em xem nhé.",
+    "Để em tìm đúng loại, mình cho em biết loại da của mình nhé.",
+    "Em sẽ tìm sản phẩm hợp hơn nếu mình nói thêm tầm giá ạ.",
+    "Dạ mình xem giúp em tên sản phẩm in trên hộp nhé.",
+    "Dạ kem này 229.000đ, mình xem thêm ảnh không ạ?",
 ])
 def test_khong_bao_dong_gia_hua_suong(tra_loi):
     assert not _stalls(tra_loi)
+
+
+@pytest.mark.parametrize("cau_hoi", [
+    "Kem tẩy lông cho vùng nhạy cảm giá bao nhiêu, còn hàng không ạ?",
+    "kem tay long gia bao nhieu v shop",
+    "Gel này bao nhiêu vậy ạ?",
+    "cái combo nhiêu tiền z",
+    "Xin giá kem tẩy lông nam",
+    "Gel làm dịu còn hàng không?",
+    "con hang k shop",
+    "Giá kem và phí ship bao nhiêu ạ?",
+])
+def test_nhan_ra_khach_hoi_gia_hoac_ton(cau_hoi):
+    assert _hoi_gia_hoac_ton(cau_hoi)
+
+
+@pytest.mark.parametrize("cau_hoi", [
+    "Phí ship bao nhiêu ạ?",
+    "Ship về Đà Nẵng bao nhiêu tiền vậy shop?",
+    "Để trên da bao nhiêu phút thì rửa?",
+    "Bao nhiêu ngày thì nhận được hàng?",
+    "Shop có đang giảm giá không?",
+    "Em đánh giá 5 sao rồi nha",
+    "gia dinh em dung chung duoc khong",
+    "Kem này có rát không ạ?",
+])
+def test_khong_nham_cau_khac_voi_hoi_gia(cau_hoi):
+    assert not _hoi_gia_hoac_ton(cau_hoi)
 
 
 # =====================================================================

@@ -278,3 +278,97 @@ def test_sandbox_khong_ghi_nhat_ky_injection(san, monkeypatch):
     r2 = chay(brain.respond(conversation_id=uuid.uuid4(), history=[], question=cau))
     assert r2.luoi_bat == "injection"
     assert "bao_mat.injection" in su_kien
+
+
+HUA_SUONG = ("Dạ mình tìm sữa rửa mặt cho da dầu đúng không ạ? "
+             "Để em xem có những loại nào phù hợp với mình nha.")
+
+
+def test_hua_xem_hang_thi_bi_nhac_va_tra_that(san):
+    """Câu lọt lưới ở phòng thử 02.01.2027: khách phải nhận câu trả lời, không phải lời hứa."""
+    san["kich_ban"] = [
+        _chot(HUA_SUONG),
+        _goi_tool("tra_cuu_san_pham", {"ten_san_pham": "sữa rửa mặt"}),
+        _chot("Dạ sữa rửa mặt giá 245.000đ ạ."),
+    ]
+    r = chay(brain.respond(question="Shop có sữa rửa mặt không?", history=[], conversation_id=uuid.uuid4()))
+    assert [t for t, _ in san["goi_tool"]] == ["tra_cuu_san_pham"]
+    assert "245.000" in r.text and not r.escalate
+
+
+def test_nhac_roi_van_hua_suong_thi_chuyen_nguoi(san):
+    """Nhắc một lần mà vẫn hứa: không gửi lời hứa cho khách rồi im, phải có người nhận."""
+    san["kich_ban"] = [_chot(HUA_SUONG), _chot(HUA_SUONG)]
+    r = chay(brain.respond(question="Shop có sữa rửa mặt không?", history=[], conversation_id=uuid.uuid4()))
+    assert r.escalate and r.luoi_bat == "hua_khong_tra"
+    assert "tra cứu" in r.escalate_reason and san["kich_ban"] == []
+
+
+def test_nhac_roi_hoi_lai_khach_thi_khong_chuyen_nguoi(san):
+    """Hỏi lại để tra cho đúng là cách xử lý hợp lệ, không được đẩy sang nhân viên."""
+    san["kich_ban"] = [_chot(HUA_SUONG), _chot("Dạ mình thuộc loại da nào ạ?")]
+    r = chay(brain.respond(question="Shop có sữa rửa mặt không?", history=[], conversation_id=uuid.uuid4()))
+    assert san["kich_ban"] == []
+    assert r.luoi_bat != "hua_khong_tra"
+
+
+HOI_GIA = "Kem tẩy lông cho vùng nhạy cảm giá bao nhiêu, còn hàng không ạ?"
+HOI_NGUOC = "Dạ mình muốn tẩy lông ở vùng nào trên cơ thể ạ?"
+
+
+def test_hoi_gia_ma_chua_tra_thi_bi_nhac_tra(san):
+    """Phòng thử 02.01.2027: khách hỏi giá, AI hỏi ngược một câu rồi không bao giờ báo giá."""
+    san["kich_ban"] = [
+        _chot(HOI_NGUOC),
+        _goi_tool("tra_cuu_san_pham", {"ten_san_pham": "kem tẩy lông vùng nhạy cảm"}),
+        _chot("Dạ món này giá 245.000đ ạ."),
+    ]
+    r = chay(brain.respond(question=HOI_GIA, history=[], conversation_id=uuid.uuid4()))
+    assert [t for t, _ in san["goi_tool"]] == ["tra_cuu_san_pham"]
+    assert "245.000" in r.text and not r.escalate
+
+
+def test_hoi_gia_khong_ro_mon_thi_van_duoc_hoi_lai(san):
+    """Khách chỉ nhắn "giá bao nhiêu": nhắc một lần, AI vẫn hỏi lại thì đó là câu đúng."""
+    san["kich_ban"] = [_chot("Dạ mình hỏi món nào ạ?"), _chot("Dạ mình hỏi giá món nào ạ?")]
+    r = chay(brain.respond(question="Giá bao nhiêu ạ?", history=[], conversation_id=uuid.uuid4()))
+    assert san["kich_ban"] == [] and san["goi_tool"] == []
+    assert r.text == "Dạ mình hỏi giá món nào ạ?" and r.luoi_bat != "hua_khong_tra"
+
+
+def test_hoi_gia_da_tra_roi_thi_khong_nhac_them(san):
+    san["kich_ban"] = [_goi_tool("tra_cuu_san_pham", {"ten_san_pham": "kem"}), _chot("Dạ giá 245.000đ ạ.")]
+    r = chay(brain.respond(question=HOI_GIA, history=[], conversation_id=uuid.uuid4()))
+    assert len(r.vong) == 2
+
+
+@pytest.mark.parametrize("cau_dau", [HOI_NGUOC, HUA_SUONG])
+def test_vong_nhac_gia_ep_dung_cong_cu_tra_gia_mot_lan(san, monkeypatch, cau_dau):
+    """Lượt thử thứ ba 02.01.2027: bị nhắc rồi AI vẫn đòi khách nói tên món. Nhắc là nhờ, ép mới chắc."""
+    ep = []
+    kich_ban = [_chot(cau_dau), _goi_tool("tra_cuu_san_pham", {"ten_san_pham": "kem"}), _chot("Dạ giá 245.000đ ạ.")]
+
+    async def complete(**kw):
+        ep.append(kw.get("ep_cong_cu"))
+        return kich_ban.pop(0)
+
+    monkeypatch.setattr(brain.llm, "complete", complete)
+    chay(brain.respond(question=HOI_GIA, history=[], conversation_id=uuid.uuid4()))
+    assert ep == [None, "tra_cuu_san_pham", None]
+
+
+def test_cong_cu_tra_gia_dang_tat_thi_khong_ep(san, monkeypatch):
+    """Ép một công cụ không có trong danh sách gửi đi là nhà cung cấp trả lỗi 400, hỏng cả lượt."""
+    ep = []
+
+    async def khong_co(tat_ca):
+        return [t for t in tat_ca if t["name"] != "tra_cuu_san_pham"]
+
+    async def complete(**kw):
+        ep.append(kw.get("ep_cong_cu"))
+        return _chot(HOI_NGUOC)
+
+    monkeypatch.setattr(brain.kho_ky_nang, "cong_cu_dang_bat", khong_co)
+    monkeypatch.setattr(brain.llm, "complete", complete)
+    chay(brain.respond(question=HOI_GIA, history=[], conversation_id=uuid.uuid4()))
+    assert ep == [None, None]

@@ -63,3 +63,12 @@ def test_tra_ten_khong_thay_cung_noi_ro_dang_ban_nhom_nao(monkeypatch):
     r = asyncio.run(tools.run_tool("tra_cuu_san_pham", {"ten_san_pham": "Máy giặt cửa ngang"}, None))
     assert r["tim_thay"] is False
     assert r["nhom_hang_dang_ban"] == ["Chăm sóc sau tẩy", "Tẩy lông"] and "KHÔNG mời" in r["ghi_chu"]
+
+
+def test_co_nhom_nhung_vuot_gia_thi_khong_bao_shop_khong_ban():
+    """Khách đặt trần 50k: shop CÓ bán đồ tẩy lông, chỉ là không có món nào dưới mức ấy."""
+    r = _hoi({"nhom": "Tẩy lông", "gia_toi_da": 50000}, HANG)
+    assert r["so_luong"] == 0 and "Tẩy lông" in r["nhom_hang_dang_ban"]
+    assert "đừng nói shop không bán" in r["ghi_chu"]
+    # Nhóm hết hàng không có trong danh sách, nên danh sách không phải "tất cả những gì shop bán".
+    assert "CHỈ bán" not in r["ghi_chu"]

@@ -502,8 +502,27 @@ _STALL_RE = re.compile(
 )
 
 
+# Câu MỞ ĐẦU bằng lời hứa: "Để em xem có loại nào phù hợp nha." Mẫu trên không có
+# "xem"/"tìm" trơ trọi vì "mình gửi ảnh để em xem" là câu hỏi lại hợp lệ; neo vào
+# đầu câu thì phân biệt được hai câu ấy.
+_BO_LUNG_RE = re.compile(
+    r"(?:^|[.!?\n])\s*(?:(?:dạ|vâng|ạ|rồi|ok)\b[\s,]*)*"
+    r"(?:để em|em sẽ|em xin phép|(?:(?:mình|anh|chị|bạn|anh/chị) )?(?:chờ|đợi) em)\b"
+    r"[^.!?\n]{0,25}?\b(?:xem|tìm|tra|check|kiểm tra)\b",
+    re.IGNORECASE,
+)
+# Đang xin khách thêm thông tin thì lượt kế là của khách, không phải hứa rồi bỏ.
+_XIN_THEM_RE = re.compile(r"cho em (?:xin|biết|hỏi)|gửi (?:cho )?em|\bnếu\b", re.IGNORECASE)
+
+
+def _hua_bo_lung(text: str) -> bool:
+    """Câu trả lời CHỈ hứa đi tìm: gửi nguyên cho khách là khách chờ mãi không ai đáp."""
+    text = unicodedata.normalize("NFC", text or "")
+    return bool(_BO_LUNG_RE.search(text)) and not _XIN_THEM_RE.search(text)
+
+
 def _stalls(text: str) -> bool:
-    return bool(_STALL_RE.search(text or ""))
+    return bool(_STALL_RE.search(text or "")) or _hua_bo_lung(text)
 
 
 def _promises_handoff(text: str) -> bool:
@@ -1405,6 +1424,14 @@ async def _chot_dau_ra(
         # trước đó thì chúng không chạy — ghi "bo_qua", không ghi "qua".
         kq = "tat" if not _bat(ma) else "bo_qua" if truoc else "bat" if sau else "qua"
         kiem_soat.append({"ma": ma, "loai": "lop_luoi", "ket_qua": kq})
+
+    # Vòng lặp đã nhắc mô hình tra cứu một lần (`_stalls`) mà nó vẫn chỉ hứa: không
+    # nhắc nữa (tốn tiền, quay vòng), nhưng cũng không để khách ngồi chờ lời hứa ấy.
+    # Xét trước lưới ③ để nhân viên thấy đúng nguyên nhân.
+    if not escalate and not v.cong_cu_da_goi and _hua_bo_lung(final_text):
+        escalate = True
+        escalate_reason = "AI hứa tra cứu cho khách nhưng không tra — cần nhân viên trả lời"
+        luoi_bat = luoi_bat or "hua_khong_tra"
 
     if (thieu_can_cu_tra_loi or mau_thuan_nguon) and _bat("tin_cay_thap"):
         escalate = True

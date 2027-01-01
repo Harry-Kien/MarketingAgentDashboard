@@ -1138,7 +1138,7 @@ async def _tra_cuu_san_pham(args: dict, products: list[dict]) -> dict:
 
 
 _CHI_MOI_NHOM_DANG_BAN = (
-    "Shop CHỈ bán các nhóm trong nhom_hang_dang_ban: KHÔNG mời khách xem sản phẩm hay nhóm hàng nào "
+    "Hiện CHỈ mời được các nhóm trong nhom_hang_dang_ban: KHÔNG mời khách xem sản phẩm hay nhóm hàng nào "
     "ngoài danh sách đó, kể cả nói chung chung như «sản phẩm khác». Nhóm nào thật sự liên quan tới nhu cầu "
     "của khách thì được nhắc đúng tên nhóm ấy; không có thì dừng ở đó và hỏi khách còn cần gì. "
     "Không được bịa sản phẩm."
@@ -1161,7 +1161,9 @@ def _khong_co_hang_khop(products: list[dict]) -> dict:
     return {
         "so_luong": 0,
         "nhom_hang_dang_ban": _nhom_hang_dang_ban(products),
-        "ghi_chu": "Không có sản phẩm nào khớp tiêu chí. Nói thẳng là shop chưa có loại khách hỏi. "
+        "ghi_chu": "Không có sản phẩm nào khớp tiêu chí. Nói thẳng là shop chưa có món đúng ý khách. "
+                   "Nhóm khách hỏi CÓ trong nhom_hang_dang_ban thì đừng nói shop không bán nhóm đó, chỉ nói "
+                   "chưa có món đúng mức giá, loại da hay nhu cầu ấy. "
                    + _CHI_MOI_NHOM_DANG_BAN,
     }
 

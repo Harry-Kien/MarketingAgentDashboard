@@ -178,6 +178,8 @@ gộp được: ② soi đầu vào, ④ soi câu hỏi, ⑤ và ⑥ soi đầu 
 > đó là một sai sót đáng kể chứ không chỉ sai con số: `_stalls` không đặt
 > `luoi_bat`, không chuyển người, mà ép thêm **đúng một** vòng gọi công cụ
 > khi mô hình hứa suông rồi dừng. Nó là cú nhắc, không phải chốt chặn.
+> Nhắc rồi mà mô hình vẫn chỉ hứa thì hội thoại được chuyển người với mã
+> `hua_khong_tra` (khai ở `MA_CHUYEN_KHAC`, không phải lớp lưới thứ bảy).
 > Người tin bảng cũ sẽ đi bảo trì `_stalls` như một lưới an toàn, và không
 > biết lưới ⑥ tồn tại.
 

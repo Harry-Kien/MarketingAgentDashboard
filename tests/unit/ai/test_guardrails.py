@@ -112,6 +112,11 @@ def test_khong_bao_dong_gia_loi_hua_chuyen_nguoi(tra_loi):
     "Em sẽ kiểm tra lại tồn kho rồi báo mình nha.",
     "Cho em xem lại đơn của mình chút xíu ạ.",
     "Em xin phép xác nhận lại thông tin rồi báo mình sau ạ.",
+    # Phòng thử 02.01.2027: câu này lọt lưới, khách ngồi chờ mà không ai tra gì.
+    "Dạ mình tìm sữa rửa mặt cho da dầu đúng không ạ? Để em xem có những loại nào phù hợp với mình nha.",
+    "Dạ vâng ạ, để em tìm sản phẩm phù hợp cho mình nhé.",
+    "Dạ, em sẽ tra giá cho mình ngay ạ.",
+    "Dạ mình chờ em chút, em xem giá ạ.",
 ])
 def test_bat_duoc_hua_suong(tra_loi):
     assert _stalls(tra_loi)
@@ -122,6 +127,12 @@ def test_bat_duoc_hua_suong(tra_loi):
     "Mình được đồng kiểm tra hàng khi nhận nha.",
     "Để em gợi ý cho mình vài sản phẩm nhé.",
     "Em tư vấn cho mình routine buổi tối nha.",
+    # Hỏi lại khách để tra cho đúng KHÔNG phải hứa suông: bóng đang ở chân khách.
+    "Mình gửi ảnh vùng da để em xem nhé.",
+    "Để em tìm đúng loại, mình cho em biết loại da của mình nhé.",
+    "Em sẽ tìm sản phẩm hợp hơn nếu mình nói thêm tầm giá ạ.",
+    "Dạ mình xem giúp em tên sản phẩm in trên hộp nhé.",
+    "Dạ kem này 229.000đ, mình xem thêm ảnh không ạ?",
 ])
 def test_khong_bao_dong_gia_hua_suong(tra_loi):
     assert not _stalls(tra_loi)

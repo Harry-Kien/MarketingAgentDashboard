@@ -44,6 +44,7 @@ MA_CHUYEN_KHAC: dict[str, str] = {
     "cong_cu_chuyen_nguoi": "Agent chủ động gọi công cụ chuyển người",
     "cong_cu_yeu_cau": "Công cụ trả về yêu cầu cần người xử lý",
     "dung_bat_thuong": "Model dừng bất thường (chặn an toàn, cắt vì hết token, gọi hàm hỏng)",
+    "hua_khong_tra": "Model hứa tra cứu rồi dừng, đã nhắc một lần vẫn không gọi công cụ",
     "hua_giam_gia": "Chặn AI hứa giảm giá / ưu đãi ngoài chính sách (BR-GC-06)",
     "bao_thanh_cong_gia": "Chặn AI thông báo giao dịch hoàn tất khi chưa có bằng chứng xác thực (BR-CROSS-06)",
 }

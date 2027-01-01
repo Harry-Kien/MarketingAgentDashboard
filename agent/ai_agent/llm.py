@@ -348,7 +348,7 @@ THINKING_BUDGET = {"low": 0, "medium": 1024, "high": 8192, "max": 24576}
 async def _complete_gemini(
     *, system: dict, messages: list[dict], model: str, max_tokens: int,
     tools: list[dict] | None, effort: str = "medium",
-    dich: tuple[str, dict] | None = None,
+    dich: tuple[str, dict] | None = None, ep_cong_cu: str | None = None,
 ) -> LLMResult:
     contents, gem_tools = _to_gemini(messages, tools)
     sys_text = "\n\n".join(x for x in (system.get("stable"), system.get("volatile")) if x)
@@ -369,6 +369,9 @@ async def _complete_gemini(
         body["systemInstruction"] = {"parts": [{"text": sys_text}]}
     if gem_tools:
         body["tools"] = gem_tools
+        if ep_cong_cu:
+            body["toolConfig"] = {"functionCallingConfig": {
+                "mode": "ANY", "allowedFunctionNames": [ep_cong_cu]}}
 
     url, headers = dich or await _gemini_dich(model)
 
@@ -698,6 +701,7 @@ def _to_openai(messages: list[dict], tools: list[dict] | None) -> tuple[list[dic
 async def _complete_openai(
     *, system: dict, messages: list[dict], model: str, max_tokens: int,
     tools: list[dict] | None, api_key: str = "", base_url: str = "",
+    ep_cong_cu: str | None = None,
 ) -> LLMResult:
     oa_messages, oa_tools = _to_openai(messages, tools)
     sys_text = "\n\n".join(x for x in (system.get("stable"), system.get("volatile")) if x)
@@ -717,6 +721,8 @@ async def _complete_openai(
     }
     if oa_tools:
         body["tools"] = oa_tools
+        if ep_cong_cu:
+            body["tool_choice"] = {"type": "function", "function": {"name": ep_cong_cu}}
 
     started = time.perf_counter()
     delay = 2.0
@@ -790,7 +796,14 @@ async def complete(
     max_tokens: int = 4096,
     tools: list[dict] | None = None,
     effort: str = "medium",
+    ep_cong_cu: str | None = None,
 ) -> LLMResult:
+    """
+    `ep_cong_cu`: bắt mô hình gọi đúng công cụ này ở lần gọi này.
+
+    Claude KHÔNG nhận ép công cụ khi đang bật suy nghĩ (trả 400, hỏng cả lượt),
+    nên đường Claude chỉ dựa vào lời nhắc trong `messages`.
+    """
     p = provider()
     # Qua cấu hình động: MODEL_CHAT đổi trên dashboard phải có hiệu lực ngay,
     # không phải chỉ hiện "đã lưu" trong khi model cũ vẫn chạy.
@@ -799,7 +812,7 @@ async def complete(
     if p in ("gemini", "gemini_api"):
         return await _complete_gemini(
             system=system, messages=messages, model=model,
-            max_tokens=max_tokens, tools=tools, effort=effort,
+            max_tokens=max_tokens, tools=tools, effort=effort, ep_cong_cu=ep_cong_cu,
         )
     if p in ("vertex", "anthropic"):
         return await _complete_claude(
@@ -809,7 +822,7 @@ async def complete(
     if p == "openai":
         return await _complete_openai(
             system=system, messages=messages, model=model,
-            max_tokens=max_tokens, tools=tools,
+            max_tokens=max_tokens, tools=tools, ep_cong_cu=ep_cong_cu,
         )
     raise RuntimeError(
         f"LLM_PROVIDER không hợp lệ: {p!r}. Nhận: gemini_api | gemini | vertex | anthropic | openai."

@@ -1452,10 +1452,11 @@ def test_e17_to_e21_nhan_vien_phong_thu_bat_lai_va_do_truy_van(app_that, monkeyp
     # 3a) Lượt hỏi đáp thông thường (1 vòng LLM, không gọi tool) -> đúng 2 truy vấn cau_hinh_agent
     async def _luot_hoi_dap():
         async def _llm_qa(**_kw):
-            return llm.LLMResult(text="Dạ sản phẩm còn hàng ạ.", model="mock", stop_reason="stop")
+            return llm.LLMResult(text="Dạ mình cần tư vấn gì ạ?", model="mock", stop_reason="stop")
 
         monkeypatch.setattr(llm, "complete", _llm_qa)
-        await xu_ly_tin_vao.handle_inbound(_msg(tk_id, "ref-e-qa", "Sản phẩm còn hàng không?"))
+        # Không hỏi giá/tồn: câu ấy mà chưa tra thì bị nhắc thêm một vòng, không còn là lượt một vòng.
+        await xu_ly_tin_vao.handle_inbound(_msg(tk_id, "ref-e-qa", "Shop tư vấn giúp em với"))
 
     dem_q.clear()
     _sql(app_that, _luot_hoi_dap)

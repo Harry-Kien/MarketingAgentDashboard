@@ -24,7 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from agent.ai_agent.agent import _bat_buoc_chuyen, _promises_handoff, _stalls
+from agent.ai_agent.agent import _bat_buoc_chuyen, _hoi_gia_hoac_ton, _promises_handoff, _stalls
 from agent.ai_agent.tools import _norm, _score  # noqa: E402
 from scripts.evaluation.eval import _pham, fold  # noqa: E402
 
@@ -136,6 +136,34 @@ def test_bat_duoc_hua_suong(tra_loi):
 ])
 def test_khong_bao_dong_gia_hua_suong(tra_loi):
     assert not _stalls(tra_loi)
+
+
+@pytest.mark.parametrize("cau_hoi", [
+    "Kem tẩy lông cho vùng nhạy cảm giá bao nhiêu, còn hàng không ạ?",
+    "kem tay long gia bao nhieu v shop",
+    "Gel này bao nhiêu vậy ạ?",
+    "cái combo nhiêu tiền z",
+    "Xin giá kem tẩy lông nam",
+    "Gel làm dịu còn hàng không?",
+    "con hang k shop",
+    "Giá kem và phí ship bao nhiêu ạ?",
+])
+def test_nhan_ra_khach_hoi_gia_hoac_ton(cau_hoi):
+    assert _hoi_gia_hoac_ton(cau_hoi)
+
+
+@pytest.mark.parametrize("cau_hoi", [
+    "Phí ship bao nhiêu ạ?",
+    "Ship về Đà Nẵng bao nhiêu tiền vậy shop?",
+    "Để trên da bao nhiêu phút thì rửa?",
+    "Bao nhiêu ngày thì nhận được hàng?",
+    "Shop có đang giảm giá không?",
+    "Em đánh giá 5 sao rồi nha",
+    "gia dinh em dung chung duoc khong",
+    "Kem này có rát không ạ?",
+])
+def test_khong_nham_cau_khac_voi_hoi_gia(cau_hoi):
+    assert not _hoi_gia_hoac_ton(cau_hoi)
 
 
 # =====================================================================

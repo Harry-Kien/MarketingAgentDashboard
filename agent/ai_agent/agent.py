@@ -525,6 +525,52 @@ def _stalls(text: str) -> bool:
     return bool(_STALL_RE.search(text or "")) or _hua_bo_lung(text)
 
 
+# Khách hỏi GIÁ hoặc CÒN HÀNG KHÔNG: con số chỉ có trong công cụ, nên trả lời mà chưa
+# tra là hoặc đoán, hoặc né. Phí ship tách ra vì nó không nằm trong danh mục hàng.
+_HOI_PHI_SHIP_RE = re.compile(
+    r"\b(?:(?:phi|tien|cuoc|gia) )?(?:ship|van chuyen|giao hang)\b"
+    r"(?:(?!\bgia\b)[^,.?!\n]){0,30}?\b(?:bao )?nhieu(?: tien)?\b",
+)
+_HOI_GIA_RE = re.compile(r"(?<!đánh )(?<!danh )(?<!giảm )(?<!giam )\bgi[áa]\b"
+                         r"(?! (?:trị|tri|đình|dinh|hạn|han|tăng|tang|vị|vi)\b)")
+_HOI_TIEN_TON_RE = re.compile(
+    r"\bnhieu tien\b|\b(?:con|het) hang\b"
+    r"|\bbao nhieu\b(?!\s*(?:%|ngay|lau|gio|phut|tieng|tuan|thang|lan|tuoi|phan|ml|gam|g|nguoi|mon|loai|diem)(?:\b|$|\s))",
+)
+
+
+_TOOL_TRA_GIA = "tra_cuu_san_pham"
+
+
+def _hoi_gia_hoac_ton(question: str) -> bool:
+    low = _chuan_cau(question)
+    for m in reversed(list(_HOI_PHI_SHIP_RE.finditer(_bo_dau_chuoi(low)))):
+        low = low[:m.start()] + low[m.end():]
+    return bool(_HOI_GIA_RE.search(low) or _HOI_TIEN_TON_RE.search(_bo_dau_chuoi(low)))
+
+
+def _cong_cu_phai_goi(question: str, cong_cu: list[dict]) -> str | None:
+    """
+    Công cụ BẮT mô hình gọi ở vòng nhắc. Lời nhắc vẫn chỉ là nhờ: lượt thử 02.01.2027
+    bị nhắc rồi mô hình còn đòi khách nói tên món. Công cụ đang tắt thì không ép được.
+    """
+    dang_bat = any(t.get("name") == _TOOL_TRA_GIA for t in cong_cu)
+    return _TOOL_TRA_GIA if dang_bat and _hoi_gia_hoac_ton(question) else None
+
+
+def _loi_nhac_tra_cuu(question: str, tra_loi: str) -> str:
+    """Lời nhắc mô hình tra cứu khi nó trả lời mà CHƯA gọi công cụ nào; rỗng là không cần nhắc."""
+    if _stalls(tra_loi):
+        return ("Đừng hứa rồi dừng. Gọi công cụ tra cứu NGAY bây giờ và "
+                "trả lời khách bằng số liệu thật trong cùng lượt này.")
+    if _hoi_gia_hoac_ton(question):
+        return ("Khách hỏi giá hoặc còn hàng không mà bạn chưa tra. Khách đã nói tên hay loại sản phẩm "
+                "(ở tin này hoặc các tin trước) thì gọi công cụ tra cứu NGAY rồi báo đúng giá và còn hàng "
+                "hay không; muốn hỏi thêm thì hỏi SAU khi đã báo. Thật sự không biết khách hỏi món nào thì "
+                "tra bằng đúng lời khách, rồi hỏi lại tên món. Không được tự nói giá hay tồn kho.")
+    return ""
+
+
 def _promises_handoff(text: str) -> bool:
     low = (text or "").lower()
     if any(hint in low for hint in _HANDOFF_HINTS):
@@ -982,7 +1028,7 @@ async def respond(
     noi_dung = ([*anh, {"text": chu_boc}] if anh else chu_boc)
     messages = [*history, {"role": "user", "content": noi_dung}]
     v = await _vong_lap_mo_hinh(
-        messages=messages, context=context, passages=passages, mat_na=mat_na,
+        question=question, messages=messages, context=context, passages=passages, mat_na=mat_na,
         conversation_id=conversation_id, customer_ref=customer_ref, channel=channel,
         dang_thu=dang_thu,
     )
@@ -1015,7 +1061,7 @@ class _KetQuaVongLap:
 
 
 async def _vong_lap_mo_hinh(
-    *, messages: list[dict], context: str, passages: list[rag.Passage],
+    *, question: str, messages: list[dict], context: str, passages: list[rag.Passage],
     mat_na: che_du_lieu.MatNa | None, conversation_id: uuid.UUID,
     customer_ref: str, channel: str, dang_thu: bool,
 ) -> _KetQuaVongLap:
@@ -1026,6 +1072,7 @@ async def _vong_lap_mo_hinh(
     co_du_lieu = False     # tool đã trả về DỮ LIỆU THẬT chưa — dùng cho độ tin cậy
     vong_truoc_khoa: list[tuple[tuple[str, str], ...]] = []
     da_thuc_thi_tac_dung_phu: dict[tuple[str, str], dict[str, Any]] = {}
+    ep_cong_cu: str | None = None   # đặt ở vòng nhắc, hết hiệu lực khi đã gọi công cụ
     da_thuc = False   # đã nhắc model gọi công cụ chưa (chỉ nhắc một lần)
     escalate = False
     escalate_reason = ""
@@ -1090,7 +1137,7 @@ async def _vong_lap_mo_hinh(
                 model=_model_chat(),
                 tools=cong_cu,
                 max_tokens=MAX_TOKENS_LUOT,
-                effort="medium",
+                effort="medium", ep_cong_cu=None if used_tool else ep_cong_cu,
             )
             total_cost += result.cost_usd
             tok_in += result.tokens_in
@@ -1131,19 +1178,17 @@ async def _vong_lap_mo_hinh(
 
             if not result.tool_calls:
                 final_text = result.text
-                # Hứa đi tra cứu mà chưa gọi công cụ lần nào -> ép thêm một vòng
-                # thay vì gửi lời hứa suông cho khách. Chỉ ép ĐÚNG MỘT LẦN, nếu
+                # Hứa đi tra cứu, hoặc né câu hỏi giá/tồn, mà chưa gọi công cụ lần nào
+                # -> ép thêm một vòng thay vì gửi câu ấy cho khách. Chỉ ép ĐÚNG MỘT LẦN, nếu
                 # không thì một model cứng đầu sẽ quay vòng tới hết trần chi phí.
-                if _stalls(final_text) and not used_tool and not da_thuc:
+                if not used_tool and not da_thuc and (nhac := _loi_nhac_tra_cuu(question, final_text)):
                     await agent_bat.bao_dam_ai_con_bat(
                         diem="truoc_vong_nhac_cong_cu",
                         conversation_id=conversation_id,
                     )
-                    da_thuc = True
+                    da_thuc, ep_cong_cu = True, _cong_cu_phai_goi(question, cong_cu)
                     messages.append({"role": "assistant", "content": final_text})
-                    messages.append({"role": "user", "content":
-                        "Đừng hứa rồi dừng. Gọi công cụ tra cứu NGAY bây giờ và "
-                        "trả lời khách bằng số liệu thật trong cùng lượt này."})
+                    messages.append({"role": "user", "content": nhac})
                     continue
                 break
 

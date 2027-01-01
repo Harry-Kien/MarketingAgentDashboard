@@ -1131,8 +1131,38 @@ async def _tra_cuu_san_pham(args: dict, products: list[dict]) -> dict:
     return {
         "tim_thay": False,
         "ghi_chu": "Không có sản phẩm này trong danh mục. Đừng đoán — "
-                   "hãy nói không tìm thấy và hỏi lại tên chính xác.",
+                   "hãy nói không tìm thấy và hỏi lại tên chính xác. " + _CHI_MOI_NHOM_DANG_BAN,
+        "nhom_hang_dang_ban": _nhom_hang_dang_ban(products),
         "goi_y_dung_ten": [p.get("ten") for p in products[:6]],
+    }
+
+
+_CHI_MOI_NHOM_DANG_BAN = (
+    "Shop CHỈ bán các nhóm trong nhom_hang_dang_ban: KHÔNG mời khách xem sản phẩm hay nhóm hàng nào "
+    "ngoài danh sách đó, kể cả nói chung chung như «sản phẩm khác». Nhóm nào thật sự liên quan tới nhu cầu "
+    "của khách thì được nhắc đúng tên nhóm ấy; không có thì dừng ở đó và hỏi khách còn cần gì. "
+    "Không được bịa sản phẩm."
+)
+
+
+def _nhom_hang_dang_ban(products: list[dict]) -> list[str]:
+    """Nhóm còn ít nhất một món mời được: hết hàng hay thiếu hồ sơ tư vấn thì mời ra cũng không bán được."""
+    return sorted({str(sp["loai"]).strip() for sp in products
+                   if sp.get("loai") and (sp.get("ton_kho") or 0) > 0 and sp.get("duoc_gioi_thieu", True)})
+
+
+def _khong_co_hang_khop(products: list[dict]) -> dict:
+    """
+    Kết quả rỗng vẫn phải cho mô hình biết shop ĐANG bán gì.
+
+    Chỉ dặn "hỏi thêm khách" thì nó mời "sản phẩm làm sạch khác" ở một shop chỉ bán
+    đồ tẩy lông: khách đáp "có" là không còn gì để đưa ra.
+    """
+    return {
+        "so_luong": 0,
+        "nhom_hang_dang_ban": _nhom_hang_dang_ban(products),
+        "ghi_chu": "Không có sản phẩm nào khớp tiêu chí. Nói thẳng là shop chưa có loại khách hỏi. "
+                   + _CHI_MOI_NHOM_DANG_BAN,
     }
 
 
@@ -1165,10 +1195,7 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
             if khop_ten_loai:
                 hits_tm = khop_ten_loai
         if not hits_tm:
-            return {
-                "so_luong": 0,
-                "ghi_chu": "Không có sản phẩm thương mại nào khớp nhóm hàng / mức giá. Hỏi thêm khách, không được bịa sản phẩm.",
-            }
+            return _khong_co_hang_khop(products)
         con_hang_tm = [h for h in hits_tm if (h.get("ton_kho") or 0) > 0]
         ket_qua_tm: dict = {
             "so_luong": len(hits_tm),
@@ -1211,11 +1238,7 @@ async def _goi_y_san_pham(args: dict, products: list[dict]) -> dict:
         hits.append(sp)
 
     if not hits:
-        return {
-            "so_luong": 0,
-            "ghi_chu": "Không có sản phẩm nào khớp tiêu chí. Hỏi thêm khách "
-                       "để thu hẹp, không được bịa sản phẩm.",
-        }
+        return _khong_co_hang_khop(products)
     # SKU CHƯA CÓ HỒ SƠ TƯ VẤN THÌ KHÔNG ĐƯỢC GỢI Ý
     #
     # `agent/erp/cong.py` (`danh_muc`) gắn cờ `duoc_gioi_thieu=False` cho mặt hàng

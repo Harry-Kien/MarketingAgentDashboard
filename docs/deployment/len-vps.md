@@ -27,6 +27,10 @@ Thời gian: ~1 giờ lần đầu, trong đó cửa hàng **gián đoạn kho�
 
 Nhà cung cấp nào cũng được miễn có Ubuntu 24.04 và địa chỉ IPv4 riêng.
 
+Không chạy ERPNext trên máy này (bỏ `--erp`) thì cần ít RAM hơn nhiều: job `saas`
+của CI in dòng "RAM thật" cho từng container lúc rảnh ở mỗi lần đẩy mã — xem số
+mới nhất ở đó. Số ấy chưa gồm lúc đông khách hay khi Zalo cá nhân đang đăng nhập.
+
 **Mua tên miền** (hoặc dùng tên miền sẵn có), định hai tên con, ví dụ:
 `cskh.blanica.vn` (dashboard + webhook) và `erp.blanica.vn` (ERPNext).
 

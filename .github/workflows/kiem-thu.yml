@@ -257,3 +257,54 @@ jobs:
       - run: python -m scripts.development.dien_tap_saas
         env:
           PYTHONUTF8: "1"
+
+  # ===============================================================
+  #  Bộ cài VPS — chạy THẬT trên Ubuntu 24.04 đã gỡ Docker
+  # ===============================================================
+  # `cai_vps.sh` là lệnh đầu tiên chủ dự án gõ trên máy thuê; hỏng ở đó thì
+  # không có gì chạy. Chạy bằng python3 của máy (không venv), như VPS thật.
+  vps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Máy CI giữ sẵn 127.0.0.2:443 — xem scripts/development/dien_tap_saas.py
+      CADDY_NGHE: "127.0.0.1:"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Gỡ Docker có sẵn cho giống máy mới
+        run: |
+          sudo systemctl stop docker docker.socket containerd || true
+          sudo apt-get purge -y -q 'docker-*' containerd.io || true
+          sudo rm -rf /etc/docker /var/lib/docker /etc/apt/sources.list.d/docker*
+          hash -r
+          if command -v docker; then echo "Docker còn sót"; exit 1; fi
+          sudo git clone -q "$PWD" /srv/cskh
+      - name: Cài
+        run: sudo -E bash /srv/cskh/trien_khai/cai_vps.sh --email-tls thu@vi-du.vn
+      - name: Cài lại lần nữa phải vô hại
+        run: |
+          sudo md5sum /srv/cskh/trien_khai/.env.nen > /tmp/truoc
+          sudo -E bash /srv/cskh/trien_khai/cai_vps.sh --email-tls thu@vi-du.vn | tail -5
+          sudo md5sum -c /tmp/truoc
+      - name: Tạo cửa hàng và chạy đúng các dòng cron đã cài
+        run: |
+          cd /srv/cskh
+          sudo -E python3 -m scripts.deployment.cua_hang tao shopa --ten "Shop A" --ten-mien shopa.localhost
+          sudo grep 'python3 -m' /etc/cron.d/cskh | sed 's/^.* root //' > /tmp/viec
+          test "$(wc -l < /tmp/viec)" -eq 4
+          while IFS= read -r viec; do
+            echo "== $viec"
+            sudo env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+              bash -c "$viec" < /dev/null || { sudo tail -30 /var/log/cskh-*.log; exit 1; }
+          done < /tmp/viec
+          sudo tail -n +1 /var/log/cskh-*.log
+      - name: Khởi động lại Docker như khi VPS khởi động lại
+        run: |
+          sudo systemctl restart docker
+          for i in $(seq 60); do
+            if curl -fsSk --resolve shopa.localhost:443:127.0.0.1 https://shopa.localhost/healthz; then
+              sudo ufw status | grep -q "Status: active"; exit 0
+            fi
+            sleep 2
+          done
+          sudo docker ps -a; exit 1

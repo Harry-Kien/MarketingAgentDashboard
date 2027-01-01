@@ -35,6 +35,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from scripts.deployment import cua_hang as ch
 from scripts.deployment import han_goi
+from scripts.development import dien_tap_kenh as kenh_ngoai
 
 CUA_HANG = ("dientapa", "dientapb")
 CONG = "cong.localhost"
@@ -66,6 +67,7 @@ def may_dang_co_cua_hang() -> str:
 
 
 def don() -> None:
+    subprocess.run(["docker", "rm", "-f", kenh_ngoai.MAY_GIA], capture_output=True)
     for ma in CUA_HANG:
         if (ch.THU_MUC / ma / "compose.yml").exists():
             subprocess.run(["docker", "compose", "-p", f"cskh-{ma}", "down", "-v"],
@@ -93,13 +95,17 @@ class Trinh:
     def __init__(self, ten_mien: str, ctx: ssl.SSLContext):
         self.ten_mien, self.ctx, self.cookie = ten_mien, ctx, ""
 
+    def goi_tho(self, duong: str, than: bytes, dau: dict[str, str]):
+        """POST nguyên byte: chữ ký webhook tính trên byte, không trên JSON đã đọc."""
+        return self.goi("POST", duong, than, dau)
+
     def goi(self, cach: str, duong: str, than: object = None,
             dau: dict[str, str] | None = None) -> tuple[int, object, dict[str, str]]:
         c = _QuaCaddy(self.ten_mien, context=self.ctx, timeout=30)
         h = {"Content-Type": "application/json", **({"Cookie": self.cookie} if self.cookie else {}),
              **(dau or {})}
         try:
-            c.request(cach, duong, None if than is None else json.dumps(than), h)
+            c.request(cach, duong, than if than is None or isinstance(than, bytes) else json.dumps(than), h)
             r = c.getresponse()
             tho = r.read().decode("utf-8", "replace")
             for k, v in r.getheaders():
@@ -155,6 +161,7 @@ def dien_tap() -> None:
          "--env-file", "trien_khai/.env.nen", "up", "-d")
     dat("lớp nền Postgres + Caddy", bool(cho(lambda: suc_khoe(ch.PG) == "healthy")),
         suc_khoe(ch.PG))
+    kenh_ngoai.dien_ung_dung_chung()
     lenh(*cli, "cong", "bat", "--ten-mien", CONG)
     for ma in CUA_HANG:
         lenh(*cli, "tao", ma, "--ten", ma, "--ten-mien", f"{ma}.localhost")
@@ -225,6 +232,16 @@ def dien_tap() -> None:
     dat("khách nhận được câu trả lời", bool(cho(khach_thay)),
         khach.goi("GET", f"/webchat/{tk}/history", None, dau)[1])
 
+    # --- năm kênh ngoài, qua nền tảng giả mang đúng tên miền thật ---
+    lenh(*cli, "goi", a, "chuyen_nghiep")      # gói dùng thử chỉ cho hai kênh
+    kenh_ngoai.dung_may_gia(lenh)
+    for t in (ta, tb):
+        dat(f"{t.ten_mien} chạy lại", cho(lambda t=t: t.goi("GET", "/healthz")[0] == 200, 90))
+    dat("cổng chạy lại", cho(lambda: Trinh(CONG, ctx).goi("GET", "/healthz")[0] == 200))
+    kenh_ngoai.dien_tap(Trinh(CONG, ctx), ta, tb, dat, cho)
+    print("RAM thật:\n" + lenh("docker", "stats", "--no-stream", "--format",
+                               "{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}"), flush=True)
+
     # --- sao lưu, hạn gói ---
     lenh(*cli, "sao_luu", a)
     lenh(*cli, "thu_phuc_hoi", a)
@@ -266,10 +283,10 @@ def main() -> int:
     try:
         dien_tap()
     except BaseException:
-        for ma in CUA_HANG:
-            print(f"--- nhật ký cskh-{ma}-app ---\n" + subprocess.run(
-                ["docker", "logs", "--tail", "40", f"cskh-{ma}-app"], capture_output=True,
-                text=True, encoding="utf-8", errors="replace").stderr, file=sys.stderr)
+        for c in (*(f"cskh-{ma}-app" for ma in CUA_HANG), "cskh-cong", kenh_ngoai.MAY_GIA):
+            nk = subprocess.run(["docker", "logs", "--tail", "40", c], capture_output=True,
+                                text=True, encoding="utf-8", errors="replace")
+            print(f"--- nhật ký {c} ---\n{nk.stdout}{nk.stderr}", file=sys.stderr)
         raise
     finally:
         don()
